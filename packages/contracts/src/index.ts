@@ -253,6 +253,8 @@ export * from './panel-support.js';
 export * from './sam-terms.js';
 export * from './plan-expiry.js';
 export * from './trinity.js';
+export * from './learning-news.js';
+export * from './learning-books.js';
 export * from './learning-solar.js';
 export * from './learning-space.js';
 export * from './learning-solar-quiz.js';

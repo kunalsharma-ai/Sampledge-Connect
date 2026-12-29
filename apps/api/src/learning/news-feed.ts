@@ -1,0 +1,107 @@
+import { createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
+import { DomUtils, parseDocument } from 'htmlparser2';
+import { learnNorm } from '@sampledge/contracts';
+
+/** Reading RSS 2.0, RSS 1.0 and Atom (docs/learning-hub.md → News). No network here. */
+export interface FeedEntry {
+  id: string;
+  /** The same headline in the same language is the same news, wherever it was found. */
+  same: string;
+  title: string;
+  text: string;
+  url: string;
+  labels: string[];
+  at: Date | null;
+}
+type El = NonNullable<ReturnType<typeof DomUtils.findOne>>;
+
+const TEXT_MOST = 280;
+const squash = (s: string) =>
+  s.replace(/[\u0000-\u001f\u007f\u200b\u2028\u2029\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim(); // prettier-ignore
+
+/** Plain words out of the HTML a feed carries: the first real paragraph, without captions. */
+export function plain(html: string): string {
+  if (!/[<&]/.test(html)) return squash(html);
+  const doc = parseDocument(html);
+  for (const x of DomUtils.findAll((e) => /^(script|style|figure|figcaption|iframe|table)$/.test(e.name), doc.children)) DomUtils.removeElement(x); // prettier-ignore
+  for (const p of DomUtils.findAll((e) => e.name === 'p', doc.children)) {
+    const t = squash(DomUtils.textContent(p));
+    // "Originally published on …" and other one-liners are not what it is about.
+    if (t.length >= 60 && !/^(this (story|article|post)|originally published|read this)/i.test(t))
+      return t;
+  }
+  return squash(DomUtils.textContent(doc));
+}
+/** Ends at a sentence or a word, never in the middle of one. */
+export function short(text: string, most = TEXT_MOST): string {
+  if (text.length <= most) return text;
+  const cut = text.slice(0, most);
+  const end = Math.max(...['. ', '? ', '! ', '। ', '۔ ', '。'].map((x) => cut.lastIndexOf(x)));
+  if (end > most * 0.5) return cut.slice(0, end + 1).trim();
+  const space = cut.lastIndexOf(' ');
+  return `${cut.slice(0, space > most * 0.6 ? space : most - 1).trim()}…`;
+}
+
+/** Without what only says where a reader came from. Null for anything that isn't https. */
+export function cleanUrl(raw: string, base: string): string | null {
+  try {
+    const u = new URL(raw.trim(), base);
+    if (u.protocol === 'http:') u.protocol = 'https:';
+    if (u.protocol !== 'https:' || u.username || u.password || u.port) return null;
+    u.hash = '';
+    for (const k of [...u.searchParams.keys()])
+      if (/^(utm_|fbclid|gclid|mc_|at_medium|at_campaign)/i.test(k)) u.searchParams.delete(k);
+    return u.href.length <= 600 ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+const hash = (s: string) => createHash('sha256').update(s).digest('base64url').slice(0, 22);
+
+export function readFeed(body: Buffer, feed: string, lang: string): FeedEntry[] {
+  // Some servers send it packed without being asked.
+  const raw = body[0] === 0x1f && body[1] === 0x8b ? gunzipSync(body, { maxOutputLength: 12_000_000 }) : body; // prettier-ignore
+  const doc = parseDocument(raw.toString('utf8'), { xmlMode: true });
+  const entries = DomUtils.findAll((e) => /^(item|entry)$/.test(e.name), doc.children);
+  if (
+    !entries.length &&
+    !DomUtils.findOne((e) => /^(rss|feed|rdf:RDF)$/.test(e.name), doc.children)
+  )
+    // prettier-ignore
+    throw new Error('This address does not answer with an RSS or Atom feed');
+  const out: FeedEntry[] = [];
+  for (const e of entries.slice(0, 200)) {
+    const kids = e.children.filter((c): c is El => 'name' in c);
+    const get = (...names: string[]) => {
+      for (const n of names) {
+        const t = kids.find((k) => k.name === n);
+        const v = t && DomUtils.textContent(t).trim();
+        if (v) return v;
+      }
+      return '';
+    };
+    const link =
+      kids.find((k) => k.name === 'link' && k.attribs.href && (k.attribs.rel ?? 'alternate') === 'alternate')?.attribs.href ?? get('link'); // prettier-ignore
+    const url = link ? cleanUrl(link, feed) : null;
+    const title = short(plain(get('title')), 240);
+    if (!url || title.length < 6) continue;
+    const at = new Date(get('pubDate', 'published', 'dc:date', 'updated').replace(/ Z$/, ' GMT'));
+    const text = plain(get('description', 'summary', 'content:encoded', 'content'));
+    out.push({
+      id: hash(url),
+      same: hash(`${lang} ${learnNorm(title)}`),
+      title,
+      // NASA's picture of the day sends its page's menu in place of words.
+      text: learnNorm(text) === learnNorm(title) || /^APOD\b/.test(text) ? '' : short(text),
+      url,
+      labels: kids
+        .filter((k) => k.name === 'category')
+        .map((k) => squash(k.attribs.term ?? DomUtils.textContent(k)))
+        .filter(Boolean)
+        .slice(0, 30),
+      at: Number.isNaN(at.getTime()) ? null : at,
+    });
+  }
+  return out;
+}

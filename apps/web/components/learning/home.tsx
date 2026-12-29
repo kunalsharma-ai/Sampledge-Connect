@@ -51,6 +51,8 @@ import { KnowledgeBoard } from './board';
 import { START_LAYERS, type Focus } from './explorer';
 import { FactCard, mixFacts } from './facts';
 import { LAB_NAMES } from './lab-names';
+import { BooksHome } from './books';
+import { NewsHome } from './news';
 import { Backdrop, Count, Press, Reveal, Ring, Section, Shelf, Tabs, Tint, Waiting, Words, paletteVars, useKit } from './kit'; // prettier-ignore
 import { ModuleTile } from './learn-ui';
 import { SaveButton } from './library';
@@ -89,6 +91,8 @@ export interface HomeProps {
   onSession: (id: LearnSubjectId) => void;
   onLab: (id: LearnSubjectId) => void;
   onMine: () => void;
+  onBook: (id: string) => void;
+  onReadBook: (id: string) => void;
 }
 const HERO_LAYERS = { ...START_LAYERS, names: false, capitals: false };
 
@@ -100,6 +104,8 @@ export function Home(p: HomeProps) {
   const quick = learnOfDay(open, today, 2);
   const parts: Record<LearnHomeId, () => React.ReactNode> = {
     spark: () => <Spark {...p} today={today} />,
+    news: () => <NewsHome onOpen={() => p.onCategory('news')} />,
+    books: () => <BooksHome onOpen={() => p.onCategory('books')} onBook={p.onBook} onRead={p.onReadBook} />, // prettier-ignore
     challenge: () => <Challenge {...p} today={today} />,
     progress: () => <Progress {...p} today={today} />,
     subjects: () => <Subjects {...p} />,

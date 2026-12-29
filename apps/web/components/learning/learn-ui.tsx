@@ -18,12 +18,14 @@ import {
   HandCoins,
   HeartPulse,
   Landmark,
+  LibraryBig,
   Languages,
   Leaf,
   Lightbulb,
   Map as MapIcon,
   MessagesSquare,
   Mountain,
+  Newspaper,
   PawPrint,
   Palette,
   PartyPopper,
@@ -95,6 +97,8 @@ export const MODULE_ICON: Record<LearnModuleId, LucideIcon> = {
   'sub-future': Rocket,
   'sub-environment': Sprout,
   'sub-growth': MessagesSquare,
+  news: Newspaper,
+  books: LibraryBig,
   globe: Globe,
   countries: BookOpen,
   flags: FlagIcon,
@@ -165,6 +169,7 @@ export function LearnSearch({
   index,
   onOpen,
   onThing,
+  onWide,
   onFocus,
   placeholder = 'Search facts, topics, places or ask',
   className,
@@ -175,6 +180,8 @@ export function LearnSearch({
   onOpen: (hit: LearnHit) => void;
   /** Also finds dishes, people, monuments, topics…, and opens them with this. */
   onThing?: (row: SearchRow) => void;
+  /** Looks further, in the news or the library. */
+  onWide?: (where: Wide, q: string) => void;
   /** Cities load the first time somebody searches. */
   onFocus?: () => void;
   placeholder?: string;
@@ -209,12 +216,20 @@ export function LearnSearch({
       ...(loaded ?? []),
     ];
   }, [categories, solar, loaded, taught]);
-  const hits = React.useMemo<(LearnHit | ThingHit)[]>(() => {
+  const wide = React.useMemo(
+    () => (onWide ? (['books', 'news'] as const).filter((w) => categories.some((c) => c.id === w && c.on)) : []), // prettier-ignore
+    [!onWide, categories], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const hits = React.useMemo<Hit[]>(() => {
     const places = found?.hits ?? [];
     const things = onThing ? findThings(rows, slow) : [];
     // Both kinds get room; what starts with the words comes first.
-    return [...places.slice(0, things.length ? 5 : 8), ...things];
-  }, [found, rows, slow, onThing]);
+    return [
+      ...places.slice(0, things.length ? 5 : 8),
+      ...things,
+      ...(slow.trim().length > 1 ? wide.map((where): Hit => ({ kind: 'wide', where, q: slow.trim() })) : []), // prettier-ignore
+    ];
+  }, [found, rows, slow, onThing, wide]);
   React.useEffect(() => setAt(0), [slow]);
   React.useEffect(() => {
     if (!open) return;
@@ -224,11 +239,12 @@ export function LearnSearch({
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
   }, [open]);
-  const pick = (h: LearnHit | ThingHit) => {
+  const pick = (h: Hit) => {
     setOpen(false);
     setQ('');
     field.current?.blur();
-    if (h.kind === 'thing') onThing?.(h.row);
+    if (h.kind === 'wide') onWide?.(h.where, h.q);
+    else if (h.kind === 'thing') onThing?.(h.row);
     else onOpen(h);
   };
   return (
@@ -317,13 +333,15 @@ export function LearnSearch({
           {hits.map((h, i) => (
             <button
               key={
-                h.kind === 'thing'
-                  ? h.row.slice(0, 3).join(' ')
-                  : h.kind === 'country'
-                    ? h.country.code
-                    : h.kind === 'city'
-                      ? `${h.city.name}${h.city.at}`
-                      : h.id
+                h.kind === 'wide'
+                  ? h.where
+                  : h.kind === 'thing'
+                    ? h.row.slice(0, 3).join(' ')
+                    : h.kind === 'country'
+                      ? h.country.code
+                      : h.kind === 'city'
+                        ? `${h.city.name}${h.city.at}`
+                        : h.id
               }
               id={`${id}-${i}`}
               role="option"
@@ -367,6 +385,8 @@ export function LearnSearch({
     </div>
   );
 }
+type Wide = 'books' | 'news';
+type Hit = LearnHit | ThingHit | { kind: 'wide'; where: Wide; q: string };
 interface ThingHit {
   kind: 'thing';
   row: SearchRow;
@@ -393,7 +413,17 @@ function findThings(rows: SearchRow[], text: string): ThingHit[] {
   }
   return [...first, ...later].slice(0, 6).map((i) => ({ kind: 'thing', row: rows[i]! }));
 }
-function HitRow({ hit }: { hit: LearnHit | ThingHit }) {
+function HitRow({ hit }: { hit: Hit }) {
+  if (hit.kind === 'wide')
+    return (
+      <>
+        <ModuleTile id={hit.where} className="size-8 rounded-lg shadow-none" />
+        <Two
+          a={`Search the ${hit.where === 'books' ? 'e-book library' : 'news'} for “${hit.q}”`}
+          b={hit.where === 'books' ? 'Titles, authors and subjects' : 'Headlines in your languages'}
+        />
+      </>
+    );
   if (hit.kind === 'thing') {
     const [q, name, shelf, kind] = hit.row;
     return (

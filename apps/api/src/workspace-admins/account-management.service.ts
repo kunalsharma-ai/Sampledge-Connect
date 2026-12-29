@@ -758,6 +758,7 @@ export class AccountManagementService {
       // What they learned and saved is about them alone (docs/learning-hub.md → Yours).
       this.db.learning.me.deleteOne({ _id: userId }),
       this.db.learning.rounds.deleteMany({ owner: userId }),
+      this.db.learning.reading.deleteMany({ owner: userId }),
       this.db.learning.reports.updateMany({ userId }, { $set: { userId: '' } }),
       this.db.raw.collection('account_invitations').deleteMany(mine),
     ]);

@@ -322,7 +322,15 @@ function ThingWindow({
   );
 }
 /** "Something is wrong here": goes to the SampConnect team's desk in the console. */
-export function ReportButton({ about, item }: { about: string; item: string }) {
+export function ReportButton({
+  about,
+  item,
+  label = 'Report a mistake',
+}: {
+  about: string;
+  item: string;
+  label?: string;
+}) {
   const { call } = useMine();
   const [state, setState] = React.useState<'shut' | 'open' | 'sending' | 'sent'>('shut');
   const [text, setText] = React.useState('');
@@ -337,7 +345,7 @@ export function ReportButton({ about, item }: { about: string; item: string }) {
   if (state === 'shut')
     return (
       <Button size="sm" variant="ghost" onClick={() => setState('open')} data-testid="learn-report">
-        <MessageSquareWarning aria-hidden /> Report a mistake
+        <MessageSquareWarning aria-hidden /> {label}
       </Button>
     );
   return (

@@ -506,6 +506,8 @@ export interface LearnSubjectIndex {
 
 export const LEARN_MODULES = [
   ...LEARN_SUBJECTS,
+  { id: 'news', label: 'Daily Global News', text: 'New headlines every day, in your language', group: 'knowledge' },
+  { id: 'books', label: 'Free E-Book Library', text: 'Classics to read here and open textbooks', group: 'knowledge' },
   { id: 'globe', label: 'World Explorer', text: 'Turn the whole world in 3D and open any country', group: 'explore' },
   { id: 'countries', label: 'Countries', text: 'Every country and territory, with sources', group: 'explore' },
   { id: 'flags', label: 'Flags of the World', text: 'All flags, by continent', group: 'explore' },

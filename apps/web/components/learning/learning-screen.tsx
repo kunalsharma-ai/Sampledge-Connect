@@ -9,6 +9,7 @@ import {
   type LearnCity,
   type LearnContinent,
   type LearnCountry,
+  type LearnGenre,
   type LearnHit,
   type LearnItem,
   type LearnShelf,
@@ -26,6 +27,7 @@ import {
   type SearchRow,
 } from '@/lib/learning';
 import { ArticleList, ArticlePage, OwnCategoryPage } from './articles';
+import { BookPage, BooksPage, LibraryPage } from './books';
 import { CityPage, cityId } from './city-page';
 import { CountryPage, HERO_BUTTON, type CountryTab } from './country-page';
 import { useLearnDesk } from './desk';
@@ -38,8 +40,10 @@ import { LearnSearch } from './learn-ui';
 import { LibraryWindow, useLibrary } from './library';
 import { LearnMine, useMine, type LearnCall } from './me';
 import { MyLearningPage } from './my-learning';
+import { NewsPage } from './news';
 import { PathPage, PathsPage } from './paths';
 import { QuizPage, Round, type RoundAsk } from './quiz';
+import { Reader } from './reader';
 import { SciencePage } from './science';
 import { ShelfPage } from './shelves';
 import { SpacePage } from './space';
@@ -62,12 +66,16 @@ type View =
   | { at: 'round'; ask: RoundAsk }
   | { at: 'subject'; id: LearnSubjectId; start?: string }
   | { at: 'session'; id: LearnSubjectId }
-  | { at: 'path' | 'own' | 'article' | 'read'; id: string };
+  | { at: 'news'; q?: string }
+  | { at: 'books'; q?: string; genre?: LearnGenre; author?: string }
+  | { at: 'library' }
+  | { at: 'reader'; id: string; start?: { part: number; at: number } }
+  | { at: 'path' | 'own' | 'article' | 'read' | 'book'; id: string };
 
 const VIEWS: View['at'][] = [
   'home', 'globe', 'countries', 'flags', 'time', 'languages', 'money', 'country', 'city', 'shelf',
   'space', 'science', 'facts', 'daily', 'paths', 'path', 'mine', 'own', 'article',
-  'solar', 'subject', 'session', 'read',
+  'solar', 'subject', 'session', 'read', 'news', 'books', 'book', 'reader', 'library',
 ]; // prettier-ignore
 const KEEP = 'sc.learn.view';
 const kept = (): View => {
@@ -224,12 +232,29 @@ function Pages({
     else if (view.at === 'city') opened({ city: view.city });
     else if (view.at === 'shelf') notes.current.seen(view.shelf);
     else if (view.at === 'own' || view.at === 'subject') notes.current.seen(view.id);
-    else if (!['home', 'mine', 'round', 'path', 'article', 'read', 'session'].includes(view.at))
+    else if (
+      ![
+        'home',
+        'mine',
+        'round',
+        'path',
+        'article',
+        'read',
+        'session',
+        'book',
+        'reader',
+        'library',
+      ].includes(view.at)
+    )
+      // prettier-ignore
       notes.current.seen(view.at);
     // Only when another page opens, not when its tab changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [where]);
 
+  const toBook = (id: string) => go({ at: 'book', id });
+  const toReader = (id: string, part?: number, at = 0) =>
+    go({ at: 'reader', id, ...(part === undefined ? {} : { start: { part, at } }) });
   const toCountry = (code: string) => go({ at: 'country', code });
   const toCity = (city: LearnCity) => go({ at: 'city', city });
   const lucky = () => void surprise(countries).then((focus) => go({ at: 'globe', focus }));
@@ -251,7 +276,7 @@ function Pages({
       go({ at: id });
     else if (id === 'solar') toSolar();
     else if (id === 'science' || id === 'facts') go({ at: id });
-    else if (id === 'daily' || id === 'paths') go({ at: id });
+    else if (id === 'daily' || id === 'paths' || id === 'news' || id === 'books') go({ at: id });
     else if (id === 'challenges') onOpenBrain?.();
     else if (isShelf(id)) go({ at: 'shelf', shelf: id });
     else if (categories.some((c) => c.id === id && !c.module)) go({ at: 'own', id });
@@ -352,6 +377,16 @@ function Pages({
       </React.Suspense>
     );
 
+  if (view.at === 'reader')
+    return (
+      <Reader
+        key={`${view.id} ${JSON.stringify(view.start)}`}
+        id={view.id}
+        start={view.start}
+        onBack={back}
+      />
+    );
+
   const backButton = (
     <Button size="sm" variant="ghost" onClick={back} className={HERO_BUTTON}>
       <ArrowLeft aria-hidden /> Back
@@ -444,6 +479,42 @@ function Pages({
         );
       case 'daily':
         return <QuizPage onBack={back} onRound={round} />;
+      case 'news':
+        return <NewsPage key={view.q} q={view.q} onBack={back} />;
+      case 'books':
+        return (
+          <BooksPage
+            key={JSON.stringify(view)}
+            q={view.q}
+            genre={view.genre}
+            author={view.author}
+            onBack={back}
+            onBook={toBook}
+            onRead={toReader}
+            onLibrary={() => go({ at: 'library' })}
+          />
+        );
+      case 'book':
+        return (
+          <BookPage
+            key={view.id}
+            id={view.id}
+            onBack={back}
+            onRead={(part) => toReader(view.id, part)}
+            onAuthor={(author) => go({ at: 'books', author })}
+            onGenre={(genre) => go({ at: 'books', genre })}
+            onLibrary={() => go({ at: 'library' })}
+          />
+        );
+      case 'library':
+        return (
+          <LibraryPage
+            onBack={back}
+            onBook={toBook}
+            onRead={toReader}
+            onBooks={() => go({ at: 'books' })}
+          />
+        );
       case 'round':
         return <Round key={JSON.stringify(view.ask)} ask={view.ask} onLeave={back} />;
       case 'paths':
@@ -538,6 +609,7 @@ function Pages({
           index={index}
           onOpen={hit}
           onThing={row}
+          onWide={(at, q) => go({ at, q })}
           onFocus={needCities}
           onDark
           className="w-full max-w-lg"
@@ -558,6 +630,8 @@ function Pages({
       onLab={(id) => go({ at: 'subject', id, start: 'lab' })}
       onSession={(id) => go({ at: 'session', id })}
       onMine={() => go({ at: 'mine' })}
+      onBook={toBook}
+      onReadBook={toReader}
     />
   );
   // What the team wrote about this category or country stands under its page.

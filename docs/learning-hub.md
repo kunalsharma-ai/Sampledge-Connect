@@ -80,6 +80,55 @@ UNESCO's own list may not be copied. Things in a disputed area carry no country 
 Without a picture under a free licence a drawing in the category's colours takes its place; with one,
 its maker and licence stand under it. **Report a mistake** sends a correction to the console.
 
+### News
+
+Daily Global News (`packages/contracts/src/learning-news.ts`, `apps/api/src/learning/news.service.ts`,
+`news-feed.ts`, `components/learning/news.tsx`). One server at a time reads free RSS and Atom feeds every
+few hours and keeps the headline, the publisher, its date, the feed's own first lines and the link.
+
+- Only feeds whose terms allow this on a company's site come with the app (`LEARN_NEWS_SOURCES` says
+  which and where the terms are). BBC, UN News, WHO and most newspapers are left out for that reason.
+- Categories come from the source and from words in the headline: rules, no AI. Nothing is translated;
+  an English article in another language's feed is filed under English.
+- The same headline or address is kept once. Older than the days set, blocked words, sexual content and
+  pages that are gone (404) are not shown. **Most opened** counts different people, never invented.
+- **Language**: `ip-country.ts` looks the country up in a file that comes with the image
+  (`scripts/learning/build-ip-country.mjs`), offers the languages of that country and forgets it. No
+  address is stored, sent on or logged, and nobody is told where they seem to be. A choice always wins,
+  is kept with the person and works on all devices. Nothing in those languages: English is shown and
+  the page says so.
+
+### Books
+
+Free E-Book Library (`learning-books.ts`, `books.service.ts`, `book-import.service.ts`,
+`book-desk.service.ts`, `components/learning/books.tsx` and `reader.tsx`). `learnBookRules(licence)`
+alone decides what may be done with a book:
+
+| Licence                          | Read               | Copy, print, download           |
+| -------------------------------- | ------------------ | ------------------------------- |
+| Public domain, with our own text | in our reader      | off in our reader               |
+| Creative Commons, open access    | on the source site | as the source and licence allow |
+
+Creative Commons forbids technical locks on what the licence allows, so those books are never put behind
+ours. Public domain here means that everybody who wrote, translated or drew the book has been dead for more
+than 80 years (`LEARN_PD_YEARS`), not only that it is free in the United States.
+
+- **The first list** (`apps/api/assets/learning/books.json.gz`, made by
+  `scripts/learning/build-books.mjs`): 1,100 classics and 4,274 links to open books. The classics' texts are
+  then fetched one by one from Project Gutenberg's mirror, which takes two to three hours on a new
+  server; a book shows as soon as its text is there. The server needs outgoing internet access.
+- **Every week** new books are looked up in Gutenberg's catalogue, the Directory of Open Access Books and
+  OpenStax. They wait for approval in the console.
+- A text is taken apart into chapters and paragraphs (`book-text.ts`); Gutenberg's name and licence text
+  are removed, as its terms ask. A text with words that need a person's eye waits for approval.
+  `learnBookBarred` keeps sexual, hateful and extremist books out; academic and medical ones stay.
+- **The reader** gets one chapter at a time, and only so many an hour (`partsAnHour`); there is no address of a
+  whole book. Selecting, copying, the menu, dragging and printing are switched off. That stops easy
+  copying, not a screenshot or somebody who types it off, and the page doesn't claim more.
+- A place is a chapter and the share of its letters, so it is the same on every screen and letter size.
+  Progress, bookmarks, saved, favourite, finished and history are kept with the person (`learn_reading`),
+  seen by nobody else, and deleted with the account.
+
 ### Quizzes, journeys and yours
 
 - A round is ten questions made from `bank.json` by `learnRound`: the same seed gives the same round.
@@ -207,8 +256,15 @@ challenges, journeys' quiz step and the leaderboard), for everybody, a plan or o
   how many regions have borders and a capital, how many entries the library has, and every source with
   its licence and last check. The same measure for all, counted from the files people read.
 
-Every change is in the audit log. The facts themselves are files that come with a version: nothing is
-fetched in the background, so there are no failed updates to repair while people read.
+- **News**: on or off, how often the feeds are read, days an article stays, languages, categories,
+  languages offered per country, sources (each with its state, the console's own ones after trying the
+  feed), blocked words, and every article to hide or to put on top.
+- **E-books**: on or off, new books a week, languages looked for, genres people see, chapters one person
+  may open in an hour, and every book by state: look into it, publish or hide many at once, change
+  genre, age, licence or words, editor's picks, add one, open reports, links that stopped working.
+
+Every change is in the audit log. The facts of the world are files that come with a version. Only news and
+books are fetched in the background; when a source fails, what is there stays and the console says why.
 
 ## Tests
 
@@ -219,6 +275,10 @@ record, licence, picture, fact, question and path, neutral areas, and the region
 `apps/web/e2e/learning-hub.spec.ts` (`learning-globe.spec.ts` for the 3D globe,
 `learning-subjects.spec.ts` for the subjects, a journey to its certificate, the weekly challenge and the leaderboard) runs the app: both maps, search, the same page for countries from
 six continents, every category, a saved thing, a round and a path.
+
+`learning-online.test.ts` (contracts), `apps/api/src/learning/sources.test.ts` and
+`apps/api/test/learning-library.test.ts` cover news and books without opening the internet, and
+`apps/web/e2e/learning-library.spec.ts` the screens and the reader, with an accessibility check of each.
 
 ## Not yet
 

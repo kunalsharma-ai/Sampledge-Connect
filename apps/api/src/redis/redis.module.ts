@@ -164,6 +164,8 @@ const POLICIES = {
   /** My Journey: uploads, and invitations and shares, per person. */
   journey_file: { points: 120, duration: 3600 },
   journey_social: { points: 60, duration: 3600 },
+  /** Free E-Book Library: looking for words inside a book, per person. */
+  learn_find: { points: 30, duration: 60 },
 } as const;
 export type RateLimitPolicy = keyof typeof POLICIES;
 

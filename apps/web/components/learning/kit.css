@@ -536,3 +536,28 @@ svg.lh-pattern {
     background-position: -130% 0;
   }
 }
+
+/* ── books ── */
+.lh-cover {
+  container-type: inline-size;
+  box-shadow:
+    inset 0.35rem 0 0 -0.1rem rgb(0 0 0 / 0.28),
+    inset 0.42rem 0 0 -0.1rem rgb(255 255 255 / 0.18),
+    0 10px 22px -12px rgb(0 0 0 / 0.55);
+  transition: transform 0.35s var(--lh-ease);
+}
+@media (hover: hover) {
+  .lh-book:hover .lh-cover {
+    transform: translateY(-4px);
+  }
+}
+.lh-book-text {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+@media print {
+  .lh-reader * {
+    display: none !important;
+  }
+}

@@ -47,26 +47,24 @@ import { DEVICE_ZONE } from '@/lib/calendy';
 import { loadCities, loadCountries, useLoaded } from '@/lib/learning';
 import { CategoryCard } from '../learning/home';
 import { KitRoot, paletteVars } from '../learning/kit';
-import { errorText, usePlatformChange } from './api';
+import { errorText } from './api';
 import { ConfirmDialog } from './confirm-dialog';
+import { BooksDesk, NewsDesk } from './learning-online';
+import { NotYet, card, select, useDesk, when, type Call } from './learning-parts';
 import { SpaceNumbers } from './learning-space';
 import { LearningCoverage } from './learning-tab';
 
-type Call = <T>(method: string, path: string, body?: unknown) => Promise<T>;
 const PARTS = {
   look: 'Look and first page',
+  news: 'News',
+  books: 'E-books',
   articles: 'Articles',
   reports: 'Corrections',
   usage: 'Usage',
   coverage: 'Coverage and sources',
 } as const;
 type Part = keyof typeof PARTS;
-const select =
-  'h-10 rounded-md border border-input-border bg-input px-3 text-label text-text disabled:opacity-50';
-const card = 'rounded-2xl border border-border bg-surface p-4 md:p-5';
 const today = () => calendyDate(new Date(), DEVICE_ZONE);
-const when = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 /** Console → Features & modules → Learning Hub (docs/learning-hub.md → Console). */
 export function LearningTab({ online, canEdit }: { online: boolean; canEdit: boolean }) {
@@ -106,6 +104,10 @@ export function LearningTab({ online, canEdit }: { online: boolean; canEdit: boo
       ) : null}
       {part === 'look' ? (
         <Look call={call} online={online} />
+      ) : part === 'news' ? (
+        <NewsDesk call={call} online={online} />
+      ) : part === 'books' ? (
+        <BooksDesk call={call} online={online} />
       ) : part === 'articles' ? (
         <Articles call={call} online={online} />
       ) : part === 'reports' ? (
@@ -118,37 +120,6 @@ export function LearningTab({ online, canEdit }: { online: boolean; canEdit: boo
     </div>
   );
 }
-
-/** Reads one address, again when another console changes something. */
-function useDesk<T>(call: Call, path: string) {
-  const [data, setData] = React.useState<T | null>(null);
-  const [error, setError] = React.useState('');
-  const load = React.useCallback(
-    () =>
-      call<T>('GET', path).then(
-        (d) => {
-          setData(d);
-          setError('');
-        },
-        (e) => setError(errorText(e)),
-      ),
-    [call, path],
-  );
-  React.useEffect(() => void load(), [load]);
-  usePlatformChange(['content'], () => void load());
-  return { data, setData, error, load };
-}
-const NotYet = ({ error, retry }: { error: string; retry: () => void }) =>
-  error ? (
-    <StateView
-      state="error"
-      title="This could not be loaded"
-      description={error}
-      action={<Button onClick={retry}>Try again</Button>}
-    />
-  ) : (
-    <StateView state="loading" title="Loading…" />
-  );
 
 // ─── look and first page ────────────────────────────────────────────────────
 

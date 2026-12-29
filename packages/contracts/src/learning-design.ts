@@ -100,6 +100,8 @@ export const LEARN_LOOKS: Record<LearnModuleId, LearnLook> = {
   'sub-future': { palette: 'sky', backdrop: 'stars', floats: '' },
   'sub-environment': { palette: 'teal', backdrop: 'leaves', floats: '' },
   'sub-growth': { palette: 'saffron', backdrop: 'arcs', floats: '“”…' },
+  news: { palette: 'ocean', backdrop: 'waves', floats: '' },
+  books: { palette: 'plum', backdrop: 'rays', floats: '“”' },
   globe: { palette: 'ocean', backdrop: 'stars', floats: '' },
   countries: { palette: 'emerald', backdrop: 'arcs', floats: '' },
   flags: { palette: 'carnival', backdrop: 'waves', floats: '' },
@@ -128,6 +130,8 @@ export const LEARN_LOOKS: Record<LearnModuleId, LearnLook> = {
 /** Sections of the hub's first page, in their standard order. */
 export const LEARN_HOME = {
   spark: 'Fact of the day',
+  news: 'Daily Global News',
+  books: 'Free E-Book Library',
   challenge: 'Challenges',
   progress: 'Continue learning',
   subjects: 'Pick a subject',
