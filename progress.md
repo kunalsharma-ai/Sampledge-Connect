@@ -1,3 +1,13 @@
+# Progress: Network, the redesign of People (branch claude/project-thread-l4st38)
+
+Done, web and phone: People is now Network (discovery cards, profiles, My Network), privacy for each part of a profile with a
+preview, "ask for a message", mutual connections, weekly limits, spam protection, Console → Network settings. Migration 173.
+Docs: network.md → The Network section.
+Decisions (Kunal 2026-12-29): everybody is listed, with their own privacy; no roles, workspaces or work titles in social profiles.
+20 requests a week, from Monday, India time; withdrawn ones count; declining is silent.
+Tests: api/test/network-redesign (the 15 scenarios), social-sphere, panel-network; looked at on web, tablet, phone size, phone app, Console.
+Pending: real phones (new phone build); translations of the new texts.
+
 # Progress: Voice notes in the Knowledge Hub (branch claude/project-thread-imma9v)
 
 Done: speak a note on web and phone (81 languages and variants, start, pause, stop, correct, save), tidy text, English notes, optional own

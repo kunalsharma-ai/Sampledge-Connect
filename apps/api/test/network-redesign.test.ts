@@ -14,6 +14,7 @@ import {
   type RequestHistory,
   type RichProfile,
   type Session,
+  type SocialSphere,
   type SuggestedPerson,
   type UserSummary,
 } from '@sampledge/contracts';
@@ -176,6 +177,35 @@ describe('profile and privacy', () => {
     expect((await preview('public')).bio).toBeNull();
   });
 
+  it('keeps the company to the people who may see it, and what they do for everybody', async () => {
+    const [ivy, jon] = [await person('Ivy Rao'), await person('Jon Hale')];
+    const job = {
+      id: 'e1',
+      title: 'Product designer',
+      company: 'Quiet Works',
+      department: null,
+      employmentType: 'full_time',
+      location: null,
+      workplace: null,
+      start: { month: 3, year: 2021 },
+      end: null,
+      description: null,
+    };
+    const saved = await edit(ivy, { experience: [job], privacy: { company: 'connections' } });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    const before = JSON.stringify([
+      (await rich(jon, ivy)).body,
+      (await as(jon, 'GET', '/v1/connect/people?q=ivy')).body,
+    ]);
+    expect(before).toContain('Product designer');
+    expect(before).not.toContain('Quiet Works');
+    const found = () =>
+      as<{ items: unknown[] }>(jon, 'GET', '/v1/network/discover?company=quiet%20works');
+    expect((await found()).body.items).toEqual([]);
+    await befriend(jon, ivy);
+    expect(JSON.stringify((await rich(jon, ivy)).body)).toContain('Quiet Works');
+  });
+
   it('shortens the name for people who may not see it, and search doesn’t give it away', async () => {
     const [dia, eli] = [await person('Dia Kapoor'), await person('Eli North')];
     await as(dia, 'PATCH', '/v1/network/me', {
@@ -224,7 +254,8 @@ describe('profile and privacy', () => {
 describe('everybody is here', () => {
   it('lists people of every workspace who never opened it, unless they said no', async () => {
     const t = await registerTenant(h, 'Quiet Works');
-    await inviteAndLogin(h, t.session, t.slug, 'Zelda Quiet');
+    const zelda = await inviteAndLogin(h, t.session, t.slug, 'Zelda Quiet');
+    await as(zelda, 'PUT', '/v1/me/avatar', { image: `data:image/png;base64,${PIXEL}` });
     const shy = await inviteAndLogin(h, t.session, t.slug, 'Zorro Quiet');
     await as(shy, 'PUT', '/v1/network/link/listing', { listed: false });
     await h.app.get(ProspectsService).listAllMembers();
@@ -232,6 +263,7 @@ describe('everybody is here', () => {
     const names = (await as<ConnectPeoplePage>(viewer, 'GET', '/v1/connect/people?q=quiet')).body
       .items;
     expect(names.map((x) => x.person.displayName)).toEqual(['Zelda Quiet']);
+    expect(names[0]!.person.avatarUrl).toBeTruthy();
     // SampConnect's own Console team is never listed.
     const db = h.app.get(TenantDb).raw;
     const console_ = await db.collection('tenants').findOne({ slug: /console/ });
@@ -334,6 +366,29 @@ describe('requests', () => {
 });
 
 describe('mutual connections', () => {
+  it('holds on the social side of a profile too', async () => {
+    const [kim, lou, max] = [
+      await person('Kim Vale'),
+      await person('Lou Marsh'),
+      await person('Max Orr'),
+    ];
+    await befriend(kim, max);
+    await befriend(lou, max);
+    await as(lou, 'PUT', '/v1/me/social', { privacy: { connections: 'everyone' } });
+    const social = async () =>
+      (await as<SocialSphere>(kim, 'GET', `/v1/profiles/${lou.user.userId}/social`)).body;
+    expect((await social()).friends.people.map((x) => x.displayName)).toEqual(['Max Orr']);
+    expect((await social()).mutual.count).toBe(1);
+    await privacy(lou, { connectionList: 'nobody' });
+    const closed = await social();
+    expect(closed.friends).toEqual({ count: 0, people: [] });
+    expect(closed.hidden).toContain('connections');
+    expect(JSON.stringify(closed.achievements)).not.toMatch(/friend/);
+    expect(closed.mutual.count).toBe(1);
+    await privacy(max, { mutualConnections: 'nobody' });
+    expect((await social()).mutual).toEqual({ count: 0, people: [] });
+  });
+
   it('counts and lists them for both, and gives no private list away', async () => {
     const [rae, sam, tia, uma, vik] = await Promise.all(
       ['Rae One', 'Sam Two', 'Tia Three', 'Uma Four', 'Vik Five'].map(person),

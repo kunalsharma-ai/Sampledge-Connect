@@ -666,6 +666,7 @@ function withoutHidden(x: DiscoveryDoc | undefined): DiscoveryDoc | undefined {
   return {
     ...x,
     ...(off(x.aud.work) ? { company: null, industry: null, title: null } : {}),
+    ...(off(x.aud.company) ? { company: null } : {}),
     ...(off(x.aud.location) ? { city: null } : {}),
     ...(off(x.aud.education) ? { schools: [] } : {}),
     ...(off(x.aud.skills) ? { skills: [] } : {}),

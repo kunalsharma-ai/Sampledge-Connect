@@ -46,7 +46,7 @@ on the phone.
 | Team status              | Insights                         |
 | Community Hub            | Communities, VibeLive            |
 | Calendar & Meetings      | Games (once the Games hub lands) |
-| Projects                 | People                           |
+| Projects                 | Network                          |
 | Tasks                    |                                  |
 | Approvals                |                                  |
 | Work Analytics           |                                  |
@@ -200,7 +200,7 @@ Listed in the order of each side above. Every entry:
 | Messages            | Chats, filters, archived chats, personal space                      |
 | Calls               |                                                                     |
 | Contacts            | Both accounts, colleagues once                                      |
-| People              | Find and connect with people outside your company (Network)         |
+| Network             | Find and connect with people outside your company (Network)         |
 | Communities         | Network                                                             |
 | Feed                | Feed · My content                                                   |
 | Community Hub       | Its own menu inside ([community-hub.md](community-hub.md))          |

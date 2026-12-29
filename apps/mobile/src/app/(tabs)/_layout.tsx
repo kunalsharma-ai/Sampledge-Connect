@@ -108,7 +108,7 @@ export default function TabsLayout() {
           <Tabs.Screen name="messages" options={{ title: t('Messages') }} />
           <Tabs.Screen name="calls" options={{ title: t('Calls') }} />
           <Tabs.Screen name="inbox" options={{ title: 'Business Inbox' }} />
-          <Tabs.Screen name="people" options={{ title: t('People') }} />
+          <Tabs.Screen name="people" options={{ title: t('Network') }} />
           <Tabs.Screen name="business" options={{ title: t('CRM') }} />
         </Tabs>
       </WithSystemNotices>

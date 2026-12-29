@@ -46,7 +46,7 @@ work session.
 
 | Feature             | How it works                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Connect ID          | A unique handle, editable in _People → Profile_. Search by handle, name, email or phone (each discoverable only if the person allows it).                                                                                                                                                                                                                                                    |
+| Connect ID          | A unique handle, editable in _Settings → Profile privacy & visibility_. Search by handle, name, email or phone (each discoverable only if the person allows it).                                                                                                                                                                                                                             |
 | Connection requests | Free. Each request has a circle (**business** or **friends**), and either side can change it later. Accept, decline or withdraw. Each pair can have one pending request.                                                                                                                                                                                                                     |
 | Chat                | A direct message needs no block and a connection, or a follow (see Connection degrees and following), both to start and on every send. Calls and files reuse the normal chat infrastructure.                                                                                                                                                                                                 |
 | Follow / unfollow   | Follow a person or a community without connecting. Registered users follow in-app. Visitors without an account follow from the public page, which offers a quick signup and then completes the follow.                                                                                                                                                                                       |
@@ -55,6 +55,73 @@ work session.
 | Communities         | Public (listed, with a shareable page) or private (invite links or approval only), and open or approval-to-join. Each starts with an **Announcements** group (only admins post) and a **General** group. There are roles (owner, admin, moderator, member), invites, invite links with expiry and use limits, join approval, ban and unban, transfer of ownership, extra groups, and follow. |
 | Safety              | Block (which hides each side from the other and removes the connection), report a person, status, community or message (reviewed by platform operators and, for messages in a community, its moderators; see Moderation), and rate limits on search, requests, invites and posts.                                                                                                            |
 | Public pages        | `/n/<handle>` for a profile, `/c/<slug>` for a community, `/join/n/<token>` for an invite, and `/join/c/<token>` for a community link. They show only what the owner made public.                                                                                                                                                                                                            |
+
+## The Network section
+
+Social → **Network** (it was called People): finding people and the connections you have. Nothing in it says what somebody is
+inside a workspace: no role, no organization, no job title an admin filled in, no "SampForce" or "SampBidx". Only what
+the person wrote in their own profile shows. Web: `components/network/`; phone: `(tabs)/people.tsx`, `components/network/`.
+
+### Cards
+
+A card has the cover, photo, name, headline, city, two interests or skills, mutual connections, and one button: Connect,
+Pending, Accept or Message. Follow is the small button beside it. A field somebody hides, or never filled in, is left out.
+Discover has the search, topics (`NETWORK_TOPICS`), People you may know, Recently active (`GET /v1/network/active`) and
+**Everyone** ([discovery.md](discovery.md#everyone)), loaded page by page.
+
+### Everybody is here
+
+With **List everybody** on in the Console (the default) every active member of every workspace has a Network profile, also
+when they never opened it (`NetworkService.listMembers`, by the prospects job, and at once when the setting is switched on).
+It has their name and photo; the rest is empty until they write it. Left out: people who switched off being listed,
+workspaces that turned the Network off, the Console team, suspended and deactivated accounts, panel members who have not agreed yet, and
+people under 18.
+
+### Asking to connect
+
+A tap on Connect sends the request. When the other person switched on **Ask for a message**, a window opens to write one,
+then to read it again before it goes. The server refuses a request without it (`message_required`), so no other way in
+exists. Profiles always offer the window, with the message optional. The other person gets a notification with the
+message and Accept, Decline and View profile. Declining tells nobody.
+
+### Weekly limit
+
+20 requests a week for everybody, starting again on Monday at midnight in India; the Console changes the number, the day,
+the time zone, or gives a kind of account or a workspace its own number. The server counts requests sent, so withdrawing one doesn't
+give it back. `GET /v1/network/config` has what is left (`allowance`). At the limit Connect is off and says when it opens again.
+
+### Asking again
+
+After a decline, or a second withdrawal, the same person can be asked again after 21 days. The same message to more than 5
+people, more than 15 requests an hour or more than 10 declines pauses sending or shows up in Console →
+Network settings → Suspicious activity (`GET /v1/platform/network/alerts`), where one person can be paused.
+
+### Mutual connections
+
+The number on a card or profile opens the list: `GET /v1/network/people/:id/mutual`. It needs both people to show their mutual
+connections to each other, and leaves out everybody who doesn't want to appear as a link between two others. The social side of
+a profile follows the same choice, and the one for the list of connections.
+
+### My Network
+
+Requests (received, sent, declined, withdrawn: `GET /v1/network/requests/history`), connections (search, circles, remove),
+followers and following, invitations, blocked people.
+
+### Privacy
+
+Settings → **Profile privacy & visibility**: photo, cover, full name, headline and bio, profession, company, location, contact details,
+links, interests, skills, connection list, mutual connections, online, last seen and last active, each for Everyone, SampConnect
+users, Connections only, Only me or Hidden (`PROFILE_AUDIENCES`). The rows are `PROFILE_PRIVACY_GROUPS`, the same on web and
+phone. `toPerson()` in `discovery-index.ts` applies them to every list, card, notification and preview; `common/shown-user.ts` does
+for the places that read `users`. Somebody who hides their full name is "Dia K.", also in search and in the order of lists.
+**See your profile as others do** asks the server: `GET /v1/me/profile/preview?as=public|member|connection`.
+
+### Console settings
+
+Console → Features & modules → **Network settings** (permission `network.manage`, `GET|PUT /v1/platform/network/settings`, stored in
+`platform_settings`, migration 173): the section on or off and its name, each part on or off and for which accounts, weekly
+limits, message length, who starts with "ask for a message", notifications, spam protection, which privacy choices people are offered,
+and rules for one workspace. They apply at once, without a new version. With the section off, existing connections and chats keep working.
 
 ## Full synchronization
 
@@ -80,8 +147,8 @@ Every network action is idempotent and synced everywhere:
 - **Personal accounts.** The sign-in screen has an _Organization / Personal account_ choice. A
   personal account signs in without a workspace (`tenantSlug: 'sampledge-network'`), and _Create a
   free account_ calls `POST /v1/network/public/signup`.
-- **Screens.** In the network space, Home shows requests waiting and recent chats, the _People_
-  tab takes the place of the Client Inbox (Find, Requests, Connections, Followers), and a person's
+- **Screens.** In the network space, Home shows requests waiting and recent chats, the _Network_
+  tab takes the place of the Client Inbox (Discover, Requests, Connections, Followers, Following), and a person's
   page has Connect (with a circle and a note), Accept / Decline / Withdraw, Message, Follow,
   Move between circles, Remove, Block and Report. _More_ has Invite (link, email or text from your
   own phone), Network profile and privacy, and Blocked people.
@@ -133,9 +200,9 @@ at most 3 invite texts a day, whoever sends them.
 
 ## Private accounts
 
-**Private account** (My profile → Privacy, web and phone) works like Instagram. Follow becomes
+**Private account** (Settings → Profile privacy & visibility, web and phone) works like Instagram. Follow becomes
 **Request to follow**, and the button shows **Requested** (tap again to cancel). Requests appear at the top of
-People → Requests (**Follow requests**) with Approve and Decline, and the owner's bell shows
+Network → Requests (**Follow requests**) with Approve and Decline, and the owner's bell shows
 "asked to follow you". Approving notifies the follower ("accepted your follow request");
 declining is silent. Until approved, people who aren't connections see only the name and photo,
 with "This account is private" (`RichProfile.privateAccount`, `limited`). Switching back to public

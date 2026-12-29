@@ -6,7 +6,6 @@ import {
   MYSPACE_FEED_TABS,
   mySpaceFeedPath,
   profileStrength,
-  uuidv7,
   type BirthdayPerson,
   type Community,
   type DailyMission,
@@ -41,6 +40,7 @@ import { usePostFeed } from '../../state/usePosts';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { PressableScale } from '../../ui/PressableScale';
+import { MainAction } from '../network/Connect';
 import { PersonAvatar } from '../Avatar';
 import { StatusStrip } from '../StatusStrip';
 import { Text } from '../Text';
@@ -600,7 +600,7 @@ export function FriendsWidget({ env }: P) {
       icon="heart"
       title="Friends & connections"
       count={requests || null}
-      action={{ label: 'People', run: () => go('/people') }}
+      action={{ label: 'Network', run: () => go('/people') }}
       testID="myspace-friends"
     >
       <View style={{ flexDirection: 'row', gap: space.sm }}>
@@ -671,25 +671,7 @@ export function FriendsWidget({ env }: P) {
           onPress={() => openPerson(s.person.userId)}
           right={
             s.relationship.canRequest ? (
-              <SmallButton
-                label="Add"
-                onPress={() =>
-                  engine
-                    .netAct({
-                      method: 'POST',
-                      path: '/v1/network/requests',
-                      body: {
-                        clientActionId: uuidv7(),
-                        toUserId: s.person.userId,
-                        circle: 'friends',
-                        message: '',
-                      },
-                      label: `Connect with ${s.person.displayName}`,
-                      scopes: ['requests', 'connections'],
-                    })
-                    .catch(fail('send the request'))
-                }
-              />
+              <MainAction person={s.person} relation={s.relationship} />
             ) : s.relationship.canFollow &&
               !s.relationship.following &&
               !s.relationship.followRequested ? (
@@ -1093,7 +1075,7 @@ export function CommunitiesWidget({ env }: P) {
 export function DiscoverWidget({ env }: P) {
   const { theme } = useTheme();
   const shortcuts: { label: string; icon: IconName; run: () => void; needs?: boolean }[] = [
-    { label: 'People', icon: 'search', run: () => go('/people'), needs: true },
+    { label: 'Network', icon: 'search', run: () => go('/people'), needs: true },
     { label: 'Trending', icon: 'trending-up', run: () => env.setFeedTab('trending'), needs: true },
     { label: 'Reels', icon: 'film', run: () => go('/posts/reels'), needs: true },
     { label: 'Communities', icon: 'people', run: () => go('/network/communities'), needs: true },

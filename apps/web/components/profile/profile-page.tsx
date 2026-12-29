@@ -77,6 +77,8 @@ import { useProfileMode } from '@/lib/identity';
 import { usePublicStreaks } from '@/lib/streaks';
 import { FlairChip, frameGradient } from '../streaks/locker';
 import { useCallChoices } from '@/lib/features';
+import { useNetworkSection } from '@/lib/network-section';
+import { MutualButton } from '../network/person-card';
 import { AccountStatusCard } from '../safety/account-status';
 
 export { bannerGradient } from './profile-cover';
@@ -129,8 +131,11 @@ export function ProfilePage({
   compact,
   scanProfile,
   initialTab,
+  preview,
 }: {
   profile: RichProfile | null;
+  /** Your own profile with somebody else's eyes (privacy settings): nothing to press. */
+  preview?: boolean;
   /** Your own profile: your Scan Profile (QR code, studio, sharing, insights) as a tab. */
   scanProfile?: React.ReactNode;
   /** Open on this tab (e.g. 'qr' from a Share link). */
@@ -161,7 +166,10 @@ export function ProfilePage({
       </div>
     );
   return (
-    <NetworkBits userId={profile.userId} enabled={!!profile.handle && !profile.blockedByMe}>
+    <NetworkBits
+      userId={profile.userId}
+      enabled={!!profile.handle && !profile.blockedByMe && !preview}
+    >
       {(net) => (
         <ProfileBody
           p={profile}
@@ -178,6 +186,7 @@ export function ProfilePage({
           compact={compact}
           scanProfile={scanProfile}
           initialTab={initialTab}
+          preview={preview}
         />
       )}
     </NetworkBits>
@@ -199,8 +208,10 @@ function ProfileBody({
   compact,
   scanProfile,
   initialTab,
+  preview: asOthers,
 }: {
   p: RichProfile;
+  preview?: boolean;
   scanProfile?: React.ReactNode;
   initialTab?: ProfileTab;
   onOpenList?: (kind: ProfilePeopleKind) => void;
@@ -234,7 +245,7 @@ function ProfileBody({
   // "Preview as visitor": your SocialSphere as someone with no tie to you sees it.
   const [preview, setPreview] = React.useState(false);
   const previewing = preview && !!p.isSelf && social;
-  const sphere = useSocialSphere(showModes && social ? p.userId : null, previewing);
+  const sphere = useSocialSphere(showModes && social ? p.userId : null, previewing || !!asOthers);
   const sideOf = mode === 'career' ? 'career' : 'social';
   const socials = p.socials.filter(
     (a) => socialSide(a) === sideOf && (!previewing || !a.audience || a.audience === 'everyone'),
@@ -265,16 +276,28 @@ function ProfileBody({
       ?.writeText(v)
       .then(() => toast({ title: `${what} copied`, tone: 'success' }))
       .catch(() => undefined);
-  const canTalk = !p.isSelf && !p.blockedByMe && (!p.handle || p.isConnection);
+  const canTalk = !asOthers && !p.isSelf && !p.blockedByMe && (!p.handle || p.isConnection);
+  const { parts } = useNetworkSection();
   const statuses = net?.statuses ?? [];
-  const showPosts = !isConnect() && !!p.handle && !p.blockedByMe && !p.limited;
+  const showPosts = !isConnect() && !asOthers && !!p.handle && !p.blockedByMe && !p.limited;
+  const s = p.sections;
+  const hasLinks =
+    p.isSelf || !!(socials.length || p.email || p.phone || (!social && s?.websites.length));
+  const job = s?.experience.find((e) => !e.end);
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = !social
     ? [
         { id: 'overview', label: 'Overview', icon: <User /> },
-        { id: 'portfolio', label: 'Portfolio', icon: <FolderKanban /> },
-        { id: 'timeline', label: 'Career timeline', icon: <Milestone /> },
-        { id: 'credentials', label: 'Credentials', icon: <Award /> },
-        ...(isConnect()
+        // Nobody opens an empty page: other people get a tab only when something is in it.
+        ...(p.isSelf || s?.projects?.length
+          ? [{ id: 'portfolio' as const, label: 'Portfolio', icon: <FolderKanban /> }]
+          : []),
+        ...(p.isSelf || s?.experience.length || s?.education.length
+          ? [{ id: 'timeline' as const, label: 'Career timeline', icon: <Milestone /> }]
+          : []),
+        ...(p.isSelf || s?.certifications.length || s?.awards?.length
+          ? [{ id: 'credentials' as const, label: 'Credentials', icon: <Award /> }]
+          : []),
+        ...(isConnect() || !hasLinks
           ? []
           : [{ id: 'links' as const, label: 'Contact & links', icon: <Link2 /> }]),
         ...(qr ? [{ id: 'qr' as const, label: 'Scan Profile', icon: <QrCode /> }] : []),
@@ -283,7 +306,7 @@ function ProfileBody({
         { id: 'overview', label: 'Overview', icon: <User /> },
         ...(showPosts ? [{ id: 'posts' as const, label: 'Posts', icon: <LayoutGrid /> }] : []),
         ...SOCIAL_TABS.map((id) => ({ id, ...SOCIAL_TAB_META[id] })),
-        ...(isConnect()
+        ...(isConnect() || !hasLinks
           ? []
           : [{ id: 'links' as const, label: 'Social handles', icon: <Link2 /> }]),
         ...(qr && !previewing
@@ -292,12 +315,11 @@ function ProfileBody({
       ];
 
   const facts: { icon: React.ReactNode; text: React.ReactNode; key: string }[] = [];
-  if (!social && (p.title || p.department))
-    facts.push({
-      key: 'role',
-      icon: <Briefcase />,
-      text: [p.title, p.department].filter(Boolean).join(' · '),
-    });
+  const role = [p.title, p.department].filter(Boolean).join(' · ');
+  // What they put as their work themselves, unless the line under the name already says it.
+  const work = [job?.title, job?.company].filter(Boolean).join(' at ');
+  if (!social && (role || (work && work !== p.headline)))
+    facts.push({ key: 'role', icon: <Briefcase />, text: role || work });
   if (!social && p.organizationName)
     facts.push({ key: 'org', icon: <Building2 />, text: p.organizationName });
   if (p.location) facts.push({ key: 'loc', icon: <MapPin />, text: p.location });
@@ -357,7 +379,7 @@ function ProfileBody({
         initial={{ opacity: 0, y: 18, scale: 0.985 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-        className="relative overflow-hidden rounded-[28px] border border-border bg-surface shadow-xl"
+        className="relative overflow-hidden rounded-3xl border border-border bg-surface shadow-md"
         data-testid="profile-hero"
       >
         <ProfileCover
@@ -367,7 +389,7 @@ function ProfileBody({
           rounded={false}
           onOpen={banner ? () => setViewing('cover') : undefined}
         >
-          <div className="absolute right-3 top-3 flex gap-2">
+          <div className="absolute left-3 top-3 flex gap-2">
             {banner ? (
               <button
                 type="button"
@@ -391,8 +413,8 @@ function ProfileBody({
           </div>
         </ProfileCover>
 
-        <div className="relative px-4 pb-5 sm:px-8">
-          <div className="-mt-16 flex flex-wrap items-end justify-between gap-3 sm:-mt-20">
+        <div className="relative px-4 pb-5 sm:px-7">
+          <div className="-mt-12 flex flex-wrap items-end justify-between gap-3 sm:-mt-16">
             <TiltPhoto
               name={p.displayName}
               src={photo}
@@ -413,7 +435,7 @@ function ProfileBody({
               birthday={days === 0}
               frame={frameGradient(streaks?.frame)}
             />
-            <div className="flex flex-wrap items-center gap-2 pb-1">
+            <div className="ms-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1 pb-1">
               {days === 0 && !p.isSelf ? (
                 <Button
                   onClick={() => setCelebrating(true)}
@@ -462,7 +484,7 @@ function ProfileBody({
                   <Pencil /> Edit profile
                 </Button>
               ) : null}
-              {p.isSelf && !isConnect() && (qr || onShareProfile) ? (
+              {p.isSelf && !isConnect() && !asOthers && (qr || onShareProfile) ? (
                 <Button
                   variant="secondary"
                   onClick={qr ? showQr : onShareProfile}
@@ -470,7 +492,11 @@ function ProfileBody({
                 >
                   <QrCode /> Share profile
                 </Button>
-              ) : !p.isSelf && p.handle && !p.limited ? (
+              ) : !p.isSelf &&
+                p.handle &&
+                !p.limited &&
+                !asOthers &&
+                parts?.shareProfile !== false ? (
                 <Button
                   size="icon"
                   variant="secondary"
@@ -486,10 +512,10 @@ function ProfileBody({
           </div>
 
           <motion.div variants={rise} initial="hidden" animate="show" custom={1} className="mt-3">
-            <h2 className="flex flex-wrap items-center gap-2 font-display text-[28px] font-bold leading-tight tracking-tight text-text sm:text-[34px]">
+            <h2 className="flex flex-wrap items-center gap-2 text-[20px] font-semibold leading-tight tracking-tight text-text sm:text-[22px]">
               {p.displayName}
               {p.isConnection && !p.isSelf ? (
-                <BadgeCheck className="size-6 text-accent" aria-label="Connected" />
+                <BadgeCheck className="size-[18px] text-accent" aria-label="Connected" />
               ) : null}
               <FlairChip id={streaks?.flair} />
               {p.mood && social ? (
@@ -515,13 +541,6 @@ function ProfileBody({
               {p.degree ? (
                 <span data-testid="profile-degree" className="font-semibold text-accent">
                   · {DEGREE_LABEL[p.degree]}
-                  {p.degree === 2 && p.mutualConnections ? (
-                    <span className="font-normal text-text-subtle">
-                      {' '}
-                      · {p.mutualConnections} mutual connection
-                      {p.mutualConnections === 1 ? '' : 's'}
-                    </span>
-                  ) : null}
                 </span>
               ) : null}
               {net?.followsYou ? (
@@ -533,13 +552,18 @@ function ProfileBody({
             </p>
             {p.headline && !social ? (
               <p
-                className="mt-2 max-w-3xl text-body font-medium text-text"
+                className="mt-1.5 max-w-3xl text-label font-normal text-text"
                 data-testid="profile-headline"
               >
                 {p.headline}
               </p>
             ) : null}
-            {p.bio && !p.limited && social ? <BioText text={p.bio} /> : null}
+            {p.bio && !p.limited ? <BioText text={p.bio} /> : null}
+            {p.mutualConnections && !p.isSelf && !asOthers ? (
+              <p className="mt-2 text-meta text-text-muted" data-testid="profile-mutual">
+                <MutualButton person={p} count={p.mutualConnections} />
+              </p>
+            ) : null}
             {modeLink ? (
               <a
                 href={modeLink.url}
@@ -706,7 +730,7 @@ function ProfileBody({
         ) : null}
       </motion.div>
 
-      {p.isSelf && onEdit && tab !== 'qr' && !previewing ? (
+      {p.isSelf && !asOthers && onEdit && tab !== 'qr' && !previewing ? (
         <StrengthCard p={p} onEdit={onEdit} />
       ) : null}
 
@@ -714,11 +738,11 @@ function ProfileBody({
         <AnimatePresence mode="wait">
           <motion.div
             key={`${mode}-${tab}`}
-            initial={{ opacity: 0, y: 10, rotateX: 6, filter: 'blur(4px)' }}
-            animate={{ opacity: 1, y: 0, rotateX: 0, filter: 'blur(0px)' }}
-            exit={{ opacity: 0, y: -6, filter: 'blur(4px)' }}
-            transition={{ duration: 0.3 }}
-            className="mt-4 [perspective:1200px]"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.2 }}
+            className="mt-4"
             data-testid={`profile-content-${mode}`}
           >
             {mode === 'career' && tab !== 'links' && tab !== 'qr' ? (
@@ -877,9 +901,10 @@ function TiltPhoto({
         <span
           aria-hidden
           className={cn(
-            'absolute -inset-[5px] rounded-full',
+            'absolute -inset-[3px] rounded-full',
             ring === 'none' ? 'opacity-90' : '',
-            !reduce && ring !== 'seen' && 'motion-safe:animate-[spin_7s_linear_infinite]',
+            // Only a new status moves.
+            !reduce && ring === 'unseen' && 'motion-safe:animate-[spin_7s_linear_infinite]',
           )}
           style={{
             background:
@@ -887,10 +912,9 @@ function TiltPhoto({
                 ? 'conic-gradient(#9ca3af, #d1d5db, #9ca3af)'
                 : ring === 'unseen'
                   ? 'conic-gradient(from 0deg, #f9ce34, #ee2a7b, #6228d7, #22c55e, #f9ce34)'
-                  : (frame ??
-                    'conic-gradient(from 0deg, var(--sc-color-accent), var(--sc-color-accent-2, #f5b700), #ec4899, var(--sc-color-accent))'),
+                  : (frame ?? 'transparent'),
             boxShadow:
-              ring === 'unseen' ? '0 0 28px rgba(238,42,123,.45)' : '0 12px 40px rgba(0,0,0,.25)',
+              ring === 'unseen' ? '0 0 18px rgba(238,42,123,.35)' : '0 6px 20px rgba(0,0,0,.18)',
           }}
         />
         <Tag
@@ -906,12 +930,12 @@ function TiltPhoto({
             <img
               src={src}
               alt={name}
-              className="size-28 rounded-full object-cover sm:size-36"
+              className="size-24 rounded-full object-cover sm:size-32"
               style={{ transform: 'translateZ(30px)' }}
             />
           ) : (
             <span
-              className="grid size-28 place-items-center rounded-full bg-gradient-to-br from-accent to-accent-2 font-display text-[40px] font-bold text-white sm:size-36 sm:text-[48px]"
+              className="grid size-24 place-items-center rounded-full bg-gradient-to-br from-accent to-accent-2 text-[30px] font-semibold text-white sm:size-32 sm:text-[38px]"
               style={{ transform: 'translateZ(30px)' }}
             >
               {initials}
@@ -926,7 +950,7 @@ function TiltPhoto({
               scale: { type: 'spring', stiffness: 300, damping: 14, delay: 0.4 },
               y: { duration: 2.4, repeat: Infinity, ease: 'easeInOut' },
             }}
-            className="absolute -bottom-1 -right-1 flex size-11 items-center justify-center rounded-full border-[3px] border-surface bg-surface-raised text-[24px] shadow-lg"
+            className="absolute bottom-0 end-0 flex size-9 items-center justify-center rounded-full border-2 border-surface bg-surface-raised text-[18px] shadow"
             title={mood.text ?? 'Mood'}
             data-testid="profile-mood"
           >
@@ -962,7 +986,7 @@ function StatsRow({
     const start = Math.min(...s.experience.map((e) => e.start.year));
     return Math.max(0, new Date().getFullYear() - start);
   }, [s]);
-  const items: { label: string; value: number; key: string }[] = social
+  const counts: { label: string; value: number; key: string }[] = social
     ? [
         { key: 'followers', label: 'Followers', value: social.followers },
         { key: 'following', label: 'Following', value: social.following },
@@ -976,7 +1000,10 @@ function StatsRow({
           ...(isConnect() ? [] : [{ key: 'posts', label: 'Posts', value: stats.posts }]),
           { key: 'followers', label: 'Followers', value: stats.followers },
           { key: 'following', label: 'Following', value: stats.following },
-          { key: 'connections', label: 'Connections', value: stats.connections },
+          // Null: they keep their connections to themselves.
+          ...(stats.connections === null
+            ? []
+            : [{ key: 'connections', label: 'Connections', value: stats.connections }]),
         ]
       : [
           { key: 'years', label: 'Years of experience', value: years },
@@ -984,15 +1011,20 @@ function StatsRow({
           { key: 'certs', label: 'Certifications', value: s?.certifications.length ?? 0 },
           { key: 'langs', label: 'Languages', value: s?.languages.length ?? 0 },
         ];
+  // Visitors aren't shown zeros, nor the mutual count twice (it has its own line above).
+  const items = p.isSelf
+    ? counts
+    : counts.filter((i) => i.value && !(i.key === 'mutual' && p.mutualConnections));
+  if (!items.length) return null;
   return (
-    <div className="mt-4 grid grid-cols-4 gap-2 sm:max-w-2xl" data-testid="profile-stats">
-      {items.map((i, n) => {
+    <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5" data-testid="profile-stats">
+      {items.map((i) => {
         const opens =
           (!!stats || !!social) &&
           (['posts', 'friends', 'mutual'].includes(i.key) ||
             (canOpen && ['followers', 'following', 'connections'].includes(i.key)));
         return (
-          <motion.button
+          <button
             type="button"
             disabled={!opens}
             onClick={() =>
@@ -1000,20 +1032,14 @@ function StatsRow({
             }
             aria-label={opens ? `${i.value} ${i.label}, open the list` : undefined}
             key={i.key}
-            initial={{ opacity: 0, y: 10, rotateX: -40 }}
-            animate={{ opacity: 1, y: 0, rotateX: 0 }}
-            transition={{ delay: 0.25 + n * 0.07, type: 'spring', stiffness: 200, damping: 18 }}
-            whileHover={{ y: -3 }}
-            className="rounded-2xl border border-border bg-gradient-to-b from-surface-raised to-surface px-2 py-2.5 text-center shadow-sm transition enabled:hover:border-accent enabled:hover:shadow-md disabled:cursor-default"
+            className="flex items-baseline gap-1 rounded-sm text-meta text-text-muted enabled:hover:text-accent enabled:hover:underline disabled:cursor-default"
             data-testid={`profile-stat-${i.key}`}
           >
-            <span className="block font-display text-h2 font-bold text-text">
+            <span className="text-label font-semibold tabular-nums text-text">
               <CountUp value={i.value} />
             </span>
-            <span className="block truncate text-[11px] font-medium uppercase tracking-wide text-text-muted">
-              {i.label}
-            </span>
-          </motion.button>
+            <span>{i.label.toLowerCase()}</span>
+          </button>
         );
       })}
     </div>
@@ -1045,7 +1071,7 @@ function SocialStrip({
             animate={{ opacity: 1, scale: 1, rotate: 0 }}
             transition={{ delay: 0.35 + i * 0.05, type: 'spring', stiffness: 320, damping: 16 }}
             whileHover={{ y: -4, scale: 1.08 }}
-            className="flex size-11 items-center justify-center rounded-2xl border border-border shadow-sm"
+            className="flex size-9 items-center justify-center rounded-full border border-border"
             style={{ background: socialTint(s.network) }}
           >
             <SocialIcon network={s.network} className="size-5" />

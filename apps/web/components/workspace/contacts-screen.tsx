@@ -767,6 +767,13 @@ function MyNumberCard({
   onFindable: (v: boolean) => void;
 }) {
   const { editProfile } = useProfileViewer();
+  // The finer choices of Profile privacy & visibility, on these three buttons.
+  const phoneAudience =
+    me.phoneAudience === 'hidden'
+      ? 'nobody'
+      : me.phoneAudience === 'members'
+        ? 'everyone'
+        : me.phoneAudience;
   return (
     <section
       aria-label="Your number"
@@ -799,12 +806,12 @@ function MyNumberCard({
             <button
               key={a.id}
               role="radio"
-              aria-checked={me.phoneAudience === a.id}
+              aria-checked={phoneAudience === a.id}
               disabled={!online}
               onClick={() => onAudience(a.id)}
               className={cn(
                 'rounded-full px-3 py-1 text-meta transition-colors disabled:opacity-50',
-                me.phoneAudience === a.id
+                phoneAudience === a.id
                   ? 'bg-accent text-accent-fg'
                   : 'bg-surface text-text-muted hover:text-text',
               )}

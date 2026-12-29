@@ -12,7 +12,7 @@ import { useConversations } from '../state/hooks';
 import { TransportError } from '../sync/transport';
 import { alpha, fonts, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
-import { Avatar, PersonAvatar } from './Avatar';
+import { PersonAvatar } from './Avatar';
 import { Glass } from './Glass';
 import { Text } from './Text';
 
@@ -88,7 +88,7 @@ export function DegreeTags({ degree, mutual }: { degree?: 1 | 2 | 3 | null; mutu
   );
 }
 
-/** One person: avatar, name, Connect ID and organization, then whatever fits the list. */
+/** One person: photo, name and headline, then whatever fits the list. */
 export function PersonRow({
   person,
   tags,
@@ -122,7 +122,12 @@ export function PersonRow({
         accessibilityRole="button"
         accessibilityLabel={`${person.displayName}, @${person.handle}`}
       >
-        <PersonAvatar userId={person.userId} name={person.displayName} size={42} />
+        <PersonAvatar
+          userId={person.userId}
+          name={person.displayName}
+          uri={person.avatarUrl}
+          size={46}
+        />
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="bodyStrong" numberOfLines={1}>
             {person.displayName}
@@ -293,7 +298,7 @@ export function useMessagePerson(): {
   busy: boolean;
   error: string | null;
 } {
-  const { engine, selfId } = useWorkspace();
+  const { engine } = useWorkspace();
   const { conversations } = useConversations();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

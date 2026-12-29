@@ -142,6 +142,7 @@ export function RichProfileView({
   statuses,
   onOpenStatus,
   actions,
+  mutual,
   onScanProfile,
 }: {
   p: RichProfile;
@@ -156,6 +157,8 @@ export function RichProfileView({
   onOpenStatus?: () => void;
   /** Extra buttons (Connect, Follow) under the name. */
   actions?: ReactNode;
+  /** "3 mutual connections", under the name. */
+  mutual?: ReactNode;
   /** Your own profile: your Scan Profile (QR code) lives here, not in a menu. */
   onScanProfile?: (to: 'code' | 'share' | 'design' | 'scan' | 'insights') => void;
 }) {
@@ -252,6 +255,8 @@ export function RichProfileView({
           ['Certificates', s?.certifications.length ?? 0],
           ['Languages', s?.languages.length ?? 0],
         ];
+  // Counts of nothing say nothing to a visitor.
+  const shownStats = p.isSelf ? stats : stats.filter(([, value]) => Number(value) > 0);
   const strength = p.isSelf && onEdit ? profileStrength(p) : null;
   const canTalk = !p.isSelf && !p.blockedByMe && (!p.handle || p.isConnection);
 
@@ -343,14 +348,12 @@ export function RichProfileView({
               p.handle ? `@${p.handle}` : null,
               p.pronouns,
               p.degree ? ({ 1: '1st', 2: '2nd', 3: '3rd' } as const)[p.degree] : null,
-              p.degree === 2 && p.mutualConnections
-                ? `${p.mutualConnections} mutual connection${p.mutualConnections === 1 ? '' : 's'}`
-                : null,
               p.mood?.text ? `${p.mood.emoji} ${p.mood.text}` : null,
             ]
               .filter(Boolean)
               .join(' · ')}
           </Text>
+          {mutual ? <View style={{ marginTop: 6 }}>{mutual}</View> : null}
           <ProfileBadges p={p} />
           <AccountStatusCard userId={p.userId} />
           {p.headline && !social ? (
@@ -415,13 +418,13 @@ export function RichProfileView({
               ))}
             </View>
           ) : null}
-          {!p.limited ? (
+          {!p.limited && shownStats.length ? (
             <View style={styles.stats} testID="profile-stats">
-              {stats.map(([label, value, list], i) => (
+              {shownStats.map(([label, value, list], i) => (
                 <Animated.View
                   key={String(label)}
                   entering={FadeInDown.delay(150 + i * 70).springify()}
-                  style={[styles.stat, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
+                  style={styles.stat}
                 >
                   <Pressable
                     disabled={!list}
@@ -441,14 +444,8 @@ export function RichProfileView({
                     style={{ alignItems: 'center', alignSelf: 'stretch' }}
                   >
                     <Text style={styles.statNum}>{value}</Text>
-                    <Text
-                      variant="meta"
-                      tone="muted"
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      style={{ fontSize: 10 }}
-                    >
-                      {String(label).toUpperCase()}
+                    <Text variant="meta" tone="muted" numberOfLines={1} adjustsFontSizeToFit>
+                      {String(label)}
                     </Text>
                   </Pressable>
                 </Animated.View>
@@ -679,16 +676,10 @@ export function RichProfileView({
 
       {!p.limited ? (
         <>
-          {!p.bio && !showModes ? (
+          {!p.bio && !showModes && p.isSelf ? (
             <Animated.View entering={FadeInDown.delay(80).duration(350)} style={[card, styles.pad]}>
               <Text variant="heading">✨ About</Text>
-              <Text tone="subtle">
-                {p.hidden.includes('about')
-                  ? `${first} keeps this private.`
-                  : p.isSelf
-                    ? 'Add a bio so people know what you do.'
-                    : 'No bio yet.'}
-              </Text>
+              <Text tone="subtle">Add a bio so people know what you do.</Text>
             </Animated.View>
           ) : null}
 
@@ -746,7 +737,10 @@ export function RichProfileView({
             </Animated.View>
           ) : null}
 
-          <Animated.View entering={FadeInDown.delay(200).duration(350)} style={[card, styles.pad]}>
+          <Animated.View
+            entering={FadeInDown.delay(200).duration(350)}
+            style={[card, styles.pad, !socials.length && !p.isSelf && { display: 'none' }]}
+          >
             <Text variant="heading">
               {social
                 ? 'Social Media & Social Handles'
@@ -851,9 +845,9 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   name: {
-    fontSize: 26,
-    lineHeight: 32,
-    fontWeight: '800',
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: '600',
     marginTop: space.sm,
     letterSpacing: -0.4,
   },
@@ -899,11 +893,9 @@ const styles = StyleSheet.create({
   stat: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 8,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 6,
   },
-  statNum: { fontSize: 20, lineHeight: 26, fontWeight: '800' },
+  statNum: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
   actions: {
     flexDirection: 'row',
     flexWrap: 'wrap',

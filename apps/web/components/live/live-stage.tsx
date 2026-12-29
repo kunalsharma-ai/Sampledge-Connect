@@ -92,7 +92,7 @@ import {
   type LiveTracks,
 } from '@/lib/live-tracks';
 import { useNetwork } from '@/lib/network';
-import { ReportDialog } from '../network/people';
+import { ReportDialog } from '../network/report-dialog';
 import { AchievementDialog, type LiveAchievement } from './live-achievement';
 import { BattleDialog, OnScreenCards, PollDialog } from './live-activities';
 import { BELL_ICON, BellDialog, InviteLiveDialog } from './live-alerts';

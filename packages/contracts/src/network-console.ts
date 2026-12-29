@@ -1,6 +1,16 @@
 import { z } from 'zod';
-import type { ConnectionRequest, NetworkPerson, PersonWithRelationship } from './network.js';
-import { PROFILE_AUDIENCES, ProfileAudienceSchema, type ProfileAudience } from './profile.js';
+import type {
+  ConnectionRequest,
+  NetworkPerson,
+  NetworkPrivacy,
+  PersonWithRelationship,
+} from './network.js';
+import {
+  PROFILE_AUDIENCES,
+  ProfileAudienceSchema,
+  type ProfileAudience,
+  type ProfileField,
+} from './profile.js';
 
 /**
  * What the Console decides about the Network section (docs/network.md → Console settings): its
@@ -45,7 +55,10 @@ export const NETWORK_PARTS = [
 export type NetworkPart = (typeof NETWORK_PARTS)[number];
 export const NETWORK_PART_INFO: Record<NetworkPart, { label: string; hint: string }> = {
   discovery: { label: 'Discover people', hint: 'Browse and search people on SampConnect' },
-  suggestions: { label: 'People you may know', hint: 'Suggestions from shared connections and interests' },
+  suggestions: {
+    label: 'People you may know',
+    hint: 'Suggestions from shared connections and interests',
+  },
   recentlyJoined: { label: 'Recently joined', hint: 'A row with people who are new' },
   recentlyActive: { label: 'Recently active', hint: 'Only people who show when they are active' },
   mutual: { label: 'Mutual connections', hint: 'The number on a profile and the list behind it' },
@@ -332,3 +345,108 @@ export interface NetworkConsole {
   /** Names of the workspaces that have their own rule. */
   workspaceNames: Record<string, string>;
 }
+
+// ─── browsing ────────────────────────────────────────────────────────────────
+
+/** Browse by what people do and what they like: one tap on either. */
+export const NETWORK_TOPICS = {
+  Professional: [
+    'Research',
+    'Marketing',
+    'Design',
+    'Technology',
+    'Finance',
+    'Sales',
+    'Healthcare',
+    'Education',
+    'Data',
+  ],
+  Social: ['Travel', 'Music', 'Photography', 'Cooking', 'Sports', 'Gaming', 'Reading', 'Fitness'],
+} as const;
+
+// ─── the privacy page ────────────────────────────────────────────────────────
+
+type PrivacyNetField = 'fullName' | 'connectionList' | 'mutualConnections';
+export type ProfilePrivacyRow =
+  { profile: ProfileField } | { net: PrivacyNetField; label: string; hint: string };
+
+/** Profile privacy & visibility: its rows, the same on the web and the phone. */
+export const PROFILE_PRIVACY_GROUPS: { title: string; rows: ProfilePrivacyRow[] }[] = [
+  {
+    title: 'The basics',
+    rows: [
+      { profile: 'photo' },
+      { profile: 'banner' },
+      { net: 'fullName', label: 'Full name', hint: 'Others see your first name and an initial' },
+      { profile: 'about' },
+      { profile: 'location' },
+      { profile: 'birthday' },
+    ],
+  },
+  {
+    title: 'Work and interests',
+    rows: [
+      { profile: 'work' },
+      { profile: 'company' },
+      { profile: 'skills' },
+      { profile: 'interests' },
+      { profile: 'education' },
+      { profile: 'languages' },
+      { profile: 'projects' },
+      { profile: 'awards' },
+    ],
+  },
+  {
+    title: 'Contact and links',
+    rows: [
+      { profile: 'contact' },
+      { profile: 'phone' },
+      { profile: 'websites' },
+      { profile: 'socials' },
+      { profile: 'personal' },
+    ],
+  },
+  {
+    title: 'Your connections',
+    rows: [
+      { net: 'connectionList', label: 'Connection list', hint: 'Who you are connected with' },
+      {
+        net: 'mutualConnections',
+        label: 'Mutual connections',
+        hint: 'Shown only when both of you allow it',
+      },
+    ],
+  },
+];
+
+export const FIND_ME_SWITCHES: {
+  key: keyof NetworkPrivacy;
+  label: string;
+  hint: string;
+  on?: boolean;
+}[] = [
+  {
+    key: 'privateAccount',
+    label: 'Private account',
+    hint: 'Only followers you approve and your connections see your full profile',
+  },
+  {
+    key: 'discoverableByName',
+    label: 'Find me by name',
+    hint: 'Your exact Connect ID always works',
+  },
+  {
+    key: 'discoverableInSearch',
+    label: 'Find me by what I do',
+    hint: 'By profession, interests, skills or city, as far as people may see them',
+    on: true,
+  },
+  {
+    key: 'showInSuggestions',
+    label: 'Suggest me to people',
+    hint: 'In People you may know',
+    on: true,
+  },
+  { key: 'findableByEmail', label: 'Find me by email', hint: 'Only with the exact address' },
+  { key: 'findableByPhone', label: 'Find me by phone', hint: 'Only with the exact number' },
+];

@@ -1,12 +1,12 @@
 'use client';
 import * as React from 'react';
-import { Check, Lock, UserCheck, UserPlus } from 'lucide-react';
-import type { NetworkProfile, NetworkStatus, Relationship, StatusFeed } from '@sampledge/contracts';
-import { Button, useToast } from '@sampledge/ui';
+import { Lock, UserCheck } from 'lucide-react';
+import type { NetworkProfile, NetworkStatus, Relationship } from '@sampledge/contracts';
+import { Button } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
-import { newActionId, useNet, useNetwork, useNetworkOptional, useStatusFeed } from '@/lib/network';
-import { ConnectDialog } from '../network/people';
-import { errorText } from '../network/ui';
+import { useNet, useNetworkConfig, useNetworkOptional, useStatusFeed } from '@/lib/network';
+import { MainAction, connectBlockedText, useAct } from '../network/connect';
+import { MoreActions } from '../network/person-card';
 
 /** What the profile adds in SampConnect Network: status ring, relationship and its buttons. */
 export interface NetworkInfo {
@@ -63,69 +63,38 @@ function Loaded({
 }
 
 function RelationshipButtons({ profile, r }: { profile: NetworkProfile; r: Relationship }) {
-  const net = useNetwork();
-  const { toast } = useToast();
-  const [connectOpen, setConnectOpen] = React.useState(false);
-  const act = async (label: string, run: () => Promise<unknown>) => {
-    try {
-      const res = await run();
-      if (res === null)
-        toast({
-          title: `${label} queued`,
-          description: 'It will be sent when you’re back online.',
-        });
-    } catch (e) {
-      toast({
-        title: `Couldn’t ${label.toLowerCase()}`,
-        description: errorText(e),
-        tone: 'danger',
-      });
-    }
-  };
-  const follow = (on: boolean) =>
-    act(on ? 'Follow' : 'Unfollow', () =>
-      net.act({
-        method: on ? 'PUT' : 'DELETE',
-        path: `/v1/network/follows/user/${profile.userId}`,
-        label: `${on ? 'Follow' : 'Unfollow'} ${profile.displayName}`,
-        scopes: ['follows'],
-      }),
-    );
+  const act = useAct();
+  const following = r.following || r.followRequested;
   return (
     <>
       {r.connection === 'connected' ? (
         <Button variant="secondary" disabled data-testid="profile-connected">
           <UserCheck /> Connected
         </Button>
-      ) : r.connection === 'outgoing' ? (
-        <Button variant="secondary" disabled>
-          Request sent
-        </Button>
-      ) : r.connection === 'incoming' && r.requestId ? (
+      ) : (
+        <span data-testid="profile-connect" className="contents">
+          {/* The message button of the page itself covers writing to them. */}
+          <MainAction
+            person={profile}
+            relation={{ ...r, colleague: false }}
+            onMessage={null}
+            ask
+            size="md"
+            className=""
+          />
+        </span>
+      )}
+      {r.canFollow || following ? (
         <Button
+          variant="secondary"
           onClick={() =>
-            void act('Accept', () =>
-              net.act({
-                method: 'POST',
-                path: `/v1/network/requests/${r.requestId}/respond`,
-                body: { clientActionId: newActionId(), accept: true, circle: 'business' },
-                label: `Accept ${profile.displayName}`,
-                scopes: ['requests', 'connections'],
-              }),
+            void act(
+              following ? 'DELETE' : 'PUT',
+              `follows/user/${profile.userId}`,
+              `${following ? 'Unfollow' : 'Follow'} ${profile.displayName}`,
+              ['follows'],
             )
           }
-        >
-          <Check /> Accept request
-        </Button>
-      ) : r.canRequest ? (
-        <Button onClick={() => setConnectOpen(true)} data-testid="profile-connect">
-          <UserPlus /> Connect
-        </Button>
-      ) : null}
-      {r.canFollow || r.following || r.followRequested ? (
-        <Button
-          variant={r.following || r.followRequested ? 'secondary' : 'primary'}
-          onClick={() => void follow(!(r.following || r.followRequested))}
           title={r.followRequested ? 'Tap to cancel your request' : undefined}
           data-testid="profile-follow"
         >
@@ -139,7 +108,24 @@ function RelationshipButtons({ profile, r }: { profile: NetworkProfile; r: Relat
                 : 'Follow'}
         </Button>
       ) : null}
-      <ConnectDialog person={profile} open={connectOpen} onOpenChange={setConnectOpen} />
+      {r.connection === 'connected' ? <MoreActions person={profile} relation={r} /> : null}
+      <ConnectNote relation={r} />
     </>
   );
+}
+
+/** Why Connect is off, in words, right under the buttons. */
+export function ConnectNote({ relation }: { relation: Relationship }) {
+  const config = useNetworkConfig();
+  if (relation.connection !== 'none') return null;
+  const why = connectBlockedText(relation, config);
+  const says = why ?? (relation.canRequest && relation.needsMessage ? 'Asks for a message' : null);
+  return says ? (
+    <p
+      className="order-last w-full text-end text-[12px] text-text-muted"
+      data-testid="connect-note"
+    >
+      {says}
+    </p>
+  ) : null;
 }

@@ -303,12 +303,7 @@ function Highlights({
   const c = theme.colors;
   const [open, setOpen] = useState<Highlight | null>(null);
   const [editing, setEditing] = useState<Highlight | 'new' | null>(null);
-  if (s.hidden.includes('highlights'))
-    return (
-      <Card emoji="✨" title="Highlights">
-        {hidden(first, 'their highlights')}
-      </Card>
-    );
+  if (s.hidden.includes('highlights')) return null;
   if (strip && !s.highlights.length && !own) return null;
   const move = async (i: number, by: number) => {
     const ids = s.highlights.map((h) => h.id);
@@ -767,12 +762,7 @@ function Friends({
   audience: SocialAudience | null;
   all?: boolean;
 }) {
-  if (s.hidden.includes('connections'))
-    return (
-      <Card emoji="🫶" title="Friends">
-        {hidden(first, 'their friends')}
-      </Card>
-    );
+  if (s.hidden.includes('connections') || (!s.isSelf && !s.friends.count)) return null;
   return (
     <>
       <Card
@@ -822,12 +812,7 @@ function Interests({
   const c = theme.colors;
   const [edit, setEdit] = useState(false);
   const [draft, setDraft] = useState({ interests: '', hobbies: '', topics: '' });
-  if (s.hidden.includes('interests'))
-    return (
-      <Card emoji="🎨" title="Interests & hobbies">
-        {hidden(first, 'their interests')}
-      </Card>
-    );
+  if (s.hidden.includes('interests')) return null;
   const empty = !s.interests.length && !s.hobbies.length && !s.topics.length;
   if (empty && !own) return null;
   const groups: [keyof typeof draft, string, string[]][] = [
@@ -945,12 +930,7 @@ function Communities({
   first: string;
   audience: SocialAudience | null;
 }) {
-  if (s.hidden.includes('communities'))
-    return (
-      <Card emoji="🏘️" title="Communities">
-        {hidden(first, 'their communities')}
-      </Card>
-    );
+  if (s.hidden.includes('communities')) return null;
   if (!s.communities.length) return null;
   return (
     <Card emoji="🏘️" title="Communities" audience={audience}>

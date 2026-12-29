@@ -40,7 +40,7 @@ import {
 import { newActionId, useNet, useNetwork } from '@/lib/network';
 import { Switch } from './profile';
 import { CommunityReports } from './moderation';
-import { ReportDialog } from './people';
+import { ReportDialog } from './report-dialog';
 import { PersonLine, QueuedBadge, ScreenHeader, Section, Tabs, errorText, plural } from './ui';
 import { CommunityChallengeCard } from '../streaks/community-challenge';
 

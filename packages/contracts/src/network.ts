@@ -162,7 +162,11 @@ export interface NetworkColleague {
 
 export interface NetworkProfile extends NetworkPerson {
   bio: string;
-  counts: { /** null: they keep the list private. */ connections: number | null; followers: number; following: number };
+  counts: {
+    /** null: they keep the list private. */ connections: number | null;
+    followers: number;
+    following: number;
+  };
   publicUrl: string | null;
 }
 
@@ -199,6 +203,8 @@ export interface NetworkLinkStatus {
   handle: string | null;
   /** Your organization lists members in SampConnect Network, and whether you opted out. */
   listing?: import('./discovery.js').NetworkListing;
+  /** What the Console calls the section, and whether this person has it. */
+  section?: { enabled: boolean; name: string };
 }
 
 export const LinkNetworkRequestSchema = z.object({

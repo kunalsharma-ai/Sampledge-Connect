@@ -79,23 +79,23 @@ export function SectionCard({
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-40px' }}
       transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-      className="group/section relative overflow-hidden rounded-3xl border border-border bg-surface/90 p-5 shadow-sm backdrop-blur transition-shadow hover:shadow-lg"
+      className="group/section relative overflow-hidden rounded-2xl border border-border bg-surface/90 p-4 sm:p-5 shadow-sm backdrop-blur transition-shadow hover:shadow-lg"
       data-testid={testId}
     >
       <span
         aria-hidden
         className={`pointer-events-none absolute -right-16 -top-16 size-40 rounded-full bg-gradient-to-br ${TONES[tone]} opacity-[0.07] blur-2xl transition-opacity group-hover/section:opacity-[0.14]`}
       />
-      <h3 className="flex items-center gap-2.5 text-h3 text-text">
+      <h3 className="flex items-center gap-2.5 text-body font-semibold text-text">
         <span
-          className={`flex size-8 items-center justify-center rounded-xl bg-gradient-to-br ${TONES[tone]} text-white shadow-md [&>svg]:size-4`}
+          className={`flex size-7 items-center justify-center rounded-lg bg-gradient-to-br ${TONES[tone]} text-white shadow-sm [&>svg]:size-4`}
         >
           {icon}
         </span>
         {title}
         {action ? <span className="ml-auto">{action}</span> : null}
       </h3>
-      <div className="relative mt-4">{children}</div>
+      <div className="relative mt-3">{children}</div>
     </motion.section>
   );
 }
@@ -180,8 +180,9 @@ export function ProfileSectionsMain({ p }: { p: RichProfile }) {
                     ) : null}
                   </p>
                   <p className="text-label font-normal text-text">
-                    {e.company}
-                    {e.employmentType ? ` · ${EMPLOYMENT_LABELS[e.employmentType]}` : ''}
+                    {[e.company, e.employmentType ? EMPLOYMENT_LABELS[e.employmentType] : null]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </p>
                   <p className="text-meta text-text-muted">{experienceSpan(e)}</p>
                   {e.location || e.workplace ? (

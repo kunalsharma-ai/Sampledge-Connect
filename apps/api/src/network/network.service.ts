@@ -234,7 +234,7 @@ export class NetworkService {
         : null;
     const linked = home?.avatarKey ? `/v1/avatars/${profile.homeTenantId}/${home.avatarKey}` : null;
     const avatarUrl = own?.avatarKey ? `/v1/avatars/${netId}/${own.avatarKey}` : linked;
-    if ((profile.avatarUrl ?? null) === avatarUrl) return avatarUrl;
+    if (profile.avatarUrl === avatarUrl) return avatarUrl;
     await net.network_profiles.updateOne(
       { _id: profile._id },
       { $set: { avatarUrl, updatedAt: new Date() } },
@@ -336,6 +336,7 @@ export class NetworkService {
         reason: null,
         linked: true,
         handle: (await this.profileOf(ctx.userId))?.handle ?? null,
+        section: await this.console.section(await this.profileOf(ctx.userId)),
       };
     const net = await this.net();
     const linked = await net.network_profiles.findOne({
@@ -352,6 +353,10 @@ export class NetworkService {
       linked: !!linked,
       handle: linked?.handle ?? null,
       listing: await this.listing(ctx.tenantId, ctx.userId),
+      section: await this.console.section({
+        homeTenantId: ctx.tenantId,
+        homeUserId: ctx.userId,
+      }),
     };
   }
 
@@ -654,6 +659,8 @@ export class NetworkService {
         { type: 'user', id: profile.userId },
         { handle, autoListed: !!opts.autoListed },
       );
+      // The photo they already have, also for somebody who never opened the Network.
+      await this.syncAvatar(ctx.tenantId, ctx.userId);
       await this.indexer.reindex(profile.userId);
     }
     return profile;
@@ -2484,6 +2491,14 @@ export class NetworkService {
       ).map((p) => p.homeUserId),
     );
     let made = await this.openToEveryone(tenantId);
+    // Listed before photos came along with it.
+    const bare = await net.network_profiles
+      .find(
+        { homeTenantId: tenantId, avatarUrl: { $exists: false } },
+        { projection: { homeUserId: 1 }, limit: 5000 },
+      )
+      .toArray();
+    for (const p of bare) await this.syncAvatar(tenantId, p.homeUserId!);
     const todo = [...new Set(members.map((m) => m.userId))].filter((id) => !have.has(id));
     if (!todo.length) return made;
     const users = await t.users

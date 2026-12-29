@@ -88,7 +88,7 @@ export class NetworkSettingsService {
   // ─── what one person gets ──────────────────────────────────────────────────
 
   /** Never sent to anybody: only picks the limits and parts. */
-  private async category(p: Who): Promise<NetworkCategory> {
+  private async category(p: Omit<Who, 'userId'>): Promise<NetworkCategory> {
     if (!p.homeTenantId || !p.homeUserId) return 'personal';
     const key = `${p.homeTenantId}:${p.homeUserId}`;
     const hit = this.categories.get(key);
@@ -108,9 +108,15 @@ export class NetworkSettingsService {
     return v;
   }
 
-  async partsOf(p: Who) {
+  async partsOf(p: Omit<Who, 'userId'>) {
     const s = await this.current();
     return networkPartsFor(s, { category: await this.category(p), tenantId: p.homeTenantId });
+  }
+
+  /** For the menu: what it is called and whether they have it. */
+  async section(p: Omit<Who, 'userId'> | null) {
+    const s = await this.current();
+    return { enabled: p ? (await this.partsOf(p)).enabled : s.enabled, name: s.name };
   }
 
   private async profile(userId: string): Promise<NetworkProfileDoc> {

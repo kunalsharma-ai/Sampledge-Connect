@@ -8,6 +8,7 @@ import {
   SOCIAL_SECTIONS,
   SocialActivityQuerySchema,
   UpdateSocialSphereSchema,
+  audienceSees,
   hubGameTitle,
   type Highlight,
   type HighlightItem,
@@ -27,6 +28,7 @@ import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { SocialHighlightDoc, SocialSphereDoc } from '../database/documents.js';
 import { TenantDb, newId, type ScopedDb } from '../database/tenant-db.js';
+import { toPerson } from '../network/discovery-index.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 
@@ -162,7 +164,20 @@ export class SocialSphereService {
     const net = await this.network.scoped();
     const doc = await this.prefsDoc(net, them.netId);
     const privacy = this.privacyOf(doc);
-    const can = (s: SocialSection) => this.allows(privacy[s], rel);
+    // Who may see the list of connections, and links between two people, is one choice for the
+    // whole of SampConnect (docs/network.md → Privacy): it holds here too.
+    const ids = [them.netId, me.netId].filter((x): x is string => !!x);
+    const looks = await net.network_profiles
+      .find({ userId: { $in: ids } }, { projection: { userId: 1, privacy: 1 } })
+      .toArray();
+    const theirs = looks.find((x) => x.userId === them.netId)?.privacy;
+    const mineToo = looks.find((x) => x.userId === me.netId)?.privacy;
+    const listed = audienceSees(theirs?.connectionList ?? 'everyone', rel);
+    const linked =
+      audienceSees(theirs?.mutualConnections ?? 'everyone', rel) &&
+      audienceSees(mineToo?.mutualConnections ?? 'everyone', rel);
+    const can = (s: SocialSection) =>
+      this.allows(privacy[s], rel) && (s !== 'connections' || listed);
     const hidden = SOCIAL_SECTIONS.filter((s) => !can(s));
 
     const [followers, following, friendIds, activeStories] = await Promise.all([
@@ -176,17 +191,30 @@ export class SocialSphereService {
       } as never),
     ]);
     let mutualIds: string[] = [];
-    if (!rel.self && me.userId !== them.userId && me.netId && can('connections')) {
-      const mine = new Set(await this.friendIds(net, me.netId));
-      mutualIds = friendIds.filter((f) => mine.has(f));
+    if (
+      !rel.self &&
+      me.userId !== them.userId &&
+      me.netId &&
+      linked &&
+      this.allows(privacy.connections, rel)
+    ) {
+      const [mine, all] = await Promise.all([
+        this.friendIds(net, me.netId),
+        listed ? friendIds : this.friendIds(net, them.netId),
+      ]);
+      const known = new Set(mine);
+      mutualIds = await this.connectors(
+        net,
+        all.filter((f) => known.has(f)),
+      );
     }
     const [friendPeople, mutualPeople, communities, highlights, achievements, stats] =
       await Promise.all([
-        this.people(ctx, net, friendIds.slice(0, PEOPLE_SAMPLE)),
-        this.people(ctx, net, mutualIds.slice(0, PEOPLE_SAMPLE)),
+        this.people(ctx, net, me.netId, friendIds.slice(0, PEOPLE_SAMPLE)),
+        this.people(ctx, net, me.netId, mutualIds.slice(0, PEOPLE_SAMPLE)),
         can('communities') ? this.communities(net, them.netId, rel.self) : Promise.resolve([]),
         can('highlights') ? this.highlights(net, them.netId, doc, rel) : Promise.resolve([]),
-        this.achievements(ctx, net, them),
+        this.achievements(ctx, net, them, can('connections')),
         can('stats') ? this.stats(ctx, net, them) : Promise.resolve(null),
       ]);
     return {
@@ -239,24 +267,77 @@ export class SocialSphereService {
     return [...out];
   }
 
-  private async people(ctx: TenantContext, net: ScopedDb, ids: string[]): Promise<SocialPerson[]> {
+  /** Without the people who never want to appear as a link between two others. */
+  private async connectors(net: ScopedDb, ids: string[]): Promise<string[]> {
+    if (!ids.length) return ids;
+    const off = await net.network_profiles
+      .find(
+        {
+          userId: { $in: ids },
+          'privacy.mutualConnections': { $in: ['nobody', 'hidden'] },
+        } as never,
+        { projection: { userId: 1 } },
+      )
+      .toArray();
+    const skip = new Set(off.map((x) => x.userId));
+    return ids.filter((id) => !skip.has(id));
+  }
+
+  /** Each of them the way this viewer may see them, without anybody blocked either way. */
+  private async people(
+    ctx: TenantContext,
+    net: ScopedDb,
+    viewerId: string | null,
+    ids: string[],
+  ): Promise<SocialPerson[]> {
     if (!ids.length) return [];
     const inNet = await this.network.isNetwork(ctx.tenantId);
-    const rows = await net.network_profiles
-      .find({ userId: { $in: ids }, suspendedAt: null } as never)
-      .toArray();
+    const [rows, ties, blocks] = await Promise.all([
+      net.network_profiles.find({ userId: { $in: ids }, suspendedAt: null } as never).toArray(),
+      viewerId
+        ? net.network_connections
+            .find(
+              { userId: viewerId, otherUserId: { $in: ids } },
+              { projection: { otherUserId: 1 } },
+            )
+            .toArray()
+        : [],
+      viewerId
+        ? net.network_blocks
+            .find({
+              $or: [
+                { userId: viewerId, blockedUserId: { $in: ids } },
+                { userId: { $in: ids }, blockedUserId: viewerId },
+              ],
+            })
+            .toArray()
+        : [],
+    ]);
     const by = new Map(rows.map((r) => [r.userId, r]));
+    for (const b of blocks) by.delete(b.userId === viewerId ? b.blockedUserId : b.userId);
+    const mine = new Set(ties.map((t) => t.otherUserId));
     return ids
       .map((id) => by.get(id))
       .filter((r): r is NonNullable<typeof r> => !!r)
-      .map((r) => ({
-        userId: r.userId,
-        openId: inNet ? r.userId : r.homeTenantId === ctx.tenantId ? (r.homeUserId ?? null) : null,
-        displayName: r.displayName,
-        handle: r.handle ?? null,
-        avatarUrl: r.avatarUrl ?? null,
-        avatarColor: r.avatarColor ?? null,
-      }));
+      .map((r) => {
+        const seen = toPerson(r, {
+          self: r.userId === viewerId,
+          connection: mine.has(r.userId),
+          following: false,
+        });
+        return {
+          userId: r.userId,
+          openId: inNet
+            ? r.userId
+            : r.homeTenantId === ctx.tenantId
+              ? (r.homeUserId ?? null)
+              : null,
+          displayName: seen.displayName,
+          handle: seen.handle ?? null,
+          avatarUrl: seen.avatarUrl ?? null,
+          avatarColor: seen.avatarColor ?? null,
+        };
+      });
   }
 
   private async communities(
@@ -376,12 +457,13 @@ export class SocialSphereService {
     ctx: TenantContext,
     net: ScopedDb,
     them: Owner,
+    friendsShown: boolean,
   ): Promise<SocialAchievement[]> {
     const netId = them.netId!;
     const [games, posts, friends, communities, comments] = await Promise.all([
       this.gameAchievements(ctx, them),
       net.posts.countDocuments({ authorId: netId, status: 'published' }),
-      this.friendIds(net, netId).then((f) => f.length),
+      friendsShown ? this.friendIds(net, netId).then((f) => f.length) : 0,
       net.community_members.countDocuments({ userId: netId, status: 'active' }),
       net.post_comments.countDocuments({ authorId: netId }),
     ]);

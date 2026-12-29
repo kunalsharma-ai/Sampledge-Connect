@@ -241,7 +241,7 @@ export class RichProfileController {
     const phone = net ? net.phone : (user.phone ?? null);
     const email = net ? net.email : user.email;
     const b = user.birthday ?? null;
-    const showOrg = net ? net.privacy.showOrganization && can('work') : true;
+    const showOrg = net ? net.privacy.showOrganization && can('work') && can('company') : true;
     return {
       userId: user._id,
       displayName:
@@ -352,7 +352,7 @@ export class RichProfileController {
       ...(can('projects')
         ? (s.projects ?? []).flatMap((p) => p.media.map((m) => m.attachmentId))
         : []),
-      ...(can('work')
+      ...(can('work') && can('company')
         ? (s.experience ?? []).map((e) => e.logoId).filter((x): x is string => !!x)
         : []),
     ];
@@ -447,7 +447,13 @@ export class RichProfileController {
     for (const k of Object.keys(EMPTY_PROFILE_SECTIONS) as (keyof ProfileSections)[]) {
       const v = stored[k];
       if (v === undefined || !can(SECTION_FIELD[k])) continue;
-      out[k] = k === 'experience' ? sortExperience(v as Experience[]) : v;
+      out[k] =
+        k !== 'experience'
+          ? v
+          : sortExperience(v as Experience[]).map((e) =>
+              // What they do without where: no name, no website and no logo that gives it away.
+              can('company') ? e : { ...e, company: '', companyUrl: null, logoId: null },
+            );
     }
     return out as unknown as ProfileSections;
   }

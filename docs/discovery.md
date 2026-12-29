@@ -12,7 +12,7 @@ SampConnect accounts, using only what each person chose to share.
 
 ## Search bar
 
-Social → People opens with one big search bar at the top, like LinkedIn and Instagram, on web and
+Social → Network opens with one big search bar at the top, like LinkedIn and Instagram, on web and
 phone. It finds anyone on SampConnect, in any organization, not only your own.
 
 - **One box for everything.** A name, an @Connect ID, or words from a designation, company,
@@ -52,14 +52,14 @@ calls with a colleague open in your work account.
 
 ## Everyone
 
-People → **Everyone** (the first tab), and Network → Discover in the panels' dashboards, are the same list
+Network → Discover → **Everyone**, here and in the panels' dashboards, is one list
 (`components/network/everyone.tsx`): every name from A to Z with one button beside it, Connect, Accept or Message.
 
 - A bar with the letters jumps to one of them (`#` is everything that doesn't start with A to Z). There are cards instead of
   names, and Recently joined instead of A to Z, for who prefers that.
 - `GET /v1/connect/people?q=&letter=&sort=name|newest&title=&company=&interest=&city=&limit=&cursor=` answers from indexes
   (`network_profiles.directory`) with a cursor, so there is no upper limit. Rate limit `network_typeahead`.
-- Who is in it: personal accounts, work accounts that opened the Social side or are listed by their organization, and members
+- Who is in it: personal accounts, every member of every workspace while the Console has **List everybody** on, and members
   of MADP's panels ([panel network](panel-network.md)). Who is not: people with **Find me by name** or **Find me in people
   search** off, colleagues-only identities, organizations with SampConnect Network off, anybody blocked either way,
   suspended or under 18.

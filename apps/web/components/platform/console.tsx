@@ -90,6 +90,7 @@ import {
   SafetyViolationsTab,
 } from './safety-center';
 import { FeatureHelp } from '../feature-help';
+import { NetworkTab } from './network-tab';
 import { PlatformLiveTab } from './live-tab';
 import { PlatformVoiceTab } from '../voice/voice-desk';
 import { ConsoleAccountTab } from './account-tab';
@@ -133,6 +134,7 @@ type Tab =
   | 'live'
   | 'calendar'
   | 'journey'
+  | 'network'
   | 'email'
   | 'integrations'
   | 'partners'
@@ -229,6 +231,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'games', label: 'Game rewards', needs: 'games.manage' },
   { id: 'engagement', label: 'Streaks & rewards', needs: 'engagement.manage' },
   { id: 'journey', label: 'My Journey', needs: 'engagement.manage' },
+  { id: 'network', label: 'Network settings', needs: 'network.manage' },
   { id: 'account', label: 'My account', needs: 'overview.view' },
 ];
 
@@ -306,6 +309,7 @@ const GROUPS: {
       'learning',
       'games',
       'engagement',
+      'network',
       'live',
       'journey',
     ],
@@ -746,6 +750,8 @@ export function PlatformConsole({
               <LearningTab online={online} canEdit={platformCan(me.role, 'content.manage')} />
             ) : current === 'journey' ? (
               <JourneyTab online={online} />
+            ) : current === 'network' ? (
+              <NetworkTab online={online} />
             ) : current === 'calendar' ? (
               <CalendarTab online={online} />
             ) : current === 'integrations' ? (

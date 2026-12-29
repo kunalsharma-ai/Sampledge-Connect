@@ -211,10 +211,10 @@ test('people connect first and write then; no calls; 1 MB', async ({ browser }) 
   await expect(card).toHaveCount(1);
   await expect(card.getByRole('button', { name: 'Message' })).toHaveCount(0);
   await card.getByRole('button', { name: 'Connect' }).click();
-  await expect(card.getByRole('button', { name: 'Requested' })).toBeDisabled();
+  await expect(card.getByTestId('connect-pending')).toBeVisible();
 
   const bo = await enter(browser, 'Bo', LISTS, 'network');
-  await bo.getByRole('tab', { name: /Requests/ }).click();
+  await bo.getByTestId('network-nav-requests').filter({ visible: true }).click();
   await bo.getByRole('button', { name: 'Accept' }).click();
 
   // Without a reload: the card now offers a message.
@@ -343,6 +343,7 @@ test('one list of names for everybody: by letter, in one tap, also outside the p
   const zoe = await outsider('Zoe');
   const ana = await enter(browser, 'Ana', LISTS, 'network');
   // A letter shows only the names that start with it; tapping it again shows everybody.
+  await ana.getByRole('button', { name: 'Names', exact: true }).click();
   await ana.getByTestId('letter-bar').getByRole('button', { name: 'Z', exact: true }).click();
   await expect(ana.getByRole('heading', { name: /Names with Z/ })).toBeVisible();
   const rows = ana.getByTestId('connect-person');
@@ -353,7 +354,7 @@ test('one list of names for everybody: by letter, in one tap, also outside the p
   await ana.getByTestId('connect-search').fill(nameOf('Zoe'));
   const row = rows.filter({ hasText: nameOf('Zoe') });
   await row.getByRole('button', { name: 'Connect' }).click();
-  await expect(row.getByRole('button', { name: 'Requested' })).toBeDisabled();
+  await expect(row.getByTestId('connect-pending')).toBeVisible();
   const { incoming } = await zoe.ask<{ incoming: { requestId: string }[] }>('GET', 'requests');
   await zoe.ask('POST', `requests/${incoming[0]!.requestId}/respond`, {
     accept: true,
@@ -377,15 +378,16 @@ test('SampConnect lists the members too, and connecting works from there', async
   await page.keyboard.press('Enter');
   await page.waitForURL('**/app**');
   await page.goto(`${SAMPCONNECT}/app?s=people`);
+  await page.getByRole('button', { name: 'Names', exact: true }).click();
   await page.getByTestId('letter-bar').getByRole('button', { name: 'B', exact: true }).click();
   const row = page.getByTestId('connect-person').filter({ hasText: nameOf('Bo') });
   await row.getByRole('button', { name: 'Connect' }).click();
-  await expect(row.getByRole('button', { name: 'Requested' })).toBeDisabled();
+  await expect(row.getByTestId('connect-pending')).toBeVisible();
   // Neither the panel nor what Connect is stands anywhere.
   await expect(row).not.toContainText(/panel|madp/i);
 
   const bo = await enter(browser, 'Bo', LISTS, 'network');
-  await bo.getByRole('tab', { name: /Requests/ }).click();
+  await bo.getByTestId('network-nav-requests').filter({ visible: true }).click();
   await bo
     .locator('li', { hasText: nameOf('Yan') })
     .getByRole('button', { name: 'Accept' })

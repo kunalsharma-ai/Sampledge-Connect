@@ -47,6 +47,7 @@ export interface DiscoveryDoc {
   aud: {
     location: ProfileAudience;
     work: ProfileAudience;
+    company: ProfileAudience;
     education: ProfileAudience;
     skills: ProfileAudience;
     interests: ProfileAudience;
@@ -154,6 +155,7 @@ export function buildDiscovery(
     aud: {
       location: privacy.location,
       work: privacy.work,
+      company: privacy.company,
       education: privacy.education,
       skills: privacy.skills,
       interests: privacy.interests,
@@ -213,7 +215,7 @@ export function directoryWords(
   };
   if (open && signedIn(x.aud.work)) {
     add('t', [x.title]);
-    add('c', [x.company, x.department]);
+    add('c', [signedIn(x.aud.company) ? x.company : null, x.department]);
   }
   if (open && signedIn(x.aud.skills)) add('i', x.skills);
   if (open && signedIn(x.aud.interests)) add('i', x.interests);
@@ -272,7 +274,9 @@ export function toPerson(
     // Which kind of account somebody has is nobody else's business.
     kind: r.self ? p.kind : 'personal',
     organizationName:
-      p.privacy.showOrganization && !limited && allows(x?.aud.work, r) ? p.organizationName : null,
+      p.privacy.showOrganization && !limited && allows(x?.aud.work, r) && allows(x?.aud.company, r)
+        ? p.organizationName
+        : null,
     avatarColor: p.avatarColor,
     avatarUrl: allows(x?.aud.photo, r) ? (p.avatarUrl ?? null) : null,
   };
@@ -324,7 +328,7 @@ export function visibleCard(
   const loc = allows(x.aud.location, r);
   const card: DiscoverCard = {
     title: work ? x.d.title : null,
-    company: work ? x.d.company : null,
+    company: work && allows(x.aud.company, r) ? x.d.company : null,
     department: work ? x.d.department : null,
     industry: work ? x.d.industry : null,
     city: loc ? x.d.city : null,

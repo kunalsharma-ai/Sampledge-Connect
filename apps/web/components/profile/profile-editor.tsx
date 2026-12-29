@@ -1,13 +1,13 @@
 'use client';
 import * as React from 'react';
 import { isConnect } from '@/lib/connect-mode';
-import { Camera, ImagePlus, Lock, Move, Trash2, Users, Globe, UserCheck, X } from 'lucide-react';
+import { Camera, ImagePlus, Move, Trash2, Users, Globe, UserCheck, X } from 'lucide-react';
 import {
   MOOD_SUGGESTIONS,
+  PROFILE_AUDIENCES,
   PROFILE_FIELDS,
   PROFILE_FIELD_LABELS,
   type MyRichProfile,
-  type ProfileAudience,
   type ProfileEditTab,
   type ProfileField,
   type SocialAccount,
@@ -23,6 +23,7 @@ import {
   WorkTab,
   sectionsPatch,
 } from './profile-sections-editor';
+import { AudienceSelect } from './audience-select';
 import { NetworkListingCard, PersonalNetworkLinkCard } from '../network/discover';
 import {
   Avatar,
@@ -748,12 +749,6 @@ function EmailField({ me, online }: { me: Me; online: boolean }) {
   );
 }
 
-const AUDIENCES: { id: ProfileAudience; label: string; icon: React.ReactNode }[] = [
-  { id: 'everyone', label: 'Everyone', icon: <Globe className="size-3.5" /> },
-  { id: 'connections', label: 'Connections', icon: <UserCheck className="size-3.5" /> },
-  { id: 'nobody', label: 'Only me', icon: <Lock className="size-3.5" /> },
-];
-
 /** Privacy saves at once on every change (like a settings screen). */
 function PrivacyTab({ me, online }: { me: Me; online: boolean }) {
   const { toast } = useToast();
@@ -840,29 +835,13 @@ function PrivacyTab({ me, online }: { me: Me; online: boolean }) {
                 <p className="text-label text-text">{PROFILE_FIELD_LABELS[f].label}</p>
                 <p className="text-meta text-text-muted">{PROFILE_FIELD_LABELS[f].hint}</p>
               </div>
-              <div
-                className="flex rounded-lg bg-surface-sunken p-0.5"
-                role="radiogroup"
-                aria-label={`Who can see: ${PROFILE_FIELD_LABELS[f].label}`}
-              >
-                {AUDIENCES.map((a) => (
-                  <button
-                    key={a.id}
-                    role="radio"
-                    aria-checked={p.privacy[f] === a.id}
-                    disabled={!online || busy}
-                    onClick={() => void save({ privacy: { [f]: a.id } })}
-                    className={cn(
-                      'flex items-center gap-1 rounded-md px-2.5 py-1 text-meta transition',
-                      p.privacy[f] === a.id
-                        ? 'bg-surface text-text shadow-sm'
-                        : 'text-text-muted hover:text-text',
-                    )}
-                  >
-                    {a.icon} {a.label}
-                  </button>
-                ))}
-              </div>
+              <AudienceSelect
+                label={PROFILE_FIELD_LABELS[f].label}
+                value={p.privacy[f]}
+                options={PROFILE_AUDIENCES}
+                disabled={!online || busy}
+                onChange={(a) => void save({ privacy: { [f]: a } })}
+              />
             </li>
           ))}
         </ul>

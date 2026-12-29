@@ -8,6 +8,7 @@ import {
   isActiveNotification,
   notificationTopicOf,
   type NotificationTopic,
+  uuidv7,
   WORK_CARD_LOOK,
   workKindOf,
 } from '@sampledge/contracts';
@@ -18,6 +19,7 @@ import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { Avatar, PersonAvatar } from '../../components/Avatar';
 import { Chips } from '../../components/Chips';
 import { Glass } from '../../components/Glass';
+import { SmallButton } from '../../components/NetworkBits';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { liveToJoin } from '../../lib/liveAlerts';
@@ -228,6 +230,17 @@ function Activity() {
   const [topic, setTopic] = useState<NotificationTopic | null>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const view = useServerView(filter, topic, ownItems);
+  const answer = (n: LocalNotification, accept: boolean) =>
+    void engine
+      .netAct({
+        method: 'POST',
+        path: `/v1/network/requests/${n.messageId}/respond`,
+        body: { clientActionId: uuidv7(), accept, circle: 'friends' },
+        label: `${accept ? 'Accepting' : 'Declining'} ${nameOf(n.actorId) || 'a request'}`,
+        scopes: ['requests', 'connections'],
+      })
+      .then(() => engine.markNotificationsDone([n.notificationId]))
+      .catch(() => undefined);
   const items = useMemo<NoteRow[]>(() => {
     const live = new Map(ownItems.map((n) => [n.notificationId, n]));
     const now = Date.now();
@@ -560,6 +573,36 @@ function Activity() {
                       <Text variant="label" style={{ color: '#fff' }}>
                         {t('Join')}
                       </Text>
+                    </View>
+                  ) : null}
+                  {/* Answer a connection request right here (docs/network.md). */}
+                  {item.kind === 'request' && !item.doneAt && !sel.on ? (
+                    <View style={{ flexDirection: 'row', gap: space.sm, paddingTop: 4 }}>
+                      {row.own && appSpace === 'network' ? (
+                        <>
+                          <SmallButton
+                            title={t('Accept')}
+                            kind="primary"
+                            onPress={() => answer(item, true)}
+                          />
+                          <SmallButton title={t('Decline')} onPress={() => answer(item, false)} />
+                          <SmallButton
+                            title={t('View profile')}
+                            onPress={() =>
+                              router.push({
+                                pathname: '/network/person/[id]',
+                                params: { id: item.actorId },
+                              })
+                            }
+                          />
+                        </>
+                      ) : (
+                        <SmallButton
+                          title={t('Answer')}
+                          kind="primary"
+                          onPress={() => open(line)}
+                        />
+                      )}
                     </View>
                   ) : null}
                   {rest.length ? (
