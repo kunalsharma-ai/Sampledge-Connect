@@ -44,7 +44,6 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'my-calendy',
       'journey',
       'feed',
-      'live',
       'streaks',
       'avatar',
       'publishing',
