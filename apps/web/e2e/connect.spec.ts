@@ -114,7 +114,7 @@ test('opens signed in, with the sections in their groups and no other menus', as
   for (const label of [
     ...['My Space', 'My Calendar', 'My Journey', 'Streaks & Rewards'],
     ...['Avatar Studio', 'Celebration', 'Insights', 'Games'],
-    ...['Brain Arena', 'Learning Hub', 'Network', 'Messages'],
+    ...['Brain Arena', 'Learning Hub', 'Network', 'Messages', 'Jobs'],
   ])
     await expect(menu.getByRole('button', { name: label }).first()).toBeAttached();
   // Messages first, Network second.
@@ -419,6 +419,51 @@ test('Network: quick filters, more filters, sections and what somebody prefers',
     'true',
   );
   await expect(ana.getByTestId('come-up-popular')).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('Jobs: one posts, another writes and applies, and only the poster sees who', async ({
+  browser,
+}) => {
+  const title = `Garden helper ${RUN}`;
+  const boss = await enter(browser, 'Nia', LISTS, 'jobs');
+  await boss.getByTestId('jobs-tab-post').click();
+  await boss.getByTestId('job-submit').click();
+  await expect(boss.getByRole('alert').first()).toBeVisible();
+  await boss.locator('#job-title').fill(title);
+  await boss.locator('#job-type').selectOption('part_time');
+  await boss.locator('#job-mode').selectOption('onsite');
+  await boss.locator('#job-experience').selectOption('any');
+  await boss.locator('#job-description').fill('Two mornings a week: water, cut and plant.');
+  await boss.locator('#job-country').selectOption('IN');
+  await boss.locator('#job-state').fill('Maharashtra');
+  await boss.locator('#job-city').fill('Pune');
+  await boss.getByTestId('job-submit').click();
+  await expect(boss.getByTestId('job-applications')).toBeVisible();
+
+  const page = await enter(browser, 'Max', LISTS, 'jobs');
+  await page.getByTestId('job-search').fill(title);
+  await expect(page.getByTestId('job-results')).toContainText('1 job found');
+  await page.getByTestId('job-card').first().click();
+  await page.getByTestId('job-interested').click();
+  await page.getByTestId('job-comment-send').click();
+  await expect(page.getByTestId('job-comment').first()).toContainText('interested');
+  await expect(page.getByTestId('job-applications')).toHaveCount(0);
+  await page.getByTestId('job-apply').click();
+  await page.getByTestId('apply-note').fill('I grew up on a farm and live close by.');
+  await page.getByTestId('apply-send').click();
+  await expect(page.getByTestId('job-applied')).toBeVisible();
+
+  await boss.getByTestId('jobs-tab-mine').click();
+  await boss
+    .getByTestId('my-posted')
+    .first()
+    .getByRole('button', { name: /applied/ })
+    .click();
+  await boss.getByTestId('applicant').first().click();
+  await expect(boss.getByTestId('application')).toContainText('I grew up on a farm');
+  await boss.getByTestId('answer-shortlisted').click();
+  await page.getByTestId('jobs-tab-mine').click();
+  await expect(page.getByText('Shortlisted')).toBeVisible();
 });
 
 test('SampConnect lists the members too, and connecting works from there', async ({ browser }) => {
