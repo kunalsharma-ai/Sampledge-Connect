@@ -230,6 +230,30 @@ export interface ProvisionResult {
   outcomes: ProvisionOutcome[];
 }
 
+/** A member who opened SampConnect on a panel and can't come in yet: MADP looks at once. */
+export interface PanelKnock {
+  panel: string;
+  externalUserId: string;
+  /** `missing`: no account. `guardian`: a teen whose parent's yes has not come here. */
+  state: 'missing' | 'guardian';
+  at: string;
+}
+/** `held`: MADP lacks something to decide (age or member type). `left_out`: not in the groups MADP chose. */
+export const KNOCK_ANSWERS = ['held', 'left_out'] as const;
+export type KnockAnswer = (typeof KNOCK_ANSWERS)[number];
+export const AnswerKnocksSchema = z.object({
+  answers: z
+    .array(
+      z.object({
+        panel: PanelIdSchema,
+        externalUserId: ForeignId,
+        reason: z.enum(KNOCK_ANSWERS),
+      }),
+    )
+    .min(1)
+    .max(100),
+});
+
 export interface PanelNetworkCounts {
   people: number;
   byState: Record<PanelState, number>;

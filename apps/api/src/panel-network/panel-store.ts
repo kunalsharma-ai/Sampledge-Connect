@@ -2,6 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Collection, Db } from 'mongodb';
 import {
   PanelNetworkSettingsSchema,
+  type KnockAnswer,
+  type PanelKnock,
   type PanelNetworkSettings,
   type PanelState,
 } from '@sampledge/contracts';
@@ -46,6 +48,19 @@ export interface PanelAccountDoc {
   linkedAt: Date;
 }
 
+/** Somebody a panel wanted to open SampConnect for and who can't come in yet. Same id as the account. */
+export interface PanelKnockDoc {
+  _id: string;
+  panel: string;
+  externalUserId: string;
+  state: PanelKnock['state'];
+  /** The newest try. */
+  at: Date;
+  /** Why MADP makes no account, or null while it has not looked. */
+  answer: KnockAnswer | null;
+  answeredAt: Date | null;
+}
+
 export interface PanelDoc {
   _id: string;
   name: string;
@@ -76,6 +91,7 @@ type SettingsDoc = { _id: 'settings' } & Partial<PanelNetworkSettings>;
 export class PanelStore {
   readonly people: Collection<PanelPersonDoc>;
   readonly accounts: Collection<PanelAccountDoc>;
+  readonly knocks: Collection<PanelKnockDoc>;
   readonly panels: Collection<PanelDoc>;
   /** Exists from the first connection code on, also after MADP was disconnected. */
   readonly link: Collection<MadpLinkDoc>;
@@ -84,6 +100,7 @@ export class PanelStore {
   constructor(@Inject(MONGO_DB) db: Db) {
     this.people = db.collection('panel_people');
     this.accounts = db.collection('panel_accounts');
+    this.knocks = db.collection('panel_knocks');
     this.panels = db.collection('panel_panels');
     this.link = db.collection('panel_settings');
     this.config = db.collection('panel_settings');

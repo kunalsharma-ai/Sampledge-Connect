@@ -195,6 +195,41 @@ describe('one person, one account', () => {
   });
 });
 
+describe('somebody at the door before MADP made the account', () => {
+  type Knocks = { knocks: { panel: string; externalUserId: string; state: string }[] };
+  const reason = async (id: string) => {
+    const r = await launch('t2o', id);
+    expect(r.status).toBe(404);
+    return (r.body as unknown as { error: { details: { reason: string } } }).error.details.reason;
+  };
+  const waiting = async () => (await admin<Knocks>('GET', 'knocks')).body.knocks;
+
+  it('is told to MADP once, and comes in as soon as the account is there', async () => {
+    expect(await reason('demo-t2o-early')).toBe('not_ready');
+    expect(await reason('demo-t2o-early')).toBe('not_ready');
+    expect((await waiting()).filter((k) => k.externalUserId === 'demo-t2o-early')).toMatchObject([
+      { panel: 't2o', state: 'missing' },
+    ]);
+    await provision(person('early'));
+    expect((await launch('t2o', 'demo-t2o-early')).status).toBe(200);
+    expect((await waiting()).some((k) => k.externalUserId === 'demo-t2o-early')).toBe(false);
+  });
+  it('hears why when MADP makes no account', async () => {
+    await reason('demo-t2o-young');
+    const said = await admin('POST', 'knocks/answers', {
+      answers: [{ panel: 't2o', externalUserId: 'demo-t2o-young', reason: 'held' }],
+    });
+    expect(said.body).toEqual({ answered: 1 });
+    expect(await reason('demo-t2o-young')).toBe('held');
+    expect((await waiting()).some((k) => k.externalUserId === 'demo-t2o-young')).toBe(false);
+  });
+  it('is asked about only with MADP’s key', async () => {
+    expect(
+      (await api(h, 'GET', '/v1/panel-network/admin/knocks', { token: keys.t2o })).status,
+    ).toBe(401);
+  });
+});
+
 describe('who can be found', () => {
   let me: Session;
   const found = async (q: string) => {
@@ -387,6 +422,11 @@ describe('teens', () => {
   it('get nothing without a guardian, and only games against the computer with one', async () => {
     await provision(teen('t1'), person('grown'));
     expect((await launch('t2o', 'demo-t2o-t1')).status).toBe(403);
+    // MADP hears of it, so a parent's yes counts within seconds
+    const door = await admin<{ knocks: object[] }>('GET', 'knocks');
+    expect(door.body.knocks).toContainEqual(
+      expect.objectContaining({ externalUserId: 'demo-t2o-t1', state: 'guardian' }),
+    );
     await provision(teen('t1', { guardianConsentAt: new Date().toISOString() }));
     const t = await open('t2o', 'demo-t2o-t1');
     const g = await open('t2o', 'demo-t2o-grown');
