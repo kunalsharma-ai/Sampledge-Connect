@@ -6,7 +6,7 @@ import type { ReceiptDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
 import { toMessage, toReceipt } from '../messages/message.mapper.js';
-import { receiptsOffAmong } from '../messages/receipt-privacy.js';
+import { receiptsOffAmong, restrictedBy } from '../messages/receipt-privacy.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { receiptForViewer } from '@sampledge/contracts';
 import { hiddenFor, toHiddenMessage } from '../messages/visibility.js';
@@ -82,6 +82,8 @@ export class SyncService {
       [ctx.userId, ...allReceipts.map((r) => r.userId)],
       this.entitlements,
     );
+    const others = allReceipts.map((r) => r.userId);
+    for (const id of await restrictedBy(this.db, ctx.tenantId, ctx.userId, others)) off.add(id);
     const results = readable.map((c) => {
       const got = pages.get(c.conversationId);
       return {

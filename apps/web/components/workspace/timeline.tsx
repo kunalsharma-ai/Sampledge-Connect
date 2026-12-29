@@ -93,8 +93,7 @@ import { GameCard } from './games';
 import { LoopCard } from '../loop/loop-card';
 import { LoopPending } from '../loop/loop-pending';
 import { ModuleActionCard, ModuleCard, WorkCard } from './work-cards';
-import type { MeetingSystemMetadata, Message } from '@sampledge/contracts';
-import { MessageLabels, ReminderCard } from './chat-spaces';
+import type { MeetingSystemMetadata } from '@sampledge/contracts';
 import { useI18n, useT } from '@sampledge/i18n/react';
 import { useMyBlockedIds } from '@/lib/my-safety';
 import { WINDOW_EDGE_PX, hiddenCount, showOlder } from '@/lib/message-window';
@@ -524,16 +523,6 @@ export function Timeline({
                   <ModuleActionCard message={m} directory={directory} />
                 ) : m.messageType === 'system' && m.metadata?.minutes && !m.deletedAt ? (
                   <MinutesCard message={m} me={me} directory={directory} />
-                ) : m.messageType === 'system' && m.metadata?.reminder && !m.deletedAt ? (
-                  <ReminderCard
-                    message={m as Message}
-                    onOpen={
-                      onOpenForwarded
-                        ? (conversationId, messageId) =>
-                            onOpenForwarded({ conversationId, messageId } as ForwardedSnapshot)
-                        : undefined
-                    }
-                  />
                 ) : m.messageType === 'system' &&
                   (m.metadata?.disappearing || m.metadata?.sharedTheme) &&
                   !m.deletedAt ? (
@@ -958,7 +947,6 @@ export function Timeline({
                           onToggle={(e, add) => onReact?.(m, e, add)}
                         />
                       ) : null}
-                      {!m.deletedAt ? <MessageLabels message={m as Message} /> : null}
                       {showStatus ? (
                         <div className="mt-0.5 flex min-h-4 max-w-full flex-wrap items-center justify-end gap-1.5 px-1 text-meta text-text-subtle">
                           {grouped ? (

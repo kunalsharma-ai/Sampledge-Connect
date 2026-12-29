@@ -68,7 +68,7 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { NetworkSettingsService } from '../network/network-settings.service.js';
 import { NetworkService } from '../network/network.service.js';
-import { DiscoveryIndexer, photoAudience, toPerson } from '../network/discovery-index.js';
+import { DiscoveryIndexer, photoAudience, toPerson, withPick } from '../network/discovery-index.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 
 /** Recognise the image from its bytes, not from what the client claims. */
@@ -117,7 +117,7 @@ function modeParam(mode: string): ProfileMode {
 /** Whether a viewer in the given relation may see a part with this audience. */
 export function audienceAllows(
   audience: ProfileAudience,
-  rel: { self: boolean; connection: boolean; signedIn?: boolean },
+  rel: Parameters<typeof audienceSees>[1],
 ): boolean {
   return audienceSees(audience, rel);
 }
@@ -172,8 +172,13 @@ export class RichProfileController {
     if (self) return { self, connection: true, blocked: false, blockedByMe: false };
     const t = this.db.for(ctx.tenantId);
     if (network) {
-      const [conn, blocks] = await Promise.all([
+      const [conn, follow, blocks] = await Promise.all([
         t.network_connections.findOne({ userId: ownerId, otherUserId: ctx.userId }),
+        t.network_follows.findOne({
+          followerId: ctx.userId,
+          targetType: 'user',
+          targetId: ownerId,
+        }),
         t.network_blocks
           .find({
             $or: [
@@ -186,6 +191,7 @@ export class RichProfileController {
       return {
         self,
         connection: !!conn,
+        following: !!follow,
         blocked: blocks.length > 0,
         blockedByMe: blocks.some((b) => b.userId === ctx.userId),
         blockedMe: blocks.some((b) => b.userId === ownerId),
@@ -211,6 +217,9 @@ export class RichProfileController {
     rel: {
       self: boolean;
       connection: boolean;
+      following?: boolean;
+      /** A connection this person picked. */
+      selected?: boolean;
       blocked: boolean;
       blockedByMe?: boolean;
       /** A private account the viewer doesn't follow and isn't connected to. */
@@ -221,6 +230,7 @@ export class RichProfileController {
   ): Promise<RichProfile> {
     const privacy = await this.privacyOf(user, net);
     const vis = { ...DEFAULT_PROFILE_VISIBILITY, ...(user.profileVisibility ?? {}) };
+    rel = { selected: vis.selectedUserIds.includes(ctx.userId), ...rel };
     const limited = profileLimited(vis, ctx.userId, rel);
     // Nobody sees contact details of members of MADP's panels (docs/panel-network.md).
     const can = (f: ProfileField) =>
@@ -484,21 +494,12 @@ export class RichProfileController {
     if ('blockedMe' in rel && rel.blockedMe) throw notFound('Person');
     // Private account (Instagram style): only followers and connections see the full profile.
     const privateLocked =
-      !!net?.privacy.privateAccount &&
-      !rel.self &&
-      !rel.connection &&
-      !(await this.db.for(ctx.tenantId).network_follows.findOne({
-        followerId: ctx.userId,
-        targetType: 'user',
-        targetId: id,
-      }));
+      !!net?.privacy.privateAccount && !rel.self && !rel.connection && !rel.following;
     const profile = await this.build(ctx, user, net, { ...rel, privateLocked });
     if (!network) return profile;
     const all = profile.limited && !profile.privateAccount ? null : await this.stats(ctx, id);
-    const stats =
-      all && net && !this.network.showsConnections(net, { ...rel, following: false })
-        ? { ...all, connections: null }
-        : all;
+    const seen = withPick(net?.discovery, { ...rel, following: !!rel.following }, ctx.userId);
+    const stats = all && net ? this.network.shownCounts(net, all, seen) : all;
     if (rel.self) return { ...profile, stats };
     const d = (await this.network.degrees(ctx.userId, [id])).get(id);
     return { ...profile, stats, degree: d?.degree ?? null, mutualConnections: d?.mutual ?? 0 };
@@ -520,8 +521,7 @@ export class RichProfileController {
     const ownerId = id === 'me' ? ctx.userId : id;
     if (ownerId !== ctx.userId) {
       const p = await this.get(ctx, ownerId);
-      if (p.limited || (k === 'connections' && p.stats?.connections === null))
-        throw forbidden('This list is private');
+      if (p.limited || p.stats?.[k] === null) throw forbidden('This list is private');
     }
     return this.network.peopleOf(ctx, ownerId, k, String(q).slice(0, 80));
   }
@@ -545,30 +545,38 @@ export class RichProfileController {
 
   /**
    * Your own profile the way somebody else gets it, built by the same code: as anyone without an
-   * account (`public`), a SampConnect user (`member`) or a connection.
+   * account (`public`), a SampConnect user (`member`), a follower, a connection, or a
+   * connection that was picked (`selected`).
    */
   @Get('me/profile/preview')
   async preview(@Ctx() ctx: TenantContext, @Query('as') as = 'member'): Promise<RichProfile> {
-    if (!['public', 'member', 'connection'].includes(as))
-      throw new AppError('VALIDATION_FAILED', 'as must be public, member or connection');
+    if (!['public', 'member', 'follower', 'connection', 'selected'].includes(as))
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'as must be public, member, follower, connection or selected',
+      );
     const { user, net } = await this.load(ctx, ctx.userId);
-    const connection = as === 'connection';
+    const connection = as === 'connection' || as === 'selected';
+    const following = as === 'follower';
     const profile = await this.build(ctx, user, net, {
       self: false,
       connection,
+      following,
+      selected: as === 'selected',
       blocked: false,
       signedIn: as !== 'public',
-      privateLocked: !!net?.privacy.privateAccount && !connection,
+      privateLocked: !!net?.privacy.privateAccount && !connection && !following,
     });
     if (!net) return profile;
     const all = profile.limited && !profile.privateAccount ? null : await this.stats(ctx, user._id);
-    const open = this.network.showsConnections(net, {
+    const seen = {
       self: false,
       connection,
-      following: false,
+      following,
+      selected: as === 'selected',
       signedIn: as !== 'public',
-    });
-    return { ...profile, stats: all && !open ? { ...all, connections: null } : all };
+    };
+    return { ...profile, stats: all && this.network.shownCounts(net, all, seen) };
   }
 
   @Patch('me/profile/full')

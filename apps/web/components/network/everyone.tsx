@@ -5,7 +5,7 @@ import type { ConnectPeoplePage } from '@sampledge/contracts';
 import { Button, Input, StateView, cn } from '@sampledge/ui';
 import { useConnectPages } from '@/lib/connect';
 import { useNetwork } from '@/lib/network';
-import { LoadMore } from '../connect/posts';
+import { LoadMore } from '../connect/load-more';
 import { MainAction } from './connect';
 import {
   MoreActions,
@@ -153,7 +153,7 @@ export function Everyone({
                 type="search"
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
-                placeholder="Search name or @username"
+                placeholder="Name, skill, interest or work"
                 aria-label="Search people"
                 data-testid="connect-search"
                 maxLength={80}

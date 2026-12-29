@@ -19,6 +19,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { meta } from '../auth/auth.controller.js';
 import { RateLimitService } from '../redis/redis.module.js';
+import { PresenceService } from '../presence/presence.service.js';
 import { NetworkService } from './network.service.js';
 import { StatusService } from './status.service.js';
 import { CommunitiesService } from './communities.service.js';
@@ -60,6 +61,7 @@ export class NetworkController {
     private readonly socialSide: SocialSideService,
     private readonly console: NetworkSettingsService,
     private readonly directory: PeopleDirectoryService,
+    private readonly presence: PresenceService,
   ) {}
 
   // Work session → network session
@@ -263,6 +265,30 @@ export class NetworkController {
   async unblock(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
     await this.network.assertNetwork(ctx);
     return this.protection.unblock(ctx, userId);
+  }
+  // Mute and restrict (docs/network.md → Mute and restrict)
+  @Put('muted/:userId')
+  @HttpCode(204)
+  mute(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    return this.network.quiet(ctx, userId, 'mute', true);
+  }
+  @Delete('muted/:userId')
+  @HttpCode(204)
+  async unmute(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    await this.network.quiet(ctx, userId, 'mute', false);
+    await this.presence.privacyChanged(ctx.tenantId, ctx.userId);
+  }
+  @Put('restricted/:userId')
+  @HttpCode(204)
+  async restrict(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    await this.network.quiet(ctx, userId, 'restrict', true);
+    await this.presence.privacyChanged(ctx.tenantId, ctx.userId);
+  }
+  @Delete('restricted/:userId')
+  @HttpCode(204)
+  async unrestrict(@Ctx() ctx: TenantContext, @Param('userId') userId: string) {
+    await this.network.quiet(ctx, userId, 'restrict', false);
+    await this.presence.privacyChanged(ctx.tenantId, ctx.userId);
   }
   @Post('reports')
   report(@Ctx() ctx: TenantContext, @Body() body: unknown) {

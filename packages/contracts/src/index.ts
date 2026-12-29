@@ -250,7 +250,7 @@ export * from './app-layout.js';
 export * from './partner.js';
 export * from './panel-network.js';
 export * from './panel-support.js';
-export * from './panel-content.js';
+export * from './sam-terms.js';
 export * from './plan-expiry.js';
 export * from './trinity.js';
 export * from './learning-solar.js';

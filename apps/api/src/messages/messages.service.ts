@@ -21,9 +21,6 @@ import {
   type MessageReactors,
   type Receipt,
   type SendMessageAck,
-  SetMessageLabelsRequestSchema,
-  labelsOf,
-  normalizeLabels,
   uuidv7,
   LoopOpError,
   loopNextCheck,
@@ -134,6 +131,17 @@ export class MessagesService {
       ctx,
       req.conversationId,
       'message.send',
+    );
+    await this.conversations.assertTextOnly(
+      ctx,
+      !!(
+        req.attachmentIds?.length ||
+        req.gif ||
+        req.sticker ||
+        req.avatarSticker ||
+        req.creative ||
+        req.greeting
+      ),
     );
     let replyParentSenderId: string | null = null;
     let threadRootId: string | null = null;
@@ -271,15 +279,12 @@ export class MessagesService {
     const forward = req.forwardOf
       ? await this.prepareForward(ctx, req.forwardOf, req.conversationId, ordered.length)
       : null;
-    if (ordered.length || gif)
-      await this.conversations.assertCanSendFiles(
+    if (ordered.length || gif) await this.conversations.assertCanSendFiles(ctx, conversation);
+    if (forward)
+      await this.conversations.assertTextOnly(
         ctx,
-        conversation,
-        ordered.map((f) => f.sizeBytes),
+        forward.copies.length > 0 || !!forward.gif || !!forward.creative,
       );
-    // Copies made by a forward or a GIF have the same limit as an upload.
-    for (const f of [...(forward?.copies ?? []), ...(gif?.copies ?? [])])
-      await this.conversations.assertFileFits(ctx, conversation, f.sizeBytes);
     // Platform safety (docs/safety.md): the one server-side check every chat text goes through.
     const surface = chatSurface(conversation);
     if (surface)
@@ -1318,47 +1323,6 @@ export class MessagesService {
     return dto;
   }
 
-  /**
-   * Labels (categories) on a message in your Personal Space. Replaces the whole list, so a
-   * retry from the offline queue is harmless; syncs to your devices as `message:updated`.
-   */
-  async setLabels(ctx: TenantContext, messageId: string, input: unknown): Promise<Message> {
-    const { labels } = parse(SetMessageLabelsRequestSchema, input);
-    const next = normalizeLabels(labels);
-    const t = this.db.for(ctx.tenantId);
-    const m = await t.messages.findOne({ _id: messageId });
-    if (!m) throw notFound('Message');
-    await this.conversations.authorize(ctx, m.conversationId, 'conversation.read');
-    if (!(await this.conversations.isOwnPersonalSpace(ctx, m.conversationId)))
-      throw new AppError('VALIDATION_FAILED', 'Labels are for messages in your Personal Space');
-    if (m.deletedAt) throw new AppError('CONFLICT', 'Message was deleted');
-    const result = await withLock(
-      this.redis,
-      this.lockKey(ctx.tenantId, m.conversationId),
-      async () => {
-        const cur = await t.messages.findOne({ _id: messageId });
-        if (!cur || cur.deletedAt) throw new AppError('CONFLICT', 'Message was deleted');
-        const prev = labelsOf(cur);
-        if (prev.length === next.length && prev.every((l, i) => l === next[i]))
-          return { doc: cur, changed: false };
-        const seq = await this.nextSequence(ctx.tenantId, m.conversationId, false);
-        const metadata = { ...cur.metadata };
-        if (next.length) metadata.labels = next;
-        else delete metadata.labels;
-        const doc = await t.messages.findOneAndUpdate(
-          { _id: messageId },
-          { $set: { metadata, changeSequence: seq } },
-          { returnDocument: 'after' },
-        );
-        return { doc: doc!, changed: true };
-      },
-    );
-    const dto = toMessage(result.doc);
-    if (result.changed)
-      this.realtime.toConversation(ctx.tenantId, m.conversationId, 'message:updated', dto);
-    return dto;
-  }
-
   async history(ctx: TenantContext, conversationId: string, query: unknown): Promise<Message[]> {
     const q = parse(ListMessagesQuerySchema, query);
     await this.conversations.authorize(ctx, conversationId, 'conversation.read');
@@ -1439,7 +1403,9 @@ export class MessagesService {
           .toArray()
       ).map((x) => x.userId);
       const off = await receiptsOffAmong(this.db, ctx.tenantId, memberIds, this.entitlements);
-      if (off.size === 0)
+      const me = await t.users.findOne({ _id: ctx.userId }, { projection: { restrictedIds: 1 } });
+      const shy = new Set(me?.restrictedIds ?? []);
+      if (off.size === 0 && !memberIds.some((id) => shy.has(id)))
         this.realtime.toConversation(ctx.tenantId, req.conversationId, 'receipt:updated', receipt);
       else
         for (const id of memberIds)
@@ -1447,7 +1413,7 @@ export class MessagesService {
             ctx.tenantId,
             id,
             'receipt:updated',
-            receiptForViewer(receipt, id, off),
+            receiptForViewer(receipt, id, shy.has(id) ? new Set([...off, ctx.userId]) : off),
           );
     } else {
       this.realtime.toUser(ctx.tenantId, ctx.userId, 'receipt:updated', receipt);

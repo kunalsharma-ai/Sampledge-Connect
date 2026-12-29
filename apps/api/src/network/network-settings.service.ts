@@ -152,7 +152,7 @@ export class NetworkSettingsService {
       if (
         typeof v === 'string' &&
         v !== before[k] &&
-        ['members', 'connections', 'hidden'].includes(v) &&
+        ['members', 'followers', 'connections', 'selected', 'hidden'].includes(v) &&
         !(s.audiences as string[]).includes(v)
       )
         throw new AppError('VALIDATION_FAILED', 'That choice is not available');

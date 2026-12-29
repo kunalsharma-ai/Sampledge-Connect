@@ -10,13 +10,17 @@ import { CoverFramingSchema, type CoverInfo } from './profile-cover.js';
 
 /**
  * Who can see a part of your profile, widest first. 'everyone' includes public pages, 'members'
- * is anyone signed in to SampConnect, 'nobody' = only you. 'hidden' is only you as well, and
+ * is anyone signed in to SampConnect, 'followers' are the people who follow you and your
+ * connections, 'selected' are the connections you picked (`ProfileVisibility.selectedUserIds`),
+ * 'nobody' = only you. 'hidden' is only you as well, and
  * SampConnect doesn't use it for search or suggestions either.
  */
 export const PROFILE_AUDIENCES = [
   'everyone',
   'members',
+  'followers',
   'connections',
+  'selected',
   'nobody',
   'hidden',
 ] as const;
@@ -26,7 +30,9 @@ export type ProfileAudience = z.infer<typeof ProfileAudienceSchema>;
 export const PROFILE_AUDIENCE_LABELS: Record<ProfileAudience, { label: string; hint: string }> = {
   everyone: { label: 'Everyone', hint: 'Also people without an account, on pages you share' },
   members: { label: 'SampConnect users', hint: 'Anyone who is signed in' },
+  followers: { label: 'Followers', hint: 'People who follow you, and your connections' },
   connections: { label: 'Connections only', hint: 'People you are connected with' },
+  selected: { label: 'Selected people', hint: 'Only the connections you pick' },
   nobody: { label: 'Only me', hint: 'You see it on your own profile' },
   hidden: { label: 'Hidden', hint: 'Nobody sees it, and it is not used for suggestions' },
 };
@@ -34,12 +40,22 @@ export const PROFILE_AUDIENCE_LABELS: Record<ProfileAudience, { label: string; h
 /** The one place that decides whether somebody may see a part with this audience. */
 export function audienceSees(
   a: ProfileAudience,
-  viewer: { self?: boolean; connection?: boolean; signedIn?: boolean },
+  viewer: {
+    self?: boolean;
+    connection?: boolean;
+    /** They follow this person. */
+    following?: boolean;
+    /** They are on this person's list of selected people. */
+    selected?: boolean;
+    signedIn?: boolean;
+  },
 ): boolean {
   if (viewer.self) return true;
   if (a === 'everyone') return true;
   if (a === 'members') return viewer.signedIn !== false;
-  return a === 'connections' && !!viewer.connection;
+  if (a === 'followers') return !!viewer.following || !!viewer.connection;
+  if (a === 'connections') return !!viewer.connection;
+  return a === 'selected' && !!viewer.selected && !!viewer.connection;
 }
 
 /** The narrowest of several audiences. */
@@ -1218,11 +1234,11 @@ export interface SkillEndorsement {
 }
 
 /** Counts shown under a Network profile's name. */
+/** null: this person keeps that list private. */
 export interface ProfileStats {
   posts: number;
-  followers: number;
-  following: number;
-  /** null: this person keeps the list of their connections private. */
+  followers: number | null;
+  following: number | null;
   connections: number | null;
 }
 

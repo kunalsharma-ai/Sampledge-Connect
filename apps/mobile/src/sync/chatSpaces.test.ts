@@ -202,14 +202,4 @@ describe('Archive setting and reminders on the phone', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(t.server.reminders.map((r) => r.reminderId)).toEqual(['r1']);
   });
-
-  it('labels show on the message at once', async () => {
-    const t = await setup();
-    await t.store.applyServerMessages([
-      serverMessage({ conversationId: 'c1', serverSequence: 1, messageId: 'm1' }),
-    ]);
-    const m = (await t.store.listMessages('c1'))[0]!;
-    await t.engine.setLabels(m, ['Ideas', ' ideas ', 'To do']);
-    expect((await t.store.listMessages('c1'))[0]!.metadata.labels).toEqual(['Ideas', 'To do']);
-  });
 });

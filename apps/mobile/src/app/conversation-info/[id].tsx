@@ -1,5 +1,4 @@
 import {
-  PERSONAL_SPACE_SUBTITLE,
   groupAllows,
   isGroupAdmin,
   type GroupSettings,
@@ -11,7 +10,6 @@ import { DeleteConfirm } from '../../components/DeleteConfirm';
 import * as Clipboard from 'expo-clipboard';
 import { GroupIconView } from '../../components/GroupIcon';
 import { GroupIconSheet } from '../../components/GroupIconSheet';
-import { PersonalSpaceAvatar } from '../../components/ChatSpaces';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -81,8 +79,7 @@ export default function ConversationInfo() {
   }
 
   const title = conversationTitle(conv, nameOf, selfId);
-  // My Personal Space has no members to manage, like a direct message.
-  const isDm = conv.kind === 'dm' || conv.kind === 'personal';
+  const isDm = conv.kind === 'dm';
   const member = conv.myRole !== null;
   const can = (p: Parameters<typeof canInConversation>[2]) => canInConversation(conv, role, p);
   const isGroup = conv.kind === 'group';
@@ -182,9 +179,7 @@ export default function ConversationInfo() {
       />
       <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}>
         <View style={styles.hero}>
-          {conv.kind === 'personal' ? (
-            <PersonalSpaceAvatar size={72} />
-          ) : isDm ? (
+          {isDm ? (
             <Avatar name={title} size={72} />
           ) : (
             <Pressable
@@ -229,11 +224,6 @@ export default function ConversationInfo() {
               : ''}
             {isUnjoinedChannel(conv) ? ' · Not joined' : ''}
           </Text>
-          {conv.kind === 'personal' ? (
-            <Text tone="muted" style={{ textAlign: 'center' }}>
-              {PERSONAL_SPACE_SUBTITLE}
-            </Text>
-          ) : null}
           {conv.topic ? (
             <Text tone="muted" style={{ textAlign: 'center' }}>
               {conv.topic}
@@ -391,47 +381,45 @@ export default function ConversationInfo() {
               </View>
               <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
             </Pressable>
-            {conv.kind !== 'personal' ? (
-              <View
-                testID="shared-chat-theme"
-                style={[
-                  styles.row,
-                  { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
-                ]}
-              >
-                <Ionicons name="people-outline" size={20} color={c.accent} />
-                <View style={{ flex: 1 }}>
-                  <Text variant="bodyStrong">
-                    {conv.kind === 'dm' ? 'Theme for both' : 'Theme for everyone'}
-                  </Text>
-                  <Text variant="meta" tone="muted">
-                    {conv.sharedTheme
-                      ? `“${conv.sharedTheme.name}”, set by ${
-                          conv.sharedTheme.setBy === selfId ? 'you' : nameOf(conv.sharedTheme.setBy)
-                        }`
-                      : 'None. Share one from My chat theme → Apply for both.'}
-                  </Text>
-                </View>
-                {conv.sharedTheme &&
-                (conv.kind === 'dm' || conv.myRole === 'owner' || conv.myRole === 'moderator') ? (
-                  <Pressable
-                    testID="reset-shared-theme"
-                    accessibilityRole="button"
-                    accessibilityLabel="Reset shared theme"
-                    hitSlop={8}
-                    onPress={() =>
-                      void engine
-                        .setSharedTheme(id, null)
-                        .catch((e: Error) => Alert.alert('Couldn’t reset the theme', e.message))
-                    }
-                  >
-                    <Text variant="meta" style={{ color: c.accent }}>
-                      Reset
-                    </Text>
-                  </Pressable>
-                ) : null}
+            <View
+              testID="shared-chat-theme"
+              style={[
+                styles.row,
+                { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+              ]}
+            >
+              <Ionicons name="people-outline" size={20} color={c.accent} />
+              <View style={{ flex: 1 }}>
+                <Text variant="bodyStrong">
+                  {conv.kind === 'dm' ? 'Theme for both' : 'Theme for everyone'}
+                </Text>
+                <Text variant="meta" tone="muted">
+                  {conv.sharedTheme
+                    ? `“${conv.sharedTheme.name}”, set by ${
+                        conv.sharedTheme.setBy === selfId ? 'you' : nameOf(conv.sharedTheme.setBy)
+                      }`
+                    : 'None. Share one from My chat theme → Apply for both.'}
+                </Text>
               </View>
-            ) : null}
+              {conv.sharedTheme &&
+              (conv.kind === 'dm' || conv.myRole === 'owner' || conv.myRole === 'moderator') ? (
+                <Pressable
+                  testID="reset-shared-theme"
+                  accessibilityRole="button"
+                  accessibilityLabel="Reset shared theme"
+                  hitSlop={8}
+                  onPress={() =>
+                    void engine
+                      .setSharedTheme(id, null)
+                      .catch((e: Error) => Alert.alert('Couldn’t reset the theme', e.message))
+                  }
+                >
+                  <Text variant="meta" style={{ color: c.accent }}>
+                    Reset
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
             <Pressable
               onPress={() =>
                 router.push({ pathname: '/chat-background', params: { conversationId: id, title } })
@@ -712,15 +700,13 @@ export default function ConversationInfo() {
               icon={conv.myFavourite ? 'star' : 'star-outline'}
               onPress={() => void engine.setMyFavourite([id], !conv.myFavourite)}
             />
-            {conv.kind !== 'personal' ? (
-              <Button
-                title={conv.myArchived ? 'Unarchive chat' : 'Archive chat (only for you)'}
-                kind="quiet"
-                icon={conv.myArchived ? 'arrow-undo-outline' : 'archive-outline'}
-                accessibilityLabel={conv.myArchived ? 'Unarchive chat' : 'Archive chat'}
-                onPress={() => void engine.setMyArchived([id], !conv.myArchived)}
-              />
-            ) : null}
+            <Button
+              title={conv.myArchived ? 'Unarchive chat' : 'Archive chat (only for you)'}
+              kind="quiet"
+              icon={conv.myArchived ? 'arrow-undo-outline' : 'archive-outline'}
+              accessibilityLabel={conv.myArchived ? 'Unarchive chat' : 'Archive chat'}
+              onPress={() => void engine.setMyArchived([id], !conv.myArchived)}
+            />
           </View>
         ) : null}
 

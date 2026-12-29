@@ -366,7 +366,7 @@ export const NETWORK_TOPICS = {
 
 // ─── the privacy page ────────────────────────────────────────────────────────
 
-type PrivacyNetField = 'fullName' | 'connectionList' | 'mutualConnections';
+type PrivacyNetField = 'fullName' | 'connectionList' | 'followLists' | 'mutualConnections';
 export type ProfilePrivacyRow =
   { profile: ProfileField } | { net: PrivacyNetField; label: string; hint: string };
 
@@ -407,9 +407,14 @@ export const PROFILE_PRIVACY_GROUPS: { title: string; rows: ProfilePrivacyRow[] 
     ],
   },
   {
-    title: 'Your connections',
+    title: 'Connections and followers',
     rows: [
       { net: 'connectionList', label: 'Connection list', hint: 'Who you are connected with' },
+      {
+        net: 'followLists',
+        label: 'Followers and following',
+        hint: 'Who follows you, and who you follow',
+      },
       {
         net: 'mutualConnections',
         label: 'Mutual connections',

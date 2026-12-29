@@ -41,7 +41,6 @@ import {
   type NetworkProfile,
   type NetworkStatus,
   type StatusAudience,
-  type StatusFeed,
   type StatusKind,
   type StatusList,
   type StatusViewerEntry,

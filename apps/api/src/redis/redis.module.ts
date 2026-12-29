@@ -71,6 +71,8 @@ const POLICIES = {
   /** A member writing to the support team, and the files they add. */
   support_message: { points: 20, duration: 60 },
   support_file: { points: 20, duration: 3600 },
+  /** Complaints to the Grievance Officer. */
+  grievance: { points: 10, duration: 86_400 },
   /** A Sampledge module's server calling the integration API (per tenant and module). */
   module_api: { points: 600, duration: 60 },
   /** The chat frame of a client's own app greeting somebody, per IP (offices share one). */

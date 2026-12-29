@@ -7,6 +7,7 @@ import { Globe, Lock, Megaphone, UserPlus, Users } from 'lucide-react';
 import type {
   Community,
   NetworkInvitePreview,
+  PersonWithRelationship,
   PublicCommunity,
   PublicProfile,
 } from '@sampledge/contracts';
@@ -98,6 +99,52 @@ function SignupCard({
   );
 }
 
+/**
+ * A shared link to somebody without a public page: it says nothing about them, not even whether they
+ * exist. Signed in, it opens their profile as far as it is open to you.
+ */
+function NotPublic({ handle }: { handle: string }) {
+  const auth = useAuth();
+  const token = useNetworkAction();
+  const router = useRouter();
+  const [note, setNote] = React.useState<string | null>(null);
+  const open = async () => {
+    try {
+      const found = await apiRequest<PersonWithRelationship[]>(
+        'GET',
+        `/v1/network/search?q=${encodeURIComponent(`@${handle}`)}`,
+        { token: await token() },
+      );
+      const p = found.find((x) => x.person.handle === handle.toLowerCase());
+      if (p) router.push(`/app?profile=${p.person.userId}`);
+      else setNote('Nobody with this Connect ID can be found.');
+    } catch (e) {
+      setNote(errorText(e));
+    }
+  };
+  return (
+    <PublicShell>
+      <StateView
+        state="empty"
+        title={`Find @${handle} on SampConnect`}
+        description={
+          note ??
+          'Profiles open after you sign in. If you use SampConnect from your panel’s dashboard, open it there and search for this Connect ID.'
+        }
+        action={
+          auth.status === 'signed-in' ? (
+            <Button onClick={() => void open()}>Open profile</Button>
+          ) : (
+            <Button asChild>
+              <Link href="/login">Sign in</Link>
+            </Button>
+          )
+        }
+      />
+    </PublicShell>
+  );
+}
+
 export function PublicProfilePage({ handle }: { handle: string }) {
   const { data, error } = usePublic<PublicProfile>(
     `/v1/network/public/profiles/${encodeURIComponent(handle)}`,
@@ -106,16 +153,7 @@ export function PublicProfilePage({ handle }: { handle: string }) {
   const router = useRouter();
   const networkToken = useNetworkAction();
   const [done, setDone] = React.useState<string | null>(null);
-  if (error)
-    return (
-      <PublicShell>
-        <StateView
-          state="empty"
-          title="This profile isn’t public"
-          description="The person may have made it private, or the link is wrong."
-        />
-      </PublicShell>
-    );
+  if (error) return <NotPublic handle={handle} />;
   if (!data)
     return (
       <PublicShell>

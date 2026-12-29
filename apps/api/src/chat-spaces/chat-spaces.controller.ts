@@ -14,19 +14,17 @@ import {
 import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { ConversationsService } from '../conversations/conversations.service.js';
-import { MessagesService } from '../messages/messages.service.js';
 import { SearchService } from '../search/search.service.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { ChatSpacesService } from './chat-spaces.service.js';
 
-/** Archived Chats and My Personal Space (docs/chat-spaces.md). */
+/** Archived Chats and reminders (docs/chat-spaces.md). */
 @Controller('v1')
 @UseGuards(AuthGuard)
 export class ChatSpacesController {
   constructor(
     private readonly spaces: ChatSpacesService,
     private readonly conversations: ConversationsService,
-    private readonly messages: MessagesService,
     private readonly search: SearchService,
     private readonly entitlements: EntitlementsService,
   ) {}
@@ -83,22 +81,6 @@ export class ChatSpacesController {
   @Put('me/chat-prefs')
   setPrefs(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.spaces.setPrefs(ctx, body);
-  }
-
-  /** Your Personal Space (made on first use). */
-  @Get('personal-space')
-  personalSpace(@Ctx() ctx: TenantContext) {
-    return this.conversations.personalSpace(ctx);
-  }
-
-  @Get('personal-space/items')
-  items(@Ctx() ctx: TenantContext, @Query() query: Record<string, string>) {
-    return this.spaces.items(ctx, query);
-  }
-
-  @Put('messages/:id/labels')
-  setLabels(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
-    return this.messages.setLabels(ctx, id, body);
   }
 
   @Get('reminders')

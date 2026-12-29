@@ -1,8 +1,7 @@
 'use client';
 import * as React from 'react';
-import type { StatusFeed } from '@sampledge/contracts';
 import { Avatar } from '@sampledge/ui';
-import { useNet, useNetworkOptional, useStatusFeed } from '@/lib/network';
+import { useNetworkOptional, useStatusFeed } from '@/lib/network';
 import { StatusRing } from '../network/status-ring';
 
 /**

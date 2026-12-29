@@ -123,8 +123,16 @@ function People() {
         { id: 'connections', label: 'Connections', count: counts?.connections ?? undefined },
         ...(follow
           ? [
-              { id: 'followers' as const, label: 'Followers', count: counts?.followers },
-              { id: 'following' as const, label: 'Following', count: counts?.following },
+              {
+                id: 'followers' as const,
+                label: 'Followers',
+                count: counts?.followers ?? undefined,
+              },
+              {
+                id: 'following' as const,
+                label: 'Following',
+                count: counts?.following ?? undefined,
+              },
             ]
           : []),
       ]}

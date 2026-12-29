@@ -312,7 +312,8 @@ export class CelebrationsService implements OnModuleInit, OnApplicationShutdown 
     if (!policy.birthdaysEnabled || !prefsOf(owner).celebrateMine) return false;
     if (this.limitedFor(owner, viewerId, rel)) return false;
     const audience = { ...DEFAULT_PROFILE_PRIVACY, ...(owner.profilePrivacy ?? {}) }.birthday;
-    return audienceSees(audience, rel);
+    const picked = owner.profileVisibility?.selectedUserIds?.includes(viewerId) ?? false;
+    return audienceSees(audience, { ...rel, following: rel.follower, selected: picked });
   }
 
   /**

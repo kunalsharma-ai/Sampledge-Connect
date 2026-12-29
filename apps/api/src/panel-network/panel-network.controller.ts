@@ -136,4 +136,14 @@ export class MyConnectController {
   leave(@Ctx() ctx: TenantContext) {
     return this.svc.leave(ctx);
   }
+  @Post('terms')
+  @HttpCode(200)
+  terms(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.svc.acceptTerms(ctx, body);
+  }
+  @Post('delete')
+  @HttpCode(200)
+  remove(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.svc.deleteMine(ctx, body);
+  }
 }

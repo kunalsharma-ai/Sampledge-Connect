@@ -22,7 +22,6 @@ import {
   ShieldAlert,
   SmilePlus,
   Stamp,
-  Tag,
   Trash2,
   Users,
   Info,
@@ -399,8 +398,6 @@ export interface ExtraActions {
   /** "Remind me" about this message (docs/chat-spaces.md); `reminderSet` when one is waiting. */
   onRemind?: () => void;
   reminderSet?: boolean;
-  /** My Personal Space: organise the message with labels. */
-  onLabels?: () => void;
   /** Your own messages: who has seen it and when (docs/groups.md → Seen by). */
   onInfo?: () => void;
   /** Copy the words, a link that opens this message (members only), or share it. */
@@ -431,7 +428,6 @@ export function MessageActions({
   onReportThreat,
   onRemind,
   reminderSet,
-  onLabels,
   onInfo,
   onCopy,
   onCopyLink,
@@ -506,7 +502,6 @@ export function MessageActions({
         icon: AlarmClock,
         run: onRemind,
       },
-      onLabels && { label: 'Labels', icon: Tag, run: onLabels },
     ],
     [
       onCreateTask && {

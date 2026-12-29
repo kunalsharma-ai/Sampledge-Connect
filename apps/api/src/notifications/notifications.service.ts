@@ -1354,29 +1354,25 @@ export class NotificationsService {
   }
 
   /**
-   * A "Remind me" came due: the reminder card in the person's Personal Space notifies them
-   * (in-app, live event, push). Muting the Personal Space ('none') keeps the card but sends
-   * nothing; do-not-disturb holds the push as for any message. Idempotent per card.
+   * A "Remind me" came due: it points at the message itself (in-app, live event, push). Asked for
+   * by the person, so a muted chat still reminds; do-not-disturb holds the push as for any message.
    */
   async notifyReminder(
     tenantId: string,
-    card: Pick<MessageDoc, '_id' | 'conversationId' | 'senderId'>,
+    about: Pick<MessageDoc, '_id' | 'conversationId'>,
     userId: string,
     preview: string,
   ): Promise<void> {
     const t = this.db.for(tenantId);
-    const member = await t.conversation_members.findOne(
-      { conversationId: card.conversationId, userId },
-      { projection: { notifyLevel: 1 } },
-    );
-    if ((member?.notifyLevel ?? 'all') === 'none') return;
+    // One notification per message: the reminder takes the place of the one from when it arrived.
+    await t.notifications.deleteMany({ userId, messageId: about._id });
     let d: NotificationDoc;
     try {
       d = await t.notifications.insertOne({
         userId,
         kind: 'reminder',
-        conversationId: card.conversationId,
-        messageId: card._id,
+        conversationId: about.conversationId,
+        messageId: about._id,
         actorId: userId,
         preview: preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
         createdAt: new Date(),
@@ -1390,14 +1386,14 @@ export class NotificationsService {
     const unreadCount = await t.notifications.countDocuments({ userId, readAt: null });
     const data: PushData = {
       type: 'message',
-      conversationId: card.conversationId,
-      messageId: card._id,
+      conversationId: about.conversationId,
+      messageId: about._id,
       kind: 'reminder',
       notificationId: d._id,
       unreadCount,
     };
     void this.pushToUsers(tenantId, [userId], 'Reminder', preview, { ...data }).catch((e) =>
-      this.log.warn(`reminder push failed for ${card._id}: ${String(e)}`),
+      this.log.warn(`reminder push failed for ${about._id}: ${String(e)}`),
     );
   }
 

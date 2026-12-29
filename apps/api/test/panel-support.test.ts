@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SAM_TERMS_VERSION } from '@sampledge/contracts';
 import type {
   AdminSupportPage,
   AdminSupportThread,
@@ -18,6 +19,7 @@ import { api, device, startHarness, type Harness } from './harness.js';
  * The chat every panel member has with their panel's team (docs/panel-network.md → Support chat):
  * asked in SampConnect, answered in MADP, under the team's name.
  */
+const AGREED = { version: SAM_TERMS_VERSION, acceptedAt: '2026-12-29T00:00:00.000Z' };
 const MADP = 'demo-madp-key-for-tests-only-0123456789';
 const DAY = 86_400_000;
 const PNG = Buffer.from(
@@ -47,7 +49,7 @@ const person = (id: string, over: Partial<PanelPersonInput> = {}): PanelPersonIn
 const open = async (panel: string, externalUserId: string): Promise<Session> => {
   const t = await api<PanelLaunchTicket>(h, 'POST', '/v1/panel-network/launch', {
     token: keys[panel],
-    body: { externalUserId },
+    body: { externalUserId, terms: AGREED },
   });
   expect(t.status, JSON.stringify(t.body)).toBe(200);
   const s = await api<Session>(h, 'POST', '/v1/auth/launch/exchange', {
@@ -75,7 +77,7 @@ const news = async (panel: string, externalUserId: string) =>
   (
     await api<PanelNews>(h, 'POST', '/v1/panel-network/news', {
       token: keys[panel],
-      body: { externalUserId },
+      body: { externalUserId, terms: AGREED },
     })
   ).body.items;
 

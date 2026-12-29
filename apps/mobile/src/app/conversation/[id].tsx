@@ -44,14 +44,9 @@ import { TypingBubble, TypingLine } from '../../components/TypingBubble';
 import { MaintenanceStrip } from '../../components/SystemNotices';
 import { ConnectivityBanner } from '../../components/Connectivity';
 import { ChatModeToggle } from '../../components/ChatModeToggle';
-import { LabelsSheet, PersonalSpaceAvatar } from '../../components/ChatSpaces';
 import { ScheduleSheet } from '../../components/ScheduleSheet';
 import { formatRemindAt, useReminders } from '../../state/useChatSpaces';
-import {
-  labelsOf as labelsOfMessage,
-  PERSONAL_SPACE_SUBTITLE,
-  reminderPresets,
-} from '@sampledge/contracts';
+import { reminderPresets } from '@sampledge/contracts';
 import { NOTIFY_ICON, NotifyLevelSheet } from '../../components/NotifyLevelSheet';
 import { netErrorText } from '../../components/NetworkBits';
 import { AccountStatusBar } from '../../components/safety/AccountStatus';
@@ -78,7 +73,7 @@ import {
 } from '@sampledge/contracts';
 import * as Clipboard from 'expo-clipboard';
 import { Share } from 'react-native';
-import { useInNetwork, useNet } from '../../state/useNetwork';
+import { useInNetwork } from '../../state/useNetwork';
 import { useChatImageSlot } from '../../lib/chatImageStore';
 import { pickChatImage } from '../../lib/chatImage';
 import { useSharedChatImage } from '../../lib/sharedChatImage';
@@ -190,7 +185,6 @@ function Conversation() {
   const list = useRef<FlatList<LocalMessage>>(null);
   const [sheetFor, setSheetFor] = useState<LocalMessage | null>(null);
   const [remindFor, setRemindFor] = useState<LocalMessage | null>(null);
-  const [labelFor, setLabelFor] = useState<LocalMessage | null>(null);
   const reminders = useReminders();
   const [mode, setMode] = useState<ComposerMode>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
@@ -296,7 +290,7 @@ function Conversation() {
       messageId?: string | null;
     } | null,
   ) =>
-    !m || !conv || conv.kind === 'personal' || !m.messageId
+    !m || !conv || !m.messageId
       ? null
       : messageReadAction(
           {
@@ -382,13 +376,12 @@ function Conversation() {
     conv?.group?.app && conv.group.sharedApps && !conv.group.sharedApps.includes(conv.group.app)
       ? conv.group.app
       : null;
-  const personal = conv?.kind === 'personal';
   // Room for the name in the header: the width minus the back arrow and the icons shown.
   const { width: screenWidth } = useWindowDimensions();
   const headerIcons =
     1 +
     (conv && conv.myRole !== null && conv.notifyLevel !== 'all' ? 1 : 0) +
-    (personal ? 1 : callsOn && conv && conv.myRole !== null && !conv.archivedAt ? 2 : 0);
+    (callsOn && conv && conv.myRole !== null && !conv.archivedAt ? 2 : 0);
   const headerRoom = Math.max(110, screenWidth - 72 - headerIcons * 39);
   // A DM with someone you blocked: no composer, an Unblock instead (personal space).
   const blockedIds = useMyBlockedIds();
@@ -619,8 +612,6 @@ function Conversation() {
         }).catch(() => undefined);
       case 'remind':
         return setRemindFor(m);
-      case 'labels':
-        return setLabelFor(m);
       case 'save':
       case 'unsave':
         return serverStep(engine.setBookmark(m.messageId!, action === 'save'));
@@ -746,8 +737,7 @@ function Conversation() {
                     maxWidth: '100%',
                   }}
                 >
-                  {personal ? <PersonalSpaceAvatar size={26} /> : null}
-                  {conv && !personal && conv.kind !== 'dm' ? (
+                  {conv && conv.kind !== 'dm' ? (
                     <GroupIconView
                       icon={conv.group?.icon}
                       name={title}
@@ -774,11 +764,7 @@ function Conversation() {
                     onPress={() => setTimerOpen(true)}
                   />
                 </View>
-                {personal ? (
-                  <Text variant="meta" tone="muted" numberOfLines={1}>
-                    {PERSONAL_SPACE_SUBTITLE}
-                  </Text>
-                ) : typingNames.length ? (
+                {typingNames.length ? (
                   <TypingLine
                     names={typingNames}
                     direct={conv?.kind === 'dm'}
@@ -808,23 +794,7 @@ function Conversation() {
             headerRight: () =>
               conv ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  {personal ? (
-                    <Pressable
-                      onPress={() => router.push('/personal-items')}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel="Saved items"
-                      style={{ paddingHorizontal: space.sm }}
-                    >
-                      <Ionicons name="albums-outline" size={22} color={theme.colors.accent} />
-                    </Pressable>
-                  ) : null}
-                  {callsOn &&
-                  !personal &&
-                  conv.myRole !== null &&
-                  !conv.archivedAt &&
-                  !blockedDm &&
-                  !disabledDm
+                  {callsOn && conv.myRole !== null && !conv.archivedAt && !blockedDm && !disabledDm
                     ? (['audio', 'video'] as const)
                         .filter((m) => (m === 'video' ? callChoices.video : callChoices.voice))
                         .map((m) => (
@@ -925,7 +895,7 @@ function Conversation() {
                 setSearching(true);
               },
             },
-            ...(personal || conv?.myRole == null
+            ...(conv?.myRole == null
               ? []
               : [
                   {
@@ -1346,16 +1316,14 @@ function Conversation() {
                 placeholder={
                   threadRoot
                     ? 'Reply in thread'
-                    : personal
-                      ? 'Write a note, or add a file'
-                      : side
-                        ? t('Message in {app}', { app: shortSideName(side) })
-                        : conv?.kind === 'dm'
-                          ? `Message ${title.split(' ')[0]}`
-                          : 'Message'
+                    : side
+                      ? t('Message in {app}', { app: shortSideName(side) })
+                      : conv?.kind === 'dm'
+                        ? `Message ${title.split(' ')[0]}`
+                        : 'Message'
                 }
                 // @mentions only where there is a group to mention in (not one-to-one chats).
-                members={conv?.kind === 'dm' || personal ? [] : members}
+                members={conv?.kind === 'dm' ? [] : members}
                 fill={fill}
                 mode={mode}
                 onCancelMode={() => setMode(null)}
@@ -1411,8 +1379,7 @@ function Conversation() {
               tenantRole === 'admin')
           }
           reminderSet={!!sheetFor?.messageId && reminders.byMessage.has(sheetFor.messageId)}
-          canLabel={personal}
-          canThread={!threadRoot && !personal && threadsOn}
+          canThread={!threadRoot && threadsOn}
           canClosePoll={
             !!sheetFor?.poll &&
             !pollIsClosed(sheetFor.poll) &&
@@ -1431,7 +1398,7 @@ function Conversation() {
             const r = remindFor?.messageId ? reminders.byMessage.get(remindFor.messageId) : null;
             return r
               ? `Reminder set for ${formatRemindAt(r.remindAt)}. Pick a new time to move it.`
-              : 'It arrives in My Personal Space and notifies you, on all your devices.';
+              : 'You get a notification that opens the message, on all your devices.';
           })()}
           quickPicks={reminderPresets}
           pickVerb="Remind me"
@@ -1460,11 +1427,6 @@ function Conversation() {
               />
             ) : null;
           })()}
-        />
-        <LabelsSheet
-          message={labelFor}
-          known={[...new Set(messages.flatMap((m) => labelsOfMessage(m)))]}
-          onClose={() => setLabelFor(null)}
         />
       </Screen>
     </ChatThemeScope>

@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import type { ConnectSection, MyConnect } from '@sampledge/contracts';
+import { SAM_TERMS_VERSION, type ConnectSection, type MyConnect } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
 import { useAuth } from './auth';
 export { isConnect } from './connect-mode';
@@ -52,26 +52,39 @@ export function tellDashboard(
 interface ConnectValue extends MyConnect {
   has(section: ConnectSection): boolean;
   join(): Promise<void>;
+  /** Deactivate: hidden and out of reach until they come back. */
   leave(): Promise<void>;
+  /** The terms this app shows, after the person ticked the box. */
+  acceptTerms(): Promise<void>;
+  /** Deletes the SampConnect account for good; `confirm` is the word the person typed. */
+  deleteAccount(confirm: string): Promise<void>;
 }
 const Ctx = React.createContext<ConnectValue | null>(null);
 
 /** What is open for this person, or null in every other SampConnect. */
 export const useConnect = () => React.useContext(Ctx);
 
+/** Deleting ends the session too, so this outlives it until the page is opened again. */
+let deletedHere = false;
+export const accountDeleted = () => deletedHere;
+
+type ConnectProblem = 'expired' | 'closed' | 'offline' | 'deleted';
 /** Loads what is open and keeps it current, so a switch in MADP shows without a reload. */
 export function useMyConnect(): {
   value: ConnectValue | null;
-  error: 'expired' | 'closed' | 'offline' | null;
+  error: ConnectProblem | null;
   reload: () => void;
 } {
   const { getAccessToken } = useAuth();
   const [me, setMe] = React.useState<MyConnect | null>(null);
-  const [error, setError] = React.useState<'expired' | 'closed' | 'offline' | null>(null);
+  const [error, setError] = React.useState<ConnectProblem | null>(null);
   const ask = React.useCallback(
-    async (method: 'GET' | 'POST', path: string) => {
+    async (method: 'GET' | 'POST', path: string, body?: unknown) => {
       const token = await getAccessToken().catch(() => null);
-      const v = await apiRequest<MyConnect>(method, `/v1/panel-network/me${path}`, { token });
+      const v = await apiRequest<MyConnect>(method, `/v1/panel-network/me${path}`, {
+        token,
+        body,
+      });
       // The same answer keeps the same object: nothing below draws again.
       setMe((old) => (JSON.stringify(old) === JSON.stringify(v) ? old : v));
       setError(null);
@@ -81,8 +94,14 @@ export function useMyConnect(): {
   const reload = React.useCallback(() => {
     void ask('GET', '').catch((e: unknown) => {
       const status = e instanceof ApiFailure ? e.status : 0;
-      setError(
-        status === 401 ? 'expired' : status === 403 || status === 404 ? 'closed' : 'offline',
+      setError((old) =>
+        old === 'deleted'
+          ? old
+          : status === 401
+            ? 'expired'
+            : status === 403 || status === 404
+              ? 'closed'
+              : 'offline',
       );
     });
   }, [ask]);
@@ -102,8 +121,22 @@ export function useMyConnect(): {
         has: (s) => me.sections.includes(s),
         join: () => ask('POST', '/join'),
         leave: () => ask('POST', '/leave'),
+        acceptTerms: () => ask('POST', '/terms', { version: SAM_TERMS_VERSION, accepted: true }),
+        deleteAccount: async (confirm) => {
+          const token = await getAccessToken().catch(() => null);
+          // Before the answer: the server closes this session first.
+          deletedHere = true;
+          await apiRequest('POST', '/v1/panel-network/me/delete', {
+            token,
+            body: { confirm },
+          }).catch((e: unknown) => {
+            deletedHere = false;
+            throw e;
+          });
+          setError('deleted');
+        },
       },
-    [me, ask],
+    [me, ask, getAccessToken],
   );
   // With an answer in hand, a lost network is shown by the app itself.
   return { value, error: me && error === 'offline' ? null : error, reload };

@@ -70,7 +70,6 @@ import {
   Earth,
   LibraryBig,
   Vault,
-  Radio,
 } from 'lucide-react';
 
 export type ModuleId =
@@ -110,10 +109,7 @@ export type ModuleId =
   | 'communities'
   | 'games'
   | 'streaks'
-  | 'live'
   // SampConnect in a panel only (components/connect/menu.ts).
-  | 'vibe'
-  | 'publish'
   | 'avatar'
   | 'publishing'
   | 'celebrations'
@@ -601,8 +597,6 @@ export const NETWORK_MODULES: ModuleDef[] = [
   // Each account has its own Vault (docs/vault.md).
   { id: 'vault', label: 'Vault', icon: Vault, built: true },
   { id: 'people', label: NETWORK_LABEL, icon: UserRoundPlus, built: true },
-  // VibeLive (docs/vibelive.md; Kunal 2026-12-27: on the Connect side only).
-  { id: 'live', label: 'Vibe Live', icon: Radio, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
   { id: 'celebrations', label: 'Celebrations', icon: CakeSlice, built: true },
   { id: 'games', label: 'Games', icon: Gamepad2, built: true },
@@ -651,7 +645,7 @@ export function tabsOf(
  * Communities, which open with your SampConnect Network identity. The same list shows whichever
  * account is on screen; `ACCOUNT_OF` says which account renders an entry.
  */
-const NETWORK_ENTRIES: ModuleId[] = ['people', 'live', 'communities'];
+const NETWORK_ENTRIES: ModuleId[] = ['people', 'communities'];
 /**
  * The Network section as the Console set it (docs/network.md → Console settings): its name, and
  * out of the menu when it is switched off. A name the workspace chose itself stays.
@@ -688,7 +682,7 @@ export function unifiedMenu(org: ModuleDef[], networkAllowed: boolean): ModuleDe
  * only; the network account was refused with a 403).
  */
 export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
-  if (['people', 'communities', 'live', 'network-home', 'settings-profile-privacy'].includes(id))
+  if (['people', 'communities', 'network-home', 'settings-profile-privacy'].includes(id))
     return 'network';
   if (
     [
@@ -762,10 +756,6 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'my-calendy',
   'journey',
   'feed',
-  // VibeLive (docs/vibelive.md).
-  'live',
-  'vibe',
-  'publish',
   // Streaks, XP and rewards (docs/streaks.md).
   'streaks',
   // Avatar Studio (docs/avatar-studio.md).

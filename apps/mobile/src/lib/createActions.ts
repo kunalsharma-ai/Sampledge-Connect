@@ -55,16 +55,6 @@ export const CREATE_ACTIONS: CreateAction[] = [
     quick: true,
   },
   {
-    id: 'live',
-    title: 'Go live',
-    hint: 'Broadcast with your camera',
-    icon: 'radio-outline',
-    section: 'statuses',
-    href: '/live/new',
-    spaces: ['network'],
-    group: 'share',
-  },
-  {
     id: 'chat',
     title: 'New chat',
     hint: 'Message a person or a group',

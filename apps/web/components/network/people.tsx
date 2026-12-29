@@ -6,6 +6,7 @@ import {
   Inbox,
   Send,
   Settings2,
+  Sparkles,
   UserRoundPlus,
   UserRoundSearch,
   UsersRound,
@@ -34,7 +35,7 @@ import {
 } from './my-network';
 import { PeopleSearchBar } from './people-search';
 import { ProfilePrivacy } from './profile-privacy';
-import { PeopleYouMayKnow, RecentlyActive } from './suggestions';
+import { PeopleYouMayKnow, RecentlyActive, SuggestedPage } from './suggestions';
 
 /** The older names of the tabs stay valid: links and notifications use them. */
 export type PeopleTab =
@@ -48,7 +49,15 @@ export type PeopleTab =
   | 'toinvite'
   | 'profile'
   | 'blocked';
-type Page = 'discover' | 'requests' | 'connections' | 'follows' | 'invite' | 'blocked' | 'privacy';
+type Page =
+  | 'discover'
+  | 'suggested'
+  | 'requests'
+  | 'connections'
+  | 'follows'
+  | 'invite'
+  | 'blocked'
+  | 'privacy';
 const PAGE_OF: Record<PeopleTab, Page> = {
   everyone: 'discover',
   find: 'discover',
@@ -77,6 +86,7 @@ export function PeopleScreen({
 }) {
   const panel = isConnect();
   const { name } = useNetworkSection();
+  const { editProfile } = useProfileViewer();
   const config = useNetworkConfig();
   const [page, setPage] = React.useState<Page>(PAGE_OF[initialTab]);
   const requests = useNet<Requests>('/v1/network/requests', ['requests']);
@@ -92,6 +102,9 @@ export function PeopleScreen({
   const nav: { id: Page; label: string; icon: LucideIcon; count?: number | null; hot?: boolean }[] =
     [
       { id: 'discover', label: 'Discover', icon: Compass },
+      ...(parts?.suggestions
+        ? [{ id: 'suggested' as const, label: 'Suggested', icon: Sparkles }]
+        : []),
       { id: 'requests', label: 'Requests', icon: Inbox, count: waiting || null, hot: true },
       { id: 'connections', label: 'Connections', icon: UsersRound, count: counts?.connections },
       ...(parts?.follow && !panel
@@ -100,15 +113,20 @@ export function PeopleScreen({
               id: 'follows' as const,
               label: 'Followers & following',
               icon: UserRoundSearch,
-              count: counts ? counts.followers + counts.following : null,
+              count: counts ? (counts.followers ?? 0) + (counts.following ?? 0) : null,
             },
           ]
         : []),
       ...(parts?.invites && !panel
         ? [{ id: 'invite' as const, label: 'Invite people', icon: Send }]
         : []),
-      { id: 'blocked', label: 'Blocked', icon: Ban },
-      { id: 'privacy', label: 'Privacy & visibility', icon: Settings2 },
+      // In a panel these two are in Settings, and only there.
+      ...(panel
+        ? []
+        : [
+            { id: 'blocked' as const, label: 'Blocked', icon: Ban },
+            { id: 'privacy' as const, label: 'Privacy & visibility', icon: Settings2 },
+          ]),
     ];
   if (config && !config.enabled)
     return (
@@ -203,7 +221,13 @@ export function PeopleScreen({
           </aside>
           <div className="flex min-w-0 flex-1 flex-col gap-5" key={page}>
             {page === 'discover' ? (
-              <Discover onMessage={onMessage} panel={panel} />
+              <Discover onMessage={onMessage} panel={panel} onSuggested={() => open('suggested')} />
+            ) : page === 'suggested' ? (
+              <SuggestedPage
+                onMessage={onMessage}
+                onProfile={() => editProfile('more')}
+                onDiscover={() => open('discover')}
+              />
             ) : page === 'requests' ? (
               <>
                 <AllowanceMeter config={config} className="px-1 lg:hidden" />
@@ -236,9 +260,11 @@ export function PeopleScreen({
 function Discover({
   onMessage,
   panel,
+  onSuggested,
 }: {
   onMessage: ((id: string) => void) | null;
   panel: boolean;
+  onSuggested: () => void;
 }) {
   const parts = useNetworkConfig()?.parts;
   const [typed, setTyped] = React.useState('');
@@ -286,7 +312,9 @@ function Discover({
           {home ? (
             <>
               {parts?.recentlyActive ? <RecentlyActive /> : null}
-              {parts?.suggestions ? <PeopleYouMayKnow onMessage={onMessage} split /> : null}
+              {parts?.suggestions ? (
+                <PeopleYouMayKnow onMessage={onMessage} onMore={onSuggested} split />
+              ) : null}
             </>
           ) : null}
           <Everyone

@@ -9,24 +9,23 @@ import type { ModerationQueue, ModerationReport, PersonWithRelationship } from '
  * and the web app.
  */
 
-/** The 16 sections of Connect, in menu order. The names are fixed (Kunal, 28 December 2026). */
+/**
+ * The sections of Connect, in menu order: Messages and Network first (Kunal, 29 December 2026). Live,
+ * Vibe, Publish and Communities were taken out the same day.
+ */
 export const CONNECT_SECTIONS = [
+  { id: 'messages', label: 'Messages', group: 'communication' },
+  { id: 'network', label: 'Network', group: 'communication' },
   { id: 'my-space', label: 'My Space', group: 'personal' },
   { id: 'my-calendar', label: 'My Calendar', group: 'personal' },
   { id: 'my-journey', label: 'My Journey', group: 'personal' },
-  { id: 'live', label: 'Live', group: 'engagement' },
-  { id: 'vibe', label: 'Vibe', group: 'engagement' },
   { id: 'streaks-rewards', label: 'Streaks & Rewards', group: 'engagement' },
   { id: 'avatar-studio', label: 'Avatar Studio', group: 'personal' },
-  { id: 'publish', label: 'Publish', group: 'platform' },
   { id: 'celebration', label: 'Celebration', group: 'engagement' },
   { id: 'insights', label: 'Insights', group: 'personal' },
-  { id: 'communities', label: 'Communities', group: 'engagement' },
   { id: 'games', label: 'Games', group: 'activities' },
   { id: 'brain-arena', label: 'Brain Arena', group: 'activities' },
   { id: 'learning-hub', label: 'Learning Hub', group: 'activities' },
-  { id: 'network', label: 'Network', group: 'communication' },
-  { id: 'messages', label: 'Messages', group: 'communication' },
 ] as const;
 export type ConnectSection = (typeof CONNECT_SECTIONS)[number]['id'];
 export const CONNECT_SECTION_IDS = CONNECT_SECTIONS.map((s) => s.id) as [
@@ -34,29 +33,24 @@ export const CONNECT_SECTION_IDS = CONNECT_SECTIONS.map((s) => s.id) as [
   ...ConnectSection[],
 ];
 export const ConnectSectionSchema = z.enum(CONNECT_SECTION_IDS);
+const GONE: readonly unknown[] = ['live', 'vibe', 'publish', 'communities'];
+/** A list of sections, without the ones that are gone: an older MADP and saved settings name them. */
+const SectionList = z.preprocess(
+  (v) => (Array.isArray(v) ? v.filter((x) => !GONE.includes(x)) : v),
+  z.array(ConnectSectionSchema).max(CONNECT_SECTIONS.length),
+);
 
 /** Headings in the menu. They only group the sections; they are not places of their own. */
 export const CONNECT_GROUPS = {
+  communication: 'Communication',
   personal: 'Personal',
   engagement: 'Engagement',
   activities: 'Activities & Learning',
-  communication: 'Communication',
-  platform: 'Platform Content',
 } as const;
 
-/** On top of these, for the few people MADP lets hold official live sessions. */
-export const PANEL_HOST_FEATURES: ReadonlySet<string> = new Set([
-  'live.broadcast',
-  'live.public',
-  'live.activities',
-  'live.screen',
-  'live.schedule',
-  'live.record',
-]);
-
 /**
- * The features of SampConnect members have. Everything else (calls, voice notes, groups, polls in
- * chats, posting, going live, invitations, exports…) is off and hidden, also when it is added later.
+ * The features of SampConnect members have. Everything else (calls, voice notes, files, stickers,
+ * groups, polls in chats, posting, live, invitations, exports…) is off and hidden, also when it is added later.
  */
 export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'messaging.chat',
@@ -64,7 +58,6 @@ export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'messaging.editing',
   'messaging.pins_stars',
   'messaging.archive',
-  'messaging.stickers',
   'messaging.read_receipts',
   'messaging.presence',
   'messaging.search',
@@ -90,9 +83,6 @@ export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'journey.plus',
   'social.connections',
   'social.follow',
-  'live.hub',
-  'live.comments',
-  'live.reactions',
   'learning.hub',
   'learning.globe',
   'learning.quiz',
@@ -116,11 +106,10 @@ export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'personalisation.profile_banner',
   'notifications.push',
   'notifications.suggestions',
-  'storage.uploads',
 ]);
 
 /** The most a teen can ever get, after a guardian's yes. MADP can only make it less. */
-export const TEEN_CONNECT_SECTIONS: readonly ConnectSection[] = ['games', 'publish'];
+export const TEEN_CONNECT_SECTIONS: readonly ConnectSection[] = ['games'];
 
 /** No file over 1 MB, whatever the route, the type or the settings. */
 export const PANEL_MAX_FILE_BYTES = 1024 * 1024;
@@ -185,7 +174,7 @@ export const PanelPersonSchema = z.object({
     })
     .nullable()
     .default(null),
-  /** MADP lets this person hold official live sessions. Nobody else can start one. */
+  /** No longer used: live sessions were taken out. Kept because an older MADP still sends it. */
   host: z.boolean().default(false),
   /** Ids MADP merged into this person: their account is carried over, never doubled. */
   mergedFrom: z.array(ForeignId).max(20).default([]),
@@ -267,14 +256,15 @@ export const PanelNetworkSettingsSchema = z.object({
   /** The main switch. Off: nobody can open Connect; nothing is deleted. */
   enabled: z.boolean().default(false),
   /** Sections switched off for everyone. */
-  sectionsOff: z.array(ConnectSectionSchema).max(16).default([]),
+  sectionsOff: SectionList.default([]),
   /** Sections switched off for one group of people (docs: neutral codes). */
-  sectionsOffFor: z.record(GroupCode, z.array(ConnectSectionSchema).max(16)).default({}),
-  teenSections: z.array(ConnectSectionSchema).max(16).default(['games', 'publish']),
+  sectionsOffFor: z.record(GroupCode, SectionList).default({}),
+  teenSections: SectionList.default(['games']),
   connectionRequests: z.boolean().default(true),
   messaging: z.boolean().default(true),
+  /** No longer used: members write text only. Kept because an older MADP still sends it. */
   attachments: z.boolean().default(true),
-  /** Can be lowered, never raised over 1 MB. */
+  /** For every file a member can add (profile photo, calendar). Can be lowered, never raised over 1 MB. */
   maxFileBytes: z
     .number()
     .int()
@@ -288,9 +278,9 @@ export type PanelNetworkSettings = z.output<typeof PanelNetworkSettingsSchema>;
 export const UpdatePanelNetworkSettingsSchema = z
   .object({
     enabled: z.boolean(),
-    sectionsOff: z.array(ConnectSectionSchema).max(16),
-    sectionsOffFor: z.record(GroupCode, z.array(ConnectSectionSchema).max(16)),
-    teenSections: z.array(ConnectSectionSchema).max(16),
+    sectionsOff: SectionList,
+    sectionsOffFor: z.record(GroupCode, SectionList),
+    teenSections: SectionList,
     connectionRequests: z.boolean(),
     messaging: z.boolean(),
     attachments: z.boolean(),
@@ -334,8 +324,16 @@ export interface PanelView {
 
 export const PanelLaunchSchema = z.object({
   externalUserId: ForeignId,
-  section: ConnectSectionSchema.optional(),
+  /** A section that is gone, or not known here yet, opens the start page. */
+  section: ConnectSectionSchema.optional().catch(undefined),
   deviceName: z.string().trim().min(1).max(80).optional(),
+  /** What the member agreed to when they signed up on the panel (sam-terms.ts). */
+  terms: z
+    .object({ version: z.string().max(20), acceptedAt: z.iso.datetime() })
+    .nullish()
+    .catch(null),
+  /** They deleted their SampConnect account and now ask for a new, empty one. */
+  startAgain: z.boolean().default(false),
 });
 export interface PanelLaunchTicket {
   url: string;
@@ -363,12 +361,13 @@ export const SuspendPanelPersonSchema = z.object({
 export interface MyConnect {
   state: PanelState;
   audience: 'adult' | 'teen';
-  /** May hold official live sessions. */
-  host: boolean;
   sections: ConnectSection[];
   messaging: boolean;
-  attachments: boolean;
   maxFileBytes: number;
+  /** Agreed to the current SAM Network Terms. Until then only the terms and the Support Team are open. */
+  terms: { accepted: boolean; version: string; at: string | null };
+  /** Answers to their complaints they have not read. */
+  complaintNews: number;
 }
 
 /** Everyone in the Network, page by page, or only who matches. */
@@ -419,14 +418,12 @@ export interface PanelAuditEntry {
 }
 /** Totals only, never about one person. */
 export interface PanelAnalytics {
-  days: { day: string; opened: number; connections: number; messages: number; reactions: number }[];
+  days: { day: string; opened: number; connections: number; messages: number }[];
   totals: {
     listed: number;
     connections: number;
     pendingRequests: number;
     messages: number;
-    posts: number;
-    communities: number;
     openReports: number;
   };
 }

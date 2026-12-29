@@ -12,7 +12,7 @@ import {
   isAppIconId,
   type AppIconId,
 } from '@sampledge/contracts';
-import { appIconBackground, appIconSvg } from '@sampledge/design-tokens';
+import { appIconSvg } from '@sampledge/design-tokens';
 import { Button, cn, useToast } from '@sampledge/ui';
 import { useAppearance } from '@/lib/appearance';
 import { rememberAppIcon } from '@/lib/app-icon';

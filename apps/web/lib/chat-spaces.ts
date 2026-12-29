@@ -3,13 +3,11 @@ import * as React from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   DEFAULT_CHAT_PREFS,
-  normalizeLabels,
   uuidv7,
   type ChatPrefs,
   type SetMyChatViewRequest,
   type Conversation,
   type Message,
-  type PersonalFilter,
   type Reminder,
 } from '@sampledge/contracts';
 import { apiRequest } from './api';
@@ -17,7 +15,7 @@ import { useAuth } from './auth';
 import { useEngine, useEngineChange } from './engine';
 
 /**
- * Archived Chats and My Personal Space on the web (docs/chat-spaces.md). Every change is saved
+ * Archived Chats and reminders on the web (docs/chat-spaces.md). Every change is saved
  * on this device first and goes through the engine's action queue, so it works offline and
  * reaches all of your devices; lists come from REST, cached for offline use.
  */
@@ -243,82 +241,6 @@ export function useChatPrefs(): { prefs: ChatPrefs; set(next: ChatPrefs): Promis
 }
 
 export const isArchivedForMe = (c: Conversation) => !!c.myArchivedAt;
-
-// ---------- My Personal Space ----------
-
-export function personalSpaceOf(conversations: Conversation[] | undefined) {
-  return conversations?.find((c) => c.kind === 'personal') ?? null;
-}
-
-/** Replace the labels on a Personal Space message. Works offline. */
-export function useSetLabels() {
-  const { db, engine } = useEngine();
-  return React.useCallback(
-    async (m: Message, labels: string[]) => {
-      const next = normalizeLabels(labels);
-      const metadata = { ...m.metadata };
-      if (next.length) metadata.labels = next;
-      else delete metadata.labels;
-      // Shown right away; the server's `message:updated` confirms it.
-      await db.messages.update(m.clientMessageId, { metadata } as never);
-      await engine.queueAction({
-        key: `labels|${m.messageId}`,
-        method: 'PUT',
-        path: `/v1/messages/${m.messageId}/labels`,
-        body: { labels: next },
-        label: 'Label message',
-        conversationId: m.conversationId,
-        messageId: m.messageId,
-      });
-    },
-    [db, engine],
-  );
-}
-
-export interface PersonalItems {
-  items: Message[];
-  labels: { label: string; count: number }[];
-  nextCursor: number | null;
-}
-
-/** Filtered, searched items of your Personal Space (server-side, so all history is covered). */
-export function usePersonalItems(
-  opts: { filter: PersonalFilter; q: string; label: string | null; order: 'newest' | 'oldest' },
-  enabled: boolean,
-) {
-  const { db, state } = useEngine();
-  const { getAccessToken } = useAuth();
-  const [data, setData] = React.useState<PersonalItems | null>(null);
-  const [loading, setLoading] = React.useState(false);
-  const online = state.online;
-  const key = `personal-items|${opts.filter}|${opts.q}|${opts.label ?? ''}|${opts.order}`;
-  const load = React.useCallback(async () => {
-    if (!enabled) return;
-    setLoading(true);
-    try {
-      const qs = new URLSearchParams({ filter: opts.filter, order: opts.order, limit: '100' });
-      if (opts.q) qs.set('q', opts.q);
-      if (opts.label) qs.set('label', opts.label);
-      const r = await apiRequest<PersonalItems>('GET', `/v1/personal-space/items?${qs}`, {
-        token: await getAccessToken(),
-      });
-      setData(r);
-      void db.meta.put({ key, value: r });
-    } catch {
-      const cached = await db.meta.get(key);
-      if (cached) setData(cached.value as PersonalItems);
-    } finally {
-      setLoading(false);
-    }
-  }, [enabled, opts.filter, opts.q, opts.label, opts.order, getAccessToken, db, key]);
-  React.useEffect(() => {
-    const t = setTimeout(() => void load(), opts.q ? 250 : 0);
-    return () => clearTimeout(t);
-  }, [load, online, opts.q]);
-  // Anything you add, label, pin or delete there refreshes the list.
-  useEngineChange(['action', 'reconnected', 'reminder'], () => void load());
-  return { data, loading, reload: load };
-}
 
 // ---------- Reminders ----------
 

@@ -106,7 +106,6 @@ const ROUTE_SECTIONS: Record<string, SectionKey> = {
   voice: 'voice',
   live: 'live',
   saved: 'saved',
-  'personal-items': 'saved',
   pinned: 'saved',
   scheduled: 'messages',
   poll: 'messages',

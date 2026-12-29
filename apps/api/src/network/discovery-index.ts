@@ -227,6 +227,8 @@ export interface ViewerRelation {
   self: boolean;
   connection: boolean;
   following: boolean;
+  /** On this person's list of selected people. */
+  selected?: boolean;
   /** false: no account, on a public page. */
   signedIn?: boolean;
 }
@@ -237,6 +239,16 @@ export const STRANGER: ViewerRelation = { self: false, connection: false, follow
 export const OUTSIDER: ViewerRelation = { ...STRANGER, signedIn: false };
 const allows = (a: ProfileAudience | undefined, r: ViewerRelation) =>
   audienceSees(a ?? 'everyone', r);
+
+/** With whether they were picked by this person, for the parts only selected people see. */
+export const withPick = (
+  x: DiscoveryDoc | null | undefined,
+  r: ViewerRelation,
+  viewerId: string | null,
+): ViewerRelation =>
+  r.selected === undefined && viewerId && x?.selected.includes(viewerId)
+    ? { ...r, selected: true }
+    : r;
 
 /** The viewer gets only the name (and the photo, when that is open to them). */
 function limitedFor(
@@ -261,10 +273,11 @@ function limitedFor(
  */
 export function toPerson(
   p: NetworkProfileDoc,
-  r: ViewerRelation = STRANGER,
+  rel: ViewerRelation = STRANGER,
   viewerId: string | null = null,
 ): NetworkPerson {
   const x = p.discovery;
+  const r = withPick(x, rel, viewerId);
   const limited = limitedFor(p, r, viewerId);
   return {
     userId: p.userId,
@@ -303,9 +316,10 @@ export function seenBy(
 export function visibleCard(
   p: Pick<NetworkProfileDoc, 'userId' | 'privacy'> & { discovery?: DiscoveryDoc | null },
   viewerId: string,
-  r: ViewerRelation,
+  rel: ViewerRelation,
 ): DiscoverCard {
   const x = p.discovery;
+  const r = withPick(x, rel, viewerId);
   const empty: DiscoverCard = {
     title: null,
     company: null,

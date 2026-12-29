@@ -1,10 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import {
-  PERSONAL_SPACE_LABEL,
-  PERSONAL_SPACE_SUBTITLE,
-  type PartnerProduct,
-} from '@sampledge/contracts';
+import { type PartnerProduct } from '@sampledge/contracts';
 import { sideName } from '../lib/appChats';
 import { usePartnerApps } from '../state/usePartnerApps';
 import { SideTile } from './ChatDock';
@@ -18,7 +14,6 @@ import { useTheme } from '../theme/ThemeProvider';
 import { PersonAvatar } from './Avatar';
 import { AccountStatusTag } from './safety/AccountStatus';
 import { GroupIconView } from './GroupIcon';
-import { PersonalSpaceAvatar, Pill } from './ChatSpaces';
 import { useProfilePreview } from './ProfilePreviewSheet';
 import { alpha } from '../theme/themes';
 import { Text } from './Text';
@@ -109,7 +104,6 @@ function ConversationRowImpl({
   const { theme } = useTheme();
   usePartnerApps();
   const { preview } = useProfilePreview();
-  const personal = c.kind === 'personal';
   const when = useRelativeTime(c.lastMessageAt);
   const title = conversationTitle(c, nameOf, selfId);
   const isChannel = c.kind.startsWith('channel');
@@ -151,9 +145,7 @@ function ConversationRowImpl({
           color={selected ? theme.colors.accent : theme.colors.textSubtle}
         />
       ) : null}
-      {personal ? (
-        <PersonalSpaceAvatar />
-      ) : c.kind === 'dm' ? (
+      {c.kind === 'dm' ? (
         <Pressable
           // A chat of your other account: this account can't read their profile, so open the chat.
           onPress={
@@ -246,7 +238,6 @@ function ConversationRowImpl({
           </Text>
         </View>
         <View style={styles.line}>
-          {personal ? <Pill text={PERSONAL_SPACE_LABEL} icon="lock-closed" /> : null}
           {origin ? <OriginPill origin={origin} /> : null}
           {typing ? (
             <Text
@@ -271,7 +262,7 @@ function ConversationRowImpl({
                 </Text>
               ) : null}
               {c.pending ? `${c.pending} queued · ` : ''}
-              {c.lastPreview || c.topic || (personal ? PERSONAL_SPACE_SUBTITLE : 'No messages yet')}
+              {c.lastPreview || c.topic || 'No messages yet'}
             </Text>
           )}
           {!c.unread && c.myView?.myMarkedUnreadAt ? (
@@ -353,10 +344,10 @@ function ConversationRowImpl({
       friction={2}
       rightThreshold={48}
       leftThreshold={48}
-      renderRightActions={personal ? undefined : () => action('archive')}
+      renderRightActions={() => action('archive')}
       renderLeftActions={() => (
         <View style={{ flexDirection: 'row' }}>
-          {personal ? null : action('read')}
+          {action('read')}
           {action('favourite')}
         </View>
       )}

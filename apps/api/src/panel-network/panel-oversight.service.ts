@@ -151,12 +151,11 @@ export class PanelOversightService {
           .toArray()
       )[0]?.n ?? 0;
     const count = (c: string, f: object) => this.db.collection(c).countDocuments(f);
-    const [opened, connections, messages, reactions, ...totals] = await Promise.all([
+    const [opened, connections, messages, ...totals] = await Promise.all([
       // Every launch signs in a device of its own.
       byDay('devices', 'createdAt', { tenantId, userId: who }, { user: '$userId' }),
       byDay('network_connections', 'connectedAt', { tenantId, userId: who }, pair),
       byDay('messages', 'createdAt', { tenantId, senderId: who }, perDoc),
-      byDay('connect_post_marks', 'reactedAt', {}, perDoc),
       count('network_profiles', { tenantId, 'panel.state': 'listed' }),
       pairs(),
       count('network_requests', {
@@ -165,16 +164,13 @@ export class PanelOversightService {
         $or: [{ fromUserId: who }, { toUserId: who }],
       }),
       count('messages', { tenantId, senderId: who }),
-      count('connect_posts', { status: 'published' }),
-      count('connect_communities', { open: true }),
       count('network_reports', {
         tenantId,
         status: 'open',
         $or: [{ subjectUserId: who }, { reporterId: who }],
       }),
     ]);
-    const [listed, rows, pendingRequests, sent, posts, communities, openReports] =
-      totals as number[];
+    const [listed, rows, pendingRequests, sent, openReports] = totals as number[];
     return {
       days: Array.from({ length: DAYS }, (_, i) => {
         const day = new Date(from.getTime() + i * DAY_MS).toISOString().slice(0, 10);
@@ -183,7 +179,6 @@ export class PanelOversightService {
           opened: opened.get(day) ?? 0,
           connections: connections.get(day) ?? 0,
           messages: messages.get(day) ?? 0,
-          reactions: reactions.get(day) ?? 0,
         };
       }),
       totals: {
@@ -191,8 +186,6 @@ export class PanelOversightService {
         connections: rows!,
         pendingRequests: pendingRequests!,
         messages: sent!,
-        posts: posts!,
-        communities: communities!,
         openReports: openReports!,
       },
     };

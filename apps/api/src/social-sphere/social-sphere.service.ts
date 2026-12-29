@@ -173,6 +173,7 @@ export class SocialSphereService {
     const theirs = looks.find((x) => x.userId === them.netId)?.privacy;
     const mineToo = looks.find((x) => x.userId === me.netId)?.privacy;
     const listed = audienceSees(theirs?.connectionList ?? 'everyone', rel);
+    const follows = audienceSees(theirs?.followLists ?? 'everyone', rel);
     const linked =
       audienceSees(theirs?.mutualConnections ?? 'everyone', rel) &&
       audienceSees(mineToo?.mutualConnections ?? 'everyone', rel);
@@ -222,8 +223,8 @@ export class SocialSphereService {
       linked: true,
       privacy: rel.self ? privacy : null,
       hidden,
-      followers,
-      following,
+      followers: follows ? followers : 0,
+      following: follows ? following : 0,
       friends: { count: friendIds.length, people: friendPeople },
       mutual: { count: mutualIds.length, people: mutualPeople },
       activeStories,

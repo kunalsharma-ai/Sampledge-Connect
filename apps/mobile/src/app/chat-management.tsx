@@ -65,7 +65,7 @@ export default function ChatManagementScreen() {
     };
   }, [engine]);
 
-  const chats = conversations.filter((x) => x.kind !== 'personal' && !x.myDeleted);
+  const chats = conversations.filter((x) => !x.myDeleted);
   const title = (x: LocalConversation) => chatLabel(x, nameOf, selfId);
   const themed = (x: LocalConversation) => !!x.sharedTheme || !!themes?.perChat?.[x.conversationId];
   const muted = (x: LocalConversation) => x.notifyLevel !== 'all';

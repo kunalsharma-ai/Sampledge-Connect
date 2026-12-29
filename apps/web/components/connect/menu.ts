@@ -4,33 +4,23 @@ import {
   type ConnectSection,
   type MyConnect,
 } from '@sampledge/contracts';
-import { HeartPulse, Megaphone } from 'lucide-react';
 import { NETWORK_MODULES, type ModuleDef, type ModuleId } from '../workspace/modules';
 
-/** Which screen shows each of the 16 sections (docs/panel-network.md → The screen). */
+/** Which screen shows each section (docs/panel-network.md → The screen). */
 export const SECTION_MODULE: Record<ConnectSection, ModuleId> = {
   'my-space': 'network-home',
   'my-calendar': 'my-calendy',
   'my-journey': 'journey',
-  live: 'live',
-  vibe: 'vibe',
   'streaks-rewards': 'streaks',
   'avatar-studio': 'avatar',
-  publish: 'publish',
   celebration: 'celebrations',
   insights: 'insights',
-  communities: 'communities',
   games: 'games',
   'brain-arena': 'brain',
   'learning-hub': 'learning',
   network: 'people',
   messages: 'messages',
 };
-
-const OWN: ModuleDef[] = [
-  { id: 'vibe', label: 'Vibe', icon: HeartPulse, built: true },
-  { id: 'publish', label: 'Publish', icon: Megaphone, built: true },
-];
 
 /** Reached from the profile and the bell, not listed in the menu. */
 const HIDDEN: ModuleId[] = [
@@ -44,8 +34,7 @@ const HIDDEN: ModuleId[] = [
 
 /** The menu of this person: only the sections MADP left on, under the names that were asked for. */
 export function connectModules(sections: MyConnect['sections']): ModuleDef[] {
-  const all = [...NETWORK_MODULES, ...OWN];
-  const find = (id: ModuleId) => all.find((m) => m.id === id)!;
+  const find = (id: ModuleId) => NETWORK_MODULES.find((m) => m.id === id)!;
   return [
     ...CONNECT_SECTIONS.filter((s) => sections.includes(s.id)).map((s) => ({
       ...find(SECTION_MODULE[s.id]),
@@ -88,6 +77,5 @@ export function connectTarget(section: string | null): string {
 /** One line under the names that need it. */
 export const SECTION_HINT: Partial<Record<ModuleId, string>> = {
   people: 'Discover & connect',
-  messages: 'Chat & share',
-  publish: 'Official updates',
+  messages: 'Chat with your connections',
 };

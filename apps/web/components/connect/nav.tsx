@@ -230,7 +230,7 @@ function IconButton({
   );
 }
 
-const TABS: ModuleId[] = ['network-home', 'people', 'messages', 'publish'];
+const TABS: ModuleId[] = ['messages', 'people', 'network-home', 'games'];
 
 /** Phone: four sections in reach of the thumb, and all of them, in their groups, under More. */
 export function ConnectMobileNav({

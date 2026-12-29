@@ -534,6 +534,8 @@ export interface UserDoc extends TenantOwned {
     readReceipts?: boolean;
     awayAfterMinutes: number;
   } | null;
+  /** People who don't see this person online, typing or reading (docs/network.md → Restrict). */
+  restrictedIds?: string[];
   /**
    * Chat settings (PUT /v1/me/chat-prefs). keepArchived absent = keep chats archived;
    * showFilters absent = filter chips hidden.
@@ -4513,8 +4515,8 @@ export interface NetworkProfileDoc extends TenantOwned {
     state: import('@sampledge/contracts').PanelState;
     audience: 'adult' | 'teen';
     groups: string[];
-    /** MADP lets them hold official live sessions. */
-    host?: boolean;
+    /** The version of the SAM Network Terms they agreed to. */
+    terms?: string | null;
     /** When they were first listed ("Recently joined"). */
     listedAt?: Date | null;
   };

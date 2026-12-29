@@ -468,17 +468,14 @@ import {
   ConnectPeopleController,
   PanelOversightController,
 } from './panel-network/panel-oversight.controller.js';
-import { PanelContentService } from './panel-network/panel-content.service.js';
 import {
   ConnectSupportController,
   PanelSupportAdminController,
+  PanelGrievanceAdminController,
+  ConnectGrievanceController,
 } from './panel-network/panel-support.controller.js';
+import { PanelGrievanceService } from './panel-network/panel-grievance.service.js';
 import { PanelSupportService } from './panel-network/panel-support.service.js';
-import {
-  ConnectContentController,
-  ConnectMediaController,
-  PanelContentAdminController,
-} from './panel-network/panel-content.controller.js';
 import { PanelStore } from './panel-network/panel-store.js';
 import { SampAppsService } from './partner/samp-apps.service.js';
 import { AppLayoutsService } from './partner/app-layouts.service.js';
@@ -751,11 +748,10 @@ export class AppModule {
         MyConnectController,
         ConnectPeopleController,
         PanelOversightController,
-        ConnectContentController,
-        ConnectMediaController,
-        PanelContentAdminController,
         ConnectSupportController,
         PanelSupportAdminController,
+        PanelGrievanceAdminController,
+        ConnectGrievanceController,
         AppLayoutsConsoleController,
         MyAppLayoutController,
         ClientAppFrameController,
@@ -1042,8 +1038,8 @@ export class AppModule {
         PanelAccess,
         PanelNetworkService,
         MadpLinkService,
-        PanelContentService,
         PanelSupportService,
+        PanelGrievanceService,
         PeopleDirectoryService,
         NetworkSettingsService,
         PanelOversightService,

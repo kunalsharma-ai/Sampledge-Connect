@@ -36,7 +36,6 @@ import {
   Pencil,
   Phone,
   QrCode,
-  Share2,
   User,
   UserPlus,
   Video,
@@ -50,19 +49,18 @@ import {
   socialSide,
   type CallMedia,
   type ProfilePeopleKind,
-  type ProfileStats,
   type RichProfile,
   type SocialAccount,
   type SocialNetwork,
-  type SocialSphere,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, Skeleton, cn, useTheme, useToast } from '@sampledge/ui';
 import { BirthdayPage } from '../celebrations/birthday-page';
 import { BirthdayBadge } from '../celebrations/effects';
-import { CountUp } from '../home/dashboard';
 import { avatarUrl } from '@/components/workspace/helpers';
+import { ConnectProfile } from '../connect/profile';
 import { ProfilePostsSection } from '@/components/posts/feed-screen';
 import { birthdayText } from '@/lib/profile';
+import { BioText, StatsRow } from './profile-header';
 import { ProfileBadges, SectionCard } from './profile-sections-view';
 import { ImageLightbox, ProfileCover } from './profile-cover';
 import { profileStrength, type StrengthTab } from './profile-strength';
@@ -77,7 +75,6 @@ import { useProfileMode } from '@/lib/identity';
 import { usePublicStreaks } from '@/lib/streaks';
 import { FlairChip, frameGradient } from '../streaks/locker';
 import { useCallChoices } from '@/lib/features';
-import { useNetworkSection } from '@/lib/network-section';
 import { MutualButton } from '../network/person-card';
 import { AccountStatusCard } from '../safety/account-status';
 
@@ -132,8 +129,11 @@ export function ProfilePage({
   scanProfile,
   initialTab,
   preview,
+  onPreview,
 }: {
   profile: RichProfile | null;
+  /** Your own profile in a panel: open it with somebody else's eyes. */
+  onPreview?: () => void;
   /** Your own profile with somebody else's eyes (privacy settings): nothing to press. */
   preview?: boolean;
   /** Your own profile: your Scan Profile (QR code, studio, sharing, insights) as a tab. */
@@ -170,25 +170,41 @@ export function ProfilePage({
       userId={profile.userId}
       enabled={!!profile.handle && !profile.blockedByMe && !preview}
     >
-      {(net) => (
-        <ProfileBody
-          p={profile}
-          net={net}
-          onEdit={onEdit}
-          onEditCover={onEditCover}
-          onMessage={onMessage}
-          onCall={onCall}
-          onOpenStatus={onOpenStatus}
-          onShareProfile={onShareProfile}
-          onOpenList={onOpenList}
-          actions={actions}
-          onUnblock={onUnblock}
-          compact={compact}
-          scanProfile={scanProfile}
-          initialTab={initialTab}
-          preview={preview}
-        />
-      )}
+      {(net) =>
+        isConnect() ? (
+          <ConnectProfile
+            p={profile}
+            net={net}
+            onEdit={onEdit}
+            onEditCover={onEditCover}
+            onMessage={onMessage}
+            onOpenList={onOpenList}
+            onPreview={onPreview}
+            actions={actions}
+            onUnblock={onUnblock}
+            compact={compact}
+            preview={preview}
+          />
+        ) : (
+          <ProfileBody
+            p={profile}
+            net={net}
+            onEdit={onEdit}
+            onEditCover={onEditCover}
+            onMessage={onMessage}
+            onCall={onCall}
+            onOpenStatus={onOpenStatus}
+            onShareProfile={onShareProfile}
+            onOpenList={onOpenList}
+            actions={actions}
+            onUnblock={onUnblock}
+            compact={compact}
+            scanProfile={scanProfile}
+            initialTab={initialTab}
+            preview={preview}
+          />
+        )
+      }
     </NetworkBits>
   );
 }
@@ -277,7 +293,6 @@ function ProfileBody({
       .then(() => toast({ title: `${what} copied`, tone: 'success' }))
       .catch(() => undefined);
   const canTalk = !asOthers && !p.isSelf && !p.blockedByMe && (!p.handle || p.isConnection);
-  const { parts } = useNetworkSection();
   const statuses = net?.statuses ?? [];
   const showPosts = !isConnect() && !asOthers && !!p.handle && !p.blockedByMe && !p.limited;
   const s = p.sections;
@@ -491,20 +506,6 @@ function ProfileBody({
                   data-testid="profile-share-qr"
                 >
                   <QrCode /> Share profile
-                </Button>
-              ) : !p.isSelf &&
-                p.handle &&
-                !p.limited &&
-                !asOthers &&
-                parts?.shareProfile !== false ? (
-                <Button
-                  size="icon"
-                  variant="secondary"
-                  aria-label="Copy profile link"
-                  title="Copy profile link"
-                  onClick={() => copy(`${window.location.origin}/n/${p.handle}`, 'Profile link')}
-                >
-                  <Share2 />
                 </Button>
               ) : null}
               {actions}
@@ -816,33 +817,6 @@ const host = (u: string) => {
   }
 };
 
-/** Bio under the name, Instagram style: three lines, then "more". */
-function BioText({ text }: { text: string }) {
-  const [open, setOpen] = React.useState(false);
-  const long = text.length > 220 || text.split('\n').length > 3;
-  return (
-    <div className="mt-2 max-w-3xl">
-      <p
-        className={cn(
-          'whitespace-pre-wrap text-label font-normal text-text',
-          !open && long && 'line-clamp-3',
-        )}
-        data-testid="profile-bio"
-      >
-        {text}
-      </p>
-      {long ? (
-        <button
-          className="text-label text-text-muted hover:text-text"
-          onClick={() => setOpen((v) => !v)}
-        >
-          {open ? 'less' : '…more'}
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
 /**
  * The profile photo as a 3D card: tilts toward the pointer, an animated gradient ring (status
  * colours when they have a status), mood badge that bobs, and the birthday badge on the day.
@@ -961,87 +935,6 @@ function TiltPhoto({
       {birthday ? (
         <BirthdayBadge className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap" />
       ) : null}
-    </div>
-  );
-}
-
-/** Counts (Network: posts, followers, following, connections; work: experience at a glance). */
-function StatsRow({
-  p,
-  social,
-  stats,
-  onOpen,
-  canOpen,
-}: {
-  p: RichProfile;
-  /** SocialSphere counts (followers, following, friends, mutual) on the social side. */
-  social?: SocialSphere | null;
-  stats: ProfileStats | null;
-  onOpen: (k: 'posts' | 'friends' | 'mutual' | ProfilePeopleKind) => void;
-  canOpen: boolean;
-}) {
-  const s = p.sections;
-  const years = React.useMemo(() => {
-    if (!s?.experience.length) return 0;
-    const start = Math.min(...s.experience.map((e) => e.start.year));
-    return Math.max(0, new Date().getFullYear() - start);
-  }, [s]);
-  const counts: { label: string; value: number; key: string }[] = social
-    ? [
-        { key: 'followers', label: 'Followers', value: social.followers },
-        { key: 'following', label: 'Following', value: social.following },
-        { key: 'friends', label: 'Friends', value: social.friends.count },
-        social.isSelf
-          ? { key: 'stories', label: 'Live stories', value: social.activeStories }
-          : { key: 'mutual', label: 'Mutual friends', value: social.mutual.count },
-      ]
-    : stats
-      ? [
-          ...(isConnect() ? [] : [{ key: 'posts', label: 'Posts', value: stats.posts }]),
-          { key: 'followers', label: 'Followers', value: stats.followers },
-          { key: 'following', label: 'Following', value: stats.following },
-          // Null: they keep their connections to themselves.
-          ...(stats.connections === null
-            ? []
-            : [{ key: 'connections', label: 'Connections', value: stats.connections }]),
-        ]
-      : [
-          { key: 'years', label: 'Years of experience', value: years },
-          { key: 'skills', label: 'Skills', value: s?.skills.length ?? 0 },
-          { key: 'certs', label: 'Certifications', value: s?.certifications.length ?? 0 },
-          { key: 'langs', label: 'Languages', value: s?.languages.length ?? 0 },
-        ];
-  // Visitors aren't shown zeros, nor the mutual count twice (it has its own line above).
-  const items = p.isSelf
-    ? counts
-    : counts.filter((i) => i.value && !(i.key === 'mutual' && p.mutualConnections));
-  if (!items.length) return null;
-  return (
-    <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5" data-testid="profile-stats">
-      {items.map((i) => {
-        const opens =
-          (!!stats || !!social) &&
-          (['posts', 'friends', 'mutual'].includes(i.key) ||
-            (canOpen && ['followers', 'following', 'connections'].includes(i.key)));
-        return (
-          <button
-            type="button"
-            disabled={!opens}
-            onClick={() =>
-              opens && onOpen(i.key as 'posts' | 'friends' | 'mutual' | ProfilePeopleKind)
-            }
-            aria-label={opens ? `${i.value} ${i.label}, open the list` : undefined}
-            key={i.key}
-            className="flex items-baseline gap-1 rounded-sm text-meta text-text-muted enabled:hover:text-accent enabled:hover:underline disabled:cursor-default"
-            data-testid={`profile-stat-${i.key}`}
-          >
-            <span className="text-label font-semibold tabular-nums text-text">
-              <CountUp value={i.value} />
-            </span>
-            <span>{i.label.toLowerCase()}</span>
-          </button>
-        );
-      })}
     </div>
   );
 }

@@ -2,15 +2,15 @@ import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 
 /**
- * Two spaces in every chat list (docs/chat-spaces.md):
+ * Archived Chats and reminders (docs/chat-spaces.md):
  *
  * Archived Chats — each person hides conversations from their own list without leaving or
  * deleting anything. The archive is private: it lives on the person's membership row
  * (`Conversation.myArchivedAt`) and nobody else is told. It is a different thing from an
  * organization archive (`Conversation.archivedAt`), which makes a channel read-only for all.
  *
- * My Personal Space — a conversation of kind 'personal' whose only member is its owner. Messages,
- * files, voice notes, forwards and pins work as in any chat; labels and reminders are extras.
+ * My Personal Space (kind 'personal', only its owner in it) was taken away in December 2026: what
+ * was in it stays in the database, and the server never lists or opens it.
  */
 
 // ---------- Archived Chats ----------
@@ -355,116 +355,13 @@ export function inChatFilter(
   }
 }
 
-// ---------- My Personal Space ----------
-
-export const PERSONAL_SPACE_NAME = 'My Personal Space';
-export const PERSONAL_SPACE_SUBTITLE = 'Private space for your messages, files and reminders.';
-export const PERSONAL_SPACE_LABEL = 'Personal Chat';
-
-/** Labels (categories) on messages in your Personal Space. */
-export const MAX_LABELS_PER_MESSAGE = 5;
-export const MAX_LABEL_LENGTH = 30;
-export const LabelSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(MAX_LABEL_LENGTH)
-  .regex(/^[^\n\r\t]+$/, 'one line');
-/** PUT /v1/messages/:id/labels — Personal Space only; replaces the message's labels. */
-export const SetMessageLabelsRequestSchema = z.object({
-  labels: z.array(LabelSchema).max(MAX_LABELS_PER_MESSAGE),
-});
-export type SetMessageLabelsRequest = z.infer<typeof SetMessageLabelsRequestSchema>;
-
-/** Suggested labels offered before you have any of your own. */
-export const SUGGESTED_LABELS = ['Important', 'To do', 'Ideas', 'Documents', 'Links', 'Meetings'];
-
-/** `metadata.labels` on a Personal Space message (deduplicated, case-insensitively). */
-export function labelsOf(m: { metadata?: Record<string, unknown> }): string[] {
-  const raw = m.metadata?.labels;
-  return Array.isArray(raw) ? raw.filter((l): l is string => typeof l === 'string') : [];
-}
-
-export function normalizeLabels(labels: string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const l of labels) {
-    const t = l.trim().replace(/\s+/g, ' ');
-    if (!t || seen.has(t.toLowerCase())) continue;
-    seen.add(t.toLowerCase());
-    out.push(t);
-  }
-  return out.slice(0, MAX_LABELS_PER_MESSAGE);
-}
-
-/** Filters on GET /v1/personal-space/items. */
-export const PERSONAL_FILTERS = [
-  'all',
-  'photos',
-  'videos',
-  'documents',
-  'links',
-  'voice',
-  'audio',
-  'pinned',
-  'reminders',
-] as const;
-export const PersonalFilterSchema = z.enum(PERSONAL_FILTERS);
-export type PersonalFilter = z.infer<typeof PersonalFilterSchema>;
-export const PERSONAL_FILTER_LABEL: Record<PersonalFilter, string> = {
-  all: 'All',
-  photos: 'Photos',
-  videos: 'Videos',
-  documents: 'Documents',
-  links: 'Links',
-  voice: 'Voice notes',
-  audio: 'Audio',
-  pinned: 'Pinned',
-  reminders: 'Reminders',
-};
-
-/** GET /v1/personal-space/items?filter=&q=&label=&order=&before=&limit= */
-export const PersonalItemsQuerySchema = z.object({
-  filter: PersonalFilterSchema.default('all'),
-  q: z.string().trim().max(200).default(''),
-  label: LabelSchema.optional(),
-  order: z.enum(['newest', 'oldest']).default('newest'),
-  /** Page after this serverSequence (exclusive), in the chosen order. */
-  cursor: z.coerce.number().int().nonnegative().optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-});
-export type PersonalItemsQuery = z.input<typeof PersonalItemsQuerySchema>;
-
-/** Which filter a message belongs to, by its files and text (shared by server and apps). */
-export function personalKinds(m: {
-  content: { text: string };
-  attachments?: { mimeType: string; recording?: string | null; deletedAt?: string | null }[];
-  metadata?: Record<string, unknown>;
-  pinned?: unknown;
-}): Set<PersonalFilter> {
-  const out = new Set<PersonalFilter>(['all']);
-  const fwd = m.metadata?.forwarded as { text?: string } | undefined;
-  const text = `${m.content.text} ${fwd?.text ?? ''}`;
-  if (new RegExp(URL_RE.source, 'i').test(text)) out.add('links');
-  for (const a of m.attachments ?? []) {
-    if (a.deletedAt) continue;
-    if (a.recording === 'voice') out.add('voice');
-    else if (a.mimeType.startsWith('image/')) out.add('photos');
-    else if (a.mimeType.startsWith('video/')) out.add('videos');
-    else if (a.mimeType.startsWith('audio/')) out.add('audio');
-    else out.add('documents');
-  }
-  if (m.pinned) out.add('pinned');
-  return out;
-}
 export const URL_RE = /\bhttps?:\/\/[^\s<>"']+|\bwww\.[^\s<>"']+\.[a-z]{2,}[^\s<>"']*/gi;
 
 // ---------- Reminders ----------
 
 /**
- * "Remind me" on any message you can read: at remindAt the server posts a reminder card in your
- * Personal Space (so it syncs like any message) and notifies you (in-app, push), respecting your
- * notification settings. Reminders are private to you.
+ * "Remind me" on any message you can read: at remindAt you get a notification (in-app, push)
+ * that opens the message, respecting your notification settings. Reminders are private to you.
  */
 export const REMINDER_STATUSES = ['scheduled', 'fired', 'cancelled'] as const;
 export const ReminderStatusSchema = z.enum(REMINDER_STATUSES);
@@ -485,7 +382,7 @@ export const ReminderSchema = z.object({
   preview: z.string(),
   status: ReminderStatusSchema,
   firedAt: z.string().datetime().nullable(),
-  /** The reminder card posted in your Personal Space when it fired. */
+  /** Older reminders posted a card; always null since My Personal Space was taken away. */
   cardMessageId: ServerIdSchema.nullable(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
@@ -509,20 +406,6 @@ export const ListRemindersQuerySchema = z.object({
   status: z.enum(['scheduled', 'fired', 'all']).default('scheduled'),
   messageId: ServerIdSchema.optional(),
 });
-
-/** `metadata.reminder` on the reminder card in your Personal Space. */
-export const ReminderCardSchema = z.object({
-  reminderId: ServerIdSchema,
-  messageId: ServerIdSchema,
-  conversationId: ServerIdSchema,
-  preview: z.string(),
-  note: z.string().nullable(),
-});
-export type ReminderCard = z.infer<typeof ReminderCardSchema>;
-export function reminderCardOf(m: { metadata?: Record<string, unknown> }): ReminderCard | null {
-  const r = ReminderCardSchema.safeParse(m.metadata?.reminder);
-  return r.success ? r.data : null;
-}
 
 /** Quick picks for "Remind me", in the person's local time. */
 export function reminderPresets(now = new Date()): { key: string; label: string; at: Date }[] {

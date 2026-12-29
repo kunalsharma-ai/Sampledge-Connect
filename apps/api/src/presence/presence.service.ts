@@ -206,7 +206,7 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
     const out = new Set<string>();
     if (!u) return out;
     const settings = this.settingsOf(u, isNetwork);
-    const circle = await this.circle(tenantId, userId, isNetwork);
+    const circle = await this.circle(tenantId, userId, isNetwork, u.restrictedIds);
     for (const id of viewerIds)
       if (allowed(settings.showOnline, this.relation(circle, userId, id))) out.add(id);
     return out;
@@ -230,7 +230,7 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
     const isNetwork = await this.network.isNetwork(tenantId);
     const u = await this.db
       .for(tenantId)
-      .users.findOne({ _id: userId }, { projection: { presenceSettings: 1 } });
+      .users.findOne({ _id: userId }, { projection: { presenceSettings: 1, restrictedIds: 1 } });
     let value: 'all' | Set<string>;
     if (!u) value = new Set();
     else {
@@ -241,7 +241,7 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
       if (aud === 'everyone' && !isNetwork) value = 'all';
       else if (aud === 'nobody') value = new Set();
       else {
-        const circle = await this.circle(tenantId, userId, isNetwork);
+        const circle = await this.circle(tenantId, userId, isNetwork, u.restrictedIds);
         const ids = await memberIds();
         value = new Set(
           ids.filter((id) => id !== userId && allowed(aud, this.relation(circle, userId, id))),
@@ -253,6 +253,12 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
     if (this.typingCache.size > 5000) this.typingCache.clear();
     this.typingCache.set(key, { until: Date.now() + TYPING_AUDIENCE_CACHE_MS, value });
     return value;
+  }
+
+  /** Who may see this person changed: everybody is told again, each what they may see. */
+  async privacyChanged(tenantId: string, userId: string): Promise<void> {
+    this.forgetTypingAudience(tenantId, userId);
+    await this.refresh(tenantId, userId, { force: true });
   }
 
   /** Forget cached typing audiences after someone changes their privacy settings. */
@@ -292,7 +298,7 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
       // The app reports idle after the Away delay without input: the last real use was then.
       const u = await this.db
         .for(tenantId)
-        .users.findOne({ _id: userId }, { projection: { presenceSettings: 1 } });
+        .users.findOne({ _id: userId }, { projection: { presenceSettings: 1, restrictedIds: 1 } });
       since = now - (u?.presenceSettings?.awayAfterMinutes ?? 5) * 60_000;
     }
     const m = this.redis.multi();
@@ -452,7 +458,13 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** Who `personId` is connected to / chats with, for privacy checks. */
-  private async circle(tenantId: string, personId: string, isNetwork: boolean): Promise<Circle> {
+  private async circle(
+    tenantId: string,
+    personId: string,
+    isNetwork: boolean,
+    /** When others look at this person: who they restricted. */
+    restricted: readonly string[] = [],
+  ): Promise<Circle> {
     const t = this.db.for(tenantId);
     const mine = await t.conversation_members
       .find({ userId: personId }, { projection: { conversationId: 1 } })
@@ -484,7 +496,10 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
         isNetwork,
         contacts,
         connections: new Set(conns.map((c) => c.otherUserId)),
-        blocked: new Set(blocks.map((b) => (b.userId === personId ? b.blockedUserId : b.userId))),
+        blocked: new Set([
+          ...blocks.map((b) => (b.userId === personId ? b.blockedUserId : b.userId)),
+          ...restricted,
+        ]),
         guests: new Set(),
       };
     }
@@ -531,6 +546,10 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
     ]);
     for (const b of bases)
       out.set(b.userId, viewFor(b, this.relation(circle, ctx.userId, b.userId)));
+    // Whoever restricted the caller looks as if they had blocked them.
+    for (const [i, b] of bases.entries())
+      if (users[i]?.restrictedIds?.includes(ctx.userId))
+        out.set(b.userId, viewFor(b, { ...openRelation, blocked: true }));
     return out;
   }
 
@@ -570,7 +589,7 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
         this.realtime.toTenant(tenantId, 'presence:update', viewFor(base, openRelation));
         return;
       }
-      const circle = await this.circle(tenantId, userId, isNetwork);
+      const circle = await this.circle(tenantId, userId, isNetwork, u.restrictedIds);
       // Organization: every member hears about it (those not allowed get `status: null`, so a
       // badge disappears when the person tightens their settings). Network: connections and
       // contacts only; strangers never get presence pushed to them.

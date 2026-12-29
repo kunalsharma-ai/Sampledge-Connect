@@ -366,7 +366,6 @@ function RootStack() {
                 />
                 <Stack.Screen name="removed-contacts" options={{ title: 'Removed contacts' }} />
                 <Stack.Screen name="chat-management" options={{ title: 'Chat management' }} />
-                <Stack.Screen name="personal-items" options={{ title: 'Saved items' }} />
                 <Stack.Screen name="help/index" options={{ title: 'Help' }} />
                 <Stack.Screen name="learning/index" options={{ title: 'My Learning Hub' }} />
                 <Stack.Screen name="live/index" options={{ title: 'Vibe Live' }} />

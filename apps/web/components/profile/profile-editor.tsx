@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { isConnect } from '@/lib/connect-mode';
-import { Camera, ImagePlus, Move, Trash2, Users, Globe, UserCheck, X } from 'lucide-react';
+import { Camera, ImagePlus, Move, Trash2, Users, Globe, UserCheck } from 'lucide-react';
 import {
   MOOD_SUGGESTIONS,
   PROFILE_AUDIENCES,
@@ -35,12 +35,12 @@ import {
   Textarea,
   cn,
   useToast,
-  PersonLink,
 } from '@sampledge/ui';
 import { avatarUrl } from '@/components/workspace/helpers';
 import { CropDialog } from '@/components/workspace/profile-card';
 import { useEngine } from '@/lib/engine';
 import { useMyProfile } from '@/lib/profile';
+import { PeoplePick } from './people-pick';
 import { ProfileCover } from './profile-cover';
 import { useCoverFlow } from './cover-editor';
 import { SocialLinksEditor } from './social-links-editor';
@@ -207,22 +207,24 @@ export function ProfileEditor({
         ) : (
           <div className="flex flex-col gap-4">
             <div role="tablist" className="flex flex-wrap gap-1 rounded-xl bg-surface-sunken p-1">
-              {TABS.filter((t) => !isConnect() || t.id !== 'social').map((t) => (
-                <button
-                  key={t.id}
-                  role="tab"
-                  aria-selected={tab === t.id}
-                  onClick={() => setTab(t.id)}
-                  className={cn(
-                    'rounded-lg px-3 py-1.5 text-label transition',
-                    tab === t.id
-                      ? 'bg-surface text-text shadow-sm'
-                      : 'text-text-muted hover:text-text',
-                  )}
-                >
-                  {t.label}
-                </button>
-              ))}
+              {TABS.filter((t) => !isConnect() || (t.id !== 'social' && t.id !== 'modes')).map(
+                (t) => (
+                  <button
+                    key={t.id}
+                    role="tab"
+                    aria-selected={tab === t.id}
+                    onClick={() => setTab(t.id)}
+                    className={cn(
+                      'rounded-lg px-3 py-1.5 text-label transition',
+                      tab === t.id
+                        ? 'bg-surface text-text shadow-sm'
+                        : 'text-text-muted hover:text-text',
+                    )}
+                  >
+                    {t.label}
+                  </button>
+                ),
+              )}
             </div>
 
             {tab === 'basics' ? (
@@ -846,80 +848,6 @@ function PrivacyTab({ me, online }: { me: Me; online: boolean }) {
           ))}
         </ul>
       </section>
-    </div>
-  );
-}
-
-function PeoplePick({
-  label,
-  people,
-  value,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  people: { userId: string; displayName: string; avatarUrl?: string | null }[];
-  value: string[];
-  disabled: boolean;
-  onChange: (ids: string[]) => void;
-}) {
-  const [q, setQ] = React.useState('');
-  const byId = new Map(people.map((u) => [u.userId, u]));
-  const matches = q.trim()
-    ? people
-        .filter(
-          (u) =>
-            !value.includes(u.userId) &&
-            u.displayName.toLowerCase().includes(q.trim().toLowerCase()),
-        )
-        .slice(0, 6)
-    : [];
-  return (
-    <div className="mt-3">
-      <p className="text-meta text-text-muted">{label}</p>
-      <div className="mt-1.5 flex flex-wrap gap-1.5">
-        {value.map((id) => (
-          <span
-            key={id}
-            className="flex items-center gap-1 rounded-full bg-surface px-2 py-1 text-meta text-text"
-          >
-            {byId.get(id)?.displayName ?? 'Someone'}
-            <button
-              aria-label={`Remove ${byId.get(id)?.displayName ?? 'person'}`}
-              disabled={disabled}
-              onClick={() => onChange(value.filter((v) => v !== id))}
-            >
-              <X className="size-3" />
-            </button>
-          </span>
-        ))}
-      </div>
-      <Input
-        className="mt-2"
-        placeholder="Type a name"
-        aria-label={label}
-        value={q}
-        disabled={disabled}
-        onChange={(e) => setQ(e.target.value)}
-      />
-      {matches.length ? (
-        <ul className="mt-1 rounded-xl border border-border bg-surface">
-          {matches.map((u) => (
-            <li key={u.userId}>
-              <button
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-label hover:bg-surface-raised"
-                onClick={() => {
-                  onChange([...value, u.userId]);
-                  setQ('');
-                }}
-              >
-                <Avatar name={u.displayName} src={avatarUrl(u.avatarUrl)} size="xs" />
-                <PersonLink userId={u.userId} name={u.displayName} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
     </div>
   );
 }

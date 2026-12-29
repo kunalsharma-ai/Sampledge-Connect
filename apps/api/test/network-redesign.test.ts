@@ -74,7 +74,7 @@ const see = (viewer: Session, who: Session) =>
       displayName: string;
       headline: string;
       avatarUrl: string | null;
-      counts: { connections: number | null };
+      counts: { connections: number | null; followers: number | null };
     };
     relationship: Relationship;
   }>(viewer, 'GET', `/v1/network/people/${who.user.userId}`);
@@ -445,6 +445,84 @@ describe('mutual connections', () => {
     // Suggestions follow the same rule: Tia hides hers, so she links nobody.
     const s = (await as<SuggestedPerson[]>(rae!, 'GET', '/v1/network/suggestions')).body;
     expect(s.find((x) => x.person.userId === sam!.user.userId)).toBeUndefined();
+  });
+});
+
+describe('followers, selected people, mute and restrict', () => {
+  const full = (s: Session, body: unknown) => as(s, 'PATCH', '/v1/me/profile/full', body);
+  it('shows each part to exactly the people it was meant for', async () => {
+    const [owner, fan, friend, pick, other] = await Promise.all(
+      ['Ona Real', 'Fay Fan', 'Fred Friend', 'Pia Pick', 'Olga Other'].map(person),
+    );
+    await befriend(owner!, friend!);
+    await befriend(owner!, pick!);
+    await as(fan!, 'PUT', `/v1/network/follows/user/${owner!.user.userId}`);
+    await full(owner!, {
+      bio: 'only for followers',
+      interests: ['chess'],
+      skills: ['welding'],
+      privacy: { about: 'followers', interests: 'selected', skills: 'connections' },
+      visibility: { selectedUserIds: [pick!.user.userId, other!.user.userId] },
+    });
+    const sees = async (who: Session) => {
+      const r = (await rich(who, owner!)).body;
+      return [r.bio, r.sections.interests[0] ?? null, r.sections.skills[0] ?? null];
+    };
+    expect(await sees(fan!)).toEqual(['only for followers', null, null]);
+    expect(await sees(friend!)).toEqual(['only for followers', null, 'welding']);
+    expect(await sees(pick!)).toEqual(['only for followers', 'chess', 'welding']);
+    // Picked, but no connection: like everybody else.
+    expect(await sees(other!)).toEqual([null, null, null]);
+    // The previews say the same as the people themselves.
+    for (const [view, who] of [
+      ['member', other!],
+      ['follower', fan!],
+      ['connection', friend!],
+      ['selected', pick!],
+    ] as const) {
+      const p = (await as<RichProfile>(owner!, 'GET', `/v1/me/profile/preview?as=${view}`)).body;
+      expect([p.bio, p.sections.interests[0] ?? null, p.sections.skills[0] ?? null]).toEqual(
+        await sees(who),
+      );
+    }
+    // How many follow you is yours to show, and the lists go with it.
+    await privacy(owner!, { followLists: 'connections' });
+    expect((await rich(fan!, owner!)).body.stats).toMatchObject({
+      followers: null,
+      following: null,
+    });
+    expect((await see(fan!, owner!)).body.profile.counts.followers).toBeNull();
+    expect((await rich(friend!, owner!)).body.stats?.followers).toBe(1);
+    const list = (who: Session) =>
+      as(who, 'GET', `/v1/profiles/${owner!.user.userId}/people?kind=followers`);
+    expect((await list(fan!)).status).toBe(403);
+    expect((await list(friend!)).status).toBe(200);
+  });
+
+  it('mutes and restricts without telling them, and takes both back', async () => {
+    const [me, them] = [await person('Mia Quiet'), await person('Theo Loud')];
+    await befriend(me, them);
+    const id = them.user.userId;
+    const rel = async () => (await see(me, them)).body.relationship;
+    const presence = async () =>
+      (await as<{ status: string | null }[]>(them, 'GET', `/v1/presence?userIds=${me.user.userId}`))
+        .body;
+    const before = JSON.stringify(await presence());
+    expect((await as(me, 'PUT', `/v1/network/muted/${id}`)).status).toBe(204);
+    expect(await rel()).toMatchObject({ muted: true, restricted: false });
+    expect(JSON.stringify(await presence())).toBe(before);
+    expect((await as(me, 'PUT', `/v1/network/restricted/${id}`)).status).toBe(204);
+    expect(await rel()).toMatchObject({ muted: true, restricted: true, canMessage: true });
+    expect(JSON.stringify(await presence())).not.toBe(before);
+    expect((await see(them, me)).body.relationship).toMatchObject({
+      muted: false,
+      restricted: false,
+      connection: 'connected',
+    });
+    expect((await as(me, 'DELETE', `/v1/network/restricted/${id}`)).status).toBe(204);
+    expect(await rel()).toMatchObject({ muted: false, restricted: false });
+    expect(JSON.stringify(await presence())).toBe(before);
+    expect((await as(me, 'PUT', `/v1/network/muted/${me.user.userId}`)).status).toBe(400);
   });
 });
 

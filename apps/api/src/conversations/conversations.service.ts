@@ -17,7 +17,6 @@ import {
   MAX_PINNED_CHATS,
   UpdateConversationRequestSchema,
   partnerAppName,
-  PERSONAL_SPACE_NAME,
   isValidChannelName,
   conversationCan,
   groupAllows,
@@ -90,6 +89,8 @@ export class ConversationsService {
     ]);
     // Deleted for everyone (docs/delete-controls.md): gone until restored.
     if (!conversation || conversation.deletedAt) throw notFound('Conversation');
+    // My Personal Space was taken away: what was in it is kept, and nobody opens it.
+    if (conversation.kind === 'personal') throw notFound('Conversation');
     // Opened inside a Samp app: another app's chats, and SampConnect-only ones, don't exist there.
     if (await this.hiddenHere(ctx, conversation)) throw notFound('Conversation');
     const access: ConversationAccess = {
@@ -196,20 +197,23 @@ export class ConversationsService {
     await this.networkRules.assertCanDm(ctx, otherId);
   }
 
+  /**
+   * Chats on the Connect side are words only, for everybody: files, GIFs and stickers go to the
+   * Support Team or into a workspace's own chats (docs/panel-network.md → Text only).
+   */
+  async assertTextOnly(ctx: TenantContext, extra: boolean): Promise<void> {
+    if (extra && (await this.networkRules.isNetwork(ctx.tenantId)))
+      throw new AppError('FORBIDDEN', 'Only text messages can be sent here', {
+        reason: 'text_only',
+      });
+  }
+
   /** Before files go into a direct chat (My Safety & Privacy of the other person). */
-  async assertCanSendFiles(ctx: TenantContext, c: ConversationDoc, sizes: number[]): Promise<void> {
+  async assertCanSendFiles(ctx: TenantContext, c: ConversationDoc): Promise<void> {
     if (c.kind !== 'dm') return;
     const other = (await this.memberIds(ctx.tenantId, c._id)).find((id) => id !== ctx.userId);
     if (!other) return;
     await this.networkRules.contacts.assertCanSendFiles(ctx.tenantId, ctx.userId, other);
-    await this.networkRules.assertFilesFit(ctx, other, sizes);
-  }
-
-  /** The same size rule before a byte is uploaded. */
-  async assertFileFits(ctx: TenantContext, c: ConversationDoc, size: number): Promise<void> {
-    if (c.kind !== 'dm') return;
-    const other = (await this.memberIds(ctx.tenantId, c._id)).find((id) => id !== ctx.userId);
-    if (other) await this.networkRules.assertFilesFit(ctx, other, [size]);
   }
 
   /** An edit reaches the other person like a new message, so a block stops it too. */
@@ -401,8 +405,6 @@ export class ConversationsService {
   /** Conversations the caller is a member of, plus every public channel (readable without joining). */
   async listReadable(ctx: TenantContext): Promise<Conversation[]> {
     const t = this.db.for(ctx.tenantId);
-    // Everyone has a Personal Space; it is made the first time their list is read.
-    await this.ensurePersonalSpace(ctx);
     const mine = await t.conversation_members.find({ userId: ctx.userId }).toArray();
     const myRole = new Map(mine.map((m) => [m.conversationId, m]));
     const filter =
@@ -415,7 +417,10 @@ export class ConversationsService {
             ],
           };
     const convs = await t.conversations
-      .find(filter, { sort: { lastMessageAt: -1 }, limit: 1000 })
+      .find({ ...filter, kind: { $ne: 'personal' } } as never, {
+        sort: { lastMessageAt: -1 },
+        limit: 1000,
+      })
       .toArray();
     const allMembers = await t.conversation_members
       .find(
@@ -1258,73 +1263,6 @@ export class ConversationsService {
     });
     const members = await this.memberIds(ctx.tenantId, conversationId);
     return this.announce(ctx, updated!, members);
-  }
-
-  // ---------- My Personal Space (docs/chat-spaces.md) ----------
-
-  private personalKey(userId: string) {
-    return `self:${userId}`;
-  }
-
-  /**
-   * The caller's Personal Space, made on first use. One per person per organization (the
-   * unique dmKey "self:<userId>"), and its only member is its owner, so every membership check
-   * (reading, sending, search, sync, files) keeps it private without special cases.
-   */
-  async ensurePersonalSpace(ctx: TenantContext): Promise<ConversationDoc> {
-    const t = this.db.for(ctx.tenantId);
-    const dmKey = this.personalKey(ctx.userId);
-    const existing = await t.conversations.findOne({ dmKey });
-    if (existing) return existing;
-    const now = new Date();
-    let c: ConversationDoc;
-    try {
-      c = await t.conversations.insertOne({
-        workspaceId: ctx.workspaceId,
-        kind: 'personal',
-        name: PERSONAL_SPACE_NAME,
-        topic: null,
-        dmKey,
-        createdBy: ctx.userId,
-        createdAt: now,
-        archivedAt: null,
-        lastChangeSequence: 0,
-        lastMessageAt: null,
-      });
-    } catch (e) {
-      if (e instanceof MongoServerError && e.code === 11000) {
-        const raced = await t.conversations.findOne({ dmKey });
-        if (raced) return raced;
-      }
-      throw e;
-    }
-    await t.conversation_members.updateOne(
-      { conversationId: c._id, userId: ctx.userId },
-      {
-        $setOnInsert: {
-          conversationId: c._id,
-          userId: ctx.userId,
-          role: 'owner',
-          joinedAt: now,
-        } as never,
-      },
-      { upsert: true },
-    );
-    await this.announce(ctx, c, [ctx.userId]);
-    return c;
-  }
-
-  async personalSpace(ctx: TenantContext): Promise<Conversation> {
-    const c = await this.ensurePersonalSpace(ctx);
-    return this.toDto(ctx, c, [ctx.userId]);
-  }
-
-  /** The caller's Personal Space id if it exists and `conversationId` is it. */
-  async isOwnPersonalSpace(ctx: TenantContext, conversationId: string): Promise<boolean> {
-    const c = await this.db
-      .for(ctx.tenantId)
-      .conversations.findOne({ _id: conversationId }, { projection: { dmKey: 1, kind: 1 } });
-    return !!c && c.kind === 'personal' && c.dmKey === this.personalKey(ctx.userId);
   }
 
   // ---------- Archived Chats (docs/chat-spaces.md) ----------

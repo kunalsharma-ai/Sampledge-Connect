@@ -13,7 +13,6 @@ import { WorkContextSection } from './work-context';
 import { ChatBackgroundControl } from './chat-background';
 import { openAppearanceStudio } from './appearance-studio';
 import { SharedThemeCard } from './appearance/share-theme';
-import { PersonalSpaceIcon } from './chat-spaces';
 import { ProfileButton } from '../profile/profile-viewer';
 import { usePresence, usePresenceLine } from '@/lib/presence';
 import { GroupIconView } from './groups/group-icon';
@@ -70,7 +69,7 @@ export function ContextPanel({
   const members = [...conversation.memberIds].sort(
     (a, b) => online(a) - online(b) || nameOf(a, directory).localeCompare(nameOf(b, directory)),
   );
-  const grouped = conversation.kind !== 'dm' && conversation.kind !== 'personal';
+  const grouped = conversation.kind !== 'dm';
   const admins = new Set(conversation.adminIds ?? []);
   // Rarely changed settings sit folded away so the panel stays short (Kunal, 16 Dec 2026).
   const [more, setMore] = ReactNs.useState(false);
@@ -117,9 +116,7 @@ export function ContextPanel({
       <div className="flex-1 space-y-6 overflow-y-auto px-5 pb-6">
         <div className="rounded-xl border border-border bg-surface-raised p-4 shadow-sm">
           <div className="flex items-center gap-3">
-            {conversation.kind === 'personal' ? (
-              <PersonalSpaceIcon me={me} directory={directory} size="md" />
-            ) : conversation.kind === 'dm' ? (
+            {conversation.kind === 'dm' ? (
               <ProfileButton userId={conversation.memberIds.find((id) => id !== me)}>
                 <Avatar
                   name={title}
@@ -283,17 +280,15 @@ export function ContextPanel({
                   </div>
                 </section>
               ) : null}
-              {conversation.kind !== 'personal' ? (
-                <SharedThemeCard
-                  conversation={conversation}
-                  onChange={() =>
-                    openAppearanceStudio({
-                      section: 'chat',
-                      conversationId: conversation.conversationId,
-                    })
-                  }
-                />
-              ) : null}
+              <SharedThemeCard
+                conversation={conversation}
+                onChange={() =>
+                  openAppearanceStudio({
+                    section: 'chat',
+                    conversationId: conversation.conversationId,
+                  })
+                }
+              />
               <ChatBackgroundControl
                 slot={{ conversationId: conversation.conversationId }}
                 conversation={conversation}

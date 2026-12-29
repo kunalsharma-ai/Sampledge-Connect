@@ -10,7 +10,9 @@ import { BottomSheet } from './Connect';
 const ICON: Record<ProfileAudience, keyof typeof Ionicons.glyphMap> = {
   everyone: 'globe-outline',
   members: 'people-outline',
+  followers: 'heart-outline',
   connections: 'person-outline',
+  selected: 'checkbox-outline',
   nobody: 'lock-closed-outline',
   hidden: 'eye-off-outline',
 };

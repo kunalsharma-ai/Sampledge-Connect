@@ -32,6 +32,12 @@ export interface PanelPersonDoc {
   joinedAt: Date | null;
   leftAt: Date | null;
   suspended: { at: Date; reason: string; by: string } | null;
+  /** The SAM Network Terms they agreed to, and where: a panel's sign-up, or here. */
+  terms?: { version: string; at: Date; via: string } | null;
+  /** They deleted their account here. MADP does not make it again; only they can start again. */
+  deletedAt?: Date | null;
+  /** When everything of the account was gone. */
+  erasedAt?: Date | null;
   /** Merged into this person in MADP; the account is closed. */
   mergedInto: string | null;
   state: PanelState;
@@ -97,7 +103,7 @@ export class PanelStore {
   readonly link: Collection<MadpLinkDoc>;
   private readonly config: Collection<SettingsDoc>;
 
-  constructor(@Inject(MONGO_DB) db: Db) {
+  constructor(@Inject(MONGO_DB) private readonly db: Db) {
     this.people = db.collection('panel_people');
     this.accounts = db.collection('panel_accounts');
     this.knocks = db.collection('panel_knocks');
@@ -115,5 +121,16 @@ export class PanelStore {
     if (Object.keys(patch).length)
       await this.config.updateOne({ _id: 'settings' }, { $set: patch }, { upsert: true });
     return this.settings();
+  }
+
+  /**
+   * An account is deleted: what is left of Publish and Communities. Both sections are gone (29
+   * December 2026) and their data was kept. Likes and votes stay as numbers.
+   */
+  async forgetOldContent(userId: string): Promise<void> {
+    await Promise.all([
+      this.db.collection('connect_community_members').deleteMany({ userId }),
+      this.db.collection('connect_post_marks').deleteMany({ userId }),
+    ]);
   }
 }

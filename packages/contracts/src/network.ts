@@ -70,6 +70,8 @@ export const NetworkPrivacySchema = z.object({
   fullName: ProfileAudienceSchema.optional(),
   /** Who sees the list of your connections. */
   connectionList: ProfileAudienceSchema.optional(),
+  /** Who sees your followers and who you follow, and how many. */
+  followLists: ProfileAudienceSchema.optional(),
   /** Who sees which connections you have in common (both people have to allow it). */
   mutualConnections: ProfileAudienceSchema.optional(),
 });
@@ -90,6 +92,7 @@ export const DEFAULT_NETWORK_PRIVACY: NetworkPrivacy = {
   requireMessage: false,
   fullName: 'everyone',
   connectionList: 'everyone',
+  followLists: 'everyone',
   mutualConnections: 'everyone',
 };
 
@@ -134,6 +137,10 @@ export interface Relationship {
   mutualConnections?: number;
   followsYou: boolean;
   blocked: boolean;
+  /** You get no notifications from them. They aren't told. */
+  muted?: boolean;
+  /** Muted, and they don't see when you are online, typing or have read a message. */
+  restricted?: boolean;
   canRequest: boolean;
   /** They ask for a message with a connection request. */
   needsMessage?: boolean;
@@ -163,9 +170,10 @@ export interface NetworkColleague {
 export interface NetworkProfile extends NetworkPerson {
   bio: string;
   counts: {
-    /** null: they keep the list private. */ connections: number | null;
-    followers: number;
-    following: number;
+    /** null: they keep the list private. */
+    connections: number | null;
+    followers: number | null;
+    following: number | null;
   };
   publicUrl: string | null;
 }

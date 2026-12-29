@@ -35,7 +35,7 @@ import { avatarUrl } from '@/components/workspace/helpers';
 import { StatusRing } from '../network/status-ring';
 import { StatusViewer } from '../network/status';
 import { MainAction, useAct } from '../network/connect';
-import { MutualButton } from '../network/person-card';
+import { MoreActions, MutualButton } from '../network/person-card';
 import { ConnectNote } from './profile-network';
 import { ProfileCover } from './profile-cover';
 import { useProfileSafety } from './profile-safety';
@@ -350,7 +350,13 @@ function Card({
       >
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-bg/70" />
         <div className="absolute right-3 top-3 flex items-center gap-1.5">
-          {safety.actions ? (
+          {relationship && networkPerson && !p.isSelf ? (
+            <MoreActions
+              person={networkPerson}
+              relation={relationship}
+              className="size-8 bg-black/40 text-white backdrop-blur hover:bg-black/60 hover:text-white"
+            />
+          ) : safety.actions ? (
             <div className="flex items-center gap-1.5 [&_button]:size-8 [&_button]:rounded-full [&_button]:border-0 [&_button]:bg-black/40 [&_button]:text-white [&_button]:backdrop-blur [&_button:hover]:bg-black/60">
               {safety.actions}
             </div>

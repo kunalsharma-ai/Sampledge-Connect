@@ -130,6 +130,7 @@ export class AttachmentsService {
       req.conversationId,
       'message.send',
     );
+    await this.conversations.assertTextOnly(ctx, true);
     if (req.recording && !CLIP_TYPES[req.recording].test(req.mimeType.toLowerCase())) {
       throw new AppError(
         'VALIDATION_FAILED',
@@ -145,7 +146,6 @@ export class AttachmentsService {
     );
     if (refused) throw new AppError('VALIDATION_FAILED', refused, { reason: 'file-rules' });
     await this.sharing.assertFits(ctx, req.sizeBytes);
-    await this.conversations.assertFileFits(ctx, conversation, req.sizeBytes);
     await this.rateLimit.consume('upload', `${ctx.tenantId}:${ctx.userId}`);
     // Storage quotas (docs/storage-quotas.md): refused before a byte is sent.
     await this.quota.assertCanStore(ctx.tenantId, ctx.userId, req.sizeBytes);
@@ -463,6 +463,7 @@ export class AttachmentsService {
     if (isVaultScope(src.conversationId) && !opts.fromVault)
       throw forbidden('Share this file from your Vault');
     await this.conversations.authorize(ctx, target.data, 'message.send');
+    await this.conversations.assertTextOnly(ctx, true);
     // A file stored before the security gate existed is checked now; others are known already.
     await this.security.stored(ctx, src, { surface: 'file', conversationId: target.data });
     const now = new Date();

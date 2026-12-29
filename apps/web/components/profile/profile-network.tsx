@@ -68,9 +68,12 @@ function RelationshipButtons({ profile, r }: { profile: NetworkProfile; r: Relat
   return (
     <>
       {r.connection === 'connected' ? (
-        <Button variant="secondary" disabled data-testid="profile-connected">
-          <UserCheck /> Connected
-        </Button>
+        <span
+          data-testid="profile-connected"
+          className="inline-flex h-10 items-center gap-1.5 rounded-full bg-accent-soft px-3.5 text-label text-text [&>svg]:size-4 [&>svg]:text-accent"
+        >
+          <UserCheck aria-hidden /> Connected
+        </span>
       ) : (
         <span data-testid="profile-connect" className="contents">
           {/* The message button of the page itself covers writing to them. */}
@@ -108,7 +111,7 @@ function RelationshipButtons({ profile, r }: { profile: NetworkProfile; r: Relat
                 : 'Follow'}
         </Button>
       ) : null}
-      {r.connection === 'connected' ? <MoreActions person={profile} relation={r} /> : null}
+      <MoreActions person={profile} relation={r} size="icon" variant="secondary" follow={false} />
       <ConnectNote relation={r} />
     </>
   );

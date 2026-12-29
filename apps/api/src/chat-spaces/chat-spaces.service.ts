@@ -12,7 +12,6 @@ import {
   DEFAULT_CHAT_PREFS,
   ListRemindersQuerySchema,
   MAX_REMINDERS_PER_USER,
-  PersonalItemsQuerySchema,
   REMINDER_MAX_LEAD_MS,
   REMINDER_MIN_LEAD_MS,
   UpdateReminderRequestSchema,
@@ -58,9 +57,9 @@ export function toReminder(d: ReminderDoc): Reminder {
 }
 
 /**
- * Archived Chats settings, My Personal Space lists and "Remind me" reminders
- * (docs/chat-spaces.md). Archive and restore themselves live in ConversationsService, labels in
- * MessagesService, next to the data they change.
+ * Archived Chats settings and "Remind me" reminders
+ * (docs/chat-spaces.md). Archive and restore themselves live in ConversationsService, next to the
+ * data they change.
  */
 @Injectable()
 export class ChatSpacesService implements OnModuleInit, OnApplicationShutdown {
@@ -108,123 +107,6 @@ export class ChatSpacesService implements OnModuleInit, OnApplicationShutdown {
     const prefs = await this.prefs(ctx);
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'chat-prefs:changed', prefs);
     return prefs;
-  }
-
-  // ---------- My Personal Space ----------
-
-  /** Saved items in your Personal Space, filtered by kind, words and label. */
-  async items(
-    ctx: TenantContext,
-    query: unknown,
-  ): Promise<{
-    conversationId: string;
-    items: Message[];
-    nextCursor: number | null;
-    labels: { label: string; count: number }[];
-  }> {
-    const q = parse(PersonalItemsQuerySchema, query);
-    const space = await this.conversations.ensurePersonalSpace(ctx);
-    const t = this.db.for(ctx.tenantId);
-    const and: Filter<MessageDoc>[] = [
-      { conversationId: space._id, deletedAt: null, messageType: { $in: ['text', 'system'] } },
-    ];
-    const live = { deletedAt: { $in: [null, undefined] } };
-    switch (q.filter) {
-      case 'photos':
-        and.push({ attachments: { $elemMatch: { mimeType: /^image\//, ...live } } } as never);
-        break;
-      case 'videos':
-        and.push({
-          attachments: {
-            $elemMatch: { mimeType: /^video\//, recording: { $ne: 'voice' }, ...live },
-          },
-        } as never);
-        break;
-      case 'voice':
-        and.push({ attachments: { $elemMatch: { recording: 'voice', ...live } } } as never);
-        break;
-      case 'audio':
-        and.push({
-          attachments: {
-            $elemMatch: { mimeType: /^audio\//, recording: { $ne: 'voice' }, ...live },
-          },
-        } as never);
-        break;
-      case 'documents':
-        and.push({
-          attachments: {
-            $elemMatch: { mimeType: { $not: /^(image|video|audio)\// }, ...live },
-          },
-        } as never);
-        break;
-      case 'links': {
-        const re = new RegExp(LINK_RE, 'i');
-        and.push({ $or: [{ 'content.text': re }, { 'metadata.forwarded.text': re }] } as never);
-        break;
-      }
-      case 'pinned':
-        and.push({ 'pinned.pinnedAt': { $type: 'date' } } as never);
-        break;
-      case 'reminders': {
-        const withReminders = await t.reminders
-          .find(
-            { userId: ctx.userId, conversationId: space._id, status: { $ne: 'cancelled' } },
-            { projection: { messageId: 1 } },
-          )
-          .toArray();
-        and.push({
-          $or: [
-            { _id: { $in: withReminders.map((r) => r.messageId) } },
-            { 'metadata.reminder': { $exists: true } },
-          ],
-        } as never);
-        break;
-      }
-    }
-    // Temporary messages never show in saved items, links or searches (docs/temporary-messages.md).
-    and.push({ 'metadata.temporary': { $exists: false } } as never);
-    if (q.q) {
-      const re = new RegExp(escapeRe(q.q), 'i');
-      and.push({
-        $or: [
-          { 'content.text': re },
-          { 'metadata.forwarded.text': re },
-          { 'attachments.fileName': re },
-          { 'metadata.labels': re },
-          { 'metadata.reminder.preview': re },
-        ],
-      } as never);
-    }
-    if (q.label) and.push({ 'metadata.labels': q.label } as never);
-    const newest = q.order === 'newest';
-    if (q.cursor !== undefined)
-      and.push({ serverSequence: newest ? { $lt: q.cursor } : { $gt: q.cursor } });
-    const docs = await t.messages
-      .find({ $and: and } as Filter<MessageDoc>, {
-        sort: { serverSequence: newest ? -1 : 1 },
-        limit: q.limit + 1,
-      })
-      .toArray();
-    const more = docs.length > q.limit;
-    const page = docs.slice(0, q.limit);
-    const labelled = await t.messages
-      .find(
-        { conversationId: space._id, deletedAt: null, 'metadata.labels.0': { $exists: true } },
-        { projection: { metadata: 1 }, limit: 5000 },
-      )
-      .toArray();
-    const counts = new Map<string, number>();
-    for (const m of labelled)
-      for (const l of (m.metadata?.labels as string[] | undefined) ?? [])
-        counts.set(l, (counts.get(l) ?? 0) + 1);
-    return {
-      conversationId: space._id,
-      items: page.map(toMessage),
-      nextCursor: more ? page[page.length - 1]!.serverSequence : null,
-      labels: [...counts]
-        .map(([label, count]) => ({ label, count }))
-        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
-    };
   }
 
   // ---------- Reminders ----------
@@ -401,47 +283,12 @@ export class ChatSpacesService implements OnModuleInit, OnApplicationShutdown {
       );
       return;
     }
-    // SampConnect Network accounts have no organization membership: use the workspace of
-    // the conversation the reminder is about.
-    const membership = await t.memberships.findOne({ userId: r.userId });
-    const source = await t.conversations.findOne(
-      { _id: r.conversationId },
-      { projection: { workspaceId: 1 } },
-    );
-    const workspaceId = membership?.workspaceId ?? source?.workspaceId;
-    if (!workspaceId) {
-      await t.reminders.updateOne(
-        { _id: r._id },
-        { $set: { status: 'cancelled', updatedAt: new Date() } },
-      );
-      return;
-    }
-    const ctx: TenantContext = {
-      tenantId: r.tenantId,
-      userId: r.userId,
-      sessionId: 'reminder',
-      deviceId: 'reminder',
-      role: membership?.role ?? 'guest',
-      workspaceId,
-    };
-    const space = await this.conversations.ensurePersonalSpace(ctx);
-    const text = r.note ? `Reminder: ${r.note}` : `Reminder: ${r.preview}`;
-    const card = await this.messages.postSystem(r.tenantId, space._id, r.userId, text, {
-      reminder: {
-        reminderId: r._id,
-        messageId: r.messageId,
-        conversationId: r.conversationId,
-        preview: r.preview,
-        note: r.note,
-      },
-    });
     const done = await t.reminders.findOneAndUpdate(
       { _id: r._id, status: 'firing' },
       {
         $set: {
           status: 'fired',
           firedAt: new Date(),
-          cardMessageId: card.messageId,
           claimedAt: null,
           updatedAt: new Date(),
         },
@@ -451,7 +298,7 @@ export class ChatSpacesService implements OnModuleInit, OnApplicationShutdown {
     if (done) this.emit(r.tenantId, done);
     await this.notifications.notifyReminder(
       r.tenantId,
-      { _id: card.messageId, conversationId: space._id, senderId: r.userId },
+      { _id: r.messageId, conversationId: r.conversationId },
       r.userId,
       r.note ? `${r.note} · ${r.preview}` : r.preview,
     );

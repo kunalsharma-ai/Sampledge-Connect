@@ -2,22 +2,11 @@
 import * as React from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { ChevronRight, MessageSquare, UserRoundPlus } from 'lucide-react';
-import {
-  VIBE_MOODS,
-  type ConnectPost,
-  type ConnectPostPage,
-  type ConnectVibe,
-  type SupportChat,
-} from '@sampledge/contracts';
-import { Avatar, Button, cn, useToast } from '@sampledge/ui';
+import { Avatar, cn } from '@sampledge/ui';
 import { AnimatedLogo } from '@/components/brand';
-import { useConnect, useConnectApi, useConnectData } from '@/lib/connect';
+import { useConnect } from '@/lib/connect';
 import { PeopleYouMayKnow } from '../network/suggestions';
-import { SectionIcon } from '../section/section-identity';
-import type { ModuleDef, ModuleId } from '../workspace/modules';
-import { TourInvite } from './guide';
-import { PostCard } from './posts';
-import { SupportRows } from './support';
+import type { ModuleId } from '../workspace/modules';
 
 const card = 'rounded-3xl border border-border bg-surface p-4 sm:p-5';
 
@@ -32,98 +21,16 @@ function greeting() {
         : 'Good evening';
 }
 
-/** Today's mood in one tap; Vibe has the rest. */
-function Mood({ onMore }: { onMore: () => void }) {
-  const api = useConnectApi();
-  const { toast } = useToast();
-  const { data, setData } = useConnectData<ConnectVibe>('vibe');
-  const mine = data?.mine;
-  return (
-    <section aria-label="Your vibe today" className={card}>
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-label font-semibold text-text">
-          {mine
-            ? `Feeling ${VIBE_MOODS.find((m) => m.id === mine.mood)!.label.toLowerCase()} today`
-            : 'How are you today?'}
-        </h2>
-        <Button size="sm" variant="ghost" onClick={onMore}>
-          Vibe <ChevronRight className="rtl:-scale-x-100" />
-        </Button>
-      </div>
-      <div className="mt-2 grid grid-cols-6 gap-1 sm:grid-cols-12">
-        {VIBE_MOODS.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            title={m.label}
-            aria-label={m.label}
-            aria-pressed={mine?.mood === m.id}
-            disabled={!data}
-            onClick={() =>
-              void api<ConnectVibe>('PUT', 'vibe/mood', {
-                mood: m.id,
-                seenBy: mine?.seenBy ?? 'connections',
-              }).then(setData, (e: Error) =>
-                toast({ title: 'That didn’t work', description: e.message, tone: 'danger' }),
-              )
-            }
-            className={cn(
-              'flex aspect-square items-center justify-center rounded-2xl text-2xl transition-transform hover:scale-110 motion-reduce:hover:scale-100',
-              mine?.mood === m.id ? 'bg-accent-soft ring-2 ring-accent' : 'hover:bg-surface-raised',
-            )}
-          >
-            {m.emoji}
-          </button>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function Latest({ onMore }: { onMore: () => void }) {
-  const { data } = useConnectData<ConnectPostPage>('publish?limit=2');
-  const [changed, setChanged] = React.useState<Record<string, ConnectPost>>({});
-  if (!data?.items.length) return null;
-  return (
-    <section aria-label="Official updates" className="flex flex-col gap-3">
-      <div className="flex items-center justify-between px-1">
-        <h2 className="text-label font-semibold text-text">Official updates</h2>
-        <Button size="sm" variant="ghost" onClick={onMore}>
-          See all <ChevronRight className="rtl:-scale-x-100" />
-        </Button>
-      </div>
-      {data.items.map((p) => (
-        <PostCard
-          key={p.postId}
-          post={changed[p.postId] ?? p}
-          source="Official team"
-          onChange={(n) => setChanged((c) => ({ ...c, [n.postId]: n }))}
-        />
-      ))}
-    </section>
-  );
-}
-
-/** My Space: who you are here, what waits for you, and every open section one tap away. */
+/** My Space: who you are here, what waits for you, and who you may know. */
 export function ConnectHome({
   name,
   avatar,
-  modules,
   unread,
   requests,
   onOpen,
-  me,
-  support,
-  onSupport,
-  onTour,
 }: {
-  me: string;
-  support: SupportChat[];
-  onSupport: (panel: string) => void;
-  onTour: () => void;
   name: string;
   avatar?: string | null;
-  modules: ModuleDef[];
   unread: number;
   requests: number;
   onOpen: (id: ModuleId) => void;
@@ -148,7 +55,6 @@ export function ConnectHome({
       on: connect.has('network'),
     },
   ].filter((w) => w.on);
-  const tiles = modules.filter((m) => !m.hidden && m.id !== 'network-home');
   return (
     <main
       data-testid="connect-home"
@@ -195,7 +101,6 @@ export function ConnectHome({
           </div>
         </section>
         <div className="flex min-w-0 flex-col gap-4">
-          <TourInvite me={me} onStart={onTour} />
           {waits.length ? (
             <div className="grid gap-3 sm:grid-cols-2">
               {waits.map((w) => (
@@ -230,32 +135,6 @@ export function ConnectHome({
           {connect.has('network') ? (
             <PeopleYouMayKnow onMessage={null} onMore={() => onOpen('people')} />
           ) : null}
-          {connect.has('vibe') ? <Mood onMore={() => onOpen('vibe')} /> : null}
-          <section aria-label="Explore" className={card}>
-            <h2 className="text-label font-semibold text-text">Explore</h2>
-            <ul className="mt-3 grid grid-cols-3 gap-1 sm:grid-cols-5">
-              {tiles.map((m) => (
-                <li key={m.id}>
-                  <button
-                    type="button"
-                    onClick={() => onOpen(m.id)}
-                    className="flex h-full w-full flex-col items-center gap-2 rounded-2xl p-2.5 text-center text-[12.5px] leading-tight text-text transition-colors hover:bg-surface-raised"
-                  >
-                    <SectionIcon
-                      section={m.id}
-                      icon={m.icon}
-                      size={40}
-                      space="network"
-                      interactive
-                    />
-                    {m.label}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <SupportRows chats={support} active={null} onOpen={onSupport} />
-          {connect.has('publish') ? <Latest onMore={() => onOpen('publish')} /> : null}
         </div>
       </div>
     </main>

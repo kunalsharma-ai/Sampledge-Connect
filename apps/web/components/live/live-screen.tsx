@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { isConnect, useConnect } from '@/lib/connect';
+import { isConnect } from '@/lib/connect';
 import { ArrowLeft, Bell, Radio, Share2, WifiOff } from 'lucide-react';
 import {
   LIVE_CATEGORIES,
@@ -119,9 +119,6 @@ export function LiveScreen({
               : nav.room(o.id),
       );
   }, [openId, onOpened, api, nav]);
-  // SampConnect in a panel: official broadcasts only, so just the hosts MADP named see how to start one.
-  const connect = useConnect();
-  const mayHost = !connect || connect.host;
   const [share, setShare] = React.useState<LiveAchievement | null>(null);
   const mineOpen = host.phase === 'live' && !!host.liveId;
   const page = pages.at(-1);
@@ -129,10 +126,8 @@ export function LiveScreen({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ScreenHeader
-        title={connect ? 'Live' : 'Vibe Live'}
-        subtitle={
-          connect ? 'Official live sessions' : 'Go Live. Connect Live. Experience Together.'
-        }
+        title="Vibe Live"
+        subtitle={'Go Live. Connect Live. Experience Together.'}
         help="vibelive"
         section="live"
         icon={Radio}
@@ -143,10 +138,10 @@ export function LiveScreen({
           items={[
             { id: 'live', label: 'Live' },
             { id: 'explore', label: 'Explore' },
-            ...(mayHost ? [{ id: 'go' as const, label: 'Go Live' }] : []),
+            { id: 'go' as const, label: 'Go Live' },
             { id: 'upcoming', label: 'Upcoming' },
-            ...(connect ? [] : [{ id: 'rooms' as const, label: 'Rooms' }]),
-            ...(mayHost ? [{ id: 'mine' as const, label: 'My Live' }] : []),
+            { id: 'rooms' as const, label: 'Rooms' },
+            { id: 'mine' as const, label: 'My Live' },
           ]}
         />
       </ScreenHeader>
@@ -178,11 +173,7 @@ export function LiveScreen({
             )}
           </>
         ) : tab === 'live' ? (
-          <LiveNow
-            onOpen={nav.watch}
-            onGoLive={mayHost ? () => nav.go() : null}
-            onNotifications={onNotifications}
-          />
+          <LiveNow onOpen={nav.watch} onGoLive={() => nav.go()} onNotifications={onNotifications} />
         ) : tab === 'explore' ? (
           <ExploreTab nav={nav} />
         ) : tab === 'go' ? (
@@ -193,7 +184,7 @@ export function LiveScreen({
             onPlan={() => nav.plan()}
           />
         ) : tab === 'upcoming' ? (
-          <UpcomingTab nav={nav} mayPlan={mayHost && !!setup?.scheduling} />
+          <UpcomingTab nav={nav} mayPlan={!!setup?.scheduling} />
         ) : tab === 'rooms' ? (
           <RoomsTab nav={nav} setup={setup} />
         ) : (

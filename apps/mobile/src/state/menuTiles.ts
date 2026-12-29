@@ -153,15 +153,6 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
   const people: MenuTile[] =
     network || dual
       ? [
-          // VibeLive (docs/vibelive.md): on the Connect side only.
-          {
-            key: 'live',
-            title: 'Vibe Live',
-            icon: 'radio',
-            section: 'statuses',
-            href: '/live' as Href,
-            account: 'network',
-          },
           ...(section.enabled
             ? [
                 {

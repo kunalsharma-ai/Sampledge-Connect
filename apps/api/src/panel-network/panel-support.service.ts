@@ -98,7 +98,7 @@ export class PanelSupportService {
   // ─── the member ─────────────────────────────────────────────────────────────
 
   /** The member's accounts, one for each panel. */
-  private async mine(ctx: TenantContext): Promise<PanelAccountDoc[]> {
+  async mine(ctx: TenantContext): Promise<PanelAccountDoc[]> {
     const [settings, m] = await Promise.all([
       this.access.settings(),
       this.access.member(ctx.userId),

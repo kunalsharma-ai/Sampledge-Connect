@@ -41,7 +41,6 @@ export type MessageAction =
   | 'requestApproval'
   | 'translate'
   | 'remind'
-  | 'labels'
   | 'report'
   | 'reportThreat'
   | 'info'
@@ -69,7 +68,6 @@ export function MessageActions({
   canEdit,
   canSeeHistory = false,
   reminderSet = false,
-  canLabel = false,
   canThread = false,
   readAction = null,
   onAction,
@@ -102,8 +100,6 @@ export function MessageActions({
   canSeeHistory?: boolean;
   /** You already have a reminder for this message (docs/chat-spaces.md). */
   reminderSet?: boolean;
-  /** A message in your Personal Space, which you can label. */
-  canLabel?: boolean;
   /** Not already in a thread: offer "Reply in thread" (docs/messaging.md → Threads). */
   canThread?: boolean;
   /** Read / unread for you only (docs/read-unread.md): which one this message offers. */
@@ -194,9 +190,8 @@ export function MessageActions({
       label: reminderSet ? 'Reminder set · change' : 'Remind me',
       icon: reminderSet ? 'alarm' : 'alarm-outline',
     });
-    if (canLabel) rows.push({ key: 'labels', label: 'Labels', icon: 'pricetag-outline' });
     // Your own message: who has seen it and when (docs/groups.md → Seen by).
-    if (own && message.messageType !== 'system' && !canLabel)
+    if (own && message.messageType !== 'system')
       rows.push({
         key: 'info',
         label: 'Message info · seen by',

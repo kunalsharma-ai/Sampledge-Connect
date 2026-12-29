@@ -82,7 +82,6 @@ export default function ProfileTab() {
       items: [
         { icon: 'newspaper-outline', title: t('My posts and media'), href: '/content' },
         { icon: 'bookmark-outline', title: t('Saved messages'), href: '/saved' },
-        { icon: 'albums-outline', title: t('Saved items and reminders'), href: '/personal-items' },
         { icon: 'time-outline', title: t('Scheduled messages'), href: '/scheduled' },
         { icon: 'lock-closed-outline', title: t('My documents'), href: '/vault' as Href },
         { icon: 'happy-outline', title: t('My avatar'), href: '/avatar' as Href },

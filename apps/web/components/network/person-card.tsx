@@ -2,16 +2,21 @@
 import * as React from 'react';
 import {
   Ban,
+  Bell,
+  BellOff,
   Check,
   EllipsisVertical,
   Flag,
-  Link2,
   MapPin,
   Plus,
+  QrCode,
+  ShieldHalf,
+  ShieldOff,
   UserMinus,
   UserRoundPlus,
   Users,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import type {
   DiscoverCard,
@@ -20,12 +25,13 @@ import type {
   PersonWithRelationship,
   Relationship,
 } from '@sampledge/contracts';
-import { Avatar, Button, Dialog, DialogContent, Skeleton, cn, useToast } from '@sampledge/ui';
+import { Avatar, Button, Dialog, DialogContent, Skeleton, cn } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
 import { useNetworkConfig } from '@/lib/network';
 import { ConfirmDialog } from '../games/confirm-dialog';
+import { ShareProfileDialog } from '../profile/share-profile';
 import { FramedImage, bannerGradient } from '../profile/profile-cover';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { MainAction, useAct } from './connect';
@@ -43,43 +49,70 @@ type OnMessage = ((id: string) => void) | null;
 export const headlineOf = (p: NetworkPerson, card?: DiscoverCard) =>
   p.headline || [card?.title, card?.company].filter(Boolean).join(' at ');
 
-/** Follow, remove, report and block, away from the main button. */
+/**
+ * Everything that is not the main button, in one menu: the same on cards, in lists, on the small
+ * profile card and on the full profile.
+ */
 export function MoreActions({
   person,
   relation,
   onChanged,
   className,
+  size = 'icon-sm',
+  variant = 'ghost',
+  follow: withFollow = true,
 }: {
   person: NetworkPerson;
   relation: Relationship;
   onChanged?: () => void;
   className?: string;
+  size?: 'icon-sm' | 'icon';
+  variant?: 'ghost' | 'secondary';
+  /** false where Follow has its own button. */
+  follow?: boolean;
 }) {
   const act = useAct();
-  const { toast } = useToast();
   const config = useNetworkConfig();
-  const [open, setOpen] = React.useState(false);
-  const [report, setReport] = React.useState(false);
-  const [ask, setAsk] = React.useState<'block' | 'remove' | null>(null);
+  const [at, setAt] = React.useState<React.CSSProperties | null>(null);
+  const [ask, setAsk] = React.useState<'block' | 'remove' | 'restrict' | 'report' | 'share' | null>(
+    null,
+  );
   const ref = React.useRef<HTMLDivElement>(null);
+  const open = !!at;
+  const close = () => setAt(null);
   React.useEffect(() => {
     if (!open) return;
-    const close = (e: PointerEvent | KeyboardEvent) => {
+    const away = (e: Event) => {
       if (
         e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)
       )
-        setOpen(false);
+        close();
     };
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', close);
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', away);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    ref.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus({ preventScroll: true });
     return () => {
-      document.removeEventListener('pointerdown', close);
-      document.removeEventListener('keydown', close);
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', away);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
     };
   }, [open]);
+  const first = person.displayName.split(' ')[0] ?? person.displayName;
   const follow = relation.following || relation.followRequested;
-  const items = [
-    ...(relation.canFollow || follow
+  const quiet = (kind: 'muted' | 'restricted', on: boolean, done: string) =>
+    act(
+      on ? 'PUT' : 'DELETE',
+      `${kind}/${person.userId}`,
+      `${kind} ${person.displayName}`,
+      ['connections'],
+      undefined,
+      done,
+    ).then(onChanged);
+  const items: { label: string; icon: LucideIcon; run: () => void; line?: boolean }[] = [
+    ...(withFollow && (relation.canFollow || follow)
       ? [
           {
             label: follow ? 'Unfollow' : 'Follow',
@@ -89,41 +122,90 @@ export function MoreActions({
         ]
       : []),
     ...(config?.parts.shareProfile
-      ? [
-          {
-            label: 'Copy profile link',
-            icon: Link2,
-            run: () =>
-              void navigator.clipboard
-                ?.writeText(`${window.location.origin}/n/${person.handle}`)
-                .then(() => toast({ title: 'Profile link copied', tone: 'success' }))
-                .catch(() => undefined),
-          },
-        ]
+      ? [{ label: 'Share profile', icon: QrCode, run: () => setAsk('share') }]
       : []),
+    // A list that doesn't know whether they are muted doesn't offer it.
+    ...(relation.muted === undefined || relation.restricted
+      ? []
+      : [
+          relation.muted
+            ? {
+                label: 'Unmute',
+                icon: Bell,
+                run: () => void quiet('muted', false, `${first} is no longer muted`),
+              }
+            : {
+                label: 'Mute',
+                icon: BellOff,
+                run: () => void quiet('muted', true, `${first} is muted`),
+              },
+        ]),
+    ...(relation.restricted === undefined
+      ? []
+      : relation.restricted
+        ? [
+            {
+              label: 'Lift the restriction',
+              icon: ShieldOff,
+              run: () => void quiet('restricted', false, `${first} is no longer restricted`),
+            },
+          ]
+        : [{ label: 'Restrict', icon: ShieldHalf, run: () => setAsk('restrict') }]),
     ...(relation.connection === 'connected'
       ? [{ label: 'Remove connection', icon: UserMinus, run: () => setAsk('remove') }]
       : []),
-    { label: 'Report', icon: Flag, run: () => setReport(true) },
-    { label: 'Block', icon: Ban, run: () => setAsk('block') },
+    { label: 'Report', icon: Flag, run: () => setAsk('report'), line: true },
+    ...(relation.blocked ? [] : [{ label: 'Block', icon: Ban, run: () => setAsk('block') }]),
   ];
+  const toggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (open) return close();
+    // Fixed to the button, so no card or list around it cuts the menu off.
+    const r = e.currentTarget.getBoundingClientRect();
+    const height = items.length * 40 + 24;
+    setAt({
+      insetInlineEnd: Math.max(8, document.documentElement.clientWidth - r.right),
+      ...(r.bottom + height > window.innerHeight && r.top > height
+        ? { bottom: window.innerHeight - r.top + 4 }
+        : { top: r.bottom + 4 }),
+    });
+  };
+  const [title, text, button] =
+    ask === 'block'
+      ? [
+          `Block ${person.displayName}?`,
+          'You will not see each other any more, and nobody is told.',
+          'Block',
+        ]
+      : ask === 'restrict'
+        ? [
+            `Restrict ${person.displayName}?`,
+            `You get no notifications from ${first}, and ${first} no longer sees when you are online, typing or have read a message. Nobody is told.`,
+            'Restrict',
+          ]
+        : [
+            `Remove ${person.displayName}?`,
+            'You can no longer write to each other until one of you connects again.',
+            'Remove',
+          ];
   return (
     <div ref={ref} className="relative">
       <Button
-        size="icon-sm"
-        variant="ghost"
+        size={size}
+        variant={variant}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={`More for ${person.displayName}`}
         className={cn('rounded-full', className)}
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
+        data-testid="more-actions"
       >
         <EllipsisVertical />
       </Button>
-      {open ? (
+      {at ? (
         <div
           role="menu"
-          className="absolute end-0 top-full z-20 mt-1 min-w-48 rounded-xl border border-border bg-surface p-1 shadow-lg"
+          style={at}
+          className="fixed z-[60] min-w-52 rounded-2xl border border-border bg-surface p-1.5 shadow-lg"
         >
           {items.map((i) => (
             <button
@@ -131,48 +213,50 @@ export function MoreActions({
               type="button"
               role="menuitem"
               onClick={() => {
-                setOpen(false);
+                close();
                 i.run();
               }}
-              className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 text-start text-label font-normal text-text hover:bg-surface-raised"
+              className={cn(
+                'flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 text-start text-label font-normal text-text hover:bg-surface-raised',
+                i.line && 'mt-1 border-t border-border',
+              )}
             >
               <i.icon className="size-4 text-text-muted" aria-hidden /> {i.label}
             </button>
           ))}
         </div>
       ) : null}
-      {report ? (
+      {ask === 'share' ? <ShareProfileDialog person={person} onClose={() => setAsk(null)} /> : null}
+      {ask === 'report' ? (
         <ReportDialog
           targetType="user"
           targetId={person.userId}
           name={person.displayName}
-          blockName={person.displayName}
+          blockName={relation.blocked ? undefined : first}
           open
-          onOpenChange={setReport}
+          onOpenChange={(o) => !o && setAsk(null)}
           onSent={onChanged}
         />
       ) : null}
-      {ask ? (
+      {ask === 'block' || ask === 'remove' || ask === 'restrict' ? (
         <ConfirmDialog
           open
-          title={ask === 'block' ? `Block ${person.displayName}?` : `Remove ${person.displayName}?`}
-          description={
-            ask === 'block'
-              ? 'You will not see each other any more, and nobody is told.'
-              : 'You can no longer write to each other until one of you connects again.'
-          }
-          confirm={ask === 'block' ? 'Block' : 'Remove'}
+          title={title!}
+          description={text!}
+          confirm={button!}
           cancel="Cancel"
           tone="danger"
           onConfirm={async () => {
-            await (ask === 'block'
-              ? act('PUT', `blocks/${person.userId}`, `Block ${person.displayName}`, [
-                  'blocks',
-                  'connections',
-                ])
-              : act('DELETE', `connections/${person.userId}`, `Remove ${person.displayName}`, [
-                  'connections',
-                ]));
+            if (ask === 'restrict') await quiet('restricted', true, `${first} is restricted`);
+            else if (ask === 'block')
+              await act('PUT', `blocks/${person.userId}`, `Block ${person.displayName}`, [
+                'blocks',
+                'connections',
+              ]);
+            else
+              await act('DELETE', `connections/${person.userId}`, `Remove ${person.displayName}`, [
+                'connections',
+              ]);
             setAsk(null);
             onChanged?.();
           }}
@@ -269,7 +353,7 @@ export function PersonTile({
 }) {
   const { openProfile } = useProfileViewer();
   const line = headlineOf(person, card);
-  const tags = [...(card?.interests ?? []), ...(card?.skills ?? [])].slice(0, 2);
+  const tags = [...(card?.interests ?? []), ...(card?.skills ?? [])].slice(0, 3);
   return (
     <article
       aria-label={person.displayName}

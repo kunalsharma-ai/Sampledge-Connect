@@ -8,6 +8,7 @@ import {
 import {
   CONNECT_SECTION_IDS,
   PANEL_MAX_FILE_BYTES,
+  SAM_TERMS_VERSION,
   notificationTopicOf,
   type NotificationKind,
   TEEN_CONNECT_SECTIONS,
@@ -28,8 +29,8 @@ export interface PanelMember {
   state: PanelState;
   audience: 'adult' | 'teen';
   groups: string[];
-  /** Allowed by MADP to hold official live sessions. */
-  host: boolean;
+  /** Agreed to the current SAM Network Terms. */
+  terms: boolean;
 }
 
 /** The kinds behind "updates" in the bell of a panel's dashboard. Messages and people have their own counts. */
@@ -102,17 +103,6 @@ const NOTICES: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
   'calendar_invite',
   'calendar_update',
   'special_day',
-  'live_started',
-  'live_invite',
-  'live_guest_invite',
-  'live_guest_request',
-  'live_moderator',
-  'live_mention',
-  'live_event',
-  'live_reminder',
-  'live_replay',
-  'live_watch_request',
-  'live_watch_accepted',
   'journey_habit',
   'journey_goal',
   'journey_review',
@@ -190,7 +180,7 @@ export class PanelAccess implements OnModuleInit, OnApplicationShutdown {
       ? {
           audience: p.panel.audience,
           groups: p.panel.groups,
-          host: !!p.panel.host,
+          terms: p.panel.terms === SAM_TERMS_VERSION,
           // Suspended by the safety rules of SampConnect itself, not by MADP.
           state: p.suspendedAt && !p.accountOff ? 'suspended' : p.panel.state,
         }
@@ -250,6 +240,7 @@ export class PanelAccess implements OnModuleInit, OnApplicationShutdown {
     const route = memberRoute(method, path);
     if (!route) throw notFound('Page');
     if (route.open === 'all') return true;
+    this.assertTerms(member);
     if (!settings.enabled) throw forbidden('SampConnect is closed right now');
     if (member.state !== 'listed' && !(member.state === 'teen' && route.open === 'teen'))
       throw forbidden(
@@ -261,15 +252,20 @@ export class PanelAccess implements OnModuleInit, OnApplicationShutdown {
       );
     if (route.section && !sectionsFor(settings, member).includes(route.section))
       throw forbidden('This section is switched off');
-    if (route.host && !member.host) throw forbidden('Only the team can go live');
-    if (path === '/v1/uploads' && !settings.attachments)
-      throw forbidden('Sending files is switched off');
     if (route.connectedTo !== undefined) {
       const other = path.split('/')[route.connectedTo] ?? '';
       if (other !== ctx.userId && !(await this.connected(ctx.userId, other)))
         throw forbidden('Only for people you are connected with');
     }
     return true;
+  }
+
+  /** Nothing of the network opens before the person agreed to its terms. */
+  private assertTerms(m: PanelMember) {
+    if (!m.terms)
+      throw new AppError('FORBIDDEN', 'Read and accept the SAM Network Terms first', {
+        reason: 'terms',
+      });
   }
 
   /** No upload over 1 MB is read, whichever route it is for. JSON has its own, smaller limit. */
@@ -289,6 +285,7 @@ export class PanelAccess implements OnModuleInit, OnApplicationShutdown {
     if (!this.on || !(await this.network.isNetwork(ctx.tenantId))) return false;
     const [settings, member] = await Promise.all([this.settings(), this.member(ctx.userId)]);
     if (!member) return false;
+    this.assertTerms(member);
     if (!settings.enabled || member.state !== 'listed')
       throw forbidden('SampConnect is not open for this account');
     return true;
@@ -362,15 +359,6 @@ export class PanelAccess implements OnModuleInit, OnApplicationShutdown {
     if (!this.on || !ids.length) return ids;
     const members = await this.among([userId, ...ids]);
     return ids.filter((id) => members.has(id) === members.has(userId));
-  }
-
-  /** The files of a message in a chat with a member of a panel, whoever sends them. */
-  async assertFilesFit(me: string, other: string, sizes: number[]): Promise<void> {
-    if (!sizes.length) return;
-    const p = await this.pair(me, other);
-    if (!p) return;
-    if (!p.settings.attachments) throw forbidden('Sending files is switched off');
-    for (const s of sizes) this.assertSize(s, p.settings.maxFileBytes);
   }
 
   async assertFileFits(ctx: TenantContext, sizeBytes: number): Promise<void> {

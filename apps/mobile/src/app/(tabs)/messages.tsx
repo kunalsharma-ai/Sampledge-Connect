@@ -251,7 +251,7 @@ export default function Messages() {
     }));
     const label = other?.space === 'network' ? 'Outside chat' : 'Work chat';
     const theirs: Row[] = (other?.conversations ?? [])
-      .filter((x) => x.kind !== 'personal' && x.myRole && !x.myDeletedAt)
+      .filter((x) => x.myRole && !x.myDeletedAt)
       .map((x) => ({
         c: fromOther(x, other!.previews.get(x.conversationId) ?? label),
         alone: {
@@ -373,17 +373,16 @@ export default function Messages() {
       .filter((r) => !appFilter || chatsOf(r).some((x) => x.c.group?.app === appFilter))
       .filter((r) => !q || conversationTitle(r.c, nameFor(r), meFor(r)).toLowerCase().includes(q))
       .sort((a, b) => compareInbox(asShared(a.c), asShared(b.c)));
-    // My Personal Space stays at the top, like a pinned chat, then pinned chats, then every
+    // Pinned chats, then every
     // chat (groups included) by its latest message, like WhatsApp (Kunal, 16 Dec 2026).
     // Your own sections sit under the pinned chats, A to Z, while you browse All.
     const sectioned = filter === 'all' && !q;
     const sectionOf = (r: Row) => (sectioned && !r.c.myPinned && r.c.myView?.mySection) || null;
     const names = chatSections(list.map((r) => ({ mySection: sectionOf(r) })));
     return [
-      ...list.filter((r) => r.c.kind === 'personal'),
-      ...list.filter((r) => r.c.kind !== 'personal' && r.c.myPinned),
+      ...list.filter((r) => r.c.myPinned),
       ...names.flatMap((name) => list.filter((r) => sectionOf(r) === name)),
-      ...list.filter((r) => r.c.kind !== 'personal' && !r.c.myPinned && !sectionOf(r)),
+      ...list.filter((r) => !r.c.myPinned && !sectionOf(r)),
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, filter, appFilter, query, nameOf, selfId, other]);
@@ -396,8 +395,7 @@ export default function Messages() {
   // The heading above the first chat of each of your sections (and "All chats" after them).
   const headingAt = (index: number): string | null => {
     if (filter !== 'all' || query.trim()) return null;
-    const sec = (r: Row | undefined) =>
-      r && r.c.kind !== 'personal' && !r.c.myPinned ? (r.c.myView?.mySection ?? '') : null;
+    const sec = (r: Row | undefined) => (r && !r.c.myPinned ? (r.c.myView?.mySection ?? '') : null);
     const here = sec(shown[index]);
     if (here === null) return null;
     const before = sec(shown[index - 1]);
@@ -591,13 +589,11 @@ export default function Messages() {
     setTimeout(() => setNotice((n) => (n === text ? null : n)), 3000);
   };
   const archive = (ids: string[], on: boolean) => {
-    const real = ids.filter((id) => mine.find((x) => x.conversationId === id)?.kind !== 'personal');
-    if (!real.length) return;
-    void engine.setMyArchived(real.flatMap(ownIds), on);
+    void engine.setMyArchived(ids.flatMap(ownIds), on);
     flash(
       on
-        ? `${real.length === 1 ? 'Chat' : `${real.length} chats`} archived`
-        : `${real.length === 1 ? 'Chat' : `${real.length} chats`} restored`,
+        ? `${ids.length === 1 ? 'Chat' : `${ids.length} chats`} archived`
+        : `${ids.length === 1 ? 'Chat' : `${ids.length} chats`} restored`,
     );
   };
   const favourite = (ids: string[], on: boolean) => {
@@ -626,7 +622,6 @@ export default function Messages() {
         )
       : chosen;
     for (const x of xs) {
-      if (x.kind === 'personal') continue;
       if (read && x.unread) void engine.markRead(x.conversationId, x.lastChangeSeq);
       void engine.setChatView(x.conversationId, { markedUnread: !read });
     }
@@ -1125,15 +1120,13 @@ export default function Messages() {
                 nameOf={nameFor(r)}
                 selfId={meFor(r)}
                 origin={
-                  r.c.kind === 'personal'
-                    ? null
-                    : r.c.kind === 'group' || r.c.kind.startsWith('channel')
-                      ? r.origin === 'external' && showOrigin
-                        ? 'external'
-                        : 'group'
-                      : showOrigin
-                        ? r.origin
-                        : null
+                  r.c.kind === 'group' || r.c.kind.startsWith('channel')
+                    ? r.origin === 'external' && showOrigin
+                      ? 'external'
+                      : 'group'
+                    : showOrigin
+                      ? r.origin
+                      : null
                 }
                 onOpen={() => act.current.openRow(r)}
                 app={r.c.kind === 'dm' ? (appFilter ?? latestApp(r)) : null}
@@ -1222,46 +1215,40 @@ export default function Messages() {
             : menuFor
               ? [
                   { key: 'open', label: 'Open chat', icon: 'chatbubble-outline' },
-                  ...(menuFor.c.kind === 'personal'
-                    ? []
-                    : [
-                        menuFor.c.unread || menuFor.c.myView?.myMarkedUnreadAt
-                          ? {
-                              key: 'markRead' as const,
-                              label: 'Mark as read',
-                              icon: 'mail-open-outline' as const,
-                            }
-                          : {
-                              key: 'markUnread' as const,
-                              label: 'Mark as unread',
-                              icon: 'mail-unread-outline' as const,
-                            },
-                        isHiddenChat({
-                          myHiddenAt: menuFor.c.myView?.myHiddenAt,
-                          lastMessageAt: menuFor.c.lastMessageAt,
-                        })
-                          ? {
-                              key: 'unhide' as const,
-                              label: 'Show chat',
-                              icon: 'eye-outline' as const,
-                            }
-                          : {
-                              key: 'hide' as const,
-                              label: 'Hide chat',
-                              icon: 'eye-off-outline' as const,
-                            },
-                        ...(sectionsOn
-                          ? [
-                              {
-                                key: 'section' as const,
-                                label: menuFor.c.myView?.mySection
-                                  ? 'Change section'
-                                  : 'Move to section',
-                                icon: 'folder-open-outline' as const,
-                              },
-                            ]
-                          : []),
-                      ]),
+                  menuFor.c.unread || menuFor.c.myView?.myMarkedUnreadAt
+                    ? {
+                        key: 'markRead' as const,
+                        label: 'Mark as read',
+                        icon: 'mail-open-outline' as const,
+                      }
+                    : {
+                        key: 'markUnread' as const,
+                        label: 'Mark as unread',
+                        icon: 'mail-unread-outline' as const,
+                      },
+                  isHiddenChat({
+                    myHiddenAt: menuFor.c.myView?.myHiddenAt,
+                    lastMessageAt: menuFor.c.lastMessageAt,
+                  })
+                    ? {
+                        key: 'unhide' as const,
+                        label: 'Show chat',
+                        icon: 'eye-outline' as const,
+                      }
+                    : {
+                        key: 'hide' as const,
+                        label: 'Hide chat',
+                        icon: 'eye-off-outline' as const,
+                      },
+                  ...(sectionsOn
+                    ? [
+                        {
+                          key: 'section' as const,
+                          label: menuFor.c.myView?.mySection ? 'Change section' : 'Move to section',
+                          icon: 'folder-open-outline' as const,
+                        },
+                      ]
+                    : []),
                   ...(sectionsOn
                     ? [
                         {
@@ -1277,32 +1264,24 @@ export default function Messages() {
                   menuFor.c.myFavourite
                     ? { key: 'unfavourite', label: 'Remove from Favourites', icon: 'star' }
                     : { key: 'favourite', label: 'Add to Favourites', icon: 'star-outline' },
-                  ...(menuFor.c.kind === 'personal'
-                    ? []
-                    : [
-                        menuFor.c.myArchived
-                          ? {
-                              key: 'unarchive' as const,
-                              label: 'Unarchive chat',
-                              icon: 'arrow-undo-outline' as const,
-                            }
-                          : {
-                              key: 'archive' as const,
-                              label: 'Archive chat',
-                              icon: 'archive-outline' as const,
-                            },
-                      ]),
+                  menuFor.c.myArchived
+                    ? {
+                        key: 'unarchive' as const,
+                        label: 'Unarchive chat',
+                        icon: 'arrow-undo-outline' as const,
+                      }
+                    : {
+                        key: 'archive' as const,
+                        label: 'Archive chat',
+                        icon: 'archive-outline' as const,
+                      },
                   { key: 'select', label: 'Select chats', icon: 'checkmark-circle-outline' },
                   { key: 'clearChat', label: 'Clear chat', icon: 'brush-outline' },
-                  ...(menuFor.c.kind === 'personal'
-                    ? []
-                    : [
-                        {
-                          key: 'deleteChat' as const,
-                          label: 'Delete chat',
-                          icon: 'trash-outline' as const,
-                        },
-                      ]),
+                  {
+                    key: 'deleteChat' as const,
+                    label: 'Delete chat',
+                    icon: 'trash-outline' as const,
+                  },
                 ]
               : []
         }
@@ -1338,7 +1317,7 @@ export default function Messages() {
                 ? 'Its messages so far are removed from your devices and the chat stays in your list.'
                 : 'The chat and its messages are removed from your devices. A new message brings it back.') +
                 both +
-                (x.kind === 'personal' ? '' : ' Others keep theirs and aren’t told.') +
+                ' Others keep theirs and aren’t told.' +
                 ' Restore it from Recently Deleted.',
               clear ? 'Clear for me' : 'Delete for me',
               () =>

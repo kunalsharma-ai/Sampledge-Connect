@@ -1,15 +1,22 @@
 'use client';
 import * as React from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import type { ConnectPeoplePage, SuggestedPerson } from '@sampledge/contracts';
-import { Avatar, Button } from '@sampledge/ui';
+import { Avatar, Button, StateView } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
 import { useNet } from '@/lib/network';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { useAct } from './connect';
-import { PersonTile } from './person-card';
+import { PeopleSkeleton, PersonTile, TILES } from './person-card';
 
 type OnMessage = ((id: string) => void) | null;
+const CHANGES: Parameters<typeof useNet>[1] = [
+  'connections',
+  'requests',
+  'blocks',
+  'profile',
+  'config',
+];
 
 /** A row of cards that slides, with a title and arrows on a computer. */
 function Shelf({
@@ -92,13 +99,7 @@ export function PeopleYouMayKnow({
   /** People with the same interests get a row of their own. */
   split?: boolean;
 }) {
-  const { data } = useNet<SuggestedPerson[]>('/v1/network/suggestions', [
-    'connections',
-    'requests',
-    'blocks',
-    'profile',
-    'config',
-  ]);
+  const { data } = useNet<SuggestedPerson[]>('/v1/network/suggestions', CHANGES);
   const act = useAct();
   if (!data?.length) return null;
   const like = split ? data.filter((s) => LIKE_YOU.has(s.reasons[0] ?? '')) : [];
@@ -135,6 +136,67 @@ export function PeopleYouMayKnow({
         </Shelf>
       ) : null}
     </>
+  );
+}
+
+/** Everybody suggested to you, as cards on a page of their own. */
+export function SuggestedPage({
+  onMessage,
+  onProfile,
+  onDiscover,
+}: {
+  onMessage: OnMessage;
+  onProfile: () => void;
+  onDiscover: () => void;
+}) {
+  const { data, loading } = useNet<SuggestedPerson[]>('/v1/network/suggestions', CHANGES);
+  const act = useAct();
+  return (
+    <section aria-label="Suggested connections" data-testid="suggested-page">
+      <div className="mb-3 flex flex-wrap items-end gap-x-4 gap-y-2 px-1">
+        <div className="min-w-0 flex-1 basis-64">
+          <h2 className="text-body font-semibold text-text">Suggested connections</h2>
+          <p className="text-meta text-text-muted">
+            From the interests, skills, work and place on your profile, and who you both know.
+          </p>
+        </div>
+        <Button size="sm" variant="secondary" className="rounded-full" onClick={onProfile}>
+          <Sparkles /> Improve my suggestions
+        </Button>
+      </div>
+      {data?.length ? (
+        <ul className={TILES}>
+          {data.map((s) => (
+            <li key={s.person.userId}>
+              <PersonTile
+                person={s.person}
+                relation={s.relationship}
+                card={s.card}
+                reason={s.reason}
+                onMessage={onMessage}
+                onDismiss={() =>
+                  void act(
+                    'DELETE',
+                    `suggestions/${s.person.userId}`,
+                    `Hide ${s.person.displayName}`,
+                    ['connections'],
+                  )
+                }
+              />
+            </li>
+          ))}
+        </ul>
+      ) : loading ? (
+        <PeopleSkeleton tiles />
+      ) : (
+        <StateView
+          state="empty"
+          title="No suggestions yet"
+          description="Add interests and skills to your profile, or look through everyone."
+          action={<Button onClick={onDiscover}>Discover people</Button>}
+        />
+      )}
+    </section>
   );
 }
 

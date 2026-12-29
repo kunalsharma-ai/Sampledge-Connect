@@ -11,9 +11,11 @@ import { MongoServerError } from 'mongodb';
 import type { Redis } from 'ioredis';
 import { ZodError } from 'zod';
 import {
+  AcceptTermsSchema,
   AnswerKnocksSchema,
   DEFAULT_APPEARANCE,
   DEFAULT_NETWORK_PRIVACY,
+  DeleteMyConnectSchema,
   PANEL_MAX_FILE_BYTES,
   PANEL_STATES,
   PanelIdSchema,
@@ -21,6 +23,7 @@ import {
   PanelNewsSchema,
   PanelPersonSchema,
   ProvisionPeopleSchema,
+  SAM_TERMS_VERSION,
   SuspendPanelPersonSchema,
   UpdatePanelNetworkSettingsSchema,
   UpsertPanelSchema,
@@ -53,11 +56,12 @@ import { NetworkService, colorFor } from '../network/network.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { NetworkGate } from '../network/network-gate.js';
 import { DiscoveryIndexer } from '../network/discovery-index.js';
-import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { PanelAccess, UPDATE_KINDS, sectionsFor } from './panel-access.js';
 import { PanelStore, type PanelDoc, type PanelPersonDoc } from './panel-store.js';
+import { AccountManagementService } from '../workspace-admins/account-management.service.js';
+import { PanelGrievanceService } from './panel-grievance.service.js';
 import { PanelSupportService } from './panel-support.service.js';
 
 const DAY_MS = 86_400_000;
@@ -80,6 +84,7 @@ export type StateFacts = Pick<
   | 'leftAt'
   | 'suspended'
   | 'mergedInto'
+  | 'deletedAt'
 > & {
   /** On at least one enabled panel that may list adults by notice. */
   noticePanel: boolean;
@@ -87,7 +92,7 @@ export type StateFacts = Pick<
 };
 
 export function stateOf(f: StateFacts, noticeDays: number, now = Date.now()): PanelState {
-  if (!f.active || f.mergedInto || f.accounts === 0) return 'off';
+  if (!f.active || f.mergedInto || f.deletedAt || f.accounts === 0) return 'off';
   if (f.suspended) return 'suspended';
   if (f.audience === 'teen') return f.guardianConsentAt ? 'teen' : 'guardian';
   const out = Math.max(f.leftAt?.getTime() ?? 0, f.optedOutAt?.getTime() ?? 0);
@@ -131,9 +136,10 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     private readonly sessions: SessionService,
     private readonly realtime: RealtimePublisher,
     private readonly audit: AuditService,
-    private readonly entitlements: EntitlementsService,
     private readonly rateLimit: RateLimitService,
     private readonly support: PanelSupportService,
+    private readonly grievances: PanelGrievanceService,
+    private readonly accounts: AccountManagementService,
   ) {}
 
   onModuleInit() {
@@ -143,7 +149,9 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       if (!this.access.on) return;
       void this.recalculate({ state: 'waiting' })
         .catch((e) => this.log.warn(`recalculate: ${String(e)}`))
-        .then(() => this.copyPhotos());
+        .then(() => this.copyPhotos())
+        .then(() => this.finishDeletions())
+        .catch((e) => this.log.warn(`hourly: ${String(e)}`));
     }, 60 * 60_000);
     this.timer.unref();
   }
@@ -362,7 +370,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     const now = new Date();
     const ids = [...new Set(p.accounts.map((a) => `${a.panel}:${a.externalUserId}`))];
     const sources = p.mergedFrom.filter((id) => id !== p.personId);
-    const [found, held, mine, merged] = await Promise.all([
+    const [row, held, mine, merged] = await Promise.all([
       this.store.people.findOne({ _id: p.personId }),
       this.store.accounts.find({ _id: { $in: ids } }).toArray(),
       this.store.accounts.find({ personId: p.personId }).toArray(),
@@ -372,7 +380,11 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       ...new Set(held.filter((a) => a.personId !== p.personId).map((a) => a.personId)),
     ];
     // MADP merged somebody who already has an account into a person who has none: it is theirs now.
-    const carried = found ? null : (merged[0] ?? null);
+    const alive = merged.find((m) => !m.deletedAt) ?? null;
+    const gone = row ? (row.deletedAt && !alive ? row : null) : alive ? null : (merged[0] ?? null);
+    if (gone) return this.keepDeleted(p, gone, movedFrom, dryRun);
+    const found = row?.deletedAt ? null : row;
+    const carried = found ? null : alive;
     const before = found ?? carried;
     const teen = p.audience === 'teen';
     const facts = {
@@ -427,6 +439,8 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       error: null,
     };
     if (dryRun) return outcome;
+    // They deleted one of two accounts that turned out to be one person: the other one goes on.
+    if (row && !found) await this.store.people.deleteOne({ _id: row._id });
 
     // The row first: its id is the person, so two runs at once still give one account.
     const doc = (await this.store.people.findOneAndUpdate(
@@ -442,6 +456,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
           joinedAt: carried?.joinedAt ?? null,
           leftAt: carried?.leftAt ?? null,
           suspended: carried?.suspended ?? null,
+          terms: carried?.terms ?? null,
           state: carried?.state ?? 'off',
           photoKey: carried?.photoKey ?? null,
           createdAt: now,
@@ -473,6 +488,39 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       if (other) await this.settle(other, panels, settings);
     }
     return { ...outcome, state: (await this.store.people.findOne({ _id: doc._id }))!.state };
+  }
+
+  /** They deleted their account here: MADP's list never brings it back. */
+  private async keepDeleted(
+    p: PanelPerson,
+    gone: PanelPersonDoc,
+    movedFrom: string[],
+    dryRun: boolean,
+  ): Promise<ProvisionOutcome> {
+    if (!dryRun) {
+      if (gone._id !== p.personId) {
+        await this.store.people.updateOne(
+          { _id: p.personId },
+          { $setOnInsert: { ...gone, _id: p.personId } },
+          { upsert: true },
+        );
+        await this.store.people.deleteOne({ _id: gone._id });
+      }
+      for (const a of p.accounts)
+        await this.store.accounts.updateOne(
+          { _id: `${a.panel}:${a.externalUserId}` },
+          {
+            $set: { personId: p.personId },
+            $setOnInsert: {
+              panel: a.panel,
+              externalUserId: a.externalUserId,
+              linkedAt: new Date(),
+            },
+          },
+          { upsert: true },
+        );
+    }
+    return { personId: p.personId, result: 'unchanged', state: 'off', movedFrom, error: null };
   }
 
   /**
@@ -710,7 +758,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
             state,
             audience: doc.audience,
             groups: doc.groups,
-            host: !!doc.host,
+            terms: doc.terms?.version ?? null,
             listedAt,
           },
           // New in the Network from the day they are listed, not from the day MADP made the account.
@@ -729,9 +777,6 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
         { $set: { state, updatedAt: new Date() } },
       );
     this.gate.forget(doc.userId);
-    // What a host may do is kept for half a minute with everyone's features.
-    if (!!profile.panel?.host !== !!doc.host)
-      await this.entitlements.bump('override', await this.tenant.id());
     const was = profile.panel?.state;
     if (was === state) return state;
     // Closed, or moved to the teen side: every open screen starts again. Someone who only left the
@@ -827,7 +872,22 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     const account = await this.store.accounts.findOne({
       _id: `${panel._id}:${req.externalUserId}`,
     });
-    const person = account && (await this.store.people.findOne({ _id: account.personId }));
+    let person = account && (await this.store.people.findOne({ _id: account.personId }));
+    if (person?.deletedAt) {
+      if (!req.startAgain)
+        throw new AppError('FORBIDDEN', 'This SampConnect account was deleted', {
+          reason: 'deleted',
+        });
+      // Nothing of the old account is left: MADP makes a new one, as for anybody at the door.
+      if (!person.erasedAt) await this.erase(person);
+      await this.store.accounts.deleteMany({ personId: person._id });
+      await this.store.people.deleteOne({ _id: person._id });
+      await this.record(`panel:${panel._id}`, 'panel_network.start_again', {
+        type: 'person',
+        id: person._id,
+      });
+      person = null;
+    }
     if (!person)
       throw new AppError('NOT_FOUND', 'This account is still being prepared for SampConnect', {
         reason: (await this.knock(panel._id, req.externalUserId, 'missing')) ?? 'not_ready',
@@ -837,6 +897,14 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       throw new AppError('FORBIDDEN', 'SampConnect is not open for this account', {
         reason: person.state,
       });
+    const agreed = req.terms && new Date(req.terms.acceptedAt);
+    if (
+      agreed &&
+      req.terms!.version === SAM_TERMS_VERSION &&
+      person.terms?.version !== SAM_TERMS_VERSION &&
+      agreed.getTime() < Date.now() + DAY_MS
+    )
+      await this.agree(person._id, agreed, panel._id);
     const tenantId = await this.tenant.id();
     const code = randomBytes(32).toString('base64url');
     // Read by LaunchController.exchange. The device list says "Connect", never which panel.
@@ -927,8 +995,24 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     const m = person ? await this.access.member(person.userId) : null;
     if (!person || !m || ['off', 'guardian', 'suspended'].includes(m.state)) return { items: [] };
     // The team's answers reach everybody who can open SampConnect, joined or not.
-    const answer = await this.support.waitingFor(account!._id);
-    const support: PanelNewsItem[] = answer ? [{ kind: 'support', ...answer }] : [];
+    const answers = (
+      await Promise.all([
+        this.support.waitingFor(account!._id),
+        this.grievances.waitingFor([account!._id]),
+      ])
+    ).filter((x) => !!x);
+    const support: PanelNewsItem[] = answers.length
+      ? [
+          {
+            kind: 'support',
+            count: answers.reduce((n, a) => n + a.count, 0),
+            at: answers
+              .map((a) => a.at)
+              .sort()
+              .at(-1)!,
+          },
+        ]
+      : [];
     const sections = sectionsFor(settings, m);
     if (!sections.length) return { items: support };
     const userId = person.userId;
@@ -1031,16 +1115,25 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       this.access.member(ctx.userId),
     ]);
     if (!m) throw notFound('Person');
+    const person = await this.store.people.findOne({ userId: ctx.userId, mergedInto: null });
+    const accounts = person
+      ? await this.store.accounts.find({ personId: person._id }).toArray()
+      : [];
+    const news = await this.grievances.waitingFor(accounts.map((a) => a._id));
     const sections = sectionsFor(settings, m);
     const messaging = settings.messaging && sections.includes('messages');
     return {
       state: m.state,
       audience: m.audience,
-      host: m.host,
       sections,
       messaging,
-      attachments: messaging && settings.attachments,
       maxFileBytes: settings.maxFileBytes,
+      terms: {
+        accepted: m.terms,
+        version: SAM_TERMS_VERSION,
+        at: m.terms ? (person?.terms?.at.toISOString() ?? null) : null,
+      },
+      complaintNews: news?.count ?? 0,
     };
   }
 
@@ -1057,10 +1150,87 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     if (!doc) throw notFound('Person');
     if (!['listed', 'waiting', 'left'].includes(doc.state))
       throw forbidden('SampConnect is not open for this account');
+    if (what === 'join' && doc.terms?.version !== SAM_TERMS_VERSION)
+      throw new AppError('FORBIDDEN', 'Read and accept the SAM Network Terms first', {
+        reason: 'terms',
+      });
     const now = new Date();
     await this.change(doc._id, what === 'join' ? { joinedAt: now } : { leftAt: now }, 'self', what);
     // Listed from now on, so the photo of their panel profile can come too.
     if (what === 'join' && this.cfg.NODE_ENV !== 'test') void this.copyPhotos();
     return this.me(ctx);
+  }
+  /** The terms of the network, agreed to here. Nothing but the Support Team was open before. */
+  async acceptTerms(ctx: TenantContext, body: unknown): Promise<MyConnect> {
+    const { version } = parse(AcceptTermsSchema, body);
+    if (version !== SAM_TERMS_VERSION)
+      throw new AppError('CONFLICT', 'The terms changed. Please read them again.', {
+        reason: 'terms_changed',
+      });
+    const doc = await this.store.people.findOne({ userId: ctx.userId, mergedInto: null });
+    if (!doc) throw notFound('Person');
+    if (doc.terms?.version !== version) await this.agree(doc._id, new Date(), 'sampconnect');
+    return this.me(ctx);
+  }
+
+  private async agree(personId: string, at: Date, via: string): Promise<void> {
+    await this.change(
+      personId,
+      { terms: { version: SAM_TERMS_VERSION, at, via } },
+      via === 'sampconnect' ? 'self' : `panel:${via}`,
+      'terms_accepted',
+    );
+  }
+
+  /**
+   * Deletes this account for good: profile, connections, requests and activity. Messages stay with
+   * the people who got them, from a "Deleted user". The panel account is not touched, and nobody but
+   * the person can start again.
+   */
+  async deleteMine(ctx: TenantContext, body: unknown): Promise<{ deleted: true }> {
+    parse(DeleteMyConnectSchema, body);
+    const doc = await this.store.people.findOne({ userId: ctx.userId, mergedInto: null });
+    if (!doc) throw notFound('Person');
+    if (['off', 'suspended'].includes(doc.state))
+      throw forbidden('SampConnect is not open for this account');
+    if (await this.accounts.memberOnHold(doc.userId))
+      throw new AppError(
+        'CONFLICT',
+        'This account can’t be deleted right now. Write to your Support Team or the Grievance Officer.',
+        { reason: 'legal_hold' },
+      );
+    // Closed first: from here on nobody finds them, whatever happens to the rest.
+    await this.change(
+      doc._id,
+      {
+        deletedAt: new Date(),
+        erasedAt: null,
+        displayName: 'Deleted member',
+        place: null,
+        photo: null,
+        photoKey: null,
+        photoDue: false,
+      },
+      'self',
+      'deleted',
+    );
+    await this.erase(doc);
+    return { deleted: true };
+  }
+
+  private async erase(doc: PanelPersonDoc): Promise<void> {
+    await this.accounts.eraseMember(doc.userId);
+    await this.store.forgetOldContent(doc.userId);
+    this.access.forget(doc.userId);
+    await this.store.people.updateOne({ _id: doc._id }, { $set: { erasedAt: new Date() } });
+  }
+
+  /** Deletions that a restart cut short. */
+  async finishDeletions(): Promise<void> {
+    const rows = await this.store.people
+      .find({ deletedAt: { $type: 'date' }, erasedAt: null } as never, { limit: 100 })
+      .toArray();
+    for (const r of rows)
+      await this.erase(r).catch((e) => this.log.warn(`delete ${r._id}: ${String(e)}`));
   }
 }

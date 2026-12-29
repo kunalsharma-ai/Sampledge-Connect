@@ -130,7 +130,7 @@ export function NetworkHome() {
             value={profile ? profile.counts.connections : null}
             sub={
               profile
-                ? `${count(profile.counts.followers, 'follower')} · ${profile.counts.following} following`
+                ? `${count(profile.counts.followers ?? 0, 'follower')} · ${profile.counts.following ?? 0} following`
                 : ''
             }
             onPress={() => router.push({ pathname: '/people', params: { tab: 'connections' } })}

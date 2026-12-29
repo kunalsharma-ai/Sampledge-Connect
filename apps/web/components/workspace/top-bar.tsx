@@ -32,7 +32,7 @@ import { useT } from '@sampledge/i18n/react';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { NotificationsApi } from '@/lib/notifications';
 import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
-import { useAccountView, useAuth } from '@/lib/auth';
+import { useAccountView } from '@/lib/auth';
 import { useAppearance } from '@/lib/appearance';
 import { useLanguageSync } from '@/lib/language-sync';
 import { OrgLogo, useOrgBranding } from '@/lib/org-branding';

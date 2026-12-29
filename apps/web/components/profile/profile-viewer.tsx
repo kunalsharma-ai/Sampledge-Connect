@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth';
 import { useMyProfile, useRichProfile } from '@/lib/profile';
 import type { CallMedia, ProfileEditTab, ProfilePeopleKind } from '@sampledge/contracts';
 import { PeopleListDialog } from './people-list';
+import { PreviewDialog } from '../network/profile-privacy';
 import { useCoverFlow } from './cover-editor';
 import { ProfileEditor } from './profile-editor';
 import { ProfilePage, type ProfileTab } from './profile-page';
@@ -244,6 +245,7 @@ export function MyProfileScreen({
   const { onOpenStatus, onShareProfile } = React.useContext(HandlersCtx);
   const { session } = useAuth();
   const cover = useCoverFlow(me);
+  const [seen, setSeen] = React.useState(false);
   return (
     <div className="h-full overflow-y-auto" data-testid="my-profile-screen">
       <ProfilePage
@@ -255,7 +257,9 @@ export function MyProfileScreen({
         onOpenList={(kind) => openPeopleList(session!.user.userId, kind)}
         scanProfile={scanProfile}
         initialTab={initialTab}
+        onPreview={() => setSeen(true)}
       />
+      {seen ? <PreviewDialog onClose={() => setSeen(false)} /> : null}
       {cover.element}
     </div>
   );

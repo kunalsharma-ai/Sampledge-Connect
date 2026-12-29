@@ -358,11 +358,11 @@ function Slider({
   return (
     <label
       className={cn(
-        'flex items-center gap-3 rounded-xl border border-border px-3 py-2.5',
+        'flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border px-3 py-2.5',
         disabled && 'opacity-50',
       )}
     >
-      <span className="w-32 shrink-0 text-label text-text">{label}</span>
+      <span className="basis-32 text-label text-text">{label}</span>
       <input
         type="range"
         min={min}
@@ -374,11 +374,11 @@ function Slider({
         onPointerUp={() => v !== value && onChange(v)}
         onKeyUp={() => v !== value && onChange(v)}
         onBlur={() => v !== value && onChange(v)}
-        className="h-1.5 flex-1 accent-[var(--color-accent,#12825C)]"
+        className="h-1.5 min-w-0 flex-1 accent-[var(--color-accent,#12825C)]"
         aria-label={label}
         aria-valuetext={`${v}${unit}`}
       />
-      <span className="w-14 text-right text-meta tabular-nums text-text-muted">
+      <span className="w-12 shrink-0 text-end text-meta tabular-nums text-text-muted">
         {v}
         {unit}
       </span>
@@ -829,7 +829,7 @@ function LookTab() {
         </div>
       </Section>
 
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-2">
         <Toggle title="Photo" checked={look.showAvatar} onChange={(v) => set({ showAvatar: v })} />
         <Toggle
           title="Time bar"
@@ -1067,7 +1067,7 @@ function TimingTab() {
             disabled={!t.autoDismiss}
             onChange={(v) => save({ timing: { durationSeconds: v } })}
           />
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-2">
             <Toggle
               title="Close by themselves"
               hint="Off: they stay until you close them."
@@ -1162,7 +1162,7 @@ function SoundsTab() {
 
   return (
     <>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-2">
         <Toggle
           title="Notification sounds"
           hint="Off: everything is silent (calls keep their ringtone)."

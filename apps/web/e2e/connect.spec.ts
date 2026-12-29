@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { SAM_TERMS_VERSION } from '@sampledge/contracts';
 
 /**
  * SampConnect as a panel member sees it (docs/panel-network.md → The screen). Needs MADP's key: from a
@@ -36,10 +37,20 @@ const id = (who: string) => `demo-e2e-${who}-${RUN}`;
 const nameOf = (who: string) => `${who} Demo${RUN}`;
 
 /** Opens Connect the way a dashboard does: a one-use address from the panel's server. */
-async function enter(browser: Browser, who: string, panel = LISTS, section?: string) {
+async function enter(
+  browser: Browser,
+  who: string,
+  panel = LISTS,
+  section?: string,
+  agreed = true,
+) {
   const { url } = await call<{ url: string }>('POST', 'launch', keys[panel]!, {
     externalUserId: id(who),
     ...(section ? { section } : {}),
+    // What the panel sends for somebody who agreed when they signed up there.
+    ...(agreed
+      ? { terms: { version: SAM_TERMS_VERSION, acceptedAt: new Date().toISOString() } }
+      : {}),
   });
   const page = await (await browser.newContext()).newPage();
   await page.goto(url);
@@ -75,6 +86,7 @@ test.beforeAll(async () => {
     people: [
       adult('Ana'),
       adult('Bo'),
+      adult('Eva'),
       adult('Mira', ASKS),
       {
         ...adult('Tim'),
@@ -95,12 +107,19 @@ test('opens signed in, with the sections in their groups and no other menus', as
   if (isMobile) await page.getByRole('button', { name: 'More' }).last().click();
   const menu = isMobile ? page.getByRole('dialog') : page.getByTestId('connect-nav');
   for (const label of [
-    ...['My Space', 'My Calendar', 'My Journey', 'Live', 'Vibe', 'Streaks & Rewards'],
-    ...['Avatar Studio', 'Publish', 'Celebration', 'Insights', 'Communities', 'Games'],
+    ...['My Space', 'My Calendar', 'My Journey', 'Streaks & Rewards'],
+    ...['Avatar Studio', 'Celebration', 'Insights', 'Games'],
     ...['Brain Arena', 'Learning Hub', 'Network', 'Messages'],
   ])
     await expect(menu.getByRole('button', { name: label }).first()).toBeAttached();
-  await expect(menu.getByText(/^(Work|Business|Feed|Calls)$/)).toHaveCount(0);
+  // Messages first, Network second.
+  const names = await menu.locator('ul button, .grid button').allInnerTexts();
+  expect(names[0]).toMatch(/^Messages/);
+  expect(names[1]).toMatch(/^Network/);
+  // Every section once, and no tour.
+  expect(new Set(names).size).toBe(names.length);
+  await expect(page.getByText(/tour/i)).toHaveCount(0);
+  await expect(menu.getByText(/^(Work|Business|Feed|Calls|Live|Vibe)$/)).toHaveCount(0);
 });
 
 test('every section opens, without an error and without sideways scrolling', async ({
@@ -116,8 +135,8 @@ test('every section opens, without an error and without sideways scrolling', asy
       broken.push(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`);
   });
   for (const s of [
-    ...['network-home', 'my-calendy', 'journey', 'live', 'vibe', 'streaks', 'avatar', 'publish'],
-    ...['celebrations', 'insights', 'communities', 'games', 'brain', 'learning', 'people'],
+    ...['network-home', 'my-calendy', 'journey', 'streaks', 'avatar'],
+    ...['celebrations', 'insights', 'games', 'brain', 'learning', 'people'],
     ...['messages', 'settings', 'profile', 'notifications'],
   ]) {
     await go(page, s);
@@ -202,7 +221,7 @@ test('the sections do their work: calendar, goals, avatar, a game, learning, own
   expect(refused).toEqual([]);
 });
 
-test('people connect first and write then; no calls; 1 MB', async ({ browser }) => {
+test('people connect first and write then; no calls; text only', async ({ browser }) => {
   test.setTimeout(120_000);
   const ana = await enter(browser, 'Ana', LISTS, 'network');
   const search = ana.getByTestId('connect-search');
@@ -231,44 +250,14 @@ test('people connect first and write then; no calls; 1 MB', async ({ browser }) 
   await bo.locator('[data-conversation-item]', { hasText: nameOf('Ana') }).click();
   await expect(bo.getByText(`Hello from ${RUN}`).last()).toBeVisible();
 
-  const file = (kb: number) => ({
-    name: `demo-${kb}.txt`,
-    mimeType: 'text/plain',
-    buffer: Buffer.alloc(kb * 1024, 'a '),
-  });
-  const input = ana.locator('input[type=file]').first();
-  await input.setInputFiles(file(1100));
-  await expect(ana.getByText(/1 MB/).first()).toBeVisible();
-  await input.setInputFiles(file(40));
-  await ana.getByRole('button', { name: /^Send/ }).last().click();
-  await expect(bo.getByText('demo-40.txt').first()).toBeVisible({ timeout: 20_000 });
-  // The "i" steps aside in an open chat only, not in the other sections afterwards.
-  await expect(ana.getByTestId('guide-bar')).toHaveCount(0);
-  await go(ana, 'network-home');
-  await expect(ana.getByTestId('guide-bar')).toBeVisible();
-});
-
-test('who is new gets an "i" for every section and a tour through all of them', async ({
-  browser,
-}) => {
-  const page = await enter(browser, 'Ana');
-  await page.getByTestId('about-section').click();
-  await expect(page.getByRole('dialog')).toContainText('Your start page');
-  await page.getByRole('button', { name: 'Got it' }).click();
-  await page.getByRole('button', { name: 'Start the tour' }).click();
-  const tour = page.getByTestId('tour');
-  await tour.getByRole('button', { name: 'Let’s go' }).click();
-  await expect(tour).toContainText('1 / 17');
-  await tour.getByRole('button', { name: 'Next' }).click();
-  await expect(tour.getByRole('heading', { name: 'My Calendar' })).toBeVisible();
-  await expect(page).toHaveURL(/s=my-calendy/);
-  await tour.getByRole('button', { name: 'End the tour' }).click();
-  await expect(tour).toHaveCount(0);
-  // Offered once, and always there beside the "i".
-  await go(page, 'network-home');
-  await expect(page.getByTestId('connect-home')).toBeVisible();
-  await expect(page.getByTestId('tour-invite')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Take a tour' })).toBeVisible();
+  // Words only: nothing offers a file, and one that is pasted or dropped goes nowhere.
+  for (const absent of ['Attach files', 'GIF', 'Stickers', 'Record a voice message'])
+    await expect(ana.getByRole('button', { name: absent, exact: true }), absent).toHaveCount(0);
+  await ana
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles({ name: 'demo.txt', mimeType: 'text/plain', buffer: Buffer.from('demo') });
+  await expect(ana.getByText('Only text can be sent here')).toBeVisible();
 });
 
 test('the support team is asked without a connection and answers from MADP', async ({
@@ -302,10 +291,10 @@ test('the support team is asked without a connection and answers from MADP', asy
   });
   // A teen and somebody who has not joined can ask too.
   const teen = await enter(browser, 'Tim');
-  await teen.getByRole('button', { name: 'Support' }).click();
+  await teen.getByRole('button', { name: 'Support', exact: true }).click();
   await expect(teen.getByTestId('support-chat')).toBeVisible();
   const mira = await enter(browser, 'Mira', ASKS);
-  await mira.getByRole('button', { name: /Ask the support team/ }).click();
+  await mira.getByRole('button', { name: /Ask the support team/i }).click();
   await expect(mira.getByTestId('support-chat')).toBeVisible();
 });
 
@@ -395,18 +384,101 @@ test('SampConnect lists the members too, and connecting works from there', async
   await expect(row.getByRole('button', { name: 'Message' })).toBeVisible();
 });
 
-test('a member of a panel that asks first joins, and can leave again', async ({ browser }) => {
+const settings = (page: Page, id: string) =>
+  page
+    .locator(`[data-testid=settings-nav-${id}], [data-testid=settings-tab-${id}]`)
+    .filter({ visible: true })
+    .click();
+
+test('nothing opens before the terms; then questions, a complaint, and deleting for good', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const page = await enter(browser, 'Eva', LISTS, undefined, false);
+  await expect(page.getByTestId('connect-terms')).toBeVisible();
+  await expect(page.getByTestId('terms-box')).not.toBeChecked();
+  await expect(page.getByTestId('terms-agree')).toBeDisabled();
+  await page.reload();
+  await expect(page.getByTestId('connect-terms')).toBeVisible();
+  await page.getByTestId('terms-box').check();
+  await page.getByTestId('terms-agree').click();
+  await expect(page.getByTestId('connect-home')).toBeVisible();
+
+  await go(page, 'settings');
+  await settings(page, 'faq');
+  await page.getByRole('searchbox', { name: 'Search the questions' }).fill('attachments');
+  await expect(page.getByTestId('connect-faq').getByRole('heading')).toHaveCount(1);
+  await settings(page, 'terms');
+  await expect(page.getByText(/You agreed to these terms on/)).toBeVisible();
+
+  await settings(page, 'complaints');
+  await expect(page.getByText('Manish Arora')).toBeVisible();
+  await page.getByLabel('What is it about?').selectOption('privacy');
+  await page.getByLabel('What happened?').fill(`Demo complaint ${RUN}`);
+  await page.getByRole('button', { name: 'Send complaint' }).click();
+  const complaint = page.getByTestId('complaint');
+  await expect(complaint).toContainText(/SC-\d{4}-\d{6}/);
+  const ticket = (await complaint.getByRole('heading').innerText()).trim();
+  await call('POST', `admin/grievances/${ticket}/answers`, MADP, {
+    clientId: randomUUID(),
+    text: `Demo solution ${RUN}`,
+    resolve: true,
+  });
+  await page.reload();
+  await settings(page, 'complaints');
+  await expect(complaint).toContainText(`Demo solution ${RUN}`);
+  await expect(complaint).toContainText('Solved');
+
+  await settings(page, 'account');
+  await page.getByRole('button', { name: 'Delete my SampConnect account' }).click();
+  await expect(page.getByTestId('delete-account')).toContainText('Stays as it is');
+  await expect(page.getByTestId('delete-confirm')).toBeDisabled();
+  await page.getByTestId('delete-word').fill('DELETE');
+  await page.getByTestId('delete-confirm').click();
+  await expect(page.getByRole('heading', { name: /account is deleted/ })).toBeVisible();
+  // Opening it again does not bring anything back by itself.
+  const again = await fetch(`${API}/v1/panel-network/launch`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${keys[LISTS]}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ externalUserId: id('Eva') }),
+  });
+  expect(again.status).toBe(403);
+  // Nobody finds her.
+  const ana = await enter(browser, 'Ana', LISTS, 'network');
+  await ana.getByTestId('connect-search').fill(nameOf('Eva'));
+  await expect(ana.getByText('Nobody found')).toBeVisible();
+});
+
+test('a profile is filled in, looked at with other eyes, and suggests alike people', async ({
+  browser,
+}) => {
+  const page = await enter(browser, 'Ana');
+  await go(page, 'profile');
+  await expect(page.getByTestId('connect-profile-page')).toBeVisible();
+  await page.getByRole('button', { name: /(Add|Edit): Interests/ }).click();
+  const box = page.getByRole('dialog').getByRole('textbox', { name: /interest/i });
+  await box.fill(`Demo hiking ${RUN}`);
+  await box.press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: /^Save/ }).click();
+  await expect(page.getByTestId('profile-part-interests')).toContainText(`Demo hiking ${RUN}`);
+  await page.getByTestId('profile-preview').click();
+  await expect(page.getByTestId('preview-as')).toContainText(`Demo hiking ${RUN}`);
+  await expect(page.getByTestId('preview-as').getByTestId('profile-edit')).toHaveCount(0);
+});
+
+test('a member of a panel that asks first joins, and can deactivate again', async ({ browser }) => {
   const page = await enter(browser, 'Mira', ASKS);
   await expect(page.getByTestId('connect-join')).toBeVisible();
   await page.getByRole('button', { name: 'Join SampConnect' }).click();
   await expect(page.getByTestId('connect-home')).toBeVisible();
   await go(page, 'settings');
-  await page.getByRole('button', { name: 'Leave SampConnect' }).click();
-  await page.getByRole('button', { name: 'Leave', exact: true }).click({ timeout: 8000 });
+  await settings(page, 'account');
+  await page.getByRole('button', { name: 'Deactivate', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Deactivate', exact: true }).click();
   await expect(page.getByRole('heading', { name: /Come back/ })).toBeVisible();
 });
 
-test('teens get games and official updates, and no other people', async ({ browser }) => {
+test('teens get games, and no other people', async ({ browser }) => {
   const page = await enter(browser, 'Tim');
   await expect(page.getByTestId('connect-teen')).toBeVisible();
   await expect(page.getByRole('button', { name: /Network|Messages|Search/ })).toHaveCount(0);
@@ -415,8 +487,7 @@ test('teens get games and official updates, and no other people', async ({ brows
     .first()
     .click();
   await expect(page.locator('main')).toContainText(/Memory/);
-  await page.getByRole('button', { name: 'Publish' }).click();
-  await expect(page.getByRole('heading', { name: 'Publish' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Publish' })).toHaveCount(0);
 });
 
 test('without the dashboard a member gets no sign-in', async ({ page }) => {
