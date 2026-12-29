@@ -40,9 +40,11 @@ import {
   type ProfileModes,
   type SkillEndorsement,
   MAX_BANNER_BYTES,
+  MAX_COMPLETE_IDS,
   PROFILE_FIELDS,
   SECTION_FIELD,
   SetBannerRequestSchema,
+  ProfileDraftSchema,
   UpdateRichProfileSchema,
   sortExperience,
   tenantCan,
@@ -70,6 +72,7 @@ import { NetworkSettingsService } from '../network/network-settings.service.js';
 import { NetworkService } from '../network/network.service.js';
 import { DiscoveryIndexer, photoAudience, toPerson, withPick } from '../network/discovery-index.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
+import { ProfileCompletionService } from './profile-completion.service.js';
 
 /** Recognise the image from its bytes, not from what the client claims. */
 export function sniffImage(b: Buffer): UserAvatarDoc['mimeType'] | null {
@@ -160,6 +163,7 @@ export class RichProfileController {
     private readonly indexer: DiscoveryIndexer,
     private readonly attachments: AttachmentsService,
     private readonly console: NetworkSettingsService,
+    private readonly completion: ProfileCompletionService,
   ) {}
 
   private async inNetwork(ctx: TenantContext) {
@@ -482,6 +486,48 @@ export class RichProfileController {
     return { network, user, net };
   }
 
+  /** Who among these people has the blue tick: a complete profile, not a checked identity. */
+  @Get('profiles/complete')
+  async complete(
+    @Ctx() ctx: TenantContext,
+    @Query('ids') ids = '',
+  ): Promise<{ userIds: string[] }> {
+    const list = [...new Set(String(ids).split(','))]
+      .filter((id) => /^[a-f0-9]{24}$/.test(id))
+      .slice(0, MAX_COMPLETE_IDS);
+    return { userIds: await this.completion.among(ctx, list) };
+  }
+
+  /** Your Work, Social and Spare time parts: what is done and what is missing. */
+  @Get('me/profile/completion')
+  myCompletion(@Ctx() ctx: TenantContext) {
+    return this.completion.mine(ctx);
+  }
+
+  @Post('me/profile/completion/celebrated')
+  @HttpCode(204)
+  async celebrated(@Ctx() ctx: TenantContext): Promise<void> {
+    await this.completion.celebrated(ctx);
+  }
+
+  /** What you filled in and have not published yet. Nobody else ever gets it. */
+  @Get('me/profile/draft')
+  async draft(@Ctx() ctx: TenantContext) {
+    return { draft: await this.completion.draft(ctx) };
+  }
+
+  @Put('me/profile/draft')
+  @HttpCode(204)
+  async saveDraft(@Ctx() ctx: TenantContext, @Body() body: unknown): Promise<void> {
+    await this.completion.saveDraft(ctx, parse(ProfileDraftSchema, body));
+  }
+
+  @Delete('me/profile/draft')
+  @HttpCode(204)
+  async dropDraft(@Ctx() ctx: TenantContext): Promise<void> {
+    await this.completion.saveDraft(ctx, null);
+  }
+
   /** Anyone's profile, with the parts the viewer may not see withheld. */
   @Get('profiles/:id')
   async get(@Ctx() ctx: TenantContext, @Param('id') id: string): Promise<RichProfile> {
@@ -588,6 +634,8 @@ export class RichProfileController {
       (req.phone ||
         req.socials?.length ||
         req.websites?.length ||
+        req.featured?.length ||
+        req.projects?.length ||
         Object.values(req.modes?.link ?? {}).some(Boolean))
     )
       throw forbidden('Contact details can’t be added to a profile here');

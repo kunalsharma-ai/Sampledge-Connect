@@ -10,6 +10,7 @@ import {
 import { useT } from '@sampledge/i18n/react';
 import { Avatar, Button, Card, Switch, cn, useToast } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
+import { isConnect } from '@/lib/connect-mode';
 import { useMySafety, useMySafetyActions } from '@/lib/my-safety';
 import { avatarUrl } from '../workspace/helpers';
 
@@ -76,11 +77,13 @@ export function MySafetyPanel() {
         icon={Users}
         title={t('Who can reach me')}
         hint={t(
-          'People you know are the ones you wrote to, your connections and favourites. The owner and admins of your organization can always reach you.',
+          isConnect()
+            ? 'Only your connections can write to you, and only text.'
+            : 'People you know are the ones you wrote to, your connections and favourites. The owner and admins of your organization can always reach you.',
         )}
       >
         <div className="grid gap-3">
-          {WHO.map(({ key, label }) => (
+          {(isConnect() ? [] : WHO).map(({ key, label }) => (
             <div key={key} className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-label font-normal text-text">{t(label)}</span>
               <span
@@ -115,7 +118,9 @@ export function MySafetyPanel() {
         icon={UserRoundX}
         title={t('Blocked people')}
         hint={t(
-          'They can’t message you, call you, send you files or add you to groups. This is your own choice and is not a suspension by SampConnect.',
+          isConnect()
+            ? 'They can’t write to you or see your profile. This is your own choice.'
+            : 'They can’t message you, call you, send you files or add you to groups. This is your own choice and is not a suspension by SampConnect.',
         )}
         empty={s.blocked.length ? null : t('You haven’t blocked anyone.')}
       >

@@ -476,6 +476,10 @@ export interface UserDoc extends TenantOwned {
    * (`/v1/avatars/<home tenant>/<key>`), shown while the network account has none (issue #143).
    */
   linkedAvatarUrl?: string | null;
+  /** The congratulations for a complete profile were shown (docs/profiles.md → Blue tick). */
+  completeCelebratedAt?: Date | null;
+  /** Filled in and not published (docs/profiles.md → Draft). Never part of any profile. */
+  profileDraft?: { step: string; data: string; savedAt: Date } | null;
   /** Network accounts: who sees the photo and the full name, when that isn't everyone. */
   shown?: import('../common/shown-user.js').ShownDoc;
   /** Availability and custom status (PUT /v1/me/status). */
@@ -3284,6 +3288,9 @@ export interface StreakBoardSnapshotDoc {
 }
 /** One rewards wallet row (docs/streaks.md → Rewards wallet). */
 export interface RewardLedgerDoc extends TenantOwned {
+  /** Always the engagement ledger, never redeemable (rewards-policy.ts). */
+  ledger: import('@sampledge/contracts').EngagementLedger['ledger'];
+  redeemable: import('@sampledge/contracts').EngagementLedger['redeemable'];
   userId: string;
   /** Unique per person: the same credit or redemption is written once. */
   key: string;

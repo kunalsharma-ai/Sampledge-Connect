@@ -153,7 +153,7 @@ export function SocialSphereView({
     return error ? (
       <p className="rounded-2xl border border-border p-4 text-label text-text-muted">{error}</p>
     ) : (
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 @3xl:grid-cols-2">
         <Skeleton className="h-40 rounded-[26px]" />
         <Skeleton className="h-40 rounded-[26px]" />
       </div>
@@ -173,7 +173,7 @@ export function SocialSphereView({
   return (
     <div data-testid={`social-tab-${tab}`}>
       {tab === 'overview' ? (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex min-w-0 flex-col gap-4">
             <HighlightsStrip
               s={data}
@@ -212,7 +212,7 @@ export function SocialSphereView({
       ) : tab === 'friends' ? (
         <FriendsTab s={data} first={first} onOpenList={onOpenList} />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 @3xl:grid-cols-2">
           <ProfileStreaks userId={p.userId} isSelf={own} data={streaks} />
           <AchievementsCard s={data} all />
         </div>
@@ -370,7 +370,7 @@ function HighlightsGrid({
           {own ? 'No highlights yet.' : `${first} has no highlights yet.`}
         </p>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid gap-3 sm:grid-cols-2 @3xl:grid-cols-3">
           {s.highlights.map((h, i) => (
             <li
               key={h.id}
@@ -889,7 +889,7 @@ function FriendsTab({
 }) {
   if (s.hidden.includes('connections')) return <Hidden first={first} what="their friends" />;
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-4 @3xl:grid-cols-2">
       <Bubble title={`Friends · ${s.friends.count}`} emoji="🫶" testId="social-friends-all">
         {s.friends.people.length ? (
           <People people={s.friends.people} />

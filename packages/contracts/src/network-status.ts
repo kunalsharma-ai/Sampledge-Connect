@@ -254,6 +254,18 @@ export interface StatusFeedPerson {
 }
 
 /**
+ * GET /v1/network/statuses/discover?before=: public statuses of people you are not connected with
+ * and don't follow, newest person first. Nothing private is ever in it, and neither is anything
+ * that is being checked or was reported.
+ */
+export interface StatusDiscovery {
+  people: StatusFeedPerson[];
+  /** Ask again with `before` set to this for older ones; null at the end. */
+  next: string | null;
+}
+export const STATUS_DISCOVERY_PAGE = 24;
+
+/**
  * GET /v1/network/statuses: yours, then people with something new (newest first), then people
  * you've seen everything from (newest first) — new statuses move to the front, seen ones back.
  */

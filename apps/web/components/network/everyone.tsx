@@ -4,6 +4,7 @@ import { LayoutGrid, List, Search, SlidersHorizontal, X } from 'lucide-react';
 import type { ConnectPeoplePage } from '@sampledge/contracts';
 import { Button, Input, StateView, cn } from '@sampledge/ui';
 import { useConnectPages } from '@/lib/connect';
+import { isConnect } from '@/lib/connect-mode';
 import { useNetwork } from '@/lib/network';
 import { LoadMore } from '../connect/load-more';
 import { MainAction } from './connect';
@@ -21,13 +22,13 @@ import {
  * bar, page after page as you scroll. The same in SampConnect's own app and in the panels.
  */
 
-const FILTERS = [
+const ALL_FILTERS = [
   ['title', 'Designation'],
   ['company', 'Organisation or team'],
   ['interest', 'Interest or skill'],
   ['city', 'City'],
 ] as const;
-type Filters = Partial<Record<(typeof FILTERS)[number][0], string>>;
+type Filters = Partial<Record<(typeof ALL_FILTERS)[number][0], string>>;
 
 const LETTERS = ['', ...'abcdefghijklmnopqrstuvwxyz', '#'];
 const VIEW_KEY = 'sampconnect.network-view';
@@ -87,6 +88,10 @@ export function Everyone({
   /** Told when somebody searches or filters, so the page can put the rest away. */
   onSearching?: (on: boolean) => void;
 }) {
+  const FILTERS = React.useMemo(
+    () => ALL_FILTERS.filter(([k]) => k !== 'company' || !isConnect()),
+    [],
+  );
   const [typed, setTyped] = React.useState('');
   const [filters, setFilters] = React.useState<Filters>({});
   const [showFilters, setShowFilters] = React.useState(false);

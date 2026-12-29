@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { isConnect } from '@/lib/connect-mode';
 import { ArrowLeft, Check, Clock, MessageSquare, PenLine, Send, UserPlus } from 'lucide-react';
 import {
   allowanceText,
@@ -162,7 +163,8 @@ export function ConnectDialog({
   const send = useSendRequest(person);
   const [message, setMessage] = React.useState('');
   const [step, setStep] = React.useState<'write' | 'review'>('write');
-  const [circle, setCircle] = React.useState<Circle>('business');
+  const panel = isConnect();
+  const [circle, setCircle] = React.useState<Circle>(panel ? 'friends' : 'business');
   const [busy, setBusy] = React.useState(false);
   React.useEffect(() => {
     if (open) setStep('write');
@@ -290,25 +292,27 @@ export function ConnectDialog({
                 {text}
               </p>
             </div>
-            <div className="flex items-center gap-2 text-meta text-text-muted">
-              Add to
-              {(['business', 'friends'] as const).map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-pressed={circle === c}
-                  onClick={() => setCircle(c)}
-                  className={cn(
-                    'rounded-full border px-3 py-1 transition-colors',
-                    circle === c
-                      ? 'border-accent bg-accent-soft text-text'
-                      : 'border-border hover:text-text',
-                  )}
-                >
-                  {c === 'business' ? 'Business' : 'Friends'}
-                </button>
-              ))}
-            </div>
+            {panel ? null : (
+              <div className="flex items-center gap-2 text-meta text-text-muted">
+                Add to
+                {(['business', 'friends'] as const).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    aria-pressed={circle === c}
+                    onClick={() => setCircle(c)}
+                    className={cn(
+                      'rounded-full border px-3 py-1 transition-colors',
+                      circle === c
+                        ? 'border-accent bg-accent-soft text-text'
+                        : 'border-border hover:text-text',
+                    )}
+                  >
+                    {c === 'business' ? 'Business' : 'Friends'}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setStep('write')} disabled={busy}>
                 <ArrowLeft className="rtl:-scale-x-100" /> Edit
@@ -383,7 +387,7 @@ export function MainAction({
             `requests/${r.requestId}/respond`,
             `Accept ${person.displayName}`,
             ['requests', 'connections'],
-            { accept: true, circle: 'business' },
+            { accept: true, circle: isConnect() ? 'friends' : 'business' },
             `You and ${person.displayName} are connected`,
           );
           setBusy(false);

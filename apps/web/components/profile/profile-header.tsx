@@ -75,7 +75,7 @@ export function StatsRow({
           ...(isConnect() ? [] : [{ key: 'posts', label: 'Posts', value: stats.posts }]),
           // Null: they keep that list to themselves.
           ...PROFILE_PEOPLE_KINDS.flatMap((k) =>
-            stats[k] === null
+            stats[k] === null || (isConnect() && k !== 'connections')
               ? []
               : [{ key: k, label: k[0]!.toUpperCase() + k.slice(1), value: stats[k] }],
           ),
@@ -92,7 +92,7 @@ export function StatsRow({
     : counts.filter((i) => i.value && !(i.key === 'mutual' && p.mutualConnections));
   if (!items.length) return null;
   return (
-    <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5" data-testid="profile-stats">
+    <div className="flex flex-wrap gap-x-5 gap-y-1.5" data-testid="profile-stats">
       {items.map((i) => {
         const opens =
           (!!stats || !!social) &&

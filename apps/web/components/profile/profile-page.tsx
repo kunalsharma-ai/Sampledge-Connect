@@ -15,7 +15,7 @@ import {
   FolderKanban,
   Milestone,
   Ban,
-  BadgeCheck,
+  UserCheck,
   Briefcase,
   Building2,
   Cake,
@@ -36,6 +36,8 @@ import {
   Pencil,
   Phone,
   QrCode,
+  Settings,
+  ShieldCheck,
   User,
   UserPlus,
   Video,
@@ -54,16 +56,20 @@ import {
   type SocialNetwork,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, Skeleton, cn, useTheme, useToast } from '@sampledge/ui';
+import { BlueTick } from './blue-tick';
+import { CompletionCard } from './completion';
 import { BirthdayPage } from '../celebrations/birthday-page';
 import { BirthdayBadge } from '../celebrations/effects';
 import { avatarUrl } from '@/components/workspace/helpers';
-import { ConnectProfile } from '../connect/profile';
+import { ClosedNote, ConnectProfile, MyPortrait } from '../connect/profile';
+import { AboutCards } from './about-cards';
+import { CoverButton, IdentityCard, Portrait, ProfileLayout, Shortcuts } from './identity-card';
+import type { EditProfile } from './profile-viewer';
 import { ProfilePostsSection } from '@/components/posts/feed-screen';
 import { birthdayText } from '@/lib/profile';
 import { BioText, StatsRow } from './profile-header';
 import { ProfileBadges, SectionCard } from './profile-sections-view';
 import { ImageLightbox, ProfileCover } from './profile-cover';
-import { profileStrength, type StrengthTab } from './profile-strength';
 import { SocialIcon, socialTint } from './social-icon';
 import { NetworkBits, type NetworkInfo } from './profile-network';
 import { IdentityToggle, lookStyle } from './identity-toggle';
@@ -83,6 +89,7 @@ export { bannerGradient } from './profile-cover';
 const DEGREE_LABEL = { 1: '1st', 2: '2nd', 3: '3rd' } as const;
 
 export type ProfileTab =
+  | 'about'
   | 'overview'
   | 'posts'
   | 'links'
@@ -96,7 +103,7 @@ type Tab = ProfileTab;
 const CAREER_ONLY: Tab[] = ['portfolio', 'timeline', 'credentials'];
 const SOCIAL_ONLY: Tab[] = ['posts', 'achievements', ...SOCIAL_TABS];
 /** Older links to the Achievements tab open Streaks & badges (social achievements live there). */
-const tabOf = (t: Tab): Tab => (t === 'achievements' ? 'streaks' : t);
+const tabOf = (t: Tab): Tab => (t === 'achievements' ? 'streaks' : t === 'links' ? 'about' : t);
 
 const rise = {
   hidden: { opacity: 0, y: 16 },
@@ -130,10 +137,12 @@ export function ProfilePage({
   initialTab,
   preview,
   onPreview,
+  onSettings,
 }: {
   profile: RichProfile | null;
-  /** Your own profile in a panel: open it with somebody else's eyes. */
+  /** Your own profile: open it with somebody else's eyes. */
   onPreview?: () => void;
+  onSettings?: () => void;
   /** Your own profile with somebody else's eyes (privacy settings): nothing to press. */
   preview?: boolean;
   /** Your own profile: your Scan Profile (QR code, studio, sharing, insights) as a tab. */
@@ -142,7 +151,7 @@ export function ProfilePage({
   initialTab?: ProfileTab;
   /** The counts open the followers / following / connections lists. */
   onOpenList?: (kind: ProfilePeopleKind) => void;
-  onEdit?: (tab?: StrengthTab) => void;
+  onEdit?: EditProfile;
   /** Your own profile: change or reframe the cover right here. */
   onEditCover?: () => void;
   onMessage?: () => void;
@@ -159,10 +168,9 @@ export function ProfilePage({
 }) {
   if (!profile)
     return (
-      <div className="flex flex-col gap-4 p-4" aria-busy>
-        <Skeleton className="aspect-[3/1] w-full rounded-3xl" />
-        <Skeleton className="h-6 w-48" />
-        <Skeleton className="h-4 w-72" />
+      <div className="grid gap-4 p-4 lg:grid-cols-[312px_1fr]" aria-busy>
+        <Skeleton className="h-72 w-full rounded-3xl" />
+        <Skeleton className="h-72 w-full rounded-3xl" />
       </div>
     );
   return (
@@ -180,6 +188,7 @@ export function ProfilePage({
             onMessage={onMessage}
             onOpenList={onOpenList}
             onPreview={onPreview}
+            onSettings={onSettings}
             actions={actions}
             onUnblock={onUnblock}
             compact={compact}
@@ -202,6 +211,8 @@ export function ProfilePage({
             scanProfile={scanProfile}
             initialTab={initialTab}
             preview={preview}
+            onPreview={onPreview}
+            onSettings={onSettings}
           />
         )
       }
@@ -225,14 +236,18 @@ function ProfileBody({
   scanProfile,
   initialTab,
   preview: asOthers,
+  onPreview,
+  onSettings,
 }: {
   p: RichProfile;
   preview?: boolean;
+  onPreview?: () => void;
+  onSettings?: () => void;
   scanProfile?: React.ReactNode;
   initialTab?: ProfileTab;
   onOpenList?: (kind: ProfilePeopleKind) => void;
   net: NetworkInfo | null;
-  onEdit?: (tab?: StrengthTab) => void;
+  onEdit?: EditProfile;
   onEditCover?: () => void;
   onMessage?: () => void;
   onCall?: (media: CallMedia) => void;
@@ -248,12 +263,12 @@ function ProfileBody({
   const [viewing, setViewing] = React.useState<'cover' | 'photo' | null>(null);
   const qr = p.isSelf && !!scanProfile;
   const [tab, setTabRaw] = React.useState<Tab>(
-    initialTab === 'qr' && !qr ? 'overview' : tabOf(initialTab ?? 'overview'),
+    initialTab === 'qr' && !qr ? 'about' : tabOf(initialTab ?? 'about'),
   );
   const setTab: React.Dispatch<React.SetStateAction<Tab>> = (v) =>
     setTabRaw((t) => tabOf(typeof v === 'function' ? v(t) : v));
   React.useEffect(() => {
-    if (initialTab) setTabRaw(initialTab === 'qr' && !qr ? 'overview' : tabOf(initialTab));
+    if (initialTab) setTabRaw(initialTab === 'qr' && !qr ? 'about' : tabOf(initialTab));
   }, [initialTab, qr]);
   const [mode, setModeRaw] = useProfileMode(p);
   const showModes = !p.limited && !p.blockedByMe;
@@ -261,6 +276,7 @@ function ProfileBody({
   // "Preview as visitor": your SocialSphere as someone with no tie to you sees it.
   const [preview, setPreview] = React.useState(false);
   const previewing = preview && !!p.isSelf && social;
+  const mine = p.isSelf && !asOthers;
   const sphere = useSocialSphere(showModes && social ? p.userId : null, previewing || !!asOthers);
   const sideOf = mode === 'career' ? 'career' : 'social';
   const socials = p.socials.filter(
@@ -271,7 +287,7 @@ function ProfileBody({
   const setMode = (m: typeof mode) => {
     setModeRaw(m);
     // A tab that only exists in the other mode falls back to Overview.
-    setTab((t) => ((m === 'career' ? SOCIAL_ONLY : CAREER_ONLY).includes(t) ? 'overview' : t));
+    setTab((t) => ((m === 'career' ? SOCIAL_ONLY : CAREER_ONLY).includes(t) ? 'about' : t));
   };
   const tabsRef = React.useRef<HTMLElement>(null);
   const showQr = () => {
@@ -296,12 +312,11 @@ function ProfileBody({
   const statuses = net?.statuses ?? [];
   const showPosts = !isConnect() && !asOthers && !!p.handle && !p.blockedByMe && !p.limited;
   const s = p.sections;
-  const hasLinks =
-    p.isSelf || !!(socials.length || p.email || p.phone || (!social && s?.websites.length));
   const job = s?.experience.find((e) => !e.end);
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = !social
     ? [
-        { id: 'overview', label: 'Overview', icon: <User /> },
+        { id: 'about', label: 'About', icon: <User /> },
+        { id: 'overview', label: 'Career', icon: <Briefcase /> },
         // Nobody opens an empty page: other people get a tab only when something is in it.
         ...(p.isSelf || s?.projects?.length
           ? [{ id: 'portfolio' as const, label: 'Portfolio', icon: <FolderKanban /> }]
@@ -312,18 +327,13 @@ function ProfileBody({
         ...(p.isSelf || s?.certifications.length || s?.awards?.length
           ? [{ id: 'credentials' as const, label: 'Credentials', icon: <Award /> }]
           : []),
-        ...(isConnect() || !hasLinks
-          ? []
-          : [{ id: 'links' as const, label: 'Contact & links', icon: <Link2 /> }]),
         ...(qr ? [{ id: 'qr' as const, label: 'Scan Profile', icon: <QrCode /> }] : []),
       ]
     : [
-        { id: 'overview', label: 'Overview', icon: <User /> },
+        ...(previewing ? [] : [{ id: 'about' as const, label: 'About', icon: <User /> }]),
+        { id: 'overview', label: 'Overview', icon: <LayoutGrid /> },
         ...(showPosts ? [{ id: 'posts' as const, label: 'Posts', icon: <LayoutGrid /> }] : []),
         ...SOCIAL_TABS.map((id) => ({ id, ...SOCIAL_TAB_META[id] })),
-        ...(isConnect() || !hasLinks
-          ? []
-          : [{ id: 'links' as const, label: 'Social handles', icon: <Link2 /> }]),
         ...(qr && !previewing
           ? [{ id: 'qr' as const, label: 'Scan Profile', icon: <QrCode /> }]
           : []),
@@ -373,368 +383,315 @@ function ProfileBody({
       text: `Joined ${new Date(p.joinedAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`,
     });
 
+  const place = facts.filter((f) => f.key !== 'joined' || !p.isSelf);
+  const face = {
+    name: p.displayName,
+    src: photo,
+    ring: statuses.length
+      ? statuses.some((x) => !x.viewedByMe)
+        ? ('unseen' as const)
+        : ('seen' as const)
+      : ('none' as const),
+    frame: frameGradient(streaks?.frame),
+    onOpen:
+      statuses.length && onOpenStatus
+        ? onOpenStatus
+        : photo
+          ? () => setViewing('photo')
+          : undefined,
+    openLabel: statuses.length && onOpenStatus ? `View ${first}’s status` : 'View profile photo',
+    badge:
+      days === 0 ? (
+        <BirthdayBadge className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap" />
+      ) : null,
+  };
   return (
-    <article
-      className={cn('relative mx-auto w-full max-w-5xl', compact ? '' : 'p-3 sm:p-6')}
-      data-testid="profile-page"
+    <ProfileLayout
+      compact={compact}
+      testId="profile-page"
       data-mode={mode}
-      aria-label={`${p.displayName}'s profile`}
+      aria-label={`${p.displayName}, profile`}
       {...(showModes ? look.attrs : {})}
-    >
-      {showModes && look.look.pattern !== 'none' ? (
-        <div aria-hidden className="sc-look-pattern pointer-events-none absolute inset-0 -z-10" />
-      ) : null}
-      {/* Soft colour wash behind everything, from the cover's palette. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[520px] opacity-30 blur-3xl transition-[background] duration-700"
-        style={{ background: look.wash }}
-      />
-      <motion.div
-        initial={{ opacity: 0, y: 18, scale: 0.985 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-        className="relative overflow-hidden rounded-3xl border border-border bg-surface shadow-md"
-        data-testid="profile-hero"
-      >
-        <ProfileCover
-          url={banner}
-          framing={bannerFraming}
-          seed={p.displayName + p.userId}
-          rounded={false}
-          onOpen={banner ? () => setViewing('cover') : undefined}
-        >
-          <div className="absolute left-3 top-3 flex gap-2">
-            {banner ? (
-              <button
-                type="button"
-                onClick={() => setViewing('cover')}
-                className="flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1.5 text-meta font-medium text-white backdrop-blur transition hover:bg-black/60"
-                data-testid="cover-view"
-              >
-                <Expand className="size-3.5" aria-hidden /> View cover
-              </button>
-            ) : null}
-            {p.isSelf && onEditCover ? (
-              <button
-                type="button"
+      card={
+        <IdentityCard
+          cover={{
+            url: banner,
+            framing: bannerFraming,
+            seed: p.displayName + p.userId,
+            onOpen: banner ? () => setViewing('cover') : undefined,
+          }}
+          coverActions={
+            mine && onEditCover ? (
+              <CoverButton
+                label={banner ? 'Edit cover' : 'Add a cover'}
                 onClick={onEditCover}
-                className="flex items-center gap-1.5 rounded-full bg-black/45 px-3 py-1.5 text-meta font-medium text-white backdrop-blur transition hover:bg-black/60"
                 data-testid="cover-edit"
               >
-                <Camera className="size-3.5" aria-hidden /> {banner ? 'Edit cover' : 'Add cover'}
-              </button>
-            ) : null}
-          </div>
-        </ProfileCover>
-
-        <div className="relative px-4 pb-5 sm:px-7">
-          <div className="-mt-12 flex flex-wrap items-end justify-between gap-3 sm:-mt-16">
-            <TiltPhoto
-              name={p.displayName}
-              src={photo}
-              ring={
-                statuses.length ? (statuses.some((s) => !s.viewedByMe) ? 'unseen' : 'seen') : 'none'
-              }
-              mood={p.mood}
-              onClick={
-                statuses.length && onOpenStatus
-                  ? onOpenStatus
-                  : photo
-                    ? () => setViewing('photo')
-                    : undefined
-              }
-              clickLabel={
-                statuses.length && onOpenStatus ? `View ${first}’s status` : 'View profile photo'
-              }
-              birthday={days === 0}
-              frame={frameGradient(streaks?.frame)}
-            />
-            <div className="ms-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1 pb-1">
-              {days === 0 && !p.isSelf ? (
-                <Button
-                  onClick={() => setCelebrating(true)}
-                  className="bg-gradient-to-r from-pink-500 via-fuchsia-500 to-amber-400 text-white"
-                  data-testid="profile-celebrate"
-                >
-                  🎉 Celebrate
-                </Button>
-              ) : null}
-              {onMessage && canTalk ? (
-                <Button onClick={onMessage} className="shadow-md" data-testid="profile-message">
-                  <MessageCircle /> Message
-                </Button>
-              ) : null}
-              {onCall && canTalk ? (
-                <>
-                  {choices.voice ? (
-                    <Button
-                      size="icon"
-                      variant="secondary"
-                      aria-label={`Voice call ${first}`}
-                      title="Voice call"
-                      onClick={() => onCall('audio')}
-                      data-testid="profile-voice-call"
-                    >
-                      <Phone />
-                    </Button>
-                  ) : null}
-                  {choices.video ? (
-                    <Button
-                      size="icon"
-                      variant="secondary"
-                      aria-label={`Video call ${first}`}
-                      title="Video call"
-                      onClick={() => onCall('video')}
-                      data-testid="profile-video-call"
-                    >
-                      <Video />
-                    </Button>
-                  ) : null}
-                </>
-              ) : null}
-              {net?.actions}
-              {onEdit && p.isSelf ? (
-                <Button variant="secondary" onClick={() => onEdit()} data-testid="profile-edit">
-                  <Pencil /> Edit profile
-                </Button>
-              ) : null}
-              {p.isSelf && !isConnect() && !asOthers && (qr || onShareProfile) ? (
-                <Button
-                  variant="secondary"
-                  onClick={qr ? showQr : onShareProfile}
-                  data-testid="profile-share-qr"
-                >
-                  <QrCode /> Share profile
-                </Button>
-              ) : null}
-              {actions}
-            </div>
-          </div>
-
-          <motion.div variants={rise} initial="hidden" animate="show" custom={1} className="mt-3">
-            <h2 className="flex flex-wrap items-center gap-2 text-[20px] font-semibold leading-tight tracking-tight text-text sm:text-[22px]">
+                <Camera aria-hidden />
+              </CoverButton>
+            ) : null
+          }
+          portrait={
+            mine && onEdit ? (
+              <MyPortrait {...face} onChange={() => onEdit('photos')} />
+            ) : (
+              <Portrait {...face} mood={p.mood} />
+            )
+          }
+          name={
+            <>
               {p.displayName}
+              <BlueTick userId={p.userId} />
               {p.isConnection && !p.isSelf ? (
-                <BadgeCheck className="size-[18px] text-accent" aria-label="Connected" />
-              ) : null}
+                <UserCheck
+                  className="ms-1.5 inline size-[18px] align-[-3px] text-accent"
+                  aria-label="Connected"
+                />
+              ) : null}{' '}
               <FlairChip id={streaks?.flair} />
-              {p.mood && social ? (
-                <span
-                  className="rounded-full border border-border bg-surface-raised px-3 py-1 text-label font-normal text-text-muted"
-                  data-testid="profile-mood-chip"
-                >
-                  {p.mood.emoji} {p.mood.text ?? ''}
-                </span>
-              ) : null}
-            </h2>
-            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-label font-normal text-text-muted">
+            </>
+          }
+          under={
+            <>
               {p.handle ? (
                 <button
-                  className="font-medium text-text hover:text-accent"
+                  type="button"
+                  className="truncate hover:text-accent"
                   onClick={() => copy(`@${p.handle}`, 'Connect ID')}
                   title="Copy Connect ID"
                 >
-                  @{p.handle} <Copy className="inline size-3" aria-hidden />
+                  @{p.handle}
                 </button>
               ) : null}
-              {p.pronouns ? <span>· {p.pronouns}</span> : null}
+              {p.pronouns ? <span>{p.pronouns}</span> : null}
               {p.degree ? (
                 <span data-testid="profile-degree" className="font-semibold text-accent">
-                  · {DEGREE_LABEL[p.degree]}
+                  {DEGREE_LABEL[p.degree]}
                 </span>
               ) : null}
               {net?.followsYou ? (
-                <span className="rounded-full bg-surface-raised px-2 py-0.5 text-meta">
-                  Follows you
-                </span>
+                <span className="rounded-full bg-surface-raised px-2 py-0.5">Follows you</span>
               ) : null}
               <ProfileBadges p={p} />
-            </p>
-            {p.headline && !social ? (
+              {p.mood ? (
+                <span data-testid="profile-mood-chip">
+                  {p.mood.emoji} {p.mood.text ?? ''}
+                </span>
+              ) : null}
+            </>
+          }
+          headline={
+            p.headline ? (
               <p
-                className="mt-1.5 max-w-3xl text-label font-normal text-text"
+                className="break-words text-label font-normal text-text"
                 data-testid="profile-headline"
               >
                 {p.headline}
               </p>
-            ) : null}
-            {p.bio && !p.limited ? <BioText text={p.bio} /> : null}
-            {p.mutualConnections && !p.isSelf && !asOthers ? (
-              <p className="mt-2 text-meta text-text-muted" data-testid="profile-mutual">
-                <MutualButton person={p} count={p.mutualConnections} />
-              </p>
-            ) : null}
-            {modeLink ? (
-              <a
-                href={modeLink.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1 text-label font-semibold shadow-sm transition hover:brightness-110"
-                style={{ background: look.gradient, color: look.ink }}
-                data-testid="profile-mode-link"
+            ) : mine && onEdit ? (
+              <button
+                type="button"
+                onClick={() => onEdit('basics')}
+                className="text-label font-normal text-accent hover:underline"
               >
-                <Link2 className="size-4 shrink-0" aria-hidden />
-                <span className="truncate">{modeLink.label || companyHost(modeLink.url)}</span>
-              </a>
-            ) : null}
-            <AccountStatusCard userId={p.userId} className="mt-3 max-w-2xl" />
-            {!p.limited ? <StatusAvatarCard userId={p.userId} className="mt-3 w-fit" /> : null}
-          </motion.div>
-
-          {facts.length && !p.limited ? (
-            <motion.ul
-              variants={rise}
-              initial="hidden"
-              animate="show"
-              custom={2}
-              className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-label font-normal text-text-muted"
-              data-testid="profile-facts"
-            >
-              {facts.map((f) => (
-                <li
-                  key={f.key}
-                  className="flex items-center gap-1.5 [&>svg]:size-4 [&>svg]:text-text-subtle"
-                >
-                  {f.icon}
-                  {f.text}
-                </li>
-              ))}
-            </motion.ul>
-          ) : null}
-
-          {!p.limited ? (
-            <motion.div variants={rise} initial="hidden" animate="show" custom={3}>
+                Say who you are in one line
+              </button>
+            ) : null
+          }
+          about={p.bio && !p.limited ? <BioText text={p.bio} /> : null}
+          facts={p.limited ? [] : place}
+          counts={
+            p.limited ? null : (
               <StatsRow
                 p={p}
                 social={social ? sphere.data : undefined}
                 stats={p.stats ?? null}
                 onOpen={(k) =>
                   k === 'posts'
-                    ? setTab('posts')
+                    ? (setMode('social'), setTab('posts'))
                     : k === 'friends' || k === 'mutual'
                       ? setTab('friends')
                       : onOpenList?.(k)
                 }
                 canOpen={!!onOpenList}
               />
-            </motion.div>
-          ) : null}
-
-          {socials.length && !p.limited ? (
-            <motion.div variants={rise} initial="hidden" animate="show" custom={4} className="mt-4">
-              <SocialStrip p={p} socials={socials} side={sideOf} />
-            </motion.div>
-          ) : null}
-
-          {p.blockedByMe ? (
-            <div
-              className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl border border-danger/40 bg-danger/10 p-4"
-              data-testid="profile-blocked"
+            )
+          }
+          buttons={
+            asOthers ? null : (
+              <>
+                {days === 0 && !p.isSelf ? (
+                  <Button onClick={() => setCelebrating(true)} data-testid="profile-celebrate">
+                    🎉 Celebrate
+                  </Button>
+                ) : null}
+                {onMessage && canTalk ? (
+                  <Button onClick={onMessage} data-testid="profile-message">
+                    <MessageCircle /> Message
+                  </Button>
+                ) : null}
+                {onCall && canTalk ? (
+                  <>
+                    {choices.voice ? (
+                      <Button
+                        size="icon"
+                        variant="secondary"
+                        aria-label={`Voice call ${first}`}
+                        title="Voice call"
+                        onClick={() => onCall('audio')}
+                        data-testid="profile-voice-call"
+                      >
+                        <Phone />
+                      </Button>
+                    ) : null}
+                    {choices.video ? (
+                      <Button
+                        size="icon"
+                        variant="secondary"
+                        aria-label={`Video call ${first}`}
+                        title="Video call"
+                        onClick={() => onCall('video')}
+                        data-testid="profile-video-call"
+                      >
+                        <Video />
+                      </Button>
+                    ) : null}
+                  </>
+                ) : null}
+                {net?.actions}
+                {onEdit && mine ? (
+                  <Button
+                    variant="secondary"
+                    className="flex-1"
+                    onClick={() => onEdit()}
+                    data-testid="profile-edit"
+                  >
+                    <Pencil /> Edit profile
+                  </Button>
+                ) : null}
+                {actions}
+              </>
+            )
+          }
+          shortcuts={
+            mine && onEdit ? (
+              <Shortcuts
+                items={[
+                  ...(onPreview
+                    ? [{ id: 'preview', label: 'Preview', icon: <Eye />, onClick: onPreview }]
+                    : []),
+                  {
+                    id: 'privacy',
+                    label: 'Privacy',
+                    icon: <ShieldCheck />,
+                    onClick: () => onEdit('privacy'),
+                  },
+                  ...(onSettings
+                    ? [
+                        {
+                          id: 'settings',
+                          label: 'Settings',
+                          icon: <Settings />,
+                          onClick: onSettings,
+                        },
+                      ]
+                    : []),
+                  ...(qr || onShareProfile
+                    ? [
+                        {
+                          id: 'share-qr',
+                          label: 'Share',
+                          icon: <QrCode />,
+                          onClick: qr ? showQr : onShareProfile!,
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            ) : null
+          }
+        >
+          {p.mutualConnections && !p.isSelf && !asOthers ? (
+            <p
+              className="mt-3 text-meta text-text-muted @4xl:text-center"
+              data-testid="profile-mutual"
             >
-              <Ban className="size-5 text-danger" aria-hidden />
-              <div className="min-w-0 flex-1">
-                <p className="text-label text-text">You blocked {p.displayName}</p>
-                <p className="text-meta text-text-muted">
-                  They can’t see your profile, status or posts, message or call you, or find you in
-                  search.
-                </p>
-              </div>
-              {onUnblock ? (
-                <Button variant="secondary" size="sm" onClick={onUnblock}>
-                  Unblock
-                </Button>
-              ) : null}
-            </div>
-          ) : p.limited ? (
-            <div className="mt-5 flex items-center gap-3 rounded-2xl border border-border bg-surface-sunken p-4">
-              <span className="grid size-11 place-items-center rounded-2xl bg-gradient-to-br from-slate-500 to-slate-700 text-white">
-                <Lock className="size-5" aria-hidden />
-              </span>
-              <div>
-                <p className="text-label text-text">
-                  {p.privateAccount ? 'This account is private' : 'This profile is private'}
-                </p>
-                <p className="text-meta text-text-muted">
-                  {p.privateAccount
-                    ? `Follow ${first} to see their profile, statuses and posts.`
-                    : `${first} shares their full profile only with some people.`}
-                </p>
-              </div>
+              <MutualButton person={p} count={p.mutualConnections} />
+            </p>
+          ) : null}
+          {modeLink ? (
+            <a
+              href={modeLink.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-3 flex max-w-full items-center justify-center gap-1.5 rounded-full px-3 py-2 text-meta font-semibold transition hover:brightness-110"
+              style={{ background: look.gradient, color: look.ink }}
+              data-testid="profile-mode-link"
+            >
+              <Link2 className="size-4 shrink-0" aria-hidden />
+              <span className="truncate">{modeLink.label || companyHost(modeLink.url)}</span>
+            </a>
+          ) : null}
+          {socials.length && !p.limited ? (
+            <div className="mt-3 @4xl:[&_ul]:justify-center">
+              <SocialStrip socials={socials} side={sideOf} />
             </div>
           ) : null}
-        </div>
-
-        {showModes ? (
-          <div className="px-4 pb-4 sm:px-8">
-            <IdentityToggle
-              mode={mode}
-              onChange={setMode}
-              id={p.userId}
-              looks={p.identity?.looks}
-            />
-            {p.isSelf && social ? (
-              <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-                <Button
-                  size="sm"
-                  variant={previewing ? 'primary' : 'secondary'}
-                  onClick={() => setPreview((v) => !v)}
-                  data-testid="social-preview"
-                  aria-pressed={previewing}
-                >
-                  <Eye /> {previewing ? 'Exit visitor preview' : 'Preview as visitor'}
-                </Button>
-                {previewing ? (
-                  <span className="text-meta text-text-muted" data-testid="social-preview-note">
-                    This is what someone with no tie to you sees on your SocialSphere.
-                  </span>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-        <div
-          aria-hidden
-          className="h-1 transition-all duration-700"
-          style={{ background: look.bar }}
-        />
-        {!p.limited ? (
-          <nav
-            ref={tabsRef}
-            className="relative flex scroll-mt-4 gap-1 overflow-x-auto border-t border-border px-3 sm:px-6 scroll-fade-x"
-            role="tablist"
-            aria-label="Profile sections"
-          >
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                role="tab"
-                aria-selected={tab === t.id}
-                onClick={() => setTab(t.id)}
-                className={cn(
-                  'relative flex shrink-0 items-center gap-2 px-4 py-3.5 text-label transition-colors [&>svg]:size-4',
-                  tab === t.id ? 'text-text' : 'text-text-muted hover:text-text',
-                )}
-                data-testid={`profile-tab-${t.id}`}
-              >
-                {t.icon}
-                {t.label}
-                {tab === t.id ? (
-                  <motion.span
-                    layoutId={`profile-tab-${p.userId}`}
-                    className="absolute inset-x-2 bottom-0 h-[3px] rounded-full bg-gradient-to-r from-accent to-accent-2"
-                  />
-                ) : null}
-              </button>
-            ))}
-          </nav>
-        ) : null}
-      </motion.div>
-
-      {p.isSelf && !asOthers && onEdit && tab !== 'qr' && !previewing ? (
-        <StrengthCard p={p} onEdit={onEdit} />
+          <AccountStatusCard userId={p.userId} className="mt-3" />
+          {!p.limited ? <StatusAvatarCard userId={p.userId} className="mt-3 w-fit" /> : null}
+          <ClosedNote p={p} onUnblock={onUnblock} />
+        </IdentityCard>
+      }
+    >
+      {mine && onEdit && tab !== 'qr' && !previewing ? <CompletionCard /> : null}
+      {showModes ? (
+        <IdentityToggle mode={mode} onChange={setMode} id={p.userId} looks={p.identity?.looks} />
       ) : null}
-
+      {!p.limited ? (
+        <nav
+          ref={tabsRef}
+          className="flex scroll-mt-4 gap-1 overflow-x-auto scroll-fade-x"
+          role="tablist"
+          aria-label="Profile sections"
+        >
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={cn(
+                'flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-meta transition-colors [&>svg]:size-4',
+                tab === t.id
+                  ? 'bg-accent-soft font-semibold text-text [&>svg]:text-accent'
+                  : 'text-text-muted hover:bg-surface hover:text-text',
+              )}
+              data-testid={`profile-tab-${t.id}`}
+            >
+              {t.icon}
+              {t.label}
+            </button>
+          ))}
+          {mine && social ? (
+            <button
+              type="button"
+              onClick={() => (setPreview((v) => !v), setTab('overview'))}
+              data-testid="social-preview"
+              aria-pressed={previewing}
+              className="ms-auto flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-border px-3.5 text-meta text-text-muted hover:text-text"
+            >
+              <Eye className="size-4" aria-hidden />
+              {previewing ? 'Exit visitor view' : 'As a visitor'}
+            </button>
+          ) : null}
+        </nav>
+      ) : null}
+      {previewing ? (
+        <p className="text-meta text-text-muted" data-testid="social-preview-note">
+          This is what someone with no tie to you sees on your SocialSphere.
+        </p>
+      ) : null}
       {!p.limited ? (
         <AnimatePresence mode="wait">
           <motion.div
@@ -743,10 +700,11 @@ function ProfileBody({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.2 }}
-            className="mt-4"
             data-testid={`profile-content-${mode}`}
           >
-            {mode === 'career' && tab !== 'links' && tab !== 'qr' ? (
+            {tab === 'about' ? (
+              <AboutCards p={p} onEdit={mine ? onEdit : undefined} />
+            ) : mode === 'career' && tab !== 'qr' ? (
               <CareerSpace
                 p={p}
                 tab={(CAREER_ONLY.includes(tab) ? tab : 'overview') as CareerTab}
@@ -768,15 +726,6 @@ function ProfileBody({
               <ProfilePostsSection userId={p.userId} />
             ) : tab === 'qr' && qr ? (
               <div data-testid="profile-scan-profile">{scanProfile}</div>
-            ) : tab === 'links' ? (
-              <div className="grid gap-4 lg:grid-cols-2">
-                <SocialCard p={p} socials={socials} side={sideOf} />
-                {previewing ? null : (
-                  <div className="flex flex-col gap-4">
-                    <ContactCard p={p} />
-                  </div>
-                )}
-              </div>
             ) : null}
           </motion.div>
         </AnimatePresence>
@@ -805,7 +754,7 @@ function ProfileBody({
           </DialogContent>
         </Dialog>
       ) : null}
-    </article>
+    </ProfileLayout>
   );
 }
 
@@ -817,137 +766,8 @@ const host = (u: string) => {
   }
 };
 
-/**
- * The profile photo as a 3D card: tilts toward the pointer, an animated gradient ring (status
- * colours when they have a status), mood badge that bobs, and the birthday badge on the day.
- */
-function TiltPhoto({
-  name,
-  src,
-  ring,
-  mood,
-  onClick,
-  clickLabel,
-  birthday,
-  frame,
-}: {
-  /** Rewards locker frame (shown when there's no status ring). */
-  frame?: string | null;
-  name: string;
-  src: string | null;
-  ring: 'unseen' | 'seen' | 'none';
-  mood: RichProfile['mood'];
-  onClick?: () => void;
-  clickLabel: string;
-  birthday: boolean;
-}) {
-  const reduce = useReducedMotion();
-  const mx = useMotionValue(0);
-  const my = useMotionValue(0);
-  const rx = useSpring(useTransform(my, [-0.5, 0.5], [14, -14]), { stiffness: 200, damping: 18 });
-  const ry = useSpring(useTransform(mx, [-0.5, 0.5], [-14, 14]), { stiffness: 200, damping: 18 });
-  const initials = name
-    .split(/\s+/)
-    .map((w) => w[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
-  const Tag = onClick ? 'button' : 'div';
-  return (
-    <div className="relative" style={{ perspective: 800 }}>
-      <motion.div
-        style={reduce ? undefined : { rotateX: rx, rotateY: ry, transformStyle: 'preserve-3d' }}
-        onPointerMove={(e) => {
-          const r = e.currentTarget.getBoundingClientRect();
-          mx.set((e.clientX - r.left) / r.width - 0.5);
-          my.set((e.clientY - r.top) / r.height - 0.5);
-        }}
-        onPointerLeave={() => {
-          mx.set(0);
-          my.set(0);
-        }}
-        initial={{ scale: 0.6, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 220, damping: 18, delay: 0.15 }}
-        className="relative"
-      >
-        <span
-          aria-hidden
-          className={cn(
-            'absolute -inset-[3px] rounded-full',
-            ring === 'none' ? 'opacity-90' : '',
-            // Only a new status moves.
-            !reduce && ring === 'unseen' && 'motion-safe:animate-[spin_7s_linear_infinite]',
-          )}
-          style={{
-            background:
-              ring === 'seen'
-                ? 'conic-gradient(#9ca3af, #d1d5db, #9ca3af)'
-                : ring === 'unseen'
-                  ? 'conic-gradient(from 0deg, #f9ce34, #ee2a7b, #6228d7, #22c55e, #f9ce34)'
-                  : (frame ?? 'transparent'),
-            boxShadow:
-              ring === 'unseen' ? '0 0 18px rgba(238,42,123,.35)' : '0 6px 20px rgba(0,0,0,.18)',
-          }}
-        />
-        <Tag
-          {...(Tag === 'button'
-            ? { type: 'button' as const, onClick, 'aria-label': clickLabel }
-            : {})}
-          className="relative block rounded-full bg-surface p-[5px]"
-          data-ring={ring}
-          data-testid="profile-photo"
-        >
-          {src ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={src}
-              alt={name}
-              className="size-24 rounded-full object-cover sm:size-32"
-              style={{ transform: 'translateZ(30px)' }}
-            />
-          ) : (
-            <span
-              className="grid size-24 place-items-center rounded-full bg-gradient-to-br from-accent to-accent-2 text-[30px] font-semibold text-white sm:size-32 sm:text-[38px]"
-              style={{ transform: 'translateZ(30px)' }}
-            >
-              {initials}
-            </span>
-          )}
-        </Tag>
-        {mood ? (
-          <motion.span
-            initial={{ scale: 0 }}
-            animate={reduce ? { scale: 1 } : { scale: 1, y: [0, -4, 0] }}
-            transition={{
-              scale: { type: 'spring', stiffness: 300, damping: 14, delay: 0.4 },
-              y: { duration: 2.4, repeat: Infinity, ease: 'easeInOut' },
-            }}
-            className="absolute bottom-0 end-0 flex size-9 items-center justify-center rounded-full border-2 border-surface bg-surface-raised text-[18px] shadow"
-            title={mood.text ?? 'Mood'}
-            data-testid="profile-mood"
-          >
-            {mood.emoji}
-          </motion.span>
-        ) : null}
-      </motion.div>
-      {birthday ? (
-        <BirthdayBadge className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap" />
-      ) : null}
-    </div>
-  );
-}
-
 /** Round brand-coloured buttons for each social account (one tap opens it). */
-function SocialStrip({
-  socials,
-  side,
-}: {
-  p: RichProfile;
-  socials: SocialAccount[];
-  side: 'career' | 'social';
-}) {
+function SocialStrip({ socials, side }: { socials: SocialAccount[]; side: 'career' | 'social' }) {
   return (
     <ul
       className="flex flex-wrap gap-2"
@@ -991,216 +811,5 @@ function SocialStrip({
         );
       })}
     </ul>
-  );
-}
-
-function ContactCard({ p }: { p: RichProfile }) {
-  const rows = [
-    p.email ? { icon: <Mail />, label: 'Email', value: p.email, href: `mailto:${p.email}` } : null,
-    p.phone ? { icon: <Phone />, label: 'Phone', value: p.phone, href: `tel:${p.phone}` } : null,
-  ].filter(Boolean) as { icon: React.ReactNode; label: string; value: string; href: string }[];
-  return (
-    <SectionCard title="Contact" icon={<Mail />} tone="links" testId="profile-contact">
-      {rows.length ? (
-        <ul className="flex flex-col gap-2">
-          {rows.map((r) => (
-            <li key={r.label}>
-              <a
-                href={r.href}
-                className="flex items-center gap-3 rounded-xl p-1.5 transition hover:bg-surface-raised"
-              >
-                <span className="grid size-9 place-items-center rounded-xl bg-accent-soft text-accent [&>svg]:size-4">
-                  {r.icon}
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-meta text-text-muted">{r.label}</span>
-                  <span className="block truncate text-label text-text">{r.value}</span>
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-meta text-text-subtle">
-          {p.hidden.includes('contact') ? (
-            <>
-              <Lock className="mr-1 inline size-3.5" aria-hidden />
-              {PROFILE_FIELD_LABELS.contact.label} are private
-            </>
-          ) : (
-            'No contact details yet.'
-          )}
-        </p>
-      )}
-    </SectionCard>
-  );
-}
-
-/** Every social account as a big tile (the Links tab). */
-function SocialCard({
-  p,
-  socials,
-  side,
-}: {
-  p: RichProfile;
-  socials: SocialAccount[];
-  side: 'career' | 'social';
-}) {
-  return (
-    <SectionCard
-      title={SIDE_LINKS[side].title}
-      icon={<Images />}
-      tone={side === 'career' ? 'links' : 'featured'}
-      testId="profile-socials"
-    >
-      {socials.length ? (
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {socials.map((s, i) => {
-            const href = socialLink(s.network, s.value);
-            const inner = (
-              <>
-                <span
-                  className="flex size-10 shrink-0 items-center justify-center rounded-xl"
-                  style={{ background: socialTint(s.network as SocialNetwork) }}
-                >
-                  <SocialIcon network={s.network} className="size-5" />
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-meta text-text-muted">
-                    {s.network === 'custom' && s.label ? s.label : SOCIAL_LABELS[s.network].label}
-                  </span>
-                  <span className="block truncate text-label text-text">{s.value}</span>
-                  {s.description ? (
-                    <span className="block truncate text-meta text-text-subtle">
-                      {s.description}
-                    </span>
-                  ) : null}
-                </span>
-              </>
-            );
-            return (
-              <li key={`${s.network}-${i}`}>
-                {href ? (
-                  <a
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer nofollow"
-                    className="flex items-center gap-3 rounded-2xl border border-border p-2.5 transition hover:-translate-y-0.5 hover:border-accent hover:shadow-md"
-                  >
-                    {inner}
-                  </a>
-                ) : (
-                  <div className="flex items-center gap-3 rounded-2xl border border-border p-2.5">
-                    {inner}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="text-meta text-text-subtle">
-          {p.hidden.includes('socials') ? (
-            <>
-              <Lock className="mr-1 inline size-3.5" aria-hidden />
-              Social accounts are private
-            </>
-          ) : p.isSelf ? (
-            SIDE_LINKS[side].empty
-          ) : (
-            'Nothing added here yet.'
-          )}
-        </p>
-      )}
-      {side === 'career' && p.sections?.websites.length ? (
-        <ul className="mt-3 flex flex-col gap-1.5">
-          {p.sections.websites.map((w) => (
-            <li key={w.url}>
-              <a
-                href={w.url}
-                target="_blank"
-                rel="noopener noreferrer nofollow"
-                className="flex items-center gap-2 truncate text-label font-normal text-accent hover:underline"
-              >
-                <Globe2 className="size-4 shrink-0" />
-                {w.label ? `${w.label} · ` : ''}
-                {host(w.url)}
-              </a>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </SectionCard>
-  );
-}
-
-/** Your own profile: how complete it is, with one-tap fixes (LinkedIn's profile strength). */
-function StrengthCard({ p, onEdit }: { p: RichProfile; onEdit: (tab?: StrengthTab) => void }) {
-  const { score, missing } = profileStrength(p);
-  if (score >= 100) return null;
-  const level =
-    score >= 85 ? 'All-star' : score >= 60 ? 'Advanced' : score >= 35 ? 'Intermediate' : 'Beginner';
-  return (
-    <motion.section
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.3 }}
-      className="mt-4 flex flex-col gap-3 rounded-3xl border border-border bg-surface p-5 shadow-sm sm:flex-row sm:items-center"
-      data-testid="profile-strength"
-    >
-      <div className="relative grid size-20 shrink-0 place-items-center">
-        <svg viewBox="0 0 36 36" className="absolute inset-0 -rotate-90">
-          <circle
-            cx="18"
-            cy="18"
-            r="15.5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="3"
-            className="text-surface-sunken"
-          />
-          <motion.circle
-            cx="18"
-            cy="18"
-            r="15.5"
-            fill="none"
-            stroke="url(#strength)"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeDasharray={97.4}
-            initial={{ strokeDashoffset: 97.4 }}
-            animate={{ strokeDashoffset: 97.4 * (1 - score / 100) }}
-            transition={{ duration: 1.2, ease: 'easeOut' }}
-          />
-          <defs>
-            <linearGradient id="strength" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#22c55e" />
-              <stop offset="100%" stopColor="#f5b700" />
-            </linearGradient>
-          </defs>
-        </svg>
-        <span className="font-display text-h3 font-bold text-text">{score}%</span>
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="text-label text-text">
-          Profile strength: <span className="font-semibold text-accent">{level}</span>
-        </p>
-        <p className="text-meta text-text-muted">
-          Complete profiles get more visits, follows and connections.
-        </p>
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {missing.slice(0, 5).map((m) => (
-            <button
-              key={m.label}
-              onClick={() => onEdit(m.tab)}
-              className="flex items-center gap-1 rounded-full border border-dashed border-border-strong px-3 py-1 text-meta text-text transition hover:border-accent hover:text-accent"
-            >
-              <UserPlus className="size-3" aria-hidden /> {m.label}
-            </button>
-          ))}
-        </div>
-      </div>
-      <Check className="hidden" aria-hidden />
-    </motion.section>
   );
 }

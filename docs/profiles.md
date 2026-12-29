@@ -61,9 +61,30 @@ The profile page (web `components/profile/profile-page.tsx`, phone `RichProfileV
 cover, the photo with a status ring when they have statuses (tap to watch them; otherwise the
 photo opens full size), name, handle, badges, headline, bio (Show more), facts, counts, actions
 (Message, voice call, video call, share), social accounts, and tabs for Overview, Posts,
-Contact & links and Achievements. Your own adds a profile-strength card with what is missing and
+Contact & links and Achievements. Your own adds the card with what is missing for the blue tick (Blue tick) and
 your Scan Profile (web: a **Scan Profile** tab with every Scan Profile feature; phone: a QR card
 with Share, Design, Scan a code and Insights).
+
+## Blue tick
+
+A profile with all three parts complete has a blue tick behind the name: in lists, chats, statuses, games and on the profile.
+
+| Part           | Needs                                                        |
+| -------------- | ------------------------------------------------------------ |
+| **Work**       | a headline, a job or a school, 3 skills                      |
+| **Social**     | a photo, a few words about yourself, a city or country       |
+| **Spare time** | 3 interests, a language, an avatar made in the Avatar Studio |
+
+- It means "this profile is complete" and is **not an identity check**. No text calls it verified; a real check of somebody's
+  identity would need a badge of its own.
+- The rule is `profileParts` in `packages/contracts/src/profile-completion.ts`. The server reads it from the profile each time
+  (`directory/profile-completion.service.ts`) and stores nothing, so the tick goes when something is taken away. The avatar is not
+  asked of a member whose Avatar Studio MADP switched off.
+- `GET /v1/profiles/complete?ids=` answers who among up to 100 people has it. On the web `BlueTick` collects the names on a
+  screen into one question, and every `PersonLink` has it by itself.
+- `GET /v1/me/profile/completion` is the card on My Space and the profile: what is done, and one button to what comes next.
+  When the last thing is there, congratulations are shown once. There are no reminders by push or e-mail.
+- The phone app does not show it yet.
 
 ## Cover photo
 

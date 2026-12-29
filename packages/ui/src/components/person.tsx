@@ -16,15 +16,26 @@ import { cn } from '../cn.js';
 export type OpenProfile = (userId: string) => void;
 
 const OpenerCtx = React.createContext<OpenProfile | null>(null);
+/** What the app puts behind a person's name (the blue tick, docs/profiles.md). */
+export type PersonBadge = React.ComponentType<{ userId: string }>;
+const BadgeCtx = React.createContext<PersonBadge | null>(null);
 
 export function ProfileOpenerProvider({
   open,
+  badge,
   children,
 }: {
   open: OpenProfile | null;
+  /** Kept from further up when it isn't given. */
+  badge?: PersonBadge;
   children: React.ReactNode;
 }) {
-  return <OpenerCtx.Provider value={open}>{children}</OpenerCtx.Provider>;
+  const above = React.useContext(BadgeCtx);
+  return (
+    <BadgeCtx.Provider value={badge ?? above}>
+      <OpenerCtx.Provider value={open}>{children}</OpenerCtx.Provider>
+    </BadgeCtx.Provider>
+  );
 }
 
 /** The app's "open this person's profile" (null when profiles can't open here). */
@@ -121,6 +132,7 @@ export function PersonLink({
   as?: 'span' | 'b' | 'strong' | 'div' | 'p';
 }) {
   const { ref, props } = useOpensProfile<HTMLElement>(userId, name);
+  const Badge = React.useContext(BadgeCtx);
   return (
     <Tag
       ref={ref as React.Ref<never>}
@@ -132,6 +144,7 @@ export function PersonLink({
       {...props}
     >
       {children ?? name}
+      {Badge && userId ? <Badge userId={userId} /> : null}
     </Tag>
   );
 }

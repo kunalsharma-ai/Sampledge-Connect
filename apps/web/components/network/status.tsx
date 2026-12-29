@@ -1,6 +1,7 @@
 'use client';
 import { AnimatedLogo } from '../brand';
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Clock,
@@ -8,6 +9,8 @@ import {
   ChevronRight,
   Clapperboard,
   Eye,
+  Globe,
+  UserPlus,
   Flag,
   Heart,
   ImagePlus,
@@ -40,6 +43,7 @@ import {
   STATUS_PHOTO_SECONDS,
   STATUS_QUICK_REACTIONS,
   uuidv7,
+  type MyNetworkProfile,
   type NetworkProfile,
   type NetworkStatus,
   type StatusAudience,
@@ -75,6 +79,8 @@ import { isConnect } from '@/lib/connect-mode';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { Switch } from './profile';
 import { errorText } from './ui';
+import { BlueTick } from '../profile/blue-tick';
+import { PublicStatuses, usePublicStatuses } from './public-statuses';
 import { ReportDialog } from './report-dialog';
 import { RingChip, StatusRing, ringGradient, ringLabel } from './status-ring';
 import { StudioEditor } from '../studio/studio-editor';
@@ -112,7 +118,7 @@ export const AUDIENCE_LABEL: Record<StatusAudience, string> = {
   except: 'My connections except…',
 };
 const AUDIENCE_HINT: Record<StatusAudience, string> = {
-  public: 'Anyone, including your public page',
+  public: 'Everyone on SampConnect, and your public page',
   connections: 'People you’re connected with',
   followers: 'Connections and people who follow you',
   selected: 'Private: only the people you pick',
@@ -149,7 +155,21 @@ const TEXT_SHADOW = '0 1px 2px rgba(0,0,0,0.45), 0 0 12px rgba(0,0,0,0.18)';
 /** How long a video or photo may take to show before we say it couldn't load. */
 const LOAD_TIMEOUT_MS = 30_000;
 
+/** Said before it goes up, so nobody is surprised by who sees it. */
+function audienceSentence(a: StatusAudience, privateAccount: boolean): string {
+  if (a === 'public')
+    return privateAccount
+      ? 'Your account is private, so only your connections and followers will see this status.'
+      : 'Your status will be visible to everyone on SampConnect.';
+  if (a === 'connections') return 'Your status will only be visible to your accepted connections.';
+  if (a === 'followers') return 'Your connections and followers will see this status.';
+  if (a === 'except') return 'Your connections will see it, except the people you left out.';
+  return 'Only the people you chose will see this status.';
+}
+
 function audienceWords(s: NetworkStatus) {
+  // In a panel there are two: everybody, or your connections.
+  if (isConnect()) return s.audience === 'public' ? 'Public' : 'Private';
   const d = s.audienceDetail;
   // Someone else's: say what it means for you, never who else is in the audience.
   if (!d)
@@ -214,101 +234,106 @@ export function StatusRail({
   );
   const myPhoto = me?.avatarUrl ?? session!.user.avatarUrl;
   return (
-    <div className="flex gap-3 overflow-x-auto px-0.5 pb-1 pt-1 scroll-fade-x">
-      <div className="flex w-[76px] shrink-0 flex-col items-center gap-1.5">
-        <span className="relative">
-          <button
-            onClick={mine.length ? () => onOpen(session!.user.userId) : onCompose}
-            data-ring={mine.length ? (mine.some((s) => !s.viewedByMe) ? 'unseen' : 'seen') : 'none'}
-            className="rounded-full transition-transform hover:scale-105 active:scale-95"
-          >
-            {/* The name is in words (not aria-label): the avatar initials are decoration. */}
-            <span className="sr-only">
-              {mine.length ? `My status, ${ringLabel(mine)}` : 'Add a status'}
-            </span>
-            <span aria-hidden className="contents">
-              {mine.length ? (
-                <StatusRing statuses={mine}>
+    <>
+      <div className="flex gap-3 overflow-x-auto px-0.5 pb-1 pt-1 scroll-fade-x">
+        <div className="flex w-[76px] shrink-0 flex-col items-center gap-1.5">
+          <span className="relative">
+            <button
+              onClick={mine.length ? () => onOpen(session!.user.userId) : onCompose}
+              data-ring={
+                mine.length ? (mine.some((s) => !s.viewedByMe) ? 'unseen' : 'seen') : 'none'
+              }
+              className="rounded-full transition-transform hover:scale-105 active:scale-95"
+            >
+              {/* The name is in words (not aria-label): the avatar initials are decoration. */}
+              <span className="sr-only">
+                {mine.length ? `My status, ${ringLabel(mine)}` : 'Add a status'}
+              </span>
+              <span aria-hidden className="contents">
+                {mine.length ? (
+                  <StatusRing statuses={mine}>
+                    <Avatar
+                      name={me?.displayName ?? session!.user.displayName}
+                      src={myPhoto ? toApiUrl(myPhoto) : null}
+                      size="lg"
+                    />
+                  </StatusRing>
+                ) : (
+                  <span className="flex rounded-full border-2 border-dashed border-border-strong p-[3px]">
+                    <Avatar
+                      name={me?.displayName ?? session!.user.displayName}
+                      src={myPhoto ? toApiUrl(myPhoto) : null}
+                      size="lg"
+                    />
+                  </span>
+                )}
+              </span>
+            </button>
+            <button
+              onClick={onCompose}
+              aria-label="New status"
+              title="New status"
+              className="absolute -bottom-0.5 -right-0.5 grid size-6 place-items-center rounded-full border-2 border-bg bg-accent text-accent-fg shadow transition-transform hover:scale-110"
+            >
+              <Plus className="size-3.5" />
+            </button>
+          </span>
+          <span className="w-full truncate text-center text-meta text-text">My status</span>
+          {soonest ? (
+            // The first of your statuses to disappear: tap to extend, shorten or delete.
+            <button
+              type="button"
+              // In a panel every status stays 24 hours: there is nothing to manage but the status itself.
+              onClick={() =>
+                isConnect()
+                  ? onOpen(session!.user.userId)
+                  : openStatus({ authorId: session!.user.userId, manage: true })
+              }
+              className="-mt-1 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              title={isConnect() ? 'See my status' : 'Manage my statuses'}
+            >
+              <StatusTimer status={soonest} variant="card" />
+            </button>
+          ) : null}
+        </div>
+        <AnimatePresence initial={false}>
+          {(data?.people ?? []).map((p) => (
+            <motion.button
+              layout
+              key={p.person.userId}
+              initial={{ opacity: 0, scale: 0.85 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.85 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+              onClick={() => onOpen(p.person.userId)}
+              aria-label={`${p.person.displayName}, ${ringLabel(p.statuses)}`}
+              data-ring={p.unseen ? 'unseen' : 'seen'}
+              data-ring-kind={p.ring}
+              className="flex w-[76px] shrink-0 flex-col items-center gap-1.5"
+            >
+              <span className="rounded-full transition-transform hover:scale-105 active:scale-95">
+                <StatusRing statuses={p.statuses}>
                   <Avatar
-                    name={me?.displayName ?? session!.user.displayName}
-                    src={myPhoto ? toApiUrl(myPhoto) : null}
+                    name={p.person.displayName}
+                    src={p.person.avatarUrl ? toApiUrl(p.person.avatarUrl) : null}
                     size="lg"
                   />
                 </StatusRing>
-              ) : (
-                <span className="flex rounded-full border-2 border-dashed border-border-strong p-[3px]">
-                  <Avatar
-                    name={me?.displayName ?? session!.user.displayName}
-                    src={myPhoto ? toApiUrl(myPhoto) : null}
-                    size="lg"
-                  />
-                </span>
-              )}
-            </span>
-          </button>
-          <button
-            onClick={onCompose}
-            aria-label="New status"
-            title="New status"
-            className="absolute -bottom-0.5 -right-0.5 grid size-6 place-items-center rounded-full border-2 border-bg bg-accent text-accent-fg shadow transition-transform hover:scale-110"
-          >
-            <Plus className="size-3.5" />
-          </button>
-        </span>
-        <span className="w-full truncate text-center text-meta text-text">My status</span>
-        {soonest ? (
-          // The first of your statuses to disappear: tap to extend, shorten or delete.
-          <button
-            type="button"
-            // In a panel every status stays 24 hours: there is nothing to manage but the status itself.
-            onClick={() =>
-              isConnect()
-                ? onOpen(session!.user.userId)
-                : openStatus({ authorId: session!.user.userId, manage: true })
-            }
-            className="-mt-1 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            title={isConnect() ? 'See my status' : 'Manage my statuses'}
-          >
-            <StatusTimer status={soonest} variant="card" />
-          </button>
-        ) : null}
+              </span>
+              <span
+                className={cn(
+                  'w-full truncate text-center text-meta',
+                  p.unseen ? 'font-semibold text-text' : 'text-text-subtle',
+                )}
+              >
+                {p.person.displayName.split(' ')[0]}
+              </span>
+            </motion.button>
+          ))}
+        </AnimatePresence>
       </div>
-      <AnimatePresence initial={false}>
-        {(data?.people ?? []).map((p) => (
-          <motion.button
-            layout
-            key={p.person.userId}
-            initial={{ opacity: 0, scale: 0.85 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.85 }}
-            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-            onClick={() => onOpen(p.person.userId)}
-            aria-label={`${p.person.displayName}, ${ringLabel(p.statuses)}`}
-            data-ring={p.unseen ? 'unseen' : 'seen'}
-            data-ring-kind={p.ring}
-            className="flex w-[76px] shrink-0 flex-col items-center gap-1.5"
-          >
-            <span className="rounded-full transition-transform hover:scale-105 active:scale-95">
-              <StatusRing statuses={p.statuses}>
-                <Avatar
-                  name={p.person.displayName}
-                  src={p.person.avatarUrl ? toApiUrl(p.person.avatarUrl) : null}
-                  size="lg"
-                />
-              </StatusRing>
-            </span>
-            <span
-              className={cn(
-                'w-full truncate text-center text-meta',
-                p.unseen ? 'font-semibold text-text' : 'text-text-subtle',
-              )}
-            >
-              {p.person.displayName.split(' ')[0]}
-            </span>
-          </motion.button>
-        ))}
-      </AnimatePresence>
-    </div>
+      <PublicStatuses onOpen={onOpen} />
+    </>
   );
 }
 
@@ -342,6 +367,7 @@ export function StatusViewer({
   onReplied?: (userId: string) => void;
 }) {
   const { data, reload } = useStatusFeed(['statuses']);
+  const found = usePublicStatuses();
   const viewer = useProfileViewer();
   const { session, getAccessToken } = useAuth();
   const net = useNetwork();
@@ -358,8 +384,10 @@ export function StatusViewer({
         ? []
         : id === me
           ? (data?.mine ?? [])
-          : (data?.people.find((p) => p.person.userId === id)?.statuses ?? []),
-    [data, me],
+          : ([...(data?.people ?? []), ...found.people].find((p) => p.person.userId === id)
+              ?.statuses ?? []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data, found.data, me],
   );
   const firstUnseen = (l: NetworkStatus[]) =>
     Math.max(
@@ -373,7 +401,9 @@ export function StatusViewer({
     }
     // Like WhatsApp: open someone with new statuses and it plays through everyone with new
     // ones; open someone you've seen and it plays through the seen ones.
-    const all = data?.people ?? [];
+    // Somebody from Discover plays on through Discover.
+    const known = data?.people ?? [];
+    const all = known.some((p) => p.person.userId === authorId) ? known : found.people;
     const opened = all.find((p) => p.person.userId === authorId);
     const people = all
       .filter((p) => !opened || p.unseen > 0 === opened.unseen > 0)
@@ -389,6 +419,8 @@ export function StatusViewer({
   const s = list[Math.min(i, Math.max(0, list.length - 1))];
   const author = s?.author;
   const own = author?.userId === me;
+  /** Found under Discover: a like is fine, a message needs a connection first. */
+  const stranger = !own && !!who && !data?.people.some((p) => p.person.userId === who);
 
   const [held, setHeld] = React.useState(false);
   const [manualPause, setManualPause] = React.useState(false);
@@ -716,7 +748,8 @@ export function StatusViewer({
   };
   const reactionsTotal = (s.reactions ?? []).reduce((n, r) => n + r.count, 0);
 
-  return (
+  // On the page itself: inside a screen that moves in, the menus would lie on top of it.
+  return createPortal(
     <AnimatePresence>
       <motion.div
         key="viewer"
@@ -806,11 +839,16 @@ export function StatusViewer({
                   style={{ textShadow: TEXT_SHADOW }}
                 >
                   {own ? 'My status' : author.displayName}
+                  {own ? null : <BlueTick userId={author.userId} />}
                 </button>
                 <p className="flex items-center gap-1.5 truncate text-meta text-white/75">
                   {relativeShort(s.createdAt)} ago
                   {s.editedAt ? ' · edited' : ''}
-                  {s.private ? <Lock className="size-3" aria-label="Private" /> : null}
+                  {s.audience === 'public' ? (
+                    <Globe className="size-3 shrink-0" aria-hidden />
+                  ) : s.private || isConnect() ? (
+                    <Lock className="size-3 shrink-0" aria-hidden />
+                  ) : null}
                   <span className="truncate">· {audienceWords(s)}</span>
                 </p>
               </div>
@@ -1008,7 +1046,7 @@ export function StatusViewer({
                   className="absolute inset-x-4 top-24 rounded-2xl bg-black/65 px-4 py-3 text-center text-meta text-white"
                 >
                   {s.held === 'check'
-                    ? 'We are checking this photo or video. Your connections see it as soon as it is fine.'
+                    ? 'We are checking this photo or video. Others see it as soon as it is fine.'
                     : 'Somebody reported this. Only you see it while our team takes a look.'}
                 </p>
               ) : null}
@@ -1087,7 +1125,7 @@ export function StatusViewer({
                           ))}
                         </div>
                       ) : null}
-                      <ViewersPanel viewers={viewers} />
+                      <ViewersPanel viewers={viewers} total={s.viewCount ?? 0} />
                     </>
                   ) : (
                     <CommentsPanel
@@ -1224,6 +1262,17 @@ export function StatusViewer({
                         </Button>
                       ) : null}
                     </form>
+                  ) : stranger ? (
+                    <Button
+                      variant="ghost"
+                      className="min-w-0 flex-1 rounded-full bg-white/10 text-white hover:bg-white/20"
+                      onClick={() => {
+                        close();
+                        viewer.openProfile(author.userId);
+                      }}
+                    >
+                      <UserPlus /> <span className="truncate">See profile and connect</span>
+                    </Button>
                   ) : (
                     <p className="flex-1 text-meta text-white/50">Replies are off</p>
                   )}
@@ -1294,7 +1343,8 @@ export function StatusViewer({
           onOpenChange={(o) => setDialog(o ? 'share' : null)}
         />
       </motion.div>
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
 
@@ -1610,7 +1660,7 @@ export function StatusComposer({
   onOpenChange: (o: boolean) => void;
 }) {
   const net = useNetwork();
-  /** In a panel (docs/panel-network.md → Status): 24 hours, connections only, no comments. */
+  /** In a panel (docs/panel-network.md → Status): 24 hours, private or public, no comments. */
   const plain = isConnect();
   const { getAccessToken } = useAuth();
   const { toast } = useToast();
@@ -1638,6 +1688,12 @@ export function StatusComposer({
   const [emoji, setEmoji] = React.useState(false);
   const [groups, setGroups] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  const { data: account } = useNet<MyNetworkProfile>(open ? '/v1/network/me' : null, ['profile']);
+  const privateAccount = !!account?.privacy?.privateAccount;
+  // Private is where every new status starts; public is chosen each time.
+  React.useEffect(() => {
+    if (open) setAudience('connections');
+  }, [open]);
   const voice = useVoiceRecorder();
   const { data: lists } = useNet<StatusList[]>(open && !plain ? '/v1/network/status-lists' : null, [
     'statusLists',
@@ -2003,11 +2059,54 @@ export function StatusComposer({
           ) : null}
 
           {plain ? (
-            <p className="flex items-center gap-2 rounded-lg bg-surface-raised px-3 py-2 text-meta text-text-muted">
-              <Lock className="size-4 shrink-0 text-accent" aria-hidden />
-              Only your connections see it, for 24 hours. Then it disappears.
-              {kind === 'video' ? ' Videos: up to 30 seconds and 10 MB.' : ''}
-            </p>
+            <>
+              <div role="radiogroup" aria-label="Who can see your status?">
+                <p className="mb-1.5 text-label text-text" aria-hidden>
+                  Who can see your status?
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      ['connections', 'Private', 'Your connections only', Lock],
+                      ['public', 'Public', 'Everyone on SampConnect', Globe],
+                    ] as const
+                  ).map(([id, label, hint, Icon]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="radio"
+                      aria-checked={audience === id}
+                      data-testid={`audience-${id}`}
+                      onClick={() => setAudience(id)}
+                      className={cn(
+                        'flex min-w-0 items-center gap-2.5 rounded-2xl border-2 p-3 text-start transition-colors',
+                        audience === id
+                          ? 'border-accent bg-accent-soft'
+                          : 'border-border hover:bg-surface-raised',
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'grid size-9 shrink-0 place-items-center rounded-full',
+                          audience === id
+                            ? 'bg-accent text-accent-fg'
+                            : 'bg-surface-raised text-text-muted',
+                        )}
+                      >
+                        <Icon className="size-4" aria-hidden />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-label text-text">{label}</span>
+                        <span className="block text-meta text-text-muted">{hint}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {kind === 'video' ? (
+                <p className="text-meta text-text-muted">Videos: up to 30 seconds and 10 MB.</p>
+              ) : null}
+            </>
           ) : (
             <>
               <Field label="Who can see it" htmlFor="st-audience">
@@ -2094,6 +2193,21 @@ export function StatusComposer({
               />
             </>
           )}
+          <p
+            role="status"
+            data-testid="audience-sentence"
+            className="flex items-center gap-2 rounded-xl bg-surface-raised px-3 py-2.5 text-meta text-text"
+          >
+            {audience === 'public' && !privateAccount ? (
+              <Globe className="size-4 shrink-0 text-accent" aria-hidden />
+            ) : (
+              <Lock className="size-4 shrink-0 text-accent" aria-hidden />
+            )}
+            <span>
+              {audienceSentence(audience, privateAccount)}
+              {plain ? ' It disappears after 24 hours.' : ''}
+            </span>
+          </p>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel

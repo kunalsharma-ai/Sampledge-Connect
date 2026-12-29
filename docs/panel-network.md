@@ -14,15 +14,16 @@ Panel members, people from every workspace and people with a personal account ar
 The rules below belong to the **person**, not to the installation: they apply to a member (`network_profiles.panel`) and to
 whoever deals with one. Between two people of SampConnect nothing changes.
 
-| Between a member and anybody else                         | Rule                                                                       |
-| --------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Finding each other                                        | Yes, both ways. Teens, people who wait and people who left are never found |
-| Messages                                                  | Only connected; not by following and not by a waiting request              |
-| Files                                                     | MADP's limit (1 MB) both ways, also for a forwarded file                   |
-| Calls                                                     | None, whoever starts                                                       |
-| Following                                                 | Not across; "Connect with this person instead"                             |
-| Posts, statuses, broadcasts, world events, games in rooms | Stay on their own side                                                     |
-| Seeing that somebody is from a panel                      | Never, neither in a list nor in an answer of the API                       |
+| Between a member and anybody else               | Rule                                                                       |
+| ----------------------------------------------- | -------------------------------------------------------------------------- |
+| Finding each other                              | Yes, both ways. Teens, people who wait and people who left are never found |
+| Messages                                        | Only connected; not by following and not by a waiting request              |
+| Files                                           | MADP's limit (1 MB) both ways, also for a forwarded file                   |
+| Calls                                           | None, whoever starts                                                       |
+| Following                                       | Not across; "Connect with this person instead"                             |
+| Statuses                                        | A private one to connections, a public one to everybody signed in          |
+| Posts, broadcasts, world events, games in rooms | Stay on their own side                                                     |
+| Seeing that somebody is from a panel            | Never, neither in a list nor in an answer of the API                       |
 
 People from a workspace are in the list once they opened the Social side themselves or their organization lists its members
 (`discovery.md` → Listing work members). An organization with SampConnect Network off is not listed.
@@ -53,20 +54,45 @@ switch hides or shows all members at once.
   (`g3`); MADP alone knows what they mean. `panel_accounts` holds the member id per panel, needed to open Connect, and no
   route ever returns it.
 
+## Who may use it
+
+MADP decides it (its screen **SAM Connect access**, contract 1.21.0) by country, by panel, by member type and for one
+person, and SampConnect is told only the outcome: a person who may not use it arrives with no active account and becomes
+`off`. No rule of it is written down here, and none is in the code of the panels.
+
+- Their sessions end at once, nobody finds them, and `/launch` answers 403. Profile, connections and chats are kept, and
+  are back when MADP opens it again.
+- **Teens** are off until MADP switches a teen type on by name. The person then arrives with `teenAccess: true`. Without it
+  a teen gets no account, and one from before is `off`. A parent's yes (`guardianConsentAt`) is needed on top.
+- `PanelAccess.member(userId)` is the check for every feature: `null` is nobody of a panel; only `state === 'listed'`
+  deals with other people. It is asked again every few seconds, so a change reaches people who are signed in.
+
+### The country
+
+MADP goes by the country of the member's profile. An address alone decides nothing: VPNs and travel make it wrong. When a
+member opens SampConnect, the country of their address is looked up in a table that comes with the image
+(`apps/api/assets/geo`, no service is asked and the address is not stored), and only a country that does not match the
+profile is noted. MADP reads the notes under `GET /v1/panel-network/admin/country-checks` and a person decides. Behind a proxy it
+works only when the proxy passes the real address on (`X-Forwarded-For`).
+
 ## States
 
-| State       | When                                                                              | Can open Connect |
-| ----------- | --------------------------------------------------------------------------------- | ---------------- |
-| `listed`    | Joined, or on a `notice` panel with the notice given and `noticeDays` (14) passed | Yes, everything  |
-| `waiting`   | Has an account, not joined, notice not given or still running                     | Only to join     |
-| `left`      | Opted out on a panel or left inside Connect. A later Join wins                    | Only to join     |
-| `teen`      | Under 18 with a guardian's yes                                                    | The teen side    |
-| `guardian`  | Under 18 without a guardian's yes                                                 | No               |
-| `suspended` | Suspended in MADP                                                                 | No               |
-| `off`       | Closed in MADP, merged into somebody else, or on no panel                         | No               |
+| State       | When                                                                              | Can open SampConnect |
+| ----------- | --------------------------------------------------------------------------------- | -------------------- |
+| `listed`    | Joined, or on a `notice` panel with the notice given and `noticeDays` (14) passed | Yes, everything      |
+| `waiting`   | Has an account, not joined, notice not given or still running                     | Only to join         |
+| `left`      | Deactivated here or on a panel. A later Join wins                                 | Only to join         |
+| `teen`      | Under 18, teens are on for their type, and a guardian said yes                    | The teen side        |
+| `guardian`  | Under 18, teens are on for their type, no guardian's yes yet                      | No                   |
+| `suspended` | Suspended in MADP                                                                 | No                   |
+| `off`       | May not use it, closed in MADP, merged into somebody else, or on no panel         | No                   |
 
 Panels are `notice` (T2O, MFR) or `join` (MHO). Everybody who is not `listed` is hidden everywhere, with the same mechanism
 as closed accounts (`accountOff`), and a moderator of SampConnect can't lift it.
+
+Before anything opens, the member agrees to the **SAM Network Terms** (`packages/contracts/src/sam-terms.ts`): at sign-up on the
+panel, or the next time they open SampConnect. The box is never ticked for them, every route of the network refuses
+until then, and a new version of the text asks everybody again.
 
 ## What the server enforces
 
@@ -75,30 +101,37 @@ as closed accounts (`accountOff`), and a moderator of SampConnect can't lift it.
 - **Messages:** only between two listed people with an accepted connection. A follow or a waiting request is not enough, a
   request carries no note, and removing the connection closes the chat at once. The same check runs on the live
   connection.
-- **Files:** 1 MB for every upload, chat files and pictures alike, refused before the bytes are read. MADP can lower it.
+- **Text only:** members write words to each other. A file, picture, voice note, GIF or sticker is refused by the server, and only
+  the chat with the support team takes files.
+- **Files:** 1 MB for every upload, refused before the bytes are read. MADP can lower it. The one exception is a status: 10 MB.
   Types, programs and malware: [file sharing](file-sharing.md) and [security](security.md).
 - **No calls:** no route, no menu entry (`calls.*` is off and hidden).
-- **Teens:** games against the computer and official posts. No people, messages, uploads, presence or live connection, and
-  nobody finds them. MADP can give less, never more.
-- **Members don't publish:** no posts, statuses, communities, broadcasts or chats in games.
-
+- **Teens:** games against the computer, the support team and settings. No people, messages, uploads, presence or live
+  connection, and nobody finds them. MADP can give less, never more.
+- **Members don't publish:** no posts, communities, broadcasts, live videos or groups. A 24-hour status is all.
 - **Profiles:** no e-mail, phone, websites or outside accounts, neither shown nor stored. Free text (headline, about) is the
   member's own; the content safety filter reads it like everywhere else.
 - **No panel in the directory:** members can't filter by panel, because that would tell who uses the health panel.
 
-## The 16 sections
+## The 12 sections
 
-Names, order and groups are in `packages/contracts/src/panel-network.ts`. The groups are headings only. MADP switches
-sections for everybody and per group of members; a switched-off section also closes its routes.
+Messages, Network, My Space, My Calendar, My Journey, Streaks & Rewards, Avatar Studio, Celebration, Insights, Games, Brain
+Arena and Learning Hub. Names, order and groups are in `packages/contracts/src/panel-network.ts`; the groups are headings only.
+MADP switches sections for everybody and per group of members; a switched-off section also closes its routes. Each section
+stands in the menu once. Live, Vibe, Publish, Communities, My Personal Space and the tour are gone.
 
-## Official content
+## Status
 
-Only MADP writes in public (`panel-content.service.ts`): **Publish** (news), **Vibe** (questions) and **Communities**
-(places the team runs). A post has text, up to six pictures or videos, an optional vote, an audience (adults, teens,
-groups), a start time and a pin. Members react, vote and save, and nothing else. A mood in Vibe is seen by the member's
-connections, or only by themselves, and clears the next day. **Live** is for hosts MADP names; everybody else watches. Comments are words with
-reactions: no stickers, GIFs or pictures. The bell of a host and asking to be let in work as in SampConnect. The
-**Learning Hub**'s leaderboard shows a person only after they join it, by the same rule as the streak boards.
+A member's 24-hour status is words, a photo or a video (10 MB, 30 seconds). Each time they choose who sees it:
+
+- **Private** (always chosen at first): accepted connections.
+- **Public**: everybody who is signed in to SampConnect, under **Discover** on My Space. Never the open internet.
+
+The server decides on every read: the feed, one status, its file, Discover, likes and notifications
+([network](network.md) → Public statuses). Nobody comments on it or passes it on. A like is open to everybody who sees it;
+an answer is a message, so it needs a connection. Words and links are checked before it goes up, photos and videos right
+after; what is not certain is held until MADP decides, and reports hide it ([network](network.md) → Checking a status).
+Beside it there is a short line with an emoji and "available", "busy" or "away".
 
 ## Directory
 
@@ -117,22 +150,37 @@ SampConnect has no admin of its own here. MADP reads `reports` and acts on them,
 - `connect-app.tsx` decides from the server's answer: the full app, **Join**, the teen side, or closed. There is no sign-in
   page; when the session ends the frame tells the dashboard (`connect:expired`), which opens it again.
 - The dashboard hears `connect:unread` with a number for its badge. Never a name or a text.
-- `nav.tsx`: side panel with groups on a computer, icons on a tablet, and My Space, Network, Messages, Publish and More on a
-  phone.
-- My Space, Network, Vibe, Publish, Communities and Settings are Connect's own screens; the other sections are
-  SampConnect's, without what does not exist here (calls, groups, public posts, comments, going live, sharing outside).
-- Insights counts only what exists here (`components/insights/here.ts`): no calls, own posts or statuses.
+- `nav.tsx`: side panel with groups on a computer, icons on a tablet, and a bar with More on a phone.
+- It opens fitted inside the dashboard; full screen is a button of the dashboard.
+- My Space, Network, Profile and Settings are Connect's own screens; the other sections are SampConnect's, without what does
+  not exist here (calls, groups, public posts, comments, going live, sharing outside).
+- Insights counts only what exists here (`components/insights/here.ts`): no calls or posts.
 - `lib/connect-mode.ts` says whether a page is Connect.
 - The page says `connect:ready` once it is drawn; until then the dashboard shows its opening animation.
-- `guide.tsx`: what each section is for (the **i** at its top) and a tour that opens one section after the other. My Space
-  offers the tour once per browser; "Take a tour" is always beside the **i**. A new section needs a text in `ABOUT`.
 - `components/network/suggestions.tsx`: People you may know, on My Space and Network (docs/discovery.md).
 
-## The dashboard's bell
+### Profile
 
-`POST /v1/panel-network/news`, with the panel's key, tells what waits for a member who is not in SampConnect: numbers of
-requests, accepted requests, unread chats, answers from the support team, and official posts. Never a name or a
-text. The panel's server keeps the answer for a minute.
+One design for all members (`connect/profile.tsx`): cover, photo, counts and one page per kind of thing. Every part has its own
+audience, checked on the server, and **View as others** shows it with the eyes of the public, a follower or a connection,
+built by the same code that answers them. Work, Social and Spare time complete give the blue tick ([profiles](profiles.md)
+→ Blue tick).
+
+### Settings
+
+Profile, privacy, requests, notifications and sounds, look, questions, terms, complaints and account.
+
+- **Deactivate** hides the member until they come back. **Delete** removes the SampConnect account for good after they typed
+  DELETE; a deletion that was cut short is finished later. Neither touches the account of the panel.
+- **Complaints** go to the Grievance Officer with a ticket (`SC-2026-000042`): a first answer in 24 hours and a solution in 7
+  days. MADP answers them and sees what is overdue. Nothing is e-mailed by itself.
+
+## Notifications in the dashboard
+
+`POST /v1/panel-network/news`, with the panel's key, tells what waits for a member who is not in SampConnect: numbers for the bell,
+and the new things since the last time with a name and a photo, for a pop-up with a sound. The words of a message come only when
+the member allows previews. When the dashboard is closed, the browser's own push reaches them from the panel's address, if
+they allowed it. Quiet hours, do not disturb and muted chats hold for both; safety notices always come.
 
 ## Support chat
 
@@ -159,13 +207,15 @@ made by MADP and shown once.
 | `GET /v1/panel-network/admin/counts`                         | MADP   | People per state and per panel                    |
 | `GET /v1/panel-network/admin/reports`, `POST …/:id/action`   | MADP   | Reports from members and what was decided         |
 | `GET /v1/panel-network/admin/audit`, `GET …/analytics`       | MADP   | Who changed what; numbers                         |
-| `/v1/panel-network/admin/posts`, `media`, `communities`      | MADP   | Official content                                  |
+| `GET /v1/panel-network/admin/country-checks`                 | MADP   | Addresses that don't match the profile's country  |
+| `GET /v1/panel-network/admin/grievances`, `POST …/answers`   | MADP   | Complaints                                        |
 | `GET /v1/panel-network/admin/support`, `GET …/:id`           | MADP   | Support chats, one chat                           |
 | `POST …/support/:id/messages`, `PATCH …/:id`, `GET …/files`  | MADP   | Answer, close or open, a file                     |
 | `POST /v1/panel-network/news`                                | Panel  | Numbers for the bell of its dashboard             |
 | `GET, POST /v1/connect/support/:panel`, `…/files`            | Member | The member's chat with the panel's team           |
 | `POST /v1/panel-network/launch`                              | Panel  | A one-use address for its signed-in member (60 s) |
 | `GET /v1/panel-network/me`, `POST …/join`, `…/leave`         | Member | State and sections, joining, leaving              |
+| `GET, POST /v1/connect/grievances`                           | Member | The member's complaints                           |
 
 ## Setting it up
 
@@ -183,5 +233,8 @@ No server settings, no second container and no second address (Kunal, 29 Decembe
 - Routes for the card: `GET /v1/platform/madp`, `POST` and `DELETE …/code` (`integrations.manage`, in the Console's audit log).
 - `PANEL_NETWORK=true` with `PANEL_NETWORK_KEY` does the same without the Console, for tests and local work only.
 
-Tests: `apps/api/test/panel-network.test.ts`, `panel-content.test.ts`, `panel-support.test.ts`, `madp-link.test.ts`, in a browser `apps/web/e2e/connect.spec.ts`, `apps/api/src/panel-network/panel-network.test.ts`. Migration
-`171-panel-network`.
+Tests: `apps/api/test/panel-network.test.ts`, `panel-open.test.ts`, `panel-support.test.ts`, `panel-status.test.ts`, `madp-link.test.ts`, in a browser `apps/web/e2e/connect.spec.ts`, `apps/api/src/panel-network/panel-network.test.ts`. Migrations
+`171-panel-network`, `174-panel-knocks`, `175-panel-grievances`, `189-public-statuses`.
+
+The Console lists who came from MADP (**Users from MADP**: name, panel, type, state, last active; no contact details). It only
+reads: every action on a member is taken in MADP.

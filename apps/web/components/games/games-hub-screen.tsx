@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { NonRedeemable, RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
 import { isConnect } from '@/lib/connect-mode';
 import { ShareButton, SharedLinks } from './share-dialog';
 import { ChessOptions, readChessChoice, type ChessChoice } from './chess-options';
@@ -277,12 +278,25 @@ export function GamesHubScreen({
             {!hub && !error ? (
               <div className="p-10 text-center text-text-muted">Loading games…</div>
             ) : null}
+            {hub?.settings.enabled &&
+            (tab === 'missions' ||
+              tab === 'tournaments' ||
+              tab === 'teams' ||
+              tab === 'challenges' ||
+              tab === 'leaderboard' ||
+              tab === 'trophies' ||
+              tab === 'me') ? (
+              <NonRedeemable className="self-start" />
+            ) : null}
             {hub && !hub.settings.enabled ? (
               <StateView
                 state="empty"
                 title="Games are switched off"
                 description="Your workspace owner has turned games off."
               />
+            ) : null}
+            {hub && hub.settings.enabled && tab === 'play' ? (
+              <RewardsPolicyCard about="games" />
             ) : null}
             {hub && hub.settings.enabled && tab === 'play' ? (
               <DiscoverTab
@@ -344,6 +358,7 @@ export function GamesHubScreen({
             {tab === 'admin' && isOwner ? <AdminTab onSaved={() => void reload()} /> : null}
           </div>
         )}
+        <RewardsPolicyFirst about="games" />
         {detail ? (
           <GameDetail
             game={detail}
@@ -417,6 +432,7 @@ function HubHeader({
             Daily challenges, quick brain games and real multiplayer with{' '}
             {isConnect() ? 'your connections' : 'your colleagues and friends'}.
           </p>
+          <NonRedeemable onColour className="mt-3" />
         </div>
         {me ? (
           <div className="flex flex-wrap gap-2">

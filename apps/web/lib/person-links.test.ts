@@ -7,7 +7,7 @@ const read = (p: string) => readFileSync(new URL(`../components/${p}`, import.me
 describe('names and photos open profiles', () => {
   it('the profile viewer is what every photo and PersonLink opens', () => {
     expect(read('profile/profile-viewer.tsx')).toMatch(
-      /<ProfileOpenerProvider open=\{value\.previewProfile\}>/,
+      /<ProfileOpenerProvider open=\{value\.previewProfile\}/,
     );
   });
 

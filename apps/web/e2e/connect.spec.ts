@@ -87,10 +87,15 @@ test.beforeAll(async () => {
       adult('Ana'),
       adult('Bo'),
       adult('Eva'),
+      adult('Lea'),
+      adult('Max'),
+      adult('Nia'),
       adult('Mira', ASKS),
       {
         ...adult('Tim'),
         audience: 'teen',
+        // MADP switched teens on, and a parent said yes.
+        teenAccess: true,
         guardianConsentAt: OLD,
       },
     ],
@@ -203,6 +208,10 @@ test('the sections do their work: calendar, goals, avatar, a game, learning, own
   ]);
 
   await go(page, 'games');
+  // Once, before the first game: points are for fun and never redeemable (docs/streaks.md).
+  await expect(dialog).toContainText('cannot be redeemed');
+  await page.getByTestId('rewards-policy-ok').click();
+  await expect(dialog).toHaveCount(0);
   await Promise.all([
     saved('POST', '/v1/games/solo'),
     page.getByRole('button', { name: /Sudoku.*played today/ }).click(),
@@ -233,6 +242,7 @@ test('people connect first and write then; no calls; text only', async ({ browse
   await expect(card.getByTestId('connect-pending')).toBeVisible();
 
   const bo = await enter(browser, 'Bo', LISTS, 'network');
+  await bo.getByTestId('side-space').click();
   await bo.getByTestId('network-nav-requests').filter({ visible: true }).click();
   await bo.getByRole('button', { name: 'Accept' }).click();
 
@@ -376,6 +386,7 @@ test('SampConnect lists the members too, and connecting works from there', async
   await expect(row).not.toContainText(/panel|madp/i);
 
   const bo = await enter(browser, 'Bo', LISTS, 'network');
+  await bo.getByTestId('side-space').click();
   await bo.getByTestId('network-nav-requests').filter({ visible: true }).click();
   await bo
     .locator('li', { hasText: nameOf('Yan') })
@@ -455,15 +466,172 @@ test('a profile is filled in, looked at with other eyes, and suggests alike peop
   const page = await enter(browser, 'Ana');
   await go(page, 'profile');
   await expect(page.getByTestId('connect-profile-page')).toBeVisible();
-  await page.getByRole('button', { name: /(Add|Edit): Interests/ }).click();
-  const box = page.getByRole('dialog').getByRole('textbox', { name: /interest/i });
+  await page.getByTestId('edit-interests').click();
+  const box = page.getByRole('dialog').getByRole('textbox', { name: 'Something else you enjoy' });
   await box.fill(`Demo hiking ${RUN}`);
   await box.press('Enter');
-  await page.getByRole('dialog').getByRole('button', { name: /^Save/ }).click();
-  await expect(page.getByTestId('profile-part-interests')).toContainText(`Demo hiking ${RUN}`);
+  await page.getByTestId('profile-save').click();
+  await expect(page.getByTestId('profile-block-interests')).toContainText(`Demo hiking ${RUN}`);
   await page.getByTestId('profile-preview').click();
   await expect(page.getByTestId('preview-as')).toContainText(`Demo hiking ${RUN}`);
   await expect(page.getByTestId('preview-as').getByTestId('profile-edit')).toHaveCount(0);
+});
+
+test('somebody new completes the profile step by step, with a draft and own privacy', async ({
+  browser,
+}) => {
+  const page = await enter(browser, 'Nia');
+  await go(page, 'profile');
+  await page.getByTestId('complete-profile').click();
+  await page.getByLabel('You in one line').fill(`Demo baker ${RUN}`);
+  await page.getByTestId('studio-next').click();
+  await page.getByTestId('studio-skip').click();
+  await expect(page.getByTestId('studio-basic')).toBeVisible();
+  await page.getByLabel('Country').selectOption('IN');
+  await page.getByLabel('City').fill('Pune');
+  // Left halfway, nothing is published; the draft is there after a reload.
+  await page.getByTestId('studio-draft').click();
+  await expect(page.getByTestId('profile-studio')).toHaveCount(0);
+  await expect(page.getByTestId('profile-hero')).not.toContainText(`Demo baker ${RUN}`);
+  await page.reload();
+  await page.getByTestId('complete-profile').click();
+  await expect(page.getByLabel('City')).toHaveValue('Pune');
+  for (const step of ['skills', 'experience', 'interests', 'privacy']) {
+    await page.getByTestId('studio-next').click();
+    await expect(page.getByTestId(`studio-${step}`)).toBeVisible();
+  }
+  await page.getByTestId('privacy-location-connections').click();
+  await page.getByTestId('studio-next').click();
+  await expect(page.getByTestId('studio-preview')).toBeVisible();
+  await page.getByTestId('studio-publish').click();
+  await page.getByTestId('studio-done').click();
+  await expect(page.getByTestId('profile-hero')).toContainText(`Demo baker ${RUN}`);
+  // Somebody who is not connected sees the line, not the city.
+  const max = await enter(browser, 'Max', LISTS, 'network');
+  await max.getByTestId('connect-search').fill(nameOf('Nia'));
+  await max
+    .getByTestId('connect-person')
+    .filter({ hasText: nameOf('Nia') })
+    .getByRole('button', { name: `${nameOf('Nia')} Demo baker` })
+    .click();
+  await expect(max.getByTestId('connect-profile-page')).toContainText(`Demo baker ${RUN}`);
+  await expect(max.getByTestId('connect-profile-page')).not.toContainText('Pune');
+});
+
+test('a status is private unless it is made public; public ones are found by everybody', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const share = async (page: Page, words: string, open = false) => {
+    await page.getByRole('button', { name: 'New status' }).first().click();
+    const box = page.getByRole('dialog', { name: 'New status' });
+    await expect(box.getByTestId('audience-connections')).toBeChecked();
+    await expect(box.getByTestId('audience-sentence')).toContainText('only be visible to your');
+    if (open) {
+      await box.getByTestId('audience-public').click();
+      await expect(box.getByTestId('audience-sentence')).toContainText('visible to everyone');
+    }
+    await box.getByLabel('Status text').fill(words);
+    await box.getByRole('button', { name: 'Post status' }).click();
+    await expect(box).toHaveCount(0);
+  };
+  const lea = await enter(browser, 'Lea');
+  await share(lea, `Private ${RUN}`);
+  await share(lea, `Public ${RUN}`, true);
+  const max = await enter(browser, 'Max');
+  const tile = max.getByTestId('public-status').filter({ hasText: nameOf('Lea') });
+  await expect(tile).toHaveCount(1);
+  await expect(tile).toContainText(`Public ${RUN}`);
+  await tile.click();
+  const viewer = max.getByRole('dialog', { name: `${nameOf('Lea')}'s status` });
+  await viewer.getByRole('button', { name: 'Pause' }).click();
+  await expect(viewer).toContainText(`Public ${RUN}`);
+  // One status and not the other; a like, and no message before they are connected.
+  await expect(viewer).not.toContainText(`Private ${RUN}`);
+  await expect(viewer.getByLabel('Reply privately')).toHaveCount(0);
+  await viewer.getByRole('button', { name: 'Like', exact: true }).click();
+  await expect(viewer.getByRole('button', { name: 'Unlike' })).toBeVisible();
+  await viewer.getByRole('button', { name: 'See profile and connect' }).click();
+  await expect(max.getByTestId('connect-profile-page')).toContainText(nameOf('Lea'));
+});
+
+test('the blue tick comes when Work, Social and Spare time are complete', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const page = await enter(browser, 'Lea');
+  const token = page.waitForRequest((r) => r.url().includes('/v1/me/profile/completion'));
+  await page.reload();
+  const auth = (await token).headers().authorization!;
+  const save = async (method: string, path: string, body: unknown) => {
+    const r = await fetch(`${API}/v1/${path}`, {
+      method,
+      headers: { authorization: auth, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    expect(r.ok, `${path}: ${await r.clone().text()}`).toBe(true);
+  };
+  const card = page.getByTestId('profile-completion');
+  await expect(card).toContainText('All done brings the blue tick');
+  await expect(card.getByTestId('part-work')).toContainText('of 3');
+  await save('PATCH', 'me/profile/full', {
+    headline: 'Demo gardener',
+    bio: 'I like demo plants.',
+    location: 'Demo City',
+    skills: ['Gardening', 'Cooking', 'Painting'],
+    interests: ['Plants', 'Hiking', 'Chess'],
+    languages: [{ name: 'Hindi', proficiency: 'native' }],
+    experience: [
+      {
+        id: randomUUID(),
+        title: 'Gardener',
+        company: 'Demo Garden',
+        location: '',
+        employmentType: null,
+        workplace: null,
+        start: { year: 2020, month: 1 },
+        end: null,
+        description: '',
+      },
+    ],
+  });
+  await save('PUT', 'me/avatar', {
+    image:
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  });
+  await page.reload();
+  await expect(card.getByTestId('part-work')).toContainText('Completed');
+  await expect(card.getByTestId('part-social')).toContainText('Completed');
+  // The last step is the avatar, one tap away.
+  await card.getByRole('button', { name: 'Create your avatar' }).click();
+  await page.getByRole('radio', { name: 'Ananya' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await go(page, 'network-home');
+  const moment = page.getByTestId('tick-moment');
+  await expect(moment).toContainText('not an identity check');
+  await page.getByRole('button', { name: 'Great' }).click();
+  await expect(moment).toHaveCount(0);
+  await expect(card).toContainText('Your profile is complete');
+  await page.reload();
+  await expect(card).toContainText('Your profile is complete');
+  await expect(moment).toHaveCount(0);
+  // Others see it in the list and on the profile.
+  const max = await enter(browser, 'Max', LISTS, 'network');
+  await max.getByTestId('connect-search').fill(nameOf('Lea'));
+  const found = max.getByTestId('connect-person').filter({ hasText: nameOf('Lea') });
+  await expect(found.getByTestId('blue-tick')).toBeVisible();
+});
+
+test('sounds, quiet times and the look have settings of their own', async ({ browser }) => {
+  const page = await enter(browser, 'Ana');
+  await go(page, 'settings');
+  await settings(page, 'notifications');
+  await expect(page.getByTestId('connect-notifications').getByRole('switch').first()).toBeVisible();
+  await settings(page, 'look');
+  await expect(page.getByRole('radio', { name: /dark/i }).first()).toBeVisible();
+  await settings(page, 'icons');
+  await expect(page.getByTestId('icon-studio-locked')).toHaveCount(0);
+  // Nothing of the settings lies over something else.
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  expect(wide).toBeLessThanOrEqual(1);
 });
 
 test('a member of a panel that asks first joins, and can deactivate again', async ({ browser }) => {
@@ -478,7 +646,7 @@ test('a member of a panel that asks first joins, and can deactivate again', asyn
   await expect(page.getByRole('heading', { name: /Come back/ })).toBeVisible();
 });
 
-test('teens get games, and no other people', async ({ browser }) => {
+test('teens, where MADP has them on, get games and no other people', async ({ browser }) => {
   const page = await enter(browser, 'Tim');
   await expect(page.getByTestId('connect-teen')).toBeVisible();
   await expect(page.getByRole('button', { name: /Network|Messages|Search/ })).toHaveCount(0);

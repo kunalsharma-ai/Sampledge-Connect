@@ -1,6 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { MongoServerError, type Filter } from 'mongodb';
 import {
+  ENGAGEMENT_LEDGER,
+  REWARDS_POLICY_TEXT,
+  isInAppUse,
   BADGE_POINTS,
   availablePoints,
   HUB_GAME_BY_ID,
@@ -94,11 +97,12 @@ export class RewardsService {
       wanted: r.wanted,
       status: r.status,
       title: r.title,
-      detail: r.detail,
+      detail: r.detail.replace(/^Redeemed for/, 'Unlocked for'),
       reason: r.reason,
       ref: r.ref,
       day: r.day,
       at: r.at.toISOString(),
+      ...ENGAGEMENT_LEDGER,
     };
   }
 
@@ -145,6 +149,7 @@ export class RewardsService {
     if (claimed.modifiedCount !== 1 || !amount) return;
     await t.reward_ledger
       .insertOne({
+        ...ENGAGEMENT_LEDGER,
         userId: o.userId,
         key: `lapse:${today}`,
         type: 'lapsed',
@@ -343,6 +348,7 @@ export class RewardsService {
       });
 
     return {
+      ...ENGAGEMENT_LEDGER,
       available,
       lifetime: lifetime + (p.comp?.earned ?? 0),
       competitive: {
@@ -454,7 +460,7 @@ export class RewardsService {
               ? 'A chip beside your name on your profile.'
               : 'The confetti colours of your celebrations.',
         conditions: [
-          'Yours forever once redeemed; put it on or take it off in the Locker.',
+          'Yours forever once unlocked; put it on or take it off in the Locker.',
           'Spending points never lowers your level.',
           'Cosmetic only: no money value and can’t be transferred.',
         ],
@@ -507,7 +513,7 @@ export class RewardsService {
     const req = parse(RedeemRequestSchema, body);
     const { o, p, today, cfg, t } = await this.me(ctx);
     if (!cfg.enabled || !cfg.points.redeem)
-      throw new AppError('CONFLICT', 'Redeeming points is switched off right now');
+      throw new AppError('CONFLICT', 'Unlocking with points is switched off right now');
     if (p.suspended)
       throw new AppError('FORBIDDEN', 'Rewards are paused for your account', { reason: 'paused' });
     const key = `redeem:${req.clientId}`;
@@ -544,6 +550,7 @@ export class RewardsService {
     let row: RewardLedgerDoc;
     try {
       row = await t.reward_ledger.insertOne({
+        ...ENGAGEMENT_LEDGER,
         userId: o.userId,
         key,
         type: 'redeemed',
@@ -552,7 +559,7 @@ export class RewardsService {
         wanted: null,
         status: blocked ? 'failed' : 'pending',
         title,
-        detail: blocked ? 'Nothing was charged.' : `Redeemed for ${cost} points.`,
+        detail: blocked ? 'Nothing was charged.' : `Unlocked for ${cost} points.`,
         reason: blocked ?? 'Being processed.',
         ref: { kind: 'item', id: item },
         item,
@@ -588,6 +595,7 @@ export class RewardsService {
       );
     const title = `Restore: ${streakInfo(kind).title}`;
     const row = await t.reward_ledger.insertOne({
+      ...ENGAGEMENT_LEDGER,
       userId: o.userId,
       key: `recover:${kind}:${uuidv7()}`,
       type: 'redeemed',
@@ -618,6 +626,7 @@ export class RewardsService {
     );
     await t.reward_ledger
       .insertOne({
+        ...ENGAGEMENT_LEDGER,
         userId: o.userId,
         key: `${row.key}:refund`,
         type: 'refunded',
@@ -640,6 +649,9 @@ export class RewardsService {
   /** Debit and deliver a pending redemption (also finishes ones a crash left pending). */
   private async applyRedemption(o: Owner, row: RewardLedgerDoc): Promise<RewardLedgerDoc> {
     const t = this.db.for(o.tenantId);
+    // Points only ever become something inside the app (rewards-policy.ts).
+    if (!row.item || !isInAppUse(row.item))
+      throw new AppError('FORBIDDEN', REWARDS_POLICY_TEXT, { reason: 'rewards_policy' });
     const isItem = !!row.item && !/^(freeze|recover):/.test(row.item);
     // Atomic: only if the balance covers it and this redemption wasn't charged yet.
     const debit = await t.reward_profiles.updateOne(
@@ -731,8 +743,8 @@ export class RewardsService {
       o,
       'reward_redeemed',
       `redeem:${row._id}`,
-      `Redeemed: ${row.title}`,
-      `You spent ${row.amount} points. ${isItem ? 'Put it on in Streaks → Locker.' : 'It covers your next missed day.'}`,
+      `Unlocked: ${row.title}`,
+      `You used ${row.amount} points. ${isItem ? 'Put it on in Streaks → Locker.' : 'It covers your next missed day.'}`,
       'achievements',
     );
     await this.streaks.ping(o);

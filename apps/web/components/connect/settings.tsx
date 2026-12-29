@@ -3,12 +3,15 @@ import * as React from 'react';
 import {
   Ban,
   Bell,
+  CircleDot,
   CircleHelp,
   EyeOff,
   Headset,
+  Keyboard,
   Palette,
   Scale,
   ScrollText,
+  Shapes,
   ShieldCheck,
   Trash2,
   UserRound,
@@ -28,6 +31,12 @@ import { ConfirmDialog } from '../games/confirm-dialog';
 import { Blocked } from '../network/my-network';
 import { ProfilePrivacy } from '../network/profile-privacy';
 import { errorText } from '../network/ui';
+import { IconStudio } from '../iconverse/studio';
+import { StudioSections } from '../iconverse/member-icons';
+import { MySafetyPanel } from '../safety/my-safety';
+import { ShortcutsSettings } from '../shortcuts/shortcuts-settings';
+import { PresencePrivacyCard, StatusCard } from '../workspace/status';
+import { StatusAlertSwitches } from '../network/status-duration';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { Complaints } from './complaints';
 import { LookPage, NotificationPage } from './preferences';
@@ -35,7 +44,11 @@ import { Questions, TermsSection } from './terms';
 
 export type ConnectSettingsPage =
   | 'profile'
+  | 'status'
   | 'privacy'
+  | 'safety'
+  | 'icons'
+  | 'shortcuts'
   | 'requests'
   | 'notifications'
   | 'look'
@@ -46,6 +59,13 @@ export type ConnectSettingsPage =
 type Page = ConnectSettingsPage;
 const PAGES: { id: Page; label: string; hint: string; icon: LucideIcon; adults?: boolean }[] = [
   { id: 'profile', label: 'Profile', hint: 'What others see first', icon: UserRound, adults: true },
+  {
+    id: 'status',
+    label: 'Status & presence',
+    hint: 'Online, last seen, read receipts',
+    icon: CircleDot,
+    adults: true,
+  },
   { id: 'privacy', label: 'Privacy', hint: 'Who finds and sees you', icon: EyeOff, adults: true },
   {
     id: 'requests',
@@ -54,9 +74,24 @@ const PAGES: { id: Page; label: string; hint: string; icon: LucideIcon; adults?:
     icon: UserRoundPlus,
     adults: true,
   },
+  {
+    id: 'safety',
+    label: 'Safety',
+    hint: 'Blocks, reports, notices',
+    icon: ShieldCheck,
+    adults: true,
+  },
   { id: 'notifications', label: 'Notifications', hint: 'Sounds and quiet times', icon: Bell },
-  { id: 'look', label: 'Look', hint: 'Colours and text size', icon: Palette },
-  { id: 'faq', label: 'Questions', hint: 'How things work', icon: CircleHelp },
+  { id: 'look', label: 'Look', hint: 'Colours, logo and icons', icon: Palette },
+  {
+    id: 'icons',
+    label: 'Iconverse Studio',
+    hint: 'Make every icon yours',
+    icon: Shapes,
+    adults: true,
+  },
+  { id: 'shortcuts', label: 'Shortcuts', hint: 'Keys for the app and games', icon: Keyboard },
+  { id: 'faq', label: 'Help', hint: 'Questions and answers', icon: CircleHelp },
   { id: 'terms', label: 'Terms', hint: 'What you agreed to', icon: ScrollText },
   { id: 'complaints', label: 'Complaints', hint: 'Grievance Officer', icon: Scale },
   { id: 'account', label: 'Account', hint: 'Deactivate or delete', icon: UserRoundCog },
@@ -66,10 +101,13 @@ const PAGES: { id: Page; label: string; hint: string; icon: LucideIcon; adults?:
 export function ConnectSettings({
   initial,
   onSupport,
+  menu,
 }: {
   /** The page to open, when something leads straight to it. */
   initial?: ConnectSettingsPage;
   onSupport?: () => void;
+  /** The sections of the person's menu, whose icons Look can change. */
+  menu?: string[];
 }) {
   const connect = useConnect()!;
   const teen = connect.audience === 'teen';
@@ -122,10 +160,10 @@ export function ConnectSettings({
         ))}
       </div>
       <div ref={top} className="min-h-0 flex-1 overflow-y-auto bg-surface-sunken/40">
-        <div className="mx-auto flex max-w-5xl items-start gap-6 px-3 py-4 sm:px-6 sm:py-6">
+        <div className="flex items-start gap-5 px-3 py-4 sm:p-5">
           <nav
             aria-label="Settings"
-            className="sticky top-6 hidden w-60 shrink-0 rounded-2xl border border-border bg-surface p-1.5 shadow-sm lg:block"
+            className="sticky top-5 hidden w-60 shrink-0 rounded-2xl border border-border bg-surface p-1.5 shadow-sm lg:block"
           >
             {pages.map((p) => (
               <button
@@ -157,13 +195,31 @@ export function ConnectSettings({
             {page === 'profile' ? (
               <ProfileSettings />
             ) : page === 'privacy' ? (
-              <ProfilePrivacy />
+              <div className="flex flex-col gap-4">
+                <ProfilePrivacy />
+                {connect.has('network') ? (
+                  <StatusAlertSwitches only={['showViews']} title="Status" />
+                ) : null}
+              </div>
             ) : page === 'requests' ? (
               <RequestSettings />
             ) : page === 'notifications' ? (
               <NotificationPage />
             ) : page === 'look' ? (
-              <LookPage />
+              <LookPage menu={menu} onIcons={teen ? undefined : () => open('icons')} />
+            ) : page === 'icons' ? (
+              <StudioSections value={menu ?? []}>
+                <IconStudio />
+              </StudioSections>
+            ) : page === 'status' ? (
+              <div className="[&>*:first-child]:mt-0">
+                <StatusCard />
+                <PresencePrivacyCard />
+              </div>
+            ) : page === 'safety' ? (
+              <MySafetyPanel />
+            ) : page === 'shortcuts' ? (
+              <ShortcutsSettings />
             ) : page === 'faq' ? (
               <div className="flex flex-col gap-3">
                 <Questions />

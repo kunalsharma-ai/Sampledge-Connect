@@ -150,7 +150,7 @@ function titleOf(d: Detail, c: Ctx): string {
     case 'lifetime':
       return 'Lifetime earnings';
     case 'redeemed':
-      return 'Redeemed rewards';
+      return 'Used in SampConnect';
     case 'pending-list':
       return 'Pending rewards';
     case 'expired-list':
@@ -562,7 +562,7 @@ function PointsDetail({ which }: { which: 'points' | 'lifetime' | 'redeemed' }) 
           {n.toLocaleString()} points
         </Text>
         <Text variant="meta" style={{ color: '#fff', opacity: 0.9 }}>
-          {r.lifetime.toLocaleString()} earned − {r.redeemed.toLocaleString()} redeemed ={' '}
+          {r.lifetime.toLocaleString()} earned − {r.redeemed.toLocaleString()} used ={' '}
           {r.available.toLocaleString()} available
         </Text>
       </LinearGradient>
@@ -597,7 +597,7 @@ function PointsDetail({ which }: { which: 'points' | 'lifetime' | 'redeemed' }) 
           <RowButton
             icon="🎁"
             tone="#a855f7"
-            title="Redeemed"
+            title="Used in SampConnect"
             sub="Items and freezes you bought"
             value={`−${r.redeemed.toLocaleString()}`}
             onPress={() => open({ kind: 'redeemed' })}
@@ -645,7 +645,7 @@ function CategoryDetail({ id }: { id: RewardCategory }) {
 const HISTORY_TABS: { id: NonNullable<RewardTxnQuery['type']>; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'earned', label: 'Earned' },
-  { id: 'redeemed', label: 'Redeemed' },
+  { id: 'redeemed', label: 'Used' },
   { id: 'pending', label: 'Pending' },
   { id: 'expired', label: 'Expired' },
 ];
@@ -915,10 +915,10 @@ function OptionDetail({ id }: { id: string }) {
           <Text variant="label" style={{ color: look.color }}>
             {look.icon}{' '}
             {result.status === 'completed'
-              ? 'Redeemed!'
+              ? 'Unlocked!'
               : result.status === 'pending'
                 ? 'Processing…'
-                : 'Not redeemed'}{' '}
+                : 'Not unlocked'}{' '}
             <Text variant="label" tone="default">
               {result.text}
             </Text>
@@ -929,15 +929,15 @@ function OptionDetail({ id }: { id: string }) {
         <>
           {!canRedeem && o.blocked ? <Note warn>{o.blocked}</Note> : null}
           <Button
-            title={`Redeem for ${o.cost.toLocaleString()} points`}
+            title={`Unlock for ${o.cost.toLocaleString()} points`}
             icon="gift"
             busy={busy}
             disabled={!canRedeem}
             onPress={() =>
               confirmThen(
-                `Redeem ${o.title}?`,
+                `Unlock ${o.title}?`,
                 `${o.cost.toLocaleString()} points will be taken from your ${rewards.available.toLocaleString()} available points. Your level doesn’t change.`,
-                'Redeem',
+                'Unlock',
                 () => void redeem(),
               )
             }
@@ -1232,7 +1232,7 @@ function LevelDetail() {
             </View>
           ))}
       </View>
-      <Note>Your level follows lifetime points, so redeeming rewards never lowers it.</Note>
+      <Note>Your level follows lifetime points, so using points never lowers it.</Note>
       {rewards ? (
         <Button title="Points breakdown" kind="quiet" onPress={() => open({ kind: 'points' })} />
       ) : null}
@@ -1689,7 +1689,7 @@ export function RewardsTab() {
     },
     {
       d: { kind: 'redeemed' },
-      label: 'Redeemed',
+      label: 'Used',
       value: r.redeemed.toLocaleString(),
       emoji: '🎁',
       tone: '#a855f7',
@@ -1782,7 +1782,7 @@ export function RewardsTab() {
       </View>
 
       <View style={{ gap: 8 }}>
-        <Text variant="heading">Redeem</Text>
+        <Text variant="heading">Unlock with points</Text>
         <Text variant="meta" tone="muted">
           Cosmetic items and streak freezes. Spending never lowers your level.
         </Text>
@@ -1809,7 +1809,7 @@ export function RewardsTab() {
                     color: o.owned ? '#16a34a' : o.eligible ? c.accent : c.textSubtle,
                   }}
                 >
-                  {o.owned ? 'Owned' : o.eligible ? 'Redeem' : 'Locked'}
+                  {o.owned ? 'Owned' : o.eligible ? 'Unlock' : 'Locked'}
                 </Text>
               </View>
             </Pressable>

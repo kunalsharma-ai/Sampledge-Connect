@@ -107,7 +107,7 @@ export function CareerSpace({
   if (tab === 'credentials') return <Credentials p={p} onEdit={onEdit} />;
   const featured = projects.filter((x) => x.featured);
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_330px]" data-testid="careerspace">
+    <div className="grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_330px]" data-testid="careerspace">
       <div className="flex min-w-0 flex-col gap-4">
         {s.careerSummary || p.isSelf ? (
           <SectionCard
@@ -859,7 +859,7 @@ function Portfolio({
               : 'No projects yet.'}
         </p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 @3xl:grid-cols-3">
           {shown.map((x) => (
             <ProjectCard key={x.id} project={x} media={p.media ?? {}} onOpen={() => onOpen(x)} />
           ))}
@@ -1113,7 +1113,7 @@ function Credentials({ p, onEdit }: { p: RichProfile; onEdit?: (tab?: ProfileEdi
   const certs = p.sections.certifications;
   const awards = p.sections.awards ?? EMPTY;
   return (
-    <div className="grid gap-4 lg:grid-cols-2" data-testid="career-credentials">
+    <div className="grid gap-4 @3xl:grid-cols-2" data-testid="career-credentials">
       <SectionCard
         title="Certifications"
         icon={<BadgeCheck />}
