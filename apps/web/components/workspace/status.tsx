@@ -51,6 +51,7 @@ import { FeatureHelp } from '../feature-help';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { usePresence, usePresenceLine, usePresenceSettings } from '@/lib/presence';
 import { useAuth } from '@/lib/auth';
+import { isConnect } from '@/lib/connect-mode';
 import { SectionIcon } from '../section/section-identity';
 
 /** The badge each choice shows (automatic shows what you are right now). */
@@ -99,6 +100,16 @@ const PRESETS: { emoji: string; text: string; clear: ClearAfter; availability?: 
   { emoji: '🤒', text: 'Out sick', clear: 'today', availability: 'away' },
   { emoji: '🌴', text: 'On vacation', clear: 'week', availability: 'away' },
   { emoji: '🏠', text: 'Working remotely', clear: 'today' },
+];
+
+/** In a panel people are here as themselves, not at work. */
+const CONNECT_PRESETS: typeof PRESETS = [
+  { emoji: '😊', text: 'Happy to chat', clear: 'today', availability: 'available' },
+  { emoji: '🎯', text: 'Busy right now', clear: '1h', availability: 'busy' },
+  { emoji: '🎮', text: 'Playing games', clear: '1h' },
+  { emoji: '📚', text: 'Learning', clear: '4h' },
+  { emoji: '🌴', text: 'On holiday', clear: 'week', availability: 'away' },
+  { emoji: '🎉', text: 'Celebrating', clear: 'today' },
 ];
 
 const EMOJIS = ['💬', '📅', '🎯', '🚗', '🍽️', '🤒', '🌴', '🏠', '✈️', '🎧', '📞', '☕'];
@@ -536,7 +547,11 @@ export function StatusDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title="Set a status"
-        description="People see it next to your name across SampConnect."
+        description={
+          isConnect()
+            ? 'Your connections see it next to your name.'
+            : 'People see it next to your name across SampConnect.'
+        }
       >
         <form
           className="flex flex-col gap-4"
@@ -563,7 +578,7 @@ export function StatusDialog({
             />
           </div>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Suggestions">
-            {PRESETS.map((p) => (
+            {(isConnect() ? CONNECT_PRESETS : PRESETS).map((p) => (
               <button
                 key={p.text}
                 type="button"

@@ -4,6 +4,8 @@ import {
   readConnectionCode,
   type MadpLinkCode,
   type MadpLinkView,
+  type MadpMembersPage,
+  type PanelActivity,
   type PanelLaunchTicket,
   type PlatformAuditPage,
   type ProvisionResult,
@@ -130,6 +132,29 @@ describe('MADP in the Console', () => {
     });
     // Nobody else's SampConnect changed.
     expect((await api(h, 'GET', '/v1/users', { token: owner.accessToken })).status).toBe(200);
+  });
+
+  it('shows the Console who came from MADP, without contact details', async () => {
+    const counts = (await console_<PanelActivity>('GET', '/activity')).body;
+    expect(counts.all).toMatchObject({ accounts: 1, day: 1, week: 1, month: 1 });
+    expect(counts.panels).toMatchObject([{ panel: 't2o', accounts: 1 }]);
+    const list = async (query = '') =>
+      (await console_<MadpMembersPage>('GET', `/members${query}`)).body;
+    const all = await list();
+    expect(all).toMatchObject({ total: 1 });
+    expect(Object.keys(all.items[0]!).sort()).toEqual(
+      ['audience', 'createdAt', 'lastActiveAt', 'name', 'panels', 'state', 'userId'].sort(),
+    );
+    expect(all.items[0]).toMatchObject({ audience: 'adult', panels: ['t2o'] });
+    expect((await list('?panel=t2o&active=day&audience=adult')).total).toBe(1);
+    expect((await list('?panel=mfr')).total).toBe(0);
+    expect((await list('?active=never')).total).toBe(0);
+    expect((await list('?state=deleted')).total).toBe(0);
+    expect((await list('?q=nobody-with-this-name')).total).toBe(0);
+    expect((await console_('GET', '/members?active=year')).status).toBe(400);
+    // Company owners never see it.
+    for (const path of ['/members', '/activity'])
+      expect((await console_('GET', path, owner)).status).toBe(403);
   });
 
   it('replaces the code without closing SampConnect for members', async () => {

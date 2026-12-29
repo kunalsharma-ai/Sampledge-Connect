@@ -33,6 +33,8 @@ import {
 } from 'lucide-react';
 import {
   MAX_STATUS_MEDIA_MS,
+  PANEL_STATUS_MAX_BYTES,
+  PANEL_STATUS_MAX_MS,
   STATUS_BACKGROUNDS,
   STATUS_FONTS,
   STATUS_PHOTO_SECONDS,
@@ -69,6 +71,7 @@ import { API_URL, toApiUrl } from '@/lib/config';
 import { prepareStatusImage } from '@/lib/status-media';
 import { useNet, useNetwork, useStatusFeed } from '@/lib/network';
 import { relativeShort } from '../workspace/helpers';
+import { isConnect } from '@/lib/connect-mode';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { Switch } from './profile';
 import { errorText } from './ui';
@@ -257,9 +260,14 @@ export function StatusRail({
           // The first of your statuses to disappear: tap to extend, shorten or delete.
           <button
             type="button"
-            onClick={() => openStatus({ authorId: session!.user.userId, manage: true })}
+            // In a panel every status stays 24 hours: there is nothing to manage but the status itself.
+            onClick={() =>
+              isConnect()
+                ? onOpen(session!.user.userId)
+                : openStatus({ authorId: session!.user.userId, manage: true })
+            }
             className="-mt-1 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            title="Manage my statuses"
+            title={isConnect() ? 'See my status' : 'Manage my statuses'}
           >
             <StatusTimer status={soonest} variant="card" />
           </button>
@@ -994,6 +1002,16 @@ export function StatusViewer({
                   {s.text}
                 </p>
               ) : null}
+              {s.held ? (
+                <p
+                  role="status"
+                  className="absolute inset-x-4 top-24 rounded-2xl bg-black/65 px-4 py-3 text-center text-meta text-white"
+                >
+                  {s.held === 'check'
+                    ? 'We are checking this photo or video. Your connections see it as soon as it is fine.'
+                    : 'Somebody reported this. Only you see it while our team takes a look.'}
+                </p>
+              ) : null}
               {held ? (
                 <span className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/40 p-3 text-white">
                   <Pause className="size-6" />
@@ -1023,7 +1041,7 @@ export function StatusViewer({
                   className="absolute inset-x-0 bottom-0 z-30 flex max-h-[65%] flex-col rounded-t-3xl border-t border-white/10 bg-neutral-950/95 p-4 text-white backdrop-blur-xl"
                 >
                   <div className="mb-2 flex items-center gap-2">
-                    {own ? (
+                    {own && s.allowComments ? (
                       <div className="flex gap-1 rounded-full bg-white/10 p-0.5 text-meta">
                         {(['activity', 'comments'] as const).map((t) => (
                           <button
@@ -1038,7 +1056,9 @@ export function StatusViewer({
                         ))}
                       </div>
                     ) : (
-                      <p className="text-label">Comments</p>
+                      <p className="text-label">
+                        {own ? `Viewed by ${s.viewCount ?? 0}` : 'Comments'}
+                      </p>
                     )}
                     <button
                       aria-label="Close panel"
@@ -1102,26 +1122,32 @@ export function StatusViewer({
                     </span>
                   ) : null}
                 </button>
-                <button
-                  onClick={() => setSheet('comments')}
-                  className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label hover:bg-white/10"
-                >
-                  <MessageCircle className="size-4" /> {s.commentCount}
-                </button>
-                <button
-                  onClick={() => setDialog('share')}
-                  aria-label="Share"
-                  className="rounded-full p-2 hover:bg-white/10"
-                >
-                  <Share2 className="size-4" />
-                </button>
-                <button
-                  onClick={() => setDialog('duration')}
-                  className="ml-auto flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label hover:bg-white/10"
-                  aria-label="Manage duration"
-                >
-                  <Clock className="size-4" /> Duration
-                </button>
+                {isConnect() ? (
+                  <span className="ml-auto" />
+                ) : (
+                  <>
+                    <button
+                      onClick={() => setSheet('comments')}
+                      className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label hover:bg-white/10"
+                    >
+                      <MessageCircle className="size-4" /> {s.commentCount}
+                    </button>
+                    <button
+                      onClick={() => setDialog('share')}
+                      aria-label="Share"
+                      className="rounded-full p-2 hover:bg-white/10"
+                    >
+                      <Share2 className="size-4" />
+                    </button>
+                    <button
+                      onClick={() => setDialog('duration')}
+                      className="ml-auto flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label hover:bg-white/10"
+                      aria-label="Manage duration"
+                    >
+                      <Clock className="size-4" /> Duration
+                    </button>
+                  </>
+                )}
                 <button
                   onClick={() => setDialog('edit')}
                   className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-label hover:bg-white/10"
@@ -1211,18 +1237,20 @@ export function StatusViewer({
                       className={cn('size-6', mine.liked && 'fill-[#FF3B5C] text-[#FF3B5C]')}
                     />
                   </button>
-                  <button
-                    aria-label={`Comments (${s.commentCount})`}
-                    onClick={() => setSheet('comments')}
-                    className="relative grid size-10 place-items-center rounded-full text-white hover:bg-white/10"
-                  >
-                    <MessageCircle className="size-6" />
-                    {s.commentCount ? (
-                      <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-white px-1 text-[10px] font-bold text-black">
-                        {s.commentCount}
-                      </span>
-                    ) : null}
-                  </button>
+                  {isConnect() ? null : (
+                    <button
+                      aria-label={`Comments (${s.commentCount})`}
+                      onClick={() => setSheet('comments')}
+                      className="relative grid size-10 place-items-center rounded-full text-white hover:bg-white/10"
+                    >
+                      <MessageCircle className="size-6" />
+                      {s.commentCount ? (
+                        <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-white px-1 text-[10px] font-bold text-black">
+                          {s.commentCount}
+                        </span>
+                      ) : null}
+                    </button>
+                  )}
                   {s.allowSharing ? (
                     <button
                       aria-label="Share"
@@ -1252,6 +1280,8 @@ export function StatusViewer({
             name={`${author.displayName.split(' ')[0]}’s status`}
             open
             onOpenChange={(o) => !o && setDialog(null)}
+            // It is gone for you at once.
+            onSent={close}
           />
         ) : null}
         {dialog === 'edit' ? <EditStatusDialog status={s} onDone={() => setDialog(null)} /> : null}
@@ -1367,7 +1397,11 @@ function EditStatusDialog({ status, onDone }: { status: NetworkStatus; onDone: (
     <Dialog open onOpenChange={(o) => !o && onDone()}>
       <DialogContent
         title="Edit status"
-        description="Who sees it stays the same. Change when it disappears from Duration."
+        description={
+          isConnect()
+            ? 'Who sees it and when it disappears stay the same.'
+            : 'Who sees it stays the same. Change when it disappears from Duration.'
+        }
       >
         <form
           className="flex flex-col gap-4"
@@ -1401,8 +1435,8 @@ function EditStatusDialog({ status, onDone }: { status: NetworkStatus; onDone: (
           ) : null}
           <Toggles
             replies={[allowReplies, setAllowReplies]}
-            comments={[allowComments, setAllowComments]}
-            sharing={[allowSharing, setAllowSharing]}
+            comments={isConnect() ? undefined : [allowComments, setAllowComments]}
+            sharing={isConnect() ? undefined : [allowSharing, setAllowSharing]}
           />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onDone}>
@@ -1484,8 +1518,9 @@ function Toggles({
   sharing,
 }: {
   replies: [boolean, (v: boolean) => void];
-  comments: [boolean, (v: boolean) => void];
-  sharing: [boolean, (v: boolean) => void];
+  /** Not in a panel: a status there has no comments and is never passed on. */
+  comments?: [boolean, (v: boolean) => void];
+  sharing?: [boolean, (v: boolean) => void];
 }) {
   return (
     <div className="flex flex-col gap-2.5 rounded-lg border border-border p-3">
@@ -1495,12 +1530,17 @@ function Toggles({
           ['Allow comments', comments],
           ['Allow sharing', sharing],
         ] as const
-      ).map(([label, [v, set]]) => (
-        <label key={label} className="flex items-center justify-between gap-3 text-label text-text">
-          {label}
-          <Switch checked={v} onChange={set} label={label} />
-        </label>
-      ))}
+      ).map(([label, of]) =>
+        of ? (
+          <label
+            key={label}
+            className="flex items-center justify-between gap-3 text-label text-text"
+          >
+            {label}
+            <Switch checked={of[0]} onChange={of[1]} label={label} />
+          </label>
+        ) : null,
+      )}
     </div>
   );
 }
@@ -1570,11 +1610,13 @@ export function StatusComposer({
   onOpenChange: (o: boolean) => void;
 }) {
   const net = useNetwork();
+  /** In a panel (docs/panel-network.md → Status): 24 hours, connections only, no comments. */
+  const plain = isConnect();
   const { getAccessToken } = useAuth();
   const { toast } = useToast();
   const [kind, setKind] = React.useState<StatusKind>('text');
   /** The text tab as a Text & Status Studio design (docs/text-studio.md). */
-  const [studio, setStudio] = React.useState(true);
+  const [studio, setStudio] = React.useState(!plain);
   const [design, setDesign] = React.useState<StudioDesign | null>(null);
   const [designBg, setDesignBg] = React.useState<File | null>(null);
   const [studioOpen, setStudioOpen] = React.useState(false);
@@ -1597,7 +1639,7 @@ export function StatusComposer({
   const [groups, setGroups] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const voice = useVoiceRecorder();
-  const { data: lists } = useNet<StatusList[]>(open ? '/v1/network/status-lists' : null, [
+  const { data: lists } = useNet<StatusList[]>(open && !plain ? '/v1/network/status-lists' : null, [
     'statusLists',
   ]);
   const media = kind === 'audio' ? (voice.file ?? file) : file;
@@ -1627,11 +1669,14 @@ export function StatusComposer({
     (audience !== 'selected' || userIds.length > 0) &&
     (audience !== 'lists' || listIds.length > 0) &&
     (audience !== 'except' || exceptIds.length > 0);
-  const tooLong = (durationMs ?? 0) > MAX_STATUS_MEDIA_MS;
+  const longest = plain ? PANEL_STATUS_MAX_MS : MAX_STATUS_MEDIA_MS;
+  const tooLong = (durationMs ?? 0) > longest;
+  const tooBig = plain && kind === 'video' && (file?.size ?? 0) > PANEL_STATUS_MAX_BYTES;
   const ready =
     (kind === 'text' ? (studio ? !!design : !!text.trim()) : !!media) &&
     audienceOk &&
     !tooLong &&
+    !tooBig &&
     !voice.recording &&
     !(kind === 'video' && unplayable) &&
     durationChoiceValid(duration);
@@ -1713,38 +1758,43 @@ export function StatusComposer({
       >
         <div className="flex flex-col gap-4">
           <div
-            className="grid grid-cols-5 gap-1 rounded-xl border border-border p-1"
+            className={cn(
+              'grid gap-1 rounded-xl border border-border p-1',
+              plain ? 'grid-cols-3' : 'grid-cols-5',
+            )}
             role="tablist"
           >
-            {KIND_TABS.map(([k, label, Icon]) => (
-              <button
-                key={k}
-                role="tab"
-                aria-selected={tab === k}
-                onClick={() => {
-                  setKind(k === 'studio' ? 'text' : k);
-                  setStudio(k === 'studio');
-                  setFile(null);
-                  setDurationMs(null);
-                }}
-                className={cn(
-                  'flex min-w-0 items-center justify-center gap-1 rounded-lg px-1 py-2 text-label transition-colors',
-                  tab === k ? 'text-white shadow' : 'text-text-muted hover:bg-surface-raised',
-                )}
-                style={
-                  tab === k
-                    ? {
-                        background:
-                          k === 'studio'
-                            ? 'linear-gradient(135deg,#FF0080,#7B2FF7 55%,#00D9F5)'
-                            : ringGradient(k),
-                      }
-                    : undefined
-                }
-              >
-                <Icon className="size-4 shrink-0" /> <span className="truncate">{label}</span>
-              </button>
-            ))}
+            {KIND_TABS.filter(([k]) => !plain || !['studio', 'audio'].includes(k)).map(
+              ([k, label, Icon]) => (
+                <button
+                  key={k}
+                  role="tab"
+                  aria-selected={tab === k}
+                  onClick={() => {
+                    setKind(k === 'studio' ? 'text' : k);
+                    setStudio(k === 'studio');
+                    setFile(null);
+                    setDurationMs(null);
+                  }}
+                  className={cn(
+                    'flex min-w-0 items-center justify-center gap-1 rounded-lg px-1 py-2 text-label transition-colors',
+                    tab === k ? 'text-white shadow' : 'text-text-muted hover:bg-surface-raised',
+                  )}
+                  style={
+                    tab === k
+                      ? {
+                          background:
+                            k === 'studio'
+                              ? 'linear-gradient(135deg,#FF0080,#7B2FF7 55%,#00D9F5)'
+                              : ringGradient(k),
+                        }
+                      : undefined
+                  }
+                >
+                  <Icon className="size-4 shrink-0" /> <span className="truncate">{label}</span>
+                </button>
+              ),
+            )}
           </div>
 
           {tab === 'studio' ? (
@@ -1943,92 +1993,107 @@ export function StatusComposer({
           )}
           {tooLong ? (
             <p className="text-meta text-danger">
-              Keep it under 3 minutes ({fmtTime(durationMs ?? 0)} now).
+              Keep it under {plain ? '30 seconds' : '3 minutes'} ({fmtTime(durationMs ?? 0)} now).
+            </p>
+          ) : null}
+          {tooBig ? (
+            <p className="text-meta text-danger" role="alert">
+              A video can be up to 10 MB. Choose a shorter one or save it smaller.
             </p>
           ) : null}
 
-          <Field label="Who can see it" htmlFor="st-audience">
-            <div
-              className="grid grid-cols-2 gap-1.5"
-              role="radiogroup"
-              id="st-audience"
-              aria-label="Who can see it"
-            >
-              {(Object.keys(AUDIENCE_LABEL) as StatusAudience[]).map((a) => (
-                <button
-                  key={a}
-                  type="button"
-                  role="radio"
-                  aria-checked={audience === a}
-                  onClick={() => setAudience(a)}
-                  className={cn(
-                    'flex flex-col items-start rounded-lg border px-3 py-2 text-left transition-colors',
-                    audience === a
-                      ? 'border-accent bg-accent-soft'
-                      : 'border-border hover:bg-surface-raised',
-                  )}
+          {plain ? (
+            <p className="flex items-center gap-2 rounded-lg bg-surface-raised px-3 py-2 text-meta text-text-muted">
+              <Lock className="size-4 shrink-0 text-accent" aria-hidden />
+              Only your connections see it, for 24 hours. Then it disappears.
+              {kind === 'video' ? ' Videos: up to 30 seconds and 10 MB.' : ''}
+            </p>
+          ) : (
+            <>
+              <Field label="Who can see it" htmlFor="st-audience">
+                <div
+                  className="grid grid-cols-2 gap-1.5"
+                  role="radiogroup"
+                  id="st-audience"
+                  aria-label="Who can see it"
                 >
-                  <span className="flex items-center gap-1 text-label text-text">
-                    {a === 'selected' || a === 'lists' ? <Lock className="size-3.5" /> : null}
-                    {AUDIENCE_LABEL[a]}
-                  </span>
-                  <span className="text-meta text-text-subtle">{AUDIENCE_HINT[a]}</span>
-                </button>
-              ))}
-            </div>
-          </Field>
-          {audience === 'selected' ? (
-            <PeoplePicker value={userIds} onChange={setUserIds} label="Only these people" />
-          ) : audience === 'except' ? (
-            <PeoplePicker value={exceptIds} onChange={setExceptIds} label="Hide from" />
-          ) : audience === 'lists' ? (
-            <div className="flex flex-col gap-1.5">
-              {(lists ?? []).map((l) => {
-                const on = listIds.includes(l.listId);
-                return (
-                  <button
-                    key={l.listId}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={on}
-                    onClick={() =>
-                      setListIds(
-                        on ? listIds.filter((x) => x !== l.listId) : [...listIds, l.listId],
-                      )
-                    }
-                    className={cn(
-                      'flex items-center gap-3 rounded-lg border px-3 py-2 text-left',
-                      on ? 'border-accent bg-accent-soft' : 'border-border',
-                    )}
+                  {(Object.keys(AUDIENCE_LABEL) as StatusAudience[]).map((a) => (
+                    <button
+                      key={a}
+                      type="button"
+                      role="radio"
+                      aria-checked={audience === a}
+                      onClick={() => setAudience(a)}
+                      className={cn(
+                        'flex flex-col items-start rounded-lg border px-3 py-2 text-left transition-colors',
+                        audience === a
+                          ? 'border-accent bg-accent-soft'
+                          : 'border-border hover:bg-surface-raised',
+                      )}
+                    >
+                      <span className="flex items-center gap-1 text-label text-text">
+                        {a === 'selected' || a === 'lists' ? <Lock className="size-3.5" /> : null}
+                        {AUDIENCE_LABEL[a]}
+                      </span>
+                      <span className="text-meta text-text-subtle">{AUDIENCE_HINT[a]}</span>
+                    </button>
+                  ))}
+                </div>
+              </Field>
+              {audience === 'selected' ? (
+                <PeoplePicker value={userIds} onChange={setUserIds} label="Only these people" />
+              ) : audience === 'except' ? (
+                <PeoplePicker value={exceptIds} onChange={setExceptIds} label="Hide from" />
+              ) : audience === 'lists' ? (
+                <div className="flex flex-col gap-1.5">
+                  {(lists ?? []).map((l) => {
+                    const on = listIds.includes(l.listId);
+                    return (
+                      <button
+                        key={l.listId}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={on}
+                        onClick={() =>
+                          setListIds(
+                            on ? listIds.filter((x) => x !== l.listId) : [...listIds, l.listId],
+                          )
+                        }
+                        className={cn(
+                          'flex items-center gap-3 rounded-lg border px-3 py-2 text-left',
+                          on ? 'border-accent bg-accent-soft' : 'border-border',
+                        )}
+                      >
+                        <span className="text-[20px]">{l.emoji}</span>
+                        <span className="flex-1 text-label text-text">{l.name}</span>
+                        <span className="text-meta text-text-subtle">{l.members.length}</span>
+                      </button>
+                    );
+                  })}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="self-start"
+                    onClick={() => setGroups(true)}
                   >
-                    <span className="text-[20px]">{l.emoji}</span>
-                    <span className="flex-1 text-label text-text">{l.name}</span>
-                    <span className="text-meta text-text-subtle">{l.members.length}</span>
-                  </button>
-                );
-              })}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="self-start"
-                onClick={() => setGroups(true)}
-              >
-                <Settings2 /> {(lists ?? []).length ? 'Manage groups' : 'Create a group'}
-              </Button>
-            </div>
-          ) : null}
-          <div className="flex items-center gap-2 rounded-lg bg-surface-raised px-3 py-2 text-meta text-text-muted">
-            Ring your connections will see: <RingChip tone={tone} />
-          </div>
+                    <Settings2 /> {(lists ?? []).length ? 'Manage groups' : 'Create a group'}
+                  </Button>
+                </div>
+              ) : null}
+              <div className="flex items-center gap-2 rounded-lg bg-surface-raised px-3 py-2 text-meta text-text-muted">
+                Ring your connections will see: <RingChip tone={tone} />
+              </div>
 
-          <Field label="Status duration" htmlFor="st-duration">
-            <StatusDurationPicker value={duration} onChange={setDuration} />
-          </Field>
-          <Toggles
-            replies={[allowReplies, setAllowReplies]}
-            comments={[allowComments, setAllowComments]}
-            sharing={[allowSharing, setAllowSharing]}
-          />
+              <Field label="Status duration" htmlFor="st-duration">
+                <StatusDurationPicker value={duration} onChange={setDuration} />
+              </Field>
+              <Toggles
+                replies={[allowReplies, setAllowReplies]}
+                comments={[allowComments, setAllowComments]}
+                sharing={[allowSharing, setAllowSharing]}
+              />
+            </>
+          )}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel

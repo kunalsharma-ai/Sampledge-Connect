@@ -2577,11 +2577,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           />
                         ) : connect && module === 'network-home' ? (
                           <ConnectHome
+                            me={me}
                             name={connectNav.userName}
                             avatar={connectNav.userAvatar}
-                            unread={unreadTotal}
+                            unread={unreadTotal + support.unread}
                             requests={requestCount}
+                            modules={networkModules}
+                            directory={directory}
+                            notifications={notifications}
                             onOpen={selectModule}
+                            onOpenNotification={(n) => openTarget(notificationTargetOf(n, here))}
+                            onMessage={connect.messaging ? (id) => void messagePerson(id) : null}
                           />
                         ) : connect && module === 'settings' ? (
                           <ConnectSettings

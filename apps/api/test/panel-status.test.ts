@@ -241,6 +241,16 @@ describe('checking a status', () => {
     const r = await post(ann, { text: 'you are a fucking bitch, I will kill you' });
     expect(r.status, JSON.stringify(r.body)).toBeGreaterThanOrEqual(400);
     expect(await seenBy(bob)).toEqual([]);
+    // The short line next to the name is read by the same people.
+    const line = (text: string) =>
+      as(ann, 'PUT', '/v1/me/status', {
+        availability: 'busy',
+        emoji: '🎯',
+        text,
+        expiresAt: null,
+      });
+    expect((await line('fucking bitch')).status).toBeGreaterThanOrEqual(400);
+    expect((await line('Reading')).status).toBe(200);
   });
   it('shows a photo the check is not sure about to nobody until MADP decides', async () => {
     const id = await upload(ann);

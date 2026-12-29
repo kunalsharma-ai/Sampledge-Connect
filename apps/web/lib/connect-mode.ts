@@ -32,7 +32,7 @@ export function isConnect(): boolean {
  * answered here, so thousands of members don't each send a dozen requests that are refused.
  */
 const ABSENT =
-  /^\/v1\/(calls|gifs|me\/(gifs|zone-themes|voice-effects|call-sounds|call-background)|translation|greetings|network\/(statuses|status-lists|communities|posts))([/?]|$)/;
+  /^\/v1\/(calls|gifs|me\/(gifs|zone-themes|voice-effects|call-sounds|call-background)|translation|greetings|network\/(status-lists|status-settings|communities|posts))([/?]|$)/;
 export const absentInConnect = (method: string, path: string) =>
   method === 'GET' && ABSENT.test(path) && isConnect();
 

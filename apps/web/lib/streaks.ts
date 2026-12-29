@@ -158,18 +158,19 @@ export function useStreaksApi() {
 export type StreaksApi = ReturnType<typeof useStreaksApi>;
 
 /** Your streaks, kept live across devices (`streaks:changed`). */
-export function useStreaks() {
+export function useStreaks(enabled = true) {
   const api = useStreaksApi();
   const [data, setData] = React.useState<StreaksOverview | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const load = React.useCallback(async () => {
+    if (!enabled) return;
     try {
       setData(await api.me());
       setError(null);
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [api]);
+  }, [api, enabled]);
   React.useEffect(() => void load(), [load]);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   useEngineChange(['streaks', 'games'], () => {
