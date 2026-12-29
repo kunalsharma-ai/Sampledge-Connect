@@ -264,6 +264,25 @@ describe('MADP’s admins', () => {
     expect(await h.app.get(TenantDb).learning.bookPics.countDocuments({ book: id, set: /^file:/ })).toBe(0); // prettier-ignore
   });
 
+  it('check a file sent in pieces as a whole, and never hand out a piece', async () => {
+    // the standard harmless test text every virus check knows, cut in the middle
+    const bad = [
+      `<!doctype html><p>${FILL}</p>X5O!P%@AP[4\\PZX54(P^)7CC)7}`,
+      '$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*',
+    ];
+    for (const [n, b] of bad.entries())
+      expect((await send(`/books/${id}/pieces/${n}?set=bad-file`, Buffer.from(b))).status).toBe(
+        200,
+      );
+    const pics = h.app.get(TenantDb).learning.bookPics;
+    const piece = await pics.findOne({ book: id, set: 'file:bad-file' });
+    expect((await me('GET', `books/pictures/${piece!._id}`)).status).toBe(404);
+    expect(
+      (await send(`/books/${id}/file?format=html&set=bad-file&of=2`, new Uint8Array())).status,
+    ).toBe(422);
+    expect((await me<LearnBookPage>('GET', `books/${id}`)).body.parts).toBe(3);
+  });
+
   it('upload a comic page by page, schedule it, and it appears at its time', async () => {
     const c = await admin<LibraryBookPage>('POST', '/books', { book: book({ title: 'चित्रकथा', genres: ['comics'], licence: 'owner', holder: 'Our studio', permission: 'Letter of 2 December', age: 'kids-bedtime' }) }); // prettier-ignore
     const cid = c.body.id;
