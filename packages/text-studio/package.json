@@ -28,7 +28,7 @@
     "@sampledge/contracts": "workspace:*"
   },
   "devDependencies": {
-    "rolldown": "1.5.1",
+    "rolldown": "1.6.0",
     "vitest": "^5.1.2"
   }
 }
