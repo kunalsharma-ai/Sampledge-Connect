@@ -2,16 +2,22 @@ import { Injectable } from '@nestjs/common';
 import type { Filter } from 'mongodb';
 import {
   ConnectPeopleQuerySchema,
+  INTEREST_GROUPS,
+  NETWORK_TOPICS,
+  NEW_MEMBER_DAYS,
   type ConnectPeoplePage,
   type ConnectPeopleQuery,
+  type PeopleGroup,
+  type PeopleShelves,
 } from '@sampledge/contracts';
 import { AppError, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { NetworkProfileDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
-import { plainWords, visibleCard } from './discovery-index.js';
+import { nearMark, plainWords, visibleCard } from './discovery-index.js';
 import { NetworkSettingsService } from './network-settings.service.js';
 import { PresenceService } from '../presence/presence.service.js';
+import { PanelAccess } from '../panel-network/panel-access.js';
 import { NetworkService } from './network.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
 
@@ -19,6 +25,21 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const POLICY_TTL_MS = 15_000;
 const ACTIVE_MS = 2 * 86_400_000;
+const SHELF = 12;
+const POPULAR_TTL_MS = 10 * 60_000;
+/** So many connections make somebody popular. */
+const POPULAR_FROM = 3;
+/** Who may be listed without anybody searching for them. */
+const OPEN = {
+  'privacy.discoverableInSearch': { $ne: false },
+  'privacy.discoverableByName': { $ne: false },
+};
+/** The interests the app itself offers. */
+const OPEN_INTERESTS = new Set(
+  [...INTEREST_GROUPS.flatMap((g) => g.items), ...Object.values(NETWORK_TOPICS).flat()]
+    .filter((t) => t !== 'Healthcare')
+    .map((t) => t.toLowerCase()),
+);
 
 /**
  * Everyone in the Network (docs/discovery.md → Everyone): people with a personal account, people
@@ -34,6 +55,7 @@ export class PeopleDirectoryService {
     private readonly db: TenantDb,
     private readonly console: NetworkSettingsService,
     private readonly presence: PresenceService,
+    private readonly panels: PanelAccess,
   ) {}
   private off: { at: number; ids: string[] } | null = null;
 
@@ -48,18 +70,87 @@ export class PeopleDirectoryService {
     return this.off.ids;
   }
 
+  /** Everybody this person may come across in a list. */
+  private async listed(meId: string): Promise<object[]> {
+    const net = await this.network.net();
+    const [blocks, closed] = await Promise.all([
+      net.network_blocks.find({ $or: [{ userId: meId }, { blockedUserId: meId }] }).toArray(),
+      this.closedOrganizations(),
+    ]);
+    const hidden = blocks.map((b) => (b.userId === meId ? b.blockedUserId : b.userId));
+    return [
+      // Suspended, closed, waiting to join and under 18 all have `suspendedAt`.
+      { suspendedAt: null, userId: { $nin: [meId, ...hidden] } },
+      { colleaguesOnly: { $ne: true } },
+      ...(closed.length ? [{ homeTenantId: { $nin: closed } }] : []),
+    ];
+  }
+
+  /** The interests to look for: what they chose for Discover, else what is on their profile. */
+  private async interestsOf(me: NetworkProfileDoc): Promise<string[]> {
+    const mine = me.look?.topics.length
+      ? me.look.topics.map((t) => t.toLowerCase())
+      : (me.discovery?.interests ?? []);
+    // For members of MADP's panels only the interests anybody can pick from the list count, so
+    // nothing somebody typed about themselves (their health, say) ever brings people together.
+    return (await this.panels.isMember(me.userId))
+      ? mine.filter((t) => OPEN_INTERESTS.has(t))
+      : mine;
+  }
+
+  /** What each quick filter means. null: it can find nobody. */
+  private async groupFilter(me: NetworkProfileDoc, g: PeopleGroup): Promise<object | null> {
+    switch (g) {
+      case 'professionals':
+        return { 'directory.words': ':work' };
+      case 'education':
+        return { 'directory.words': ':edu' };
+      case 'new':
+        return {
+          'directory.since': { $gt: new Date(Date.now() - NEW_MEMBER_DAYS * 86_400_000) },
+          'privacy.hiddenFrom': { $ne: 'new' },
+        };
+      case 'interests': {
+        const mine = await this.interestsOf(me);
+        return mine.length ? { 'directory.words': { $in: mine.map((t) => `:i:${t}`) } } : null;
+      }
+      case 'nearby': {
+        const near = nearMark(me, me.discovery);
+        return near ? { 'directory.words': near } : null;
+      }
+      case 'mutual': {
+        const ids = await this.friendsOfFriends(me.userId);
+        return ids.length ? { userId: { $in: ids } } : null;
+      }
+    }
+  }
+
+  /** People who know somebody this person knows, as far as both let that be seen. */
+  private async friendsOfFriends(meId: string): Promise<string[]> {
+    const net = await this.network.net();
+    const mine = (
+      await net.network_connections
+        .find({ userId: meId }, { projection: { otherUserId: 1 }, limit: 5000 })
+        .toArray()
+    ).map((c) => c.otherUserId);
+    if (!mine.length) return [];
+    const own = new Set([meId, ...mine]);
+    const rows = await net.network_connections
+      .find({ userId: { $in: mine } }, { projection: { otherUserId: 1 }, limit: 20_000 })
+      .toArray();
+    const near = [...new Set(rows.map((r) => r.otherUserId))].filter((id) => !own.has(id));
+    const degrees = await this.network.degrees(meId, near.slice(0, 5000));
+    return [...degrees].filter(([, d]) => d.mutual).map(([id]) => id);
+  }
+
   async people(ctx: TenantContext, query: unknown): Promise<ConnectPeoplePage> {
     const q = parse(ConnectPeopleQuerySchema, query as ConnectPeopleQuery);
     await this.console.assertPart(ctx.userId, 'discovery');
     await this.rateLimit.consume('network_typeahead', ctx.userId);
     const net = await this.network.assertNetwork(ctx);
-    const [blocks, closed] = await Promise.all([
-      net.network_blocks
-        .find({ $or: [{ userId: ctx.userId }, { blockedUserId: ctx.userId }] })
-        .toArray(),
-      this.closedOrganizations(),
-    ]);
-    const hidden = blocks.map((b) => (b.userId === ctx.userId ? b.blockedUserId : b.userId));
+    const me = q.groups.length ? await this.network.requireProfile(ctx.userId) : null;
+    const groups = me ? await Promise.all(q.groups.map((g) => this.groupFilter(me, g))) : [];
+    if (groups.includes(null)) return { items: [], total: 0, next: null };
 
     const wanted = [
       ...plainWords(q.q),
@@ -67,22 +158,15 @@ export class PeopleDirectoryService {
       ...plainWords(q.company).map((w) => `c:${w}`),
       ...plainWords(q.interest).map((w) => `i:${w}`),
       ...plainWords(q.city).map((w) => `p:${w}`),
-    ].slice(0, 8);
+      ...plainWords(q.industry).map((w) => `:d:${w}`),
+      ...plainWords(q.school).map((w) => `:s:${w}`),
+      ...(q.country ? [`:n:${q.country.toLowerCase()}`] : []),
+    ].slice(0, 10);
     const base = [
-      // Suspended, closed, waiting to join and under 18 all have `suspendedAt`.
-      { suspendedAt: null, userId: { $nin: [ctx.userId, ...hidden] } },
-      { colleaguesOnly: { $ne: true } },
-      ...(closed.length ? [{ homeTenantId: { $nin: closed } }] : []),
+      ...(await this.listed(ctx.userId)),
       // Listing everyone shows who may be found by name and in search; who turned one of them off
       // is only found by the other (discovery-index.ts → directoryWords).
-      ...(wanted.length
-        ? []
-        : [
-            {
-              'privacy.discoverableInSearch': { $ne: false },
-              'privacy.discoverableByName': { $ne: false },
-            },
-          ]),
+      ...(wanted.length ? [] : [OPEN]),
       ...(q.letter
         ? [
             {
@@ -91,6 +175,7 @@ export class PeopleDirectoryService {
           ]
         : []),
       ...wanted.map((w) => ({ 'directory.words': new RegExp(`^${escapeRe(w)}`) })),
+      ...(groups as object[]),
     ];
     const newest = q.sort === 'newest';
     const and = [...base, ...(q.cursor ? [this.after(q.cursor, newest)] : [])];
@@ -138,6 +223,91 @@ export class PeopleDirectoryService {
         mutual: r.mutualConnections ?? 0,
       };
     });
+  }
+
+  private popular: { at: number; ids: string[] } | null = null;
+  /**
+   * Who many people are connected with, worked out every ten minutes. Only of people who let everybody
+   * see their connections; how many there are is never shown.
+   */
+  private async wellKnown(): Promise<string[]> {
+    if (this.popular && Date.now() - this.popular.at < POPULAR_TTL_MS) return this.popular.ids;
+    const net = await this.network.net();
+    const rows = await net.network_connections
+      .aggregate<{ _id: string; n: number }>([
+        { $group: { _id: '$userId', n: { $sum: 1 } } },
+        { $match: { n: { $gte: POPULAR_FROM } } },
+        { $sort: { n: -1, _id: 1 } },
+        { $limit: 300 },
+      ])
+      .toArray();
+    const open = await net.network_profiles
+      .find(
+        {
+          userId: { $in: rows.map((r) => r._id) },
+          'privacy.hiddenFrom': { $ne: 'popular' },
+          'privacy.connectionList': { $in: ['everyone', 'members', null] },
+          'privacy.privateAccount': { $ne: true },
+        } as never,
+        { projection: { userId: 1 } },
+      )
+      .toArray();
+    const ok = new Set(open.map((p) => p.userId));
+    this.popular = { at: Date.now(), ids: rows.map((r) => r._id).filter((id) => ok.has(id)) };
+    return this.popular.ids;
+  }
+
+  /**
+   * GET /v1/network/shelves: Discover's sections (docs/discovery.md → Discover). Everybody stands in
+   * one section at most, nobody somebody is connected with or put away comes up, and each section
+   * leaves out who chose to stay out of it.
+   */
+  async shelves(ctx: TenantContext): Promise<PeopleShelves> {
+    const net = await this.network.assertNetwork(ctx);
+    await this.console.assertPart(ctx.userId, 'discovery');
+    const me = await this.network.requireProfile(ctx.userId);
+    const [listed, known, away, popular] = await Promise.all([
+      this.listed(ctx.userId),
+      net.network_connections
+        .find({ userId: ctx.userId }, { projection: { otherUserId: 1 }, limit: 5000 })
+        .toArray(),
+      net.network_suggestion_dismissals
+        .find({ userId: ctx.userId }, { projection: { dismissedUserId: 1 } })
+        .toArray(),
+      this.wellKnown(),
+    ]);
+    const used = new Set([
+      ...known.map((c) => c.otherUserId),
+      ...away.map((d) => d.dismissedUserId),
+    ]);
+    const take = async (where: object | null, order?: string[]) => {
+      if (!where) return [];
+      const rows = await net.network_profiles
+        .find({ $and: [...listed, OPEN, { userId: { $nin: [...used] } }, where] } as never, {
+          sort: { 'directory.since': -1, userId: 1 },
+          limit: order ? order.length : SHELF,
+        })
+        .toArray();
+      if (order) rows.sort((a, b) => order.indexOf(a.userId) - order.indexOf(b.userId));
+      const list = rows.slice(0, SHELF);
+      for (const p of list) used.add(p.userId);
+      return this.cards(ctx.userId, list);
+    };
+    // One after the other, the most personal first: whoever stands in one is left out of the next.
+    const nearby = me.privacy.nearby ? await take(await this.groupFilter(me, 'nearby')) : null;
+    const interests = await take(await this.groupFilter(me, 'interests'));
+    const professionals = await take(await this.groupFilter(me, 'professionals'));
+    const top = popular.filter((id) => !used.has(id)).slice(0, SHELF * 3);
+    const wellKnown = await take(top.length ? { userId: { $in: top } } : null, top);
+    const fresh = await take(await this.groupFilter(me, 'new'));
+    return {
+      new: fresh,
+      interests,
+      professionals,
+      popular: wellKnown,
+      nearby,
+      city: me.discovery?.d.city ?? null,
+    };
   }
 
   /**

@@ -469,6 +469,19 @@ export interface MyConnect {
   complaintNews: number;
 }
 
+/** The quick filters over the list of everyone (docs/discovery.md → Discover). */
+export const PEOPLE_GROUPS = [
+  'interests',
+  'professionals',
+  'education',
+  'nearby',
+  'new',
+  'mutual',
+] as const;
+export type PeopleGroup = (typeof PEOPLE_GROUPS)[number];
+/** So long somebody counts as a new member. */
+export const NEW_MEMBER_DAYS = 30;
+
 /** Everyone in the Network, page by page, or only who matches. */
 export const ConnectPeopleQuerySchema = z.object({
   /** Words of the name, the Connect ID, or a detail the person shows to everyone. */
@@ -477,6 +490,25 @@ export const ConnectPeopleQuerySchema = z.object({
   company: z.string().trim().max(60).default(''),
   interest: z.string().trim().max(60).default(''),
   city: z.string().trim().max(60).default(''),
+  school: z.string().trim().max(60).default(''),
+  industry: z.string().trim().max(60).default(''),
+  /** ISO country code. */
+  country: z
+    .string()
+    .regex(/^[A-Za-z]{2}$/)
+    .optional(),
+  /** Quick filters, several at once: "professionals,mutual". */
+  groups: z
+    .string()
+    .max(120)
+    .default('')
+    .transform((v, ctx) => {
+      const list = [...new Set(v.split(',').filter(Boolean))];
+      if (list.every((g): g is PeopleGroup => (PEOPLE_GROUPS as readonly string[]).includes(g)))
+        return list as PeopleGroup[];
+      ctx.addIssue({ code: 'custom', message: 'Unknown filter' });
+      return z.NEVER;
+    }),
   /** Only names that start with it; `#` is every name that starts with none of them. */
   letter: z
     .string()
@@ -492,6 +524,18 @@ export interface ConnectPeoplePage {
   /** Exact, for the first page only. */
   total: number | null;
   next: string | null;
+}
+
+/** GET /v1/network/shelves: the sections of Discover, each with a few people and nobody twice. */
+export interface PeopleShelves {
+  new: ConnectPeoplePage['items'];
+  interests: ConnectPeoplePage['items'];
+  professionals: ConnectPeoplePage['items'];
+  popular: ConnectPeoplePage['items'];
+  /** null: this person did not switch Nearby on. */
+  nearby: ConnectPeoplePage['items'] | null;
+  /** The city of the profile, for the switch; null when there is none. */
+  city: string | null;
 }
 
 /** Reports in MADP: closed, or the content removed. Suspending is its own action on the person. */

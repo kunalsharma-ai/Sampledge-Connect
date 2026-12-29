@@ -29,7 +29,7 @@ import { NetworkTenant } from './network-tenant.js';
  * see: per-field privacy, the profile audience, people it's hidden from, private accounts.
  */
 export interface DiscoveryDoc {
-  v: 3;
+  v: 4;
   updatedAt: Date;
   name: string;
   title: string | null;
@@ -116,7 +116,7 @@ export function buildDiscovery(
   const interests = (s.interests ?? []).slice(0, 40);
   const place = s.place ?? null;
   return {
-    v: 3,
+    v: 4,
     updatedAt: new Date(),
     name: net.displayName.toLowerCase(),
     title: low(title),
@@ -222,7 +222,41 @@ export function directoryWords(
   if (open && signedIn(x.aud.skills)) add('i', x.skills);
   if (open && signedIn(x.aud.interests)) add('i', x.interests);
   if (open && signedIn(x.aud.location)) add('p', [x.city]);
-  return { sort: plainWords(name).join(' '), words: [...words].slice(0, 200) };
+  // Marks for the filters and sections of Discover. They start with a colon, so nothing somebody
+  // types can match one. Somebody who stays out of a section gets no mark for it.
+  const marks: string[] = [];
+  const away = new Set(p.privacy.hiddenFrom ?? []);
+  if (open) {
+    if (signedIn(x.aud.work) && (x.title || x.industry) && !away.has('professionals'))
+      marks.push(':work');
+    if (signedIn(x.aud.work) && x.industry)
+      marks.push(...plainWords(x.industry).map((w) => `:d:${w}`));
+    if (signedIn(x.aud.education) && x.schools.length) {
+      marks.push(':edu');
+      for (const w of x.schools.flatMap((t) => plainWords(t))) marks.push(`:s:${w}`);
+    }
+    if (signedIn(x.aud.location) && x.country) marks.push(`:n:${x.country.toLowerCase()}`);
+    if (signedIn(x.aud.interests) && !away.has('interests'))
+      marks.push(...x.interests.map((t) => `:i:${t}`));
+  }
+  const near = nearMark(p, x);
+  if (near && p.privacy.discoverableInSearch !== false && !p.privacy.privateAccount)
+    marks.push(near);
+  return {
+    sort: plainWords(name).join(' '),
+    words: [...marks.slice(0, 80), ...[...words].slice(0, 200)],
+  };
+}
+
+/**
+ * People near you: one mark per city, only for who switched Nearby on. Switching it on is saying
+ * yes to being shown to others of the same city who did the same, whoever else sees the city.
+ */
+export function nearMark(
+  p: Pick<NetworkProfileDoc, 'privacy'>,
+  x: DiscoveryDoc | null | undefined,
+): string | null {
+  return p.privacy.nearby && x?.city ? `:near:${(x.country ?? '').toLowerCase()}:${x.city}` : null;
 }
 
 export interface ViewerRelation {
@@ -438,7 +472,7 @@ export class DiscoveryIndexer {
     const rows = await net.network_profiles
       .find(
         {
-          $or: [{ directory: { $exists: false } }, { 'discovery.v': { $ne: 3 } }],
+          $or: [{ directory: { $exists: false } }, { 'discovery.v': { $ne: 4 } }],
           $expr: { $ne: ['$handle', { $concat: ['del.', '$userId'] }] },
         } as never,
         { projection: { userId: 1 }, limit },

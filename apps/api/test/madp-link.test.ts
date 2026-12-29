@@ -143,10 +143,10 @@ describe('MADP in the Console', () => {
     const all = await list();
     expect(all).toMatchObject({ total: 1 });
     expect(Object.keys(all.items[0]!).sort()).toEqual(
-      ['audience', 'createdAt', 'lastActiveAt', 'name', 'panels', 'state', 'userId'].sort(),
+      ['createdAt', 'lastActiveAt', 'name', 'panels', 'state', 'userId'].sort(),
     );
-    expect(all.items[0]).toMatchObject({ audience: 'adult', panels: ['t2o'] });
-    expect((await list('?panel=t2o&active=day&audience=adult')).total).toBe(1);
+    expect(all.items[0]).toMatchObject({ panels: ['t2o'], lastActiveAt: expect.any(String) });
+    expect((await list('?panel=t2o&active=day')).total).toBe(1);
     expect((await list('?panel=mfr')).total).toBe(0);
     expect((await list('?active=never')).total).toBe(0);
     expect((await list('?state=deleted')).total).toBe(0);

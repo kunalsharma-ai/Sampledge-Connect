@@ -160,11 +160,11 @@ export function SocialSphereView({
     );
   if (!data.linked)
     return (
-      <Bubble title="SocialSphere" emoji="🌈" testId="social-not-linked">
+      <Bubble title="Friends and highlights" emoji="🌈" testId="social-not-linked">
         <p className="text-label font-normal text-text-muted">
           {data.isSelf
-            ? 'Set up your SampConnect Network profile (Social side) to share highlights, friends and activity here.'
-            : `${first} hasn’t set up their social side yet.`}
+            ? 'Set up your Network profile to share highlights, friends and activity here.'
+            : `${first} hasn’t added this yet.`}
         </p>
       </Bubble>
     );
@@ -185,17 +185,9 @@ export function SocialSphereView({
             />
             <InterestsCard s={data} first={first} own={own} onSaved={setData} />
             <CommunitiesCard s={data} first={first} audience={aud('communities')} />
-            {own ? <InsightsCard s={data} /> : null}
           </div>
           <div className="flex min-w-0 flex-col gap-4">
-            <FriendsCard
-              s={data}
-              first={first}
-              audience={aud('connections')}
-              onAll={() => onTab('friends')}
-            />
-            <ProfileStreaks userId={p.userId} isSelf={own} data={streaks} />
-            <AchievementsCard s={data} />
+            {own ? <InsightsCard s={data} /> : null}
             {own ? <PrivacyCard s={data} onSaved={setData} /> : null}
           </div>
         </div>
@@ -830,51 +822,6 @@ function People({ people }: { people: SocialPerson[] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-function FriendsCard({
-  s,
-  first,
-  audience,
-  onAll,
-}: {
-  s: SocialSphere;
-  first: string;
-  audience: SocialAudience | null;
-  onAll: () => void;
-}) {
-  if (s.hidden.includes('connections') || (!s.friends.count && !s.isSelf)) return null;
-  return (
-    <Bubble
-      title="Friends"
-      emoji="🫶"
-      testId="social-friends"
-      locked={audience}
-      action={
-        s.friends.count ? (
-          <Button variant="ghost" size="sm" onClick={onAll}>
-            See all
-          </Button>
-        ) : null
-      }
-    >
-      {s.friends.count ? (
-        <>
-          <p className="mb-3 text-meta text-text-muted">
-            {s.friends.count} friend{s.friends.count === 1 ? '' : 's'}
-            {s.mutual.count ? ` · ${s.mutual.count} mutual` : ''}
-          </p>
-          <People people={s.friends.people.slice(0, 8)} />
-        </>
-      ) : (
-        <p className="text-label font-normal text-text-subtle">
-          {s.isSelf
-            ? 'Friends are people you’re connected with or follow each other.'
-            : 'No friends to show yet.'}
-        </p>
-      )}
-    </Bubble>
   );
 }
 

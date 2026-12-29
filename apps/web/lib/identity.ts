@@ -2,62 +2,12 @@
 import * as React from 'react';
 import {
   profileMediaKind,
-  type CoverFraming,
-  type MyRichProfile,
-  type ProfileMode,
   type ProfileWriterResponse,
-  type RichProfile,
   type SkillEndorsement,
   type UploadTicket,
 } from '@sampledge/contracts';
 import { apiRequest, apiUpload } from './api';
 import { useAuth } from './auth';
-
-/**
- * CareerSpace + SocialSphere on the web (docs/identity.md). A visitor's last choice on a profile
- * is kept for this browser tab session, so a refresh keeps the mode they were reading; a new
- * visit lands on the owner's default.
- */
-const key = (userId: string) => `sampconnect.profileMode:${userId}`;
-
-export function useProfileMode(p: RichProfile | null): [ProfileMode, (m: ProfileMode) => void] {
-  const landing = p?.identity?.landing ?? 'social';
-  const [mode, setMode] = React.useState<ProfileMode>(() => {
-    if (!p) return landing;
-    try {
-      const v = sessionStorage.getItem(key(p.userId));
-      if (v === 'career' || v === 'social') return v;
-    } catch {
-      /* ignore */
-    }
-    return landing;
-  });
-  const userId = p?.userId ?? null;
-  React.useEffect(() => {
-    if (!userId) return;
-    try {
-      const v = sessionStorage.getItem(key(userId));
-      setMode(v === 'career' || v === 'social' ? v : landing);
-    } catch {
-      setMode(landing);
-    }
-    // Only when the profile changes, not on every refresh of it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
-  const set = React.useCallback(
-    (m: ProfileMode) => {
-      setMode(m);
-      if (!userId) return;
-      try {
-        sessionStorage.setItem(key(userId), m);
-      } catch {
-        /* ignore */
-      }
-    },
-    [userId],
-  );
-  return [mode, set];
-}
 
 /** Uploads a CareerSpace file (project picture, video, document, company logo). */
 export function useProfileUpload() {
@@ -99,37 +49,6 @@ export function useEndorse(userId: string) {
           ),
     [getAccessToken, userId],
   );
-}
-
-/** A photo just for one mode, or back to the main photo. */
-export function useModePhoto() {
-  const { getAccessToken } = useAuth();
-  return {
-    set: async (mode: ProfileMode, image: Blob) =>
-      apiUpload<MyRichProfile>('PUT', `/v1/me/mode-photo/${mode}`, image, await getAccessToken()),
-    remove: async (mode: ProfileMode) =>
-      apiRequest<MyRichProfile>('DELETE', `/v1/me/mode-photo/${mode}`, {
-        token: await getAccessToken(),
-      }),
-  };
-}
-
-/** A cover just for one side (whole picture + framing), or back to the main cover. */
-export function useModeBanner() {
-  const { getAccessToken } = useAuth();
-  return {
-    set: async (mode: ProfileMode, image: Blob, f: CoverFraming) =>
-      apiUpload<MyRichProfile>(
-        'PUT',
-        `/v1/me/mode-banner/${mode}?x=${f.x}&y=${f.y}&zoom=${f.zoom}&fit=${f.fit}`,
-        image,
-        await getAccessToken(),
-      ),
-    remove: async (mode: ProfileMode) =>
-      apiRequest<MyRichProfile>('DELETE', `/v1/me/mode-banner/${mode}`, {
-        token: await getAccessToken(),
-      }),
-  };
 }
 
 /** AI polish for the About (works when the workspace has an AI model and you may use it). */

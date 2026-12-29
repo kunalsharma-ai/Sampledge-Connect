@@ -104,6 +104,7 @@ const ROUTES: PanelRoute[] = [
   { methods: ANY, path: '/v1/network/recent-searches/:id', section: 'network' },
   { methods: READ, path: '/v1/network/suggestions', section: 'network' },
   { methods: 'DELETE', path: '/v1/network/suggestions/:id', section: 'network' },
+  { methods: READ, path: '/v1/network/shelves', section: 'network' },
   { methods: READ, path: '/v1/network/people/:id', section: 'network' },
   { methods: 'GET POST', path: '/v1/network/requests', section: 'network' },
   { methods: 'DELETE', path: '/v1/network/requests/:id', section: 'network' },
@@ -111,7 +112,7 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/network/connections' },
   { methods: 'DELETE', path: '/v1/network/connections/:id', section: 'network' },
   { methods: READ, path: '/v1/network/follows', section: 'network' },
-  { methods: 'PUT DELETE', path: '/v1/network/follows/:type/:id', section: 'network' },
+  { methods: 'DELETE', path: '/v1/network/follows/:type/:id', section: 'network' },
   { methods: ANY, path: '/v1/network/follow-requests', section: 'network' },
   { methods: ANY, path: '/v1/network/follow-requests/**', section: 'network' },
 

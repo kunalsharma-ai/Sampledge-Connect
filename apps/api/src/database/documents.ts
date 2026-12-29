@@ -4651,6 +4651,8 @@ export interface NetworkProfileDoc extends TenantOwned {
   emailDomain: string | null;
   phone: string | null;
   privacy: import('@sampledge/contracts').NetworkPrivacy;
+  /** How they look through people (view, interests first). */
+  look?: import('@sampledge/contracts').NetworkLook;
   avatarColor: string;
   /** `/v1/avatars/...`: the network account's photo, else its organization photo. */
   avatarUrl?: string | null;

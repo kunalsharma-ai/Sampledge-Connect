@@ -210,8 +210,13 @@ export class NetworkController {
 
   // Follows (idempotent PUT/DELETE)
   @Get('suggestions')
-  suggestions(@Ctx() ctx: TenantContext) {
-    return this.discovery.suggestions(ctx);
+  suggestions(@Ctx() ctx: TenantContext, @Query('round') round?: string) {
+    return this.discovery.suggestions(ctx, Math.min(Math.abs(Math.trunc(Number(round) || 0)), 999));
+  }
+  /** The sections of Discover (docs/discovery.md → Discover). */
+  @Get('shelves')
+  shelves(@Ctx() ctx: TenantContext) {
+    return this.directory.shelves(ctx);
   }
   /** "Not interested" on a People you may know card. */
   @Delete('suggestions/:userId')

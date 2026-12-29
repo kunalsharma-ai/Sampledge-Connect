@@ -36,6 +36,21 @@ export const CIRCLES = ['business', 'friends'] as const;
 export const CircleSchema = z.enum(CIRCLES);
 export type Circle = z.infer<typeof CircleSchema>;
 
+/** The sections of Discover somebody can stay out of (docs/discovery.md → Discover). */
+export const DISCOVER_SECTIONS = ['new', 'interests', 'professionals', 'popular'] as const;
+export type DiscoverSection = (typeof DISCOVER_SECTIONS)[number];
+
+/** How somebody likes to look through people. Follows them to every device. */
+export const NETWORK_VIEWS = ['grid', 'list', 'cards'] as const;
+export type NetworkView = (typeof NETWORK_VIEWS)[number];
+const LookTopics = z.array(z.string().trim().min(1).max(60)).max(12);
+export const NetworkLookSchema = z.object({
+  view: z.enum(NETWORK_VIEWS).default('grid'),
+  /** Interests to see people of first; empty: the ones on the profile. */
+  topics: LookTopics.default([]),
+});
+export type NetworkLook = z.infer<typeof NetworkLookSchema>;
+
 export const NetworkPrivacySchema = z.object({
   /** Others can find you by name. Your exact Connect ID always works unless requests are off. */
   discoverableByName: z.boolean(),
@@ -74,6 +89,13 @@ export const NetworkPrivacySchema = z.object({
   followLists: ProfileAudienceSchema.optional(),
   /** Who sees which connections you have in common (both people have to allow it). */
   mutualConnections: ProfileAudienceSchema.optional(),
+  /** Sections of Discover this person stays out of; search and the full list are their own switches. */
+  hiddenFrom: z.array(z.enum(DISCOVER_SECTIONS)).max(DISCOVER_SECTIONS.length).optional(),
+  /**
+   * People near you, by city only and off until somebody switches it on: they see others of their
+   * city who switched it on too, and those see them.
+   */
+  nearby: z.boolean().optional(),
 });
 export type NetworkPrivacy = z.infer<typeof NetworkPrivacySchema>;
 
@@ -94,6 +116,8 @@ export const DEFAULT_NETWORK_PRIVACY: NetworkPrivacy = {
   connectionList: 'everyone',
   followLists: 'everyone',
   mutualConnections: 'everyone',
+  hiddenFrom: [],
+  nearby: false,
 };
 
 /** Public part of a profile: what search results and other people see. */
@@ -188,6 +212,7 @@ export interface MyNetworkProfile extends NetworkProfile {
   email: string | null;
   phone: string | null;
   privacy: NetworkPrivacy;
+  look: NetworkLook;
   /** The organization account this identity is linked to, if any. */
   home: { tenantName: string } | null;
 }
@@ -199,6 +224,11 @@ export const UpdateNetworkProfileSchema = z.object({
   bio: z.string().trim().max(600).optional(),
   phone: PhoneSchema.nullable().optional(),
   privacy: NetworkPrivacySchema.partial().optional(),
+  // Without defaults: choosing topics must not put the view back.
+  look: z
+    .object({ view: z.enum(NETWORK_VIEWS), topics: LookTopics })
+    .partial()
+    .optional(),
 });
 export type UpdateNetworkProfile = z.input<typeof UpdateNetworkProfileSchema>;
 
