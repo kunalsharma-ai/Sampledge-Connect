@@ -861,6 +861,8 @@ export class AttachmentsService {
   async stableSignedUrls(
     tenantId: string,
     attachmentIds: string[],
+    /** `held`: for a moderator, also what waits for a decision. */
+    opts: { held?: boolean } = {},
   ): Promise<Map<string, AttachmentUrl & { mimeType: string }>> {
     const out = new Map<string, AttachmentUrl & { mimeType: string }>();
     if (!attachmentIds.length) return out;
@@ -883,7 +885,8 @@ export class AttachmentsService {
       .toArray();
     const exp = stableExpiry(Date.now());
     for (const a of rows) {
-      if (a.status !== 'ready' || a.deletedAt || a.temporary || a.screen || a.security) continue;
+      if (a.status !== 'ready' || a.deletedAt || a.temporary || a.security) continue;
+      if (a.screen && !(opts.held && a.screen.status === 'held')) continue;
       const path = `/v1/files/${tenantId}/${a._id}?exp=${exp}&sig=${this.sign(tenantId, a._id, exp)}`;
       out.set(a._id, {
         url: (this.cfg.PUBLIC_API_URL ?? '') + path,

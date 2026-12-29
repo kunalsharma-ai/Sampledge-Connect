@@ -1,11 +1,11 @@
-import type { ConnectSection } from '@sampledge/contracts';
+import { PANEL_STATUS_MAX_BYTES, type ConnectSection } from '@sampledge/contracts';
 
 /**
  * Everything an installation for panel members answers (docs/panel-network.md → Routes). It is a
  * list of what is allowed: a route that is not here does not exist, so a feature added to
  * SampConnect later stays closed until someone decides otherwise. Calls, call records, sign-up,
- * passwords, invitations, member posts, statuses and communities made by members are missing on
- * purpose, not by accident.
+ * passwords, invitations, posts and communities made by members are missing on purpose, not by
+ * accident.
  *
  * `:x` is one part of the address, `**` anything below it.
  */
@@ -17,6 +17,8 @@ interface PanelRoute {
   open?: 'all' | 'teen';
   /** The part of the address (1 = "v1") that names a person: must be an accepted connection. */
   connectedTo?: number;
+  /** The largest upload; 1 MB for every other route. */
+  maxBytes?: number;
 }
 
 const READ = 'GET';
@@ -105,6 +107,25 @@ const ROUTES: PanelRoute[] = [
   { methods: 'PUT DELETE', path: '/v1/network/follows/:type/:id', section: 'network' },
   { methods: ANY, path: '/v1/network/follow-requests', section: 'network' },
   { methods: ANY, path: '/v1/network/follow-requests/**', section: 'network' },
+
+  // The 24-hour status: yours, and those of people you are connected with. No comments (they would
+  // reach people who are not connected), sharing, groups or other durations.
+  { methods: 'GET POST', path: '/v1/network/statuses', section: 'network' },
+  { methods: 'POST', path: '/v1/network/status-media', section: 'network' },
+  { methods: 'GET PATCH DELETE', path: '/v1/network/statuses/:id', section: 'network' },
+  { methods: 'PUT', path: '/v1/network/statuses/:id/view', section: 'network' },
+  { methods: READ, path: '/v1/network/statuses/:id/viewers', section: 'network' },
+  { methods: 'PUT DELETE', path: '/v1/network/statuses/:id/like', section: 'network' },
+  { methods: 'PUT DELETE', path: '/v1/network/statuses/:id/reaction', section: 'network' },
+  { methods: 'POST', path: '/v1/network/statuses/:id/reply', section: 'messages' },
+  // Its photo or video: a ticket for one comes only from status-media above.
+  {
+    methods: 'PUT',
+    path: '/v1/uploads/:id/content',
+    section: 'network',
+    maxBytes: PANEL_STATUS_MAX_BYTES,
+  },
+  { methods: 'POST', path: '/v1/uploads/:id/complete', section: 'network' },
 
   // Messages: text and reactions between two connected people. Files sent before they were taken
   // out can still be opened; there is no way to add one. No groups, polls,
@@ -251,6 +272,7 @@ const PUBLIC: PanelRoute[] = [
 const SERVICES: PanelRoute[] = [
   { methods: 'POST', path: '/v1/panel-network/launch' },
   { methods: 'POST', path: '/v1/panel-network/news' },
+  { methods: 'POST', path: '/v1/panel-network/push' },
   { methods: ANY, path: '/v1/panel-network/admin/**' },
 ];
 

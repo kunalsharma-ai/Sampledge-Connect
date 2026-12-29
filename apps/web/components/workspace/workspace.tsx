@@ -1332,7 +1332,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (
       n.kind === 'status_expiring' ||
       n.kind === 'status_expired' ||
-      n.kind === 'status_duration'
+      n.kind === 'status_duration' ||
+      n.kind === 'status_removed'
     ) {
       // Your own status: open My status (an ended one is gone; My status shows what's left).
       setModule('network-home');

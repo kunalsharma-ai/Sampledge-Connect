@@ -958,6 +958,29 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
   onMediaDecision(fn: (c: SafetyCaseDoc, allow: boolean) => Promise<void>) {
     this.mediaDecision = fn;
   }
+  /** Decided outside the Console (a held status, by MADP): the file and its case close together. */
+  async decideHeldFile(caseNo: string, allow: boolean, by: string) {
+    const c = await this.col.cases.findOne({ caseNo });
+    if (!c?.media || !OPEN_CASE.includes(c.status)) return;
+    await this.decideMedia(c, allow);
+    const { settings } = await this.settings();
+    const at = new Date();
+    await this.col.cases.updateOne(
+      { _id: c._id },
+      {
+        $set: {
+          status: allow ? 'dismissed' : 'actioned',
+          updatedAt: at,
+          evidenceExpiresAt: c.legalHold
+            ? null
+            : new Date(at.getTime() + settings.retention.evidenceDays * DAY),
+        },
+        $push: {
+          history: { at, by, action: allow ? 'approve_content' : 'block_file', note: 'Status' },
+        },
+      },
+    );
+  }
   async decideMedia(c: SafetyCaseDoc, allow: boolean) {
     if (!c.media) throw new AppError('VALIDATION_FAILED', 'This case is not about a file');
     await this.mediaDecision?.(c, allow);

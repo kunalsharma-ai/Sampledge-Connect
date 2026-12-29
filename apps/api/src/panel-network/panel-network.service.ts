@@ -20,23 +20,18 @@ import {
   PANEL_STATES,
   PanelIdSchema,
   PanelLaunchSchema,
-  PanelNewsSchema,
   PanelPersonSchema,
   ProvisionPeopleSchema,
   SAM_TERMS_VERSION,
   SuspendPanelPersonSchema,
   UpdatePanelNetworkSettingsSchema,
   UpsertPanelSchema,
-  personalReadCursor,
   type MyConnect,
-  type NotificationKind,
   type PanelKnock,
   type PanelLaunchTicket,
   type PanelNetworkCounts,
   type PanelNetworkSettings,
   type PanelPerson,
-  type PanelNews,
-  type PanelNewsItem,
   type PanelState,
   type PanelView,
   type Place,
@@ -58,7 +53,7 @@ import { NetworkGate } from '../network/network-gate.js';
 import { DiscoveryIndexer } from '../network/discovery-index.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
-import { PanelAccess, UPDATE_KINDS, sectionsFor } from './panel-access.js';
+import { PanelAccess, sectionsFor } from './panel-access.js';
 import { PanelStore, type PanelDoc, type PanelPersonDoc } from './panel-store.js';
 import { AccountManagementService } from '../workspace-admins/account-management.service.js';
 import { PanelGrievanceService } from './panel-grievance.service.js';
@@ -68,8 +63,6 @@ const DAY_MS = 86_400_000;
 const LAUNCH_TTL_S = 60;
 /** After this long MADP looks again at somebody it left out. */
 const KNOCK_AGAIN_MS = 5 * 60_000;
-/** The panels write "99+" from here on. */
-const NEWS_CAP = 100;
 const PANEL_KEY_PREFIX = 'scpn_';
 
 /** The facts a state follows from. Kept pure so every rule can be tested on its own. */
@@ -924,6 +917,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       u: person.userId,
       connect: '1',
       ...(req.section ? { s: req.section } : {}),
+      ...(req.open ? { o: req.open } : {}),
     });
     return {
       code,
@@ -978,133 +972,6 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       })),
     );
     return { answered: r.matchedCount };
-  }
-
-  /**
-   * What waits for a member who is on the panel's dashboard and not here. Numbers and times only: the
-   * panel never learns who wrote, who asked or what about. Nothing for who is not listed.
-   */
-  async news(panel: PanelDoc, body: unknown): Promise<PanelNews> {
-    const req = parse(PanelNewsSchema, body);
-    await this.rateLimit.consume('panel_news', panel._id);
-    const settings = await this.access.settings();
-    const account =
-      settings.enabled &&
-      (await this.store.accounts.findOne({ _id: `${panel._id}:${req.externalUserId}` }));
-    const person = account && (await this.store.people.findOne({ _id: account.personId }));
-    const m = person ? await this.access.member(person.userId) : null;
-    if (!person || !m || ['off', 'guardian', 'suspended'].includes(m.state)) return { items: [] };
-    // The team's answers reach everybody who can open SampConnect, joined or not.
-    const answers = (
-      await Promise.all([
-        this.support.waitingFor(account!._id),
-        this.grievances.waitingFor([account!._id]),
-      ])
-    ).filter((x) => !!x);
-    const support: PanelNewsItem[] = answers.length
-      ? [
-          {
-            kind: 'support',
-            count: answers.reduce((n, a) => n + a.count, 0),
-            at: answers
-              .map((a) => a.at)
-              .sort()
-              .at(-1)!,
-          },
-        ]
-      : [];
-    const sections = sectionsFor(settings, m);
-    if (!sections.length) return { items: support };
-    const userId = person.userId;
-    const net = await this.tenant.scoped();
-    const adult = m.state === 'listed';
-    const newest = async (
-      kind: PanelNewsItem['kind'],
-      kinds: NotificationKind[],
-    ): Promise<PanelNewsItem | null> => {
-      const rows = await net.notifications
-        .find(
-          { userId, readAt: null, archivedAt: null, doneAt: null, kind: { $in: kinds } },
-          { projection: { createdAt: 1 }, sort: { _id: -1 }, limit: NEWS_CAP },
-        )
-        .toArray();
-      return rows[0] ? { kind, count: rows.length, at: rows[0].createdAt.toISOString() } : null;
-    };
-    const items = await Promise.all([
-      adult && settings.messaging && sections.includes('messages') ? this.unread(userId) : null,
-      adult && sections.includes('network')
-        ? net.network_requests
-            .find(
-              { toUserId: userId, status: 'pending' },
-              { projection: { createdAt: 1 }, sort: { createdAt: -1 }, limit: NEWS_CAP },
-            )
-            .toArray()
-            .then((r) =>
-              r[0]
-                ? {
-                    kind: 'requests' as const,
-                    count: r.length,
-                    at: r[0].createdAt.toISOString(),
-                  }
-                : null,
-            )
-        : null,
-      adult && sections.includes('network')
-        ? newest('connected', ['connected', 'follow_accepted'])
-        : null,
-      newest('updates', UPDATE_KINDS()),
-    ]);
-    return { items: [...support, ...items.filter((x) => !!x)] };
-  }
-
-  /** Unread messages as the chat list counts them (docs/read-unread.md), over the newest chats. */
-  private async unread(userId: string): Promise<PanelNewsItem | null> {
-    const t = await this.tenant.scoped();
-    const members = await t.conversation_members
-      .find({ userId, archivedAt: null, deletedAt: null } as never)
-      .toArray();
-    if (!members.length) return null;
-    const ids = members.map((m) => m.conversationId);
-    const [chats, receipts] = await Promise.all([
-      t.conversations
-        .find(
-          { _id: { $in: ids }, deletedAt: null, gameRoomId: null, lastMessageAt: { $ne: null } },
-          { projection: { lastChangeSequence: 1 }, sort: { lastMessageAt: -1 }, limit: 50 },
-        )
-        .toArray(),
-      t.message_receipts.find({ userId, conversationId: { $in: ids } }).toArray(),
-    ]);
-    const mine = new Map(members.map((m) => [m.conversationId, m]));
-    const readTo = new Map(receipts.map((r) => [r.conversationId, r.readUpTo]));
-    let count = 0;
-    let at = 0;
-    await Promise.all(
-      chats.map(async (c) => {
-        const m = mine.get(c._id)!;
-        const cursor = Math.max(
-          personalReadCursor(readTo.get(c._id) ?? 0, m.unreadFrom),
-          m.clearedThrough ?? 0,
-        );
-        if (c.lastChangeSequence <= cursor) return;
-        const rows = await t.messages
-          .find(
-            {
-              conversationId: c._id,
-              serverSequence: { $gt: cursor },
-              senderId: { $ne: userId },
-              deletedAt: null,
-              messageType: { $ne: 'system' },
-            },
-            { projection: { createdAt: 1 }, sort: { serverSequence: -1 }, limit: NEWS_CAP },
-          )
-          .toArray();
-        count += rows.length;
-        at = Math.max(at, rows[0]?.createdAt.getTime() ?? 0);
-      }),
-    );
-    return count
-      ? { kind: 'messages', count: Math.min(count, NEWS_CAP), at: new Date(at).toISOString() }
-      : null;
   }
 
   // ─── the member ─────────────────────────────────────────────────────────────

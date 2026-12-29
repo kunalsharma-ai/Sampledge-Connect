@@ -5,6 +5,8 @@ import {
   makeConnectionCode,
   type MadpLinkCode,
   type MadpLinkView,
+  type MadpMembersPage,
+  type PanelActivity,
 } from '@sampledge/contracts';
 import type { TenantContext } from '../common/tenant-context.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
@@ -12,6 +14,7 @@ import { hashKey } from '../integrations/signing.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { PanelAccess } from './panel-access.js';
+import { PanelOversightService } from './panel-oversight.service.js';
 import { PanelNetworkService } from './panel-network.service.js';
 import { PanelStore } from './panel-store.js';
 
@@ -28,11 +31,30 @@ export class MadpLinkService {
     private readonly store: PanelStore,
     private readonly access: PanelAccess,
     private readonly network: PanelNetworkService,
+    private readonly oversight: PanelOversightService,
   ) {}
 
   async view(ctx: TenantContext): Promise<MadpLinkView> {
     await this.operators.assert(ctx, 'integrations.manage');
     return this.now();
+  }
+
+  /** Who came from MADP and how many use SampConnect. To look only: MADP decides about them. */
+  async activity(ctx: TenantContext): Promise<PanelActivity> {
+    await this.operators.assert(ctx, 'integrations.manage');
+    return this.oversight.activity();
+  }
+  async members(ctx: TenantContext, query: unknown, ip: string | null): Promise<MadpMembersPage> {
+    await this.operators.assert(ctx, 'integrations.manage');
+    const page = await this.oversight.memberList(query);
+    await this.platformAudit.record({
+      ctx,
+      action: 'platform.madp_members_viewed',
+      target: { type: 'madp', id: 'link', label: 'MADP' },
+      metadata: { shown: page.items.length },
+      ip,
+    });
+    return page;
   }
 
   private async now(): Promise<MadpLinkView> {

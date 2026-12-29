@@ -1515,7 +1515,7 @@ export class NotificationsService {
    */
   async notifyStatusOwner(
     userId: string,
-    kind: 'status_expiring' | 'status_expired' | 'status_duration',
+    kind: 'status_expiring' | 'status_expired' | 'status_duration' | 'status_removed',
     me: { userId: string; displayName: string; avatarUrl?: string | null },
     statusId: string,
     title: string,

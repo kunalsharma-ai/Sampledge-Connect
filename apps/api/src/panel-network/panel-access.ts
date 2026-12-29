@@ -49,7 +49,7 @@ export function sectionsFor(s: PanelNetworkSettings, m: PanelMember): ConnectSec
 }
 
 /**
- * What members of MADP's panels are told about: only things they can open. Statuses, posts,
+ * What members of MADP's panels are told about: only things they can open. New statuses, posts,
  * community invitations and the like of other SampConnect people never reach them.
  */
 const NOTICES: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
@@ -62,6 +62,8 @@ const NOTICES: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
   'follow',
   'follow_request',
   'follow_accepted',
+  'status_like',
+  'status_removed',
   'birthday_today',
   'birthday_tomorrow',
   'birthday_wish',
@@ -235,9 +237,9 @@ export class PanelAccess implements OnModuleInit, OnApplicationShutdown {
     if (!this.on || !(await this.network.isNetwork(ctx.tenantId))) return false;
     const [settings, member] = await Promise.all([this.settings(), this.member(ctx.userId)]);
     if (!member) return false;
-    this.assertSmall(headers);
     const path = routePath(url);
     const route = memberRoute(method, path);
+    this.assertSmall(headers, route?.maxBytes);
     if (!route) throw notFound('Page');
     if (route.open === 'all') return true;
     this.assertTerms(member);
@@ -268,13 +270,13 @@ export class PanelAccess implements OnModuleInit, OnApplicationShutdown {
       });
   }
 
-  /** No upload over 1 MB is read, whichever route it is for. JSON has its own, smaller limit. */
-  private assertSmall(headers: Record<string, unknown>) {
+  /** No upload over the limit of its route is read (1 MB, a status 10 MB). JSON has its own, smaller limit. */
+  private assertSmall(headers: Record<string, unknown>, max = PANEL_MAX_FILE_BYTES) {
     if (/^application\/json\b/i.test(String(headers['content-type'] ?? ''))) return;
     if (headers['transfer-encoding'])
       throw new AppError('VALIDATION_FAILED', 'Send the file with its size');
-    if (Number(headers['content-length'] ?? 0) > PANEL_MAX_FILE_BYTES)
-      throw new AppError('PAYLOAD_TOO_LARGE', 'Files can be up to 1 MB');
+    if (Number(headers['content-length'] ?? 0) > max)
+      throw new AppError('PAYLOAD_TOO_LARGE', `Files can be up to ${max / 1024 / 1024} MB`);
   }
 
   /**

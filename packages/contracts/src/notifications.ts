@@ -59,6 +59,8 @@ export const NOTIFICATION_KINDS = [
   'status_expiring',
   'status_expired',
   'status_duration',
+  // It went against the rules and was taken down (docs/network.md → Checking a status).
+  'status_removed',
   // Celebrations (docs/celebrations.md). No conversation: `actorId` is the birthday person
   // (birthday_today/tomorrow), the person who wished you (birthday_wish) or you (achievement);
   // `messageId` is the reminder, wish or achievement.

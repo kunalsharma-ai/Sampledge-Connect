@@ -4713,6 +4713,13 @@ export interface NetworkStatusDoc extends TenantOwned {
   sweepAt?: Date | null;
   /** Due for the "expiring soon" reminder; removed once handled. Partial index. */
   soonAt?: Date | null;
+  /**
+   * Only the author sees it: `check` while its photo or video is checked or waits for a person,
+   * `reports` once people reported it (docs/network.md → Checking a status).
+   */
+  held?: 'check' | 'reports' | null;
+  /** People who reported it: gone for them at once. */
+  hiddenFrom?: string[];
   /** The end time was changed after posting: when, and by whom (the author or a moderator). */
   expiryUpdatedAt?: Date | null;
   expiryUpdatedBy?: string | null;

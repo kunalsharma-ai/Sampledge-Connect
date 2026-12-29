@@ -78,6 +78,9 @@ const iso = (d: Date | null | undefined) => d?.toISOString() ?? null;
  */
 @Injectable()
 export class PanelSupportService {
+  /** Told when the team wrote, so the member hears of it with the dashboard closed (PanelAlertsService). */
+  answered: (accountId: string) => void = () => undefined;
+
   private readonly chats: Collection<SupportChatDoc>;
   private readonly messages: Collection<SupportMessageDoc>;
   private readonly files: Collection<SupportFileDoc>;
@@ -447,6 +450,7 @@ export class PanelSupportService {
       } as never,
       { upsert: true },
     );
+    if (from === 'team') this.answered(chatId);
     return doc;
   }
 }

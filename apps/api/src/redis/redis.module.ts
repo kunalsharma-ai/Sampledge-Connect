@@ -67,7 +67,7 @@ const POLICIES = {
   /** Voice notes: clips for the organization's speech server, and sentences to translate. */
   voice_note: { points: 90, duration: 60 },
   /** Bells of a panel's dashboards asking what waits, per panel (each member at most once a minute). */
-  panel_news: { points: 3000, duration: 60 },
+  panel_news: { points: 12000, duration: 60 },
   /** A member writing to the support team, and the files they add. */
   support_message: { points: 20, duration: 60 },
   support_file: { points: 20, duration: 3600 },

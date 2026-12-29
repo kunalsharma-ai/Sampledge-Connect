@@ -134,7 +134,7 @@ describe('keys and routes', () => {
     await provision(person('own', { accounts: [{ panel: 'mfr', externalUserId: 'demo-own' }] }));
     const s = await open('mfr', 'demo-own');
     for (const p of [
-      '/v1/network/statuses',
+      '/v1/network/status-lists',
       '/v1/network/communities',
       '/v1/posts',
       '/v1/contacts',
@@ -567,7 +567,15 @@ describe('complaints', () => {
       token: keys.t2o,
       body: { externalUserId: 'demo-t2o-uma' },
     });
-    expect(news.body.items).toEqual([{ kind: 'support', count: 1, at: expect.any(String) }]);
+    expect(news.body.items).toEqual([
+      {
+        kind: 'support',
+        count: 1,
+        at: expect.any(String),
+        // The team has no name or photo, and the link is the panel's own.
+        alert: expect.objectContaining({ name: null, photo: null, open: null }),
+      },
+    ]);
     expect((await as<MyConnect>(uma, 'GET', '/v1/panel-network/me')).body.complaintNews).toBe(1);
     const done = await answer({ text: 'It is gone.', resolve: true });
     expect(done.body).toMatchObject({ state: 'resolved', overdue: false });
@@ -835,7 +843,7 @@ describe('the bell of the dashboard', () => {
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     return Object.fromEntries(r.body.items.map((i) => [i.kind, i.count]));
   };
-  it('says how much waits, and never who or what', async () => {
+  it('says how much waits and who it is from, and never what they wrote', async () => {
     await provision(person('nw1', { displayName: 'Nadia Bell' }), person('nw2'));
     const [a, b] = [await open('t2o', 'demo-t2o-nw1'), await open('t2o', 'demo-t2o-nw2')];
     expect(await news('demo-t2o-nw2')).toEqual({});
@@ -857,7 +865,12 @@ describe('the bell of the dashboard', () => {
       token: keys.t2o,
       body: { externalUserId: 'demo-t2o-nw2' },
     });
-    expect(JSON.stringify(raw.body)).not.toMatch(/secret|Nadia|userId|conversation/);
+    expect(JSON.stringify(raw.body)).not.toMatch(/secret|userId/);
+    const alert = (raw.body as PanelNews).items[0]!.alert!;
+    expect(alert).toMatchObject({ name: 'Nadia Bell' });
+    expect(alert.open).toMatch(/^\/app\?/);
+    expect(alert.open).toContain(c);
+    expect(alert.sound).toMatch(/\/sounds\/[\w-]+\.mp3$/);
     const read = await as(b, 'POST', '/v1/messages/receipts', {
       conversationId: c,
       kind: 'read',

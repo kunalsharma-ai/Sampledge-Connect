@@ -131,6 +131,7 @@ export const NOTIFICATION_KIND: Record<
   status_expiring: { icon: Timer, verb: 'ends in 30 minutes' },
   status_expired: { icon: Timer, verb: 'has ended' },
   status_duration: { icon: Timer, verb: 'was shortened by a moderator' },
+  status_removed: { icon: ShieldAlert, verb: 'was taken down' },
   // Celebrations (docs/celebrations.md): no conversation; open the birthday page.
   birthday_today: { icon: CakeSlice, verb: 'has a birthday today 🎉' },
   birthday_tomorrow: { icon: CakeSlice, verb: 'has a birthday coming up tomorrow' },

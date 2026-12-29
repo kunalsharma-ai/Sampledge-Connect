@@ -102,6 +102,8 @@ export class ModerationService {
         { type: req.targetType, id: req.targetId },
         { reason: req.reason },
       );
+      if (req.targetType === 'status')
+        await this.statuses.reported(req.targetId, ctx.userId, req.reason);
       await this.notify(doc);
       // Platform safety (docs/safety.md): the console sees every report in one queue too.
       await this.safety.mirrorNetworkReport({
@@ -446,8 +448,11 @@ export class ModerationService {
       if (!r) throw notFound('Report');
       if (!ALLOWED[mod.kind].includes(req.action)) throw forbidden('You can’t do that from here');
       const reason = req.note || `Reported for ${r.reason}`;
+      const by = { userId: mod.ctx.userId, name: mod.name };
       switch (req.action) {
         case 'dismiss':
+          if (r.targetType === 'status' && mod.kind !== 'community')
+            await this.statuses.decide(r.targetId, true, by);
           break;
         case 'remove_content':
           if (r.targetType === 'message') {
@@ -457,7 +462,7 @@ export class ModerationService {
               mod.ctx.userId,
             );
           } else if (r.targetType === 'status' && mod.kind !== 'community') {
-            await this.statuses.removeAsModerator(r.targetId, mod.ctx.userId);
+            await this.statuses.decide(r.targetId, false, by);
           } else if (r.targetType === 'post' && mod.kind !== 'community') {
             await this.posts.removeAsModerator(r.targetId, mod.ctx.userId);
           } else if (r.targetType === 'comment' && mod.kind !== 'community') {
@@ -492,7 +497,8 @@ export class ModerationService {
       const status: ReportStatus = req.action === 'dismiss' ? 'dismissed' : 'actioned';
       // Dismissing closes just this report; an action closes every open report about it.
       await net.network_reports.updateMany(
-        req.action === 'dismiss'
+        // A status that is fine is fine for every report about it: it is shown again.
+        req.action === 'dismiss' && r.targetType !== 'status'
           ? { _id: r._id }
           : { targetType: r.targetType, targetId: r.targetId, status: 'open' },
         { $set: { status, resolution } },

@@ -203,6 +203,7 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   status_expiring: 'time-outline',
   status_expired: 'time-outline',
   status_duration: 'time-outline',
+  status_removed: 'shield-outline',
   task: 'checkbox',
   approval: 'shield-checkmark',
   work_shared: 'gift',

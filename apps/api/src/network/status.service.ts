@@ -8,6 +8,9 @@ import {
   CreateStatusSchema,
   DEFAULT_STATUS_ALERTS,
   DEFAULT_STATUS_HOURS,
+  PANEL_STATUS_MAX_BYTES,
+  PANEL_STATUS_MAX_MS,
+  type SafetyScreen,
   EditStatusSchema,
   STATUS_EXPIRING_SOON_MIN_LIFE_MS,
   STATUS_EXPIRING_SOON_MS,
@@ -47,6 +50,7 @@ import { PanelAccess } from '../panel-network/panel-access.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type {
+  AttachmentDoc,
   NetworkProfileDoc,
   NetworkStatusCommentDoc,
   NetworkStatusDoc,
@@ -63,6 +67,7 @@ import { StreaksService } from '../streaks/streaks.service.js';
 import * as insight from '../insights/insight-events.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { NetworkPolicyService } from './network-policy.service.js';
+import { MediaScreener } from '../safety/media/media-screener.service.js';
 import { SafetyService } from '../safety/safety.service.js';
 import { NetworkService, toPerson } from './network.service.js';
 import { runJob } from '../health/jobs.js';
@@ -73,6 +78,10 @@ import { AuditService } from '../audit/audit.service.js';
 /** How often the expiry sweep runs (each pass is a couple of index-served queries). */
 const EXPIRY_SWEEP_MS = 30_000;
 /** Statuses handled per sweep pass (the rest wait for the next pass). */
+/** `reporterId` of what the automatic check holds. */
+export const AUTO_REPORTER = 'automatic-check';
+/** So many people reporting a panel member's status hide it for everybody. */
+const REPORTS_TO_HIDE = 2;
 const EXPIRY_BATCH = 200;
 
 interface Viewer {
@@ -82,6 +91,8 @@ interface Viewer {
   hidden: Set<string>;
   /** Authors with a private account: their public statuses reach only approved followers and connections. */
   privateAuthors?: Set<string>;
+  /** A member of MADP's panels: statuses only of accepted connections, whatever their audience. */
+  connectedOnly?: boolean;
 }
 
 /** Per-status numbers and the viewer's own like/reaction, loaded in one go for a list. */
@@ -143,8 +154,10 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
     private readonly entitlements: EntitlementsService,
     private readonly audit: AuditService,
     private readonly panel: PanelAccess,
+    private readonly screener: MediaScreener,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {
+    screener.onScreen((a, state) => this.screened(a, state));
     // Insights can check a status's owner and visibility (for shares reported by clients).
     insights.registerSubject('status', {
       load: async (ids, viewerId) => {
@@ -264,7 +277,7 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
 
   private async notifyOwner(
     s: NetworkStatusDoc,
-    kind: 'status_expiring' | 'status_expired' | 'status_duration',
+    kind: 'status_expiring' | 'status_expired' | 'status_duration' | 'status_removed',
     title: string,
     preview: string,
   ) {
@@ -411,7 +424,9 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
 
   static canView(s: NetworkStatusDoc, v: Viewer): boolean {
     if (s.authorId === v.userId) return true;
-    if (v.hidden.has(s.authorId)) return false;
+    if (v.hidden.has(s.authorId) || s.held) return false;
+    if (v.userId && s.hiddenFrom?.includes(v.userId)) return false;
+    if (v.connectedOnly && !v.connected.has(s.authorId)) return false;
     switch (s.audience) {
       case 'public':
         // A private account's "public" means its approved followers (and connections).
@@ -436,13 +451,14 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
 
   private async viewer(userId: string, authorIds: string[] = []): Promise<Viewer> {
     const net = await this.network.net();
-    const [conns, follows, hidden, privateAuthors] = await Promise.all([
+    const [conns, follows, hidden, privateAuthors, connectedOnly] = await Promise.all([
       net.network_connections.find({ userId }, { projection: { otherUserId: 1 } }).toArray(),
       net.network_follows
         .find({ followerId: userId, targetType: 'user' }, { projection: { targetId: 1 } })
         .toArray(),
       this.network.hiddenFor(userId),
       this.privateOf(authorIds),
+      this.panel.isMember(userId),
     ]);
     return {
       userId,
@@ -450,6 +466,7 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
       following: new Set(follows.map((f) => f.targetId)),
       hidden,
       privateAuthors,
+      connectedOnly,
     };
   }
 
@@ -600,6 +617,7 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
       background: s.background as NetworkStatus['background'],
       font: (s.font ?? 'sans') as NetworkStatus['font'],
       design: (s.design as StudioDesign | null | undefined) ?? null,
+      held: own ? (s.held ?? null) : null,
       media,
       audience: s.audience,
       private: isPrivateAudience(s.audience),
@@ -613,8 +631,9 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
           }
         : null,
       allowReplies: s.allowReplies,
-      allowComments: s.allowComments ?? true,
-      allowSharing: s.allowSharing ?? true,
+      // Members of the panels neither comment nor share, whoever posted it.
+      allowComments: !x.viewer?.connectedOnly && (s.allowComments ?? true),
+      allowSharing: !x.viewer?.connectedOnly && (s.allowSharing ?? true),
       createdAt: s.createdAt.toISOString(),
       editedAt: s.editedAt?.toISOString() ?? null,
       expiresAt: s.expiresAt.toISOString(),
@@ -633,18 +652,45 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
 
   async mediaUpload(ctx: TenantContext, input: unknown): Promise<UploadTicket> {
     await this.network.assertNetwork(ctx);
-    return this.attachments.createStatusUpload(ctx, parse(StatusMediaUploadSchema, input));
+    const req = parse(StatusMediaUploadSchema, input);
+    if (await this.panel.isMember(ctx.userId)) {
+      if (/^audio/i.test(req.mimeType))
+        throw new AppError('VALIDATION_FAILED', 'A status is text, a photo or a video');
+      if (req.sizeBytes > PANEL_STATUS_MAX_BYTES)
+        throw new AppError(
+          'VALIDATION_FAILED',
+          `A photo or video can be up to ${PANEL_STATUS_MAX_BYTES / 1024 / 1024} MB`,
+        );
+    }
+    return this.attachments.createStatusUpload(ctx, req);
   }
 
   async create(ctx: TenantContext, input: unknown): Promise<NetworkStatus> {
     await this.network.assertNetwork(ctx);
     const req = parse(CreateStatusSchema, input);
+    if (await this.panel.isMember(ctx.userId)) StatusService.asPanelMember(req);
     if (req.design) await this.checkDesign(ctx, req.design);
     await this.safety.check(ctx, {
       surface: 'status',
       texts: [req.text, req.design ? studioPlainText(req.design) : ''],
     });
     return this.createFor(ctx.userId, req, true);
+  }
+
+  /**
+   * Members of MADP's panels (docs/panel-network.md → Status): text, a photo or a short video,
+   * for 24 hours and for accepted connections only. Nobody can comment or pass it on.
+   */
+  private static asPanelMember(req: z.infer<typeof CreateStatusSchema>) {
+    const no = (why: string) => new AppError('VALIDATION_FAILED', why);
+    if (req.kind === 'audio' || req.design) throw no('A status is text, a photo or a video');
+    if (req.audience !== 'connections') throw no('Only your connections can see your status');
+    if (req.expiresInHours !== DEFAULT_STATUS_HOURS || req.expiresAt)
+      throw no('A status stays for 24 hours');
+    if (req.kind === 'video' && !(req.durationMs && req.durationMs <= PANEL_STATUS_MAX_MS))
+      throw no(`A video can be up to ${PANEL_STATUS_MAX_MS / 1000} seconds`);
+    req.allowComments = false;
+    req.allowSharing = false;
   }
 
   /**
@@ -762,6 +808,7 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
     if (limit) await this.rateLimit.consume('network_post', `status:${userId}`);
     // A studio design's words are its text (search, notifications, screen readers).
     if (req.design) req = { ...req, text: req.text.trim() || studioPlainText(req.design) || ' ' };
+    let held: NetworkStatusDoc['held'] = null;
     const bgPicture = req.kind === 'text' && !!req.design && !!req.attachmentId;
     if (req.kind !== 'text' || bgPicture) {
       const a = req.attachmentId ? await net.attachments.findOne({ _id: req.attachmentId }) : null;
@@ -775,6 +822,13 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
       const want = bgPicture ? 'image' : (req.kind as Exclude<StatusKind, 'text'>);
       if (!MIME_FOR[want].test(a.mimeType))
         throw new AppError('VALIDATION_FAILED', `That file is not a ${KIND_WORD[want]}`);
+      if (a.screen?.status === 'blocked')
+        throw new AppError(
+          'VALIDATION_FAILED',
+          `This ${KIND_WORD[want]} can’t be shared: something in it goes against SampConnect’s rules.`,
+          { reason: 'screen' },
+        );
+      if (a.screen) held = 'check';
     }
     // Custom groups: everyone in them now can see it; later changes to a group don't widen it.
     let userIds: string[] = [];
@@ -811,6 +865,7 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
         createdAt: now,
         expiresAt: new Date(ends.at),
         expiredAt: null,
+        held,
         ...StatusService.expiryFields(now, new Date(ends.at), now),
         expiryUpdatedAt: null,
         expiryUpdatedBy: null,
@@ -832,22 +887,28 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
         createdAt: doc.createdAt,
       })
       .then(() => this.insights.record(insight.statusPublished(doc)));
+    if (held) {
+      // The check may have ended while it was being saved.
+      const a = await net.attachments.findOne({ _id: doc.attachmentId! });
+      if (a?.screen?.status !== 'checking') await this.screened(a!, a?.screen?.status ?? null);
+    }
     // Status streak (docs/streaks.md): counted by the server, never throws.
     void this.streaks.trackStatus(doc.tenantId, userId, doc).catch(() => undefined);
     const audience = await this.audienceOf(doc);
     await this.network.changed([userId, ...audience], { scope: 'statuses', id: doc._id });
     // Only people allowed to see it hear about it, and the notification never carries media.
-    void this.notifications
-      .notifyStatus(
-        audience,
-        'status',
-        toPerson(me),
-        doc._id,
-        doc._id,
-        statusLabel(doc),
-        `posted a new ${KIND_WORD[doc.kind]} status`,
-      )
-      .catch(() => undefined);
+    if (!held)
+      void this.notifications
+        .notifyStatus(
+          audience,
+          'status',
+          toPerson(me),
+          doc._id,
+          doc._id,
+          statusLabel(doc),
+          `posted a new ${KIND_WORD[doc.kind]} status`,
+        )
+        .catch(() => undefined);
     return this.toDto(doc, me, userId, true);
   }
 
@@ -873,12 +934,15 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
     return [...people].filter(
       (id) =>
         id !== s.authorId &&
-        StatusService.canView(s, {
-          userId: id,
-          connected: connected.has(id) ? new Set([s.authorId]) : new Set(),
-          following: following.has(id) ? new Set([s.authorId]) : new Set(),
-          hidden,
-        }),
+        StatusService.canView(
+          { ...s, held: null, hiddenFrom: [] },
+          {
+            userId: id,
+            connected: connected.has(id) ? new Set([s.authorId]) : new Set(),
+            following: following.has(id) ? new Set([s.authorId]) : new Set(),
+            hidden,
+          },
+        ),
     );
   }
 
@@ -891,8 +955,6 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
   async feedFor(userId: string): Promise<StatusFeed> {
     const net = await this.network.net();
     const ctx = { userId };
-    // Members of MADP's panels have no statuses (docs/panel-network.md).
-    if (await this.panel.isMember(userId)) return { mine: [], people: [] };
     const v = await this.viewer(ctx.userId);
     const authors = [...new Set([...v.connected, ...v.following])].filter(
       (id) => !v.hidden.has(id),
@@ -1302,6 +1364,14 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
   async edit(ctx: TenantContext, statusId: string, input: unknown): Promise<NetworkStatus> {
     const net = await this.network.assertNetwork(ctx);
     let req = parse(EditStatusSchema, input);
+    // Nobody comments on a panel member's status or passes it on (asPanelMember above).
+    if (await this.panel.isMember(ctx.userId))
+      req = {
+        ...(req.text !== undefined && { text: req.text }),
+        ...(req.background && { background: req.background }),
+        ...(req.font && { font: req.font }),
+        ...(req.allowReplies !== undefined && { allowReplies: req.allowReplies }),
+      };
     if (req.design) await this.checkDesign(ctx, req.design);
     const me = await this.network.requireProfile(ctx.userId);
     const s = await net.network_statuses.findOne({
@@ -1349,6 +1419,120 @@ export class StatusService implements OnModuleInit, OnApplicationShutdown {
     if (!s) return false;
     await this.erase(s, byUserId);
     return true;
+  }
+
+  // ─── checking a status (docs/network.md → Checking a status) ─────────────────
+
+  /**
+   * The check of a photo or video ended (docs/safety.md → Pictures and videos). Fine: everybody
+   * in the audience gets the status now. Blocked: it goes at once. Held: a person decides, in the
+   * same queue as reports.
+   */
+  private async screened(a: AttachmentDoc, state: SafetyScreen | null): Promise<void> {
+    if (!a.conversationId.startsWith('status:')) return;
+    const net = await this.network.net();
+    const s = await net.network_statuses.findOne({ attachmentId: a._id });
+    if (!s) return;
+    if (state === 'blocked') return this.takeDown(s, a.uploaderId);
+    if (state === 'held') {
+      await net.network_statuses.updateOne({ _id: s._id }, { $set: { held: 'check' } });
+      const known = { targetType: 'status' as const, targetId: s._id, reporterId: AUTO_REPORTER };
+      if (await net.network_reports.findOne(known)) return;
+      await net.network_reports.insertOne({
+        ...known,
+        reason: 'inappropriate',
+        details: 'The automatic check was not sure about this photo or video. Nobody sees it yet.',
+        status: 'open',
+        createdAt: new Date(),
+        subjectUserId: s.authorId,
+        communityId: null,
+        snapshot: `[${s.kind === 'video' ? 'Video' : 'Photo'}] ${s.text}`.trim(),
+        resolution: null,
+      });
+      return;
+    }
+    if (state === null && s.held === 'check') await this.release(s);
+  }
+
+  /** Shown to its audience again (or for the first time). */
+  private async release(s: NetworkStatusDoc) {
+    const net = await this.network.net();
+    await net.network_statuses.updateOne({ _id: s._id }, { $set: { held: null } });
+    await this.network.changed([s.authorId, ...(await this.audienceOf(s))], {
+      scope: 'statuses',
+      id: s._id,
+    });
+  }
+
+  /** Taken down for good; the author is told politely, and never by whom. */
+  private async takeDown(s: NetworkStatusDoc, byUserId: string) {
+    await this.erase(s, byUserId);
+    await this.notifyOwner(
+      s,
+      'status_removed',
+      'Your status was taken down',
+      'It goes against the community rules. If you think this is a mistake, please write to support.',
+    );
+  }
+
+  /**
+   * Somebody reported it: gone for them at once. A status of a panel's member is hidden from
+   * everybody after one report about indecent content, or two reports of any kind, until a
+   * person has looked at it.
+   */
+  async reported(statusId: string, reporterId: string, reason: string): Promise<void> {
+    const net = await this.network.net();
+    const s = await net.network_statuses.findOneAndUpdate(
+      { _id: statusId },
+      { $addToSet: { hiddenFrom: reporterId } } as never,
+      { returnDocument: 'after' },
+    );
+    if (!s) return;
+    const strict = await this.panel.isMember(s.authorId);
+    const hide =
+      strict &&
+      !s.held &&
+      (reason === 'inappropriate' || (s.hiddenFrom?.length ?? 0) >= REPORTS_TO_HIDE);
+    if (hide) await net.network_statuses.updateOne({ _id: s._id }, { $set: { held: 'reports' } });
+    await this.network.changed(hide ? [s.authorId, ...(await this.audienceOf(s))] : [reporterId], {
+      scope: 'statuses',
+      id: s._id,
+    });
+  }
+
+  /** A moderator decided about a reported or held status. False when it is gone already. */
+  async decide(statusId: string, fine: boolean, by: { userId: string; name: string }) {
+    const net = await this.network.net();
+    const s = await net.network_statuses.findOne({ _id: statusId });
+    if (!s) return false;
+    if (fine) {
+      if (s.held) await this.release(s);
+    } else await this.takeDown(s, by.userId);
+    const a = s.attachmentId ? await net.attachments.findOne({ _id: s.attachmentId }) : null;
+    // The file's own case closes with it, and a bad picture is recognised when it comes back.
+    if (a?.screen?.caseNo && a.screen.status === 'held')
+      await this.safety.decideHeldFile(a.screen.caseNo, fine, by.name);
+    return true;
+  }
+
+  /** The photo or video behind a report, for the moderator who decides. */
+  async reviewMedia(statusIds: string[]): Promise<Map<string, { url: string; mimeType: string }>> {
+    const net = await this.network.net();
+    const { tenantId } = await this.network.ids();
+    const rows = await net.network_statuses
+      .find({ _id: { $in: statusIds }, attachmentId: { $type: 'string' } } as never)
+      .toArray();
+    const urls = await this.attachments.stableSignedUrls(
+      tenantId,
+      rows.map((r) => r.attachmentId!),
+      { held: true },
+    );
+    return new Map(
+      rows.flatMap((r) => {
+        const u = urls.get(r.attachmentId!);
+        return u ? [[r._id, { url: u.url, mimeType: u.mimeType }] as const] : [];
+      }),
+    );
   }
 
   /** Can this person see the status right now (for reports)? */

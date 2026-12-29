@@ -148,6 +148,8 @@ export const EditStatusSchema = z
 export type EditStatus = z.input<typeof EditStatusSchema>;
 
 export interface NetworkStatus {
+  /** Only its author sees it: it is being checked, or people reported it. Null once it is fine. */
+  held?: 'check' | 'reports' | null;
   statusId: string;
   clientStatusId: string;
   author: NetworkPerson;

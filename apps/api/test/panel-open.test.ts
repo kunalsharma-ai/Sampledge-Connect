@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   DEFAULT_NETWORK_POLICY,
+  SAM_TERMS_VERSION,
   uuidv7,
   type ConnectPeoplePage,
   type Connection,
@@ -64,7 +65,10 @@ const provision = async (...people: unknown[]) => {
 async function open(id: string): Promise<Session> {
   const t = await api<PanelLaunchTicket>(h, 'POST', '/v1/panel-network/launch', {
     token: key,
-    body: { externalUserId: `demo-${id}` },
+    body: {
+      externalUserId: `demo-${id}`,
+      terms: { version: SAM_TERMS_VERSION, acceptedAt: '2026-12-29T00:00:00.000Z' },
+    },
   });
   expect(t.status, JSON.stringify(t.body)).toBe(200);
   expect(t.body.url).toMatch(/^https:\/\/connect\.example\.invalid\/launch#/);
@@ -263,47 +267,21 @@ describe('connecting across', () => {
     for (const p of ['/v1/users', `/v1/users/${mia.user.userId}`, '/v1/conversations'])
       expect(JSON.stringify((await as(wade, 'GET', p)).body), p).not.toMatch(/panel|mho|madp/i);
   });
-  it('keeps the 1 MB limit for whoever sends to a member', async () => {
-    const ticket = (sizeBytes: number, conversationId = chat) =>
-      as<{ uploadId: string }>(wade, 'POST', '/v1/uploads', {
+  it('is text only, whoever sends: no upload, and no file passed on', async () => {
+    expect((await accept(wendy, (await ask(wade, wendy)).body.requestId)).status).toBe(200);
+    const other = (await dm(wade, wendy)).body.conversationId;
+    for (const conversationId of [chat, other]) {
+      const r = await as(wade, 'POST', '/v1/uploads', {
         conversationId,
         fileName: 'note.txt',
         mimeType: 'text/plain',
-        sizeBytes,
+        sizeBytes: 100,
       });
-    const big = await ticket(1024 * 1024 + 1);
-    expect(big.status).toBe(400);
-    expect(JSON.stringify(big.body)).toContain('1 MB');
-    expect((await ticket(1024 * 1024)).status).toBeLessThan(300);
-    await admin('PATCH', 'settings', { attachments: false });
-    expect((await ticket(100)).status).toBe(403);
-    await admin('PATCH', 'settings', { attachments: true });
-    // Nor forwarded or sent from a chat with other rules.
-    expect((await accept(wendy, (await ask(wade, wendy)).body.requestId)).status).toBe(200);
-    const other = (await dm(wade, wendy)).body.conversationId;
-    const t = await ticket(1024 * 1024 + 1, other);
-    expect(t.status, JSON.stringify(t.body)).toBeLessThan(300);
-    const put = await fetch(`${h.url}/v1/uploads/${t.body.uploadId}/content`, {
-      method: 'PUT',
-      headers: { authorization: `Bearer ${wade.accessToken}`, 'content-type': 'text/plain' },
-      body: Buffer.alloc(1024 * 1024 + 1, 97),
-    });
-    expect(put.status).toBeLessThan(300);
-    const done = await as(wade, 'POST', `/v1/uploads/${t.body.uploadId}/complete`, {});
-    expect(done.status, JSON.stringify(done.body)).toBeLessThan(300);
-    const sent = await say(wade, other, 'big', [t.body.uploadId]);
-    expect(sent.status, JSON.stringify(sent.body)).toBeLessThan(300);
-    const { messageId } = (sent.body as unknown as { message: { messageId: string } }).message;
-    const forward = await as(wade, 'POST', `/v1/conversations/${chat}/messages`, {
-      clientMessageId: uuidv7(),
-      conversationId: chat,
-      content: { text: '' },
-      forwardOf: messageId,
-    });
-    expect(forward.status, JSON.stringify(forward.body)).toBe(400);
-    expect(JSON.stringify(forward.body)).toContain('1 MB');
+      expect(r.status, JSON.stringify(r.body)).toBe(403);
+    }
+    expect((await say(wade, chat, 'file', [randomUUID()])).status).toBeGreaterThanOrEqual(400);
     await as(wade, 'DELETE', `/v1/network/connections/${wendy.user.userId}`);
-  }, 90_000);
+  });
   it('has no calls with a member, whoever starts', async () => {
     const r = await as(wade, 'POST', `/v1/conversations/${chat}/calls`, { mode: 'audio' });
     expect(r.status).toBeGreaterThanOrEqual(400);
@@ -343,7 +321,7 @@ describe('what stays apart', () => {
       }
     }
   });
-  it('statuses, posts and broadcasts of SampConnect do not reach members', async () => {
+  it('a new status rings no bell, and posts and broadcasts do not reach members', async () => {
     const st = await as(wade, 'POST', '/v1/network/statuses', {
       clientStatusId: randomUUID(),
       kind: 'text',
@@ -353,13 +331,13 @@ describe('what stays apart', () => {
     });
     expect(st.status, JSON.stringify(st.body)).toBeLessThan(300);
     await new Promise((r) => setTimeout(r, 300));
-    for (const p of ['/v1/notifications', '/v1/network/home', '/v1/network/myspace'])
+    for (const p of ['/v1/notifications', '/v1/network/myspace'])
       expect(JSON.stringify((await as(mia, 'GET', p)).body), p).not.toContain('Only for Samp');
     const net = await h.app.get(NetworkTenant).scoped();
     expect(
       await net.notifications.countDocuments({ userId: mia.user.userId, kind: 'status' }),
     ).toBe(0);
-    expect((await as(wade, 'GET', '/v1/connect/publish')).status).toBe(403);
+    expect((await as(wade, 'GET', '/v1/connect/publish')).status).toBe(404);
   });
 });
 

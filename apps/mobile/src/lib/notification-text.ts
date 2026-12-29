@@ -27,6 +27,7 @@ const VERB: Record<NotificationKind, string> = {
   status_expiring: 'ends in 30 minutes',
   status_expired: 'has ended',
   status_duration: 'was shortened by a moderator',
+  status_removed: 'was taken down',
   // Celebrations (docs/celebrations.md)
   birthday_today: 'has a birthday today 🎉',
   birthday_tomorrow: 'has a birthday coming up tomorrow',

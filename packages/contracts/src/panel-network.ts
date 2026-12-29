@@ -83,6 +83,12 @@ export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'journey.plus',
   'social.connections',
   'social.follow',
+  'social.status',
+  'social.reactions',
+  // Answering a status, which goes into the chat of two connected people.
+  'social.comments',
+  // The photo or video of a status: no other upload route is open to members.
+  'storage.uploads',
   'learning.hub',
   'learning.globe',
   'learning.quiz',
@@ -113,6 +119,9 @@ export const TEEN_CONNECT_SECTIONS: readonly ConnectSection[] = ['games'];
 
 /** No file over 1 MB, whatever the route, the type or the settings. */
 export const PANEL_MAX_FILE_BYTES = 1024 * 1024;
+/** Photo or video of a member's 24-hour status, and how long that video may be. */
+export const PANEL_STATUS_MAX_BYTES = 10 * 1024 * 1024;
+export const PANEL_STATUS_MAX_MS = 30_000;
 
 export const PANEL_ID_PATTERN = /^[a-z][a-z0-9-]{1,23}$/;
 export const PanelIdSchema = z.string().regex(PANEL_ID_PATTERN);
@@ -332,6 +341,13 @@ export const PanelLaunchSchema = z.object({
     .object({ version: z.string().max(20), acceptedAt: z.iso.datetime() })
     .nullish()
     .catch(null),
+  /** What a notification was about (PanelNewsAlert.open), opened instead of a section. */
+  open: z
+    .string()
+    .max(600)
+    .regex(/^\/app\?[\w=&%.:-]*$/)
+    .nullish()
+    .catch(null),
   /** They deleted their SampConnect account and now ask for a new, empty one. */
   startAgain: z.boolean().default(false),
 });
@@ -341,16 +357,76 @@ export interface PanelLaunchTicket {
   expiresAt: string;
 }
 
-/** What waits for one member, for the bell of the panel's dashboard: numbers and times, never a name or a text. */
+/** What waits for one member, for the bell and the pop-ups of the panel's dashboard. Never what a message says. */
 export const PanelNewsSchema = z.object({ externalUserId: ForeignId });
+/** The newest thing of its kind that may pop up now, as the member set it up in Notifications and sounds. */
+export interface PanelNewsAlert {
+  /** When it came: each one pops up once. */
+  at: string;
+  /** Who it is from, as the member sees them in SampConnect; null for SampConnect itself. */
+  name: string | null;
+  photo: string | null;
+  /** Opens exactly that chat or request: PanelLaunchSchema.open. */
+  open: string | null;
+  /** Address of the tone, or null for silence. */
+  sound: string | null;
+  /** 0 to 100. */
+  volume: number;
+  /** Seconds it stays; null until it is closed. */
+  seconds: number | null;
+}
 export interface PanelNewsItem {
   kind: 'messages' | 'requests' | 'connected' | 'updates' | 'support';
   count: number;
   /** When the newest one came. */
   at: string;
+  /** null: it only counts (muted, do not disturb, or pop-ups are off). */
+  alert: PanelNewsAlert | null;
 }
 export interface PanelNews {
   items: PanelNewsItem[];
+}
+
+/** The push services of the browsers: nothing else is ever called. */
+const PUSH_HOSTS = [
+  /(^|\.)googleapis\.com$/,
+  /(^|\.)push\.services\.mozilla\.com$/,
+  /(^|\.)push\.apple\.com$/,
+  /(^|\.)notify\.windows\.com$/,
+];
+export const isPushAddress = (v: string): boolean => {
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' && !u.port && PUSH_HOSTS.some((h) => h.test(u.hostname));
+  } catch {
+    return false;
+  }
+};
+const PushEndpoint = z.string().max(1000).refine(isPushAddress, 'Not a push address of a browser');
+/**
+ * Notifications of a browser while the dashboard is closed. The browser subscribes on the panel's own address
+ * with the key from `key`; SampConnect sends them itself.
+ */
+export const PanelPushSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('key'), externalUserId: ForeignId }),
+  /** `start`: the member turned it on. `keep`: the dashboard was opened again; a browser they removed stays off. */
+  z.object({
+    action: z.enum(['start', 'keep']),
+    externalUserId: ForeignId,
+    browser: z.string().trim().max(60).default(''),
+    subscription: z.object({
+      endpoint: PushEndpoint,
+      keys: z.object({ p256dh: z.string().min(20).max(200), auth: z.string().min(8).max(100) }),
+    }),
+  }),
+  /** Turned off, or signed out of the dashboard. */
+  z.object({ action: z.literal('stop'), externalUserId: ForeignId, endpoint: PushEndpoint }),
+]);
+export interface PanelPushState {
+  /** Browser push is available. */
+  available: boolean;
+  key: string | null;
+  on: boolean;
 }
 
 export const SuspendPanelPersonSchema = z.object({
@@ -403,6 +479,12 @@ export const PanelReportActionSchema = z.object({
 export interface PanelReport extends ModerationReport {
   /** MADP's id of the person it is about, to open them there. */
   subjectPersonId: string | null;
+  /** Held by the automatic check, not reported by a person. */
+  automatic: boolean;
+  /** The photo or video of a reported status, as a link that ends within minutes. */
+  media: { url: string; mimeType: string } | null;
+  /** How many other things of this person were taken down before. */
+  removedBefore: number;
 }
 export interface PanelReportQueue {
   reports: PanelReport[];
@@ -426,6 +508,52 @@ export interface PanelAnalytics {
     messages: number;
     openReports: number;
   };
+  activity: PanelActivity;
+}
+
+/** How many accounts were used in the last 24 hours, 7 days and 30 days. */
+export interface ActiveCount {
+  accounts: number;
+  day: number;
+  week: number;
+  month: number;
+}
+/** Counts only. Somebody on two panels has one account, and counts once in `all`. */
+export interface PanelActivity {
+  at: string;
+  all: ActiveCount;
+  panels: (ActiveCount & { panel: string; name: string })[];
+  audiences: Record<'adult' | 'teen', ActiveCount>;
+  /** Accounts that never opened SampConnect. */
+  never: number;
+  states: Record<PanelState, number>;
+  /** Deleted by the member; no longer part of any number above. */
+  deleted: number;
+}
+
+/** GET /v1/platform/madp/members: the Console's list of who came from MADP. Read only. */
+export const MadpMembersQuerySchema = z.object({
+  q: z.string().trim().max(80).default(''),
+  panel: PanelIdSchema.optional(),
+  audience: z.enum(['adult', 'teen']).optional(),
+  state: z.enum([...PANEL_STATES, 'deleted']).optional(),
+  active: z.enum(['day', 'week', 'month', 'never']).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+export interface MadpMember {
+  userId: string;
+  name: string;
+  /** A teen's first name only, as everywhere. */
+  audience: 'adult' | 'teen';
+  panels: string[];
+  state: PanelState | 'deleted';
+  createdAt: string;
+  lastActiveAt: string | null;
+}
+export interface MadpMembersPage {
+  items: MadpMember[];
+  total: number;
+  pageSize: number;
 }
 
 /** MADP as the SampConnect Console shows it (Connected apps). */

@@ -51,6 +51,9 @@ const iso = (d: Date | null) => d?.toISOString() ?? null;
  */
 @Injectable()
 export class PanelGrievanceService {
+  /** Told when a complaint is answered (PanelAlertsService). */
+  answered: (accountId: string) => void = () => undefined;
+
   private readonly rows: Collection<GrievanceDoc>;
   private readonly counters: Collection<{ _id: string; last: number }>;
 
@@ -273,7 +276,10 @@ export class PanelGrievanceService {
         $inc: { memberUnread: 1 },
       },
     );
-    if (r.modifiedCount) await this.record(by, req.resolve ? 'resolved' : 'answered', d);
+    if (r.modifiedCount) {
+      await this.record(by, req.resolve ? 'resolved' : 'answered', d);
+      this.answered(d.accountId);
+    }
     return this.adminOpen(ticket);
   }
 
