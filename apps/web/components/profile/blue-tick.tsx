@@ -9,18 +9,29 @@ import { useAuth } from '@/lib/auth';
 // to the server together (GET /v1/profiles/complete).
 const FRESH_MS = 5 * 60_000;
 type Token = () => Promise<string | null>;
-const known = new Map<string, { on: boolean; at: number }>();
-const waiting = new Set<string>();
+/**
+ * What each signed-in account knows. The work and the personal account can both be on screen
+ * (docs/unified-app.md), so they never share or clear each other's answers.
+ */
+interface Asked {
+  known: Map<string, { on: boolean; at: number }>;
+  waiting: Set<string>;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+const accounts = new Map<string, Asked>();
 const listeners = new Set<() => void>();
-let timer: ReturnType<typeof setTimeout> | null = null;
-/** Who is asking: another account on this device starts with nothing known. */
-let account = '';
 
-async function flush(getToken: Token) {
-  timer = null;
-  const ids = [...waiting].slice(0, MAX_COMPLETE_IDS);
-  for (const id of ids) waiting.delete(id);
-  if (waiting.size) timer = setTimeout(() => void flush(getToken), 60);
+function askedBy(me: string): Asked {
+  let a = accounts.get(me);
+  if (!a) accounts.set(me, (a = { known: new Map(), waiting: new Set(), timer: null }));
+  return a;
+}
+
+async function flush(a: Asked, getToken: Token) {
+  a.timer = null;
+  const ids = [...a.waiting].slice(0, MAX_COMPLETE_IDS);
+  for (const id of ids) a.waiting.delete(id);
+  if (a.waiting.size) a.timer = setTimeout(() => void flush(a, getToken), 60);
   const token = await getToken().catch(() => null);
   if (!token) return;
   const r = await apiRequest<{ userIds: string[] }>(
@@ -31,7 +42,7 @@ async function flush(getToken: Token) {
   const at = Date.now();
   // Not reachable: asked again in a minute.
   for (const id of ids)
-    known.set(
+    a.known.set(
       id,
       r ? { on: r.userIds.includes(id), at } : { on: false, at: at - FRESH_MS + 60_000 },
     );
@@ -40,7 +51,7 @@ async function flush(getToken: Token) {
 
 /** Somebody's profile changed (yours, usually): look again. */
 export function forgetTick(userId: string) {
-  known.delete(userId);
+  for (const a of accounts.values()) a.known.delete(userId);
   for (const f of listeners) f();
 }
 
@@ -50,14 +61,11 @@ export function useTick(userId: string | null | undefined): boolean {
   const [, changed] = React.useReducer((n: number) => n + 1, 0);
   const ask = React.useCallback(() => {
     if (!me || !userId || !/^[a-f0-9]{24}$/.test(userId)) return;
-    if (account !== me) {
-      account = me;
-      known.clear();
-    }
-    const hit = known.get(userId);
+    const a = askedBy(me);
+    const hit = a.known.get(userId);
     if (hit && Date.now() - hit.at < FRESH_MS) return;
-    waiting.add(userId);
-    timer ??= setTimeout(() => void flush(getAccessToken), 60);
+    a.waiting.add(userId);
+    a.timer ??= setTimeout(() => void flush(a, getAccessToken), 60);
   }, [me, userId, getAccessToken]);
   React.useEffect(() => {
     ask();
@@ -68,7 +76,7 @@ export function useTick(userId: string | null | undefined): boolean {
     listeners.add(f);
     return () => void listeners.delete(f);
   }, [ask]);
-  return !!userId && account === me && !!known.get(userId)?.on;
+  return !!me && !!userId && !!accounts.get(me)?.known.get(userId)?.on;
 }
 
 /** The mark itself. It means "this profile is complete", never "this identity was checked". */
