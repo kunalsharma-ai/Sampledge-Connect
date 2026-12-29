@@ -701,7 +701,8 @@ export class CommunitiesService {
       .filter((r) => byId.has(r.userId) && !hidden.has(r.userId))
       .map((r) => ({
         person: toPerson(byId.get(r.userId)!),
-        role: r.role,
+        // Who runs a community is for those who run it (docs/role-privacy.md).
+        role: isMod || r.userId === ctx.userId ? r.role : ('member' as const),
         status: r.status,
         joinedAt: r.joinedAt.toISOString(),
       }))

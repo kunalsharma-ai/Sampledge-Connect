@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { nameWithoutInternalRole, titleWithoutInternalRole } from './internal-roles.js';
 import { DeviceInfoSchema } from './auth.js';
 import { ServerIdSchema } from './ids.js';
 import { PartnerAppKeySchema } from './partner-apps.js';
@@ -476,9 +477,9 @@ export const PARTNER_PERSON_STATUSES = ['active', 'deactivated', 'removed'] as c
 export const PartnerPersonSchema = z.object({
   externalUserId: ExternalId,
   email: Email,
-  name: z.string().trim().min(1).max(120),
+  name: z.string().trim().min(1).max(120).transform(nameWithoutInternalRole),
   /** Job title or workspace, shown on the profile (e.g. "Manager Workspace · Sales"). */
-  title: z.string().trim().max(120).nullish(),
+  title: z.string().trim().max(120).nullish().transform(titleWithoutInternalRole),
   phone: z
     .string()
     .trim()
