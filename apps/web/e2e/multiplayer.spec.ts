@@ -39,6 +39,8 @@ async function person(browser: Browser, name: string, isMobile: boolean): Promis
   // The rewards policy, once per person on their first visit to games.
   const policy = page.getByTestId('rewards-policy-ok');
   await page.addLocatorHandler(policy, () => policy.click());
+  const tips = page.getByRole('button', { name: /^(Skip|No more tips)$/ }).first();
+  await page.addLocatorHandler(tips, () => tips.click());
   await page.goto('/login');
   await page.getByRole('tab', { name: 'Personal' }).click();
   await page.getByLabel(/email/i).first().fill(email);
@@ -53,8 +55,6 @@ async function meet(pages: Page[], section: 'games' | 'brain', game: string) {
   await Promise.all(pages.map((p) => p.goto(`/app?s=${section}`)));
   for (const p of pages) {
     await p.getByTestId('find-opponent').waitFor();
-    const tips = p.getByRole('button', { name: /^(Skip|No more tips)$/ }).first();
-    if (await tips.isVisible().catch(() => false)) await tips.click();
     await p.getByTestId('find-opponent-game').click();
     await p.getByTestId(`pick-${game}`).click();
   }
