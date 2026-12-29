@@ -685,6 +685,7 @@ const styles = StyleSheet.create({
     marginHorizontal: space.lg,
     marginTop: space.md,
     height: 46,
+    flexShrink: 0,
     borderWidth: 1,
     borderRadius: 23,
     paddingHorizontal: 18,

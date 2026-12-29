@@ -391,7 +391,7 @@ function RoomScreen() {
             style={[styles.card, { backgroundColor: c.surfaceRaised, alignItems: 'center' }]}
             testID="game-result"
           >
-            <Text style={{ fontSize: 48 }}>
+            <Text style={{ fontSize: 48, lineHeight: 62 }}>
               {room.result.winners.includes(selfId) ? '🏆' : g.emoji}
             </Text>
             <Text variant="heading">
