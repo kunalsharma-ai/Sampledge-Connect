@@ -574,6 +574,8 @@ import { DiscoveryService } from './network/discovery.service.js';
 import { ProspectsService } from './network/prospects.service.js';
 import { RecentSearchesService } from './network/recent-searches.service.js';
 import { SavedSearchesService } from './network/saved-searches.service.js';
+import { JobsAdminController, JobsController } from './jobs/jobs.controller.js';
+import { JobsService } from './jobs/jobs.service.js';
 import { StatusService } from './network/status.service.js';
 import { SocialAccounts } from './network/social-accounts.service.js';
 import { CommunitiesService } from './network/communities.service.js';
@@ -621,6 +623,8 @@ export class AppModule {
         ProfileController,
         RichProfileController,
         ProfileIdentityController,
+        JobsController,
+        JobsAdminController,
         ContactsController,
         AppearanceController,
         LanguageController,
@@ -1115,6 +1119,7 @@ export class AppModule {
         ProspectsService,
         RecentSearchesService,
         SavedSearchesService,
+        JobsService,
         MinutesService,
         { provide: AI_SETTINGS_SOURCE, useValue: new SwappableSettingsSource() },
         PushProviders,

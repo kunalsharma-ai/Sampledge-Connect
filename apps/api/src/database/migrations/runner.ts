@@ -103,6 +103,7 @@ import { recipientProtectionMigration } from './165-recipient-protection.js';
 import { internalRolesMigration } from './191-internal-roles.js';
 import { profileBasicsMigration } from './193-profile-basics.js';
 import { savedSearchesMigration } from './194-saved-searches.js';
+import { jobsMigration } from './195-jobs.js';
 import { panelKnocksMigration } from './174-panel-knocks.js';
 import { panelGrievancesMigration } from './175-panel-grievances.js';
 import { publicStatusesMigration } from './189-public-statuses.js';
@@ -314,6 +315,7 @@ export const MIGRATIONS: Migration[] = [
   internalRolesMigration,
   profileBasicsMigration,
   savedSearchesMigration,
+  jobsMigration,
 ];
 
 /**

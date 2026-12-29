@@ -1,3 +1,12 @@
+import type {
+  ApplicationStatus,
+  JobExperience,
+  JobFile,
+  JobSalary,
+  JobSettings,
+  JobType,
+  WorkMode,
+} from '@sampledge/contracts';
 import type { CreativeMessage } from '@sampledge/contracts';
 import type { AvatarStickerMessage } from '@sampledge/contracts';
 import type { RecordingEndReason, RecordingRequestStatus } from '@sampledge/contracts';
@@ -4476,6 +4485,11 @@ export interface TenantCollections {
   network_suggestion_dismissals: NetworkSuggestionDismissalDoc;
   network_recent_searches: NetworkRecentSearchDoc;
   network_saved_searches: NetworkSavedSearchDoc;
+  jobs: JobDoc;
+  job_applications: JobApplicationDoc;
+  job_comments: JobCommentDoc;
+  job_files: JobFileDoc;
+  job_settings: JobSettingsDoc;
   network_statuses: NetworkStatusDoc;
   network_status_views: NetworkStatusViewDoc;
   network_status_comments: NetworkStatusCommentDoc;
@@ -4713,6 +4727,75 @@ export interface NetworkRecentSearchDoc extends TenantOwned {
   personId: string | null;
   clientActionId: string | null;
   at: Date;
+}
+
+/** Jobs (docs/jobs.md). */
+export interface JobDoc extends TenantOwned {
+  creatorId: string;
+  title: string;
+  company: string;
+  description: string;
+  type: JobType;
+  mode: WorkMode;
+  country: string;
+  state: string;
+  city: string;
+  /** Lower case, for the filters. */
+  stateKey: string;
+  cityKey: string;
+  experience: JobExperience;
+  openings: number;
+  skills: string[];
+  /** The last day to apply (YYYY-MM-DD), and when that day is over everywhere. */
+  deadline: string;
+  closesAt: Date;
+  salary: JobSalary | null;
+  commentsOn: boolean;
+  documents: JobFile[];
+  commentCount: number;
+  /** What the search looks through. */
+  words: string[];
+  createdAt: Date;
+  updatedAt: Date;
+  closedAt: Date | null;
+  /** Taken down by a moderator or in MADP. */
+  removedAt: Date | null;
+  removedReason: string | null;
+  alertedAt: Date | null;
+}
+export interface JobApplicationDoc extends TenantOwned {
+  jobId: string;
+  applicantId: string;
+  jobCreatorId: string;
+  note: string;
+  cv: JobFile | null;
+  status: ApplicationStatus;
+  messages: { from: 'poster' | 'applicant'; text: string; at: Date }[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface JobCommentDoc extends TenantOwned {
+  jobId: string;
+  jobCreatorId: string;
+  authorId: string;
+  text: string;
+  interested: boolean;
+  replyTo: string | null;
+  createdAt: Date;
+}
+/** A job's document, or somebody's CV (`jobId` null until the application is sent). */
+export interface JobFileDoc extends TenantOwned {
+  ownerId: string;
+  jobId: string | null;
+  kind: 'document' | 'cv';
+  name: string;
+  mimeType: string;
+  size: number;
+  bytes: Buffer;
+  createdAt: Date;
+}
+export interface JobSettingsDoc extends TenantOwned {
+  settings: Partial<JobSettings>;
 }
 
 /** A saved search (saved-searches.service.ts). */

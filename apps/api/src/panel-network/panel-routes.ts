@@ -1,4 +1,8 @@
-import { PANEL_STATUS_MAX_BYTES, type ConnectSection } from '@sampledge/contracts';
+import {
+  JOB_FILE_MAX_BYTES,
+  PANEL_STATUS_MAX_BYTES,
+  type ConnectSection,
+} from '@sampledge/contracts';
 
 /**
  * Everything an installation for panel members answers (docs/panel-network.md → Routes). It is a
@@ -104,6 +108,31 @@ const ROUTES: PanelRoute[] = [
   { methods: 'GET POST', path: '/v1/network/saved-searches' },
   { methods: 'DELETE', path: '/v1/network/saved-searches/:id' },
   { methods: READ, path: '/v1/network/config', section: 'network' },
+
+  // Jobs: open to every member, text and two kinds of file (docs/jobs.md).
+  { methods: 'GET POST', path: '/v1/jobs', section: 'jobs' },
+  { methods: READ, path: '/v1/jobs/setup' },
+  { methods: READ, path: '/v1/jobs/options', section: 'jobs' },
+  { methods: READ, path: '/v1/jobs/mine', section: 'jobs' },
+  { methods: 'POST', path: '/v1/jobs/cv', section: 'jobs', maxBytes: JOB_FILE_MAX_BYTES },
+  { methods: 'GET PATCH', path: '/v1/jobs/applications/:id', section: 'jobs' },
+  { methods: 'POST', path: '/v1/jobs/applications/:id/messages', section: 'jobs' },
+  { methods: READ, path: '/v1/jobs/applications/:id/cv', section: 'jobs' },
+  { methods: 'DELETE', path: '/v1/jobs/comments/:id', section: 'jobs' },
+  { methods: 'GET PUT DELETE', path: '/v1/jobs/:id', section: 'jobs' },
+  { methods: 'POST', path: '/v1/jobs/:id/close', section: 'jobs' },
+  { methods: 'POST', path: '/v1/jobs/:id/reopen', section: 'jobs' },
+  {
+    methods: 'POST',
+    path: '/v1/jobs/:id/documents',
+    section: 'jobs',
+    maxBytes: JOB_FILE_MAX_BYTES,
+  },
+  { methods: 'GET DELETE', path: '/v1/jobs/:id/documents/:file', section: 'jobs' },
+  { methods: 'POST DELETE', path: '/v1/jobs/:id/apply', section: 'jobs' },
+  { methods: READ, path: '/v1/jobs/:id/applications', section: 'jobs' },
+  { methods: 'GET POST', path: '/v1/jobs/:id/comments', section: 'jobs' },
+
   { methods: READ, path: '/v1/network/active', section: 'network' },
   { methods: READ, path: '/v1/network/people/:id/mutual', section: 'network' },
   { methods: READ, path: '/v1/network/requests/history', section: 'network' },
