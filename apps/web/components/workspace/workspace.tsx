@@ -2563,7 +2563,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   {sectionTabs.length && !inSettings ? (
                     <SectionTabs tabs={sectionTabs} active={module} onSelect={setModule} />
                   ) : null}
-                  {connect && !chromeOff && !active && !supportChat && !touring && mod ? (
+                  {connect &&
+                  !chromeOff &&
+                  !supportChat &&
+                  !(module === 'messages' && active) &&
+                  !touring &&
+                  mod ? (
                     <GuideBar module={mod} onTour={() => setTouring(true)} />
                   ) : null}
                   {/* Ctrl+A outside a text field selects this pane only (docs/select-all.md). */}

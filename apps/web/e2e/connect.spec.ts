@@ -241,6 +241,10 @@ test('people connect first and write then; no calls; 1 MB', async ({ browser }) 
   await input.setInputFiles(file(40));
   await ana.getByRole('button', { name: /^Send/ }).last().click();
   await expect(bo.getByText('demo-40.txt').first()).toBeVisible({ timeout: 20_000 });
+  // The "i" steps aside in an open chat only, not in the other sections afterwards.
+  await expect(ana.getByTestId('guide-bar')).toHaveCount(0);
+  await go(ana, 'network-home');
+  await expect(ana.getByTestId('guide-bar')).toBeVisible();
 });
 
 test('who is new gets an "i" for every section and a tour through all of them', async ({
