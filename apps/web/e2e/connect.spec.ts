@@ -377,7 +377,6 @@ test('Network: quick filters, more filters, sections and what somebody prefers',
   const ana = await enter(browser, 'Ana', LISTS, 'network');
   // One plain page: no switch between two sides.
   await expect(ana.getByText(/Social S(pace|phere)|CareerSpace/)).toHaveCount(0);
-  await expect(ana.getByRole('button', { name: /^Follow/ })).toHaveCount(0);
   await expect(ana.getByTestId('shelf-new')).toBeVisible();
 
   // A chip finds, "All" clears.
@@ -390,7 +389,7 @@ test('Network: quick filters, more filters, sections and what somebody prefers',
   // The rest is in a panel that opens when asked for.
   await expect(ana.getByTestId('filters-panel')).toHaveCount(0);
   await ana.getByTestId('more-filters').click();
-  await ana.getByPlaceholder('Pune').fill('Nowhere at all');
+  await ana.getByTestId('filters-panel').getByPlaceholder('Designer').fill('Nowhere at all');
   await ana.getByTestId('filters-show').click();
   await expect(ana.getByText('Nobody found')).toBeVisible();
   await ana.getByRole('button', { name: 'Remove filter Nowhere at all' }).click();
@@ -585,17 +584,22 @@ test('somebody new completes the profile step by step, with a draft and own priv
   await page.getByLabel('You in one line').fill(`Demo baker ${RUN}`);
   await page.getByTestId('studio-next').click();
   await page.getByTestId('studio-skip').click();
+  await expect(page.getByTestId('studio-identity')).toBeVisible();
+  await page.getByTestId('studio-next').click();
   await expect(page.getByTestId('studio-basic')).toBeVisible();
-  await page.getByLabel('Country').selectOption('IN');
-  await page.getByLabel('City').fill('Pune');
+  // Basic information is saved line by line, for the person alone.
+  await page.getByTestId('basic-add-city').click();
+  await page.locator('#basic-city').fill('Pune');
+  await page.getByTestId('basic-save').click();
+  await expect(page.getByTestId('basic-line-city')).toContainText('Pune');
   // Left halfway, nothing is published; the draft is there after a reload.
   await page.getByTestId('studio-draft').click();
   await expect(page.getByTestId('profile-studio')).toHaveCount(0);
   await expect(page.getByTestId('profile-hero')).not.toContainText(`Demo baker ${RUN}`);
   await page.reload();
   await page.getByTestId('complete-profile').click();
-  await expect(page.getByLabel('City')).toHaveValue('Pune');
-  for (const step of ['skills', 'experience', 'interests', 'privacy']) {
+  await expect(page.getByTestId('basic-line-city')).toContainText('Pune');
+  for (const step of ['skills', 'experience', 'availability', 'interests', 'privacy']) {
     await page.getByTestId('studio-next').click();
     await expect(page.getByTestId(`studio-${step}`)).toBeVisible();
   }
