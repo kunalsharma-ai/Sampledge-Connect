@@ -175,7 +175,8 @@ export class DigitalLibraryService {
     if (q.featured) and.push({ featured: true });
     if (q.form === 'pages') and.push({ 'pages.0': { $exists: true } });
     if (q.form === 'link') and.push({ 'parts.0': { $exists: false } });
-    if (q.form === 'text') and.push({ 'parts.0': { $exists: true }, 'pages.0': { $exists: false } });
+    if (q.form === 'text')
+      and.push({ 'parts.0': { $exists: true }, 'pages.0': { $exists: false } });
     if (q.reported) {
       const items = await this.c.reports.distinct('item', { open: true, item: /^book:/ });
       and.push({ _id: { $in: items.map((i) => i.slice(5)) } });
@@ -371,7 +372,9 @@ export class DigitalLibraryService {
     }
     await this.c.books.updateOne(
       { _id: id },
-      { $set: { ...set, ...(await this.drawn(next)), find: bookFind(next), changedAt: new Date() } },
+      {
+        $set: { ...set, ...(await this.drawn(next)), find: bookFind(next), changedAt: new Date() },
+      },
     );
     const keys = Object.keys(set).filter((k) => JSON.stringify(was[k as keyof LearnBookDoc] ?? '') !== JSON.stringify(set[k])); // prettier-ignore
     if (keys.length)
@@ -434,7 +437,10 @@ export class DigitalLibraryService {
     this.mayHold(d);
     const no = parse(z.coerce.number().int().min(0).max(LIBRARY_PAGES_MOST - 1), n); // prettier-ignore
     const p = this.picture(bytes);
-    const s = parse(Id.refine((v) => v !== 'cover'), set);
+    const s = parse(
+      Id.refine((v) => v !== 'cover'),
+      set,
+    );
     await this.c.bookPics.deleteMany({ book: id, set: s, n: no });
     const pic = { _id: uuidv7(), book: id, set: s, n: no, ...p, data: new Binary(bytes), url: null, tries: 0, triedAt: null, createdAt: new Date() }; // prettier-ignore
     await this.c.bookPics.insertOne(pic);
@@ -650,7 +656,13 @@ export class DigitalLibraryService {
       if (!on) hiddenGenres.push(id);
       await this.c.settings.updateOne(
         { _id: 'books' },
-        { $set: { policy: { ...policy, names, hiddenGenres }, updatedAt: new Date(), updatedBy: by } },
+        {
+          $set: {
+            policy: { ...policy, names, hiddenGenres },
+            updatedAt: new Date(),
+            updatedBy: by,
+          },
+        },
         { upsert: true },
       );
       name = x.name;
@@ -706,7 +718,10 @@ export class DigitalLibraryService {
 
   async reports(open: boolean): Promise<LibraryReport[]> {
     const rows = await this.c.reports
-      .find({ item: /^book:/, open }, { sort: { createdAt: -1 }, limit: 300, projection: { userId: 0 } }) // prettier-ignore
+      .find(
+        { item: /^book:/, open },
+        { sort: { createdAt: -1 }, limit: 300, projection: { userId: 0 } },
+      ) // prettier-ignore
       .toArray();
     const docs = await this.c.books.find({ _id: { $in: rows.map((r) => r.item.slice(5)) } }, { projection: { title: 1 } }).toArray(); // prettier-ignore
     const names = new Map(docs.map((d) => [d._id, d.title]));
@@ -719,16 +734,6 @@ export class DigitalLibraryService {
     await this.note(by, a.open ? 'report opened again' : 'report settled', { _id: r.item.slice(5), title: r.about }, a.note); // prettier-ignore
     this.changed();
     return { ok: true };
-  }
-
-  /** Pages whose upload was never finished. */
-  async tidy() {
-    const old = await this.c.bookPics.aggregate<{ _id: { book: string; set: string } }>([{ $match: { set: { $ne: 'cover' }, url: null, createdAt: { $lt: new Date(Date.now() - DAY) } } }, { $group: { _id: { book: '$book', set: '$set' } } }]).toArray(); // prettier-ignore
-    for (const { _id } of old) {
-      const used = await this.c.bookPics.findOne({ ..._id }, { projection: { _id: 1 } });
-      if (used && !(await this.c.books.countDocuments({ _id: _id.book, 'pages.id': used._id })))
-        await this.c.bookPics.deleteMany({ ..._id });
-    }
   }
 }
 const ONE: Record<LibraryShelfKind, string> = { langs: 'language', genres: 'genre', ages: 'age group' }; // prettier-ignore

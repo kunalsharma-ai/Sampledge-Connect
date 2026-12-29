@@ -56,7 +56,18 @@ export const LEARN_LANG_IDS = Object.keys(LEARN_LANGS) as [LearnLang, ...LearnLa
 export const LearnLangSchema = z.enum(LEARN_LANG_IDS);
 export const isLearnLang = (v: string): v is LearnLang => Object.hasOwn(LEARN_LANGS, v);
 /** Written from right to left. */
-const RTL: ReadonlySet<string> = new Set(['ar', 'ur', 'fa', 'ks', 'sd', 'he', 'ps', 'ug', 'yi', 'dv']);
+const RTL: ReadonlySet<string> = new Set([
+  'ar',
+  'ur',
+  'fa',
+  'ks',
+  'sd',
+  'he',
+  'ps',
+  'ug',
+  'yi',
+  'dv',
+]);
 export const learnRtl = (lang: string) => RTL.has(lang);
 
 /**

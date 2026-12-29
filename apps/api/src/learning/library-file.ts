@@ -95,7 +95,8 @@ export function readEpub(bytes: Buffer, lang: string, name = ''): BookFile {
   }
   const said = (k: string) => all(opf, k).map((e) => DomUtils.textContent(e).replace(/\s+/g, ' ').trim()).filter(Boolean); // prettier-ignore
   const coverId = attr(all(opf, 'meta').find((m) => attr(m, 'name') === 'cover'), 'content'); // prettier-ignore
-  const coverAt = [...items.values()].find((i) => /cover-image/.test(i.props)) ?? items.get(coverId);
+  const coverAt =
+    [...items.values()].find((i) => /cover-image/.test(i.props)) ?? items.get(coverId);
   const cover = coverAt && files[coverAt.path] ? Buffer.from(files[coverAt.path]!) : null;
   return {
     ...readPages(pages, lang, name),

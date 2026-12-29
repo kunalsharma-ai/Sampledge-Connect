@@ -334,7 +334,14 @@ export interface LearnBookStart {
   total: number;
   here: number;
   genres: { id: string; name: string; n: number; look: LearnBaseGenre; parent: string | null }[];
-  langs: { id: string; own: string; name: string; rtl: boolean; region: 'india' | 'world'; n: number }[];
+  langs: {
+    id: string;
+    own: string;
+    name: string;
+    rtl: boolean;
+    region: 'india' | 'world';
+    n: number;
+  }[];
   ages: { id: string; name: string; n: number }[];
   featured: LearnBook[];
   fresh: LearnBook[];

@@ -403,7 +403,12 @@ export class LearnReadService {
     const p = await this.policy();
     const me = await this.learning.mine(ctx);
     const today = new Date().toISOString().slice(0, 10);
-    const { list, why } = await this.books.forYou(ctx, me.follow?.genres ?? [], 18, me.follow?.langs ?? []);
+    const { list, why } = await this.books.forYou(
+      ctx,
+      me.follow?.genres ?? [],
+      18,
+      me.follow?.langs ?? [],
+    );
     return {
       rows: learnLanding(p).filter((r) => r.on).map((r) => r.id), // prettier-ignore
       banners: p.banners.filter((b) => learnHubBannerShown(b, today)),

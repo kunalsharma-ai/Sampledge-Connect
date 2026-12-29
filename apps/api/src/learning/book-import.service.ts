@@ -131,11 +131,22 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
     if (await this.fetchNext()) return true;
     const d = await this.c.settings.findOne({ _id: 'books' }, { projection: { lastRunAt: 1 } });
     if (!d?.lastRunAt || Date.now() - d.lastRunAt.getTime() > 7 * DAY) {
+      await this.tidy();
       await this.discover(policy, d?.lastRunAt ?? null);
       return true;
     }
     await this.tryLink();
     return false;
+  }
+
+  /** Pages whose upload was never finished. */
+  async tidy() {
+    const old = await this.c.bookPics.aggregate<{ _id: { book: string; set: string } }>([{ $match: { set: { $ne: 'cover' }, url: null, createdAt: { $lt: new Date(Date.now() - DAY) } } }, { $group: { _id: { book: '$book', set: '$set' } } }]).toArray(); // prettier-ignore
+    for (const { _id } of old) {
+      const used = await this.c.bookPics.findOne({ ..._id }, { projection: { _id: 1 } });
+      if (used && !(await this.c.books.countDocuments({ _id: _id.book, 'pages.id': used._id })))
+        await this.c.bookPics.deleteMany({ ..._id });
+    }
   }
 
   // ─── the list that comes with the app ─────────────────────────────────────
@@ -440,7 +451,9 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
     let added = 0;
     for (let page = 0; url && page < 12 && added < policy.linksAWeek; page++) {
       const { books, next } = readDoab((await this.fetchBytes(url, 5_000_000)).toString('utf8'));
-      const wanted = books.filter((b) => (policy.langs as string[]).includes(b.book.lang) && b.book.text);
+      const wanted = books.filter(
+        (b) => (policy.langs as string[]).includes(b.book.lang) && b.book.text,
+      );
       added += await this.add(wanted.slice(0, policy.linksAWeek - added));
       url = next ? doabUrl(since, next) : null;
       if (url && this.cfg.NODE_ENV !== 'test') await new Promise((ok) => setTimeout(ok, 3000));
@@ -461,7 +474,11 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
   /** One link a minute at most: each is looked at about once a month. */
   async tryLink() {
     const d = await this.c.books.findOne(
-      { state: 'published', 'parts.0': { $exists: false }, triedAt: { $lt: new Date(Date.now() - LINK_DAYS * DAY) } },
+      {
+        state: 'published',
+        'parts.0': { $exists: false },
+        triedAt: { $lt: new Date(Date.now() - LINK_DAYS * DAY) },
+      },
       { sort: { triedAt: 1 }, projection: { source: 1, linkOk: 1 } },
     );
     if (!d) return;

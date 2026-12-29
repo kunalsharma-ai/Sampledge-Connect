@@ -145,7 +145,9 @@ export function libraryGenres(
 }
 export function libraryAges(s: Pick<LibraryShelves, 'ages'>): LibraryAge[] {
   const own = new Map(s.ages.map((a) => [a.id, a]));
-  const base = Object.entries(LEARN_AGES).map(([id, name]) => own.get(id) ?? { id, name, on: true });
+  const base = Object.entries(LEARN_AGES).map(
+    ([id, name]) => own.get(id) ?? { id, name, on: true },
+  );
   return [...base, ...s.ages.filter((a) => !Object.hasOwn(LEARN_AGES, a.id))].sort((a, b) =>
     ORDER.indexOf(a.id.split('-')[0]!) - ORDER.indexOf(b.id.split('-')[0]!)); // prettier-ignore
 }

@@ -160,9 +160,7 @@ export class LearnBooksService {
       ...(off.length ? { lang: { $nin: off } } : {}),
       state: 'published',
       linkOk: true,
-      ...(p.hiddenGenres.length
-        ? { genres: { $elemMatch: { $nin: p.hiddenGenres } } }
-        : {}),
+      ...(p.hiddenGenres.length ? { genres: { $elemMatch: { $nin: p.hiddenGenres } } } : {}),
     };
   }
 
@@ -224,12 +222,25 @@ export class LearnBooksService {
       here,
       // Shelves nobody has filled yet are not shown.
       genres: libraryGenres(own, policy)
-        .map((g) => ({ id: g.id, name: g.name, look: g.look, parent: g.parent, n: g.on ? (genres.find((x) => x._id === g.id)?.n ?? 0) : 0 }))
+        .map((g) => ({
+          id: g.id,
+          name: g.name,
+          look: g.look,
+          parent: g.parent,
+          n: g.on ? (genres.find((x) => x._id === g.id)?.n ?? 0) : 0,
+        }))
         .filter((g) => g.n)
         .sort((a, b) => b.n - a.n),
       langs: libraryLangs(own)
         .filter((l) => l.on)
-        .map((l) => ({ id: l.id, own: l.own, name: l.name, rtl: l.rtl, region: l.region, n: langs.find((x) => x._id === l.id)?.n ?? 0 }))
+        .map((l) => ({
+          id: l.id,
+          own: l.own,
+          name: l.name,
+          rtl: l.rtl,
+          region: l.region,
+          n: langs.find((x) => x._id === l.id)?.n ?? 0,
+        }))
         .filter((l) => l.n),
       ages: libraryAges(own)
         .filter((a) => a.on)
@@ -283,7 +294,13 @@ export class LearnBooksService {
     return { ...base, n: langs.reduce((n, l) => n + l.n, 0), books: [], langs };
   }
   /** By the genres somebody follows, else those of the books in their library; never one they have. */
-  async forYou(ctx: TenantContext, follow: readonly string[], most: number, langs: readonly string[] = []) { // prettier-ignore
+  async forYou(
+    ctx: TenantContext,
+    follow: readonly string[],
+    most: number,
+    langs: readonly string[] = [],
+  ) {
+    // prettier-ignore
     const { policy } = await this.settings();
     const mine = await this.c.reading
       .find(
@@ -305,7 +322,13 @@ export class LearnBooksService {
       genres.slice(0, 6).map((g) =>
         this.c.books
           .find(
-            { $and: [this.visible(policy), { genres: g, _id: { $nin: have } }, langs.length ? { lang: { $in: [...langs] } } : {}] },
+            {
+              $and: [
+                this.visible(policy),
+                { genres: g, _id: { $nin: have } },
+                langs.length ? { lang: { $in: [...langs] } } : {},
+              ],
+            },
             { sort: { featured: -1, rank: 1, _id: 1 }, limit: most },
           ) // prettier-ignore
           .toArray(),

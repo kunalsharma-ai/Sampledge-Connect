@@ -172,7 +172,13 @@ export const LearnFollowSchema = z
   .partial()
   .strict();
 export type LearnFollow = Required<z.infer<typeof LearnFollowSchema>>;
-export const LEARN_FOLLOW_NONE: LearnFollow = { cats: [], countries: [], topics: [], genres: [], langs: [] };
+export const LEARN_FOLLOW_NONE: LearnFollow = {
+  cats: [],
+  countries: [],
+  topics: [],
+  genres: [],
+  langs: [],
+};
 
 // ─── news ───────────────────────────────────────────────────────────────────
 
@@ -326,7 +332,9 @@ export const LearnCollectionSchema = z
     ages: z.array(LearnAgeSchema).max(20).default([]),
     form: z.enum(['', 'text', 'pages']).default(''),
     /** How its row looks on the home page of the library. */
-    look: z.enum(Object.keys(LEARN_SHELF_LOOKS) as [LearnShelfLook, ...LearnShelfLook[]]).default('shelf'),
+    look: z
+      .enum(Object.keys(LEARN_SHELF_LOOKS) as [LearnShelfLook, ...LearnShelfLook[]])
+      .default('shelf'),
     /** A row of its own on the home page, not only a card among the collections. */
     home: z.boolean().default(false),
     on: z.boolean().default(true),

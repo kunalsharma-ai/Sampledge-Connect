@@ -11,9 +11,9 @@ export const digitalLibraryMigration: Migration = {
       { key: { state: 1, publishAt: 1 }, name: 'due' },
       { key: { hash: 1 }, name: 'file', sparse: true },
     ]);
-    await db.collection('learn_book_pics').createIndexes([
-      { key: { book: 1, set: 1, n: 1 }, name: 'book' },
-    ]);
+    await db
+      .collection('learn_book_pics')
+      .createIndexes([{ key: { book: 1, set: 1, n: 1 }, name: 'book' }]);
     await db.collection('learn_library_log').createIndexes([
       { key: { at: -1 }, name: 'at' },
       { key: { book: 1, at: -1 }, name: 'book' },

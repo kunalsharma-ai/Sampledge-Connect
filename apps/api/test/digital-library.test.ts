@@ -21,7 +21,6 @@ import {
 import { TenantDb } from '../src/database/tenant-db.js';
 import { LearnBookImport } from '../src/learning/book-import.service.js';
 import { LearnBooksService } from '../src/learning/books.service.js';
-import { DigitalLibraryService } from '../src/learning/digital-library.service.js';
 import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
 
 /** Digital Library Management (docs/learning-hub.md → Digital library): MADP's side and the reader's. */
@@ -128,7 +127,11 @@ describe('the library that comes with the app', () => {
     const comic = (await me<LearnBookList>('GET', 'books?lang=hi&form=pages')).body;
     expect(comic.total).toBe(2);
     const b = (await me<LearnBookPage>('GET', 'books/pc-hi-01')).body;
-    expect(b).toMatchObject({ form: 'pages', licence: 'cc-by', rules: { read: 'here', copy: true } });
+    expect(b).toMatchObject({
+      form: 'pages',
+      licence: 'cc-by',
+      rules: { read: 'here', copy: true },
+    });
     expect(b.pages).toHaveLength(4);
     expect(b.cover).toBe(b.pages[0]!.id);
     const asked: string[] = [];
@@ -175,8 +178,12 @@ describe('MADP’s admins', () => {
     expect((await admin('PUT', '/shelves/genres/indian-folk-tales', { name: 'Indian Folk Tales', look: 'folktales' })).status).toBe(200); // prettier-ignore
     const r = await admin<LibraryDesk>('PUT', '/shelves/genres/moral-stories', { name: 'Moral Stories', parent: 'indian-folk-tales', look: 'children' }); // prettier-ignore
     expect(r.body.genres.find((g) => g.id === 'moral-stories')).toMatchObject({ parent: 'indian-folk-tales', on: true, n: 0 }); // prettier-ignore
-    expect((await admin('PUT', '/shelves/genres/again', { name: 'Moral stories' })).status).toBe(409);
-    expect((await admin('PUT', '/shelves/ages/kids-bedtime', { name: 'Bedtime' })).status).toBe(200);
+    expect((await admin('PUT', '/shelves/genres/again', { name: 'Moral stories' })).status).toBe(
+      409,
+    );
+    expect((await admin('PUT', '/shelves/ages/kids-bedtime', { name: 'Bedtime' })).status).toBe(
+      200,
+    );
   });
 
   it('add a draft that says what is missing, and can’t publish it before that', async () => {
@@ -261,7 +268,7 @@ describe('MADP’s admins', () => {
     const found = (await me<LearnBookList>('GET', 'books?age=kids&form=pages&lang=hi')).body.items;
     expect(found.map((b) => b.id)).toContain(cid);
     expect((await me<unknown[]>('GET', `books/${cid}/find?q=राजा`)).body).toHaveLength(1);
-    await h.app.get(DigitalLibraryService).tidy();
+    await imp.tidy();
     expect((await me<LearnBookPage>('GET', `books/${cid}`)).body.pages).toHaveLength(3);
   });
 
