@@ -382,7 +382,7 @@ const catalog: Catalog = {
   'Teal & Aqua': 'Teal & aqua',
   'Teammates use this to sign in': 'Rakan sepasukan menggunakan ini untuk log masuk',
   'Teams & channels': 'Pasukan & saluran',
-  'Teams & Channels': 'Pasukan & Saluran',
+  'Community Hub': 'Hab Komuniti',
   'Terms of Service': 'Terma Perkhidmatan',
   'That code didn’t work.': 'Kod itu tidak berfungsi.',
   'That doesn’t look like an email address.': 'Itu tidak kelihatan seperti alamat e-mel.',

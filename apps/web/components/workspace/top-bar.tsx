@@ -94,6 +94,7 @@ function Popover({
         <motion.div
           ref={ref}
           role="dialog"
+          data-state="open"
           aria-label={label}
           tabIndex={-1}
           initial={reduce ? false : { opacity: 0, y: -6, scale: 0.98 }}

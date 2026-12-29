@@ -16,6 +16,7 @@ import {
   Video,
   Volume2,
   X,
+  VenetianMask,
 } from 'lucide-react';
 import {
   CALL_QUICK_REPLIES,
@@ -24,7 +25,9 @@ import {
   type Conversation,
 } from '@sampledge/contracts';
 import { Avatar, Button, Tooltip, cn } from '@sampledge/ui';
-import { loadDevicePrefs } from '@/lib/call-devices';
+import { FiltersFloat } from '@/components/filters/filter-panel';
+import { useMemberCallBackground } from '@/lib/call-backgrounds';
+import { usePreviewCamera } from '@/lib/camera-filters';
 import { useCalls } from '@/lib/calls';
 import { useTabCall } from '@/lib/call-session';
 import { desktopApp } from '@/lib/desktop';
@@ -35,8 +38,9 @@ import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { useEmbedRinging } from '@/lib/embed';
 import { useAnnounceCallScreen } from '@/lib/call-screen';
 import { LogoMark } from '../brand';
+import { TrackVideo } from './calls';
 import { avatarOf, avatarUrl, conversationTitle, nameOf } from './helpers';
-import { useCallChoices } from '@/lib/features';
+import { useCallChoices, useFeatureShown } from '@/lib/features';
 import { otherAppOf } from '@/lib/company-apps';
 import { sideName } from '@/lib/app-chats';
 import { useViaApp } from '@/lib/company-apps';
@@ -432,61 +436,51 @@ export function IncomingCall({
  * CALL_CAMERA_ON_AT_JOIN). Uses the camera picked in call settings and stops when the ring ends.
  */
 function SelfPreview() {
-  const ref = React.useRef<HTMLVideoElement>(null);
-  const [state, setState] = React.useState<'idle' | 'on' | 'blocked'>('idle');
-  const streamRef = React.useRef<MediaStream | null>(null);
-
-  const start = React.useCallback(async () => {
-    try {
-      const { videoinput } = loadDevicePrefs();
-      const s = await navigator.mediaDevices.getUserMedia({
-        video: {
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-          ...(videoinput ? { deviceId: { ideal: videoinput } } : {}),
-        },
-        audio: false,
-      });
-      streamRef.current = s;
-      if (ref.current) ref.current.srcObject = s;
-      setState('on');
-    } catch {
-      setState('blocked');
-    }
-  }, []);
-
-  React.useEffect(() => {
-    return () => {
-      streamRef.current?.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    };
-  }, []);
+  const [on, setOn] = React.useState(false);
+  const [filters, setFilters] = React.useState(false);
+  const allowed = useFeatureShown('calls.backgrounds');
+  const backgrounds = useMemberCallBackground();
+  const { track, blocked, status } = usePreviewCamera(on, backgrounds);
 
   return (
     <div
       className="absolute right-4 top-20 z-20 aspect-video w-36 overflow-hidden rounded-xl border border-white/20 bg-black/40 shadow-2xl backdrop-blur sm:right-8 sm:w-56"
       data-testid="incoming-self-preview"
     >
-      <video
-        ref={ref}
-        autoPlay
-        playsInline
-        muted
-        className={cn('size-full -scale-x-100 object-cover', state !== 'on' && 'hidden')}
-      />
-      {state !== 'on' ? (
+      {track ? (
+        <>
+          <TrackVideo track={track} mirror />
+          <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[11px] text-white">
+            You
+          </span>
+          {allowed ? (
+            <button
+              type="button"
+              aria-label="Face filters, beauty and backgrounds"
+              onClick={() => setFilters((o) => !o)}
+              className="absolute bottom-1 right-1 grid size-9 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80"
+            >
+              <VenetianMask className="size-4" aria-hidden />
+            </button>
+          ) : null}
+          {filters ? (
+            <FiltersFloat
+              ctl={backgrounds}
+              camOn
+              status={status}
+              onClose={() => setFilters(false)}
+            />
+          ) : null}
+        </>
+      ) : (
         <button
           type="button"
-          onClick={() => void start()}
+          onClick={() => setOn(true)}
           className="flex size-full flex-col items-center justify-center gap-1 text-meta text-white/80 hover:bg-white/10"
         >
           <Video className="size-5" />
-          {state === 'blocked' ? 'Camera blocked' : 'Preview my camera'}
+          {blocked ? 'Camera blocked' : 'Preview my camera'}
         </button>
-      ) : (
-        <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/55 px-1.5 py-0.5 text-[11px] text-white">
-          You
-        </span>
       )}
     </div>
   );

@@ -379,7 +379,7 @@ const catalog: Catalog = {
   'Teal & Aqua': 'Deniz mavisi ve su yeşili',
   'Teammates use this to sign in': 'Ekip arkadaşları bununla giriş yapar',
   'Teams & channels': 'Ekipler ve kanallar',
-  'Teams & Channels': 'Ekipler ve Kanallar',
+  'Community Hub': 'Topluluk Merkezi',
   'Terms of Service': 'Hizmet Şartları',
   'That code didn’t work.': 'O kod çalışmadı.',
   'That doesn’t look like an email address.': 'Bu bir e-posta adresine benzemiyor.',

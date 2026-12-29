@@ -1,16 +1,22 @@
 'use client';
 import * as React from 'react';
 import {
-  ArrowRight, CalendarCheck, Check, Coins, Flag as FlagIcon, FlaskConical, Hourglass, Landmark,
+  ArrowRight, CalendarCheck, CalendarRange, Check, Coins, Flag as FlagIcon, FlaskConical, Hourglass, Landmark,
   Languages, Lightbulb, MapPinned, Moon, Orbit, Rocket, Ruler, Shapes, Shuffle, Utensils, X,
   type LucideIcon,
 } from 'lucide-react'; // prettier-ignore
 import {
   LEARN_BADGES,
+  LEARN_CLASSIC_QUIZZES,
   LEARN_LEVELS,
   LEARN_PASS,
   LEARN_QUIZZES,
+  LEARN_SUBJECTS,
+  isLearnSubject,
+  learnLevelOf,
   learnRound,
+  learnRoundSize,
+  learnWeekOf,
   type LearnBank,
   type LearnLevel,
   type LearnMarked,
@@ -18,16 +24,32 @@ import {
   type LearnQuestion,
   type LearnQuizId,
   type LearnRoundView,
+  type LearnSubjectId,
 } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
 import { localDay } from '@/lib/games-hub';
 import { loadBank } from '@/lib/learning';
 import { Flag } from '../brain/geo/geo-visuals';
 import { Shape } from './country-page';
-import { Cheer, LearnPage, Press, Reveal, Ring, Section, Tabs, Tint, useCategory } from './kit';
+import {
+  Cheer,
+  LearnPage,
+  Press,
+  Reveal,
+  Ring,
+  Section,
+  Tabs,
+  Tint,
+  paletteVars,
+  useCategory,
+  useKit,
+} from './kit';
+import { MODULE_ICON } from './learn-ui';
 import { Pic } from './library';
 import { useMine } from './me';
 import { Globe } from './solar/parts';
+import { SubjectArt } from './subject-art';
+import { CertificateButton } from './subjects';
 
 /**
  * Daily Challenges (docs/learning-hub.md → Quizzes). Signed in, the server asks and marks; the
@@ -35,6 +57,8 @@ import { Globe } from './solar/parts';
  * device, and says so.
  */
 export const QUIZ_ICON: Record<LearnQuizId, LucideIcon> = {
+  ...(Object.fromEntries(LEARN_SUBJECTS.map((s) => [s.id, MODULE_ICON[s.id]])) as Record<LearnSubjectId, LucideIcon>),
+  weekly: CalendarRange,
   mixed: Shuffle, flags: FlagIcon, capitals: MapPinned, shapes: Shapes, money: Coins,
   languages: Languages, heritage: Landmark, food: Utensils, history: Hourglass, makers: Lightbulb,
   science: FlaskConical, planets: Orbit, moons: Moon, distances: Ruler, cosmos: Rocket,
@@ -78,7 +102,7 @@ function QuizPic({ q }: { q: string }) {
 export function Round({ ask, onLeave }: { ask: RoundAsk; onLeave: () => void }) {
   const mine = useMine();
   const { call, reload } = mine;
-  const c = useCategory('daily');
+  const c = useCategory(isLearnSubject(ask.quiz) ? ask.quiz : 'daily');
   const [play, setPlay] = React.useState<Playing | null>(null);
   const [error, setError] = React.useState('');
   const [at, setAt] = React.useState(0);
@@ -103,12 +127,20 @@ export function Round({ ask, onLeave }: { ask: RoundAsk; onLeave: () => void }) 
       const bank: LearnBank = await loadBank();
       const daily = !!ask.daily;
       const quiz = daily ? 'mixed' : ask.quiz;
-      const level = daily ? 'intermediate' : ask.level;
-      const key = learnRound(bank, quiz, level, daily ? `daily ${localDay()}` : String(Math.random())); // prettier-ignore
+      const level = daily ? 'intermediate' : learnLevelOf(quiz, ask.level);
+      const seed = daily ? `daily ${localDay()}` : quiz === 'weekly' ? `weekly ${learnWeekOf(localDay())}` : String(Math.random()); // prettier-ignore
+      const key = learnRound(bank, quiz, level, seed);
       return { view: { id: '', quiz, level, daily, questions: key }, key };
     };
     start().then(
-      (p) => live && setPlay(p),
+      (p) => {
+        if (!live) return;
+        // A challenge that was left goes on where it stopped.
+        const done = p.view.done ?? [];
+        setLog(done);
+        setAt(Math.min(done.length, p.view.questions.length - 1));
+        setPlay(p);
+      },
       (e: Error) => live && setError(e.message),
     );
     return () => {
@@ -151,7 +183,8 @@ export function Round({ ask, onLeave }: { ask: RoundAsk; onLeave: () => void }) 
     if (call) reload();
   };
 
-  const total = play?.view.questions.length ?? 10;
+  const total = play?.view.questions.length ?? learnRoundSize(ask.quiz);
+  const oneLevel = ask.daily || ask.quiz === 'weekly' || isLearnSubject(ask.quiz);
   const q = play?.view.questions[at];
   return (
     <Tint
@@ -164,10 +197,14 @@ export function Round({ ask, onLeave }: { ask: RoundAsk; onLeave: () => void }) 
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-h2 text-white">
-              {ask.daily ? 'Today’s challenge' : LEARN_QUIZZES[play?.view.quiz ?? ask.quiz].label}
+              {ask.daily
+                ? 'Today’s challenge'
+                : isLearnSubject(ask.quiz)
+                  ? c.label
+                  : LEARN_QUIZZES[play?.view.quiz ?? ask.quiz].label}
             </h1>
             <p className="text-label font-normal text-white/90">
-              {LEARN_LEVELS[play?.view.level ?? ask.level].label}
+              {oneLevel ? `${total} questions` : LEARN_LEVELS[play?.view.level ?? ask.level].label}
               {call ? '' : ' · Practice on this device, not counted'}
             </p>
           </div>
@@ -204,7 +241,7 @@ export function Round({ ask, onLeave }: { ask: RoundAsk; onLeave: () => void }) 
           done={done}
           ask={ask}
           log={log}
-          onAgain={ask.daily ? undefined : () => setAgain((n) => n + 1)}
+          onAgain={ask.daily || ask.quiz === 'weekly' ? undefined : () => setAgain((n) => n + 1)}
           onLeave={onLeave}
         />
       ) : error && !q ? (
@@ -216,7 +253,14 @@ export function Round({ ask, onLeave }: { ask: RoundAsk; onLeave: () => void }) 
         <div className="lh-wait h-96" role="status" aria-label="Preparing the questions" />
       ) : (
         <div key={at} className="lh-card lh-page p-5 md:p-7">
-          <Picture q={q} />
+          {isLearnSubject(ask.quiz) ? (
+            <SubjectArt
+              id={ask.quiz}
+              className="lh-soft mx-auto h-24 rounded-2xl px-4 [filter:saturate(.9)]"
+            />
+          ) : (
+            <Picture q={q} />
+          )}
           <h2 className="mt-5 text-center text-h2 text-text" data-testid="learn-question">
             {q.ask}
           </h2>
@@ -307,8 +351,8 @@ function Result({
   onAgain?: () => void;
   onLeave: () => void;
 }) {
-  const c = useCategory('daily');
-  const { call } = useMine();
+  const c = useCategory(isLearnSubject(ask.quiz) ? ask.quiz : 'daily');
+  const { call, me } = useMine();
   const part = done.right / done.total;
   const badges = LEARN_BADGES.filter((b) => done.badges.includes(b.id));
   return (
@@ -343,9 +387,15 @@ function Result({
       {ask.path ? (
         <p className="mt-2 text-body text-text">
           {done.lesson
-            ? 'This step of your path is done.'
+            ? 'This step of your journey is done.'
             : `You need ${LEARN_PASS} right answers for this step. Have another go.`}
         </p>
+      ) : null}
+      {ask.path && done.lesson && me.finished[ask.path] ? (
+        <div className="mt-4">
+          <p className="mb-2 text-h3 text-text">You walked the whole journey.</p>
+          <CertificateButton id={ask.path} />
+        </div>
       ) : null}
       {badges.length ? (
         <ul className="mt-5 flex flex-wrap justify-center gap-3">
@@ -384,16 +434,18 @@ export function QuizPage({
 }) {
   const { me, call } = useMine();
   const [level, setLevel] = React.useState<LearnLevel>('beginner');
+  const { categories } = useKit();
   const today = localDay();
   const did = !!me.dailyDone && me.dailyDone >= today;
+  const didWeek = !!me.weeklyDone && me.weeklyDone >= learnWeekOf(today);
   const [n] = me.days[today] ?? [0, 0];
   const best = (id: LearnQuizId) =>
-    Math.max(0, ...me.results.filter((r) => r.quiz === id && r.level === level).map((r) => r.right)); // prettier-ignore
+    Math.max(0, ...me.results.filter((r) => r.quiz === id && (r.level === level || isLearnSubject(id))).map((r) => r.right)); // prettier-ignore
   return (
     <LearnPage
       category="daily"
       onBack={onBack}
-      text="Ten questions in every round, from flags to food. Each answer is explained."
+      text="From black holes to break-even points. Every answer is explained, and every subject has a quiz of its own."
       art={
         <div className="flex flex-wrap items-center justify-center gap-6 rounded-3xl bg-white/12 p-5 lg:justify-start">
           <CalendarCheck aria-hidden className="size-16 shrink-0" strokeWidth={1.3} />
@@ -416,6 +468,68 @@ export function QuizPage({
         </div>
       }
     >
+      <Reveal>
+        <div
+          className="lh-hero flex flex-wrap items-center gap-5 rounded-3xl p-6"
+          style={paletteVars('plum')}
+        >
+          <span aria-hidden className="lh-hero-light" />
+          <CalendarRange aria-hidden className="size-14 shrink-0" strokeWidth={1.3} />
+          <div className="min-w-0 flex-1 basis-60">
+            <p className="text-h2 text-white">This week’s challenge</p>
+            <p className="mt-1 text-body text-white/95">
+              {didWeek
+                ? 'You have done it. A new one starts on Monday.'
+                : 'One question from each of the 18 subjects. You can stop and go on later.'}
+            </p>
+          </div>
+          <Button
+            size="lg"
+            disabled={didWeek}
+            data-testid="learn-weekly"
+            onClick={() => onRound({ quiz: 'weekly', level: 'intermediate' })}
+            className="bg-white text-[var(--lh-deep)] hover:bg-white/90"
+          >
+            {didWeek ? 'Done' : 'Start'}
+          </Button>
+        </div>
+      </Reveal>
+      <Section
+        title="Quizzes by subject"
+        text="Ten questions each. A right answer is worth 2 points."
+      >
+        <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+          {categories
+            .filter((k) => k.on && k.group === 'subjects')
+            .map((k, i) => {
+              const id = k.id as LearnSubjectId;
+              const top = best(id);
+              return (
+                <Reveal as="li" key={id} i={i % 6} className="flex">
+                  <Tint palette={k.palette} className="flex w-full">
+                    <Press
+                      tilt
+                      onClick={() =>
+                        onRound({ quiz: id, level: 'intermediate', path: id, lesson: 'quiz' })
+                      }
+                      data-testid={`learn-quiz-${id}`}
+                    >
+                      <span className="lh-hero flex h-24 items-center justify-center">
+                        <SubjectArt id={id} className="h-20" />
+                      </span>
+                      <span className="flex flex-1 flex-col p-3">
+                        <span className="text-label text-text">{k.label}</span>
+                        <span className="lh-text mt-auto pt-1 text-meta">
+                          {top ? `Best ${top} of 10` : 'Not played yet'}
+                        </span>
+                      </span>
+                    </Press>
+                  </Tint>
+                </Reveal>
+              );
+            })}
+        </ul>
+      </Section>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs
           label="Level"
@@ -435,11 +549,11 @@ export function QuizPage({
         </p>
       </div>
       <Section
-        title="Choose a subject"
+        title="Places and things"
         text={`Each right answer on this level is worth ${LEARN_LEVELS[level].points} ${LEARN_LEVELS[level].points === 1 ? 'point' : 'points'}`}
       >
         <ul className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-          {(Object.keys(LEARN_QUIZZES) as LearnQuizId[]).map((id, i) => {
+          {LEARN_CLASSIC_QUIZZES.map((id, i) => {
             const Icon = QUIZ_ICON[id];
             const top = best(id);
             return (

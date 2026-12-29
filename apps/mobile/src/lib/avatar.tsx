@@ -1,5 +1,6 @@
 import {
   featureUsable,
+  avatarShot,
   renderAvatarSvg,
   type MyEntitlements,
   type AvatarAnimation,
@@ -21,9 +22,10 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Platform, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { useWorkspace } from '../state/AppProvider';
+import { useAvatarPicture } from './avatarPictures';
 import { entitlements } from './entitlementLoads';
 
 /** Avatar Studio on the phone (docs/avatar-studio.md): same API and art as the web. */
@@ -290,15 +292,35 @@ function useMotionStyle(kind: AvatarAnimation | undefined) {
 
 type ArtProps = { spec: AvatarSpec; size: number; label?: string } & RenderAvatarOptions;
 
-/** The avatar drawn with react-native-svg. Pass a ref to read it back as a PNG. */
+/** An avatar: the picture of a 3D one, or a drawn one. Pass a ref to read it back as a PNG. */
 export const AvatarArt = memo(
   forwardRef<unknown, ArtProps>(function AvatarArt({ spec, size, label, animate, ...o }, ref) {
-    const xml = useMemo(
-      () => renderAvatarSvg(spec, o),
+    // Phones move the whole picture (useMotionStyle), so one still is enough.
+    const shot = useMemo(
+      () => avatarShot(spec, o),
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [spec, o.expression, o.pose, o.sticker?.id, o.caption, o.nameplate, o.idPrefix],
+      [spec, o.expression, o.pose, o.sticker?.id, o.cutout],
+    );
+    const figure = useAvatarPicture(shot);
+    const xml = useMemo(
+      () => (figure === undefined ? null : renderAvatarSvg(spec, { ...o, figure })),
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      [spec, figure, o.expression, o.pose, o.sticker?.id, o.sticker?.caption, o.caption, o.nameplate, o.idPrefix], // prettier-ignore
     );
     const moving = useMotionStyle(animate);
+    if (!xml)
+      return (
+        <View
+          accessibilityLabel={label}
+          accessible={!!label}
+          style={{
+            width: size,
+            height: size,
+            borderRadius: size / 6,
+            backgroundColor: 'rgba(127,127,127,0.14)',
+          }}
+        />
+      );
     const art = (
       <SvgXml
         xml={xml}

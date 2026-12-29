@@ -5,6 +5,7 @@ import { GEO_COUNTRIES } from './brain-geo-data.js';
 import {
   LEARN_CONTINENTS,
   LEARN_FILES,
+  LEARN_SOURCES,
   learnCity,
   learnKinds,
   learnRegionFile,
@@ -19,6 +20,7 @@ import {
   type LearnRegionsFile,
 } from './learning.js';
 import { readWorld, sunAt, whatIsAt, type LearnTopo } from './learning-map.js';
+import { learnAbout } from './learning-facts.js';
 import { learnIndex, learnSearch } from './learning-search.js';
 
 const load = <T>(f: string): T =>
@@ -28,6 +30,26 @@ const cities = load<LearnCityRow[]>(LEARN_FILES.cities).map(learnCity);
 const world = readWorld(load<LearnTopo>(LEARN_FILES.world));
 const by = new Map(countries.map((c) => [c.code, c]));
 const nameOf = (c: string) => by.get(c)?.name;
+
+describe('what World Explorer tells about a place', () => {
+  it('has something for every country and territory, always with its source', () => {
+    for (const c of countries) {
+      const facts = learnAbout(c, countries);
+      expect(facts.length, c.name).toBeGreaterThan(1);
+      expect(new Set(facts.map((f) => f.id)).size, c.name).toBe(facts.length);
+      for (const f of facts) {
+        expect(LEARN_SOURCES[f.source], f.id).toBeTruthy();
+        expect(f.text, f.id).not.toMatch(/undefined|null|NaN|Infinity|(?<![.\d])1 people/);
+      }
+    }
+  });
+  it('leaves out what is not known', () => {
+    const c = { ...by.get('JP')!, area: undefined, pop: undefined } as unknown as LearnCountry;
+    const ids = learnAbout(c, countries).map((f) => f.id);
+    for (const id of ['area', 'people', 'share', 'dense'])
+      expect(ids).not.toContain(`about-${id}-JP`);
+  });
+});
 
 describe('the country records', () => {
   it('cover all 249 ISO codes and Kosovo, 193 of them UN members', () => {

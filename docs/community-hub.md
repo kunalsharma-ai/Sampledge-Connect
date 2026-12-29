@@ -1,6 +1,6 @@
-# Teams & Channels: the community hub
+# Community Hub
 
-Channels with a page, a company feed and a chat, for people who work together. Web, desktop and
+Called Teams & Channels until 2026-12-28. Channels with a page, a company feed and a chat, for people who work together. Web, desktop and
 phone, light and dark. Work accounts only: personal accounts keep the Feed and Communities.
 
 Built in five stages. This page describes what works today.
@@ -43,9 +43,9 @@ Kunal's rule: these stay separate inside, whatever the screen shows.
 
 ## Feed and posts
 
-- Kinds: update, question, poll, project update, achievement, appreciation, event, announcement
-  (channel admins). Up to 10 photos, videos or files.
-- Six reactions, comments with replies, share into another channel, save, copy link, edit, delete,
+- Kinds: update, question, poll, project update, achievement, launch, milestone, celebration, appreciation,
+  event, announcement (channel admins). Good news gets a coloured ribbon. Up to 10 photos, videos or files.
+- Nine reactions, on posts and on comments; comments with replies, emoji and up to 4 files, share into another channel, save, copy link, edit, delete,
   pin, drafts, `@people` and `#topics`. A shared post is shown only to people who can see the original.
 - Views: For you, Following, Latest, Popular, Most discussed, Important; also Saved, My posts, Drafts.
   15 posts at a time, more while you scroll.
@@ -54,8 +54,11 @@ Kunal's rule: these stay separate inside, whatever the screen shows.
 
 ## Announcements
 
-- Ten kinds: general, management, HR, holiday, policy update, recognition, important, emergency, event,
-  business update. Important has an orange edge; only an emergency is red.
+- Thirteen kinds: general, management, HR, holiday, policy update, recognition, important, emergency, event,
+  business update, internal news, training, product or service. Important has an orange edge; only an emergency is red.
+- **Urgent**: an emergency notifies everyone it is for at once, also people who muted the channel, and
+  stays as a red strip above every screen (`GET /v1/hub/urgent`) until the person closes it, or confirms it when
+  it asks for that. Without an end date the strip goes after 7 days.
 - **Who it is for**: everyone who follows the channel, or only chosen teams and people. For everyone
   else a targeted announcement doesn't exist: not in feeds, counts, comments, topics, or by its address,
   and it can't be shared. Someone who can't open the channel doesn't get it either, also when chosen.
@@ -158,9 +161,13 @@ A channel you can't see answers "not found", also by its address.
 | Channel owner and admins                         | Change the page and rules, pin, moderate, see the channel's analytics      |
 | `community.manage` (Super Admin; Admins with it) | The same in every open channel, the hub's menu, guidelines, Discover picks |
 
-An Admin has `community.manage` only when the Super Admin switched **Teams & Channels** on for them. A private
+An Admin has `community.manage` only when the Super Admin switched **Community Hub** on for them. A private
 channel stays closed to all of them unless they are in it, and Console Admins have no way in at all.
 `apps/api/test/community-roles.test.ts` asks every route as ten kinds of account; a new route needs a line there.
+
+Hub settings → **Who can do what** (`HubSettings.powers`) keeps four things for hub managers, or leaves them to
+channel admins: announcements, urgent notices, keeping posts on top, and the social media links on the Company
+page (hub managers only from the start).
 
 The menu is a setting: entries can be renamed, ordered, hidden or kept for admins, and it decides who can start
 channels. Plan switches: features `community.*` ([entitlements](entitlements.md)).

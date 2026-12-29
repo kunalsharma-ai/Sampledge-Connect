@@ -63,7 +63,7 @@ const MOVED = [
   'module_keys',
   'webhook_subscriptions',
   'integration_access',
-  // Teams & Channels (docs/community-hub.md). Its settings stay: an organization has one set.
+  // Community Hub (docs/community-hub.md). Its settings stay: an organization has one set.
   'hub_channels',
   'hub_follows',
   'hub_posts',
@@ -87,6 +87,7 @@ const MOVED = [
   'social_posts',
   'social_deliveries',
   'social_stats',
+  'social_library',
   'creative_items',
   'creative_links',
   'kh_items',

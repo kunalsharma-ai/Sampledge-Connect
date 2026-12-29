@@ -1,5 +1,6 @@
 import type { LearnSpot, LearnWorld } from '@sampledge/contracts';
 import type { SkyThemeId } from './globe-fx-themes';
+import type { Inset } from './view-inset';
 import type { LabelData, MapLayers, MapPaths, MapStyle, Pictures } from './map-paint';
 
 /** What the globe and the flat map have in common, so the screen drives either the same way. */
@@ -48,6 +49,8 @@ export interface MapEngine {
   /** Pan by a part of the view (arrow keys). */
   nudge(dx: number, dy: number): void;
   centre(): [number, number];
+  /** What floating panels cover: the middle of the map moves out of their way. */
+  inset(i: Inset): void;
   redraw(): void;
   dispose(): void;
 }

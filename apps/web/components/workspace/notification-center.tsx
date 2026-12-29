@@ -26,11 +26,12 @@ import {
   popupContainerClass,
   type PopupData,
 } from '../notifications/popup';
+import { LiveAlert, liveAlertOf, type LiveAlertData } from '../notifications/live-alert';
 import { cn } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useMyBlockedIds } from '@/lib/my-safety';
 import { useCallSounds } from '@/lib/call-sounds';
-import { useEngine } from '@/lib/engine';
+import { useEngine, useEngineChange } from '@/lib/engine';
 import { useNotificationPrefs } from '@/lib/notification-prefs';
 import { desktopApp } from '@/lib/desktop';
 import { firstTime, playTone } from '@/lib/notification-sounds';
@@ -55,6 +56,8 @@ interface Banner extends PopupData {
   groupKey?: string;
   /** Close after this long; null = stays until closed. */
   durationMs?: number | null;
+  /** Somebody is live: shown as its own card, with Join. */
+  live?: LiveAlertData;
 }
 
 /** Tasks, requests, projects, notes…: their section's own icon and colours. */
@@ -226,6 +229,11 @@ export function NotificationCenter({
         ids.forEach((k) => firstTime(k, 'seen'));
         return 'shown';
       }
+      // About the broadcast on screen (somebody asks to watch): its own panel shows it.
+      if (front && b.target.liveId && b.target.liveId === document.body.dataset.liveOn) {
+        ids.forEach((k) => firstTime(k, 'seen'));
+        return 'shown';
+      }
       const plan = planInAppNotification(
         p,
         {
@@ -263,7 +271,14 @@ export function NotificationCenter({
             ...shaped,
             id,
             groupKey: plan.groupKey,
-            durationMs: b.category === 'calls' ? 30_000 : plan.durationMs,
+            durationMs:
+              b.category === 'calls'
+                ? 30_000
+                : b.live && plan.durationMs
+                  ? Math.max(plan.durationMs, 12_000)
+                  : plan.durationMs,
+            // Previews off, or a hidden person: the card would say what the settings hide.
+            live: plan.title === b.title && plan.body === b.body ? b.live : undefined,
             priority: plan.priority,
           });
         if (plan.delayMs) setTimeout(show, plan.delayMs);
@@ -312,6 +327,12 @@ export function NotificationCenter({
 
   // A SampForce card for a SampConnect notification was clicked: SampForce opened its panel, this opens the chat.
   React.useEffect(() => onEmbedOpen((t) => live.current.onOpen(t as PushTarget)), []);
+
+  // The broadcast ended while its card was up: nothing to join anymore.
+  useEngineChange(['notificationDone'], (e) => {
+    if (e.type === 'notificationDone')
+      setBanners((bs) => bs.filter((b) => !b.live || `live:${b.live.liveId}` !== e.messageId));
+  });
 
   // The Notification studio's "Show a test pop-up".
   useOnScreenEvent<{ category?: NotificationCategory; title?: string; body?: string } | undefined>(
@@ -375,8 +396,17 @@ export function NotificationCenter({
                 ...notificationTargetOf(n, live.current.space),
                 ...(workKindOf(n) ? { type: 'work' } : {}),
               },
+              live: liveAlertOf(
+                notificationTargetOf(n, live.current.space),
+                actor.name,
+                n.preview ?? '',
+              ),
               // Each thing given to you is its own pop-up; chat ones fold per chat.
-              groupKey: workKindOf(n) ? n.notificationId : (n.conversationId ?? n.actorId),
+              groupKey: n.liveId
+                ? `live:${n.liveId}`
+                : workKindOf(n)
+                  ? n.notificationId
+                  : (n.conversationId ?? n.actorId),
             },
             {
               priority: live.current.prefs.priorityUserIds.includes(n.actorId),
@@ -493,6 +523,7 @@ export function NotificationCenter({
             avatar: a.avatar,
             target: a.target,
             otherSpace,
+            live: liveAlertOf(a.target, a.title, a.body),
             groupKey:
               typeof a.target.conversationId === 'string' ? a.target.conversationId : a.actorId,
           },
@@ -559,6 +590,12 @@ export function NotificationCenter({
           avatar: null,
           ...tintOf(d as unknown as Notification),
           target: d,
+          live: liveAlertOf(
+            d,
+            // The push says "🔴 Asha is live"; the card has its own words for that.
+            p.title.replace(/^🔴 /u, '').replace(/ (is live|invited you)$/, ''),
+            p.body,
+          ),
           groupKey:
             typeof d.conversationId === 'string'
               ? d.conversationId
@@ -647,6 +684,7 @@ function LivePopup({
   onMute: () => void;
 }) {
   const { prefs } = useNotificationPrefs();
+  const { space } = useAuth();
   const [paused, setPaused] = React.useState(false);
   // The parent hands a new onClose on every render (and it re-renders on every live update), so
   // the timer must not restart with it: that kept pop-ups up until the X was pressed. Hovering
@@ -664,6 +702,20 @@ function LivePopup({
       left.current = Math.max(1500, left.current - (Date.now() - started));
     };
   }, [paused, duration]);
+  if (banner.live)
+    return (
+      <LiveAlert
+        live={banner.live}
+        avatar={banner.avatar}
+        look={look}
+        durationMs={duration}
+        paused={paused}
+        mayQuiet={space === 'network'}
+        onPause={(v) => prefs.timing.pauseOnHover && setPaused(v)}
+        onOpen={onOpen}
+        onClose={onClose}
+      />
+    );
   const isChat =
     banner.category === 'messages' ||
     banner.category === 'groups' ||

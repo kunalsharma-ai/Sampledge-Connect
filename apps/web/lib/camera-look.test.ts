@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CALL_APPEARANCE, isNeutralAppearance } from '@sampledge/contracts';
-import { faceWarps, lookParams, type Point } from './camera-look';
+import { DEFAULT_CALL_APPEARANCE, FACE_MORPHS, isNeutralAppearance } from '@sampledge/contracts';
+import { bulged, faceBulges, faceWarps, lookParams, type Point } from './camera-look';
 
 describe('camera looks', () => {
   it('adds the filter to the sliders and keeps the numbers in range', () => {
@@ -54,5 +54,44 @@ describe('camera looks', () => {
     // The left side of the nose moves right.
     expect(w.shifts[26]).toBeGreaterThan(0);
     expect(faceWarps(new Map(), 1280, 720, { faceSlim: 50, eyes: 0, nose: 0 })).toBeNull();
+  });
+});
+
+describe('face shapes', () => {
+  const lm: Point[] = [];
+  for (const [i, x, y] of [
+    [234, 0.35, 0.45],
+    [454, 0.65, 0.45],
+    [4, 0.5, 0.48],
+    [33, 0.4, 0.4],
+    [133, 0.46, 0.4],
+    [362, 0.54, 0.4],
+    [263, 0.6, 0.4],
+    [61, 0.45, 0.58],
+    [291, 0.55, 0.58],
+    [152, 0.5, 0.7],
+  ] as const)
+    lm[i] = { x, y };
+
+  it('sit on the parts of the face they change', () => {
+    // The phone app checks the same numbers (FaceWarpsTest.kt).
+    const got = faceBulges(lm, 1280, 720, [
+      { at: 'leftEye', r: 0.32, k: 0.58 },
+      { at: 'mouth', r: 0.36, k: -0.6 },
+      { at: 'chin', r: 0.4, k: -0.5 },
+    ]);
+    const want = [550.4, 288, 122.88, 0.58, 640, 417.6, 138.24, -0.6, 640, 504, 153.6, -0.5];
+    got.forEach((v, i) => expect(v).toBeCloseTo(want[i]!, 2));
+    expect(got).toHaveLength(want.length);
+  });
+
+  it('move what is worn along with the face, and nothing outside them', () => {
+    const b = faceBulges(lm, 1280, 720, FACE_MORPHS['big-mouth']);
+    const [cx, cy, r] = b as [number, number, number];
+    const out = bulged({ x: cx + r * 0.3, y: cy }, b);
+    expect(out.x).toBeGreaterThan(cx + r * 0.3);
+    expect(out.x).toBeLessThan(cx + r);
+    expect(out.y).toBeCloseTo(cy);
+    expect(bulged({ x: cx + r * 1.1, y: cy }, b)).toEqual({ x: cx + r * 1.1, y: cy });
   });
 });

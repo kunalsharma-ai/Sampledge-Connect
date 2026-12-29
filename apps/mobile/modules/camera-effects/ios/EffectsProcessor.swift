@@ -63,7 +63,7 @@ final class EffectsProcessor: NSObject, LKRNVideoFrameProcessorDelegate {
   }
 }
 
-private let paramCount = 72
+private let paramCount = 101
 
 final class EffectsGpu {
   private let device: MTLDevice
@@ -92,6 +92,9 @@ final class EffectsGpu {
   private var requestedKey: String?
   private var bgKey: String?
   private var bgTex: MTLTexture?
+
+  private lazy var art = PictureTexture(loader)
+  private lazy var scene = PictureTexture(loader)
 
   init?() {
     guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
@@ -165,6 +168,9 @@ final class EffectsGpu {
     P[10] = look.lowLight
     P[11] = look.sharpness
     P[12] = look.smoothing
+    P[72] = look.split
+    P[73] = look.fade
+    P[74] = look.tint
     P[13] = Float(rotation)
     P[14] = full ? 1 : 0
 
@@ -211,15 +217,31 @@ final class EffectsGpu {
       if o.mode != .off { hasMask = true }
     }
 
-    if o.shaping, let points = vision.face.current(now: ProcessInfo.processInfo.systemUptime),
-      let warps = faceWarps(points, w: Float(w), h: Float(h), slim: o.slim, eyes: o.eyes, nose: o.nose)
-    {
-      P[15] = Float(warps.shiftCount)
-      P[16] = Float(warps.eyeCount)
-      P[17] = warps.eyeScale
-      for i in 0..<min(32, warps.shifts.count) { P[26 + i] = warps.shifts[i] }
-      for i in 0..<min(8, warps.radii.count) { P[58 + i] = warps.radii[i] }
-      for i in 0..<min(6, warps.eyes.count) { P[66 + i] = warps.eyes[i] }
+    let artReady = art.ready(
+      o.art.isEmpty ? nil : o.art.joined(separator: "|"), load: { Backgrounds.stack(o.art) },
+      upload: upload)
+    let sceneReady = scene.ready(
+      o.scene, load: { o.scene.flatMap { Backgrounds.load($0) } }, upload: upload)
+    let now = ProcessInfo.processInfo.systemUptime
+    if o.shaping, let points = vision.face.current(now: now) {
+      if let warps = faceWarps(points, w: Float(w), h: Float(h), slim: o.slim, eyes: o.eyes, nose: o.nose) {
+        P[15] = Float(warps.shiftCount)
+        P[16] = Float(warps.eyeCount)
+        P[17] = warps.eyeScale
+        for i in 0..<min(32, warps.shifts.count) { P[26 + i] = warps.shifts[i] }
+        for i in 0..<min(8, warps.radii.count) { P[58 + i] = warps.radii[i] }
+        for i in 0..<min(6, warps.eyes.count) { P[66 + i] = warps.eyes[i] }
+      }
+      let bulges = faceBulges(points, w: Float(w), h: Float(h), shape: o.bulges)
+      P[75] = Float(bulges.count / 4)
+      for i in 0..<min(16, bulges.count) { P[76 + i] = bulges[i] }
+      if artReady || sceneReady, let map = artMap(points, w: Float(w), h: Float(h)) {
+        P[92] = artReady ? 1 : 0
+        P[93] = sceneReady ? 1 : 0
+        let cells = Double(artCells * artCells)
+        P[94] = Float((now.truncatingRemainder(dividingBy: artLoop) / artLoop * cells).rounded(.down))
+        for i in 0..<6 { P[95 + i] = map[i] }
+      }
     }
     P[18] = bgMode
     P[19] = hasMask ? 1 : 0
@@ -245,6 +267,8 @@ final class EffectsGpu {
     enc.setTexture(maskTex ?? blank, index: 3)
     enc.setTexture(blurred, index: 4)
     enc.setTexture(bgReady ? (bgTex ?? blank) : blank, index: 5)
+    enc.setTexture(artReady ? (art.texture ?? blank) : blank, index: 6)
+    enc.setTexture(sceneReady ? (scene.texture ?? blank) : blank, index: 7)
     enc.setBytes(P, length: paramCount * 4, index: 0)
     dispatch(enc, mainPipeline, w, h)
     enc.setComputePipelineState(nv12Pipeline)
@@ -259,7 +283,11 @@ final class EffectsGpu {
     if cmd.status != .completed { return nil }
 
     if let sb = smallBuffer, wantMask || wantFace {
-      vision.submit(sb, wantMask: wantMask, wantFace: wantFace)
+      // Filters have to follow the face closely; for shaping alone every third look is enough,
+      // because the face moves less than the edges of a person.
+      let close = o.wearing || !o.bulges.isEmpty
+      vision.submit(
+        sb, wantMask: wantMask, wantFace: wantFace, faceEvery: close ? (o.saver ? 2 : 1) : 3)
     }
     return out
   }
@@ -352,7 +380,7 @@ final class EffectsGpu {
     let w = image.width
     let h = image.height
     var bytes = [UInt8](repeating: 0, count: w * h * 4)
-    let info = CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+    let info = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
     guard let ctx = CGContext(
       data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info)
@@ -363,6 +391,41 @@ final class EffectsGpu {
     guard let tex = device.makeTexture(descriptor: d) else { return nil }
     tex.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: bytes, bytesPerRow: w * 4)
     return tex
+  }
+}
+
+/// Pictures for one texture, loaded off the capture queue; the newest finished one is used.
+final class PictureTexture {
+  private let loader: DispatchQueue
+  private let lock = NSLock()
+  private var loaded: (String, CGImage)?
+  private var requested: String?
+  private var uploaded: String?
+  private(set) var texture: MTLTexture?
+
+  init(_ loader: DispatchQueue) { self.loader = loader }
+
+  /// Starts loading for this key if needed; true once it is on the GPU.
+  func ready(_ key: String?, load: @escaping () -> CGImage?, upload: (CGImage) -> MTLTexture?) -> Bool {
+    guard let key else { return false }
+    if key != requested {
+      requested = key
+      loader.async { [weak self] in
+        guard let image = load(), let self else { return }
+        self.lock.lock()
+        self.loaded = (key, image)
+        self.lock.unlock()
+      }
+    }
+    lock.lock()
+    let l = loaded
+    if l?.0 == key { loaded = nil }
+    lock.unlock()
+    if let l, l.0 == key, let tex = upload(l.1) {
+      texture = tex
+      uploaded = key
+    }
+    return uploaded == key
   }
 }
 
@@ -403,7 +466,7 @@ final class VisionRunner {
     return m
   }
 
-  func submit(_ pb: CVPixelBuffer, wantMask: Bool, wantFace: Bool) {
+  func submit(_ pb: CVPixelBuffer, wantMask: Bool, wantFace: Bool, faceEvery: Int) {
     lock.lock()
     if busy {
       lock.unlock()
@@ -417,8 +480,7 @@ final class VisionRunner {
         busy = false
         lock.unlock()
       }
-      // The face moves less than the edges of a person: every third look is enough.
-      let lookForFace = wantFace && tick % 3 == 0
+      let lookForFace = wantFace && tick % faceEvery == 0
       tick += 1
       var requests: [VNRequest] = []
       if wantMask { requests.append(segmentation) }
@@ -464,7 +526,8 @@ final class VisionRunner {
         }
         let points = mediaPipePoints(
           contour: pts(lm.faceContour), crest: pts(lm.noseCrest), nose: pts(lm.nose),
-          leftEye: pts(lm.leftEye), rightEye: pts(lm.rightEye))
+          leftEye: pts(lm.leftEye), rightEye: pts(lm.rightEye),
+          lips: pts(lm.outerLips))
         face.update(points, now: now)
       }
     }

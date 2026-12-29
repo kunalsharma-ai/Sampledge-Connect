@@ -38,4 +38,16 @@ class EffectsOptionsTest {
     assertEquals(BackgroundMode.BLUR, o.mode)
     assertNull(o.look)
   }
+
+  @Test
+  fun readsFaceFilters() {
+    val o =
+      EffectsOptions.parse(
+        """{"background":{"mode":"off"},"look":null,"filters":{"art":["file:///a.webp","file:///b.webp"],"scene":null,"bulges":[{"at":"nose","r":0.34,"k":5}],"saver":true}}""",
+      )
+    assertEquals(listOf("file:///a.webp", "file:///b.webp"), o.art)
+    assertNull(o.scene)
+    assertEquals(0.8f, o.bulges.single().k, 1e-6f)
+    assertTrue(o.saver && o.wearing && o.shaping && o.active)
+  }
 }

@@ -1,9 +1,14 @@
 import {
+  FILTER_ART_ORDER,
+  faceMorph,
   lookParams,
   type CallAppearance,
   type CallBackgroundChoice,
   type CallBackgroundState,
+  type FaceBulge,
+  type FaceFilterId,
   type LookParams,
+  type WornFilters,
 } from '@sampledge/contracts';
 
 /** What the native camera processor draws behind you. Pictures are local files. */
@@ -20,12 +25,15 @@ export interface NativeEffectsOptions {
   look: LookParams | null;
   /** Face shaping strengths, 0..1. */
   face: { slim: number; eyes: number; nose: number };
+  /** Face filters: pictures worn on the face (back to front), an effect around you, a face shape. */
+  filters: { art: string[]; scene: string | null; bulges: FaceBulge[]; saver: boolean };
 }
 
 export const NO_NATIVE_EFFECTS: NativeEffectsOptions = {
   background: { mode: 'off' },
   look: null,
   face: { slim: 0, eyes: 0, nose: 0 },
+  filters: { art: [], scene: null, bulges: [], saver: false },
 };
 
 /** True when the look (not counting face shaping) leaves the picture as it is. */
@@ -48,7 +56,13 @@ export interface EffectPictures {
   image: string | null;
   /** The organization logo as a PNG or JPEG file, for the company background. */
   logo: string | null;
+  /** The filters that are pictures, by id. One that couldn't be read is missing. */
+  filters: Partial<Record<FaceFilterId, string>>;
 }
+
+/** The worn filters that are pictures (a face shape is not). */
+export const filterPictures = (w: WornFilters): FaceFilterId[] =>
+  [...FILTER_ART_ORDER, 'scene' as const].flatMap((slot) => w[slot] ?? []);
 
 /**
  * The camera options for what applies in calls now (the organization's rule, my pick or the
@@ -59,12 +73,20 @@ export interface EffectPictures {
 export function nativeEffectsOptions(
   state: Pick<CallBackgroundState, 'effective' | 'appearance' | 'brand'>,
   pictures: EffectPictures,
+  filters: { worn: WornFilters; saver: boolean },
 ): NativeEffectsOptions {
   const a = state.appearance;
+  const picture = (slot: keyof WornFilters) => pictures.filters[filters.worn[slot]!] ?? null;
   return {
     background: nativeBackground(state.effective, state.brand, pictures),
     look: isNeutralLook(a) ? null : lookParams(a),
     face: { slim: a.faceSlim / 100, eyes: a.eyes / 100, nose: a.nose / 100 },
+    filters: {
+      art: FILTER_ART_ORDER.flatMap((slot) => picture(slot) ?? []),
+      scene: picture('scene'),
+      bulges: faceMorph(filters.worn),
+      saver: filters.saver,
+    },
   };
 }
 
@@ -95,7 +117,14 @@ function nativeBackground(
 
 /** True when the camera has nothing to do (the processor is then switched off). */
 export const nativeEffectsOff = (o: NativeEffectsOptions) =>
-  o.background.mode === 'off' && !o.look && !o.face.slim && !o.face.eyes && !o.face.nose;
+  o.background.mode === 'off' &&
+  !o.look &&
+  !o.face.slim &&
+  !o.face.eyes &&
+  !o.face.nose &&
+  !o.filters.art.length &&
+  !o.filters.scene &&
+  !o.filters.bulges.length;
 
 /** A stable file name for a downloaded picture (an upload's id, or a hash of its address). */
 export function pictureCacheName(url: string): string {

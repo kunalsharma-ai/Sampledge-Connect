@@ -33,6 +33,12 @@ const ABSENT =
 export const absentInConnect = (method: string, path: string) =>
   method === 'GET' && ABSENT.test(path) && isConnect();
 
-/** Shared texts name the product; members of the panels know it as SAM Connect. */
+/** Shared texts name the product and its sections; members of the panels know them by these names. */
+const NAMES: [RegExp, string][] = [
+  [/SampConnect/g, 'SAM Connect'],
+  [/My Learning Hub/g, 'Learning Hub'],
+  [/3D Avatar Studio/g, 'Avatar Studio'],
+  [/Vibe Live/g, 'Live'],
+];
 export const inConnect = (text: string) =>
-  isConnect() ? text.replaceAll('SampConnect', 'SAM Connect') : text;
+  isConnect() ? NAMES.reduce((s, [from, to]) => s.replace(from, to), text) : text;

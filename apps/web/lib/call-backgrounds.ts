@@ -10,11 +10,13 @@ import {
 import {
   CALL_BACKGROUND_PRESETS,
   DEFAULT_CALL_APPEARANCE,
+  FilterFavouritesSchema,
   callBackgroundImagePath,
   type CallAppearance,
   type CallBackgroundChoice,
   type CallBackgroundState,
   type CallBackgroundUpload,
+  type FaceFilterId,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
 import { useAuth } from './auth';
@@ -44,12 +46,18 @@ export interface BackgroundController {
   /** How I look on camera; changes show at once and are saved shortly after. */
   appearance: CallAppearance;
   setAppearance(patch: Partial<CallAppearance>): void;
+  /** Starred face filters, newest first. */
+  favourites: readonly FaceFilterId[];
+  setFavourites(ids: FaceFilterId[]): void;
   error: string | null;
 }
 
 const STATE_KEY = 'calls.background';
 const PENDING_KEY = 'calls.background.pending';
 const LOOK_PENDING_KEY = 'calls.appearance.pending';
+const STARS_PENDING_KEY = 'calls.filters.pending';
+const STARS_PATH = '/v1/me/camera-filters/favourites';
+const NO_STARS: readonly FaceFilterId[] = [];
 
 export function useMemberCallBackground(): BackgroundController {
   const { getAccessToken } = useAuth();
@@ -98,6 +106,11 @@ export function useMemberCallBackground(): BackgroundController {
         if (look) {
           await apiRequest('PUT', '/v1/me/call-appearance', { token, body: look.value });
           await db.meta.delete(LOOK_PENDING_KEY);
+        }
+        const stars = await db.meta.get(STARS_PENDING_KEY);
+        if (stars) {
+          await apiRequest('PUT', STARS_PATH, { token, body: { favourites: stars.value } });
+          await db.meta.delete(STARS_PENDING_KEY);
         }
         let s = await apiRequest<CallBackgroundState>('GET', '/v1/me/call-background', { token });
         // Blur used to be saved per device; carry it over to the account once.
@@ -232,9 +245,37 @@ export function useMemberCallBackground(): BackgroundController {
     [getAccessToken, save, db],
   );
 
+  const setFavourites = React.useCallback(
+    (favourites: FaceFilterId[]) => {
+      setError(null);
+      setState((s) => {
+        if (!s) return s;
+        const next = { ...s, filterFavourites: favourites };
+        void db.meta.put({ key: STATE_KEY, value: next });
+        return next;
+      });
+      void (async () => {
+        try {
+          const token = await getAccessToken();
+          await apiRequest('PUT', STARS_PATH, { token, body: { favourites } });
+        } catch (e) {
+          if (e instanceof ApiFailure && e.status === 0) {
+            await db.meta.put({ key: STARS_PENDING_KEY, value: favourites });
+            return;
+          }
+          setError(e instanceof Error ? e.message : 'Could not save your favourites');
+          setVersion((v) => v + 1);
+        }
+      })();
+    },
+    [getAccessToken, db],
+  );
+
   return {
     appearance,
     setAppearance,
+    favourites: state?.filterFavourites ?? NO_STARS,
+    setFavourites,
     effective: state?.effective ?? { kind: 'none' },
     choice: state?.choice ?? null,
     locked: !!state?.policy.enforceLogo,
@@ -252,15 +293,19 @@ export function useMemberCallBackground(): BackgroundController {
 
 const GUEST_KEY = 'sampledge.guestBackground';
 const GUEST_LOOK_KEY = 'sampledge.guestAppearance';
+const GUEST_STARS_KEY = 'sampledge.guestFilterFavourites';
 
 /** Guests (no account): blur or a prebuilt image, remembered in this browser. */
 export function useGuestCallBackground(): BackgroundController {
   const [choice, setChoice] = React.useState<CallBackgroundChoice | null>(null);
   const [appearance, setLook] = React.useState<CallAppearance>(DEFAULT_CALL_APPEARANCE);
+  const [favourites, setStars] = React.useState<readonly FaceFilterId[]>(NO_STARS);
   React.useEffect(() => {
     try {
       const raw = localStorage.getItem(GUEST_LOOK_KEY);
       if (raw) setLook({ ...DEFAULT_CALL_APPEARANCE, ...(JSON.parse(raw) as CallAppearance) });
+      const stars = localStorage.getItem(GUEST_STARS_KEY);
+      if (stars) setStars(FilterFavouritesSchema.parse(JSON.parse(stars)));
     } catch {
       /* private mode */
     }
@@ -289,6 +334,15 @@ export function useGuestCallBackground(): BackgroundController {
     allowLogo: false,
     allowUpload: false,
     error: null,
+    favourites,
+    setFavourites(ids) {
+      setStars(ids);
+      try {
+        localStorage.setItem(GUEST_STARS_KEY, JSON.stringify(ids));
+      } catch {
+        /* lasts for this visit only */
+      }
+    },
     appearance,
     setAppearance(patch) {
       setLook((a) => {
@@ -468,25 +522,39 @@ export async function backgroundImageFor(
   return null;
 }
 
-function cameraTrack(room: Room): LocalVideoTrack | null {
-  const pub = room.localParticipant.getTrackPublication(Track.Source.Camera);
-  return (pub?.track as LocalVideoTrack | undefined) ?? null;
+/** Where effects go: a call's camera (a new track each time it is turned on), or one track. */
+export interface CameraTarget {
+  track(): LocalVideoTrack | null;
+}
+const roomCameras = new WeakMap<Room, CameraTarget>();
+/** My camera in a call. */
+export function roomCamera(room: Room): CameraTarget {
+  let c = roomCameras.get(room);
+  if (!c) {
+    c = {
+      track: () =>
+        (room.localParticipant.getTrackPublication(Track.Source.Camera)?.track as
+          LocalVideoTrack | undefined) ?? null,
+    };
+    roomCameras.set(room, c);
+  }
+  return c;
 }
 
-type Effects = import('./camera-effects').EffectsOptions;
-/** What each call's camera should show; both hooks below write their half. */
-const wanted = new WeakMap<Room, Effects>();
-const running = new WeakMap<Room, { busy: boolean; again: boolean; last: Promise<void> }>();
+export type Effects = import('./camera-effects').EffectsOptions;
+/** What each camera should show; background, look and face filters each write their part. */
+const wanted = new WeakMap<CameraTarget, Effects>();
+const running = new WeakMap<CameraTarget, { busy: boolean; again: boolean; last: Promise<void> }>();
 
 /**
- * Puts the wanted background and look on my camera (or takes effects off). Calls made while one
- * is running are folded into one more pass, so dragging a slider never piles up work.
+ * Puts the wanted effects on my camera (or takes them off). Calls made while one is running are
+ * folded into one more pass, so dragging a slider never piles up work.
  */
-async function applyEffects(room: Room, patch: Partial<Effects>): Promise<void> {
+export async function applyEffects(camera: CameraTarget, patch: Partial<Effects>): Promise<void> {
   const mod = await import('./camera-effects');
-  wanted.set(room, { ...mod.NO_EFFECTS, ...wanted.get(room), ...patch });
-  let r = running.get(room);
-  if (!r) running.set(room, (r = { busy: false, again: false, last: Promise.resolve() }));
+  wanted.set(camera, { ...mod.NO_EFFECTS, ...wanted.get(camera), ...patch });
+  let r = running.get(camera);
+  if (!r) running.set(camera, (r = { busy: false, again: false, last: Promise.resolve() }));
   if (r.busy) {
     r.again = true;
     return r.last;
@@ -496,8 +564,8 @@ async function applyEffects(room: Room, patch: Partial<Effects>): Promise<void> 
     try {
       do {
         r.again = false;
-        const next = wanted.get(room)!;
-        const track = cameraTrack(room);
+        const next = wanted.get(camera)!;
+        const track = camera.track();
         if (!track) continue;
         const current = track.getProcessor();
         if (mod.effectsOff(next)) {
@@ -517,32 +585,51 @@ async function applyEffects(room: Room, patch: Partial<Effects>): Promise<void> 
   return job;
 }
 
-/** Puts the chosen background on my camera (or takes it off). Runs on this device only. */
-export async function applyBackground(room: Room, c: CallBackgroundChoice, image: string | null) {
-  const background =
-    c.kind === 'blur'
-      ? ({ mode: 'blur', blurRadius: 14 } as const)
-      : c.kind !== 'none' && image
-        ? ({ mode: 'image', imagePath: image } as const)
-        : ({ mode: 'off' } as const);
-  await applyEffects(room, { background });
+/** The chosen background as the camera needs it. */
+export function effectsBackground(
+  c: CallBackgroundChoice,
+  image: string | null,
+): Effects['background'] {
+  if (c.kind === 'blur') return { mode: 'blur', blurRadius: 14 };
+  if (c.kind !== 'none' && image) return { mode: 'image', imagePath: image };
+  return { mode: 'off' };
+}
+
+/** My saved look and background, on any camera. */
+export async function applyLookAndBackground(camera: CameraTarget, ctl: BackgroundController) {
+  const image = await backgroundImageFor(ctl.effective, ctl);
+  await applyEffects(camera, {
+    appearance: ctl.appearance,
+    background: effectsBackground(ctl.effective, image),
+  });
 }
 
 export type FaceStatus = 'off' | 'loading' | 'unavailable' | 'searching' | 'found';
+export interface EffectsStatus {
+  face: FaceStatus;
+  /** `light` and `balanced`: the filters do less, to keep the video smooth. */
+  level: 'full' | 'balanced' | 'light';
+}
+export const NO_STATUS: EffectsStatus = { face: 'off', level: 'full' };
 
-/** Whether face shaping has found my face (checked twice a second while it is on). */
-export function useFaceStatus(room: Room | null, on: boolean): FaceStatus {
-  const [status, setStatus] = React.useState<FaceStatus>('off');
+/** How the effects are doing: is my face found, are they slowed down (looked at twice a second). */
+export function useEffectsStatus(camera: CameraTarget | null, on: boolean): EffectsStatus {
+  const [status, setStatus] = React.useState(NO_STATUS);
   React.useEffect(() => {
-    if (!room || !on) {
-      setStatus('off');
+    if (!camera || !on) {
+      setStatus(NO_STATUS);
       return;
     }
     let alive = true;
     const read = async () => {
       const mod = await import('./camera-effects');
-      const p = cameraTrack(room)?.getProcessor();
-      if (alive) setStatus(p instanceof mod.CameraEffectsProcessor ? p.faceStatus : 'loading');
+      const p = camera.track()?.getProcessor();
+      if (!alive) return;
+      const next: EffectsStatus =
+        p instanceof mod.CameraEffectsProcessor
+          ? { face: p.faceStatus, level: p.level.id }
+          : NO_STATUS;
+      setStatus((s) => (s.face === next.face && s.level === next.level ? s : next));
     };
     void read();
     const t = setInterval(() => void read(), 500);
@@ -550,25 +637,25 @@ export function useFaceStatus(room: Room | null, on: boolean): FaceStatus {
       alive = false;
       clearInterval(t);
     };
-  }, [room, on]);
+  }, [camera, on]);
   return status;
 }
 
-/** Keeps my look (filter, light, touch-up, face shaping) on the camera for the whole call. */
-export function useApplyAppearance(
+/** Keeps a part of the effects (my look, my face filters) on the camera for the whole call. */
+export function useApplyEffects(
   room: Room | null,
-  appearance: CallAppearance,
+  patch: Partial<Effects>,
   onError: (message: string | null) => void,
 ) {
-  const key = JSON.stringify(appearance);
-  const latest = React.useRef(appearance);
-  latest.current = appearance;
+  const key = JSON.stringify(patch);
+  const latest = React.useRef(patch);
+  latest.current = patch;
   const errRef = React.useRef(onError);
   errRef.current = onError;
   React.useEffect(() => {
     if (!room) return;
     const run = () =>
-      applyEffects(room, { appearance: latest.current }).catch(() =>
+      applyEffects(roomCamera(room), latest.current).catch(() =>
         errRef.current('Video effects could not start on this device.'),
       );
     const onPublished = (pub: LocalTrackPublication) => {
@@ -581,6 +668,7 @@ export function useApplyAppearance(
     };
   }, [room, key]);
 }
+
 /**
  * Keeps my background on the camera for the whole call: when the choice changes (here or on
  * another device) and whenever the camera is turned on again (a new track each time).
@@ -605,7 +693,7 @@ export function useApplyBackground(
       try {
         const image = await backgroundImageFor(c, latest.current);
         if (!alive) return;
-        await applyBackground(room, c, image);
+        await applyEffects(roomCamera(room), { background: effectsBackground(c, image) });
         errRef.current(null);
       } catch {
         errRef.current(

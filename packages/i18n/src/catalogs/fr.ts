@@ -388,7 +388,7 @@ const catalog: Catalog = {
   'Teal & Aqua': 'Sarcelle et aqua',
   'Teammates use this to sign in': 'Vos collègues l’utilisent pour se connecter',
   'Teams & channels': 'Équipes et canaux',
-  'Teams & Channels': 'Équipes et canaux',
+  'Community Hub': 'Espace communauté',
   'Terms of Service': 'Conditions d’utilisation',
   'That code didn’t work.': 'Ce code n’a pas fonctionné.',
   'That doesn’t look like an email address.': 'Cela ne ressemble pas à une adresse e-mail.',

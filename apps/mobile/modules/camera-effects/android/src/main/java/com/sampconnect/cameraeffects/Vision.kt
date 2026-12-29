@@ -57,7 +57,7 @@ internal class Vision(private val context: Context) {
   }
 
   /** Looks at the frame now in the input buffer. Returns at once; results arrive later. */
-  fun submit(width: Int, height: Int, wantMask: Boolean, wantFace: Boolean, frameMs: Long) {
+  fun submit(width: Int, height: Int, wantMask: Boolean, wantFace: Boolean, frameMs: Long, faceEvery: Int) {
     val buf = input ?: return
     if (!busy.compareAndSet(false, true)) return
     val ts = maxOf(lastTs + 1, frameMs).also { lastTs = it }
@@ -66,8 +66,7 @@ internal class Vision(private val context: Context) {
         buf.position(0)
         val image = ByteBufferImageBuilder(buf, width, height, MPImage.IMAGE_FORMAT_RGBA).build()
         if (wantMask) segment(image, ts)
-        // The face moves less than the edges of a person: every third look is enough.
-        if (wantFace && tick++ % 3 == 0) findFace(image, ts)
+        if (wantFace && tick++ % faceEvery == 0) findFace(image, ts)
       } catch (t: Throwable) {
         Log.w(TAG, "Camera effects could not look at a frame", t)
       } finally {

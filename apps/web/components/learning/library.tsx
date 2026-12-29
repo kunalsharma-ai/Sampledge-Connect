@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import {
   Amphora, Atom, Bird, BookOpen, Bookmark, Brush, Bug, Building2, CalendarDays, Castle, Compass,
   Crown, Drum, ExternalLink, FerrisWheel, Fish, Flame, Globe, HandHeart, Landmark, Leaf, Lightbulb,
@@ -330,7 +331,7 @@ export function ReportButton({ about, item }: { about: string; item: string }) {
   if (state === 'sent')
     return (
       <p role="status" className="lh-pop text-label text-text">
-        Thank you. The SampConnect team will check it.
+        {inConnect('Thank you. The SampConnect team will check it.')}
       </p>
     );
   if (state === 'shut')

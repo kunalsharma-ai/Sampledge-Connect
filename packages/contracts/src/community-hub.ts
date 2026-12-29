@@ -15,7 +15,7 @@ import type { HubSocialLink } from './company-social.js';
 import type { WorldEvent } from './world-events.js';
 
 /**
- * Teams & Channels, the organization's community hub (docs/community-hub.md). Three parts that
+ * Community Hub, the organization's community hub (docs/community-hub.md). Three parts that
  * stay apart: a channel is the chat engine's conversation with a page around it (`HubChannel`);
  * the community feed has its own posts, comments and reactions (`HubPost`), each in one channel;
  * the company's social media accounts belong to Publishing (social-publishing.ts).
@@ -249,8 +249,12 @@ export interface HubChannelCan {
   comment: boolean;
   /** React and vote. */
   react: boolean;
-  /** Edit the page, its rules and people; pin and remove posts. */
+  /** Edit the page, its rules and people; remove posts. */
   manage: boolean;
+  /** Post announcements, send urgent ones and keep posts on top (HubSettings.powers). */
+  announce: boolean;
+  urgent: boolean;
+  pin: boolean;
   /** Put it forward in Discover (people who manage the hub). */
   feature: boolean;
   join: boolean;
@@ -376,6 +380,9 @@ export const HUB_POST_KINDS = [
   'event',
   'notice',
   'idea',
+  'launch',
+  'milestone',
+  'celebration',
 ] as const;
 export type HubPostKind = (typeof HUB_POST_KINDS)[number];
 export const HUB_POST_KIND_INFO: Record<HubPostKind, { label: string; placeholder: string }> = {
@@ -388,7 +395,18 @@ export const HUB_POST_KIND_INFO: Record<HubPostKind, { label: string; placeholde
   event: { label: 'Event', placeholder: 'What should people know about it?' },
   notice: { label: 'Announcement', placeholder: 'What does everyone need to know?' },
   idea: { label: 'Idea', placeholder: 'How would it work, and what gets better?' },
+  launch: { label: 'Launch', placeholder: 'What is new, and who is it for?' },
+  milestone: { label: 'Milestone', placeholder: 'What did you reach, and how far have you come?' },
+  celebration: { label: 'Celebration', placeholder: 'What are we celebrating?' },
 };
+/** Posts that are good news: their card gets the festive look. */
+export const HUB_CHEER_KINDS: readonly HubPostKind[] = [
+  'achievement',
+  'appreciation',
+  'launch',
+  'milestone',
+  'celebration',
+];
 /** Announcements are for people who look after the channel. */
 export const HUB_ADMIN_KINDS: readonly HubPostKind[] = ['notice'];
 /** What the usual composer offers; ideas are written inside their campaign. */
@@ -401,6 +419,9 @@ export const HUB_REACTIONS = [
   { id: 'appreciate', label: 'Appreciate', emoji: '👏' },
   { id: 'interesting', label: 'Interesting', emoji: '💡' },
   { id: 'important', label: 'Important', emoji: '❗' },
+  { id: 'love', label: 'Love', emoji: '❤️' },
+  { id: 'laugh', label: 'Funny', emoji: '😂' },
+  { id: 'wow', label: 'Wow', emoji: '😮' },
 ] as const;
 export type HubReaction = (typeof HUB_REACTIONS)[number]['id'];
 const REACTION_IDS = HUB_REACTIONS.map((r) => r.id) as [HubReaction, ...HubReaction[]];
@@ -411,6 +432,7 @@ export const HUB_TITLE_MAX = 140;
 export const HUB_TEXT_MAX = 6000;
 export const HUB_COMMENT_MAX = 2000;
 export const HUB_FILES_MAX = 10;
+export const HUB_COMMENT_FILES_MAX = 4;
 export const HUB_POLL_OPTIONS = { min: 2, max: 8 } as const;
 
 // ─── announcements ──────────────────────────────────────────────────────────
@@ -427,6 +449,9 @@ export const HUB_ANNOUNCEMENTS = [
   { id: 'emergency', label: 'Emergency', emoji: '🚨', tone: 'urgent' },
   { id: 'event', label: 'Event', emoji: '🎟️', tone: 'calm' },
   { id: 'business', label: 'Business update', emoji: '📈', tone: 'calm' },
+  { id: 'news', label: 'Internal news', emoji: '📰', tone: 'calm' },
+  { id: 'training', label: 'Training', emoji: '🎓', tone: 'calm' },
+  { id: 'service', label: 'Product or service', emoji: '🚀', tone: 'calm' },
 ] as const;
 export type HubAnnouncementCategory = (typeof HUB_ANNOUNCEMENTS)[number]['id'];
 const ANNOUNCEMENT_IDS = HUB_ANNOUNCEMENTS.map((a) => a.id) as [
@@ -435,6 +460,11 @@ const ANNOUNCEMENT_IDS = HUB_ANNOUNCEMENTS.map((a) => a.id) as [
 ];
 export const hubAnnouncement = (id: string) =>
   HUB_ANNOUNCEMENTS.find((a) => a.id === id) ?? HUB_ANNOUNCEMENTS[0];
+/** Urgent announcements reach everyone they are for at once, and stay on screen until read. */
+export const isUrgentAnnouncement = (category: string | null | undefined): boolean =>
+  !!category && hubAnnouncement(category).tone === 'urgent';
+/** One without an end leaves the banner by itself after this long. */
+export const HUB_URGENT_DAYS = 7;
 
 const IsoTime = z.string().datetime({ offset: true });
 export const HUB_TARGETS_MAX = 200;
@@ -702,7 +732,10 @@ export interface HubComment {
   author: HubPerson;
   text: string;
   mentions: HubPerson[];
+  media: HubFile[];
+  /** Reactions of any kind. */
   likes: number;
+  byReaction: Partial<Record<HubReaction, number>>;
   replies: number;
   createdAt: string;
   editedAt: string | null;
@@ -710,19 +743,32 @@ export interface HubComment {
   gone: boolean;
   /** Hidden until a moderator decides: only its author and moderators still see the words. */
   hidden: boolean;
-  me: { liked: boolean; mine: boolean };
+  me: { liked: boolean; reaction: HubReaction | null; mine: boolean };
   can: { edit: boolean; delete: boolean; moderate: boolean };
 }
 
-export const CreateHubCommentSchema = z.object({
-  clientId: ClientId,
-  text: z.string().trim().min(1).max(HUB_COMMENT_MAX),
-  parentId: ServerIdSchema.nullable().default(null),
-  mentionIds: Mentions,
-});
+export const CreateHubCommentSchema = z
+  .object({
+    clientId: ClientId,
+    text: z.string().trim().max(HUB_COMMENT_MAX),
+    parentId: ServerIdSchema.nullable().default(null),
+    mentionIds: Mentions,
+    /** Pictures and files (POST /v1/hub/uploads). */
+    media: z
+      .array(
+        z.object({ attachmentId: ServerIdSchema, alt: z.string().trim().max(300).default('') }),
+      )
+      .max(HUB_COMMENT_FILES_MAX)
+      .default([]),
+  })
+  .refine((c) => c.text.length > 0 || c.media.length > 0, {
+    message: 'Write something or add a file.',
+    path: ['text'],
+  });
 export type CreateHubCommentRequest = z.input<typeof CreateHubCommentSchema>;
 export const UpdateHubCommentSchema = z.object({
-  text: z.string().trim().min(1).max(HUB_COMMENT_MAX),
+  /** May only be empty on a comment that has files. */
+  text: z.string().trim().max(HUB_COMMENT_MAX),
   mentionIds: Mentions,
 });
 
@@ -739,7 +785,11 @@ export const HubPostMeSchema = z
 export type HubPostMe = z.input<typeof HubPostMeSchema>;
 /** Posts that were on screen; counted once per person. */
 export const HubSeenSchema = z.object({ postIds: z.array(ServerIdSchema).min(1).max(50) });
-export const HubCommentMeSchema = z.object({ liked: z.boolean() });
+/** `liked` is what apps from before the other reactions send. */
+export const HubCommentMeSchema = z
+  .object({ liked: z.boolean().optional(), reaction: z.enum(REACTION_IDS).nullable().optional() })
+  .refine((b) => b.liked !== undefined || b.reaction !== undefined, 'Nothing to change');
+export type HubCommentMe = z.input<typeof HubCommentMeSchema>;
 
 export const HUB_FEEDS = [
   { id: 'foryou', label: 'For you' },
@@ -915,6 +965,34 @@ const SECTION_IDS = COMMUNITY_SECTIONS.map((s) => s.id) as [
 ];
 export type HubSectionGroup = (typeof COMMUNITY_SECTIONS)[number]['group'];
 
+/**
+ * Who may do what, on top of running a channel. `admins`: the people who run it; `managers`: only
+ * people who manage the whole hub.
+ */
+export const HUB_POWERS = [
+  { id: 'announce', label: 'Post announcements', hint: 'Notices, news and policies' },
+  { id: 'urgent', label: 'Send urgent notices', hint: 'They reach everyone at once' },
+  { id: 'pin', label: 'Keep posts on top', hint: 'Pin and unpin in a channel' },
+  {
+    id: 'links',
+    label: 'Edit social media links',
+    hint: 'The company’s accounts on the Company page',
+  },
+] as const;
+export type HubPower = (typeof HUB_POWERS)[number]['id'];
+export const HUB_POWER_WHO = ['admins', 'managers'] as const;
+export type HubPowerWho = (typeof HUB_POWER_WHO)[number];
+const Power = z.enum(HUB_POWER_WHO);
+const PowersSchema = z.object({
+  announce: Power.default('admins'),
+  urgent: Power.default('admins'),
+  pin: Power.default('admins'),
+  /** `admins`: also the people who run a company channel. */
+  links: Power.default('managers'),
+});
+export type HubPowers = z.output<typeof PowersSchema>;
+export const DEFAULT_HUB_POWERS: HubPowers = PowersSchema.parse({});
+
 export const HubSettingsSchema = z.object({
   /** Names, order and access of the menu entries; entries left out keep their built-in place. */
   sections: z
@@ -931,6 +1009,7 @@ export const HubSettingsSchema = z.object({
     .default([]),
   /** Who may start open and private channels here, on top of the role rules. */
   createChannels: z.enum(['everyone', 'admins']).default('everyone'),
+  powers: PowersSchema.default(DEFAULT_HUB_POWERS),
   /** Shown when writing a post and in channel pages. */
   guidelines: z.string().trim().max(4000).default(''),
   /** Prohibited content, by name, and what happens to it. */
@@ -1001,7 +1080,12 @@ export interface HubHome {
   toApprove: number;
 }
 
-/** GET /v1/hub/side: the right-hand panel. */
+/** GET /v1/hub/urgent: urgent announcements for me that I haven't read (or confirmed) yet. */
+export interface HubUrgent {
+  items: HubPost[];
+}
+
+/** GET /v1/hub/side: what is going on, beside or under the feed. */
 export interface CommunitySide {
   trendingChannels: HubChannel[];
   recommended: HubChannel[];
@@ -1016,6 +1100,8 @@ export interface CommunitySide {
 export interface HubChangedEvent {
   area:
     | 'post'
+    /** The caller read an urgent announcement on another device. */
+    | 'urgent'
     | 'comments'
     | 'channel'
     | 'settings'

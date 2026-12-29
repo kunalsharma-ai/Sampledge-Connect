@@ -1,5 +1,13 @@
 import { z } from 'zod';
 import { LiveBadgeRulesSchema } from './live-badges.js';
+import {
+  LiveCommentMediaSchema,
+  LiveReactionSchema,
+  type LiveCommentMedia,
+  type LiveDoor,
+  type LiveBell,
+  type LiveReactionCounts,
+} from './live-social.js';
 import type {
   LiveBattle,
   LiveLayout,
@@ -61,23 +69,6 @@ export type LiveState = (typeof LIVE_STATES)[number];
 /** Why it ended. `host_lost`: the host's connection never came back. */
 export const LIVE_END_REASONS = ['host', 'host_lost', 'time_limit', 'moderator'] as const;
 export type LiveEndReason = (typeof LIVE_END_REASONS)[number];
-
-export const LIVE_REACTIONS = [
-  { id: 'heart', label: 'Heart', emoji: '❤️' },
-  { id: 'like', label: 'Like', emoji: '👍' },
-  { id: 'clap', label: 'Clap', emoji: '👏' },
-  { id: 'fire', label: 'Fire', emoji: '🔥' },
-  { id: 'laugh', label: 'Laugh', emoji: '😂' },
-  { id: 'celebrate', label: 'Celebrate', emoji: '🎉' },
-  { id: 'support', label: 'Support', emoji: '🤝' },
-  { id: 'wow', label: 'Wow', emoji: '😮' },
-] as const;
-export type LiveReaction = (typeof LIVE_REACTIONS)[number]['id'];
-export const LIVE_REACTION_IDS = LIVE_REACTIONS.map((r) => r.id) as [
-  LiveReaction,
-  ...LiveReaction[],
-];
-export type LiveReactionCounts = Partial<Record<LiveReaction, number>>;
 
 // ─── video ──────────────────────────────────────────────────────────────────
 
@@ -212,6 +203,10 @@ export const LiveAllowSchema = z.object({
   questions: z.boolean().default(true),
   /** Viewers may ask to come on screen. The host can invite guests either way. */
   guestRequests: z.boolean().default(true),
+  /** Viewers may add stickers, GIFs and pictures to comments. */
+  media: z.boolean().default(true),
+  /** People it isn't for see its title in VibeLive and may ask to watch (live-social.ts). */
+  watchRequests: z.boolean().default(false),
 });
 export type LiveAllow = z.infer<typeof LiveAllowSchema>;
 /** What fits each kind of broadcast; the host can change all of it. */
@@ -250,6 +245,8 @@ export const CreateLiveSchema = z
       audienceList: false,
       questions: true,
       guestRequests: true,
+      media: true,
+      watchRequests: false,
     }),
     slowModeSeconds: z.number().int().min(0).max(300).default(0),
     blockedWords: Words.default([]),
@@ -284,16 +281,19 @@ export const UpdateLiveSchema = z
   .partial();
 export type UpdateLiveRequest = z.input<typeof UpdateLiveSchema>;
 
-export const LiveCommentRequestSchema = z.object({
-  clientCommentId: z.uuid(),
-  text: z.string().trim().min(1).max(LIVE_COMMENT_MAX),
-  replyTo: Id.nullable().default(null),
-});
+export const LiveCommentRequestSchema = z
+  .object({
+    clientCommentId: z.uuid(),
+    text: z.string().trim().max(LIVE_COMMENT_MAX).default(''),
+    replyTo: Id.nullable().default(null),
+    media: LiveCommentMediaSchema.nullable().default(null),
+  })
+  .refine((c) => c.text || c.media, { path: ['text'], message: 'Write something first' });
 export type LiveCommentRequest = z.input<typeof LiveCommentRequestSchema>;
 
 export const LiveReactSchema = z.object({
   liveId: Id,
-  kind: z.enum(LIVE_REACTION_IDS),
+  kind: LiveReactionSchema,
   n: z.number().int().min(1).max(LIVE_REACT_BURST).default(1),
 });
 
@@ -329,7 +329,12 @@ export interface LiveComment {
   author: NetworkPerson;
   isHost: boolean;
   text: string;
-  replyTo: { commentId: string; name: string; text: string } | null;
+  media?: LiveCommentMedia | null;
+  replyTo: { commentId: string; userId?: string; name: string; text: string } | null;
+  /** How often each emoji stands under it. */
+  reacts?: LiveReactionCounts;
+  /** Your own one; only in pages of comments, never in live updates. */
+  myReact?: string | null;
   createdAt: string;
 }
 
@@ -398,6 +403,8 @@ export interface LiveView extends LiveStatus {
   can: { screen: boolean; record: boolean };
   roomId: string | null;
   eventId: string | null;
+  /** Whether you hear when this host goes live. */
+  bell?: LiveBell;
 }
 
 export interface LiveJoin {
@@ -409,6 +416,8 @@ export interface LivePage {
   items: LiveView[];
   /** Everything on air that you may watch, whatever the filter. */
   total: number;
+  /** On air for others, where you may ask to come in. */
+  doors?: LiveDoor[];
 }
 
 /** GET /v1/network/live/setup: what you may do before going live. */
@@ -526,6 +535,11 @@ export interface LiveCommentRemovedEvent {
   liveId: string;
   commentIds: string[];
 }
+/** The reactions under one comment, gathered like the comments themselves. */
+export interface LiveCommentReactsEvent {
+  liveId: string;
+  reacts: { commentId: string; counts: LiveReactionCounts }[];
+}
 export interface LiveReactionsEvent {
   liveId: string;
   counts: LiveReactionCounts;
@@ -533,11 +547,14 @@ export interface LiveReactionsEvent {
 /** Only to the person it is about, on all their devices. */
 export interface LiveYouEvent {
   liveId: string;
-  what: 'removed' | 'muted' | 'unmuted' | 'me';
+  /** `let_in`, `declined`: the host answered your request to watch. */
+  what: 'removed' | 'muted' | 'unmuted' | 'me' | 'let_in' | 'declined';
   mutedUntil: string | 'forever' | null;
   /** `me`: your role, your place on screen or your votes changed. */
   me?: LiveMe;
 }
+
+export type LiveListName = 'questions' | 'guests' | 'door';
 
 /** The live updates as one stream, the way the apps' screens follow them. */
 export type LiveChange =
@@ -547,9 +564,10 @@ export type LiveChange =
   | { what: 'comments'; liveId: string; comments: LiveComment[] }
   | { what: 'removed'; liveId: string; commentIds: string[] }
   | { what: 'reactions'; liveId: string; counts: LiveReactionCounts }
+  | { what: 'reacts'; liveId: string; reacts: LiveCommentReactsEvent['reacts'] }
   | { what: 'you'; liveId: string; you: LiveYouEvent }
-  /** The list of questions or of people asking to join changed: read it again. */
-  | { what: 'lists'; liveId: string; list: 'questions' | 'guests' };
+  /** The list of questions or of people asking to join or to watch changed: read it again. */
+  | { what: 'lists'; liveId: string; list: LiveListName };
 
 // ─── helpers both apps use ──────────────────────────────────────────────────
 

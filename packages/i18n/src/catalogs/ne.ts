@@ -377,7 +377,7 @@ const catalog: Catalog = {
   'Teal & Aqua': 'टिल र एक्वा',
   'Teammates use this to sign in': 'सहकर्मीहरू यसबाट साइन इन गर्छन्',
   'Teams & channels': 'टोली र च्यानल',
-  'Teams & Channels': 'टोली र च्यानलहरू',
+  'Community Hub': 'सामुदायिक हब',
   'Terms of Service': 'सेवाका सर्तहरू',
   'That code didn’t work.': 'त्यो कोड चलेन।',
   'That doesn’t look like an email address.': 'यो इमेल ठेगाना जस्तो देखिँदैन।',

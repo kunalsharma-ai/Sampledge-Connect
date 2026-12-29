@@ -31,7 +31,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   },
   { id: 'contacts', label: 'Contacts', side: 'work', features: ['professional.contacts'] },
   { id: 'team-status', label: 'Team status', side: 'work', features: ['social.team_status'] },
-  { id: 'channels', label: 'Teams & Channels', side: 'work', features: [] },
+  { id: 'channels', label: 'Community Hub', side: 'work', features: [] },
   { id: 'meetings', label: 'Calendar & Meetings', side: 'work', features: ['meetings.schedule'] },
   { id: 'projects', label: 'Projects', side: 'work', features: ['workspace.projects'] },
   { id: 'tasks', label: 'Tasks', side: 'work', features: ['workspace.tasks'] },
@@ -48,10 +48,10 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'journey', label: 'My Journey', side: 'social', features: ['journey.hub'] },
   { id: 'feed', label: 'Feed', side: 'social', features: ['social.posts'] },
   // VibeLive (docs/vibelive.md): live broadcasts, on the Connect side only.
-  { id: 'live', label: 'VibeLive', side: 'social', features: ['live.hub'] },
+  { id: 'live', label: 'Vibe Live', side: 'social', features: ['live.hub'] },
   { id: 'streaks', label: 'Streaks & Rewards', side: 'social', features: ['streaks.rewards'] },
-  { id: 'avatar', label: 'Avatar Studio', side: 'social', features: ['avatar.studio'] },
-  { id: 'publishing', label: 'Publishing', side: 'social', features: ['social.publishing'] },
+  { id: 'avatar', label: '3D Avatar Studio', side: 'social', features: ['avatar.studio'] },
+  { id: 'publishing', label: 'Social Studio', side: 'social', features: ['social.publishing'] },
   {
     id: 'celebrations',
     label: 'Celebrations',
@@ -63,8 +63,8 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'games', label: 'Games', side: 'social', features: ['games.hub'] },
   { id: 'brain', label: 'Brain Arena', side: 'social', features: ['brain.arena'] },
   { id: 'people', label: 'People', side: 'social', features: ['professional.discovery'] },
-  // Learning Hub (docs/learning-hub.md): the globe, every country, facts about the world.
-  { id: 'learning', label: 'Learning Hub', side: 'social', features: ['learning.hub'] },
+  // My Learning Hub (docs/learning-hub.md): the globe, every country, facts about the world.
+  { id: 'learning', label: 'My Learning Hub', side: 'social', features: ['learning.hub'] },
   // Your Voice (docs/your-voice.md): feedback, questions, ideas and their answers.
   { id: 'voice', label: 'Your Voice', side: 'social', features: ['voice.hub'] },
   // Business shows only to people with a Business seat; these can hide a module for everyone.

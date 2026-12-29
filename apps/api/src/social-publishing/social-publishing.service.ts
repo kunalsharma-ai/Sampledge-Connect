@@ -13,13 +13,16 @@ import {
   ComposeSocialPostSchema,
   ConnectDirectSchema,
   SOCIAL_PLATFORMS,
+  MoveSocialPostSchema,
   SOCIAL_PLATFORM_BY_ID,
   SocialReviewSchema,
   StartConnectSchema,
   UpdateAccountSchema,
+  canMoveSocialPost,
   checkSocialTarget,
   manualStepsFor,
   mergeSocialVariant,
+  socialEngagement,
   socialFullText,
   socialProviderId,
   tenantCan,
@@ -29,6 +32,8 @@ import {
   type IntegrationProviderDef,
   type SocialAccountOptions,
   type SocialAnalytics,
+  type SocialApproval,
+  type SocialChangedEvent,
   type SocialCheckInput,
   type SocialDeliveryStatus,
   type SocialDeliveryView,
@@ -42,6 +47,8 @@ import {
   type SocialPostPage,
   type SocialPostStatus,
   type SocialPostView,
+  type SocialReviewer,
+  type SocialTrendDay,
   type UploadTicket,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
@@ -57,6 +64,7 @@ import type {
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 import { encryptSecret, decryptSecret } from '../integration-settings/cipher.js';
 import { IntegrationAccessService } from '../integration-hub/integration-access.service.js';
+import { NetworkTenant } from '../network/network-tenant.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
@@ -82,10 +90,14 @@ const MAX_ACTIVE = 2;
 const LEASE_MS = 45 * 60_000;
 const MAX_AUTO_ATTEMPTS = 3;
 const BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000];
+/** How often drafts whose planned day has come are looked for. */
+const REMIND_EVERY_MS = 60_000;
 const METRICS_EVERY_MS = 30 * 60_000;
 const MEDIA_LINK_TTL_S = 24 * 3600;
 /** Long videos for YouTube/Facebook; storage quotas still apply. */
 const MAX_UPLOAD_BYTES = 4 * 1024 * 1024 * 1024;
+/** Platforms that tell how many followers an account has. */
+const ASKS_FOLLOWERS = SOCIAL_PLATFORMS.map((p) => p.id).filter((id) => ADAPTERS[id]?.followers);
 const MANUAL: SocialPlatformId[] = ['whatsapp_channel', 'snapchat'];
 
 /**
@@ -104,7 +116,7 @@ type Space = SocialSpace | null;
 /** What the hub does when something happens to a company account or post. */
 export interface CompanySocialHooks {
   people(tenantId: string, ids: string[]): Promise<(id: string) => HubPerson>;
-  changed(tenantId: string, e: { scope: 'accounts' | 'posts'; postId?: string }): void;
+  changed(tenantId: string, e: Omit<SocialChangedEvent, 'company'>): void;
   /** Every account has answered (or needs a person). */
   settled(post: SocialPostDoc, text: { title: string; body: string }): Promise<void>;
   /** It is out on at least one account. */
@@ -124,6 +136,8 @@ interface PendingConnect {
 
 const toIso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 const emptyMetrics = (): SocialMetrics => ({
+  reach: null,
+  impressions: null,
   views: null,
   likes: null,
   comments: null,
@@ -208,6 +222,7 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
   private readonly log = new Logger('SocialPublishing');
   private timer: NodeJS.Timeout | null = null;
   private metricsTimer: NodeJS.Timeout | null = null;
+  private remindTimer: NodeJS.Timeout | null = null;
   private active = 0;
   /** Swapped in tests to talk to fake platforms. */
   fetch: FetchLike = (...a) => fetch(...a);
@@ -223,6 +238,7 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     private readonly realtime: RealtimePublisher,
     private readonly audit: AuditService,
     private readonly rateLimit: RateLimitService,
+    private readonly network: NetworkTenant,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
@@ -249,16 +265,22 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       METRICS_EVERY_MS,
     );
     this.metricsTimer.unref();
+    this.remindTimer = setInterval(
+      () => void runJob('social-publishing.drafts', () => this.remindDrafts()),
+      REMIND_EVERY_MS,
+    );
+    this.remindTimer.unref();
   }
 
   onApplicationShutdown() {
     if (this.timer) clearInterval(this.timer);
     if (this.metricsTimer) clearInterval(this.metricsTimer);
+    if (this.remindTimer) clearInterval(this.remindTimer);
   }
 
   // ───────────────────────────────────────────────────────────── whose it is
 
-  private of(ctx: TenantContext, sp: Space) {
+  of(ctx: TenantContext, sp: Space) {
     return sp
       ? { company: true as const }
       : { userId: ctx.userId, company: { $ne: true as const } };
@@ -288,9 +310,9 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
   }
 
   /** Live: a person's own things on their devices, the company's for everyone who works on them. */
-  private tell(
+  tell(
     d: { tenantId: string; userId: string; company?: boolean },
-    e: { scope: 'accounts' | 'posts'; postId?: string },
+    e: Omit<SocialChangedEvent, 'company'>,
   ) {
     if (d.company) this.hooks?.changed(d.tenantId, e);
     else this.realtime.toUser(d.tenantId, d.userId, 'social:changed', e);
@@ -461,12 +483,19 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       ])
       .toArray();
     const c = Object.fromEntries(rows.map((r) => [r._id, r.n])) as Record<string, number>;
+    const toReview = sp
+      ? sp.manager
+        ? (c.review ?? 0)
+        : 0
+      : await t.social_posts.countDocuments(this.askedOf(ctx));
     return {
       scheduled: c.scheduled ?? 0,
       publishing: c.publishing ?? 0,
       failed: (c.failed ?? 0) + (c.partial ?? 0),
       drafts: c.draft ?? 0,
       needsAction: c.needs_action ?? 0,
+      review: c.review ?? 0,
+      toReview,
     };
   }
 
@@ -908,8 +937,8 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     this.tell(a, { scope: 'accounts' });
   }
 
-  /** "Update now" on a company account. */
-  async syncAccount(ctx: TenantContext, id: string, sp: SocialSpace) {
+  /** "Update now" on an account. */
+  async syncAccount(ctx: TenantContext, id: string, sp: Space = null) {
     const a = await this.ownAccount(ctx, id, sp);
     await this.rateLimit.consume('social_connect', `${ctx.tenantId}:${ctx.userId}`);
     await this.syncFollowers(a);
@@ -1050,10 +1079,14 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       const usable = new Set(
         rows.filter((a) => a.status === 'ready' && !a.deletedAt).map((a) => a._id),
       );
-      for (const m of used.flatMap((p) => [
-        ...p.media,
-        ...p.targets.flatMap((x) => x.variant?.media ?? []),
-      ]))
+      const kept = await this.db
+        .for(ctx.tenantId)
+        .social_library.find({ company: true, 'media.attachmentId': { $in: rest } } as never)
+        .toArray();
+      for (const m of [
+        ...used.flatMap((p) => [...p.media, ...p.targets.flatMap((x) => x.variant?.media ?? [])]),
+        ...kept.flatMap((k) => k.media ?? []),
+      ])
         if (usable.has(m.attachmentId)) ok.add(m.attachmentId);
     }
     // Content Studio files live in the network tenant for work sessions; those come through
@@ -1083,11 +1116,17 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       throw new AppError('VALIDATION_FAILED', 'Schedule within a year');
     if (!req.draft) this.assertFits(req, accounts);
     const now = new Date();
-    const review = this.reviewFor(sp, req.draft);
+    const reviewerIds = sp ? [] : await this.reviewersFor(ctx, req.reviewerIds);
+    const review = this.reviewFor(sp, req.draft, reviewerIds);
     const post = await t.social_posts.insertOne({
       _id: newId(),
       userId: ctx.userId,
-      ...(sp ? { company: true, review, hubChannelId: req.hubChannelId, hubPostId: null } : {}),
+      ...(sp
+        ? { company: true, review, hubChannelId: req.hubChannelId, hubPostId: null }
+        : reviewerIds.length
+          ? { review, reviewerIds }
+          : {}),
+      category: req.category || null,
       clientId: req.clientId,
       status: 'draft',
       format: req.format,
@@ -1108,30 +1147,117 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     await this.createDeliveries(ctx.tenantId, post, accounts, req.draft || !!review);
     await this.recompute(ctx.tenantId, post._id);
     if (!req.draft && !review) this.kick();
+    if (review && !sp) await this.askReviewers(ctx, post);
     return this.view(ctx, (await t.social_posts.findOne({ _id: post._id }))!, sp);
   }
 
   /** What someone without the last word sends on waits for a manager. */
-  private reviewFor(sp: Space, draft: boolean): SocialPostDoc['review'] {
-    return sp?.approval && !draft
+  private reviewFor(
+    sp: Space,
+    draft: boolean,
+    reviewerIds: string[] = [],
+  ): SocialPostDoc['review'] {
+    return (sp?.approval || (!sp && reviewerIds.length > 0)) && !draft
       ? { state: 'waiting', note: '', byId: null, at: new Date() }
       : null;
   }
 
-  /** A manager's answer to a waiting company post. */
-  async review(ctx: TenantContext, id: string, body: unknown, sp: SocialSpace) {
-    if (!sp.manager) throw forbidden('Only the people who manage the hub can approve posts');
+  /** Who may be asked to look at a personal post: colleagues, or connections on the network. */
+  async reviewerIdsOf(ctx: TenantContext): Promise<string[]> {
+    const t = this.db.for(ctx.tenantId);
+    const ids = (await this.network.isNetwork(ctx.tenantId))
+      ? (
+          await t.network_connections
+            .find({ userId: ctx.userId }, { projection: { otherUserId: 1 }, limit: 2000 })
+            .toArray()
+        ).map((c) => c.otherUserId)
+      : ctx.role === 'guest'
+        ? []
+        : (
+            await t.memberships
+              .find({ role: { $ne: 'guest' } }, { projection: { userId: 1 }, limit: 5000 })
+              .toArray()
+          ).map((m) => m.userId);
+    const rows = await t.users
+      .find({ _id: { $in: ids }, status: 'active' }, { projection: { _id: 1 } })
+      .toArray();
+    return rows.map((u) => u._id).filter((id) => id !== ctx.userId);
+  }
+
+  private async reviewersFor(ctx: TenantContext, ids: string[]): Promise<string[]> {
+    const wanted = [...new Set(ids)];
+    if (!wanted.length) return [];
+    const may = new Set(await this.reviewerIdsOf(ctx));
+    if (wanted.some((id) => !may.has(id)))
+      throw new AppError('VALIDATION_FAILED', 'You can only ask people you work or connect with');
+    return wanted;
+  }
+
+  /** Personal posts of others that wait for the caller. */
+  private askedOf(ctx: TenantContext): Filter<SocialPostDoc> {
+    return {
+      'reviewerIds.0': { $exists: true },
+      reviewerIds: ctx.userId,
+      status: 'review',
+      company: { $ne: true },
+    } as Filter<SocialPostDoc>;
+  }
+
+  async toReview(ctx: TenantContext): Promise<{ items: SocialPostView[] }> {
+    const rows = await this.db
+      .for(ctx.tenantId)
+      .social_posts.find(this.askedOf(ctx), { sort: { updatedAt: 1 }, limit: 100 })
+      .toArray();
+    return { items: await this.views(ctx, rows, null) };
+  }
+
+  private async askReviewers(ctx: TenantContext, post: SocialPostDoc) {
+    const name = (await this.people(ctx.tenantId, [ctx.userId]))(ctx.userId)?.name ?? 'Someone';
+    const what = (post.title || post.caption).replace(/\s+/g, ' ').slice(0, 100) || 'A post';
+    for (const userId of post.reviewerIds ?? []) {
+      await this.notifications.notifySocial(ctx.tenantId, userId, {
+        kind: 'social_review',
+        postId: post._id,
+        title: `${name} asks for your approval`,
+        preview: `${name} asks you to look at “${what}” before it is published`,
+      });
+      this.realtime.toUser(ctx.tenantId, userId, 'social:changed', { scope: 'posts' });
+    }
+  }
+
+  /** It no longer waits for these people: their lists and bells forget it. */
+  private async unask(post: SocialPostDoc, label: string, but: string[] = []) {
+    for (const userId of post.reviewerIds ?? [])
+      if (!but.includes(userId)) {
+        await this.notifications.markSocialDone(post.tenantId, userId, post._id, label);
+        this.realtime.toUser(post.tenantId, userId, 'social:changed', { scope: 'posts' });
+      }
+  }
+
+  /** The answer to a waiting post: a manager's (company), or one of the people its author asked. */
+  async review(ctx: TenantContext, id: string, body: unknown, sp: Space = null) {
+    if (sp && !sp.manager) throw forbidden('Only the people who manage the hub can approve posts');
     const req = parse(SocialReviewSchema, body);
     const approve = req.decision === 'approve';
     const t = this.db.for(ctx.tenantId);
-    const post = await this.post(ctx, id, sp);
+    const post = sp
+      ? await this.post(ctx, id, sp)
+      : await t.social_posts.findOne({
+          _id: id,
+          reviewerIds: ctx.userId,
+          company: { $ne: true },
+        } as Filter<SocialPostDoc>);
+    if (!post) throw notFound('Post');
     if (post.status !== 'review')
       throw new AppError('CONFLICT', 'This post isn’t waiting any more');
     if (approve) {
       const accounts = new Map(
         (
           await t.social_accounts
-            .find({ _id: { $in: post.targets.map((x) => x.accountId) }, company: true })
+            .find({
+              _id: { $in: post.targets.map((x) => x.accountId) },
+              ...(sp ? { company: true } : { userId: post.userId, company: { $ne: true } }),
+            })
             .toArray()
         ).map((a) => [a._id, a]),
       );
@@ -1151,6 +1277,7 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
           review: {
             state: approve ? 'approved' : 'changes',
             note: req.note,
+            suggestion: approve ? '' : req.suggestion,
             byId: ctx.userId,
             at: now,
           },
@@ -1169,12 +1296,27 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       );
     }
     await this.recompute(ctx.tenantId, id);
-    await this.audit.record({
-      tenantId: ctx.tenantId,
-      actorId: ctx.userId,
-      action: approve ? 'company_social.approved' : 'company_social.sent_back',
-      target: { type: 'social_post', id },
-    });
+    if (sp)
+      await this.audit.record({
+        tenantId: ctx.tenantId,
+        actorId: ctx.userId,
+        action: approve ? 'company_social.approved' : 'company_social.sent_back',
+        target: { type: 'social_post', id },
+      });
+    else {
+      const name = (await this.people(ctx.tenantId, [ctx.userId]))(ctx.userId)?.name ?? 'Someone';
+      const what = (post.title || post.caption).replace(/\s+/g, ' ').slice(0, 100) || 'Your post';
+      await this.unask(post, approve ? 'Approved' : 'Sent back');
+      await this.notifications.notifySocial(ctx.tenantId, post.userId, {
+        kind: 'social_review',
+        postId: id,
+        title: approve ? `${name} approved your post` : `${name} asks for changes`,
+        preview: approve
+          ? `${name} approved “${what}”`
+          : `${name} asks for changes to “${what}”${req.note ? `: ${req.note}` : ''}`,
+        done: approve ? 'Approved' : null,
+      });
+    }
     if (approve) this.kick();
     return done;
   }
@@ -1265,7 +1407,9 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       if (!mine.matchedCount)
         throw new AppError('CONFLICT', 'The post was changed meanwhile. Open it again.');
     }
-    const review = this.reviewFor(sp, req.draft);
+    const reviewerIds = sp ? [] : await this.reviewersFor(ctx, req.reviewerIds);
+    const review = this.reviewFor(sp, req.draft, reviewerIds);
+    if (!sp && post.status === 'review') await this.unask(post, 'Changed', reviewerIds);
     await t.social_deliveries.deleteMany({ postId: id });
     const next: Partial<SocialPostDoc> = {
       format: req.format,
@@ -1279,13 +1423,18 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       scheduledAt: at,
       updatedAt: new Date(),
       notifiedStatus: null,
+      category: req.category || null,
+      remindedAt: null,
       ...(sp
         ? {
             // A draft keeps what a manager asked for until it is sent again.
             review: req.draft && post.review?.state === 'changes' ? post.review : review,
             hubChannelId: req.hubChannelId,
           }
-        : {}),
+        : {
+            reviewerIds,
+            review: req.draft && post.review?.state === 'changes' ? post.review : review,
+          }),
     };
     await t.social_posts.updateOne({ _id: id }, { $set: next });
     await this.createDeliveries(
@@ -1296,15 +1445,92 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     );
     await this.recompute(ctx.tenantId, id);
     if (!req.draft && !review) this.kick();
+    if (!sp) {
+      await this.notifications.markSocialDone(ctx.tenantId, ctx.userId, id, 'Changed');
+      if (review) await this.askReviewers(ctx, { ...post, ...next } as SocialPostDoc);
+    }
     return this.get(ctx, id, sp);
+  }
+
+  /** Another day or time, from the calendar. What was published or is on its way stays put. */
+  async move(ctx: TenantContext, id: string, body: unknown, sp: Space = null) {
+    const at = new Date(parse(MoveSocialPostSchema, body).at);
+    const t = this.db.for(ctx.tenantId);
+    const post = await this.editable(ctx, id, sp);
+    if (!canMoveSocialPost(post.status))
+      throw new AppError('CONFLICT', 'Only drafts and scheduled posts can be moved');
+    if (at.getTime() < Date.now() - 60_000)
+      throw new AppError('VALIDATION_FAILED', 'Choose a time that is still to come');
+    if (at.getTime() > Date.now() + 366 * 86400_000)
+      throw new AppError('VALIDATION_FAILED', 'Schedule within a year');
+    const now = new Date();
+    // A new time is a change like any other: a manager looks at it again.
+    const again = post.status === 'scheduled' && this.reviewFor(sp, false);
+    if (post.status === 'scheduled') {
+      const set = again
+        ? { status: 'draft' as const, dueAt: null, updatedAt: now }
+        : { dueAt: at, updatedAt: now };
+      const all = await t.social_deliveries.countDocuments({
+        postId: id,
+        status: { $ne: 'canceled' },
+      });
+      const r = await t.social_deliveries.updateMany(
+        { postId: id, status: 'queued', attempts: 0, processing: { $ne: true } },
+        { $set: set },
+      );
+      if (r.matchedCount !== all) throw new AppError('CONFLICT', 'It started publishing already');
+    }
+    await t.social_posts.updateOne(
+      { _id: id },
+      {
+        $set: {
+          scheduledAt: at,
+          updatedAt: now,
+          remindedAt: null,
+          ...(again ? { review: again } : {}),
+        },
+      },
+    );
+    await this.recompute(ctx.tenantId, id);
+    return this.get(ctx, id, sp);
+  }
+
+  /** Drafts whose planned day has come: their author is told once (tests call it directly). */
+  async remindDrafts(now = new Date()): Promise<number> {
+    const posts = this.db.raw.collection<SocialPostDoc>('social_posts');
+    for (let n = 0; ; n++) {
+      const p = await posts.findOneAndUpdate(
+        {
+          status: 'draft',
+          scheduledAt: { $lte: now, $gt: new Date(now.getTime() - 86400_000) },
+          $or: [{ remindedAt: null }, { remindedAt: { $exists: false } }],
+        },
+        { $set: { remindedAt: now } },
+        { returnDocument: 'after' },
+      );
+      if (!p) return n;
+      const what = (p.title || p.caption).replace(/\s+/g, ' ').slice(0, 100) || 'Your draft';
+      const text = {
+        title: 'Time to post your draft',
+        body: `“${what}” is planned for now. It is still a draft, so nothing was published.`,
+      };
+      if (p.company) await this.hooks?.settled(p, text);
+      else
+        await this.notifications.notifySocial(p.tenantId, p.userId, {
+          kind: 'social_action',
+          postId: p._id,
+          title: text.title,
+          preview: text.body,
+        });
+    }
   }
 
   async get(ctx: TenantContext, id: string, sp: Space = null): Promise<SocialPostView> {
     return this.view(ctx, await this.post(ctx, id, sp), sp);
   }
 
-  /** Company posts with a moment in this time, oldest first. */
-  async calendar(ctx: TenantContext, from: Date, to: Date, sp: SocialSpace) {
+  /** Posts with a moment in this time, oldest first. */
+  async calendar(ctx: TenantContext, from: Date, to: Date, sp: Space = null) {
     const range = { $gte: from, $lt: to };
     const rows = await this.db
       .for(ctx.tenantId)
@@ -1347,6 +1573,12 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       });
       filter._id = { $in: ids };
     }
+    if (q.category) filter.category = q.category;
+    const words = q.q?.trim().slice(0, 100);
+    if (words) {
+      const has = { $regex: words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+      filter.$and = [{ $or: [{ caption: has }, { title: has }, { hashtags: has }] }];
+    }
     if (q.cursor) filter.updatedAt = { $lt: new Date(q.cursor) };
     const limit = Math.min(50, Math.max(1, Number(q.limit ?? 20) || 20));
     const rows = await this.db
@@ -1369,7 +1601,7 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
 
   async cancel(ctx: TenantContext, id: string, sp: Space = null) {
     const t = this.db.for(ctx.tenantId);
-    await this.editable(ctx, id, sp);
+    const asked = await this.editable(ctx, id, sp);
     await t.social_deliveries.updateMany(
       {
         postId: id,
@@ -1380,6 +1612,7 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     );
     await this.recompute(ctx.tenantId, id);
     await this.notifications.markSocialDone(ctx.tenantId, ctx.userId, id, 'Cancelled');
+    if (asked.status === 'review') await this.unask(asked, 'Cancelled');
     return this.get(ctx, id, sp);
   }
 
@@ -1391,6 +1624,7 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     await t.social_deliveries.deleteMany({ postId: id });
     await t.social_posts.deleteMany({ _id: id });
     await this.notifications.markSocialDone(ctx.tenantId, ctx.userId, id, 'Removed');
+    if (post.status === 'review') await this.unask(post, 'Removed');
     this.tell(post, { scope: 'posts', postId: id });
     return { ok: true as const };
   }
@@ -1478,28 +1712,33 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
           .toArray()
       ).map((a) => [a._id, a]),
     );
-    const person = sp
-      ? await this.people(
-          tenantId,
-          posts.flatMap((p) => [p.userId, ...(p.review?.byId ? [p.review.byId] : [])]),
-        )
-      : () => null;
+    const person =
+      sp || posts.some((p) => p.reviewerIds?.length)
+        ? await this.people(
+            tenantId,
+            posts.flatMap((p) => [
+              p.userId,
+              ...(p.reviewerIds ?? []),
+              ...(p.review?.byId ? [p.review.byId] : []),
+            ]),
+          )
+        : () => null;
+    const face = (id: string): SocialReviewer => {
+      const u = person(id);
+      return { userId: id, name: u?.name ?? 'Someone', avatarUrl: u?.avatarUrl ?? null };
+    };
     return posts.map((p): SocialPostView => {
       const ds = deliveries.filter((d) => d.postId === p._id);
-      const author = person(p.userId);
       return {
         ...(sp
           ? {
               company: {
-                author: {
-                  userId: p.userId,
-                  name: author?.name ?? 'Someone',
-                  avatarUrl: author?.avatarUrl ?? null,
-                },
+                author: face(p.userId),
                 review: p.review
                   ? {
                       state: p.review.state,
                       note: p.review.note,
+                      suggestion: p.review.suggestion ?? '',
                       byName: (p.review.byId && person(p.review.byId)?.name) || null,
                       at: p.review.at.toISOString(),
                     }
@@ -1509,7 +1748,20 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
                 can: { edit: sp.manager || p.userId === ctx.userId, review: sp.manager },
               },
             }
-          : {}),
+          : p.reviewerIds?.length
+            ? {
+                approval: {
+                  author: face(p.userId),
+                  reviewers: p.reviewerIds.map(face),
+                  state: p.review?.state ?? null,
+                  note: p.review?.note ?? '',
+                  suggestion: p.review?.suggestion ?? '',
+                  byName: p.review?.byId ? face(p.review.byId).name : null,
+                  at: toIso(p.review?.at),
+                  mine: p.reviewerIds.includes(ctx.userId),
+                } satisfies SocialApproval,
+              }
+            : {}),
         id: p._id,
         status: p.status,
         format: p.format,
@@ -1526,6 +1778,7 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
         updatedAt: p.updatedAt.toISOString(),
         publishedAt: toIso(p.publishedAt),
         fromPostId: p.fromPostId,
+        category: p.category ?? null,
         totals: sumMetrics(ds.map((d) => d.metrics)),
       };
     });
@@ -1681,7 +1934,7 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
           kind: 'social_failed',
           postId,
           title: status === 'partial' ? 'Some posts failed' : 'Publishing failed',
-          preview: `“${what}” failed on ${names(bad)}${ok.length ? `; live on ${names(ok)}` : ''}. Open Publishing to retry.`,
+          preview: `“${what}” failed on ${names(bad)}${ok.length ? `; live on ${names(ok)}` : ''}. Open Social Studio to retry.`,
         });
     }
   }
@@ -1951,13 +2204,13 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     await this.syncDue(stale);
   }
 
-  /** Company accounts whose followers are older than this, a small batch at a time. */
+  /** Accounts whose followers are older than this, a small batch at a time. */
   async syncDue(before: Date): Promise<number> {
     const rows = await this.db.raw
       .collection<SocialAccountDoc>('social_accounts')
       .find({
-        company: true,
         status: 'connected',
+        platform: { $in: ASKS_FOLLOWERS },
         $or: [{ syncedAt: null }, { syncedAt: { $lt: before } }],
       })
       .sort({ syncedAt: 1 })
@@ -1978,8 +2231,8 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     const ds = await t.social_deliveries
       .find({
         ...this.of(ctx, sp),
-        createdAt: { $gte: since },
         status: { $in: ['published', 'failed'] },
+        $or: [{ publishedAt: { $gte: since } }, { publishedAt: null, createdAt: { $gte: since } }],
       })
       .toArray();
     const accounts = new Map(
@@ -2026,6 +2279,29 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       byAccount.set(d.accountId, a);
     }
     totals.posts = postIds.size;
+    const trend = new Map<string, SocialTrendDay & { ids: Set<string> }>();
+    for (let i = days - 1; i >= 0; i--) {
+      const day = new Date(Date.now() - i * 86400_000).toISOString().slice(0, 10);
+      trend.set(day, { day, posts: 0, views: null, engagement: null, ids: new Set() });
+    }
+    for (const d of ds) {
+      const on = d.publishedAt && trend.get(d.publishedAt.toISOString().slice(0, 10));
+      if (d.status !== 'published' || !on) continue;
+      on.ids.add(d.postId);
+      on.posts = on.ids.size;
+      const did = socialEngagement(d.metrics);
+      if (typeof d.metrics?.views === 'number') on.views = (on.views ?? 0) + d.metrics.views;
+      if (did !== null) on.engagement = (on.engagement ?? 0) + did;
+    }
+    const stats = await t.social_stats
+      .find(
+        {
+          accountId: { $in: [...accounts.keys()] },
+          day: { $gte: since.toISOString().slice(0, 10) },
+        },
+        { sort: { day: 1 } },
+      )
+      .toArray();
     const score = (m: SocialMetrics | null) =>
       m
         ? (m.views ?? 0) / 10 +
@@ -2060,6 +2336,15 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
         remoteUrl: d.remoteUrl,
         metrics: d.metrics!,
       })),
+      trend: [...trend.values()].map(({ ids: _ids, ...d }) => d),
+      followers: [...accounts.values()].flatMap((a) => {
+        const points = stats
+          .filter((s) => s.accountId === a._id)
+          .map((s) => ({ day: s.day, followers: s.followers }));
+        return points.length
+          ? [{ accountId: a._id, platform: a.platform, name: a.name, points }]
+          : [];
+      }),
     };
   }
 }
@@ -2074,6 +2359,7 @@ function accountView(a: SocialAccountDoc): ConnectedSocialAccount {
     avatarUrl: a.avatarUrl,
     profileUrl: a.profileUrl,
     brand: a.brand,
+    followers: a.followers ?? null,
     status: a.status,
     statusReason: a.statusReason,
     scopes: a.scopes,

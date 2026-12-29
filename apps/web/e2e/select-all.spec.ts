@@ -51,13 +51,13 @@ test('Ctrl+A on Calls selects the section only and copies clean text', async ({
 
   // The menu and tabs are not part of the selection.
   const selected = await page.evaluate(() => String(window.getSelection()));
-  expect(selected).not.toContain('Teams & Channels');
+  expect(selected).not.toContain('Community Hub');
 
   await pill.getByRole('button', { name: /Copy/ }).click();
   await expect(page.locator('[data-select-pill="copied"]')).toContainText('Copied');
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toContain('Calls');
-  for (const chrome of ['Messages', 'Teams & Channels', 'Call log', 'Incoming', 'Outgoing'])
+  for (const chrome of ['Messages', 'Community Hub', 'Call log', 'Incoming', 'Outgoing'])
     expect(copied).not.toContain(chrome);
 
   // Text fields keep their own Select all.

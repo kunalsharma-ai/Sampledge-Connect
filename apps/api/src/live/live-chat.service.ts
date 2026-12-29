@@ -1,9 +1,15 @@
 import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import {
+  LIVE_REACTION_KINDS_MAX,
+  LIVE_REACTION_OTHER,
   LIVE_REACT_BURST,
+  LiveCommentReactSchema,
   LiveCommentRequestSchema,
   liveBlockedWord,
+  liveCommentText,
+  liveMentions,
   type LiveComment,
+  type LiveCommentMedia,
   type LiveCommentPage,
   type LiveReaction,
   type LiveReactionCounts,
@@ -19,8 +25,11 @@ import { NetworkService } from '../network/network.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
+import { CreativeService } from '../creative/creative.service.js';
+import { GifsService } from '../gifs/gifs.service.js';
+import { PanelAccess } from '../panel-network/panel-access.js';
 import { SafetyService } from '../safety/safety.service.js';
-import { LiveService, mutedOut } from './live.service.js';
+import { LiveService, countReacts, mutedOut } from './live.service.js';
 
 const COMMENTS_EVERY_MS = 250;
 const REACTIONS_EVERY_MS = 1_000;
@@ -34,7 +43,11 @@ const PAGE = 50;
 export class LiveChatService implements OnApplicationShutdown {
   private readonly log = new Logger('VibeLiveChat');
   private readonly comments = new Map<string, { t: NodeJS.Timeout; list: LiveComment[] }>();
-  private readonly reactions = new Map<string, { t: NodeJS.Timeout; counts: LiveReactionCounts }>();
+  private readonly reactions = new Map<
+    string,
+    { t: NodeJS.Timeout; counts: LiveReactionCounts; by: Map<string, number> }
+  >();
+  private readonly reacted = new Map<string, { t: NodeJS.Timeout; ids: Set<string> }>();
   /** Taps of each person this second, so one device can't inflate the numbers. */
   private readonly taps = new Map<string, { until: number; n: number }>();
 
@@ -45,13 +58,16 @@ export class LiveChatService implements OnApplicationShutdown {
     private readonly rateLimit: RateLimitService,
     private readonly safety: SafetyService,
     private readonly notifications: NotificationsService,
+    private readonly creative: CreativeService,
+    private readonly gifs: GifsService,
+    private readonly panel: PanelAccess,
     @Inject(REDIS) private readonly redis: Redis,
   ) {
     live.onBeforeEnd((liveId) => this.flushReactions(liveId));
   }
 
   async onApplicationShutdown() {
-    for (const c of this.comments.values()) clearTimeout(c.t);
+    for (const c of [...this.comments.values(), ...this.reacted.values()]) clearTimeout(c.t);
     for (const id of [...this.reactions.keys()])
       await this.flushReactions(id).catch(() => undefined);
   }
@@ -79,7 +95,7 @@ export class LiveChatService implements OnApplicationShutdown {
       .toArray();
     const page = rows.slice(0, PAGE).reverse();
     return {
-      comments: await this.live.toComments(net, live, page),
+      comments: await this.live.toComments(net, live, page, ctx.userId),
       next: rows.length > PAGE ? page[0]!._id : null,
     };
   }
@@ -98,10 +114,20 @@ export class LiveChatService implements OnApplicationShutdown {
     if (!(await this.live.allowed(ctx, me, 'live.comments')))
       throw forbidden('Live comments aren’t included for your account');
     if (mutedOut(mine?.mutedUntil)) throw forbidden('The host stopped your comments for now');
-    if (!isHost && liveBlockedWord(req.text, live.blockedWords))
+    // Panel members (docs/panel-network.md): words only, also for a request made by hand.
+    if (req.media && this.panel.on) throw forbidden('Comments are words only here');
+    if (req.media && !isHost && live.allow.media === false)
+      throw forbidden('The host doesn’t allow stickers and pictures in comments');
+    const words = [
+      req.text,
+      req.media?.kind === 'sticker' ? req.media.spec.caption : '',
+      req.media?.kind === 'gif' ? req.media.gif.title : '',
+    ].join(' ');
+    if (!isHost && liveBlockedWord(words, live.blockedWords))
       throw new AppError('CONTENT_BLOCKED', 'The host doesn’t allow a word in this comment');
     await this.rateLimit.consume('live_comment', ctx.userId);
-    await this.safety.check(ctx, { surface: 'comment', texts: [req.text] });
+    await this.safety.check(ctx, { surface: 'comment', texts: [words] });
+    const media = await this.prepared(ctx, req.media);
     if (!isHost && live.slowModeSeconds) {
       const key = `live:slow:${liveId}:${ctx.userId}`;
       if (!(await this.redis.set(key, '1', 'EX', live.slowModeSeconds, 'NX'))) {
@@ -123,9 +149,14 @@ export class LiveChatService implements OnApplicationShutdown {
           commentId: dto.commentId,
           userId: dto.author.userId,
           name: dto.author.displayName,
-          text: dto.text.slice(0, 120),
+          text: liveCommentText(dto).slice(0, 120),
         };
     }
+    const picture =
+      media?.kind === 'picture'
+        ? { _id: media.pictureId, liveId, userId: ctx.userId, commentId: null }
+        : null;
+    if (picture && !(await net.live_pictures.findOne(picture))) throw notFound('Picture');
     let doc: LiveCommentDoc;
     try {
       doc = await net.live_comments.insertOne({
@@ -133,6 +164,7 @@ export class LiveChatService implements OnApplicationShutdown {
         userId: ctx.userId,
         clientCommentId: req.clientCommentId,
         text: req.text,
+        media,
         replyTo,
         createdAt: new Date(),
         deletedAt: null,
@@ -141,11 +173,66 @@ export class LiveChatService implements OnApplicationShutdown {
       if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
       return this.add(ctx, liveId, body);
     }
+    if (picture) await net.live_pictures.updateOne(picture, { $set: { commentId: doc._id } });
     await net.live_sessions.updateOne({ _id: liveId }, { $inc: { comments: 1 } });
     const [dto] = await this.live.toComments(net, live, [doc]);
     this.send(ctx.tenantId, dto!);
     if (isHost) await this.mentioned(live, me.displayName, me.avatarUrl ?? null, req.text);
     return dto!;
+  }
+
+  /** A sticker or GIF as it may be shown to others: only our own pictures and signed links. */
+  private async prepared(
+    ctx: TenantContext,
+    m: LiveCommentMedia | null,
+  ): Promise<LiveCommentMedia | null> {
+    if (m?.kind === 'sticker') {
+      const c = await this.creative.prepareSend(ctx, { kind: 'sticker', spec: m.spec });
+      return c.kind === 'sticker' ? { kind: 'sticker', spec: c.spec } : null;
+    }
+    if (m?.kind === 'gif') {
+      if (m.gif.source !== 'giphy' && m.gif.source !== 'klipy')
+        throw new AppError('VALIDATION_FAILED', 'Only GIFs from the search can be used here');
+      return { kind: 'gif', gif: (await this.gifs.prepareSend(ctx, m.gif, '', [])).metadata };
+    }
+    return m;
+  }
+
+  /** One emoji from each person under a comment; another one replaces it. */
+  async reactTo(ctx: TenantContext, liveId: string, commentId: string, body: unknown) {
+    const { kind } = parse(LiveCommentReactSchema, body);
+    const { net, me, live, isHost } = await this.live.access(ctx, liveId);
+    if (live.state !== 'live') throw new AppError('CONFLICT', 'This broadcast isn’t on air');
+    if (!live.allow.reactions && !isHost) throw forbidden('The host turned reactions off');
+    if (!(await this.live.allowed(ctx, me, 'live.reactions')))
+      throw forbidden('Reactions aren’t included for your account');
+    await this.rateLimit.consume('live_comment_react', ctx.userId);
+    const at = `reacts.${ctx.userId}`;
+    const r = await net.live_comments.updateOne(
+      { _id: commentId, liveId, deletedAt: null },
+      (kind ? { $set: { [at]: kind } } : { $unset: { [at]: '' } }) as never,
+    );
+    if (!r.matchedCount) throw notFound('Comment');
+    this.reactsSoon(live.tenantId, liveId, commentId);
+  }
+  private reactsSoon(tenantId: string, liveId: string, commentId: string) {
+    const waiting = this.reacted.get(liveId);
+    if (waiting) return void waiting.ids.add(commentId);
+    const ids = new Set([commentId]);
+    const t = setTimeout(() => {
+      this.reacted.delete(liveId);
+      void (async () => {
+        const net = await this.network.net();
+        const rows = await net.live_comments
+          .find({ _id: { $in: [...ids] }, deletedAt: null }, { projection: { reacts: 1 } })
+          .toArray();
+        this.realtime.toLive(tenantId, liveId, 'live:comment_reacts', {
+          liveId,
+          reacts: rows.map((c) => ({ commentId: c._id, counts: countReacts(c.reacts) })),
+        });
+      })().catch((e) => this.log.warn(`reactions to comments of ${liveId}: ${String(e)}`));
+    }, COMMENTS_EVERY_MS);
+    this.reacted.set(liveId, { t, ids });
   }
 
   /** "@name" by the host reaches that person, if they may watch. Viewers can't ping people. */
@@ -155,9 +242,7 @@ export class LiveChatService implements OnApplicationShutdown {
     hostAvatar: string | null,
     text: string,
   ) {
-    const handles = [...text.matchAll(/(?:^|\s)@([\p{L}\p{N}._-]{2,40})/gu)].map((m) =>
-      m[1]!.toLowerCase().replace(/[._-]+$/, ''),
-    );
+    const handles = liveMentions(text);
     if (!handles.length) return;
     const net = await this.network.net();
     const people = await net.network_profiles
@@ -212,11 +297,12 @@ export class LiveChatService implements OnApplicationShutdown {
   }
 
   private async drop(net: ScopedDb, c: LiveCommentDoc) {
-    const r = await net.live_comments.updateOne(
-      { _id: c._id, deletedAt: null },
-      { $set: { deletedAt: new Date(), text: '' } },
-    );
+    const r = await net.live_comments.updateOne({ _id: c._id, deletedAt: null }, {
+      $set: { deletedAt: new Date(), text: '', media: null },
+      $unset: { reacts: '' },
+    } as never);
     if (!r.modifiedCount) return;
+    await this.live.dropPictures(net, { commentId: c._id });
     await net.live_sessions.updateOne({ _id: c.liveId }, { $inc: { comments: -1 } });
     const waiting = this.comments.get(c.liveId);
     if (waiting) {
@@ -283,10 +369,11 @@ export class LiveChatService implements OnApplicationShutdown {
           ),
         REACTIONS_EVERY_MS,
       );
-      b = { t, counts: {} };
+      b = { t, counts: {}, by: new Map() };
       this.reactions.set(liveId, b);
     }
     b.counts[kind] = (b.counts[kind] ?? 0) + add;
+    b.by.set(ctx.userId, (b.by.get(ctx.userId) ?? 0) + add);
   }
 
   private async flushReactions(liveId: string): Promise<void> {
@@ -295,12 +382,25 @@ export class LiveChatService implements OnApplicationShutdown {
     this.reactions.delete(liveId);
     clearTimeout(b.t);
     const net = await this.network.net();
-    this.realtime.toLive(await this.live.tenantId(), liveId, 'live:reactions', {
-      liveId,
-      counts: b.counts,
-    });
+    const tenantId = await this.live.tenantId();
+    this.realtime.toLive(tenantId, liveId, 'live:reactions', { liveId, counts: b.counts });
+    const row = await net.live_sessions.findOne({ _id: liveId }, { projection: { reactions: 1 } });
+    const kinds = new Set(Object.keys(row?.reactions ?? {}));
+    const add: LiveReactionCounts = {};
+    for (const [k, n] of Object.entries(b.counts)) {
+      const as = kinds.has(k) || kinds.size < LIVE_REACTION_KINDS_MAX ? k : LIVE_REACTION_OTHER;
+      kinds.add(as);
+      add[as] = (add[as] ?? 0) + n;
+    }
     await net.live_sessions.updateOne({ _id: liveId, state: 'live' }, {
-      $inc: Object.fromEntries(Object.entries(b.counts).map(([k, n]) => [`reactions.${k}`, n])),
+      $inc: Object.fromEntries(Object.entries(add).map(([k, n]) => [`reactions.${k}`, n])),
     } as never);
+    // Who cheers most, for the host's numbers.
+    await this.live.raw.collection('live_viewers').bulkWrite(
+      [...b.by].map(([userId, taps]) => ({
+        updateOne: { filter: { tenantId, liveId, userId }, update: { $inc: { taps } } },
+      })),
+      { ordered: false },
+    );
   }
 }

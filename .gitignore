@@ -20,3 +20,6 @@ dump.rdb
 
 # Local file store (FILES_DIR default outside production).
 apps/api/data/
+
+# Python bytecode (scripts/avatar3d)
+__pycache__/

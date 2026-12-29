@@ -8,6 +8,7 @@ import type { LivePeople, LivePerson } from '../../calls/useLiveMedia';
 import { useLeft } from '../../state/useLive';
 import { fonts, radius } from '../../theme/themes';
 import { Avatar } from '../Avatar';
+import { CameraOffAvatar } from '../avatar/CameraOffAvatar';
 import { Text } from '../Text';
 
 /** Your own part, when you are on screen from this phone. */
@@ -60,7 +61,17 @@ export function LiveGrid({
       ? (tiles.find((t) => t.person.userId === (live.focusUserId ?? live.host.userId)) ?? tiles[0]!)
       : null;
   if (!sharing && tiles.length === 1)
-    return <View style={StyleSheet.absoluteFill}>{face(tiles[0]!, true)}</View>;
+    return (
+      <View
+        style={
+          live.orientation === 'portrait'
+            ? StyleSheet.absoluteFill
+            : [styles.wide, { top: insets.top + 92 }]
+        }
+      >
+        {face(tiles[0]!, true)}
+      </View>
+    );
   // Under the names at the top, and above the comments.
   const area = [styles.area, { paddingTop: insets.top + 96 }];
   if (sharing || focus)
@@ -128,7 +139,13 @@ function Face({
           colors={['#2a0f3d', '#0b1020']}
           style={[StyleSheet.absoluteFill, styles.middle]}
         >
-          <Avatar name={person.displayName} uri={person.avatarUrl} size={alone ? 96 : 56} />
+          <CameraOffAvatar
+            userId={person.userId}
+            name={person.displayName}
+            size={alone ? 320 : 150}
+          >
+            <Avatar name={person.displayName} uri={person.avatarUrl} size={alone ? 96 : 56} />
+          </CameraOffAvatar>
         </LinearGradient>
       )}
       {alone ? null : (
@@ -148,6 +165,8 @@ function Face({
 }
 
 const styles = StyleSheet.create({
+  /** A wide picture stands above the comments instead of behind them. */
+  wide: { position: 'absolute', left: 0, right: 0, aspectRatio: 16 / 9, maxHeight: '60%' },
   area: { ...StyleSheet.absoluteFill, gap: 6, paddingHorizontal: 6, paddingBottom: 300 },
   row: { flex: 1, flexDirection: 'row', gap: 6 },
   tile: { flex: 1, borderRadius: radius.md, overflow: 'hidden', backgroundColor: '#0b1020' },

@@ -69,6 +69,11 @@ const config: NextConfig = {
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
       },
       {
+        // 3D avatar data; the app asks for it with ?v=, which changes with the art.
+        source: '/avatar3d/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+      },
+      {
         // A guest's link token is in the path: never send it to other sites.
         source: '/join/:path*',
         headers: [

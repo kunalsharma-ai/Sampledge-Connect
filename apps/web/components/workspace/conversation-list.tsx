@@ -528,7 +528,7 @@ export function ConversationList({
               interactive
             />
             <h2 className="truncate whitespace-nowrap font-display text-h3 text-text">
-              {filter === 'channels' ? 'Teams & Channels' : 'Messages'}
+              {filter === 'channels' ? 'Community Hub' : 'Messages'}
             </h2>
             <FeatureHelp id={filter === 'channels' ? 'channels' : 'messages'} />
           </div>

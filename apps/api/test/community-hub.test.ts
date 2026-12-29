@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   uuidv7,
+  type Attachment,
   type CommunitySide,
+  type HubBrand,
   type HubChannelPage,
   type HubChannelPerson,
   type HubComment,
@@ -10,10 +12,12 @@ import {
   type HubPost,
   type HubReportItem,
   type HubSettings,
+  type HubUrgent,
   type Notification,
   type Session,
   type UploadTicket,
 } from '@sampledge/contracts';
+import { TenantDb } from '../src/database/tenant-db.js';
 import {
   api,
   connect,
@@ -430,6 +434,164 @@ describe('comments', () => {
     expect(top).toMatchObject([{ gone: true, text: '', replies: 2 }]);
     await call(ravi, 'PATCH', `/v1/hub/posts/${p.postId}`, { comments: false });
     expect((await say(mia, 'Too late')).status).toBe(403);
+  });
+});
+
+describe('richer comments', () => {
+  const file = async (s: Session, name: string) => {
+    const bytes = Buffer.from(`${name} words`);
+    const t = await call<UploadTicket>(s, 'POST', '/v1/hub/uploads', {
+      fileName: name,
+      mimeType: 'text/plain',
+      sizeBytes: bytes.length,
+    });
+    await fetch(h.url + t.body.uploadUrl, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${s.accessToken}`, 'content-type': 'text/plain' },
+      body: bytes,
+    });
+    return (await call<Attachment>(s, 'POST', `/v1/uploads/${t.body.uploadId}/complete`)).body
+      .attachmentId;
+  };
+  const kept = (s: Session, attachmentId: string) =>
+    h.app
+      .get(TenantDb)
+      .for(s.tenant.tenantId)
+      .attachments.findOne({ _id: attachmentId })
+      .then((a) => !!a && !a.deletedAt);
+
+  it('carry files of their own, which go with the comment or the post', async () => {
+    const c = await channel(ravi);
+    const p = await post(ravi, c.channelId);
+    const path = `/v1/hub/posts/${p.postId}/comments`;
+    const say = (s: Session, body: object) =>
+      call<HubComment>(s, 'POST', path, { clientId: uuidv7(), text: '', ...body });
+    expect((await say(mia, {})).status).toBe(400);
+    const [one, two] = [await file(mia, 'plan.txt'), await file(mia, 'notes.txt')];
+    // Somebody else's upload is refused.
+    expect((await say(ravi, { media: [{ attachmentId: one }] })).status).toBe(400);
+    const a = await say(mia, { media: [{ attachmentId: one }] });
+    expect(a.status, JSON.stringify(a.body)).toBe(201);
+    expect(a.body.media).toMatchObject([{ fileName: 'plan.txt', url: expect.any(String) }]);
+    expect((await say(mia, { text: 'More', media: [{ attachmentId: two }] })).status).toBe(201);
+
+    // Hidden and brought back, the file is still there; removed, it is gone.
+    const mod = (action: string) =>
+      call<HubComment>(ravi, 'POST', `/v1/hub/moderation/comments/${a.body.commentId}`, {
+        action,
+        reason: 'x',
+      });
+    expect((await mod('hide')).body.media).toHaveLength(1);
+    expect(await kept(mia, one)).toBe(true);
+    expect((await mod('restore')).body.media).toHaveLength(1);
+    expect((await call(mia, 'DELETE', `/v1/hub/comments/${a.body.commentId}`)).status).toBe(204);
+    expect(await kept(mia, one)).toBe(false);
+    expect(await kept(mia, two)).toBe(true);
+    await call(ravi, 'DELETE', `/v1/hub/posts/${p.postId}`);
+    expect(await kept(mia, two)).toBe(false);
+  });
+
+  it('take one emoji reaction per person, and old apps’ likes still count', async () => {
+    const c = await channel(ravi);
+    const p = await post(ravi, c.channelId);
+    const a = (
+      await call<HubComment>(mia, 'POST', `/v1/hub/posts/${p.postId}/comments`, {
+        clientId: uuidv7(),
+        text: 'Nice',
+      })
+    ).body;
+    const me = (s: Session, body: object) =>
+      call<HubComment>(s, 'PUT', `/v1/hub/comments/${a.commentId}/me`, body);
+    await me(ravi, { reaction: 'love' });
+    await me(owner, { liked: true });
+    const r = (await me(ravi, { reaction: 'laugh' })).body;
+    expect(r).toMatchObject({ likes: 2, byReaction: { laugh: 1, like: 1 } });
+    expect(r.me).toMatchObject({ liked: true, reaction: 'laugh' });
+    expect((await me(ravi, { liked: false })).body).toMatchObject({
+      likes: 1,
+      byReaction: { like: 1 },
+      me: { liked: false, reaction: null },
+    });
+  });
+});
+
+describe('urgent notices and who may do what', () => {
+  const notice = (category: string, more = {}) => ({
+    kind: 'notice',
+    title: 'Office closed today',
+    announcement: { category, mustAck: false, expiresAt: null, target: null, ...more },
+  });
+  const urgent = async (s: Session) =>
+    (await call<HubUrgent>(s, 'GET', '/v1/hub/urgent')).body.items.map((p) => p.postId);
+
+  it('stay with everyone they are for until read, also with the channel muted', async () => {
+    const c = await channel(ravi);
+    for (const s of [mia, owner])
+      await call(s, 'PUT', `/v1/hub/channels/${c.channelId}/follow`, { follow: true });
+    await call(mia, 'PUT', `/v1/hub/channels/${c.channelId}/follow`, { level: 'muted' });
+    const calm = await post(ravi, c.channelId, notice('general'));
+    const p = await post(ravi, c.channelId, notice('emergency'));
+    const ack = await post(ravi, c.channelId, notice('emergency', { mustAck: true }));
+    expect(await bell(mia, 'hub_notice', { hubPostId: p.postId })).toHaveLength(1);
+    expect(await urgent(mia)).toEqual([ack.postId, p.postId]);
+    expect(await urgent(ravi)).toEqual([]);
+    expect(await urgent(guest)).toEqual([]);
+    await call(mia, 'POST', '/v1/hub/posts/seen', {
+      postIds: [p.postId, ack.postId, calm.postId],
+    });
+    expect(await urgent(mia)).toEqual([ack.postId]);
+    await call(mia, 'PUT', `/v1/hub/posts/${ack.postId}/me`, { ack: true });
+    expect(await urgent(mia)).toEqual([]);
+  });
+
+  it('can be kept to the people who manage the hub', async () => {
+    const c = await channel(ravi);
+    const settings = (await call<HubHome>(owner, 'GET', '/v1/hub')).body.settings;
+    const set = (powers: object | undefined) =>
+      call<HubSettings>(owner, 'PUT', '/v1/hub/settings', { ...settings, powers });
+    await set({ announce: 'admins', urgent: 'managers', pin: 'managers', links: 'managers' });
+    const mine = (await call<HubChannelPage>(ravi, 'GET', `/v1/hub/channels/${c.channelId}`)).body;
+    expect(mine.can).toMatchObject({ manage: true, announce: true, urgent: false, pin: false });
+    expect((await send(ravi, c.channelId, notice('emergency'))).status).toBe(403);
+    const p = await post(ravi, c.channelId, notice('general'));
+    expect(p.can.pin).toBe(false);
+    const pin = (s: Session) =>
+      call<HubPost>(s, 'PATCH', `/v1/hub/posts/${p.postId}`, { pinned: true });
+    expect((await pin(ravi)).status).toBe(403);
+    expect((await pin(owner)).body.pinned).toBe(true);
+    // An app from before the powers saves the rest without losing them.
+    expect((await set(undefined)).body.powers.urgent).toBe('managers');
+    await set({ announce: 'managers' });
+    expect((await send(ravi, c.channelId, notice('general'))).status).toBe(403);
+    await set({});
+    expect((await send(ravi, c.channelId, notice('emergency'))).status).toBe(201);
+  });
+
+  it('lets who runs a company channel edit the social links where that is allowed', async () => {
+    const news = await channel(owner, { type: 'company' });
+    await call(owner, 'POST', `/v1/conversations/${news.channelId}/members`, {
+      userIds: [ravi.user.userId],
+    });
+    await h.app
+      .get(TenantDb)
+      .for(owner.tenant.tenantId)
+      .conversation_members.updateOne(
+        { conversationId: news.channelId, userId: ravi.user.userId },
+        { $set: { role: 'moderator' } },
+      );
+    const settings = (await call<HubHome>(owner, 'GET', '/v1/hub')).body.settings;
+    const handles = [{ platform: 'instagram', handle: 'acme' }];
+    const save = (body: object) => call<HubBrand>(ravi, 'PUT', '/v1/hub/brand', body);
+    expect((await save({ handles })).status).toBe(403);
+    await call(owner, 'PUT', '/v1/hub/settings', { ...settings, powers: { links: 'admins' } });
+    const r = await save({ handles });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body).toMatchObject({
+      can: { edit: false, links: true },
+      links: [{ handle: '@acme' }],
+    });
+    expect((await save({ handles, tagline: 'Mine now' })).status).toBe(403);
+    expect((await call(mia, 'PUT', '/v1/hub/brand', { handles })).status).toBe(403);
   });
 });
 

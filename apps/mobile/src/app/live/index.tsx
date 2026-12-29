@@ -14,12 +14,20 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { Chips } from '../../components/Chips';
-import { EventCard, ListState, LiveCard, liveTo } from '../../components/live/LiveCards';
+import {
+  EventCard,
+  ListState,
+  LiveCard,
+  LiveSection,
+  liveTo,
+} from '../../components/live/LiveCards';
 import { Explore } from '../../components/live/LiveExplore';
 import { CategoryFilter, ChipRow, SearchField } from '../../components/live/LiveFields';
-import { MyNumbers, MySessions } from '../../components/live/LiveMine';
+import { MyNumbers, MySessions, Watched } from '../../components/live/LiveMine';
 import { MyReplays } from '../../components/live/LiveReplays';
 import { RoomsList } from '../../components/live/LiveRooms';
+import { AlertsSheet, DoorCard } from '../../components/live/LiveSocial';
+import { Avatar } from '../../components/Avatar';
 import { Empty } from '../../components/NetworkBits';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -51,12 +59,12 @@ function VibeLive() {
     <Screen edges={['bottom']}>
       <Empty
         icon="radio-outline"
-        title="VibeLive is on the Connect side"
+        title="Vibe Live is on the Connect side"
         body="Open it with your Connect account."
       />
       <View style={{ padding: space.lg }}>
         <Button
-          title="Open VibeLive"
+          title="Open Vibe Live"
           onPress={() => void openInAccount(sessions, 'network', '/live' as Href)}
         />
       </View>
@@ -67,6 +75,7 @@ function VibeLive() {
 function Tabs() {
   const from = useLocalSearchParams<{ tab?: Tab; mine?: MinePart }>();
   const [tab, setTab] = useState<Tab>(from.tab ?? 'live');
+  const [alerts, setAlerts] = useState(false);
   const setup = useLiveData<LiveSetup>('/setup').data;
   return (
     <Screen edges={['bottom']}>
@@ -88,6 +97,15 @@ function Tabs() {
               Experience Together.
             </Text>
           </View>
+          <Pressable
+            onPress={() => setAlerts(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Tell me when somebody goes live"
+            style={styles.bell}
+            testID="live-alerts"
+          >
+            <Ionicons name="notifications-outline" size={20} color="#fff" />
+          </Pressable>
           <Pressable onPress={() => liveTo.go()} accessibilityRole="button" style={styles.go}>
             <Ionicons name="radio" size={18} color="#7A1FA2" />
             <Text variant="bodyStrong" style={{ color: '#7A1FA2' }}>
@@ -95,8 +113,9 @@ function Tabs() {
             </Text>
           </Pressable>
         </LinearGradient>
+        {alerts ? <AlertsSheet onClose={() => setAlerts(false)} /> : null}
         <LiveOffline />
-        <ChipRow label="VibeLive" options={[...TABS]} selected={[tab]} onToggle={setTab} />
+        <ChipRow label="Vibe Live" options={[...TABS]} selected={[tab]} onToggle={setTab} />
         {tab === 'live' ? (
           <LiveNow />
         ) : tab === 'explore' ? (
@@ -130,8 +149,33 @@ function LiveNow() {
   // Who was on air before the connection went is not who is on air.
   const data = online ? got.data : null;
   const filtered = (filter !== 'all' || !!category || !!q) && !!data?.total;
+  const doors = data?.doors ?? [];
   return (
     <View style={{ gap: space.md }}>
+      {(data?.items.length ?? 0) > 1 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: space.md }}
+        >
+          {data!.items.map((l) => (
+            <Pressable
+              key={l.liveId}
+              onPress={() => liveTo.watch(l.liveId)}
+              accessibilityRole="button"
+              accessibilityLabel={`${l.host.displayName} is live: ${l.title}`}
+              style={styles.face}
+            >
+              <View style={styles.ring}>
+                <Avatar name={l.host.displayName} uri={l.host.avatarUrl} size={56} />
+              </View>
+              <Text variant="meta" numberOfLines={1}>
+                {l.isHost ? 'You' : l.host.displayName.split(' ')[0]}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
       <SearchField value={text} onChange={setText} label="Search by title or person" />
       <ChipRow
         label="Show"
@@ -155,14 +199,25 @@ function LiveNow() {
         what="broadcasts"
         empty={
           online &&
-          !data?.items.length && {
+          !data?.items.length &&
+          !doors.length && {
             title: filtered ? 'Nothing matches' : 'Nobody is live right now',
             body: filtered
               ? 'Try another filter or search.'
-              : 'You get a notification when someone you follow goes live.',
+              : 'You get a notification when someone you know goes live.',
           }
         }
       />
+      {doors.length ? (
+        <LiveSection
+          title="Ask to watch"
+          hint="These are for other people, but the host lets you ask"
+        >
+          {doors.map((d) => (
+            <DoorCard key={d.liveId} door={d} />
+          ))}
+        </LiveSection>
+      ) : null}
     </View>
   );
 }
@@ -221,7 +276,7 @@ function Upcoming({ mayPlan }: { mayPlan: boolean }) {
   );
 }
 
-type MinePart = 'sessions' | 'numbers' | 'recordings';
+type MinePart = 'sessions' | 'numbers' | 'recordings' | 'watched';
 function Mine({ start, recording }: { start?: MinePart; recording: boolean }) {
   const { selfId } = useWorkspace();
   const [part, setPart] = useState<MinePart>(start ?? 'sessions');
@@ -233,6 +288,7 @@ function Mine({ start, recording }: { start?: MinePart; recording: boolean }) {
           { key: 'sessions', label: 'Broadcasts' },
           { key: 'numbers', label: 'Numbers' },
           { key: 'recordings', label: 'Recordings' },
+          { key: 'watched', label: 'Watched' },
         ]}
         selected={[part]}
         onToggle={setPart}
@@ -241,6 +297,8 @@ function Mine({ start, recording }: { start?: MinePart; recording: boolean }) {
         <MySessions />
       ) : part === 'numbers' ? (
         <MyNumbers />
+      ) : part === 'watched' ? (
+        <Watched />
       ) : (
         <MyReplays on={recording} />
       )}
@@ -259,6 +317,16 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     padding: space.lg,
   },
+  bell: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.2)',
+  },
+  face: { width: 68, alignItems: 'center', gap: 4 },
+  ring: { borderWidth: 3, borderColor: '#E0245E', borderRadius: 34, padding: 3 },
   go: {
     flexDirection: 'row',
     alignItems: 'center',

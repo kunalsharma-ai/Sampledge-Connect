@@ -1,16 +1,20 @@
 'use client';
 import * as React from 'react';
 import {
+  cropToRatio,
   uuidv7,
   type Attachment,
   type CompanySocialSettings,
   type ComposeSocialPostRequest,
   type ConnectedSocialAccount,
+  type CreateSocialLibraryRequest,
   type SocialAccountOptions,
   type SocialAnalytics,
   type SocialCalendar,
   type SocialHistoryItem,
   type SocialIssue,
+  type SocialLibrary,
+  type SocialLibraryItem,
   type SocialListTab,
   type SocialMediaMeta,
   type SocialOverview,
@@ -18,6 +22,8 @@ import {
   type SocialPostPage,
   type SocialPostView,
   type SocialReviewRequest,
+  type SocialReviewer,
+  type UpdateSocialLibraryRequest,
   type UploadTicket,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
@@ -27,8 +33,8 @@ import { imageSize, putBytes } from './uploads';
 import { mediaDuration } from './posts';
 
 /**
- * Whose accounts the publishing screens work with: the person's own (Social → Publishing), or the
- * company's (Teams & Channels → Social media, docs/company-social.md). Same screens and requests.
+ * Whose accounts the publishing screens work with: the person's own (Social → Social Studio), or the
+ * company's (Community Hub → Social media, docs/company-social.md). Same screens and requests.
  */
 const SPACES = {
   me: { base: '/v1/social-publishing', back: '/app?s=publishing' },
@@ -38,11 +44,18 @@ const Space = React.createContext<keyof typeof SPACES>('me');
 export const SocialSpaceProvider = Space.Provider;
 
 /** Changes to the accounts and posts of the space on screen. */
-export function useSocialChange(fn: (e: { accounts: boolean; postId?: string }) => void) {
+export function useSocialChange(
+  fn: (e: { accounts: boolean; library?: boolean; postId?: string }) => void,
+) {
   const company = React.useContext(Space) === 'company';
   useEngineChange(['social'], (e) => {
     if (e.type !== 'social') return fn({ accounts: false });
-    if (!!e.company === company) fn({ accounts: e.scope === 'accounts', postId: e.postId });
+    if (!!e.company === company)
+      fn({
+        accounts: e.scope === 'accounts',
+        library: e.scope === 'library',
+        postId: e.postId,
+      });
   });
 }
 
@@ -89,11 +102,25 @@ export function useSocialApi() {
         call<SocialPostView>('POST', '/posts', { clientId, ...b }),
       update: (id: string, b: Omit<ComposeSocialPostRequest, 'clientId'>) =>
         call<SocialPostView>('PUT', `/posts/${id}`, b),
-      list: (tab: SocialListTab, cursor?: string | null) =>
-        call<SocialPostPage>(
-          'GET',
-          `/posts?tab=${tab}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
-        ),
+      list: (tab: SocialListTab, cursor?: string | null, find: SocialFind = {}) => {
+        const p = new URLSearchParams({ tab });
+        if (cursor) p.set('cursor', cursor);
+        for (const [k, v] of Object.entries(find)) if (v) p.set(k, v);
+        return call<SocialPostPage>('GET', `/posts?${p.toString()}`);
+      },
+      /** Another day or time for a draft or a post that hasn't gone out. */
+      move: (id: string, at: Date) =>
+        call<SocialPostView>('POST', `/posts/${id}/schedule`, { at: at.toISOString() }),
+      library: () => call<SocialLibrary>('GET', '/library'),
+      keep: (b: Omit<CreateSocialLibraryRequest, 'clientId'>) =>
+        call<SocialLibraryItem>('POST', '/library', { clientId: uuidv7(), ...b }),
+      changeKept: (id: string, b: UpdateSocialLibraryRequest) =>
+        call<SocialLibraryItem>('PATCH', `/library/${id}`, b),
+      dropKept: (id: string) => call<{ ok: true }>('DELETE', `/library/${id}`),
+      /** Personal posts: people I may ask to look at one first, and what others asked me. */
+      reviewers: (q: string) =>
+        call<{ items: SocialReviewer[] }>('GET', `/reviewers?q=${encodeURIComponent(q)}`),
+      reviews: () => call<{ items: SocialPostView[] }>('GET', '/reviews'),
       get: (id: string) => call<SocialPostView>('GET', `/posts/${id}`),
       remove: (id: string) => call<{ ok: true }>('DELETE', `/posts/${id}`),
       cancel: (id: string) => call<SocialPostView>('POST', `/posts/${id}/cancel`),
@@ -103,12 +130,13 @@ export function useSocialApi() {
         call<SocialPostView>('POST', `/posts/${id}/deliveries/${deliveryId}/posted`, { url }),
       metrics: (id: string) => call<SocialPostView>('POST', `/posts/${id}/metrics`),
       analytics: (days: number) => call<SocialAnalytics>('GET', `/analytics?days=${days}`),
-      // Company accounts only (docs/company-social.md).
+      /** Followers and name again, from the platform. */
       sync: (id: string) => call<ConnectedSocialAccount>('POST', `/accounts/${id}/sync`),
       review: (id: string, b: SocialReviewRequest) =>
         call<SocialPostView>('POST', `/posts/${id}/review`, b),
       calendar: (from: Date, to: Date) =>
         call<SocialCalendar>('GET', `/calendar?from=${from.toISOString()}&to=${to.toISOString()}`),
+      // Company accounts only (docs/company-social.md).
       history: () => call<{ items: SocialHistoryItem[] }>('GET', '/history'),
       saveSettings: (b: CompanySocialSettings) =>
         call<CompanySocialSettings>('PUT', '/settings', b),
@@ -151,6 +179,11 @@ export function useSocialApi() {
   }, [getAccessToken, space]);
 }
 
+export interface SocialFind {
+  category?: string;
+  q?: string;
+}
+
 export type SocialApi = ReturnType<typeof useSocialApi>;
 
 /** The overview (platforms, accounts, counts), live. */
@@ -171,17 +204,39 @@ export function useSocialOverview() {
   return { data, error, reload };
 }
 
-/** A tab of the publishing list, live. */
-export function useSocialPosts(tab: SocialListTab) {
+/** What is kept to use again, live. */
+export function useSocialLibrary() {
   const api = useSocialApi();
-  const [page, setPage] = React.useState<SocialPostPage | null>(null);
+  const [items, setItems] = React.useState<SocialLibraryItem[] | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
   const reload = React.useCallback(async () => {
     try {
-      setPage(await api.list(tab));
-    } catch {
-      setPage((p) => p ?? { items: [], nextCursor: null });
+      setItems((await api.library()).items);
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
     }
-  }, [api, tab]);
+  }, [api]);
+  React.useEffect(() => void reload(), [reload]);
+  useSocialChange((e) => {
+    if (e.library) void reload();
+  });
+  return { items, error, reload };
+}
+
+/** A tab of the publishing list, live. */
+export function useSocialPosts(tab: SocialListTab, find: SocialFind = {}) {
+  const api = useSocialApi();
+  const [page, setPage] = React.useState<SocialPostPage | null>(null);
+  const { category = '', q = '' } = find;
+  const asked = React.useRef('');
+  const reload = React.useCallback(async () => {
+    const key = `${tab}|${category}|${q}`;
+    asked.current = key;
+    const got = await api.list(tab, null, { category, q }).catch(() => null);
+    // A slower answer to an older question never replaces a newer one.
+    if (asked.current === key) setPage((p) => got ?? p ?? { items: [], nextCursor: null });
+  }, [api, tab, category, q]);
   React.useEffect(() => {
     setPage(null);
     void reload();
@@ -191,19 +246,17 @@ export function useSocialPosts(tab: SocialListTab) {
   });
   const more = async () => {
     if (!page?.nextCursor) return;
-    const next = await api.list(tab, page.nextCursor);
+    const next = await api.list(tab, page.nextCursor, { category, q });
     setPage({ items: [...page.items, ...next.items], nextCursor: next.nextCursor });
   };
   return { page, reload, more, setPage };
 }
 
 /** Crops a photo to a ratio in the browser ("Fit for Instagram"), returning a JPEG. */
-export async function cropImage(
-  src: Blob,
-  box: { x: number; y: number; width: number; height: number },
-  maxSide = 2160,
-): Promise<Blob> {
+export async function cropImage(src: Blob, ratio: number, maxSide = 2160): Promise<Blob> {
   const bmp = await createImageBitmap(src);
+  // The picture's own size, whatever was written down when it was uploaded.
+  const box = cropToRatio(bmp.width, bmp.height, ratio);
   const scale = Math.min(1, maxSide / Math.max(box.width, box.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(box.width * scale);

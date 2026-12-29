@@ -513,7 +513,7 @@ html[data-section-colors='off'] [data-section] [data-state='empty'] .sc-state-ic
   }
 }
 
-/* Messages / Teams & Channels: the chosen chat. */
+/* Messages / Community Hub: the chosen chat. */
 [data-section] .sc-active-pill {
   border-color: var(--sec-line);
   background:

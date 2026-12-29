@@ -95,6 +95,7 @@ import {
   type MessageEditingPolicy,
   type MessageEditingState,
   type CallAppearance,
+  type FaceFilterId,
   type CallBackgroundChoice,
   type CallBackgroundPolicyInput,
   type CallBackgroundState,
@@ -327,11 +328,11 @@ export interface ApiTransport {
   support<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Uploads a file for a submission or reply; answers its attachment id. */
   voiceUpload(base: '/v1/voice' | '/v1/voice-desk', file: VoiceUploadFile): Promise<string>;
-  /** Teams & Channels (`/v1/hub...`, docs/community-hub.md); file links made absolute. */
+  /** Community Hub (`/v1/hub...`, docs/community-hub.md); file links made absolute. */
   hub<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   /** Uploads a file for a post or a channel's cover; answers its attachment id. */
   hubUpload(file: UploadFile): Promise<string>;
-  /** Where a report of Teams & Channels is downloaded from. */
+  /** Where a report of Community Hub is downloaded from. */
   hubSource(path: string): Promise<{ url: string; headers: Record<string, string> }>;
   /** Scan Profile (`/v1/me/scan-card...`, `/v1/me/scanned...`, `/v1/scan/...`); photo links made absolute. */
   scan<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
@@ -360,6 +361,8 @@ export interface ApiTransport {
   live<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T>;
   livePicture(path: string): Promise<{ uri: string; headers: Record<string, string> }>;
   liveCover(liveId: string, uri: string): Promise<void>;
+  /** A picture for a comment; the comment then names it. */
+  liveAddPicture(liveId: string, uri: string): Promise<{ pictureId: string }>;
   /** Uploads a file on this phone into the Vault. */
   vaultUpload(req: VaultUploadRequest, localUri: string): Promise<Attachment>;
   /** Contacts (`/v1/contacts...`); photo links made absolute. */
@@ -548,6 +551,7 @@ export interface ApiTransport {
   uploadCallBackground(localUri: string, name?: string): Promise<CallBackgroundState>;
   removeCallBackgroundImage(imageId?: string): Promise<CallBackgroundState>;
   setCallAppearance(appearance: CallAppearance): Promise<CallBackgroundState>;
+  setFilterFavourites(favourites: FaceFilterId[]): Promise<CallBackgroundState>;
   /** My notification settings: categories, tones, volume, priority people (docs/notifications.md). */
   getNotificationPrefs(): Promise<NotificationPrefsState>;
   /** Translation preferences (docs/translation.md). */
@@ -963,7 +967,7 @@ export class HttpTransport implements ApiTransport {
   }
 
   hub<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
-    if (!/^\/v1\/hub(?=[/?]|$)/.test(path)) throw new Error(`Not a Teams & Channels path: ${path}`);
+    if (!/^\/v1\/hub(?=[/?]|$)/.test(path)) throw new Error(`Not a Community Hub path: ${path}`);
     return this.request<T>(method, path, body).then((r) => withAbsoluteMedia(r, this.base));
   }
 
@@ -1088,6 +1092,12 @@ export class HttpTransport implements ApiTransport {
 
   async liveCover(liveId: string, uri: string): Promise<void> {
     await this.putRaw(`/v1/network/live/${liveId}/cover`, uri, 'image/jpeg');
+  }
+
+  async liveAddPicture(liveId: string, uri: string): Promise<{ pictureId: string }> {
+    return JSON.parse(
+      await this.putRaw(`/v1/network/live/${liveId}/pictures`, uri, 'image/jpeg'),
+    ) as { pictureId: string };
   }
 
   /** Vault (`/v1/vault...`, docs/vault.md). */
@@ -1970,6 +1980,12 @@ export class HttpTransport implements ApiTransport {
     return this.request<CallBackgroundState>('PUT', '/v1/me/call-appearance', appearance).then(
       (s) => this.withBackgroundUrl(s),
     );
+  }
+
+  setFilterFavourites(favourites: FaceFilterId[]): Promise<CallBackgroundState> {
+    return this.request<CallBackgroundState>('PUT', '/v1/me/camera-filters/favourites', {
+      favourites,
+    }).then((s) => this.withBackgroundUrl(s));
   }
 
   async addOrganizationCallBackground(
@@ -3024,6 +3040,7 @@ export class NoServerTransport implements ApiTransport {
   live = async <T>(): Promise<T> => this.fail();
   livePicture = async (): Promise<{ uri: string; headers: Record<string, string> }> => this.fail();
   liveCover = async (): Promise<void> => this.fail();
+  liveAddPicture = async (): Promise<{ pictureId: string }> => this.fail();
   calendyUpload = async (): Promise<CalendyFile> => this.fail();
   calendyFile = async (): Promise<{ url: string; headers: Record<string, string> }> => this.fail();
   celebrations = async <T>(): Promise<T> => this.fail();
@@ -3196,6 +3213,7 @@ export class NoServerTransport implements ApiTransport {
   uploadCallBackground = async (): Promise<CallBackgroundState> => this.fail();
   removeCallBackgroundImage = async (): Promise<CallBackgroundState> => this.fail();
   setCallAppearance = async (): Promise<CallBackgroundState> => this.fail();
+  setFilterFavourites = async (): Promise<CallBackgroundState> => this.fail();
   getNotificationPrefs = async (): Promise<NotificationPrefsState> => this.fail();
   getTranslationPrefs = async (): Promise<TranslationPrefsState> => this.fail();
   setTranslationPrefs = async (): Promise<TranslationPrefsState> => this.fail();

@@ -1,5 +1,6 @@
 import { uuidv7 } from './ids.js';
 import type { LiveComment, LiveSetup } from './live.js';
+import type { LiveCommentMedia } from './live-social.js';
 import type { LiveCommunityRoom, LiveEventPage } from './live-events.js';
 
 /** VibeLive on weak and missing connections (docs/vibelive.md), the same on web and phone. */
@@ -53,6 +54,7 @@ export interface WaitingComment {
   clientCommentId: string;
   text: string;
   replyTo: LiveComment | null;
+  media: LiveCommentMedia | null;
   /** Why the server said no; it isn't tried again. */
   refused: string | null;
 }
@@ -94,8 +96,12 @@ export class LiveCommentOutbox {
   ) {}
 
   /** Throws only when the server says no at once, so the text can stay in the field. */
-  async say(text: string, replyTo: LiveComment | null): Promise<void> {
-    const c: WaitingComment = { clientCommentId: uuidv7(), text, replyTo, refused: null };
+  async say(
+    text: string,
+    replyTo: LiveComment | null,
+    media: LiveCommentMedia | null = null,
+  ): Promise<void> {
+    const c: WaitingComment = { clientCommentId: uuidv7(), text, replyTo, media, refused: null };
     if (!this.waiting.some((w) => !w.refused)) {
       const sending = this.o.send(c);
       try {

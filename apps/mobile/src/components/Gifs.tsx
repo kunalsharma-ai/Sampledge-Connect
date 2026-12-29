@@ -166,8 +166,8 @@ export function GifSheet({
   config: GifConfig | null;
   onClose: () => void;
   onSend: (item: GifItem, caption: string) => void;
-  /** Send a GIF, animated WebP or short MP4 from the phone as a native GIF. */
-  onUpload: (file: PendingFileInput, size: { width: number; height: number }) => void;
+  /** Send a GIF, animated WebP or short MP4 from the phone as a native GIF; not offered without. */
+  onUpload?: (file: PendingFileInput, size: { width: number; height: number }) => void;
 }) {
   const { engine } = useWorkspace();
   const { theme } = useTheme();
@@ -267,7 +267,7 @@ export function GifSheet({
     if (config && a.fileSize && a.fileSize > config.maxUploadBytes)
       return setNote(`GIFs can be up to ${Math.round(config.maxUploadBytes / 1048576)} MB here.`);
     const localUri = await keepPickedFile(a.uri, name);
-    onUpload(
+    onUpload?.(
       {
         localUri,
         fileName: name,
@@ -540,7 +540,7 @@ export function GifSheet({
                     ? `${config.provider.attribution}. Searches go through SampConnect, not your device.`
                     : 'Workspace GIFs'}
                 </Text>
-                {config?.allowUploads && config.enabled ? (
+                {onUpload && config?.allowUploads && config.enabled ? (
                   <Pressable
                     onPress={() => void upload()}
                     accessibilityRole="button"

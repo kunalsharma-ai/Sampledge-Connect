@@ -268,7 +268,7 @@ export class HubReportsService {
       excerpt: '',
       reason: b.reason,
     });
-    const where = x ? (x.c.name ?? 'the channel') : 'Teams & Channels';
+    const where = x ? (x.c.name ?? 'the channel') : 'Community Hub';
     const said = !b.limit
       ? 'You can take part again'
       : `${b.limit === 'all' ? 'You are suspended here' : 'You can’t publish posts here'}${b.days ? ` for ${b.days} ${b.days === 1 ? 'day' : 'days'}` : ''}`;

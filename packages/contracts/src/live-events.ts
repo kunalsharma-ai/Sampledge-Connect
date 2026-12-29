@@ -10,6 +10,7 @@ import {
   type LiveSummary,
   type LiveView,
 } from './live.js';
+import { LIVE_ALERT_IDS, type LiveBell, type LiveDoor } from './live-social.js';
 import type { LiveBadgeId } from './live-badges.js';
 import { LIVE_MOD_RIGHT_IDS, type LiveModerator } from './live-stage.js';
 import type { NetworkPerson, Relationship } from './network.js';
@@ -284,6 +285,8 @@ export interface LiveReplayUrl {
 export interface LiveCreator {
   person: NetworkPerson;
   relationship: Relationship | null;
+  /** Whether you hear when they go live. */
+  bell: LiveBell;
   bio: string | null;
   followers: number;
   following: number;
@@ -309,6 +312,8 @@ export const LivePrefsSchema = z.object({
   personal: z.boolean().default(true),
   /** Keep the list of what you watched. */
   history: z.boolean().default(true),
+  /** Who you hear about when they go live. */
+  alerts: z.enum(LIVE_ALERT_IDS).default('known'),
 });
 export type LivePrefs = z.infer<typeof LivePrefsSchema>;
 export interface LiveCreatorCard {
@@ -319,6 +324,7 @@ export interface LiveCreatorCard {
 }
 export interface LiveExplore {
   prefs: LivePrefs;
+  doors: LiveDoor[];
   trending: LiveView[];
   following: LiveView[];
   forYou: LiveView[];
@@ -359,6 +365,8 @@ export interface LiveAnalytics {
 }
 export interface LiveReport {
   summary: LiveSummary;
+  /** It was the host's first one. */
+  first: boolean;
   /** People watching, minute by minute. */
   timeline: { minute: number; viewers: number }[];
   /** Share of viewers (0 to 100) who stayed at least that part (0, 10 … 100 %) of it. */

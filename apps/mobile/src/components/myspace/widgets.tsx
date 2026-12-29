@@ -191,7 +191,7 @@ export function ActionsWidget({ env }: P) {
     },
     {
       id: 'avatar',
-      label: 'Avatar Studio',
+      label: '3D Avatar Studio',
       icon: 'happy',
       colors: ['#8B5CF6', '#EC4899'],
       run: () => go('/avatar'),
@@ -975,7 +975,7 @@ export function AvatarWidget(_: P) {
     <MyCard
       tone="avatar"
       icon="happy"
-      title="Avatar Studio"
+      title="3D Avatar Studio"
       action={{ label: 'Open', run: () => go('/avatar') }}
       testID="myspace-avatar"
     >

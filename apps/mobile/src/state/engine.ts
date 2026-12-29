@@ -116,6 +116,7 @@ import {
   type MessageEditingPolicy,
   type MessageEditingState,
   type CallAppearance,
+  type FaceFilterId,
   type CallBackgroundChoice,
   type CallBackgroundPolicyInput,
   type CallBackgroundState,
@@ -456,7 +457,7 @@ export class ConnectEngine {
     streaks: { scope: 'me' | 'friends' | null };
     /** Your avatar, looks or avatar privacy changed on some device. */
     avatar: { scope: 'me' };
-    social: { scope: 'accounts' | 'posts' | null; postId?: string; company?: boolean };
+    social: { scope: 'accounts' | 'posts' | 'library' | null; postId?: string; company?: boolean };
     compliance: { area: ComplianceChangedEvent['area'] | null };
     branding: BrandingView;
     /** An admin added or changed a member on this device (other devices see it on sync). */
@@ -528,7 +529,7 @@ export class ConnectEngine {
     inbox: { conversationId: string | null };
     /** Your Voice changed (here, on another device, or by a team): open screens read again. */
     support: { queryId: string | null };
-    /** Teams & Channels: what changed; null = read again (back online, or a queued change went). */
+    /** Community Hub: what changed; null = read again (back online, or a queued change went). */
     hub: HubChangedEvent | null;
     /** VibeLive changed; null after a reconnect (docs/vibelive.md). */
     live: LiveChange | null;
@@ -2660,6 +2661,9 @@ export class ConnectEngine {
       case 'callbg.appearance':
         await this.saveCallBackground(await this.api.setCallAppearance(i.appearance));
         break;
+      case 'callbg.filters':
+        await this.saveCallBackground(await this.api.setFilterFavourites(i.favourites));
+        break;
       case 'callsounds.set':
         await this.store.setSetting(
           CALL_SOUNDS_KEY,
@@ -3463,7 +3467,7 @@ export class ConnectEngine {
     this.events.emit('support', { queryId });
   }
 
-  // ------------------------------------------ Teams & Channels (docs/community-hub.md)
+  // ------------------------------------------ Community Hub (docs/community-hub.md)
 
   async hubCached<T>(path: string): Promise<T | undefined> {
     const raw = await this.store.getSetting(hubKey(path));
@@ -3556,6 +3560,9 @@ export class ConnectEngine {
   }
   liveCover(liveId: string, uri: string) {
     return this.api.liveCover(liveId, uri);
+  }
+  liveAddPicture(liveId: string, uri: string) {
+    return this.api.liveAddPicture(liveId, uri);
   }
   /** Follow a broadcast's comments, counts and reactions; null without a live connection. */
   async enterLive(liveId: string): Promise<LiveView | null> {
@@ -5431,7 +5438,7 @@ export class ConnectEngine {
     body?: unknown,
   ): Promise<T> {
     const api = this.api;
-    if (!api.avatarStudio) return Promise.reject(new Error('Avatar Studio is not available'));
+    if (!api.avatarStudio) return Promise.reject(new Error('3D Avatar Studio is not available'));
     return this.serverAction(() => api.avatarStudio!<T>(method, path, body));
   }
 
@@ -6090,11 +6097,16 @@ export class ConnectEngine {
   async getCallBackground(): Promise<CallBackgroundState> {
     const raw = await this.store.getSetting(CALL_BG_KEY);
     const saved = raw ? (JSON.parse(raw) as CallBackgroundState) : UNKNOWN_CALL_BACKGROUND;
-    return withPendingCallBackground(
-      saved,
-      await this.store.work.pendingCallBackground(),
-      await this.store.work.pendingCallAppearance(),
-    );
+    const favourites = await this.store.work.pendingFilterFavourites();
+    return {
+      ...withPendingCallBackground(
+        saved,
+        await this.store.work.pendingCallBackground(),
+        await this.store.work.pendingCallAppearance(),
+      ),
+      // A copy saved before the app had filters, or from an older server, has none.
+      filterFavourites: favourites ?? saved.filterFavourites ?? [],
+    };
   }
 
   /** Picks a background. Works offline and follows you to every device. */
@@ -6145,6 +6157,17 @@ export class ConnectEngine {
     if (this.session.state === 'demo')
       await this.saveCallBackground({ ...(await this.getCallBackground()), appearance });
     else await this.queue({ kind: 'callbg.appearance', appearance });
+    await this.emitCallBackground();
+  }
+
+  /** My favourite face filters. Works offline and follows you to every device. */
+  async setFilterFavourites(favourites: FaceFilterId[]): Promise<void> {
+    if (this.session.state === 'demo')
+      await this.saveCallBackground({
+        ...(await this.getCallBackground()),
+        filterFavourites: favourites,
+      });
+    else await this.queue({ kind: 'callbg.filters', favourites });
     await this.emitCallBackground();
   }
 

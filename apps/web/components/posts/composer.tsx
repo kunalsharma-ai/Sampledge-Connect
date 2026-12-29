@@ -159,6 +159,9 @@ export interface StudioSeed {
   quote?: Post;
   /** Start a new post scheduled for this time (from the publishing calendar). */
   at?: string;
+  /** Words and files to start a new post with (a live achievement). */
+  text?: string;
+  files?: File[];
 }
 
 const itemFromMedia = (m: PostMedia): Item => ({
@@ -239,7 +242,7 @@ function Studio({
     edit?.format ?? (seed?.quote ? 'text' : (seed?.format ?? null)),
   );
   const [title, setTitle] = React.useState(edit?.title ?? '');
-  const [text, setText] = React.useState(edit?.text ?? '');
+  const [text, setText] = React.useState(edit?.text ?? seed?.text ?? '');
   const [items, setItems] = React.useState<Item[]>(() => edit?.media.map(itemFromMedia) ?? []);
   const [cover, setCover] = React.useState<Item | null>(() =>
     edit?.cover ? itemFromMedia(edit.cover) : null,
@@ -393,6 +396,15 @@ function Studio({
       }
     }
   };
+
+  const given = React.useRef(seed?.files);
+  React.useEffect(() => {
+    const files = given.current;
+    given.current = undefined;
+    if (files?.length) void addFiles(files);
+    // Only what the post was opened with, once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const setCoverFile = (f: File) => {
     if (!f.type.startsWith('image/'))

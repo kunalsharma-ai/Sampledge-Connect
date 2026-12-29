@@ -6,8 +6,11 @@ import {
   HubCommentMeSchema,
   UpdateHubCommentSchema,
   type HubComment,
+  type HubFile,
   type HubListPage,
+  type HubReaction,
 } from '@sampledge/contracts';
+import { AttachmentsService } from '../attachments/attachments.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { HubCommentDoc, HubPostDoc } from '../database/documents.js';
@@ -30,6 +33,7 @@ export class HubCommentsService {
     private readonly db: TenantDb,
     private readonly channels: HubChannelsService,
     private readonly posts: HubPostsService,
+    private readonly attachments: AttachmentsService,
     private readonly safety: SafetyService,
     private readonly rateLimit: RateLimitService,
     private readonly guard: HubGuardService,
@@ -87,17 +91,22 @@ export class HubCommentsService {
 
   async views(ctx: TenantContext, rows: HubCommentDoc[], x: Chan): Promise<HubComment[]> {
     if (!rows.length) return [];
-    const [person, likes] = await Promise.all([
+    const mayRead = (c: HubCommentDoc) => (c.hidden ?? c).media ?? [];
+    const [person, urls, likes] = await Promise.all([
       this.channels.people(
         ctx,
         rows.flatMap((c) => [c.authorId, ...(c.hidden ?? c).mentionIds]),
+      ),
+      this.attachments.stableSignedUrls(
+        ctx.tenantId,
+        rows.flatMap((c) => mayRead(c).map((m) => m.attachmentId)),
       ),
       this.db
         .for(ctx.tenantId)
         .hub_reactions.find({ userId: ctx.userId, targetId: { $in: rows.map((c) => c._id) } })
         .toArray(),
     ]);
-    const liked = new Set(likes.map((l) => l.targetId));
+    const mineOf = new Map(likes.map((l) => [l.targetId, l.reaction]));
     return rows.map((c): HubComment => {
       const mine = c.authorId === ctx.userId;
       const hidden = c.hidden && (mine || x.admin) ? c.hidden : null;
@@ -112,13 +121,17 @@ export class HubCommentsService {
           : person(c.authorId),
         text: hidden?.text ?? (gone ? '' : c.text),
         mentions: gone ? [] : (hidden ?? c).mentionIds.map(person),
+        media: gone
+          ? []
+          : mayRead(c).map((m): HubFile => ({ ...m, url: urls.get(m.attachmentId)?.url ?? null })),
         likes: gone ? 0 : c.likes,
+        byReaction: gone ? {} : (c.byReaction ?? (c.likes ? { like: c.likes } : {})),
         replies: c.replies,
         createdAt: c.createdAt.toISOString(),
         editedAt: c.editedAt?.toISOString() ?? null,
         gone,
         hidden: !!hidden,
-        me: { liked: liked.has(c._id), mine },
+        me: { liked: mineOf.has(c._id), reaction: mineOf.get(c._id) ?? null, mine },
         can: {
           edit: mine && !c.goneAt && !x.c.archivedAt,
           delete: (mine || x.admin) && !gone && !x.c.archivedAt,
@@ -140,9 +153,19 @@ export class HubCommentsService {
     return [...new Set(ids)].filter(canRead);
   }
 
-  private async check(ctx: TenantContext, text: string, to?: string) {
-    await this.safety.check(ctx, { surface: 'comment', texts: [text], to: to ? [to] : [] });
-    return this.guard.check(ctx, [text]);
+  private async check(
+    ctx: TenantContext,
+    text: string,
+    to?: string,
+    media: HubPostDoc['media'] = [],
+  ) {
+    await this.safety.check(ctx, {
+      surface: 'comment',
+      texts: [text, ...media.map((m) => m.alt)].filter(Boolean),
+      files: media.map((m) => ({ name: m.fileName, type: m.mimeType, size: m.sizeBytes })),
+      to: to ? [to] : [],
+    });
+    return this.guard.check(ctx, [text, ...media.flatMap((m) => [m.alt, m.fileName])]);
   }
 
   async create(ctx: TenantContext, postId: string, body: unknown): Promise<HubComment> {
@@ -165,7 +188,8 @@ export class HubCommentsService {
       : null;
     if (b.parentId && !parent) throw notFound('Comment');
     await this.rateLimit.consume('hub_comment', `${ctx.tenantId}:${ctx.userId}`);
-    const rule = await this.check(ctx, b.text, parent?.authorId ?? post.authorId);
+    const media = await this.posts.claim(ctx, b.media);
+    const rule = await this.check(ctx, b.text, parent?.authorId ?? post.authorId, media);
     let c: HubCommentDoc;
     try {
       c = await t.hub_comments.insertOne({
@@ -177,6 +201,7 @@ export class HubCommentsService {
         authorId: ctx.userId,
         text: b.text,
         mentionIds: await this.readers(ctx, x, post, b.mentionIds),
+        ...(media.length ? { media } : {}),
         likes: 0,
         replies: 0,
         createdAt: new Date(),
@@ -223,6 +248,7 @@ export class HubCommentsService {
       this.channels.people(ctx, [ctx.userId]),
     ]);
     const name = person(ctx.userId).name;
+    const words = c.text || c.media?.map((m) => m.fileName).join(', ') || '';
     const told = new Set([ctx.userId]);
     const send = async (
       kind: 'hub_mention' | 'hub_reply' | 'hub_comment',
@@ -238,9 +264,9 @@ export class HubCommentsService {
       await this.channels.tell(ctx, to, {
         kind,
         key: `hub:comment:${c._id}`,
-        preview: c.text,
+        preview: words,
         title: name,
-        body: `${body}: ${c.text.slice(0, 160)}`,
+        body: `${body}: ${words.slice(0, 160)}`,
         channelId: post.channelId,
         postId: post._id,
         commentId: c._id,
@@ -255,6 +281,8 @@ export class HubCommentsService {
     const b = parse(UpdateHubCommentSchema, body);
     const { c, post, x } = await this.one(ctx, id);
     if (c.authorId !== ctx.userId) throw forbidden('Only its author can change a comment');
+    if (!b.text && !c.media?.length)
+      throw new AppError('VALIDATION_FAILED', 'Write something first');
     if (b.text !== c.text) {
       const rule = await this.check(ctx, b.text);
       await this.db.for(ctx.tenantId).hub_comments.updateOne(
@@ -320,13 +348,20 @@ export class HubCommentsService {
           // The words really go; the row stays so answers keep their place.
           text: '',
           mentionIds: [],
+          media: [],
           likes: 0,
-          hidden: o.hidden ? { text: c.text, mentionIds: c.mentionIds, at: now } : null,
+          byReaction: {},
+          hidden: o.hidden
+            ? { text: c.text, mentionIds: c.mentionIds, media: c.media ?? [], at: now }
+            : null,
         },
       },
     );
     if (!r.modifiedCount) return;
-    if (!o.hidden) await t.hub_reactions.deleteMany({ targetId: c._id });
+    if (!o.hidden) {
+      await t.hub_reactions.deleteMany({ targetId: c._id });
+      for (const m of (c.hidden ?? c).media ?? []) await this.posts.dropFile(ctx, m.attachmentId);
+    }
     await this.counted(ctx, c, post, x);
     if (own) return;
     await this.guard.log(ctx, {
@@ -365,7 +400,8 @@ export class HubCommentsService {
           goneAt: null,
           text: c.hidden.text,
           mentionIds: c.hidden.mentionIds,
-          likes: await t.hub_reactions.countDocuments({ targetId: c._id }),
+          media: c.hidden.media ?? [],
+          ...(await this.reactionsOf(ctx, c._id)),
           hidden: null,
         },
       },
@@ -384,37 +420,45 @@ export class HubCommentsService {
     });
   }
 
+  /** Counted from the rows themselves, so the numbers can't drift. */
+  private async reactionsOf(ctx: TenantContext, id: string) {
+    const rows = await this.db
+      .for(ctx.tenantId)
+      .hub_reactions.aggregate<{ _id: HubReaction; n: number }>([
+        { $match: { targetId: id } },
+        { $group: { _id: '$reaction', n: { $sum: 1 } } },
+      ])
+      .toArray();
+    return {
+      likes: rows.reduce((n, r) => n + r.n, 0),
+      byReaction: Object.fromEntries(rows.map((r) => [r._id, r.n])),
+    };
+  }
+
   async setMe(ctx: TenantContext, id: string, body: unknown): Promise<HubComment> {
-    const { liked } = parse(HubCommentMeSchema, body);
+    const b = parse(HubCommentMeSchema, body);
+    const reaction = b.reaction === undefined ? (b.liked ? 'like' : null) : b.reaction;
     const { c, post, x } = await this.one(ctx, id);
-    if (liked && !this.channels.can(ctx, x).react)
+    if (reaction && !this.channels.can(ctx, x).react)
       throw forbidden('A moderator suspended you from this channel');
     await this.rateLimit.consume('hub_engage', `${ctx.tenantId}:${ctx.userId}`);
     const t = this.db.for(ctx.tenantId);
     const key = { targetId: id, userId: ctx.userId };
-    if (!liked) await t.hub_reactions.deleteMany(key);
+    if (!reaction) await t.hub_reactions.deleteMany(key);
     else
       await t.hub_reactions
         .updateOne(
           key,
           {
-            $setOnInsert: {
-              ...key,
-              postId: c.postId,
-              channelId: c.channelId,
-              reaction: 'like',
-              at: new Date(),
-            } as never,
+            $set: { reaction, at: new Date() },
+            $setOnInsert: { ...key, postId: c.postId, channelId: c.channelId } as never,
           },
           { upsert: true },
         )
         .catch((e) => {
           if (!isDuplicate(e)) throw e;
         });
-    await t.hub_comments.updateOne(
-      { _id: id },
-      { $set: { likes: await t.hub_reactions.countDocuments({ targetId: id }) } },
-    );
+    await t.hub_comments.updateOne({ _id: id }, { $set: await this.reactionsOf(ctx, id) });
     this.channels.changed(x, { area: 'comments', channelId: post.channelId, postId: post._id });
     return this.view(ctx, id, x);
   }

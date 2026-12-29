@@ -63,7 +63,9 @@ sections per installation and per group of members; a switched-off section also 
 Only MADP writes in public (`panel-content.service.ts`): **Publish** (news), **Vibe** (questions) and **Communities**
 (places the team runs). A post has text, up to six pictures or videos, an optional vote, an audience (adults, teens,
 groups), a start time and a pin. Members react, vote and save, and nothing else. A mood in Vibe is seen by the member's
-connections, or only by themselves, and clears the next day. **Live** is for hosts MADP names; everybody else watches.
+connections, or only by themselves, and clears the next day. **Live** is for hosts MADP names; everybody else watches. Comments are words with
+reactions: no stickers, GIFs or pictures. The bell of a host and asking to be let in work as in SampConnect. The
+**Learning Hub**'s leaderboard shows a person only after they join it, by the same rule as the streak boards.
 
 ## Directory
 

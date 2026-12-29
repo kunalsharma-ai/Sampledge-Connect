@@ -16,7 +16,13 @@ data class Look(
   val lowLight: Float = 0f,
   val sharpness: Float = 0f,
   val smoothing: Float = 0f,
+  val split: Float = 0f,
+  val fade: Float = 0f,
+  val tint: Float = 0f,
 )
+
+/** A round part of the face made bigger or smaller (FaceBulge in @sampledge/contracts). */
+data class Bulge(val at: String, val r: Float, val k: Float)
 
 /** The company background: brand colors, logo and name, drawn on the phone like on web. */
 data class Brand(val primary: Int, val secondary: Int, val name: String, val logoUri: String?)
@@ -33,8 +39,17 @@ data class EffectsOptions(
   val slim: Float = 0f,
   val eyes: Float = 0f,
   val nose: Float = 0f,
+  /** Pictures of the face filters worn, back to front (FILTER_ART in @sampledge/contracts). */
+  val art: List<String> = emptyList(),
+  /** The animated filter's sheet of pictures. */
+  val scene: String? = null,
+  /** A face shape. */
+  val bulges: List<Bulge> = emptyList(),
+  /** Look for the face less often, to save the battery. */
+  val saver: Boolean = false,
 ) {
-  val shaping get() = slim > 0f || eyes > 0f || nose > 0f
+  val wearing get() = art.isNotEmpty() || scene != null
+  val shaping get() = slim > 0f || eyes > 0f || nose > 0f || bulges.isNotEmpty() || wearing
   val active get() = mode != BackgroundMode.OFF || look != null || shaping
 
   companion object {
@@ -77,10 +92,16 @@ data class EffectsOptions(
             lowLight = f("lowLight"),
             sharpness = f("sharpness"),
             smoothing = f("smoothing"),
+            split = f("split"),
+            fade = f("fade"),
+            tint = f("tint"),
           )
         }
       val face = o.optJSONObject("face")
       fun s(k: String) = (face?.optDouble(k, 0.0) ?: 0.0).toFloat().coerceIn(0f, 1f)
+      val filters = o.optJSONObject("filters")
+      val art = filters?.optJSONArray("art")
+      val bulges = filters?.optJSONArray("bulges")
       return EffectsOptions(
         // An image that is missing falls back to blur, so the room behind you stays private.
         mode = if (mode == BackgroundMode.IMAGE && imageUri == null) BackgroundMode.BLUR else mode,
@@ -90,6 +111,20 @@ data class EffectsOptions(
         slim = s("slim"),
         eyes = s("eyes"),
         nose = s("nose"),
+        art = (0 until (art?.length() ?: 0)).mapNotNull { art!!.optString(it).takeIf(String::isNotEmpty) },
+        scene =
+          filters?.optString("scene")?.takeIf { it.isNotEmpty() && !filters.isNull("scene") },
+        bulges =
+          (0 until minOf(MAX_BULGES, bulges?.length() ?: 0)).mapNotNull { i ->
+            bulges!!.optJSONObject(i)?.let {
+              Bulge(
+                it.optString("at"),
+                it.optDouble("r", 0.0).toFloat().coerceIn(0.01f, 2f),
+                it.optDouble("k", 0.0).toFloat().coerceIn(-0.8f, 0.8f),
+              )
+            }
+          },
+        saver = filters?.optBoolean("saver", false) ?: false,
       )
     }
 

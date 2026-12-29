@@ -1,6 +1,6 @@
 # Company social media and the company page
 
-Teams & Channels → **Social media** and **Company page**, web and phone, work accounts only. The
+Community Hub → **Social media** and **Company page**, web and phone, work accounts only. The
 company connects its own accounts on Instagram, LinkedIn, X, Facebook, Pinterest and the others,
 writes once for all of them, and its colleagues see what was published in SampConnect too.
 
@@ -33,15 +33,14 @@ The server checks each request. A company draft is visible only to its author.
 ## Approval
 
 On by default: what a chosen publisher writes gets the status **Waiting for approval** (`review`) and
-the people who run the hub are told. They approve it, or send it back with a note, and the author is
+the people who run the hub are told. They approve it, or send it back with a note or other words for the caption, and the author is
 told. Approving names the version that was read (`seen`), so nobody approves words that changed
 meanwhile. An approved, scheduled post that is edited waits again.
 
 ## Calendar
 
-Every company post that goes out or went out, in one month: when, on which platforms, who wrote it and
-how it went. The web has a grid with filters for platform and status, and a plus on each day; the phone
-has the same as a list by day.
+The calendar, library, adapting and analytics are the ones of [Social Studio](social-publishing.md), with the
+company's posts.
 
 ## Also in SampConnect
 
@@ -54,7 +53,7 @@ can be chosen.
 
 Cover, one line, about, website, the channel to follow, social media links, important announcements and
 the latest posts. The name and logo come from Settings → Branding. Connected accounts show by
-themselves; handles of other accounts can be typed. Those are links only and say nothing about followers.
+themselves with a tick; handles of other accounts can be typed. Those are links only and say nothing about followers.
 
 ## Honest numbers
 

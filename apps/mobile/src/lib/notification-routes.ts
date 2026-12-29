@@ -86,7 +86,7 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   if (work) return workHref(work, String(n[WORK_CARD_REF[work]]));
   // VibeLive: the broadcast itself.
   if (n.liveId) return { pathname: '/live/[id]', params: { id: n.liveId } } as Href;
-  // Teams & Channels (docs/community-hub.md): the reported posts, the post or the channel.
+  // Community Hub (docs/community-hub.md): the reported posts, the post or the channel.
   if (n.kind === 'hub_social_review' || n.kind === 'hub_social_update')
     return { pathname: '/channels/social', params: { post: n.hubPostId ?? '' } };
   if (n.kind === 'hub_report') return { pathname: '/channels', params: { view: 'moderation' } };

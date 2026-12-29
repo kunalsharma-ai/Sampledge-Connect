@@ -3,7 +3,16 @@
  * of the world, regions, the library, quizzes and paths. The 3D globe has learning-globe.spec.ts.
  */
 import { expect, test } from '@playwright/test';
-import { calm, openHub, ownWorkspace, flyAndPress, search, SHOTS } from './learning-hub.helper';
+import {
+  calm,
+  openHub,
+  ownWorkspace,
+  flyAndPress,
+  overlaps,
+  readMore,
+  search,
+  SHOTS,
+} from './learning-hub.helper';
 
 test.describe.configure({ timeout: 240_000 });
 ownWorkspace();
@@ -44,6 +53,9 @@ test('the regions and cities of a country, on the map and on its page', async ({
   // A region from another part of the world opens straight from search.
   await search(page).fill('Bahia');
   await page.getByRole('option', { name: /Bahia State, Brazil/ }).click();
+  await calm(page.getByTestId('learn-card')).toContainText('Bahia');
+  expect(await overlaps(page)).toEqual([]);
+  await readMore(page);
   await calm(panel.getByRole('heading', { name: 'Bahia', exact: true })).toBeVisible();
   await calm(panel).toContainText('Salvador');
   await shot('region-bahia');

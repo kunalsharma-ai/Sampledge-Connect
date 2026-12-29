@@ -228,7 +228,7 @@ export class StorageService {
     return (id: string): Pick<ChatUsage, 'title' | 'kind'> => {
       if (id.startsWith('status:')) return { title: 'Status updates', kind: 'status' };
       if (id.startsWith('post:')) return { title: 'Posts', kind: 'posts' };
-      if (id.startsWith('hub:')) return { title: 'Teams & Channels', kind: 'posts' };
+      if (id.startsWith('hub:')) return { title: 'Community Hub', kind: 'posts' };
       if (isVaultScope(id)) return { title: 'Vault', kind: 'other' };
       if (id.startsWith('kh:')) return { title: 'Knowledge Hub', kind: 'other' };
       const c = byId.get(id);

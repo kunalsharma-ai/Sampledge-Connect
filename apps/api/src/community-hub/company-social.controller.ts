@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { SocialLibraryService } from '../social-publishing/social-library.service.js';
 import { SocialPublishingService } from '../social-publishing/social-publishing.service.js';
 import { CompanySocialService } from './company-social.service.js';
 
@@ -28,6 +29,7 @@ export class CompanySocialController {
   constructor(
     private readonly company: CompanySocialService,
     private readonly social: SocialPublishingService,
+    private readonly library_: SocialLibraryService,
   ) {}
 
   @Get()
@@ -76,6 +78,24 @@ export class CompanySocialController {
     return this.social.syncAccount(ctx, id, await this.company.may(ctx));
   }
 
+  // ---- Library
+  @Get('library')
+  async library(@Ctx() ctx: TenantContext, @Query() q: Q) {
+    return this.library_.list(ctx, q, await this.company.may(ctx));
+  }
+  @Post('library')
+  async keep(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.library_.create(ctx, body, await this.company.may(ctx));
+  }
+  @Patch('library/:id')
+  async change(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.library_.update(ctx, id, body, await this.company.may(ctx));
+  }
+  @Delete('library/:id')
+  async drop(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.library_.remove(ctx, id, await this.company.may(ctx));
+  }
+
   // ---- Posts
   @Post('uploads')
   async upload(@Ctx() ctx: TenantContext, @Body() body: unknown) {
@@ -111,6 +131,11 @@ export class CompanySocialController {
   @HttpCode(200)
   review(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
     return this.company.review(ctx, id, body);
+  }
+  @Post('posts/:id/schedule')
+  @HttpCode(200)
+  move(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.company.move(ctx, id, body);
   }
   @Post('posts/:id/cancel')
   @HttpCode(200)

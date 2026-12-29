@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type {
   AdminConnectCommunity,
@@ -18,6 +20,7 @@ import type {
   ProvisionResult,
   Session,
 } from '@sampledge/contracts';
+import { TenantDb } from '../src/database/tenant-db.js';
 import { api, device, startHarness, type Harness } from './harness.js';
 
 /**
@@ -25,6 +28,11 @@ import { api, device, startHarness, type Harness } from './harness.js';
  * reports, log and numbers (docs/panel-network.md).
  */
 const MADP = 'demo-madp-key-for-tests-only-0123456789';
+/** Stands in for the media server: it says yes to everything. */
+const media = createServer((_req, res) => {
+  res.setHeader('content-type', 'application/json');
+  res.end('{}');
+});
 let h: Harness;
 let key = '';
 let ana: Session, bo: Session, cy: Session, tim: Session;
@@ -88,7 +96,15 @@ const feed = async (s: Session, path = 'connect/publish') =>
   (await as<ConnectPostPage>(s, 'GET', path)).body;
 
 beforeAll(async () => {
-  h = await startHarness({ PANEL_NETWORK: 'true', PANEL_NETWORK_KEY: MADP });
+  await new Promise<void>((done) => media.listen(0, '127.0.0.1', done));
+  h = await startHarness({
+    PANEL_NETWORK: 'true',
+    PANEL_NETWORK_KEY: MADP,
+    LIVEKIT_PUBLIC_URL: 'ws://rtc.example.test',
+    LIVEKIT_API_URL: `http://127.0.0.1:${(media.address() as AddressInfo).port}`,
+    LIVEKIT_API_KEY: 'demo',
+    LIVEKIT_API_SECRET: 'demo-secret-for-tests-only-0123456789',
+  });
   await admin('PATCH', 'settings', { enabled: true });
   await admin('PUT', 'panels/t2o', { name: 'T2O', origins: [], enabled: true, listing: 'notice' });
   key = (await admin<{ key: string }>('POST', 'panels/t2o/key')).body.key;
@@ -323,6 +339,71 @@ describe('Live', () => {
     expect(r.status).not.toBe(404);
     await provision(person('host', { host: false }));
     expect(await can(host)).toBe('off');
+  });
+
+  it('lets members comment in words, react and ring the bell, and nothing more', async () => {
+    await provision(person('host', { host: true }));
+    const host = await open('demo-host');
+    const made = await as<{ liveId: string; live?: { liveId: string } }>(
+      host,
+      'POST',
+      'network/live',
+      { clientLiveId: randomUUID(), title: 'Demo hour', category: 'social', audience: 'public' },
+    );
+    const db = h.app.get(TenantDb).raw;
+    const live = await db
+      .collection<{ _id: string; hostId: string }>('live_sessions')
+      .findOne({ hostId: host.user.userId });
+    expect(live, JSON.stringify(made.body)).toBeTruthy();
+    const id = live!._id;
+    await db
+      .collection<{ _id: string }>('live_sessions')
+      .updateOne({ _id: id }, { $set: { state: 'live', startedAt: new Date() } });
+    const say = (over: object) =>
+      as<{ commentId: string; error?: { message: string } }>(
+        bo,
+        'POST',
+        `network/live/${id}/comments`,
+        { clientCommentId: randomUUID(), text: 'Hello', replyTo: null, ...over },
+      );
+    const c = await say({});
+    expect(c.status, JSON.stringify(c.body)).toBeLessThan(300);
+    const picture = { kind: 'picture', pictureId: randomUUID(), width: 10, height: 10 };
+    expect((await say({ media: picture })).status).toBe(403);
+    const react = `network/live/${id}/comments/${c.body.commentId}/react`;
+    expect((await as(ana, 'PUT', react, { kind: 'heart' })).status).toBe(204);
+    const bell = `network/live/creators/${host.user.userId}/bell`;
+    expect((await as(bo, 'PUT', bell, { bell: 'off' })).body).toEqual({ bell: 'off' });
+    // The host's side of a broadcast, asked for by a member.
+    for (const [m, p] of [
+      ['POST', 'invite'],
+      ['PUT', 'pictures'],
+      ['POST', `door/${ana.user.userId}`],
+      ['GET', 'door/asked'],
+      ['GET', 'pulse'],
+    ] as const)
+      expect([p, (await as(bo, m, `network/live/${id}/${p}`, m === 'GET' ? undefined : {})).status]).toEqual([p, expect.toBeOneOf([403, 404])]); // prettier-ignore
+    await db.collection<{ _id: string }>('live_sessions').deleteOne({ _id: id });
+    await provision(person('host', { host: false }));
+  });
+
+  it('shows somebody on the knowledge leaderboard only after joining it, and to connections', async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    const board = async (s: Session) =>
+      JSON.stringify((await as(s, 'GET', `learning/board?circle=mine&day=${day}`)).body);
+    await as(bo, 'GET', `learning/me?day=${day}`);
+    await h.app
+      .get(TenantDb)
+      .raw.collection('learn_me')
+      .updateMany({}, { $set: { [`challenge.${day.slice(0, 7)}`]: 7 } });
+    expect(await board(ana)).not.toContain('Bo Demo');
+    expect((await as(bo, 'PATCH', 'learning/me/prefs', { board: true })).status).toBeLessThan(300);
+    expect(await board(ana)).toContain('Bo Demo');
+    expect(await board(cy)).not.toContain('Bo Demo');
+    // A teen has no Learning Hub, and leaving takes the name away again.
+    expect((await as(tim, 'GET', 'learning/board')).status).toBe(403);
+    await as(bo, 'PATCH', 'learning/me/prefs', { board: false });
+    expect(await board(ana)).not.toContain('Bo Demo');
   });
 });
 

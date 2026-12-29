@@ -257,7 +257,7 @@ export function ActionsWidget({ env }: WidgetProps) {
     },
     {
       id: 'avatar',
-      label: 'Avatar Studio',
+      label: '3D Avatar Studio',
       icon: Smile,
       tone: 'avatar',
       run: () => env.go('avatar'),
@@ -1503,7 +1503,7 @@ export function AvatarWidget({ env }: WidgetProps) {
       {near ? (
         <AvatarBody env={env} />
       ) : (
-        <MyCard tone="avatar" icon={Smile} title="Avatar Studio">
+        <MyCard tone="avatar" icon={Smile} title="3D Avatar Studio">
           <CardLoading rows={2} />
         </MyCard>
       )}
@@ -1517,7 +1517,7 @@ function AvatarBody({ env }: WidgetProps) {
     <MyCard
       tone="avatar"
       icon={Smile}
-      title="Avatar Studio"
+      title="3D Avatar Studio"
       action={{ label: 'Open studio', run: () => env.go('avatar') }}
       testId="myspace-avatar"
     >

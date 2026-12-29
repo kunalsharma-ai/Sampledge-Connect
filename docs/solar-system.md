@@ -1,7 +1,7 @@
-# Solar System & Space
+# Solar Explorer
 
 Part of the [Learning Hub](learning-hub.md), category `solar`: the solar system in 3D with real positions,
-from Mercury to the edge of what can be seen. Web and phone (the phone shows the same page).
+from Mercury to the edge of what can be seen, edge to edge on the screen. Web and phone (the phone shows the same page).
 
 Code: `apps/web/components/learning/solar/`, `apps/web/lib/solar-sky.ts`, facts in
 `packages/contracts/src/learning-solar.ts` and `learning-space.ts`, questions in `learning-solar-quiz.ts`.
@@ -69,7 +69,8 @@ and the ISRO missions have none. Other photos are the Learning Hub's own.
 ## Drawing
 
 Drawn, not photographed: clouds on Earth, Venus and Titan, the movement of cloud bands, dust on Mars,
-sunspots, flares and corona, the belts' dots, and the streaks and mist between the stars.
+sunspots, flares and corona, the belts' dots, the glow around planets, the coloured mist between the stars
+(`skies.ts`), the streaks while the camera flies (`warp.ts`) and the ring that marks an arrival.
 
 ## Content
 
@@ -84,10 +85,19 @@ server makes and marks the rounds, and points, streak, results and badges are th
 
 ## Screen
 
-`solar-page.tsx` is one grid (`solar.css`): sections left, picture in the middle, words right, time and view
-below. Both side panels fold away. On a phone the sections are a row on top and the words are a sheet in three
-sizes. It is always dark, also in the light look. Keyboard on the picture: arrows turn, Shift and arrows move,
-`+` `-` zoom, `0` resets, space stops the clock.
+The picture fills the screen; everything else floats on it and can be put away. How that works for both
+explorers is in [learning-hub.md → Full screen](learning-hub.md#full-screen). What is Solar Explorer's own:
+
+- **Menu** (top left): the sections. **Row of worlds** (bottom): flies there. **Clock** under it.
+- A world opens a **small card** with three figures and its facts one at a time, each with its source. **Read
+  more** opens the panel with every tab. Sections that are lists or tools (planets, distances, comparing,
+  missions, quizzes) open the panel at once.
+- **Tour**: from the Sun outwards, stop by stop; it waits, goes back or ends when asked, and stops as soon as
+  anything else is chosen.
+- **View options**: sky colours, what is shown, picture quality, on phones also the scale.
+
+It is always dark, also in the light look. Keyboard on the picture: arrows turn, Shift and arrows move, `+` `-`
+zoom, `0` resets, space stops the clock, `H` hides the controls.
 
 ## Without 3D
 
@@ -96,12 +106,12 @@ positions, and every page still works.
 
 ## Keeping it right
 
-Console → Features & modules → Learning Hub → Look and first page → Solar System numbers: known moons (number, month, source) and what a mission does
+Console → Features & modules → Learning Hub → Look and first page → Solar Explorer numbers: known moons (number, month, source) and what a mission does
 now (state, words, day checked). An entry older than the one in the app is not used. Changes are in the audit
 log. Everything else is in the contracts files; change `SOLAR_CHECKED` together with the facts.
 
 ## Tests
 
 contracts `learning-solar.test.ts` (gravity, escape speed and years follow from mass, size and distance), web
-`solar-sky.test.ts`, API `learning.test.ts`, and `e2e/learning-solar.spec.ts` (all pages, tabs, overlaps, quiz
-points, without 3D).
+`solar-sky.test.ts`, API `learning.test.ts`, and `e2e/learning-solar.spec.ts` (all pages, tabs, overlaps, full
+screen, tour, a phone on its side, quiz points, without 3D).

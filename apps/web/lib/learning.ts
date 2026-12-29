@@ -19,6 +19,9 @@ import {
   type LearnRegionRow,
   type LearnRegionsFile,
   type LearnShelf,
+  type LearnSubject,
+  type LearnSubjectId,
+  type LearnSubjectIndex,
   type LearnSymbols,
   type LearnThing,
   type LearnTopo,
@@ -104,12 +107,28 @@ export const loadPictures = once(() => get<LearnPictures>('/learn/data/pictures.
 export const loadBank = once(() => get<LearnBank>('/learn/data/bank.json'));
 export const loadFacts = once(() => get<LearnFact[]>('/learn/data/facts.json'));
 /** number, name, shelf, kind (or a topic's field), country. In the order of each shelf: best known first. */
-export type SearchRow = [string, string, LearnShelf | 'topic' | 'solar', string, string];
+export type SearchRow = [
+  string,
+  string,
+  LearnShelf | 'topic' | 'solar' | 'subject' | 'read' | 'subfact',
+  string,
+  string,
+];
 export const loadSearch = once(() => get<SearchRow[]>('/learn/data/search.json'));
 export const loadHighlights = once(() =>
   get<Partial<Record<LearnShelf, LearnThing[]>>>('/learn/data/highlights.json'),
 );
 export const loadTopics = once(() => get<LearnTopic[]>('/learn/data/topics.json'));
+
+/** All facts and the list of readings of the 18 subjects (docs/learning-hub.md → Subjects). */
+export const loadSubjects = once(() => get<LearnSubjectIndex>('/learn/data/subjects/index.json'));
+const subjects = new Map<LearnSubjectId, () => Promise<LearnSubject>>();
+export function loadSubject(id: LearnSubjectId): () => Promise<LearnSubject> {
+  let load = subjects.get(id);
+  if (!load)
+    subjects.set(id, (load = once(() => get<LearnSubject>(`/learn/data/subjects/${id}.json`))));
+  return load;
+}
 
 /** One country's regions with their borders read; `world.shapes[].code` is the region's id. */
 export interface RegionMap extends Omit<LearnRegionsFile, 'topo'> {

@@ -103,7 +103,7 @@ export function PlatformLiveTab({ online }: { online: boolean }) {
     return error ? (
       <StateView
         state="error"
-        title="Couldn’t load VibeLive"
+        title="Couldn’t load Vibe Live"
         description={error}
         action={<Button onClick={load}>Try again</Button>}
       />
@@ -163,7 +163,7 @@ export function PlatformLiveTab({ online }: { online: boolean }) {
       <header className="flex flex-wrap items-center gap-3">
         <LiveMark />
         <div className="min-w-0 flex-1">
-          <h2 className="text-h2 text-text">VibeLive</h2>
+          <h2 className="text-h2 text-text">Vibe Live</h2>
           <p className="text-label font-normal text-text-muted">
             Live broadcasts on the Connect side: limits, what is on air, and who may go live.
           </p>

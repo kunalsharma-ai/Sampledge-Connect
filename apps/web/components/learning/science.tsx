@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import {
   Atom, Cpu, Dna, FlaskConical, HeartPulse, Mountain, Sigma, Sun, Wrench, type LucideIcon,
 } from 'lucide-react'; // prettier-ignore
@@ -91,7 +92,7 @@ export function TopicWindow({
               })}
             </div>
             <p className="border-t border-border pt-3 text-meta font-normal text-text-subtle">
-              Written for SampConnect in plain words. Last changed 27 December 2026.
+              {inConnect('Written for SampConnect in plain words. Last changed 27 December 2026.')}
             </p>
           </Tint>
         </DialogContent>

@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import {
   ArrowLeft,
   Bell,
@@ -10,17 +11,19 @@ import {
   Heart,
   MessageCircle,
   Play,
+  Share2,
   Trash2,
   UserPlus,
 } from 'lucide-react';
 import {
   LIVE_ANALYTICS_DAYS,
-  LIVE_REACTIONS,
   liveAudienceLabel,
   liveCategoryLabel,
   liveCount,
   liveDuration,
+  liveTopReactions,
   type LiveAnalytics,
+  type LiveExplore,
   type LiveMinePage,
   type LiveReport,
   type LiveSetup,
@@ -32,12 +35,13 @@ import { liveError, useLiveApi, useLiveData } from '@/lib/live';
 import { HBars, TrendChart } from '../insights/charts';
 import { Tabs } from '../network/ui';
 import { CARD } from './go-live';
-import { CoverBox, Section, liveWhen, type LiveNav } from './live-cards';
+import { AchievementDialog } from './live-achievement';
+import { CoverBox, PastRow, Section, liveWhen, type LiveNav } from './live-cards';
 import { MyReplays } from './live-replays';
 import { END_REASON } from './live-stage';
-import { LiveState } from './live-ui';
+import { LiveState, ReactionChips } from './live-ui';
 
-export type MineTab = 'sessions' | 'analytics' | 'recordings';
+export type MineTab = 'sessions' | 'analytics' | 'recordings' | 'watched';
 
 export function MyLive({
   tab,
@@ -64,6 +68,7 @@ export function MyLive({
             { id: 'sessions', label: 'Broadcasts' },
             { id: 'analytics', label: 'Numbers' },
             { id: 'recordings', label: 'Recordings' },
+            { id: 'watched', label: 'Watched' },
           ]}
         />
         <Button variant="ghost" size="sm" className="ms-auto" onClick={onNotifications}>
@@ -77,10 +82,40 @@ export function MyLive({
         <Sessions nav={nav} />
       ) : tab === 'analytics' ? (
         <Analytics nav={nav} />
+      ) : tab === 'watched' ? (
+        <Watched nav={nav} />
       ) : (
         <MyReplays nav={nav} on={!!setup?.recording} />
       )}
     </div>
+  );
+}
+
+/** What you watched, for you only; kept while "Keep what I watched" is on in Explore. */
+function Watched({ nav }: { nav: LiveNav }) {
+  const { data, error } = useLiveData<LiveExplore>('/explore');
+  if (error && !data)
+    return <LiveState kind="error" title="Couldn’t load this" description={error} />;
+  if (!data)
+    return <div className="h-48 animate-pulse rounded-2xl bg-surface-raised" role="status" />;
+  if (!data.watched.length)
+    return (
+      <LiveState
+        kind="empty"
+        title="Nothing here yet"
+        description={
+          data.prefs.history
+            ? 'Broadcasts you watched appear here once they are over. Only you see this.'
+            : 'You switched this off in Explore, under My choices.'
+        }
+      />
+    );
+  return (
+    <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+      {data.watched.map((p) => (
+        <PastRow key={p.liveId} past={p} nav={nav} />
+      ))}
+    </ul>
   );
 }
 
@@ -108,7 +143,7 @@ export function Summary({ s }: { s: LiveSummary }) {
     <div className="space-y-4" data-testid="live-summary">
       <p className="text-label font-normal text-text-muted">
         {liveWhen(s.startedAt)}, {liveDuration(s.durationSeconds)} long.{' '}
-        {s.endReason ? `${END_REASON[s.endReason]}.` : ''}
+        {s.endReason ? `${inConnect(END_REASON[s.endReason])}.` : ''}
       </p>
       <Tiles
         items={[
@@ -127,19 +162,7 @@ export function Summary({ s }: { s: LiveSummary }) {
             : []),
         ]}
       />
-      {s.reactionTotal ? (
-        <ul className="flex flex-wrap gap-2" aria-label="Reactions">
-          {LIVE_REACTIONS.filter((r) => s.reactions[r.id]).map((r) => (
-            <li
-              key={r.id}
-              className="rounded-full border border-border px-3 py-1 text-label text-text"
-              aria-label={`${r.label}: ${s.reactions[r.id]}`}
-            >
-              {r.emoji} {liveCount(s.reactions[r.id]!)}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {s.reactionTotal ? <ReactionChips list={liveTopReactions(s.reactions, 16)} /> : null}
     </div>
   );
 }
@@ -277,6 +300,7 @@ function ReportView({
   const { toast } = useToast();
   const { data: r, error, reload } = useLiveData<LiveReport>(`/${id}/report`);
   const [sure, setSure] = React.useState(false);
+  const [share, setShare] = React.useState(false);
   return (
     <div className="space-y-4" data-testid="live-report">
       <Button variant="ghost" onClick={onBack}>
@@ -288,6 +312,9 @@ function ReportView({
             <h2 className="text-h2 text-text">{r.summary.title}</h2>
             <Summary s={r.summary} />
             <div className="flex flex-wrap gap-2">
+              <Button onClick={() => setShare(true)} data-testid="live-share-achievement">
+                <Share2 /> Share your achievement
+              </Button>
               {r.summary.replayId ? (
                 <Button variant="secondary" onClick={() => nav.replay(r.summary.replayId!)}>
                   <Play /> Replay
@@ -298,6 +325,17 @@ function ReportView({
               </Button>
             </div>
           </div>
+          {share ? (
+            <AchievementDialog
+              of={{
+                title: r.summary.title,
+                startedAt: r.summary.startedAt,
+                numbers: r.summary,
+                first: r.first,
+              }}
+              onClose={() => setShare(false)}
+            />
+          ) : null}
           {r.timeline.length > 1 ? (
             <div className={CARD}>
               <Section title="People watching, minute by minute">

@@ -46,6 +46,10 @@ export const LEARN_PALETTES = {
   sunset: { label: 'Orange and magenta', deep: '#581c87', mid: '#c2410c', bright: '#fbbf24', spark: '#e879f9', ink: '#a3360a', inkDark: '#fdba74' },
   amber: { label: 'Amber workshop', deep: '#3f1d06', mid: '#92500b', bright: '#fde68a', spark: '#38bdf8', ink: '#92400e', inkDark: '#fcd34d' },
   teal: { label: 'Teal path', deep: '#062c3a', mid: '#0f6f6d', bright: '#5eead4', spark: '#fbbf24', ink: '#0f6664', inkDark: '#5eead4' },
+  reef: { label: 'Deep sea and coral', deep: '#04263f', mid: '#0a6a86', bright: '#ff9a76', spark: '#38e1d6', ink: '#0b5d78', inkDark: '#7fe3ee' },
+  rose: { label: 'Rose and crimson', deep: '#4c0519', mid: '#be123c', bright: '#fecdd3', spark: '#fb7185', ink: '#be123c', inkDark: '#fda4af' },
+  plum: { label: 'Plum and orchid', deep: '#2e0b3f', mid: '#86198f', bright: '#fde68a', spark: '#e879f9', ink: '#86198f', inkDark: '#f0abfc' },
+  sky: { label: 'Sky and lime', deep: '#0c2a5b', mid: '#0369a1', bright: '#d9f99d', spark: '#7dd3fc', ink: '#0369a1', inkDark: '#7dd3fc' },
 } as const satisfies Record<string, LearnPalette>; // prettier-ignore
 export type LearnPaletteId = keyof typeof LEARN_PALETTES;
 
@@ -78,6 +82,24 @@ export interface LearnLook {
   floats: string;
 }
 export const LEARN_LOOKS: Record<LearnModuleId, LearnLook> = {
+  'sub-science': { palette: 'electric', backdrop: 'grid', floats: 'πΣλΔ∞√' },
+  'sub-space': { palette: 'cosmos', backdrop: 'stars', floats: '' },
+  'sub-geography': { palette: 'emerald', backdrop: 'arcs', floats: '' },
+  'sub-history': { palette: 'bronze', backdrop: 'rays', floats: 'ⅠⅤⅩⅬⅭⅯ' },
+  'sub-ai': { palette: 'violet', backdrop: 'grid', floats: '01{}' },
+  'sub-body': { palette: 'rose', backdrop: 'waves', floats: '' },
+  'sub-nature': { palette: 'forest', backdrop: 'leaves', floats: '' },
+  'sub-ocean': { palette: 'reef', backdrop: 'waves', floats: '' },
+  'sub-mind': { palette: 'plum', backdrop: 'arcs', floats: '?!' },
+  'sub-business': { palette: 'amber', backdrop: 'grid', floats: '' },
+  'sub-finance': { palette: 'mint', backdrop: 'dots', floats: '$€£¥₹%' },
+  'sub-maths': { palette: 'ocean', backdrop: 'grid', floats: 'πφ√∑∞±' },
+  'sub-cultures': { palette: 'coral', backdrop: 'rays', floats: 'AअعЯ文한Ω' },
+  'sub-inventions': { palette: 'sunset', backdrop: 'rays', floats: '' },
+  'sub-general': { palette: 'candy', backdrop: 'dots', floats: '?!' },
+  'sub-future': { palette: 'sky', backdrop: 'stars', floats: '' },
+  'sub-environment': { palette: 'teal', backdrop: 'leaves', floats: '' },
+  'sub-growth': { palette: 'saffron', backdrop: 'arcs', floats: '“”…' },
   globe: { palette: 'ocean', backdrop: 'stars', floats: '' },
   countries: { palette: 'emerald', backdrop: 'arcs', floats: '' },
   flags: { palette: 'carnival', backdrop: 'waves', floats: '' },
@@ -105,13 +127,18 @@ export const LEARN_LOOKS: Record<LearnModuleId, LearnLook> = {
 
 /** Sections of the hub's first page, in their standard order. */
 export const LEARN_HOME = {
-  today: 'New today',
+  spark: 'Fact of the day',
+  challenge: 'Challenges',
+  progress: 'Continue learning',
+  subjects: 'Pick a subject',
+  labs: 'Try it yourself',
+  foryou: 'Picked for you',
+  today: 'Around the world today',
+  board: 'Knowledge leaderboard',
   featured: 'Featured places',
-  progress: 'Your progress',
-  categories: 'All categories',
+  categories: 'Explorers and collections',
   facts: 'Did you know',
   trending: 'Popular this week',
-  challenge: 'Challenges',
   stories: 'From the SampConnect team',
 } as const;
 export type LearnHomeId = keyof typeof LEARN_HOME;
@@ -160,7 +187,7 @@ export const LearnPolicySchema = z
     /** Categories made in the console; they show the console's own articles. */
     own: z.array(LearnOwnCategorySchema).max(20).default([]),
     /** Ids in the order they are shown; the rest follow in the standard order. */
-    order: z.array(Id).max(60).default([]),
+    order: z.array(Id).max(80).default([]),
     home: z
       .array(z.object({ id: z.enum(HOME_IDS as [LearnHomeId, ...LearnHomeId[]]), on: z.boolean() }).strict())
       .max(HOME_IDS.length)
@@ -289,10 +316,12 @@ export function learnCategories(policy: LearnPolicy): LearnCategory[] {
 }
 /** The first page's sections in the console's order, without the ones it switched off. */
 export function learnHome(policy: LearnPolicy): LearnHomeId[] {
-  const said = policy.home.map((h) => h.id);
-  return [...policy.home, ...HOME_IDS.filter((id) => !said.includes(id)).map((id) => ({ id, on: true }))] // prettier-ignore
-    .filter((h) => h.on)
-    .map((h) => h.id);
+  const list = [...policy.home];
+  // A section that is newer than the console's order comes after the one it normally follows.
+  for (const [i, id] of HOME_IDS.entries())
+    if (!list.some((h) => h.id === id))
+      list.splice(list.findIndex((h) => h.id === HOME_IDS[i - 1]) + 1, 0, { id, on: true });
+  return list.filter((h) => h.on).map((h) => h.id);
 }
 export const learnBannerShown = (b: LearnPolicy['banner'], today: string) =>
   b.on && !!b.title && (!b.until || today <= b.until);

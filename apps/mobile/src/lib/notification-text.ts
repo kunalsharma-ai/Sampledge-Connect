@@ -70,6 +70,7 @@ const VERB: Record<NotificationKind, string> = {
   social_published: '· your post is live everywhere',
   social_failed: '· some of your posts didn’t publish',
   social_action: '· finish your post in the app',
+  social_review: '· post approval',
   // Streaks and rewards (docs/streaks.md)
   streak_friend: 'reached a milestone',
   streak_digest: '· streak news from your network',
@@ -117,7 +118,7 @@ const VERB: Record<NotificationKind, string> = {
   voice_status: 'has news about your submission',
   voice_new: 'wrote to your team in Your Voice',
   voice_idea: 'has news about an idea',
-  // Teams & Channels (docs/community-hub.md)
+  // Community Hub (docs/community-hub.md)
   hub_post: 'posted in a channel',
   hub_notice: 'posted an announcement',
   hub_published: 'published your scheduled post',
@@ -150,8 +151,10 @@ const VERB: Record<NotificationKind, string> = {
   live_invite: 'invited you to a live broadcast',
   live_guest_invite: 'invited you on screen in their broadcast',
   live_guest_request: 'asks to join your broadcast',
-  live_moderator: 'made you a moderator on VibeLive',
+  live_moderator: 'made you a moderator on Vibe Live',
   live_mention: 'mentioned you in their broadcast',
+  live_watch_request: 'asks to watch your broadcast',
+  live_watch_accepted: 'lets you watch their broadcast',
   live_event: 'planned a broadcast',
   live_reminder: '· the broadcast starts soon',
   live_replay: 'shared the replay of a broadcast',

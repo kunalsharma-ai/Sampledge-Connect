@@ -431,7 +431,7 @@ export interface PlatformAuditPage {
 }
 
 const PLATFORM_LABELS: Record<string, string> = {
-  'platform.moderation_live_settings': 'VibeLive settings changed',
+  'platform.moderation_live_settings': 'Vibe Live settings changed',
   'platform.moderation_live_stopped': 'Live broadcast stopped',
   'platform.moderation_live_suspended': 'Suspended somebody from going live',
   'platform.moderation_live_restored': 'Allowed somebody to go live again',
@@ -546,9 +546,9 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.moderation_occasion_themes': 'Changed the occasion theme rules',
   'platform.creative_library_saved': 'Changed something in the Creative Studio library',
   'platform.creative_library_removed': 'Removed something from the Creative Studio library',
-  'platform.learning_policy': 'Changed how the Learning Hub looks and what it shows',
-  'platform.learning_article': 'Changed a Learning Hub article',
-  'platform.learning_report': 'Answered a correction for the Learning Hub',
+  'platform.learning_policy': 'Changed how My Learning Hub looks and what it shows',
+  'platform.learning_article': 'Changed an article in My Learning Hub',
+  'platform.learning_report': 'Answered a correction for My Learning Hub',
   'platform.moderation_calendar_policy': 'Changed who may publish public events',
   'platform.moderation_calendar_event': 'Reviewed a public calendar event',
   'platform.game_rewards_changed': 'Changed the game reward rules',

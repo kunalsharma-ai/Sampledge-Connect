@@ -294,6 +294,29 @@ describe('call backgrounds', () => {
     await api(h, 'PUT', '/v1/me/call-appearance', { token: owner.accessToken, body: {} });
   });
 
+  it('keeps my favourite face filters, for me only, and tells all my devices', async () => {
+    expect((await state(ravi)).filterFavourites).toEqual([]);
+    const ev = nextEvent(raviSocket, 'meetings:changed', (e) => e.area === 'call_background');
+    const res = await api<CallBackgroundState>(h, 'PUT', '/v1/me/camera-filters/favourites', {
+      token: ravi.accessToken,
+      body: { favourites: ['top-hat', 'aviator', 'not-a-filter', 'top-hat'] },
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.filterFavourites).toEqual(['top-hat', 'aviator']);
+    await ev;
+    expect((await state(ravi)).filterFavourites).toEqual(['top-hat', 'aviator']);
+    expect((await state(owner)).filterFavourites).toEqual([]);
+    const bad = await api(h, 'PUT', '/v1/me/camera-filters/favourites', {
+      token: ravi.accessToken,
+      body: { favourites: [7] },
+    });
+    expect(bad.status).toBe(400);
+    const nobody = await api(h, 'PUT', '/v1/me/camera-filters/favourites', {
+      body: { favourites: [] },
+    });
+    expect(nobody.status).toBe(401);
+  });
+
   it('attachment uploads with an image or audio type still stream through', async () => {
     // Regression guard: binary bodies are read per route, never by a global parser.
     for (const [bytes, mimeType] of [

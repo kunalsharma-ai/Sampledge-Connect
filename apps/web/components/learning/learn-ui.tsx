@@ -1,28 +1,43 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import {
   Atom,
   BookOpen,
+  Brain,
+  BrainCircuit,
+  Building2,
+  Calculator,
+  Compass,
   CalendarDays,
   Clock,
   Coins,
   Flag as FlagIcon,
   Gamepad2,
   Globe,
+  HandCoins,
+  HeartPulse,
   Landmark,
   Languages,
   Leaf,
   Lightbulb,
   Map as MapIcon,
+  MessagesSquare,
   Mountain,
+  PawPrint,
   Palette,
+  PartyPopper,
+  Rocket,
   ScrollText,
   Search,
   Sparkles,
+  Sprout,
   Star,
   Telescope,
   UsersRound,
   Utensils,
+  Waves,
+  Wrench,
   X,
   type LucideIcon,
   Orbit,
@@ -30,6 +45,7 @@ import {
 import {
   LEARN_FIELDS,
   LEARN_KINDS,
+  LEARN_SUBJECTS,
   SOLAR_BODIES,
   SPACE_MISSIONS,
   SPACE_PLACES,
@@ -40,13 +56,14 @@ import {
   type LearnModuleId,
 } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
-import { loadSearch, useLoaded, type SearchRow } from '@/lib/learning';
+import { loadSearch, loadSubjects, useLoaded, type SearchRow } from '@/lib/learning';
 import { Flag } from '../brain/geo/geo-visuals';
 import { paletteVars, useCategory, useKit } from './kit';
 
-/** Everything in the Solar System category, for the search box: what it opens, its name, what it is. */
+/** Everything in Solar Explorer, for the search box: what it opens, its name, what it is. */
 const SOLAR_ROWS: SearchRow[] = [
-  ['', 'Solar System', 'solar', 'Every planet, in 3D', ''],
+  ['', 'Solar Explorer', 'solar', 'The Solar System in 3D, with every planet', ''],
+  ['', 'Solar System', 'solar', 'Open Solar Explorer', ''],
   ...SOLAR_BODIES.map((b): SearchRow => [b.id, b.name, 'solar', b.type, '']),
   ...SPACE_MISSIONS.map((m): SearchRow => [
     `mission:${m.id}`,
@@ -60,6 +77,24 @@ const SOLAR_ROWS: SearchRow[] = [
 
 /** Each category's sign (docs/learning-hub.md → Design). */
 export const MODULE_ICON: Record<LearnModuleId, LucideIcon> = {
+  'sub-science': Atom,
+  'sub-space': Telescope,
+  'sub-geography': Compass,
+  'sub-history': Landmark,
+  'sub-ai': BrainCircuit,
+  'sub-body': HeartPulse,
+  'sub-nature': PawPrint,
+  'sub-ocean': Waves,
+  'sub-mind': Brain,
+  'sub-business': Building2,
+  'sub-finance': HandCoins,
+  'sub-maths': Calculator,
+  'sub-cultures': PartyPopper,
+  'sub-inventions': Wrench,
+  'sub-general': Lightbulb,
+  'sub-future': Rocket,
+  'sub-environment': Sprout,
+  'sub-growth': MessagesSquare,
   globe: Globe,
   countries: BookOpen,
   flags: FlagIcon,
@@ -113,6 +148,8 @@ export function ModuleTile({
 
 /** Ideas under an empty search box: regions, a comparison, questions. */
 const IDEAS = [
+  'Octopus',
+  'Inflation',
   'Capital cities of Canada',
   'Provinces of China',
   'Compare cities in Australia and Germany',
@@ -129,7 +166,7 @@ export function LearnSearch({
   onOpen,
   onThing,
   onFocus,
-  placeholder = 'Search countries, regions, cities or ask',
+  placeholder = 'Search facts, topics, places or ask',
   className,
   onDark,
   ideas = true,
@@ -159,14 +196,22 @@ export function LearnSearch({
   );
   const [used, setUsed] = React.useState(false);
   const loaded = useLoaded(loadSearch, used && !!onThing).data;
-  const solar = useKit().categories.some((c) => c.id === 'solar' && c.on);
-  const rows = React.useMemo(
-    () => (solar ? [...SOLAR_ROWS, ...(loaded ?? [])] : loaded),
-    [solar, loaded],
-  );
+  const taught = useLoaded(loadSubjects, used && !!onThing).data;
+  const { categories } = useKit();
+  const solar = categories.some((c) => c.id === 'solar' && c.on);
+  const rows = React.useMemo(() => {
+    const names = new Map(categories.filter((c) => c.on && c.group === 'subjects').map((c) => [c.id, c.label])); // prettier-ignore
+    const lessons = [...(taught?.reads ?? []), ...(taught?.facts ?? [])];
+    return [
+      ...LEARN_SUBJECTS.flatMap((s): SearchRow[] => names.has(s.id) ? [[s.id, names.get(s.id)!, 'subject', 'Subject', '']] : []), // prettier-ignore
+      ...lessons.flatMap((x): SearchRow[] => names.has(x.subject) ? [[x.id, x.title, 'src' in x ? 'subfact' : 'read', names.get(x.subject)!, 'src' in x ? x.text : x.lead]] : []), // prettier-ignore
+      ...(solar ? SOLAR_ROWS : []),
+      ...(loaded ?? []),
+    ];
+  }, [categories, solar, loaded, taught]);
   const hits = React.useMemo<(LearnHit | ThingHit)[]>(() => {
     const places = found?.hits ?? [];
-    const things = rows && onThing ? findThings(rows, slow) : [];
+    const things = onThing ? findThings(rows, slow) : [];
     // Both kinds get room; what starts with the words comes first.
     return [...places.slice(0, things.length ? 5 : 8), ...things];
   }, [found, rows, slow, onThing]);
@@ -201,7 +246,7 @@ export function LearnSearch({
         aria-expanded={open}
         aria-controls={`${id}-list`}
         aria-activedescendant={open && hits.length ? `${id}-${at}` : undefined}
-        aria-label="Search Learning Hub"
+        aria-label={inConnect('Search My Learning Hub')}
         autoComplete="off"
         value={q}
         placeholder={placeholder}
@@ -273,7 +318,7 @@ export function LearnSearch({
             <button
               key={
                 h.kind === 'thing'
-                  ? `${h.row[2]} ${h.row[0]}`
+                  ? h.row.slice(0, 3).join(' ')
                   : h.kind === 'country'
                     ? h.country.code
                     : h.kind === 'city'
@@ -327,12 +372,18 @@ interface ThingHit {
   row: SearchRow;
 }
 const norms = new WeakMap<SearchRow[], string[]>();
-/** Up to six things whose name starts with the words, then those that have them further on. */
+/** Up to six things whose name starts with the words, then those that have them further on (facts and readings also in their text). */
 function findThings(rows: SearchRow[], text: string): ThingHit[] {
   const word = learnNorm(text);
   if (word.length < 2) return [];
   let names = norms.get(rows);
-  if (!names) norms.set(rows, (names = rows.map((r) => learnNorm(r[1]))));
+  if (!names)
+    norms.set(
+      rows,
+      (names = rows.map((r) =>
+        learnNorm(r[2] === 'subfact' || r[2] === 'read' ? `${r[1]} ${r[4]}` : r[1]),
+      )),
+    );
   const first: number[] = [];
   const later: number[] = [];
   for (const [i, n] of names.entries()) {
@@ -344,11 +395,17 @@ function findThings(rows: SearchRow[], text: string): ThingHit[] {
 }
 function HitRow({ hit }: { hit: LearnHit | ThingHit }) {
   if (hit.kind === 'thing') {
-    const [, name, shelf, kind] = hit.row;
+    const [q, name, shelf, kind] = hit.row;
     return (
       <>
         <ModuleTile
-          id={shelf === 'topic' ? 'science' : shelf}
+          id={
+            shelf === 'topic'
+              ? 'science'
+              : shelf === 'subject' || shelf === 'read' || shelf === 'subfact'
+                ? q.split(':')[0]!
+                : shelf
+          }
           className="size-8 rounded-lg shadow-none"
         />
         <Two
@@ -356,9 +413,13 @@ function HitRow({ hit }: { hit: LearnHit | ThingHit }) {
           b={
             shelf === 'topic'
               ? LEARN_FIELDS[kind as keyof typeof LEARN_FIELDS]
-              : shelf === 'solar'
-                ? kind
-                : (LEARN_KINDS[shelf][kind]?.[0] ?? '')
+              : shelf === 'read'
+                ? `Reading, ${kind}`
+                : shelf === 'subfact'
+                  ? `Fact, ${kind}`
+                  : shelf === 'solar' || shelf === 'subject'
+                    ? kind
+                    : (LEARN_KINDS[shelf][kind]?.[0] ?? '')
           }
         />
       </>

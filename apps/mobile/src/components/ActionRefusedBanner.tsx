@@ -14,7 +14,7 @@ const SHOW_MS = 8_000;
 const WHAT: Record<ActionKind, string> = {
   pin: 'Pin change',
   'chat.act': 'Chat change',
-  'hub.act': 'Teams & Channels change',
+  'hub.act': 'Community Hub change',
   bookmark: 'Saved messages change',
   'poll.create': 'Poll',
   'poll.vote': 'Vote',
@@ -61,6 +61,7 @@ const WHAT: Record<ActionKind, string> = {
   'callbg.image': 'Uploading your call background',
   'callbg.imageRemove': 'Removing your call background',
   'callbg.appearance': 'Saving how you look on camera',
+  'callbg.filters': 'Saving your favourite filters',
   'callsounds.set': 'Saving your ringtones',
   'notifyprefs.set': 'Saving your notification settings',
   'translation.set': 'Saving your translation settings',

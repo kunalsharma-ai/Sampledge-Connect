@@ -22,15 +22,23 @@ import {
 import {
   LEARN_LEVEL_IDS,
   LEARN_QUIZ_IDS,
-  LEARN_ROUND,
   learnRound,
+  learnRoundSize,
+  learnWeekOf,
   learnStreakNext,
   learnStreakNow,
   type LearnBank,
   type LearnStreakState,
 } from './learning-me.js';
 import { LEARN_PATHS, learnNextLesson, learnPathDone } from './learning-paths.js';
-import { LEARN_MODULES, LEARN_SOURCES, type LearnCountry } from './learning.js';
+import {
+  LEARN_MODULES,
+  LEARN_SOURCES,
+  LEARN_SUBJECTS,
+  type LearnCountry,
+  type LearnSubject,
+  type LearnSubjectIndex,
+} from './learning.js';
 
 const dir = join(import.meta.dirname, '../../../apps/web/public/learn');
 const load = <T>(f: string): T =>
@@ -110,7 +118,7 @@ describe('quizzes', () => {
     for (const level of LEARN_LEVEL_IDS)
       for (const seed of ['a', 'b', 'c', '2026-12-27']) {
         const round = learnRound(bank, quiz, level, seed);
-        expect(round, `${level} ${seed}`).toHaveLength(LEARN_ROUND);
+        expect(round, `${level} ${seed}`).toHaveLength(learnRoundSize(quiz));
         for (const q of round) {
           expect(new Set(q.options).size).toBe(q.options.length);
           expect(q.options.length).toBeGreaterThanOrEqual(3);
@@ -132,6 +140,44 @@ describe('quizzes', () => {
   });
 });
 
+describe('the 18 subjects', () => {
+  const index = load<LearnSubjectIndex>('subjects/index');
+  it.each(LEARN_SUBJECTS.map((s) => s.id))('%s is whole and names its sources', (id) => {
+    const s = load<LearnSubject>(`subjects/${id}`);
+    expect(s.facts.length).toBeGreaterThanOrEqual(6);
+    expect(s.reads).toHaveLength(2);
+    expect(s.terms).toHaveLength(6);
+    expect(s.lab).toBeTruthy();
+    for (const x of [...s.facts, ...s.reads, s.chart]) {
+      expect(x.src.length, x.title).toBeGreaterThan(0);
+      for (const [name, url] of x.src) {
+        expect(name).toBeTruthy();
+        expect(new URL(url).protocol).toBe('https:');
+      }
+    }
+    expect(index.facts.filter((f) => f.subject === id)).toHaveLength(s.facts.length);
+  });
+  it('never say the same thing twice', () => {
+    for (const list of [
+      index.facts.map((f) => f.title),
+      index.facts.map((f) => f.text),
+      index.reads.map((r) => r.title),
+    ])
+      // prettier-ignore
+      expect(new Set(list).size).toBe(list.length);
+  });
+  it('the weekly challenge has one question of each', () => {
+    const bank = load<LearnBank>('bank');
+    const round = learnRound(bank, 'weekly', 'intermediate', 'weekly 2026-12-28');
+    for (const [i, s] of LEARN_SUBJECTS.entries())
+      expect(
+        bank.subjects[s.id]!.some((q) => q[0] === round[i]!.ask),
+        s.id,
+      ).toBe(true);
+    expect([learnWeekOf('2026-12-28'), learnWeekOf('2027-01-03'), learnWeekOf('2027-01-04')]).toEqual(['2026-12-28', '2026-12-28', '2027-01-04']); // prettier-ignore
+  });
+});
+
 describe('paths', () => {
   it('only lead to pages and topics that exist', () => {
     const topics = new Set(load<LearnTopic[]>('topics').map((t) => t.id));
@@ -143,7 +189,7 @@ describe('paths', () => {
     }
   });
   it('remember where somebody is', () => {
-    const p = LEARN_PATHS[0]!;
+    const p = LEARN_PATHS.find((x) => x.id === 'world-basics')!;
     const ids = p.lessons.map((l) => l.id);
     expect(learnNextLesson(p, undefined)?.id).toBe(ids[0]);
     expect(learnNextLesson(p, [ids[0]!, ids[2]!])?.id).toBe(ids[1]);
@@ -180,9 +226,13 @@ describe('the look', () => {
     expect(list.slice(0, 2).map((c) => [c.label, c.module])).toEqual([['Olympics', undefined], ['Kitchens', 'food']]); // prettier-ignore
     expect(list.find((c) => c.id === 'space')?.on).toBe(false);
     expect(list).toHaveLength(LEARN_MODULES.length + 1);
-    expect(learnHome(policy)[0]).toBe('facts');
+    const home = learnHome(policy);
+    expect(home.indexOf('facts')).toBeLessThan(home.indexOf('board'));
     expect(learnHome(policy)).not.toContain('today');
     expect(learnHome(DEFAULT_LEARN_POLICY)).toEqual(Object.keys(LEARN_HOME));
+    // An order saved before new sections existed: they come in at their usual place.
+    const old = LearnPolicySchema.parse({ home: ['progress', 'today', 'stories'].map((id) => ({ id, on: true })) }); // prettier-ignore
+    expect(learnHome(old).slice(0, 6)).toEqual(['spark', 'challenge', 'progress', 'subjects', 'labs', 'foryou']); // prettier-ignore
   });
   it('takes the banner away after its last day', () => {
     const b = { ...DEFAULT_LEARN_POLICY.banner, on: true, title: 'Hello', until: '2026-12-31' };

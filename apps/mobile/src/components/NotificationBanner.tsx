@@ -30,13 +30,18 @@ import {
 } from '@sampledge/contracts';
 import { playOnce } from '../lib/ringtone';
 import { studioEvents } from '../lib/notificationStudio';
-import { useWorkspace } from '../state/AppProvider';
+import { useApp, useWorkspace } from '../state/AppProvider';
+import { networkCall } from '../state/useOtherAccount';
+import { useOtherLive } from '../state/useOtherLive';
 import { useNotificationPrefs } from '../state/useNotificationPrefs';
+import { openInAccount } from '../lib/accountSwitch';
+import { liveToJoin } from '../lib/liveAlerts';
 import { notificationHref } from '../lib/notification-routes';
 import { notificationSays } from '../lib/notification-text';
 import { conversationTitle, useCalls, usePeople } from '../state/hooks';
 import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
+import { LiveAlert } from './notifications/LiveAlert';
 import { PopupCard, type PopupCardData } from './notifications/PopupCard';
 import { WORK_KIND_ICON } from './WorkRows';
 
@@ -51,6 +56,8 @@ interface Shown {
   count: number;
   durationMs: number | null;
   tint?: PopupCardData['tint'];
+  /** It belongs to your Connect account while work is on screen: your id there. */
+  otherMe?: string;
 }
 
 /** Entry and exit animations for the look (reduced motion: none). */
@@ -99,6 +106,7 @@ export function NotificationBanner() {
   const { motion } = useTheme();
   const insets = useSafeAreaInsets();
   const { engine, store, selfId } = useWorkspace();
+  const { sessions } = useApp();
   const nameOf = usePeople();
   const pathname = usePathname();
   const path = useRef(pathname);
@@ -156,7 +164,11 @@ export function NotificationBanner() {
           id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
           groupKey: plan.groupKey,
           count,
-          durationMs: plan.durationMs,
+          // Joining takes a moment to decide.
+          durationMs:
+            input.n && liveToJoin(input.n) && plan.durationMs
+              ? Math.max(plan.durationMs, 12_000)
+              : plan.durationMs,
         };
         return [next, ...rest].slice(0, look.stacking === 'replace' ? 1 : look.maxVisible);
       });
@@ -170,8 +182,10 @@ export function NotificationBanner() {
     () =>
       engine.events.on('notification', (n) => {
         if (n.conversationId && path.current === `/conversation/${n.conversationId}`) return;
-        // The broadcast itself asks, with its own buttons.
-        if (n.kind === 'live_guest_invite' && path.current === `/live/${n.liveId}`) return;
+        // You are in it already; the broadcast itself asks, with its own buttons.
+        if (liveToJoin(n) && path.current === `/live/${n.liveId}`) return;
+        // On air: requests are counted on the buttons, and nothing covers your picture.
+        if (n.liveId && path.current === '/live/new') return;
         // The meeting reminder has its own banner with Join.
         if (n.kind === 'meeting_reminder') return;
         // "Your Safety Matters" opens by itself over the app.
@@ -204,7 +218,11 @@ export function NotificationBanner() {
               actorId: n.actorId,
               ...(work ? { tint: { ...WORK_CARD_LOOK[work], icon: WORK_KIND_ICON[work] } } : {}),
               // Each thing given to you is its own pop-up; chat ones fold per chat.
-              groupKey: work ? n.notificationId : (n.conversationId ?? n.actorId),
+              groupKey: work
+                ? n.notificationId
+                : n.liveId
+                  ? `live:${n.liveId}`
+                  : (n.conversationId ?? n.actorId),
             });
           });
         // It rang here: the "Missed call" notice with Call back follows a moment later instead.
@@ -212,6 +230,17 @@ export function NotificationBanner() {
         else setTimeout(() => missedRef.current !== n.callId && pop(), 900);
       }),
     [engine, store, nameOf, selfId],
+  );
+  useOtherLive((n, me) =>
+    showRef.current({
+      n,
+      category: notificationCategoryOf({ kind: n.kind }),
+      title: n.actorName ?? 'Someone',
+      body: `${notificationSays(n, false)}${n.preview ? `: ${n.preview}` : ''}`,
+      actorId: n.actorId,
+      groupKey: `live:${n.liveId}`,
+      otherMe: me,
+    }),
   );
   useEffect(
     () =>
@@ -234,7 +263,9 @@ export function NotificationBanner() {
   useEffect(() => {
     setItems((list) =>
       list.filter(
-        (x) => !x.n?.conversationId || pathname !== `/conversation/${x.n.conversationId}`,
+        (x) =>
+          (!x.n?.conversationId || pathname !== `/conversation/${x.n.conversationId}`) &&
+          (!x.n?.liveId || pathname !== `/live/${x.n.liveId}`),
       ),
     );
   }, [pathname]);
@@ -244,6 +275,14 @@ export function NotificationBanner() {
     dismiss(x.id);
     const n = x.n;
     if (!n) return;
+    if (x.otherMe !== undefined) {
+      void networkCall(sessions, 'POST', '/v1/notifications/read', {
+        notificationIds: [n.notificationId],
+      }).catch(() => undefined);
+      return void openInAccount(sessions, 'network', notificationHref(n, x.otherMe)).catch(
+        () => undefined,
+      );
+    }
     void engine.markNotificationsRead({ notificationIds: [n.notificationId] });
     // The exact screen it is about (lib/notification-routes.ts), same as Activity and pushes.
     router.push(notificationHref(n, selfId));
@@ -279,6 +318,12 @@ export function NotificationBanner() {
               dismiss(x.id);
               save({ mutedUntil: new Date(Date.now() + 3_600_000).toISOString() });
             }}
+            onQuiet={() => {
+              dismiss(x.id);
+              void networkCall(sessions, 'PUT', `/v1/network/live/creators/${x.n!.actorId}/bell`, {
+                bell: 'off',
+              }).catch(() => undefined);
+            }}
           />
         </Animated.View>
       ))}
@@ -293,12 +338,14 @@ function TimedPopup({
   onOpen,
   onClose,
   onMute,
+  onQuiet,
 }: {
   item: Shown;
   look: NotificationLook;
   onOpen: () => void;
   onClose: () => void;
   onMute: () => void;
+  onQuiet: () => void;
 }) {
   const [left, setLeft] = useState(1);
   const closeRef = useRef(onClose);
@@ -316,13 +363,26 @@ function TimedPopup({
     }, 200);
     return () => clearInterval(t);
   }, [item.durationMs]);
+  const progress = item.durationMs == null ? null : left;
+  if (item.n && liveToJoin(item.n))
+    return (
+      <LiveAlert
+        n={item.n}
+        name={item.title}
+        look={look}
+        progress={progress}
+        onJoin={onOpen}
+        onClose={onClose}
+        onQuiet={onQuiet}
+      />
+    );
   const chat =
     item.category === 'messages' || item.category === 'groups' || item.category === 'mentions';
   return (
     <PopupCard
       data={item}
       look={look}
-      progress={item.durationMs == null ? null : left}
+      progress={progress}
       onPress={onOpen}
       onClose={onClose}
       actions={[

@@ -534,7 +534,7 @@ export class LiveRecordingsService implements OnModuleInit, OnApplicationShutdow
     const key = r.key;
     return {
       size: r.sizeBytes,
-      fileName: `${r.title.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'VibeLive'}.mp4`,
+      fileName: `${r.title.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'Vibe Live'}.mp4`,
       open: (range?: { start: number; end: number }): Readable => this.storage.get(key, range),
     };
   }

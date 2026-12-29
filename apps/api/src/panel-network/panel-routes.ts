@@ -159,11 +159,16 @@ const ROUTES: PanelRoute[] = [
   { methods: 'POST', path: '/v1/network/live/:id/join', section: 'live' },
   { methods: 'POST', path: '/v1/network/live/:id/comments', section: 'live' },
   { methods: 'DELETE', path: '/v1/network/live/:id/comments/:comment', section: 'live' },
+  { methods: 'PUT', path: '/v1/network/live/:id/comments/:comment/react', section: 'live' },
   { methods: 'POST', path: '/v1/network/live/:id/questions', section: 'live' },
   { methods: 'PUT DELETE', path: '/v1/network/live/:id/questions/:q/vote', section: 'live' },
   { methods: 'POST', path: '/v1/network/live/:id/polls/:poll/vote', section: 'live' },
   { methods: 'POST', path: '/v1/network/live/replays/:id/url', section: 'live' },
   { methods: READ, path: '/v1/live-replays/:tenant/:id', section: 'live' },
+  // Whether you hear when a host goes live, and asking the host to let you in. Pictures in
+  // comments stay with the hosts.
+  { methods: 'PUT', path: '/v1/network/live/creators/:id/bell', section: 'live' },
+  { methods: 'PUT DELETE', path: '/v1/network/live/:id/door', section: 'live' },
   { methods: 'POST', path: '/v1/network/live', section: 'live', host: true },
   { methods: ANY, path: '/v1/network/live/**', section: 'live', host: true },
 

@@ -293,6 +293,9 @@ export const SKY_FRAG = /* glsl */ `
 uniform vec3 north;
 uniform vec3 core;
 uniform float nebula;
+uniform float time;
+uniform vec3 mist1;
+uniform vec3 mist2;
 varying vec3 vD;
 ${NOISE}
 void main() {
@@ -306,9 +309,12 @@ void main() {
   band *= 1.0 - lane * 0.8;
   vec3 c = vec3(0.016, 0.022, 0.058);
   c += band * mix(vec3(0.16, 0.18, 0.27), vec3(0.34, 0.27, 0.22), smoothstep(0.3, 1.0, toCore)) * 1.5;
-  float n1 = smoothstep(0.52, 0.86, fbm(d * 2.3 + 21.0));
-  float n2 = smoothstep(0.55, 0.9, fbm(d * 2.0 - 13.0));
-  c += nebula * (n1 * vec3(0.21, 0.10, 0.40) + n2 * vec3(0.03, 0.19, 0.30)) * 0.62;
+  // Drawn mist: it drifts, and its folds are darker, so that the planets stand out before it.
+  float f1 = fbm(d * 2.3 + 21.0 + time * 0.007);
+  float f2 = fbm(d * 2.0 - 13.0 - time * 0.005);
+  float fold = 0.55 + 0.6 * cloud;
+  c += nebula * fold * (smoothstep(0.34, 0.74, f1) * mist1 + smoothstep(0.36, 0.76, f2) * mist2) * 0.72;
+  c += nebula * mix(mist1, mist2, f2) * pow(smoothstep(0.5, 0.8, f1 * f2 * 2.3), 2.0) * 0.35;
   gl_FragColor = vec4(c, 1.0);
 }`;
 export const STAR_VERT = /* glsl */ `

@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { inConnect } from '@/lib/connect-mode';
 import { createPortal } from 'react-dom';
 import {
   AudioLines,
@@ -17,6 +18,9 @@ import {
   ListChecks,
   Maximize,
   MessageSquare,
+  MessagesSquare,
+  MoreHorizontal,
+  PanelRightClose,
   Mic,
   Minimize2,
   MicOff,
@@ -27,6 +31,7 @@ import {
   Share2,
   Swords,
   RefreshCcw,
+  Send,
   UserPlus,
   Users,
   Volume2,
@@ -47,11 +52,12 @@ import {
   liveCount,
   liveDuration,
   type LiveComment,
+  type LiveDoor,
   type LiveJoin,
+  type LiveMilestone,
+  type LivePulse,
   type LiveSaving,
-  type LiveStageQueue,
   type LiveView,
-  type LiveViewer,
 } from '@sampledge/contracts';
 import {
   Avatar,
@@ -87,12 +93,16 @@ import {
 } from '@/lib/live-tracks';
 import { useNetwork } from '@/lib/network';
 import { ReportDialog } from '../network/people';
-import { BattleDialog, OnScreenCards, PollDialog, QuestionsPanel } from './live-activities';
-import { LiveComments, LiveComposer, type CommentActions } from './live-chat';
+import { AchievementDialog, type LiveAchievement } from './live-achievement';
+import { BattleDialog, OnScreenCards, PollDialog } from './live-activities';
+import { BELL_ICON, BellDialog, InviteLiveDialog } from './live-alerts';
+import type { CommentActions } from './live-chat';
+import { LiveEffectsButton } from './live-effects';
 import { LiveGrid, useLeft } from './live-grid';
+import { LivePanel, pulseMilestones, useAsking, type PanelTab } from './live-panel';
 import { ShareLiveDialog } from './live-share';
 import { Card, GuestOffer, PeopleDialog } from './live-together';
-import { FloatingReactions, LiveBadge, StageButton, ViewerCount } from './live-ui';
+import { FloatingReactions, LiveBadge, StageButton, useDismiss, ViewerCount } from './live-ui';
 
 type Report = { type: 'live' | 'live_comment'; id: string; name: string; block: string } | null;
 
@@ -219,8 +229,25 @@ function usePanelWidth() {
   return { width, handle };
 }
 
-/** Video in the middle, comments over it on small screens and beside it on wide ones. */
+const HIDE_KEY = 'sc.live.side';
+/** On wide screens the side can be put away, to see only the video. */
+function useSide() {
+  const [open, setOpen] = React.useState(() => localStorage.getItem(HIDE_KEY) !== 'off');
+  return {
+    open,
+    set: (v: boolean) => {
+      setOpen(v);
+      localStorage.setItem(HIDE_KEY, v ? 'on' : 'off');
+    },
+  };
+}
+
+/**
+ * Video with its buttons under it, and the side: over the lower half on small screens, beside the
+ * video on wide ones. The side and the buttons are dark in every theme, like the video.
+ */
 function Stage({
+  liveId,
   label,
   top,
   picture,
@@ -228,114 +255,152 @@ function Stage({
   notice,
   cards,
   side,
-  bottom,
+  sideOpen = true,
+  dock,
+  dialogs,
 }: {
+  liveId: string;
   label: string;
   top: React.ReactNode;
   picture: React.ReactNode;
   floating: React.ReactNode;
   notice: React.ReactNode;
   cards?: React.ReactNode;
-  side: React.ReactNode;
-  bottom: React.ReactNode;
+  side?: React.ReactNode;
+  sideOpen?: boolean;
+  dock?: React.ReactNode;
+  dialogs?: React.ReactNode;
 }) {
   const panel = usePanelWidth();
+  const sideWidth = side && sideOpen ? `${panel.width}px` : '0px';
+  // Pop-ups stay over the video, off the comments (live.css), and what this broadcast shows by
+  // itself needs none (notification-center.tsx).
+  React.useEffect(() => {
+    document.body.dataset.liveOn = liveId;
+    document.body.style.setProperty('--live-side', sideWidth);
+    return () => {
+      delete document.body.dataset.liveOn;
+      document.body.style.removeProperty('--live-side');
+    };
+  }, [liveId, sideWidth]);
   return createPortal(
     <section
       aria-label={label}
-      className="fixed inset-0 z-[45] flex h-dvh flex-col bg-[#05070d] text-white lg:flex-row"
+      style={{ '--panel': sideWidth } as React.CSSProperties}
+      className="fixed inset-0 z-[45] flex h-dvh flex-col bg-[#05070d] text-white"
       data-testid="live-stage"
     >
-      <div className="absolute inset-0 min-w-0 lg:relative lg:flex-1">
-        {picture}
+      <div className="absolute inset-0 min-w-0 lg:end-[var(--panel)]">
+        <div className={cn('absolute inset-0', dock && 'lg:bottom-[92px]')}>{picture}</div>
         <div className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/75 to-transparent" />
         <div className="absolute inset-x-0 top-0 z-10 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-4">
           {top}
         </div>
         {floating}
         {notice}
-        <div className="pointer-events-none absolute start-3 top-28 z-[8] flex max-h-[42dvh] w-[min(340px,calc(100%-1.5rem))] flex-col gap-2 overflow-y-auto sm:start-4 sm:top-20 lg:max-h-[calc(100%-6rem)]">
+        <div className="pointer-events-none absolute start-3 top-28 z-[8] flex max-h-[26dvh] w-[min(340px,calc(100%-1.5rem))] flex-col gap-2 overflow-y-auto sm:start-4 sm:top-20 lg:max-h-[calc(100%-13rem)]">
           {cards}
         </div>
       </div>
-      <aside
-        aria-label="Comments and controls"
-        style={{ '--panel': `${panel.width}px` } as React.CSSProperties}
-        className="pointer-events-none relative mt-auto flex h-[46dvh] flex-col justify-end gap-3 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 lg:mt-0 lg:h-full lg:w-[var(--panel)] lg:border-s lg:border-white/10 lg:bg-none lg:bg-[#0b1020] [&>*]:pointer-events-auto"
-      >
-        {panel.handle}
-        {side}
-        {bottom}
-      </aside>
+      {side ? (
+        <aside
+          aria-label="Comments and more"
+          data-theme="midnight-executive"
+          className={cn(
+            'pointer-events-none relative mt-auto flex h-[48dvh] flex-col gap-2.5 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-3 pb-1 text-text sm:px-4 lg:absolute lg:inset-y-0 lg:end-0 lg:mt-0 lg:h-full lg:w-[var(--panel)] lg:border-s lg:border-white/10 lg:bg-[#0b1020] lg:bg-none lg:p-4 [&>*]:pointer-events-auto',
+            !sideOpen && 'lg:hidden',
+          )}
+        >
+          {panel.handle}
+          {side}
+        </aside>
+      ) : null}
+      {dock ? (
+        <div className="relative z-[9] flex shrink-0 justify-center bg-black/90 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 lg:absolute lg:bottom-0 lg:end-[var(--panel)] lg:start-0 lg:bg-[#05070d] lg:pb-3 lg:pt-2.5">
+          {dock}
+        </div>
+      ) : null}
+      {dialogs}
     </section>,
     document.body,
   );
 }
 
-/** Comments or questions, with what is written at the bottom. */
-function Talk({ room, me, actions }: { room: LiveRoom; me: string; actions: CommentActions }) {
-  const live = room.live!;
-  const [tab, setTab] = React.useState<'comments' | 'questions'>('comments');
-  const [replyTo, setReplyTo] = React.useState<LiveComment | null>(null);
-  const questions = live.allow.questions || live.me.rights.includes('questions');
+interface MenuItem {
+  label: string;
+  icon: LucideIcon;
+  run: () => void;
+  on?: boolean;
+  disabled?: boolean;
+  testid?: string;
+}
+
+/** The buttons under the video: a few with their names, the rest behind "More". */
+function Dock({ children, more }: { children: React.ReactNode; more: (MenuItem | null)[] }) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+  useDismiss(open, ref, () => setOpen(false));
+  const items = more.filter((x) => x !== null);
   return (
-    <>
-      {questions ? (
-        <div className="flex gap-1.5" role="tablist" aria-label="Comments or questions">
-          {(
-            [
-              ['comments', 'Comments'],
-              ['questions', 'Questions'],
-            ] as const
-          ).map(([id, label]) => (
+    <div
+      ref={ref}
+      className="relative flex max-w-full items-start justify-center gap-0.5 sm:gap-1.5"
+      role="toolbar"
+      aria-label="Broadcast controls"
+    >
+      {children}
+      <StageButton
+        label="More controls"
+        caption="More"
+        on={!open}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        data-testid="live-more"
+      >
+        <MoreHorizontal />
+      </StageButton>
+      {open ? (
+        <div
+          className="sc-live-in absolute bottom-full end-0 z-20 mb-3 grid max-h-[60dvh] w-[min(360px,calc(100vw-1.5rem))] grid-cols-3 gap-1 overflow-y-auto rounded-2xl border border-white/15 bg-[#141b30] p-2 shadow-2xl"
+          role="menu"
+          aria-label="More controls"
+          data-testid="live-more-menu"
+        >
+          {items.map((x) => (
             <button
-              key={id}
+              key={x.label}
               type="button"
-              role="tab"
-              aria-selected={tab === id}
-              onClick={() => setTab(id)}
+              role="menuitem"
+              disabled={x.disabled}
+              data-testid={x.testid}
+              onClick={() => {
+                setOpen(false);
+                x.run();
+              }}
               className={cn(
-                'rounded-full px-3.5 py-1.5 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-white',
-                tab === id ? 'bg-white text-[#0b1220]' : 'bg-white/15 hover:bg-white/25',
+                'flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-xl px-1.5 py-2 text-center text-[12px] font-medium leading-tight text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40 [&_svg]:size-[22px]',
+                x.on && 'bg-white/15',
               )}
-              data-testid={`live-tab-${id}`}
             >
-              {label}
+              <x.icon aria-hidden />
+              {x.label}
             </button>
           ))}
         </div>
       ) : null}
-      {questions && tab === 'questions' ? (
-        <QuestionsPanel live={live} className="flex-1" />
-      ) : (
-        <>
-          <LiveComments
-            room={room}
-            me={me}
-            actions={actions}
-            onReply={setReplyTo}
-            className="sc-live-fade min-h-0 flex-1 lg:[mask-image:none]"
-          />
-          <LiveComposer room={room} replyTo={replyTo} onReplyDone={() => setReplyTo(null)} />
-        </>
-      )}
-    </>
+    </div>
   );
 }
 
-/** Buttons for whoever runs the broadcast or helps with guests. */
-function StageTools({ live, setLive }: { live: LiveView; setLive: (v: LiveView) => void }) {
+/** For whoever runs the broadcast or helps with guests: what goes behind "More", and its windows. */
+function useStageTools(live: LiveView | null, setLive: (v: LiveView) => void) {
   const api = useLiveApi();
   const { toast } = useToast();
   const [open, setOpen] = React.useState<'people' | 'poll' | 'battle' | null>(null);
-  const guests = live.me.rights.includes('guests') && live.maxGuests > 0;
-  const boss = live.isHost || live.me.cohost;
-  const { data } = useLiveData<LiveStageQueue>(guests ? `/${live.liveId}/stage` : null, 0, {
-    liveId: live.liveId,
-    of: 'guests',
-  });
-  const asked = data?.asked.length ?? 0;
   const close = () => setOpen(null);
+  if (!live) return { items: [], guests: undefined, dialogs: null };
+  const boss = live.isHost || live.me.cohost;
+  const guests = live.me.rights.includes('guests') && live.maxGuests > 0;
   const layout = () =>
     void api
       .req<LiveView>('PUT', `/${live.liveId}/layout`, {
@@ -343,57 +408,53 @@ function StageTools({ live, setLive }: { live: LiveView; setLive: (v: LiveView) 
       })
       .then(setLive)
       .catch((e) => toast({ title: liveError(e), tone: 'danger' }));
-  return (
-    <>
-      {guests ? (
-        <span className="relative shrink-0">
-          <StageButton
-            label={asked ? `Guests, ${asked} asking to join` : 'Guests'}
-            onClick={() => setOpen('people')}
-            data-testid="live-people"
-          >
-            <UserPlus />
-          </StageButton>
-          {asked ? (
-            <span
-              className="pointer-events-none absolute -end-0.5 -top-0.5 grid size-5 place-items-center rounded-full bg-[#F9A825] text-[11px] font-bold text-[#1b1200]"
-              aria-hidden
-            >
-              {asked}
-            </span>
-          ) : null}
-        </span>
-      ) : null}
-      {boss && live.stage.length ? (
-        <StageButton
-          label={live.layout === 'auto' ? 'Show one person large' : 'Show everyone the same size'}
-          onClick={layout}
-        >
-          <LayoutGrid />
-        </StageButton>
-      ) : null}
-      {boss ? (
-        <>
-          <StageButton label="Poll or quiz" onClick={() => setOpen('poll')} data-testid="live-poll">
-            <ListChecks />
-          </StageButton>
-          {live.maxGuests ? (
-            <StageButton
-              label="Battle"
-              disabled={!!live.battle?.open}
-              onClick={() => setOpen('battle')}
-              data-testid="live-battle"
-            >
-              <Swords />
-            </StageButton>
-          ) : null}
-        </>
-      ) : null}
-      {open === 'people' ? <PeopleDialog live={live} onClose={close} /> : null}
-      {open === 'poll' ? <PollDialog {...{ live, setLive }} onClose={close} /> : null}
-      {open === 'battle' ? <BattleDialog {...{ live, setLive }} onClose={close} /> : null}
-    </>
-  );
+  const items: MenuItem[] = [
+    ...(guests
+      ? [{ label: 'Guests', icon: UserPlus, run: () => setOpen('people'), testid: 'live-people' }]
+      : []),
+    ...(boss
+      ? [
+          {
+            label: 'Poll or quiz',
+            icon: ListChecks,
+            run: () => setOpen('poll'),
+            testid: 'live-poll',
+          },
+        ]
+      : []),
+    ...(boss && live.maxGuests
+      ? [
+          {
+            label: 'Battle',
+            icon: Swords,
+            disabled: !!live.battle?.open,
+            run: () => setOpen('battle'),
+            testid: 'live-battle',
+          },
+        ]
+      : []),
+    ...(boss && live.stage.length
+      ? [
+          {
+            label: live.layout === 'auto' ? 'One person large' : 'Everyone the same size',
+            icon: LayoutGrid,
+            run: layout,
+          },
+        ]
+      : []),
+  ];
+  return {
+    items,
+    guests: guests ? () => setOpen('people') : undefined,
+    dialogs:
+      open === 'people' ? (
+        <PeopleDialog live={live} onClose={close} />
+      ) : open === 'poll' ? (
+        <PollDialog {...{ live, setLive }} onClose={close} />
+      ) : open === 'battle' ? (
+        <BattleDialog {...{ live, setLive }} onClose={close} />
+      ) : null,
+  };
 }
 
 const typing = (t: EventTarget | null) =>
@@ -427,6 +488,72 @@ async function smallWindow() {
 }
 const canSmall = () => typeof document !== 'undefined' && !!document.pictureInPictureEnabled;
 
+/** Not for this person. If the host lets people ask, they can do it here. */
+function Closed({
+  liveId,
+  error,
+  onClose,
+}: {
+  liveId: string;
+  error: string;
+  onClose: () => void;
+}) {
+  const api = useLiveApi();
+  const { toast } = useToast();
+  const { data, reload } = useLiveData<LiveDoor>(`/${liveId}/door`, 15_000);
+  const [busy, setBusy] = React.useState(false);
+  if (!data)
+    return (
+      <>
+        <p className="text-[17px] font-semibold">This broadcast can’t be opened</p>
+        <p className="text-[14px] text-white/75">
+          It may have ended, or it is only for certain people. {error}
+        </p>
+        <Button onClick={onClose}>{inConnect('Back to Vibe Live')}</Button>
+      </>
+    );
+  const ask = (on: boolean) => {
+    setBusy(true);
+    void api
+      .req(on ? 'PUT' : 'DELETE', `/${liveId}/door`)
+      .then(reload)
+      .catch((e) => toast({ title: liveError(e), tone: 'danger' }))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="flex flex-col items-center gap-3" data-testid="live-door">
+      <span className="relative rounded-full bg-gradient-to-br from-[#FF8A5C] via-[#E0245E] to-[#7A1FA2] p-1">
+        <span className="sc-live-ring absolute inset-0 rounded-full border-2 border-[#E0245E]" />
+        <Avatar name={data.host.displayName} src={data.host.avatarUrl} size="lg" profile={false} />
+      </span>
+      <LiveBadge />
+      <p className="text-[19px] font-semibold">{data.title}</p>
+      <p className="text-[14px] text-white/80">
+        {data.state === 'asked'
+          ? `${data.host.displayName} sees your request. This opens by itself when they let you in.`
+          : data.state === 'declined'
+            ? `${data.host.displayName} can’t let you in this time.`
+            : `${data.host.displayName} is live for people they know. Ask to come in.`}
+      </p>
+      <div className="flex flex-wrap justify-center gap-2">
+        {data.state === 'declined' ? null : (
+          <Button
+            loading={busy}
+            variant={data.state === 'asked' ? 'secondary' : 'primary'}
+            onClick={() => ask(data.state !== 'asked')}
+            data-testid="live-door-button"
+          >
+            {data.state === 'asked' ? 'Take my request back' : 'Ask to watch'}
+          </Button>
+        )}
+        <Button variant="ghost" className="text-white" onClick={onClose}>
+          {inConnect('Back to Vibe Live')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function KeysDialog({ keys, onClose }: { keys: [string, string][]; onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -456,19 +583,25 @@ function HostLine({ live, children }: { live: LiveView; children?: React.ReactNo
       <button
         type="button"
         onClick={() => open?.(live.host.userId)}
-        className="flex min-w-0 max-w-full items-center gap-2 rounded-full bg-black/45 py-1 pe-3 ps-1 text-start focus-visible:outline-2 focus-visible:outline-white"
+        className="flex min-w-0 max-w-[calc(100%-9.5rem)] items-center gap-2 rounded-full bg-black/45 py-1 pe-3.5 ps-1 text-start ring-1 ring-white/10 backdrop-blur-sm focus-visible:outline-2 focus-visible:outline-white sm:max-w-80"
         aria-label={`Open ${live.host.displayName}'s profile`}
       >
-        <Avatar name={live.host.displayName} src={live.host.avatarUrl} size="sm" profile={false} />
+        <span className="rounded-full bg-gradient-to-br from-[#FF8A5C] via-[#E0245E] to-[#7A1FA2] p-0.5">
+          <Avatar
+            name={live.host.displayName}
+            src={live.host.avatarUrl}
+            size="sm"
+            profile={false}
+          />
+        </span>
         <span className="min-w-0">
           <span className="block truncate text-[13px] font-semibold">{live.host.displayName}</span>
-          <span className="block max-w-[46vw] truncate text-[12px] text-white/75 sm:max-w-72">
-            {live.title}
-          </span>
+          <span className="block truncate text-[12px] text-white/80">{live.title}</span>
         </span>
       </button>
+      <span className="ms-auto flex shrink-0 items-center gap-2 sm:order-last">{children}</span>
       {live.state === 'live' ? (
-        <>
+        <span className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
           <LiveBadge />
           <ViewerCount n={live.viewers} />
           <span
@@ -486,10 +619,23 @@ function HostLine({ live, children }: { live: LiveView; children?: React.ReactNo
               {live.recording.state === 'on' ? 'Recording' : 'Recorder starting'}
             </span>
           ) : null}
-        </>
+        </span>
       ) : null}
-      <span className="ms-auto flex items-center gap-2">{children}</span>
     </div>
+  );
+}
+
+/** Shows or puts away the side on wide screens. */
+function SideButton({ side }: { side: ReturnType<typeof useSide> }) {
+  return (
+    <StageButton
+      label={side.open ? 'Hide comments' : 'Show comments'}
+      className="hidden lg:grid"
+      onClick={() => side.set(!side.open)}
+      data-testid="live-side"
+    >
+      {side.open ? <PanelRightClose /> : <MessagesSquare />}
+    </StageButton>
   );
 }
 
@@ -594,117 +740,6 @@ function Details({ live, onClose }: { live: LiveView; onClose: () => void }) {
               live.language}
           </dd>
         </dl>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** Who is watching. The host can also act on each person. */
-function Viewers({
-  live,
-  onClose,
-  onHide,
-}: {
-  live: LiveView;
-  onClose: () => void;
-  onHide: (id: string) => void;
-}) {
-  const api = useLiveApi();
-  const { toast } = useToast();
-  const { data, error, reload } = useLiveData<{ viewers: LiveViewer[] }>(
-    `/${live.liveId}/viewers`,
-    10_000,
-  );
-  const me = useAuth().session!.user.userId;
-  const [busy, setBusy] = React.useState<string | null>(null);
-  const act = async (v: LiveViewer, action: string) => {
-    setBusy(v.person.userId);
-    try {
-      await api.req('POST', `/${live.liveId}/viewers/${v.person.userId}`, { action });
-      if (action === 'remove' || action === 'block') onHide(v.person.userId);
-      await reload();
-    } catch (e) {
-      toast({ title: liveError(e), tone: 'danger' });
-    } finally {
-      setBusy(null);
-    }
-  };
-  const list = data?.viewers ?? [];
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title="Audience" description={`${live.viewers} watching now`}>
-        {error ? <p className="text-label text-danger">{error}</p> : null}
-        {data && !list.length ? (
-          <p className="text-label font-normal text-text-muted">Nobody has joined yet.</p>
-        ) : null}
-        <ul className="divide-y divide-border">
-          {list.map((v) => (
-            <li key={v.person.userId} className="flex flex-wrap items-center gap-2 py-2.5">
-              <Avatar
-                name={v.person.displayName}
-                src={v.person.avatarUrl}
-                size="sm"
-                profileId={v.person.userId}
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-label text-text">{v.person.displayName}</span>
-                <span className="block text-meta text-text-muted">
-                  {v.removed
-                    ? 'Removed'
-                    : v.mutedUntil
-                      ? 'Comments stopped'
-                      : v.online
-                        ? 'Watching'
-                        : 'Left'}
-                </span>
-              </span>
-              {live.me.rights.includes('viewers') && v.person.userId !== me ? (
-                <span className="flex gap-1.5">
-                  {v.removed ? (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={busy === v.person.userId}
-                      onClick={() => void act(v, 'let_back')}
-                    >
-                      Let back in
-                    </Button>
-                  ) : (
-                    <>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={busy === v.person.userId}
-                        onClick={() => void act(v, v.mutedUntil ? 'unmute' : 'mute')}
-                      >
-                        {v.mutedUntil ? 'Allow comments' : 'Stop comments'}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={busy === v.person.userId}
-                        onClick={() => void act(v, 'remove')}
-                      >
-                        Remove
-                      </Button>
-                      {live.isHost ? (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="text-danger"
-                          disabled={busy === v.person.userId}
-                          onClick={() => void act(v, 'block')}
-                        >
-                          Block
-                        </Button>
-                      ) : null}
-                    </>
-                  )}
-                </span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
       </DialogContent>
     </Dialog>
   );
@@ -854,7 +889,11 @@ export function WatchStage({
   const on = live?.state === 'live' && !own && !room.removed && !room.error;
   const register = live?.me.registerFor ?? null;
   const tv = useWatching(liveId, on && !guest && !register);
-  const [open, setOpen] = React.useState<'details' | 'viewers' | 'keys' | 'saving' | null>(null);
+  const [open, setOpen] = React.useState<'details' | 'keys' | 'saving' | 'bell' | null>(null);
+  const [tab, setTab] = React.useState<PanelTab>('chat');
+  const side = useSide();
+  const asking = useAsking(on ? live : null);
+  const tools = useStageTools(live, room.setLive);
   const [silent, setSilent] = React.useState(false);
   React.useEffect(() => {
     muteLiveSound(silent);
@@ -893,6 +932,7 @@ export function WatchStage({
     f: full,
     p: () => void smallWindow().catch(() => undefined),
     l: () => room.react('heart'),
+    h: () => side.set(!side.open),
     '?': () => setOpen('keys'),
   });
 
@@ -914,6 +954,7 @@ export function WatchStage({
   if (!live || room.error || room.removed || live.state === 'ended')
     return (
       <Stage
+        liveId={liveId}
         label="Broadcast"
         top={
           <div className="flex justify-end">
@@ -924,44 +965,41 @@ export function WatchStage({
         }
         picture={<div className="absolute inset-0 bg-gradient-to-br from-[#2a0f3d] to-[#05070d]" />}
         floating={null}
-        side={null}
-        bottom={null}
         notice={
           <Center>
-            <p className="text-[17px] font-semibold">
-              {room.removed
-                ? 'The host removed you from this broadcast'
-                : live?.state === 'ended'
-                  ? 'This broadcast has ended'
-                  : room.error
-                    ? 'This broadcast can’t be opened'
-                    : room.away
-                      ? 'No connection right now'
-                      : 'Opening the broadcast'}
-            </p>
-            {room.away && !live && !room.error ? (
-              <p className="text-[14px] text-white/75">
-                The broadcast opens by itself when you are connected again.
-              </p>
-            ) : null}
-            {live?.state === 'ended' && !room.removed ? (
-              <p className="text-[14px] text-white/75">
-                {live.host.displayName} was live for{' '}
-                {liveDuration(
-                  (Date.parse(live.endedAt ?? live.startedAt!) - Date.parse(live.startedAt!)) /
-                    1000,
-                )}
-                .
-              </p>
-            ) : null}
-            {room.error ? (
-              <p className="text-[14px] text-white/75">
-                It may have ended, or it is only for certain people. {room.error}
-              </p>
-            ) : null}
-            {live || room.error || room.away ? (
-              <Button onClick={onClose}>Back to VibeLive</Button>
-            ) : null}
+            {room.error && !live && !room.removed ? (
+              <Closed liveId={liveId} error={room.error} onClose={onClose} />
+            ) : (
+              <>
+                <p className="text-[17px] font-semibold">
+                  {room.removed
+                    ? 'The host removed you from this broadcast'
+                    : live?.state === 'ended'
+                      ? 'This broadcast has ended'
+                      : room.away
+                        ? 'No connection right now'
+                        : 'Opening the broadcast'}
+                </p>
+                {room.away && !live && !room.error ? (
+                  <p className="text-[14px] text-white/75">
+                    The broadcast opens by itself when you are connected again.
+                  </p>
+                ) : null}
+                {live?.state === 'ended' && !room.removed ? (
+                  <p className="text-[14px] text-white/75">
+                    {live.host.displayName} was live for{' '}
+                    {liveDuration(
+                      (Date.parse(live.endedAt ?? live.startedAt!) - Date.parse(live.startedAt!)) /
+                        1000,
+                    )}
+                    .
+                  </p>
+                ) : null}
+                {live || room.error || room.away ? (
+                  <Button onClick={onClose}>{inConnect('Back to Vibe Live')}</Button>
+                ) : null}
+              </>
+            )}
           </Center>
         }
       />
@@ -974,6 +1012,7 @@ export function WatchStage({
       : null;
   return (
     <Stage
+      liveId={live.liveId}
       label={`${live.host.displayName} live: ${live.title}`}
       top={
         <HostLine live={live}>
@@ -986,6 +1025,7 @@ export function WatchStage({
               {rel.following ? 'Following' : rel.followRequested ? 'Requested' : 'Follow'}
             </Button>
           ) : null}
+          <SideButton side={side} />
           <StageButton label="Leave" onClick={onClose} data-testid="live-leave">
             <X />
           </StageButton>
@@ -1085,150 +1125,167 @@ export function WatchStage({
           <OnScreenCards live={live} setLive={room.setLive} me={me} />
         </>
       }
-      side={<Talk room={room} me={me} actions={stage.actions} />}
-      bottom={
-        <>
-          <div
-            className="flex items-center gap-2 overflow-x-auto lg:flex-wrap"
-            role="toolbar"
-            aria-label="Broadcast controls"
-          >
-            {guest ? (
-              <>
-                <StageButton
-                  label={
-                    !place?.mic
-                      ? 'The host muted you'
-                      : host.micOn
-                        ? 'Turn microphone off'
-                        : 'Turn microphone on'
-                  }
-                  on={host.micOn && !!place?.mic}
-                  disabled={!place?.mic}
-                  onClick={() => void liveHost.setMic(!host.micOn)}
-                >
-                  {host.micOn && place?.mic ? <Mic /> : <MicOff />}
-                </StageButton>
-                <StageButton
-                  label={
-                    !place?.cam
-                      ? 'The host turned your camera off'
-                      : host.camOn
-                        ? 'Turn camera off'
-                        : 'Turn camera on'
-                  }
-                  on={host.camOn && !!place?.cam}
-                  disabled={!place?.cam}
-                  onClick={() => void liveHost.setCam(!host.camOn)}
-                >
-                  {host.camOn && place?.cam ? <Camera /> : <CameraOff />}
-                </StageButton>
-                {place?.screen ? <ScreenButton run={stage.run} /> : null}
-                <StageButton
-                  label="Leave the screen and keep watching"
-                  danger
-                  onClick={() => void liveHost.leaveAsGuest()}
-                  data-testid="live-leave-screen"
-                >
-                  <PhoneOff />
-                </StageButton>
-              </>
-            ) : live.maxGuests && (live.allow.guestRequests || live.me.guest === 'asked') ? (
-              <StageButton
-                label={live.me.guest === 'asked' ? 'Stop asking to join' : 'Ask to join on screen'}
-                on={live.me.guest !== 'asked'}
-                disabled={live.me.guest === 'invited' || live.me.guest === 'on'}
-                onClick={() => {
-                  const asked = live.me.guest === 'asked';
-                  void stage.run(
-                    async () =>
-                      room.setLive(
-                        await stage.api.req<LiveView>(
-                          asked ? 'DELETE' : 'PUT',
-                          `/${liveId}/stage/request`,
-                        ),
-                      ),
-                    asked ? undefined : 'The host sees that you want to join',
-                  );
-                }}
-                data-testid="live-ask"
-              >
-                <Hand />
-              </StageButton>
-            ) : null}
-            <StageTools live={live} setLive={room.setLive} />
-            <StageButton
-              label={silent ? 'Sound on' : 'Sound off'}
-              on={!silent}
-              onClick={() => setSilent((v) => !v)}
-            >
-              {silent ? <VolumeX /> : <Volume2 />}
-            </StageButton>
-            {guest ? null : (
-              <StageButton
-                label="Picture and data"
-                on={tv.saving === 'auto'}
-                onClick={() => setOpen('saving')}
-                data-testid="live-saving"
-              >
-                <Gauge />
-              </StageButton>
-            )}
-            <StageButton label="Share" onClick={stage.share}>
-              <Share2 />
-            </StageButton>
-            <StageButton label="About this broadcast" onClick={() => setOpen('details')}>
-              <Info />
-            </StageButton>
-            {live.allow.audienceList || live.me.rights.includes('viewers') ? (
-              <StageButton label="Audience" onClick={() => setOpen('viewers')}>
-                <Users />
-              </StageButton>
-            ) : null}
-            {rel?.canMessage && onMessage ? (
-              <StageButton
-                label={`Message ${live.host.displayName}`}
-                onClick={() => {
-                  onClose();
-                  onMessage(live.host.userId);
-                }}
-              >
-                <MessageSquare />
-              </StageButton>
-            ) : null}
-            <StageButton label="Full screen" className="hidden sm:grid" onClick={full}>
-              <Maximize />
-            </StageButton>
-            {canSmall() ? (
-              <StageButton
-                label="Small window over other apps"
-                className="hidden sm:grid"
-                onClick={() => void stage.run(smallWindow)}
-              >
-                <PictureInPicture2 />
-              </StageButton>
-            ) : null}
-            <StageButton
-              label="Keyboard shortcuts"
-              className="hidden lg:grid"
-              onClick={() => setOpen('keys')}
-            >
-              <Keyboard />
-            </StageButton>
-            <StageButton
-              label="Report broadcast"
-              onClick={() =>
+      side={
+        <LivePanel
+          room={room}
+          actions={stage.actions}
+          asking={asking}
+          tab={tab}
+          onTab={setTab}
+          onGuests={tools.guests}
+        />
+      }
+      sideOpen={side.open}
+      dock={
+        <Dock
+          more={[
+            ...tools.items,
+            {
+              label: 'When they go live',
+              icon: BELL_ICON[live.bell ?? 'default'],
+              run: () => setOpen('bell'),
+              testid: 'live-bell',
+            },
+            rel?.canMessage && onMessage
+              ? {
+                  label: `Message ${live.host.displayName}`,
+                  icon: MessageSquare,
+                  run: () => {
+                    onClose();
+                    onMessage(live.host.userId);
+                  },
+                }
+              : null,
+            guest
+              ? null
+              : {
+                  label: 'Picture and data',
+                  icon: Gauge,
+                  on: tv.saving !== 'auto',
+                  run: () => setOpen('saving'),
+                  testid: 'live-saving',
+                },
+            typeof document !== 'undefined' && document.fullscreenEnabled
+              ? { label: 'Full screen', icon: Maximize, run: full }
+              : null,
+            canSmall()
+              ? {
+                  label: 'Small window',
+                  icon: PictureInPicture2,
+                  run: () => void stage.run(smallWindow),
+                }
+              : null,
+            { label: 'About', icon: Info, run: () => setOpen('details') },
+            { label: 'Shortcuts', icon: Keyboard, run: () => setOpen('keys') },
+            {
+              label: 'Report',
+              icon: Flag,
+              run: () =>
                 stage.report({
                   type: 'live',
                   id: liveId,
                   name: 'this broadcast',
                   block: live.host.displayName,
-                })
-              }
+                }),
+            },
+          ]}
+        >
+          {guest ? (
+            <>
+              <StageButton
+                label={
+                  !place?.mic
+                    ? 'The host muted you'
+                    : host.micOn
+                      ? 'Turn microphone off'
+                      : 'Turn microphone on'
+                }
+                caption="Mic"
+                on={host.micOn && !!place?.mic}
+                disabled={!place?.mic}
+                onClick={() => void liveHost.setMic(!host.micOn)}
+              >
+                {host.micOn && place?.mic ? <Mic /> : <MicOff />}
+              </StageButton>
+              <StageButton
+                label={
+                  !place?.cam
+                    ? 'The host turned your camera off'
+                    : host.camOn
+                      ? 'Turn camera off'
+                      : 'Turn camera on'
+                }
+                caption="Camera"
+                on={host.camOn && !!place?.cam}
+                disabled={!place?.cam}
+                onClick={() => void liveHost.setCam(!host.camOn)}
+              >
+                {host.camOn && place?.cam ? <Camera /> : <CameraOff />}
+              </StageButton>
+              <LiveEffectsButton where="stage" />
+              {place?.screen ? <ScreenButton run={stage.run} /> : null}
+              <StageButton
+                label="Leave the screen and keep watching"
+                caption="Leave"
+                danger
+                onClick={() => void liveHost.leaveAsGuest()}
+                data-testid="live-leave-screen"
+              >
+                <PhoneOff />
+              </StageButton>
+            </>
+          ) : live.maxGuests && (live.allow.guestRequests || live.me.guest === 'asked') ? (
+            <StageButton
+              label={live.me.guest === 'asked' ? 'Stop asking to join' : 'Ask to join on screen'}
+              caption={live.me.guest === 'asked' ? 'Asked' : 'Join in'}
+              on={live.me.guest !== 'asked'}
+              disabled={live.me.guest === 'invited' || live.me.guest === 'on'}
+              onClick={() => {
+                const asked = live.me.guest === 'asked';
+                void stage.run(
+                  async () =>
+                    room.setLive(
+                      await stage.api.req<LiveView>(
+                        asked ? 'DELETE' : 'PUT',
+                        `/${liveId}/stage/request`,
+                      ),
+                    ),
+                  asked ? undefined : 'The host sees that you want to join',
+                );
+              }}
+              data-testid="live-ask"
             >
-              <Flag />
+              <Hand />
             </StageButton>
-          </div>
+          ) : null}
+          <StageButton
+            label={silent ? 'Sound on' : 'Sound off'}
+            caption="Sound"
+            on={!silent}
+            onClick={() => setSilent((v) => !v)}
+          >
+            {silent ? <VolumeX /> : <Volume2 />}
+          </StageButton>
+          {live.allow.audienceList || live.me.rights.includes('viewers') ? (
+            <StageButton
+              label="Audience"
+              caption="People"
+              count={asking.count}
+              onClick={() => {
+                side.set(true);
+                setTab('people');
+              }}
+            >
+              <Users />
+            </StageButton>
+          ) : null}
+          <StageButton label="Share" caption="Share" onClick={stage.share}>
+            <Share2 />
+          </StageButton>
+        </Dock>
+      }
+      dialogs={
+        <>
           {open === 'keys' ? (
             <KeysDialog
               onClose={() => setOpen(null)}
@@ -1236,6 +1293,7 @@ export function WatchStage({
                 ['M', 'Sound off or on'],
                 ['C', 'Write a comment'],
                 ['L', 'Send a heart'],
+                ['H', 'Hide or show the comments'],
                 ['F', 'Full screen'],
                 ['P', 'Small window'],
                 ['Esc', 'Leave'],
@@ -1246,9 +1304,15 @@ export function WatchStage({
             <SavingDialog value={tv.saving} onChange={tv.setSaving} onClose={() => setOpen(null)} />
           ) : null}
           {open === 'details' ? <Details live={live} onClose={() => setOpen(null)} /> : null}
-          {open === 'viewers' ? (
-            <Viewers live={live} onClose={() => setOpen(null)} onHide={room.hide} />
+          {open === 'bell' ? (
+            <BellDialog
+              host={live.host}
+              bell={live.bell ?? 'default'}
+              onChange={(bell) => room.setLive({ ...live, bell })}
+              onClose={() => setOpen(null)}
+            />
           ) : null}
+          {tools.dialogs}
           {stage.dialog}
         </>
       }
@@ -1272,10 +1336,20 @@ function HostSettings({
   const [words, setWords] = React.useState((live.blockedWords ?? []).join(', '));
   const toggles = [
     ['comments', 'Comments', 'Viewers can write comments'],
+    ['media', 'Stickers, GIFs and pictures', 'In comments'],
     ['reactions', 'Reactions', 'Viewers can send floating reactions'],
     ['questions', 'Questions', 'Viewers can ask and vote for questions'],
     ['guestRequests', 'Requests to join', 'Viewers can ask to come on screen'],
     ['audienceList', 'Show who is watching', 'Viewers can open the audience list'],
+    ...(live.audience === 'followers' || live.audience === 'connections'
+      ? [
+          [
+            'watchRequests',
+            'Others may ask to watch',
+            inConnect('People it isn’t for see the title in Vibe Live. You decide who comes in.'),
+          ] as const,
+        ]
+      : []),
   ] as const;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -1369,6 +1443,7 @@ function ScreenButton({ run }: { run: (what: () => Promise<unknown>) => Promise<
     <>
       <StageButton
         label={screen ? 'Stop sharing your screen' : 'Share your screen'}
+        caption="Screen"
         on={!screen}
         disabled={link !== 'ok'}
         onClick={() => void (screen ? liveHost.stopScreen() : share())}
@@ -1377,7 +1452,7 @@ function ScreenButton({ run }: { run: (what: () => Promise<unknown>) => Promise<
         <MonitorUp />
       </StageButton>
       {screen ? (
-        <StageButton label="Share something else" onClick={() => void share()}>
+        <StageButton label="Share something else" caption="Change" onClick={() => void share()}>
           <RefreshCcw />
         </StageButton>
       ) : null}
@@ -1416,6 +1491,28 @@ function Dropped({ lostAt, graceSeconds }: { lostAt: number | null; graceSeconds
   );
 }
 
+/** The milestone just passed, once each; the ones from before this screen opened are not news. */
+function useReached(
+  pulse: LivePulse | null,
+  startedAt: string | null,
+): [LiveMilestone | null, () => void] {
+  const known = React.useRef<Set<string> | null>(null);
+  const [now, setNow] = React.useState<LiveMilestone | null>(null);
+  React.useEffect(() => {
+    if (!pulse || !startedAt) return;
+    const all = pulseMilestones(pulse, (Date.now() - Date.parse(startedAt)) / 1000);
+    const news = known.current ? all.filter((m) => !known.current!.has(m.id)) : [];
+    known.current = new Set([...(known.current ?? []), ...all.map((m) => m.id)]);
+    if (news.length) setNow(news.at(-1)!);
+  }, [pulse, startedAt]);
+  React.useEffect(() => {
+    if (!now) return;
+    const t = setTimeout(() => setNow(null), 12_000);
+    return () => clearTimeout(t);
+  }, [now]);
+  return [now, () => setNow(null)];
+}
+
 export function HostStage({ liveId }: { liveId: string }) {
   const { session } = useAuth();
   const me = session!.user;
@@ -1424,7 +1521,15 @@ export function HostStage({ liveId }: { liveId: string }) {
   const { live } = room;
   const stage = useStageActions(room, liveId);
   const { toast } = useToast();
-  const [open, setOpen] = React.useState<'viewers' | 'settings' | 'end' | 'keys' | null>(null);
+  const [open, setOpen] = React.useState<'settings' | 'end' | 'keys' | 'invite' | null>(null);
+  const [tab, setTab] = React.useState<PanelTab>('chat');
+  const side = useSide();
+  const onAir = live?.state === 'live' ? live : null;
+  const asking = useAsking(onAir);
+  const tools = useStageTools(live, room.setLive);
+  const { data: pulse } = useLiveData<LivePulse>(onAir ? `/${liveId}/pulse` : null, 15_000);
+  const [reached, reachedSeen] = useReached(pulse, live?.startedAt ?? null);
+  const [shown, setShown] = React.useState<LiveAchievement | null>(null);
   const [busy, setBusy] = React.useState(false);
   const left = live?.endsAt ? (Date.parse(live.endsAt) - Date.now()) / 60_000 : Infinity;
 
@@ -1436,6 +1541,7 @@ export function HostStage({ liveId }: { liveId: string }) {
     m: () => void liveHost.setMic(!host.micOn),
     v: () => void liveHost.setCam(!host.camOn),
     c: writeComment,
+    h: () => side.set(!side.open),
     '?': () => setOpen('keys'),
   });
 
@@ -1448,11 +1554,24 @@ export function HostStage({ liveId }: { liveId: string }) {
   const save = (body: object) =>
     stage.run(async () => room.setLive(await stage.api.req('PATCH', `/${liveId}`, body)));
   const pause = () => stage.run(() => liveHost.pause(!live.paused));
+  const celebrate = (milestone: LiveMilestone) =>
+    pulse &&
+    setShown({
+      title: live.title,
+      startedAt: live.startedAt!,
+      numbers: {
+        ...pulse,
+        durationSeconds: (Date.now() - Date.parse(live.startedAt!)) / 1000,
+      },
+      milestone,
+    });
   return (
     <Stage
+      liveId={live.liveId}
       label="Your broadcast"
       top={
         <HostLine live={live}>
+          <SideButton side={side} />
           <StageButton label="Stay live and look around" onClick={() => liveHost.setSmall(true)}>
             <Minimize2 />
           </StageButton>
@@ -1533,6 +1652,30 @@ export function HostStage({ liveId }: { liveId: string }) {
       }
       cards={
         <>
+          {reached ? (
+            <Card className="ring-2 ring-[#F9A825]">
+              <p className="flex items-center gap-3 text-[15px] font-semibold" role="status">
+                <span aria-hidden className="text-[30px]">
+                  {reached.emoji}
+                </span>
+                {reached.title}
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    celebrate(reached);
+                    reachedSeen();
+                  }}
+                >
+                  Share it
+                </Button>
+                <Button size="sm" variant="secondary" onClick={reachedSeen}>
+                  Later
+                </Button>
+              </div>
+            </Card>
+          ) : null}
           {rec?.state === 'asking' ? (
             <Card>
               <p className="text-[14px]" role="status">
@@ -1548,69 +1691,102 @@ export function HostStage({ liveId }: { liveId: string }) {
           <OnScreenCards live={live} setLive={room.setLive} me={me.userId} />
         </>
       }
-      side={<Talk room={room} me={me.userId} actions={stage.actions} />}
-      bottom={
-        <>
-          <div
-            className="flex items-center gap-2 overflow-x-auto lg:flex-wrap"
-            role="toolbar"
-            aria-label="Broadcast controls"
+      side={
+        <LivePanel
+          room={room}
+          actions={stage.actions}
+          asking={asking}
+          pulse={pulse}
+          tab={tab}
+          onTab={setTab}
+          onInvite={() => setOpen('invite')}
+          onGuests={tools.guests}
+          onShare={celebrate}
+        />
+      }
+      sideOpen={side.open}
+      dock={
+        <Dock
+          more={[
+            {
+              label: 'Switch camera',
+              icon: RefreshCcw,
+              disabled: !host.video || !host.camOn || live.paused,
+              run: () => void stage.run(() => liveHost.nextCamera()),
+            },
+            {
+              label: live.paused ? 'Continue' : 'Pause',
+              icon: live.paused ? Play : CirclePause,
+              on: live.paused,
+              run: () => void pause(),
+            },
+            ...tools.items,
+            {
+              label: 'Invite to watch',
+              icon: Send,
+              run: () => setOpen('invite'),
+              testid: 'live-invite',
+            },
+            live.can.record || rec
+              ? {
+                  label: rec ? 'Stop recording' : 'Record',
+                  icon: CircleDot,
+                  on: !!rec,
+                  disabled: rec?.state === 'stopping',
+                  run: () => void record(!rec),
+                  testid: 'live-record',
+                }
+              : null,
+            { label: 'Settings', icon: Settings2, run: () => setOpen('settings') },
+            { label: 'Shortcuts', icon: Keyboard, run: () => setOpen('keys') },
+          ]}
+        >
+          <StageButton
+            label={host.micOn ? 'Turn microphone off' : 'Turn microphone on'}
+            caption="Mic"
+            on={host.micOn}
+            disabled={live.paused}
+            onClick={() => void liveHost.setMic(!host.micOn)}
           >
-            <StageButton
-              label={host.micOn ? 'Turn microphone off' : 'Turn microphone on'}
-              on={host.micOn}
-              disabled={live.paused}
-              onClick={() => void liveHost.setMic(!host.micOn)}
-            >
-              {host.micOn ? <Mic /> : <MicOff />}
-            </StageButton>
-            <StageButton
-              label={host.camOn ? 'Turn camera off' : 'Turn camera on'}
-              on={host.camOn}
-              disabled={live.paused}
-              onClick={() => void liveHost.setCam(!host.camOn)}
-            >
-              {host.camOn ? <Camera /> : <CameraOff />}
-            </StageButton>
-            <StageButton
-              label="Switch camera"
-              disabled={!host.video || !host.camOn || live.paused}
-              onClick={() => void stage.run(() => liveHost.nextCamera())}
-            >
-              <RefreshCcw />
-            </StageButton>
-            <StageButton
-              label={live.paused ? 'Continue' : 'Pause'}
-              on={!live.paused}
-              onClick={() => void pause()}
-            >
-              {live.paused ? <Play /> : <CirclePause />}
-            </StageButton>
-            {live.can.screen ? <ScreenButton run={stage.run} /> : null}
-            <StageTools live={live} setLive={room.setLive} />
-            {live.can.record || rec ? (
-              <StageButton
-                label={rec ? 'Stop recording' : 'Record'}
-                on={!rec}
-                disabled={rec?.state === 'stopping'}
-                onClick={() => void record(!rec)}
-                data-testid="live-record"
-              >
-                <CircleDot />
-              </StageButton>
-            ) : null}
-            <StageButton label="Audience" onClick={() => setOpen('viewers')}>
-              <Users />
-            </StageButton>
-            <StageButton label="Share" onClick={stage.share}>
-              <Share2 />
-            </StageButton>
-            <StageButton label="Settings" onClick={() => setOpen('settings')}>
-              <Settings2 />
-            </StageButton>
-          </div>
+            {host.micOn ? <Mic /> : <MicOff />}
+          </StageButton>
+          <StageButton
+            label={host.camOn ? 'Turn camera off' : 'Turn camera on'}
+            caption="Camera"
+            on={host.camOn}
+            disabled={live.paused}
+            onClick={() => void liveHost.setCam(!host.camOn)}
+          >
+            {host.camOn ? <Camera /> : <CameraOff />}
+          </StageButton>
+          <LiveEffectsButton where="stage" />
+          {live.can.screen ? <ScreenButton run={stage.run} /> : null}
+          <StageButton
+            label={asking.count ? `People, ${asking.count} asking` : 'People'}
+            caption="People"
+            count={asking.count}
+            onClick={() => {
+              side.set(true);
+              setTab('people');
+            }}
+            data-testid="live-people-button"
+          >
+            <Users />
+          </StageButton>
+          <StageButton label="Share" caption="Share" onClick={stage.share}>
+            <Share2 />
+          </StageButton>
+        </Dock>
+      }
+      dialogs={
+        <>
           {host.camError || host.micError ? (
-            <p className="text-[12px] text-[#FFC2CF]">{host.camError ?? host.micError}</p>
+            <p
+              role="alert"
+              className="absolute inset-x-3 top-32 z-10 mx-auto w-fit max-w-md rounded-xl bg-[#5b1023] px-3 py-2 text-[13px] sm:top-20"
+            >
+              {host.camError ?? host.micError}
+            </p>
           ) : null}
           {open === 'keys' ? (
             <KeysDialog
@@ -1619,12 +1795,15 @@ export function HostStage({ liveId }: { liveId: string }) {
                 ['M', 'Microphone off or on'],
                 ['V', 'Camera off or on'],
                 ['C', 'Write a comment'],
+                ['H', 'Hide or show the comments'],
               ]}
             />
           ) : null}
-          {open === 'viewers' ? (
-            <Viewers live={live} onClose={() => setOpen(null)} onHide={room.hide} />
+          {open === 'invite' ? (
+            <InviteLiveDialog live={live} setLive={room.setLive} onClose={() => setOpen(null)} />
           ) : null}
+          {shown ? <AchievementDialog of={shown} onClose={() => setShown(null)} /> : null}
+          {tools.dialogs}
           {open === 'settings' ? (
             <HostSettings live={live} onSave={save} onClose={() => setOpen(null)} />
           ) : null}

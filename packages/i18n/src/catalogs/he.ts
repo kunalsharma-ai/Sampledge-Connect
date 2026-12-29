@@ -373,7 +373,7 @@ const catalog: Catalog = {
   'Teal & Aqua': 'טורקיז ותכלת',
   'Teammates use this to sign in': 'חברי הצוות נכנסים באמצעותו',
   'Teams & channels': 'צוותים וערוצים',
-  'Teams & Channels': 'צוותים וערוצים',
+  'Community Hub': 'מרכז הקהילה',
   'Terms of Service': 'תנאי השירות',
   'That code didn’t work.': 'הקוד הזה לא עבד.',
   'That doesn’t look like an email address.': 'זה לא נראה כמו כתובת אימייל.',

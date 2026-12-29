@@ -1,9 +1,17 @@
 import { isJitsiLeftEvent } from '@sampledge/contracts';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { Text } from '../components/Text';
-import { JITSI_BRIDGE_SCRIPT, bridgeEvent, bridgeVoice, voiceMessageScript } from './jitsiBridge';
+import {
+  JITSI_BRIDGE_SCRIPT,
+  bridgeCamera,
+  bridgeEvent,
+  bridgeVoice,
+  pageMessageScript,
+  type JitsiCamera,
+} from './jitsiBridge';
+import { useJitsiCamera } from './useJitsiCamera';
 import { attachJitsiVoice, jitsiVoiceFailed } from './voiceEffects';
 
 /**
@@ -11,12 +19,28 @@ import { attachJitsiVoice, jitsiVoiceFailed } from './voiceEffects';
  * microphone are granted to the page because the app already holds those permissions for
  * calls; Jitsi's own hang-up button ends the call screen.
  */
-export function JitsiCallView({ url, onLeft }: { url: string; onLeft: () => void }) {
+export function JitsiCallView({
+  url,
+  onLeft,
+  onCamera,
+}: {
+  url: string;
+  onLeft: () => void;
+  onCamera?: (camera: JitsiCamera) => void;
+}) {
   const [loading, setLoading] = useState(true);
   const left = useRef(false);
   const web = useRef<{ injectJavaScript: (script: string) => void } | null>(null);
   const detach = useRef<(() => void) | null>(null);
   useEffect(() => () => detach.current?.(), []);
+  const post = useCallback((m: object) => web.current?.injectJavaScript(pageMessageScript(m)), []);
+  const [camera, setCamera] = useState<JitsiCamera | null>(null);
+  useJitsiCamera(!!camera?.ready, post);
+  const heard = useRef(onCamera);
+  heard.current = onCamera;
+  useEffect(() => {
+    if (camera) heard.current?.(camera);
+  }, [camera]);
   return (
     <View style={styles.fill}>
       <WebView
@@ -41,10 +65,10 @@ export function JitsiCallView({ url, onLeft }: { url: string; onLeft: () => void
           const voice = bridgeVoice(e.nativeEvent.data);
           if (voice === 'ready') {
             detach.current?.();
-            detach.current = attachJitsiVoice((m) =>
-              web.current?.injectJavaScript(voiceMessageScript(m)),
-            );
+            detach.current = attachJitsiVoice(post);
           } else if (voice === 'failed') jitsiVoiceFailed();
+          const cam = bridgeCamera(e.nativeEvent.data);
+          if (cam) setCamera(cam);
           const name = bridgeEvent(e.nativeEvent.data);
           if (isJitsiLeftEvent(name) && !left.current) {
             left.current = true;

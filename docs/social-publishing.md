@@ -1,11 +1,11 @@
-# Social publishing
+# Social Studio (social publishing)
 
-Social → **Publishing** (web) and Me/More → **Publishing** (phone) let a person connect their
+Social → **Social Studio** (web) and Me/More → **Social Studio** (phone), called Publishing until 2026-12-28, let a person connect their
 social media accounts and send one post to many of them at once: text, links, photos,
 carousels, Reels/Shorts, long videos, stories, live-stream announcements and community posts.
 It works in both work and personal accounts.
 
-The company's own accounts use the same engine from Teams & Channels: see
+The company's own accounts use the same engine from Community Hub: see
 [Company social media](company-social.md).
 
 ## No passwords, ever
@@ -72,7 +72,22 @@ needs a public https address (`PUBLIC_WEB_URL`). Everything else uploads directl
 - Every target is checked before publishing with the platform's published limits (text length,
   media count, video length, size, aspect ratio, required fields): errors block that target,
   warnings show and can be accepted. The same check runs on web, phone and server.
+- **Adapt**: `adaptSocialPost` (contracts) shortens words, trims hashtags and files, fills a needed title and asks
+  for a crop, per account, and says what it changed; Undo brings everything back. It never invents words.
+- **Where this post fits** (`socialFitTable`): which platforms publish it, which are finished by hand (copy the
+  words) and which don't take it, before anybody publishes.
 - Previews per platform, multiple brands (accounts are grouped by brand), drafts, scheduling.
+
+## Organising
+
+- **Library** (`social_library`): photos and videos, caption templates and hashtag collections, 500 at most.
+- **Calendar**: day, week and month on the web, with posts dragged to another day or hour; a month with the day's posts
+  and **Move** on the phone. A draft can be planned for a day and stays a draft.
+- **Categories** on posts, search and filter.
+- **Approval**: a personal post can wait for up to 5 colleagues or connections. One of them approves it, or asks for
+  changes with a note and other words (`social_review`). An edited post waits again.
+- **Analytics**: only what the platforms report, day by day, per account, and followers over time. A number a platform
+  doesn't give to apps says **Unavailable**, never 0.
 
 ## How it runs (low load)
 
@@ -83,15 +98,18 @@ needs a public https address (`PUBLIC_WEB_URL`). Everything else uploads directl
   read whole into memory. Videos are not re-encoded.
 - Failures that can help to retry are retried after 1, 5 and 15 minutes; then **Retry** in Posts.
   Expired or revoked access marks the account **Reconnect**.
-- Metrics (views, likes, comments, shares, saves) refresh every 30 minutes for recent posts where
+- Metrics (reach, impressions, views, likes, comments, shares, saves) refresh every 30 minutes for recent posts where
   the platform's API offers them, behind a Redis lock.
 - Live updates go out as `social:changed` to the person's devices; notifications `social_published`,
-  `social_failed`, `social_action` (category Publishing).
+  `social_failed`, `social_action` (category Social Studio).
 
 ## API
 
 `/v1/social-publishing`: `GET` overview, `POST connect`, `POST connect-direct`,
-`PATCH|DELETE accounts/:id`, `GET accounts/:id/options`, `POST uploads`, `POST check`,
+`PATCH|DELETE accounts/:id`, `GET accounts/:id/options`, `POST accounts/:id/sync`, `GET calendar`, `GET|POST library`,
+`PATCH|DELETE library/:id`, `GET reviewers`, `GET reviews`, `POST posts/:id/review`, `POST posts/:id/schedule`, `POST uploads`, `POST check`,
 `POST|GET posts`, `GET|PUT|DELETE posts/:id`, `POST posts/:id/cancel|retry|metrics`,
 `POST posts/:id/deliveries/:deliveryId/posted`, `GET analytics?days=`.
-Entitlements: `social.publishing`, `social.accounts`. Migration `102-social-publishing`.
+Entitlements: `social.publishing`, `social.accounts`. Migrations `102-social-publishing`,
+`171-social-studio`. Tests: `apps/api/test/social-publishing.test.ts`, `social-studio.test.ts`,
+`packages/contracts/src/social-studio.test.ts`.

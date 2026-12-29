@@ -67,7 +67,7 @@ export type SectionMotion =
   | 'pulse' // rings expand from a point (Calls)
   | 'tilt' // cards lean toward the pointer (Contacts, Files)
   | 'rise' // items rise in as you scroll (Feed)
-  | 'stack' // layered cards fan out (Teams & Channels)
+  | 'stack' // layered cards fan out (Community Hub)
   | 'breathe' // a slow glow in and out (Meetings)
   | 'fill' // bars and rings fill (Projects, Insights)
   | 'burst' // a tick burst on completion (Tasks)

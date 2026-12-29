@@ -129,7 +129,7 @@ const POLICIES = {
   /** Your Voice: submissions and replies, and votes, comments and reports, per person. */
   voice_submit: { points: 30, duration: 3600 },
   voice_engage: { points: 120, duration: 600 },
-  /** Teams & Channels: posts, comments, everything else, and suggesting channels, per person. */
+  /** Community Hub: posts, comments, everything else, and suggesting channels, per person. */
   hub_post: { points: 60, duration: 3600 },
   hub_comment: { points: 60, duration: 600 },
   hub_engage: { points: 300, duration: 600 },
@@ -147,6 +147,9 @@ const POLICIES = {
   live_vote: { points: 40, duration: 60 },
   /** Asking to come on screen, and inviting. */
   live_ask: { points: 15, duration: 60 },
+  /** Pictures in comments. */
+  live_picture: { points: 10, duration: 60 },
+  live_comment_react: { points: 60, duration: 60 },
   /** Plans, rooms and messages in rooms. */
   live_plan: { points: 30, duration: 600 },
   /** My Journey: uploads, and invitations and shares, per person. */

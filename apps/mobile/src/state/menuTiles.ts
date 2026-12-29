@@ -153,7 +153,7 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
           // VibeLive (docs/vibelive.md): on the Connect side only.
           {
             key: 'live',
-            title: 'VibeLive',
+            title: 'Vibe Live',
             icon: 'radio',
             section: 'statuses',
             href: '/live' as Href,
@@ -232,7 +232,7 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       account: 'work',
     },
     ...workTool([
-      ['channels', 'Teams & Channels', 'grid', 'messages', '/channels'],
+      ['channels', 'Community Hub', 'grid', 'messages', '/channels'],
       ['meetings', 'Calendar', 'videocam', 'meetings', '/calendar'],
       ['tasks', 'Tasks', 'checkbox', 'tasks', '/tasks'],
       ['projects', 'Projects', 'folder-open', 'tasks', '/projects'],
@@ -303,14 +303,14 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
     },
     {
       key: 'publishing',
-      title: 'Publishing',
+      title: 'Social Studio',
       icon: 'megaphone',
       section: 'network',
       href: '/publishing' as Href,
     },
     {
       key: 'avatar',
-      title: 'Avatar Studio',
+      title: '3D Avatar Studio',
       icon: 'happy',
       section: 'statuses',
       href: '/avatar' as Href,
@@ -336,10 +336,10 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       section: 'communities',
       href: '/brain' as Href,
     },
-    // Learning Hub (docs/learning-hub.md).
+    // My Learning Hub (docs/learning-hub.md).
     {
       key: 'learning',
-      title: 'Learning Hub',
+      title: 'My Learning Hub',
       icon: 'earth',
       section: 'communities',
       href: '/learning' as Href,
