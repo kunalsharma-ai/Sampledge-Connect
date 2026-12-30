@@ -323,9 +323,8 @@ function ChallengesScreen() {
         </View>
         {rules ? (
           <Text variant="meta" tone="muted">
-            Loss deductions are {rules.config.deductions ? 'on' : 'off'} here. Friendly matches,
-            cancelled games and technical failures never cost points, and deductions never lower
-            your XP or level. You can dispute a result for {rules.config.disputeHours} hours.
+            Losing never takes points from your wallet; in rated matches it lowers your rating
+            instead. You can dispute a result for {rules.config.disputeHours} hours.
           </Text>
         ) : null}
       </ScrollView>

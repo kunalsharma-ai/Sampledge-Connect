@@ -10,6 +10,7 @@ import {
 } from '@sampledge/contracts';
 import { StreaksService } from '../src/streaks/streaks.service.js';
 import { TeamsService } from '../src/games-hub/teams.service.js';
+import { CompetitionService } from '../src/games-hub/competition.service.js';
 import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
 
 let h: Harness;
@@ -154,6 +155,8 @@ describe('teams', () => {
 
 describe('team battles', () => {
   it('only captains challenge and answer; settles once into the wallet with the team rules', async () => {
+    // Closed for everyone today; the settling stays covered.
+    h.app.get(CompetitionService).deductionsAllowed = true;
     await call(owner, 'PUT', '/v1/games/admin/competition', {
       deductions: true,
     } satisfies Partial<CompetitiveConfig>);

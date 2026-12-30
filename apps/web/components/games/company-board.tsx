@@ -630,9 +630,9 @@ export function RewardTableCard({ gameId }: { gameId: string }) {
         ) : null}
         <li>
           {t.partialPct
-            ? `Finishing without a win pays ${t.partialPct}% of the level’s points.`
+            ? `Only a win pays; a draw pays ${t.partialPct}% of the level’s points.`
             : 'Only wins pay points.'}{' '}
-          Quitting pays nothing. Up to {t.dailyCap} game points a day.
+          Losing, skipping and quitting pay nothing. Up to {t.dailyCap} game points a day.
         </li>
       </ul>
     </div>

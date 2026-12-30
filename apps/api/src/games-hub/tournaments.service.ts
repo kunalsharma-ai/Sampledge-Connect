@@ -32,6 +32,7 @@ import {
   type TournamentSettings,
   type TournamentStandingRow,
   type TournamentView,
+  lockTournaments,
 } from '@sampledge/contracts';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -95,9 +96,10 @@ export class TournamentsService {
     const s = await this.db
       .for(tenantId)
       .tenant_settings.findOne({}, { projection: { gameTournaments: 1, games: 1 } });
-    const cur = s?.gameTournaments
-      ? (TournamentSettingsSchema.safeParse(s.gameTournaments).data ?? DEFAULT_TOURNAMENT_SETTINGS)
-      : DEFAULT_TOURNAMENT_SETTINGS;
+    const cur = lockTournaments(
+      (s?.gameTournaments && TournamentSettingsSchema.safeParse(s.gameTournaments).data) ||
+        DEFAULT_TOURNAMENT_SETTINGS,
+    );
     const games = s?.games ? GamesSettingsSchema.safeParse(s.games).data : null;
     return games && !games.enabled
       ? { ...cur, enabled: false, seasons: { ...cur.seasons, enabled: false } }
@@ -136,7 +138,7 @@ export class TournamentsService {
 
   async setSettings(ctx: TenantContext, body: unknown) {
     if (!this.isAdmin(ctx)) throw forbidden('Only the workspace owner can change tournament rules');
-    const next = parse(TournamentSettingsSchema, body);
+    const next = lockTournaments(parse(TournamentSettingsSchema, body));
     const t = this.db.for(ctx.tenantId);
     const cur = await t.tenant_settings.findOne(
       {},

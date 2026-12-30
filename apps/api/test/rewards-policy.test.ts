@@ -11,6 +11,7 @@ import {
   type RewardsSummary,
   type Session,
 } from '@sampledge/contracts';
+import { StreaksService } from '../src/streaks/streaks.service.js';
 import { api, registerTenant, startHarness, type Harness } from './harness.js';
 
 /** Points stay in SampConnect and are no money (docs/streaks.md → What points are for). */
@@ -50,7 +51,9 @@ it('refuses every address that would take rewards out, signed in or not', async 
 });
 
 it('keeps points and survey rewards apart: the database takes no other ledger', async () => {
-  await call('POST', '/v1/streaks/checkin');
+  await h.app
+    .get(StreaksService)
+    .track(me.tenant.tenantId, me.user.userId, { kind: 'status', key: uuidv7() });
   const ledger = mongo.db(h.dbName).collection('reward_ledger');
   await expect.poll(() => ledger.countDocuments({ userId: me.user.userId })).toBeGreaterThan(0);
   const item = REDEEMABLE_ITEMS[0]!;
