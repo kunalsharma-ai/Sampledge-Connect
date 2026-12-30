@@ -2,7 +2,7 @@ import sys, os, time; sys.path.insert(0, os.path.dirname(os.path.abspath(__file_
 import importlib
 from kit import *
 import o1; O = dict(o1.O)
-for n in ('o2', 'o3', 'o4'):
+for n in ('o2', 'o3', 'o4', 'o5'):
     O.update(importlib.import_module(n).O)
 def main(out, px, samples, names, threads=0):
     os.makedirs(out, exist_ok=True)

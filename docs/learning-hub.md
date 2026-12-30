@@ -280,14 +280,14 @@ the derived file stays open under the same licence.
 
 ### Covers
 
-No publisher's cover is copied and no picture is made by AI. 158 objects and 29 backgrounds are modelled and
+No publisher's cover is copied and no picture is made by AI. 163 objects and 29 backgrounds are modelled and
 rendered by our own scripts (Blender); `learnCover()` puts them together by rule: the title's words, then the
 subjects, then the genre choose the objects; the genre gives the colours and letters; the book's id the rest.
 A test makes the covers of all 5,374 books of the first list and allows no two alike. The best known have a cover
 chosen by hand (`PICKED`). The title is drawn as text, measured with the font's real widths (`cover-type.ts`), so
 it is never cut and stays sharp; movement is CSS only and stops when less movement is asked for.
 
-To add an object: a function in `o4.py`, its name in `LEARN_ART`, its words in `WORDS`; then
+To add an object: a function in `o5.py`, its name in `LEARN_ART`, its words in `WORDS`; then
 
 ```
 cd scripts/learning/covers && python run.py out 600 30 name && python pack.py out ../../../apps/web/public/learning/covers/art
@@ -313,6 +313,24 @@ collection, so nobody's bookmarks, highlights, notes or progress moved.
 - **For children**: the Kids' Story World shows books with a children's age group only. Teens stay without the hub unless
   the panel rules allow it.
 - `apps/api/test/digital-library.test.ts` and the last tests of `learning-library.spec.ts` cover it.
+
+### Great books of India
+
+The Bhagavad Gita, the Ramayan (Ramcharitmanas), the Mahabharat, the Ashtavakra Gita and Chanakya Niti in Hindi, and
+the last two in English; the English Gita, Ramayan and Mahabharat were in the first library already. The shelf "Bharat
+ke Mahan Granth" (`LEARN_GREAT_BOOKS`) shows Hindi and English side by side, first on the home page; migration 203 adds
+it where the shelves were saved before.
+
+- **Only old editions**: the texts come from books of 1890 to 1925, read from Hindi Wikisource and Internet Archive
+  scans. No Gita Press, ISKCON, Osho or Gandhi translation is used: those are not free here. Tilak, Sapre, Dwivedi and
+  Surendranath Tagore died more than 80 years ago. When Raghunathji, Baijnath, Jalim Singh and Meharchand died is not
+  known; their editions are more than 120 years old and were accepted by the owner on 30 December 2026.
+- **Checked by rule**: verse numbers without a gap (700 in the Gita, 298 in the Ashtavakra Gita, every doha of the seven
+  kaands), the beats of every line of the Ramcharitmanas, and words no scan confirms. Nobody has read all of it.
+- **What is ours**: the short Hindi meanings of the Ashtavakra Gita. What is left out is said in the book and in its credit.
+- **Covers**: a chariot, a conch, a bow, a peacock feather and a palm-leaf book. No face of a god or a hero is drawn.
+- To change a text: `scripts/learning/build-epics.mjs`. A running app only adds books it does not have; a book it has
+  keeps its text.
 
 ## Console
 

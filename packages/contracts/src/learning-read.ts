@@ -343,7 +343,14 @@ export const LearnCollectionSchema = z
   .strict();
 export type LearnCollection = z.infer<typeof LearnCollectionSchema>;
 const col = (id: string, name: string, text: string, art: string, genre: string | null, words = '', more: Partial<LearnCollection> = {}): LearnCollection => ({ id, name, text, art, books: [], genre, genres: [], words, langs: [], region: '', ages: [], form: '', look: 'shelf', home: false, on: true, ...more }); // prettier-ignore
+/** The great books of India, Hindi and English side by side. */
+export const LEARN_GREAT_BOOKS: LearnCollection = col('mahan-granth', 'Bharat ke Mahan Granth', 'गीता, रामायण, महाभारत, अष्टावक्र गीता और चाणक्य नीति, in Hindi and English', 'rath', null, '', {
+  books: ['mg-hi-gita', 'pg-2388', 'mg-hi-ramcharitmanas', 'pg-24869', 'mg-hi-mahabharat', 'pg-19630', 'mg-hi-ashtavakra', 'mg-en-ashtavakra', 'mg-hi-chanakya', 'mg-en-chanakya', 'pg-15474', 'pg-15475', 'pg-15476', 'pg-15477'],
+  look: 'heritage',
+  home: true,
+}); // prettier-ignore
 export const LEARN_COLLECTIONS: readonly LearnCollection[] = [
+  LEARN_GREAT_BOOKS,
   col('hindi', 'Hindi Collection', 'Premchand, Prasad, Devaki Nandan Khatri and more, whole books in Hindi', 'lotus', null, '', { langs: ['hi'], home: true }),
   col('regional', 'Regional Literature', 'Every language of India has its own shelf', 'temple', null, '', { langs: LEARN_INDIA_LANGS.filter((l) => l !== 'hi'), look: 'langs', home: true }),
   col('international', 'International Books', 'Literature of the world in its own words', 'globe', null, '', { region: 'world', look: 'langs', home: true }),
