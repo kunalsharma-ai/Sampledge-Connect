@@ -52,7 +52,7 @@ type In =
   | { type: 'table'; game: string; scene: Scene; disabled: boolean }
   | { type: 'map'; map: GlobeMap }
   | { type: 'exhibit'; show: Exhibit; ratio?: number; maxHeight?: number }
-  | { type: 'live'; game: LiveGameId; seat: 0 | 1; names: [string, string]; practice?: Difficulty; maxHeight?: number } // prettier-ignore
+  | { type: 'live'; game: LiveGameId; seat: number; names: string[]; practice?: Difficulty; maxHeight?: number } // prettier-ignore
   | { type: 'snap'; snap: LiveSnap }
   | { type: 'zoom'; k: number }
   | { type: 'think'; key: string; g: ChessState; level: Difficulty; seed: number; ms: number };

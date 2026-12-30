@@ -40,8 +40,8 @@ export interface ChessTableProps {
 /** A live game (docs/games-live.md): against somebody, or the computer on this phone. */
 export interface LiveBoardProps {
   game: LiveGameId;
-  seat: 0 | 1;
-  names: [string, string];
+  seat: number;
+  names: string[];
   practice?: Difficulty;
   /** Highest the picture may be. */
   maxHeight: number;
