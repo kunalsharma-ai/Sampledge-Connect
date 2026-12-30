@@ -16,7 +16,8 @@ import {
 interface PanelRoute {
   methods: string;
   path: string;
-  section?: ConnectSection;
+  /** A list: one of them is enough. */
+  section?: ConnectSection | readonly ConnectSection[];
   /** `all`: also before joining. `teen`: also in the small teen side. */
   open?: 'all' | 'teen';
   /** The part of the address (1 = "v1") that names a person: must be an accepted connection. */
@@ -327,7 +328,19 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/brain/performance/leaderboard', section: 'brain-arena' },
   { methods: 'PUT', path: '/v1/brain/performance/prefs', section: 'brain-arena' },
 
-  { methods: ANY, path: '/v1/learning/**', section: 'learning-hub' },
+  // My Library: what one reads, what one explores, and what both share (the look, one's own list).
+  { methods: ANY, path: '/v1/learning/news', section: 'knowledge-hub' },
+  { methods: ANY, path: '/v1/learning/news/**', section: 'knowledge-hub' },
+  { methods: ANY, path: '/v1/learning/books', section: 'knowledge-hub' },
+  { methods: ANY, path: '/v1/learning/books/**', section: 'knowledge-hub' },
+  { methods: ANY, path: '/v1/learning/library', section: 'knowledge-hub' },
+  { methods: ANY, path: '/v1/learning/library/**', section: 'knowledge-hub' },
+  ...['desk', 'follow', 'notes', 'notes/**', 'lists', 'lists/**'].map((p): PanelRoute => ({
+    methods: ANY,
+    path: `/v1/learning/${p}`,
+    section: 'knowledge-hub',
+  })),
+  { methods: ANY, path: '/v1/learning/**', section: ['discovery-hub', 'knowledge-hub'] },
 ];
 
 /** Answered without a session: opening Connect, keeping it open, files by signed link, health. */
@@ -338,6 +351,8 @@ const PUBLIC: PanelRoute[] = [
   { methods: READ, path: '/v1/avatars/:tenant/:key' },
   { methods: READ, path: '/v1/files/:tenant/:id' },
   { methods: READ, path: '/v1/community-posts/media/:id' },
+  { methods: READ, path: '/v1/learning/news/pictures/:id' },
+  { methods: READ, path: '/v1/learning/books/pictures/:id' },
   { methods: READ, path: '/v1/system/status' },
   { methods: READ, path: '/health/**' },
 ];

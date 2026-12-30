@@ -52,11 +52,12 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'communities',
       'games',
       'brain',
-      'learning',
       'people',
       'community-posts',
       'jobs',
       'voice',
+      'reading',
+      'learning',
     ]);
   });
 

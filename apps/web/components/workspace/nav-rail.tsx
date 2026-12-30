@@ -232,8 +232,16 @@ function NavRailBody({
                 ) : null}
               </button>
             );
+            const heads = !!m.group && m.group !== modules[index - 1]?.group;
             return (
               <li key={m.id} style={{ '--i': index } as React.CSSProperties}>
+                {heads ? (
+                  expanded ? (
+                    <p className="px-2.5 pb-1 pt-3 text-meta text-text-subtle">{t(m.group!)}</p>
+                  ) : (
+                    <span aria-hidden className="mx-2 my-2 block h-px bg-border" />
+                  )
+                ) : null}
                 {expanded ? (
                   item
                 ) : (

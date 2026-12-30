@@ -457,7 +457,7 @@ export default function SolarPage({ onBack, onRound, deep, quiz, start }: SolarP
       {clear ? <ShowTools onShow={() => setClear(false)} /> : (
         <div className="xp-hud" data-panel={side ? '' : undefined}>
           <header className="xp-top">
-            <Tool label="Back to the Learning Hub" onClick={onBack}><ArrowLeft aria-hidden /></Tool>
+            <Tool label="Back to the Discovery Hub" onClick={onBack}><ArrowLeft aria-hidden /></Tool>
             <Tool label="Space sections" aria-expanded={pop === 'sections'} onClick={() => setPop((p) => (p === 'sections' ? null : 'sections'))} data-testid="solar-menu"><Menu aria-hidden /></Tool>
             <div className="xp-glass flex h-11 min-w-0 flex-col justify-center rounded-2xl px-3.5">
               <h1 className="truncate text-label font-semibold leading-tight text-text">{section === 'system' && !open ? 'Solar Explorer' : (body?.name ?? place?.name ?? title)}</h1>

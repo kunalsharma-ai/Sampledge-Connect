@@ -93,7 +93,7 @@ test('from the hub to the first planet, and back out', async ({ page }) => {
     .first()
     .click();
   await expect(page.getByTestId('solar-card')).toContainText('Saturn');
-  await solar(page).getByRole('button', { name: 'Back to the Learning Hub' }).click();
+  await solar(page).getByRole('button', { name: 'Back to the Discovery Hub' }).click();
   await page.getByTestId('solar-invite-open').click();
   await calm(solar(page).locator('canvas').first()).toBeVisible();
   await expect(page.getByTestId('solar-scale')).toHaveText('Overview: not to scale');

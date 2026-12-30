@@ -29,7 +29,7 @@ export const ownWorkspace = () =>
     expect(res.ok, await res.text()).toBe(true);
   });
 
-export async function openHub(page: Page) {
+export async function openHub(page: Page, hub: 'learning' | 'reading' = 'learning') {
   // The "Turn on notifications" card would cover the hub's lower buttons on a phone.
   await page.addInitScript(() => {
     localStorage.setItem('sampconnect.pushPrompt.dismissedAt', String(Date.now()));
@@ -41,8 +41,13 @@ export async function openHub(page: Page) {
   await page.fill('#password', PASSWORD);
   await page.keyboard.press('Enter');
   await page.waitForURL(/\/app/);
-  await page.goto('/app?s=learning');
-  await calm(page.getByRole('heading', { name: 'My Learning Hub', level: 1 })).toBeVisible();
+  await page.goto(`/app?s=${hub}`);
+  await calm(
+    page.getByRole('heading', {
+      name: hub === 'reading' ? 'Knowledge Hub' : 'Discovery Hub',
+      level: 1,
+    }),
+  ).toBeVisible();
 }
 export const map = (page: Page) => page.getByTestId('world-map');
 export const search = (page: Page) => page.getByTestId('learn-search');

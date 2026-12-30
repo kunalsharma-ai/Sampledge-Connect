@@ -118,10 +118,10 @@ When a feature changes what others can see or do, change the text with it. The s
   joined only, stored encrypted and set to "Only me" ([profiles](profiles.md) → Basic information). Survey and health answers never do.
 - **No panel in the directory:** members can't filter by panel, because that would tell who uses the health panel.
 
-## The 14 sections
+## The 15 sections
 
 Messages, Network, [Community Posts](community-posts.md), [Jobs](jobs.md), My Space, My Calendar, My Journey, Streaks & Rewards, Avatar Studio, Celebration, Insights, Games, Brain
-Arena and Learning Hub. Names, order and groups are in `packages/contracts/src/panel-network.ts`; the groups are headings only.
+Arena, Knowledge Hub and Discovery Hub. Names, order and groups are in `packages/contracts/src/panel-network.ts`; the groups are headings only.
 MADP switches sections for everybody and per group of members; a switched-off section also closes its routes. Each section
 stands in the menu once. Live, Vibe, Publish, Communities, My Personal Space and the tour are gone.
 

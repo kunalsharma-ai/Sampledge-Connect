@@ -1,6 +1,19 @@
-# My Learning Hub
+# My Library: Knowledge Hub and Discovery Hub
 
-A place to be curious inside SampConnect, on the **Connect** side only: 18 subjects with facts, things to
+Two sections of SampConnect, side by side under **My Library** in the menu, the same code in the full app,
+on the phone and inside the panels:
+
+- **Knowledge Hub** (`reading`): Daily News, E-Books and My Reading. See [Knowledge Hub](#knowledge-hub).
+- **Discovery Hub** (`learning`): Explore World, Explore Solar System, Amazing Facts and Interactive
+  Exploration. The rest of this page is about it, unless it says otherwise.
+
+They were one section, "My Learning Hub", until December 2026. Nothing was removed: saved things, progress,
+points and bookmarks are kept where they were, only the pages stand elsewhere. Each has its own landing page,
+menu (`hub-bar.tsx`), search and way back (`learning-screen.tsx`, `LEARN_HUBS`). A category made in the
+console names its hub, so a new one, or a third hub, needs no new screens. A panel can switch each off
+alone: `knowledge-hub` and `discovery-hub`, and `learning-hub` for both (`panel-network.ts`).
+
+The Discovery Hub is a place to be curious, on the **Connect** side only: 18 subjects with facts, things to
 try, short readings and quizzes, and next to them the world: a 3D globe anybody can turn, a page for
 every country, region and city, a library of heritage, food, culture, history, people, nature,
 inventions, science and space, and quizzes, learning journeys and badges to practise with.
@@ -36,6 +49,8 @@ inventions, science and space, and quizzes, learning journeys and badges to prac
 | The 18 subjects' text                                  | `scripts/learning/subjects/`, built into `data/subjects/`            |
 | Screens                                                | `apps/web/components/learning/`                                      |
 | Console                                                | `apps/web/components/platform/learning-desk.tsx`, `learning-tab.tsx` |
+| Highlights, notes, lists, front page, landing page     | `learning-read.ts`, `read.service.ts`, migration 177                 |
+| Covers and artwork                                     | `learning-covers.ts`, `cover.tsx`, `scripts/learning/covers/`        |
 | Phone                                                  | `apps/mobile/src/app/learning/`                                      |
 
 `LEARN_MODULES` lists the 18 subjects and the 20 explorers and collections. `learning-screen.tsx` holds which page is open and leads
@@ -79,6 +94,64 @@ text, its kind, countries, and what the shelf needs (years, size, IUCN status), 
 UNESCO's own list may not be copied. Things in a disputed area carry no country on the map.
 Without a picture under a free licence a drawing in the category's colours takes its place; with one,
 its maker and licence stand under it. **Report a mistake** sends a correction to the console.
+
+### News
+
+Daily Global News (`packages/contracts/src/learning-news.ts`, `apps/api/src/learning/news.service.ts`,
+`news-feed.ts`, `components/learning/news.tsx`). One server at a time reads free RSS and Atom feeds every
+few hours and keeps the headline, the publisher, its date, the feed's own first lines and the link, and the
+whole text where the licence allows it by rule (`whole`: Global Voices and NASA today; `news-body.ts` cleans it).
+Of all others only the headline and first lines are shown, with a button to the publisher.
+
+- **Pictures**: only those with a free licence named in their caption, or of a publisher that owns none
+  (`pictures`). They are fetched once by the server, made smaller and served from here, never hot-linked; maker
+  and licence stand under them. Every other story gets our own artwork, chosen by rule from its category and words.
+- **The front page** (`news/home`): top stories, just in (really from the last day), trending (only when
+  enough people opened a story), recommended (from what somebody follows, else what they open, and it says
+  which), their countries, and the categories, each in its own arrangement.
+
+- Only feeds whose terms allow this on a company's site come with the app (`LEARN_NEWS_SOURCES` says
+  which and where the terms are). BBC, UN News, WHO and most newspapers are left out for that reason.
+- Categories come from the source and from words in the headline: rules, no AI. Nothing is translated;
+  an English article in another language's feed is filed under English.
+- The same headline or address is kept once. Older than the days set, blocked words, sexual content and
+  pages that are gone (404) are not shown. **Most opened** counts different people, never invented.
+- **Language**: `panel-network/ip-country.ts` looks the country up in a file that comes with the image
+  (`apps/api/assets/geo`), offers the languages of that country and forgets it. No
+  address is stored, sent on or logged, and nobody is told where they seem to be. A choice always wins,
+  is kept with the person and works on all devices. Nothing in those languages: English is shown and
+  the page says so.
+
+### Books
+
+Free E-Book Library (`learning-books.ts`, `books.service.ts`, `book-import.service.ts`,
+`book-desk.service.ts`, `components/learning/books.tsx` and `reader.tsx`). `learnBookRules(licence)`
+alone decides what may be done with a book:
+
+| Licence                          | Read               | Copy, print, download           |
+| -------------------------------- | ------------------ | ------------------------------- |
+| Public domain, with our own text | in our reader      | off in our reader               |
+| Creative Commons, open access    | on the source site | as the source and licence allow |
+
+Creative Commons forbids technical locks on what the licence allows, so those books are never put behind
+ours. Public domain here means that everybody who wrote, translated or drew the book has been dead for more
+than 80 years (`LEARN_PD_YEARS`), not only that it is free in the United States.
+
+- **The first list** (`apps/api/assets/learning/books.json.gz`, made by
+  `scripts/learning/build-books.mjs`): 1,100 classics and 4,274 links to open books. The classics' texts are
+  then fetched one by one from Project Gutenberg's mirror, which takes two to three hours on a new
+  server; a book shows as soon as its text is there. The server needs outgoing internet access.
+- **Every week** new books are looked up in Gutenberg's catalogue, the Directory of Open Access Books and
+  OpenStax. They wait for approval in the console.
+- A text is taken apart into chapters and paragraphs (`book-text.ts`); Gutenberg's name and licence text
+  are removed, as its terms ask. A text with words that need a person's eye waits for approval.
+  `learnBookBarred` keeps sexual, hateful and extremist books out; academic and medical ones stay.
+- **The reader** gets one chapter at a time, and only so many an hour (`partsAnHour`); there is no address of a
+  whole book. Copying, the menu, dragging and printing are switched off. That stops easy
+  copying, not a screenshot or somebody who types it off, and the page doesn't claim more.
+- A place is a chapter and the share of its letters, so it is the same on every screen and letter size.
+  Progress, bookmarks, saved, favourite, finished and history are kept with the person (`learn_reading`),
+  seen by nobody else, and deleted with the account.
 
 ### Quizzes, journeys and yours
 
@@ -191,10 +264,60 @@ To refresh: follow the steps at the top of each script, then raise `LEARN_DATA_V
 prints what is missing per field. world-countries is under the ODbL: its records stay credited, and
 the derived file stays open under the same licence.
 
+## Knowledge Hub
+
+`knowledge.tsx` (landing page), `news.tsx`, `article.tsx`, `books.tsx`, `reader.tsx` and `my-reading.tsx`.
+
+- **Highlights and notes** (`marking.tsx`): choose words in an article or a book, take one of five colours, add
+  a note. A highlight is kept as a place in the text (chapter, first and last letter), never as a browser
+  selection, so it is there on every device. The server cuts the quoted words from its own copy. The same
+  words marked again change the one that is there. A note can also be about a page, a chapter or all of it.
+- **Copying stays off** in our books and it still works: words can be chosen, the copy event is stopped.
+- **Notebooks and reading lists** hold notes, or articles and books, in an order of one's own.
+- **My Reading**: going on, saved, highlights, notes with search, history, how far, what one follows.
+- **Private**: every read and write carries the person's own id. No console or admin address returns any of it;
+  a test asks for them and gets 404. Deleted with the account.
+
+### Covers
+
+No publisher's cover is copied and no picture is made by AI. 158 objects and 29 backgrounds are modelled and
+rendered by our own scripts (Blender); `learnCover()` puts them together by rule: the title's words, then the
+subjects, then the genre choose the objects; the genre gives the colours and letters; the book's id the rest.
+A test makes the covers of all 5,374 books of the first list and allows no two alike. The best known have a cover
+chosen by hand (`PICKED`). The title is drawn as text, measured with the font's real widths (`cover-type.ts`), so
+it is never cut and stays sharp; movement is CSS only and stops when less movement is asked for.
+
+To add an object: a function in `o4.py`, its name in `LEARN_ART`, its words in `WORDS`; then
+
+```
+cd scripts/learning/covers && python run.py out 600 30 name && python pack.py out ../../../apps/web/public/learning/covers/art
+```
+
+## Digital library
+
+One library for every language, run from MADP → Digital library through `v1/panel-network/admin/library/*` (MADP's key;
+`digital-library.controller.ts`, `digital-library.service.ts`). The older book code (`books.service.ts`) reads the same
+collection, so nobody's bookmarks, highlights, notes or progress moved.
+
+- **Languages, genres, age groups, collections and the upload template** are data (`learning-books.ts` has the first
+  set). A shelf appears to members once it has a published book.
+- **Books** are chapters (`parts`), pictures to turn (`pages`: comics, picture books, PDF) or a link. Only licences that
+  allow it are kept here (`LEARN_LICENCES`); CC NC books open on their own site.
+- **Files** arrive in pieces of at most 1 MB, are put together, looked through for scripts and viruses' usual tricks, and
+  only then replace the old file. Chapters and pages keep their places, and a reader whose place is gone starts at the
+  nearest one. Everything is in MongoDB; nothing is written to the server's disk.
+- **States**: draft, review, scheduled, published, hidden, archived, removed. `publishable` names what is missing.
+- **What comes with the app** (`apps/api/data`): complete Wikisource books whose authors died more than 80 years ago,
+  the Pepper&Carrot comics (CC BY) and links to StoryWeaver (CC BY). A removed book does not come back with the next
+  version.
+- **For children**: the Kids' Story World shows books with a children's age group only. Teens stay without the hub unless
+  the panel rules allow it.
+- `apps/api/test/digital-library.test.ts` and the last tests of `learning-library.spec.ts` cover it.
+
 ## Console
 
 Feature management: `learning.hub` (the section), `learning.globe` (3D) and `learning.quiz` (quizzes,
-challenges, journeys' quiz step and the leaderboard), for everybody, a plan or one client. Features & modules → **My Learning Hub**, for people with
+challenges, journeys' quiz step and the leaderboard), for everybody, a plan or one client. Features & modules → **My Library**, for people with
 `content.manage`:
 
 - **Look and first page**: names, texts, colours, order and visibility of the categories, own
@@ -207,8 +330,17 @@ challenges, journeys' quiz step and the leaderboard), for everybody, a plan or o
   how many regions have borders and a capital, how many entries the library has, and every source with
   its licence and last check. The same measure for all, counted from the files people read.
 
-Every change is in the audit log. The facts themselves are files that come with a version: nothing is
-fetched in the background, so there are no failed updates to repair while people read.
+- **Knowledge Hub**: order and visibility of the landing page's rows, banners with their dates and where they
+  lead, and book collections by genre and words or chosen one by one (`LearnKnowledgePolicySchema`).
+- **News**: other names and more words for the categories, countries without news, on or off, how often the feeds are read, days an article stays, languages, categories,
+  languages offered per country, sources (each with its state, the console's own ones after trying the
+  feed), blocked words, and every article to hide or to put on top.
+- **E-books**: other names for the genres, countries without the library, on or off, new books a week, languages looked for, genres people see, chapters one person
+  may open in an hour, and every book by state: look into it, publish or hide many at once, change
+  genre, age, licence or words, editor's picks, add one, open reports, links that stopped working.
+
+Every change is in the audit log. The facts of the world are files that come with a version. Only news and
+books are fetched in the background; when a source fails, what is there stays and the console says why.
 
 ## Tests
 
@@ -219,6 +351,13 @@ record, licence, picture, fact, question and path, neutral areas, and the region
 `apps/web/e2e/learning-hub.spec.ts` (`learning-globe.spec.ts` for the 3D globe,
 `learning-subjects.spec.ts` for the subjects, a journey to its certificate, the weekly challenge and the leaderboard) runs the app: both maps, search, the same page for countries from
 six continents, every category, a saved thing, a round and a path.
+
+`learning-online.test.ts` (contracts), `apps/api/src/learning/sources.test.ts` and
+`apps/api/test/learning-library.test.ts` cover news and books without opening the internet, and
+`apps/web/e2e/learning-library.spec.ts` the screens and the reader, with an accessibility check of each.
+
+`learning-covers.test.ts` checks the covers, `cover-type.test.ts` that every title fits, and
+`apps/api/test/learning-read.test.ts` articles, highlights, notes, lists and who may see them.
 
 ## Not yet
 

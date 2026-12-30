@@ -265,7 +265,8 @@ export class PanelAccess implements OnModuleInit, OnApplicationShutdown {
             ? 'Join SampConnect first'
             : 'SampConnect is not open for this account',
       );
-    if (route.section && !sectionsFor(settings, member).includes(route.section))
+    const needs = route.section ? [route.section].flat() : [];
+    if (needs.length && !needs.some((s) => sectionsFor(settings, member).includes(s)))
       throw forbidden('This section is switched off');
     if (route.connectedTo !== undefined) {
       const other = path.split('/')[route.connectedTo] ?? '';

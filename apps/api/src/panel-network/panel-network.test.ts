@@ -79,7 +79,8 @@ describe('the sections', () => {
       'Insights',
       'Games',
       'Brain Arena',
-      'Learning Hub',
+      'Knowledge Hub',
+      'Discovery Hub',
     ]);
   });
   it('gives nothing while Connect is off, or before joining', () => {
