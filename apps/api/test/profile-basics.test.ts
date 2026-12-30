@@ -262,7 +262,7 @@ describe('the career from the panel', () => {
   let dev: Session;
   const mine = async () => (await as<MyBasics>(dev, 'GET', '/v1/me/basics')).body;
   const seen = async () =>
-    (await as<RichProfile>(bela, 'GET', `/v1/profiles/${dev.user.userId}`)).body.basics;
+    (await as<RichProfile>(bela, 'GET', `/v1/profiles/${dev.user.userId}`)).body.basics ?? [];
 
   it('waits for the current terms before a line opens by itself', async () => {
     await member('dev');
