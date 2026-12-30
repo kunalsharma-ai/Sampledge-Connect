@@ -45,6 +45,7 @@ import {
   CHARACTER_WRIST,
   CharacterSchema,
   type Character,
+  type LookPaletteId,
   type SavedCharacter,
   type SavedCharacters,
 } from '@sampledge/contracts';
@@ -80,7 +81,7 @@ import { Chip, Label, Swatches, focus } from './parts';
  * Studio, where you still see it before you apply.
  */
 export type CharacterArt =
-  { kind: 'photo'; src: string; look: Character } | { kind: 'cover'; blob: Blob };
+  { kind: 'photo'; src: string; palette: LookPaletteId } | { kind: 'cover'; blob: Blob };
 
 type Option = { id: string; name: string; group?: string };
 type Part =
@@ -796,7 +797,11 @@ function Editor({
                 data-testid={`character-photo-${crop}`}
                 onClick={() =>
                   void run(async () =>
-                    onUse({ kind: 'photo', src: await characterPhoto(look, crop), look }),
+                    onUse({
+                      kind: 'photo',
+                      src: await characterPhoto(look, crop),
+                      palette: look.palette,
+                    }),
                   )
                 }
               >

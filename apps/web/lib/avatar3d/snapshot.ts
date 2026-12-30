@@ -8,6 +8,7 @@ import {
 } from '@sampledge/contracts';
 import { ASSET_BASE, Assets, Figure } from './figure';
 import { addLights, studioEnvironment } from './light';
+import { gripping, wearGear } from './gear';
 import { EXPRESSIONS, LOOP_S, POSE_PROPS, poseAt } from './poses';
 import { heartEyes, holdProp } from './props';
 import { drawPlace } from './stage';
@@ -126,13 +127,15 @@ async function draw(job: Job): Promise<AvatarFigure> {
   f.setFace(look.face);
   f.look(...(look.gaze ?? [0, 0]));
   const prop = holdProp(f, POSE_PROPS[shot.pose] ?? null);
+  const gear = wearGear(f, shot.spec.gear, !prop);
   const hearts = shot.expression === 'heart-eyes' ? heartEyes(f) : null;
   const moving = shot.motion !== 'none';
   const count = moving ? FRAMES : 1;
   const size = moving ? FRAME : STILL;
   const set = (i: number) => {
-    f.rig.apply(poseAt(shot.pose, i / count, shot.motion));
+    f.rig.apply(gripping(poseAt(shot.pose, i / count, shot.motion), prop ? undefined : shot.spec.gear)); // prettier-ignore
     prop?.follow();
+    gear?.follow(1.3);
   };
   set(0);
   const { cam, face } = frame(f, shot.view, count, set);
@@ -151,6 +154,7 @@ async function draw(job: Job): Promise<AvatarFigure> {
     g.drawImage(r.domElement, i * size, 0);
   }
   prop?.dispose();
+  gear?.dispose();
   hearts?.dispose();
   f.group.removeFromParent();
   scene.traverse((o) => o instanceof THREE.DirectionalLight && o.dispose());

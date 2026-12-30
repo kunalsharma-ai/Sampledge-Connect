@@ -8,6 +8,8 @@ import type {
 import { Figure } from './figure';
 import { FACE_UNITS, type FaceWeights } from './face';
 import { addLights, studioEnvironment } from './light';
+import { gearRoom, gripping, makeSeat, wearGear, type Worn } from './gear';
+import { MOVES, moveAt, speak, stillOf } from './moves';
 import { blink, breathe, EXPRESSIONS, LOOP_S, POSE_PROPS, poseAt } from './poses';
 import { heartEyes, holdProp, type Held } from './props';
 import { sharedAssets } from './snapshot';
@@ -27,11 +29,28 @@ const { clamp, damp, degToRad } = THREE.MathUtils;
 export interface Scene {
   stage: string;
   background: readonly [string, string];
+  /** The person's own picture instead of a place. It stays on the device. */
+  own?: HTMLImageElement | null;
+  blur?: boolean;
+}
+/** Where the camera stands: turn and tilt in degrees. */
+export interface Angle {
+  yaw: number;
+  tilt: number;
+}
+/** How the picture is made up, besides where the camera stands. */
+export interface Framing {
+  /** The person sideways: -0.3 stands to the left, 0.3 to the right. */
+  aside: number;
+  /** Without the place behind the person: see-through. */
+  clear: boolean;
 }
 export interface Act {
   pose: AvatarPose;
   expression: AvatarExpression;
   motion: AvatarAnimation;
+  /** A move of the whole body (contracts `MOVES_3D`) in place of the pose. */
+  move?: string | null;
 }
 
 /**
@@ -52,6 +71,9 @@ export class LiveAvatar {
   private fig: Figure | null = null;
   private held: Held | null = null;
   private hearts: { dispose(): void } | null = null;
+  private framing: Framing = { aside: 0, clear: false };
+  private gear: Worn | null = null;
+  private seat: { dispose(): void } | null = null;
   private act: Act = { pose: 'portrait', expression: 'neutral', motion: 'idle' };
   private from: THREE.Quaternion[] | null = null;
   private fromRoot = new THREE.Vector3();
@@ -76,7 +98,12 @@ export class LiveAvatar {
     private readonly on: { busy?: (b: boolean) => void; error?: (e: unknown) => void },
     private still: boolean,
   ) {
-    this.r = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    this.r = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: true,
+      preserveDrawingBuffer: true,
+    });
     this.r.toneMapping = THREE.ACESFilmicToneMapping;
     this.r.toneMappingExposure = 0.92;
     this.r.shadowMap.enabled = true;
@@ -137,8 +164,7 @@ export class LiveAvatar {
     if (!this.dead) this.on.busy?.(false);
   }
   private swap(next: Figure) {
-    this.held?.dispose();
-    this.hearts?.dispose();
+    this.letGo();
     this.fig?.dispose();
     this.fig = next;
     this.turner.add(next.group);
@@ -160,10 +186,10 @@ export class LiveAvatar {
     this.lights = this.scene.children.filter((c) => !had.has(c));
   }
   setScene(s: Scene) {
-    const key = [s.stage, s.stage === 'studio' ? s.background.join() : ''].join('|');
+    const key = [s.own?.src ?? s.stage, s.stage === 'studio' ? s.background.join() : '', !!s.blur].join('|'); // prettier-ignore
     if (key === this.placed) return;
     this.placed = key;
-    buildPlace(s.stage, s.background).then(
+    buildPlace(s.stage, s.background, { own: s.own, blur: s.blur }).then(
       (p) => {
         if (this.dead || this.placed !== key) return p.dispose();
         this.place?.dispose();
@@ -175,19 +201,32 @@ export class LiveAvatar {
     );
   }
   setAct(a: Act) {
-    const prop = POSE_PROPS[a.pose] !== POSE_PROPS[this.act.pose];
-    const eyes = a.expression !== this.act.expression;
-    if (a.pose !== this.act.pose || a.motion !== this.act.motion) this.remember();
+    const was = this.act;
+    const moved = (a.move ?? null) !== (was.move ?? null);
+    if (a.pose !== was.pose || a.motion !== was.motion || moved) this.remember();
     this.act = a;
-    if (prop || eyes) this.hold();
+    if (this.propOf(a) !== this.propOf(was) || a.expression !== was.expression || moved)
+      this.hold();
+    if (moved) {
+      this.clock = 0;
+      this.focus('body');
+    }
     this.draw();
   }
+  private propOf(a: Act) {
+    return a.move ? null : (POSE_PROPS[a.pose] ?? null);
+  }
+  private letGo() {
+    for (const x of [this.held, this.hearts, this.gear, this.seat]) x?.dispose();
+    this.held = this.hearts = this.gear = this.seat = null;
+  }
   private hold() {
-    this.held?.dispose();
-    this.hearts?.dispose();
-    this.held = this.hearts = null;
+    this.letGo();
     if (!this.fig) return;
-    this.held = holdProp(this.fig, POSE_PROPS[this.act.pose] ?? null);
+    const prop = this.propOf(this.act);
+    this.held = holdProp(this.fig, prop);
+    this.gear = wearGear(this.fig, this.fig.spec.gear, !prop);
+    if (this.act.move && MOVES[this.act.move]?.seat) this.seat = makeSeat(this.fig);
     if (this.act.expression === 'heart-eyes') this.hearts = heartEyes(this.fig);
   }
   setStill(still: boolean) {
@@ -195,9 +234,20 @@ export class LiveAvatar {
     this.draw();
   }
   focus(f: Focus) {
-    Object.assign(this.goal, FOCUS[f], { zoom: 1, tilt: 0 });
-    // Back to the front, the short way round.
-    this.goal.yaw = Math.round(this.goal.yaw / 360) * 360;
+    // Moves are filmed from their best side.
+    const best = f === 'body' && this.act.move ? MOVES[this.act.move]?.view : undefined;
+    const { yaw = 0, ...at } = best ?? {};
+    Object.assign(this.goal, FOCUS[f], at, { zoom: 1, tilt: 0 });
+    this.turnTo(yaw);
+    this.draw();
+  }
+  /** Turns to `yaw` the short way round. */
+  private turnTo(yaw: number) {
+    this.goal.yaw = yaw + Math.round((this.goal.yaw - yaw) / 360) * 360;
+  }
+  angle(a: Angle) {
+    this.turnTo(a.yaw);
+    this.goal.tilt = a.tilt;
     this.draw();
   }
   zoomBy(k: number) {
@@ -230,7 +280,7 @@ export class LiveAvatar {
       at.set(e.pointerId, [e.clientX, e.clientY]);
       if (at.size === 1) {
         this.goal.yaw += (dx / c.clientWidth) * 260;
-        this.goal.tilt = clamp(this.goal.tilt + (dy / c.clientHeight) * 50, -6, 32);
+        this.goal.tilt = clamp(this.goal.tilt + (dy / c.clientHeight) * 50, -14, 40);
       } else if (before) this.goal.zoom = clamp((this.goal.zoom * gap()) / before, 0.75, 4.5);
       this.draw();
     };
@@ -308,23 +358,19 @@ export class LiveAvatar {
       v[k] = this.still || !dt ? (this.still ? g[k] : v[k]) : damp(v[k], g[k], 7, dt);
       far = Math.max(far, Math.abs(v[k] - g[k]) / (k === 'yaw' || k === 'tilt' ? 60 : 1));
     }
-    this.turner.rotation.y = degToRad(v.yaw);
+    this.aim(v);
     const f = this.fig;
-    const tall = f ? Math.max(f.rig.height, f.crown) : 1.7;
-    const size = (tall * v.span) / v.zoom;
-    // Narrow screens show the whole person too.
-    const wide = v.span > 1 ? 0.95 : v.span > 0.6 ? 0.62 : v.span * 1.1;
-    const need = Math.max(size, (tall * wide * 0.9) / v.zoom / this.cam.aspect);
-    const dist = need / 2 / Math.tan(degToRad(FOV / 2));
-    const y = tall * v.y;
-    const a = degToRad(v.tilt + 3);
-    this.cam.position.set(0, Math.max(0.12, y + Math.sin(a) * dist), Math.cos(a) * dist);
-    this.cam.lookAt(0, y, 0);
     if (!f) return far > 0.002;
     this.clock += dt;
-    const loop = LOOP_S[this.act.motion];
-    const t = this.still ? 0 : (this.clock / loop) % 1;
-    const p = poseAt(this.act.pose, this.act.motion === 'none' ? 0 : t, this.act.motion);
+    const { move, motion, pose } = this.act;
+    const m = move ? MOVES[move] : undefined;
+    let p;
+    if (move && m) p = moveAt(move, this.still ? stillOf(move) : (this.clock / m.seconds) % 1);
+    else {
+      const t = this.still || motion === 'none' ? 0 : (this.clock / LOOP_S[motion]) % 1;
+      p = poseAt(pose, t, motion);
+    }
+    p = gripping(p, this.held ? undefined : f.spec.gear);
     f.rig.apply(this.still ? p : breathe(p, this.clock));
     this.since += dt;
     if (this.from) {
@@ -340,6 +386,7 @@ export class LiveAvatar {
       }
     }
     this.held?.follow();
+    this.gear?.follow(this.still ? 1.3 : this.clock);
     const look = EXPRESSIONS[this.act.expression];
     const now: FaceWeights = {};
     for (const u of FACE_UNITS) {
@@ -348,9 +395,37 @@ export class LiveAvatar {
       if (w > 0.001) now[u] = w;
     }
     this.face = now;
-    f.setFace(this.still ? now : blink(now, this.clock));
+    const said = m?.talks && !this.still ? speak(now, this.clock) : now;
+    f.setFace(this.still ? now : blink(said, this.clock));
     f.look(...(look.gaze ?? [0, 0]));
     return far > 0.002 || !!this.from;
+  }
+
+  /** Points the camera at `v`. */
+  private aim(v: { yaw: number; tilt: number; zoom: number; y: number; span: number }) {
+    this.turner.rotation.y = degToRad(v.yaw);
+    const f = this.fig;
+    const person = f ? Math.max(f.rig.height, f.crown) : 1.7;
+    const room = gearRoom(v.span > 1 ? f?.spec.gear : undefined);
+    const tall = person + room.up;
+    const size = (tall * v.span) / v.zoom;
+    // Narrow screens show the whole person too.
+    const wide = v.span > 1 ? Math.max(0.95, room.wide * 1.5) : v.span > 0.6 ? 0.62 : v.span * 1.1;
+    const need = Math.max(size, (tall * wide * 0.9) / v.zoom / this.cam.aspect);
+    const dist = need / 2 / Math.tan(degToRad(FOV / 2));
+    const y = tall * v.y;
+    const a = degToRad(v.tilt + 3);
+    this.cam.position.set(0, Math.max(0.12, y + Math.sin(a) * dist), Math.cos(a) * dist);
+    this.cam.lookAt(0, y, 0);
+    const { aspect } = this.cam;
+    if (this.framing.aside)
+      this.cam.setViewOffset(aspect, 1, -this.framing.aside * aspect, 0, aspect, 1); // prettier-ignore
+    else this.cam.clearViewOffset();
+    if (this.place) this.place.group.visible = !this.framing.clear;
+  }
+  setFraming(f: Framing) {
+    this.framing = f;
+    this.draw();
   }
 
   /** The picture on the stage now, for sharing. */
@@ -358,12 +433,28 @@ export class LiveAvatar {
     this.r.render(this.scene, this.cam);
     return this.canvas.toDataURL('image/jpeg', 0.92);
   }
+  /** The same moment as a photo of any size, from where the camera is going. */
+  shoot(width: number, height: number): HTMLCanvasElement {
+    const out = document.createElement('canvas');
+    [out.width, out.height] = [width, height];
+    this.r.setPixelRatio(1);
+    this.r.setSize(width, height, false);
+    this.cam.aspect = width / height;
+    this.aim(this.goal);
+    this.r.render(this.scene, this.cam);
+    out.getContext('2d')!.drawImage(this.canvas, 0, 0);
+    this.r.setPixelRatio(this.ratio);
+    this.resize();
+    // Not a blank frame in between.
+    this.aim(this.view);
+    this.r.render(this.scene, this.cam);
+    return out;
+  }
   dispose() {
     this.dead = true;
     cancelAnimationFrame(this.frame);
     this.offs.forEach((f) => f());
-    this.held?.dispose();
-    this.hearts?.dispose();
+    this.letGo();
     this.fig?.dispose();
     this.place?.dispose();
     for (const l of this.lights) if (l instanceof THREE.DirectionalLight) l.dispose();

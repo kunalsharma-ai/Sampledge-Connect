@@ -16,7 +16,19 @@ const unit = z.number().min(0).max(1);
 const slide = z.number().min(-1).max(1);
 
 export type WearStyle =
-  'everyday' | 'indian' | 'formal' | 'party' | 'sport' | 'winter' | 'work' | 'world';
+  | 'everyday'
+  | 'indian'
+  | 'formal'
+  | 'party'
+  | 'sport'
+  | 'winter'
+  | 'work'
+  | 'world'
+  | 'street'
+  | 'gaming'
+  | 'anime'
+  | 'fantasy'
+  | 'future';
 export const WEAR_STYLES: readonly { id: WearStyle; name: string }[] = [
   { id: 'everyday', name: 'Everyday' },
   { id: 'indian', name: 'Indian' },
@@ -26,6 +38,11 @@ export const WEAR_STYLES: readonly { id: WearStyle; name: string }[] = [
   { id: 'sport', name: 'Sport' },
   { id: 'winter', name: 'Winter' },
   { id: 'world', name: 'World' },
+  { id: 'street', name: 'Streetwear' },
+  { id: 'gaming', name: 'Gaming' },
+  { id: 'anime', name: 'Anime' },
+  { id: 'fantasy', name: 'Fantasy' },
+  { id: 'future', name: 'Futuristic' },
 ];
 
 export interface WearItem {
@@ -376,6 +393,96 @@ export const LIGHTS_3D = named([
   ['dramatic', 'Dramatic'],
 ]);
 
+/** Things beyond clothes. The device shapes them itself (web lib/avatar3d/gear.ts), so there are no files. */
+export interface GearItem extends Named {
+  color: string;
+}
+const gear = (rows: readonly (readonly [string, string, string])[]): readonly GearItem[] =>
+  rows.map(([id, name, color]) => ({ id, name, color }));
+export const GEAR_3D = {
+  wings: gear([
+    ['angel', 'Angel wings', '#FFFFFF'],
+    ['butterfly', 'Butterfly wings', '#7B5BD6'],
+    ['dragon', 'Dragon wings', '#7A1530'],
+    ['mech', 'Robot wings', '#35D6FF'],
+    ['jetpack', 'Jetpack', '#E5484D'],
+  ]),
+  head: gear([
+    ['halo', 'Halo', '#FFD76A'],
+    ['horns', 'Horns', '#3B2A20'],
+    ['cat-ears', 'Cat ears', '#15171C'],
+    ['bunny-ears', 'Bunny ears', '#F4F1EA'],
+    ['visor', 'Cyber visor', '#35D6FF'],
+    ['star-crown', 'Star circle', '#F2B829'],
+    ['space-helmet', 'Space helmet', '#F4F1EA'],
+  ]),
+  hand: gear([
+    ['sword', 'Sword', '#D9A441'],
+    ['light-blade', 'Light blade', '#35E0FF'],
+    ['staff', 'Magic staff', '#9B4DCA'],
+    ['wand', 'Star wand', '#F2B829'],
+    ['shield', 'Shield', '#2E6BE6'],
+    ['microphone', 'Microphone', '#15171C'],
+    ['cricket-bat', 'Cricket bat', '#D9B98A'],
+    ['dumbbell', 'Dumbbell', '#3D3D46'],
+    ['balloon', 'Balloons', '#E5484D'],
+    ['bouquet', 'Bouquet', '#D6457A'],
+    ['umbrella', 'Umbrella', '#0EA5B7'],
+    ['torch', 'Torch', '#F07A2B'],
+  ]),
+  aura: gear([
+    ['sparkles', 'Sparkles', '#FFE38A'],
+    ['energy', 'Power aura', '#4FB4FF'],
+    ['petals', 'Falling petals', '#FF9EC4'],
+    ['orbs', 'Magic orbs', '#B46BE0'],
+    ['hearts', 'Hearts', '#F0304A'],
+    ['notes', 'Music notes', '#1F8A70'],
+  ]),
+} as const;
+export type GearSlot = keyof typeof GEAR_3D;
+export const GEAR_SLOTS = Object.keys(GEAR_3D) as GearSlot[];
+export const gearItem = (slot: GearSlot, id: string): GearItem | null =>
+  GEAR_3D[slot].find((g) => g.id === id) ?? null;
+
+export type MoveGroup = 'Everyday' | 'Active' | 'Fun' | 'Action';
+export interface Move3d extends Named {
+  group: MoveGroup;
+  emoji: string;
+  /** The face that goes with it, and the pose small portraits use instead. */
+  face: string;
+  pose: string;
+}
+const moves = (
+  rows: readonly (readonly [string, string, MoveGroup, string, string, string])[],
+): readonly Move3d[] =>
+  rows.map(([id, name, group, emoji, face, pose]) => ({ id, name, group, emoji, face, pose }));
+/** Whole-body moves of the 3D person. They play in the studio and stand still in pictures. */
+export const MOVES_3D = moves([
+  ['walk', 'Walk', 'Everyday', '🚶', 'happy', 'portrait'],
+  ['sit', 'Sit', 'Everyday', '🪑', 'relaxed', 'portrait'],
+  ['relax', 'Sit on the floor', 'Everyday', '😌', 'relaxed', 'portrait'],
+  ['talk', 'Talk', 'Everyday', '🗣️', 'happy', 'shrug'],
+  ['introduce', 'Introduce yourself', 'Everyday', '🤝', 'confident', 'wave'],
+  ['laugh', 'Laugh', 'Everyday', '😂', 'laughing', 'portrait'],
+  ['run', 'Run', 'Active', '🏃', 'confident', 'portrait'],
+  ['jacks', 'Jumping jacks', 'Active', '🤸', 'excited', 'celebrate'],
+  ['squat', 'Squats', 'Active', '🏋️', 'confident', 'portrait'],
+  ['yoga', 'Tree pose', 'Active', '🧘', 'relaxed', 'namaste'],
+  ['bhangra', 'Bhangra', 'Fun', '🥁', 'laughing', 'celebrate'],
+  ['groove', 'Groove', 'Fun', '🕺', 'happy', 'dance'],
+  ['robot', 'Robot dance', 'Fun', '🤖', 'neutral', 'portrait'],
+  ['champion', 'Champion', 'Fun', '🏆', 'excited', 'celebrate'],
+  ['hero', 'Hero stand', 'Action', '🦸', 'confident', 'portrait'],
+  ['guard', 'Fighting stance', 'Action', '🥊', 'confident', 'portrait'],
+  ['kick', 'High kick', 'Action', '🥋', 'confident', 'portrait'],
+  ['landing', 'Hero landing', 'Action', '💥', 'confident', 'portrait'],
+  ['power-up', 'Power up', 'Action', '⚡', 'angry', 'celebrate'],
+  ['fly', 'Fly', 'Action', '🚀', 'excited', 'portrait'],
+  ['blade', 'Blade stance', 'Action', '⚔️', 'confident', 'portrait'],
+]);
+export const move3d = (id: string | null | undefined): Move3d | null =>
+  MOVES_3D.find((m) => m.id === id) ?? null;
+
 const id = (list: readonly Named[]) => z.enum(list.map((x) => x.id) as [string, ...string[]]);
 const piece = (slot: WearSlot) =>
   z.object({
@@ -385,6 +492,17 @@ const piece = (slot: WearSlot) =>
     print: id(PRINTS_3D).nullable().default(null),
   });
 const maybe = (slot: WearSlot) => piece(slot).nullable().default(null);
+
+const gearPiece = (slot: GearSlot) =>
+  z.object({ id: id(GEAR_3D[slot]), color: hex.nullable().default(null) }).nullish();
+export const Gear3dSchema = z.object({
+  wings: gearPiece('wings'),
+  head: gearPiece('head'),
+  hand: gearPiece('hand'),
+  aura: gearPiece('aura'),
+});
+export type Gear3d = z.infer<typeof Gear3dSchema>;
+export type GearWorn = NonNullable<Gear3d['wings']>;
 
 export const Avatar3dBodySchema = z.object({
   /** 0 = masculine build, 1 = feminine build, anything between is fine. */
@@ -446,6 +564,9 @@ export const Avatar3dSpecSchema = z
     }),
     stage: id(STAGES_3D).default('studio'),
     light: id(LIGHTS_3D).default('soft'),
+    // Both came later (2026-12-30): left out of everything saved before, and of plain avatars.
+    gear: Gear3dSchema.optional(),
+    move: id(MOVES_3D).nullish(),
   })
   // An avatar is always dressed: a full outfit, or a top and a bottom.
   .transform((s) => ({ ...s, outfit: dressed(s.outfit) }));
@@ -453,6 +574,15 @@ export type Avatar3dSpec = z.infer<typeof Avatar3dSpecSchema>;
 export type Avatar3dBody = Avatar3dSpec['body'];
 export type Avatar3dOutfit = Avatar3dSpec['outfit'];
 export type Worn = NonNullable<Avatar3dOutfit['top']>;
+
+const LONG_WEAR =
+  /^dress-(?!overalls|summer|skater)|^bottom-(pencil|midi|maxi|tiered|saree)-skirt|^bottom-lehenga/;
+const WIDE_LEGS = new Set(['kick', 'landing', 'yoga']);
+/** The moves that suit what is worn: nobody kicks high in a saree, the cloth would not follow. */
+export const movesFor = (s: Avatar3dSpec): readonly Move3d[] =>
+  LONG_WEAR.test((s.outfit.dress ?? s.outfit.bottom)?.id ?? '')
+    ? MOVES_3D.filter((m) => !WIDE_LEGS.has(m.id))
+    : MOVES_3D;
 
 /** A piece in the colours it comes in. */
 export function worn(id: string, patch: Partial<Worn> = {}): Worn {
@@ -467,7 +597,11 @@ function dressed<T extends { top: Worn | null; bottom: Worn | null; dress: Worn 
 export function putOn(s: Avatar3dSpec, slot: WearSlot, w: Worn | null): Avatar3dSpec {
   const o = { ...s.outfit, [slot]: w };
   if (w && (slot === 'top' || slot === 'bottom')) o.dress = null;
-  return { ...s, outfit: dressed(o) };
+  const next = { ...s, outfit: dressed(o) };
+  if (w && slot === 'back' && s.gear?.wings) return putGear(next, 'wings', null);
+  if (w && slot === 'head' && s.gear?.head && !OVER_HATS.has(s.gear.head.id))
+    return putGear(next, 'head', null);
+  return next;
 }
 /** A whole outfit at once; glasses, jewellery and the like stay unless the outfit has its own. */
 export function putOnOutfit(s: Avatar3dSpec, o: Partial<Avatar3dOutfit>): Avatar3dSpec {
@@ -476,11 +610,29 @@ export function putOnOutfit(s: Avatar3dSpec, o: Partial<Avatar3dOutfit>): Avatar
   return { ...s, outfit: dressed({ ...none, eyes, ears, neck, wrist, back, ...o }) };
 }
 
+/** Wings, halo, sword and the like: puts one on, or takes it off with null. */
+export function putGear(s: Avatar3dSpec, slot: GearSlot, g: GearWorn | null): Avatar3dSpec {
+  const gear = Object.fromEntries(
+    Object.entries({ ...s.gear, [slot]: g }).filter(([, v]) => v),
+  ) as Gear3d;
+  const { gear: _, ...rest } = s;
+  // Two things cannot sit on the same back or on top of the same hat.
+  const outfit = { ...s.outfit };
+  if (g && slot === 'wings') outfit.back = null;
+  if (g && slot === 'head' && !OVER_HATS.has(g.id)) outfit.head = null;
+  return { ...rest, outfit, ...(Object.keys(gear).length ? { gear } : null) };
+}
+const OVER_HATS = new Set(['halo', 'visor']);
+
 // ------------------------------------------------------------------------------- palettes
 
 export const SKIN_TONES_3D = [
   '#F9DCC8', '#F2C9AE', '#EBB998', '#E0A982', '#D39A72', '#C68A62', '#B87A53', '#A66A45',
   '#935A39', '#7F4B2F', '#6B3D27', '#573120', '#45271B', '#352017',
+] as const; // prettier-ignore
+/** Skin from another world, for fantasy characters. */
+export const FANTASY_SKIN_3D = [
+  '#8FC98A', '#7FB9E6', '#A896E0', '#E79AB8', '#E08A6A', '#9FD8D0', '#B9BDC7', '#6C7A89',
 ] as const; // prettier-ignore
 export const HAIR_COLORS_3D = [
   '#14100F', '#241813', '#3A241A', '#553322', '#6F4329', '#8C5A33', '#A8713D', '#C49254',
@@ -587,6 +739,51 @@ export const OUTFITS_3D: readonly Outfit3d[] = [
   { id: 'abaya', name: 'Abaya and hijab', style: 'world', outfit: { dress: w('dress-abaya'), shoes: w('shoes-flats'), head: w('head-hijab') } },
   { id: 'thobe', name: 'Thobe', style: 'world', outfit: { dress: w('dress-thobe'), shoes: w('shoes-sandals') } },
   { id: 'kimono', name: 'Kimono', style: 'world', outfit: { dress: w('dress-kimono'), shoes: w('shoes-sandals') } },
+  { id: 'street', name: 'Street style', style: 'street', outfit: { top: w('top-relaxed-tee', { color: '#F4F1EA' }), outer: w('outer-bomber', { color: '#15171C', color2: '#E5484D' }), bottom: w('bottom-joggers', { color: '#15171C' }), shoes: w('shoes-high-tops', { color: '#E5484D' }), head: w('head-cap-back', { color: '#15171C' }) } },
+  { id: 'skater', name: 'Tie-dye and denim', style: 'street', outfit: { top: w('top-relaxed-tee', { print: 'tie-dye', color: '#9B4DCA', color2: '#F2B829' }), bottom: w('bottom-denim-shorts'), shoes: w('shoes-high-tops'), head: w('head-beanie', { color: '#F07A2B' }) } },
+  { id: 'gamer', name: 'Pro gamer', style: 'gaming', outfit: { top: w('top-jersey', { color: '#5B2BC4', color2: '#35E0FF' }), bottom: w('bottom-joggers', { color: '#15171C' }), shoes: w('shoes-high-tops', { color: '#5B2BC4', color2: '#35E0FF' }), head: w('head-headphones', { color: '#35E0FF', color2: '#15171C' }) } },
+  { id: 'streamer', name: 'Streamer', style: 'gaming', outfit: { top: w('top-hoodie', { color: '#15171C', color2: '#FF4FD8' }), bottom: w('bottom-skinny-jeans'), shoes: w('shoes-sneakers', { color: '#FF4FD8' }), head: w('head-headphones', { color: '#FF4FD8', color2: '#15171C' }), eyes: w('eyes-round', { color: '#15171C' }) } },
+  { id: 'anime-school', name: 'Anime school', style: 'anime', outfit: { top: w('top-formal-shirt'), outer: w('outer-cardigan', { color: '#1E2A44' }), neck: w('neck-tie', { color: '#C4161C' }), bottom: w('bottom-pleated-skirt', { color: '#2B3350' }), shoes: w('shoes-loafers') } },
+  { id: 'anime-hero', name: 'Anime hero', style: 'anime', outfit: { top: w('top-v-neck', { color: '#0FA39A' }), bottom: w('bottom-joggers', { color: '#F4F1EA' }), shoes: w('shoes-ankle-boots', { color: '#7A1530', color2: '#F4F1EA' }), wrist: w('wrist-sweatband', { color: '#7A1530' }) } },
+  { id: 'ninja', name: 'Shadow ninja', style: 'anime', outfit: { top: w('top-turtleneck', { color: '#15171C' }), bottom: w('bottom-joggers', { color: '#1E2230' }), shoes: w('shoes-ankle-boots', { color: '#15171C' }), head: w('head-headband', { color: '#C4161C' }), neck: w('neck-scarf', { color: '#C4161C' }) } },
+  { id: 'superhero', name: 'Superhero', style: 'fantasy', outfit: { top: w('top-long-sleeve', { color: '#4B2FB5' }), bottom: w('bottom-leggings', { color: '#23194F' }), shoes: w('shoes-knee-boots', { color: '#F2B829', color2: '#B5832A' }), back: w('back-cape', { color: '#F2B829' }) } },
+  { id: 'royal', name: 'Royal guard', style: 'fantasy', outfit: { outer: w('outer-sherwani', { color: '#3D4657', color2: '#D9DDE4' }), top: w('top-turtleneck'), bottom: w('bottom-leggings', { color: '#23262E' }), shoes: w('shoes-knee-boots', { color: '#3D4657', color2: '#23262E' }), back: w('back-cape', { color: '#7A1530' }) } },
+  { id: 'mage', name: 'Night mage', style: 'fantasy', outfit: { dress: w('dress-abaya', { print: 'stars', color: '#2B2358', color2: '#F2B829' }), shoes: w('shoes-ankle-boots'), neck: w('neck-pendant') } },
+  { id: 'cyber', name: 'Cyber city', style: 'future', outfit: { top: w('top-crop-tee', { color: '#15171C' }), outer: w('outer-leather-jacket', { color: '#101725' }), bottom: w('bottom-leggings', { color: '#1B2440' }), shoes: w('shoes-chunky-boots', { color: '#15171C', color2: '#FF4FD8' }) } },
+  { id: 'astronaut', name: 'Space crew', style: 'future', outfit: { top: w('top-turtleneck', { color: '#F4F1EA' }), outer: w('outer-puffer-jacket', { color: '#F4F1EA' }), bottom: w('bottom-joggers', { color: '#F4F1EA' }), shoes: w('shoes-chunky-boots', { color: '#F4F1EA', color2: '#F07A2B' }) } },
+]; // prettier-ignore
+
+const from = (id: string) => PEOPLE_3D.find((p) => p.id === id)!.spec;
+const looks = (id: string) => OUTFITS_3D.find((o) => o.id === id)!.outfit;
+const hero = (
+  base: string,
+  set: string,
+  d: Partial<Omit<Avatar3dSpec, 'outfit' | 'hair' | 'skin' | 'face'>> & {
+    hair: Avatar3dSpec['hair'];
+    skin?: Partial<Avatar3dSpec['skin']>;
+    face?: Partial<Avatar3dSpec['face']>;
+    wear?: Partial<Avatar3dOutfit>;
+  },
+): Avatar3dSpec => {
+  const b = from(base);
+  const { skin, face, wear, ...rest } = d;
+  const outfit = { head: null, eyes: null, ears: null, neck: null, wrist: null, back: null, ...looks(set), ...wear }; // prettier-ignore
+  return Avatar3dSpecSchema.parse({ ...b, light: 'soft', ...rest, skin: { ...b.skin, bindi: null, ...skin }, face: { ...b.face, ...face }, outfit }); // prettier-ignore
+};
+/** Original characters to start from: every one can be changed like any other avatar. */
+export const HEROES_3D: readonly Person3d[] = [
+  { id: 'blaze', name: 'Blaze', spec: hero('kai', 'anime-hero', { hair: { id: 'spiky-crop', color: '#C4161C', tips: '#F07A2B' }, face: { eyes: '#8A4B1E', browColor: '#8A3A1E' }, body: { ...from('kai').body, muscle: 0.9, weight: 0.48 }, gear: { aura: { id: 'energy', color: '#FF6A3D' } }, move: 'power-up', stage: 'sunset', light: 'warm' }) },
+  { id: 'shadow', name: 'Shadow', spec: hero('kai', 'ninja', { hair: { id: 'textured-crop', color: '#14100F', tips: '#C4161C' }, gear: { hand: { id: 'sword', color: '#C4161C' } }, move: 'blade', stage: 'night', light: 'cool' }) },
+  { id: 'nova', name: 'Nova', spec: hero('amara', 'astronaut', { hair: { id: 'coils', color: '#14100F', tips: null }, skin: { shadow: null }, gear: { head: { id: 'space-helmet', color: null }, wings: { id: 'jetpack', color: null } }, move: 'fly', stage: 'space', light: 'cool' }) },
+  { id: 'pixel', name: 'Pixel', spec: hero('yuna', 'gamer', { hair: { id: 'blunt-bob-fringe', color: '#7B3FD1', tips: '#35E0FF' }, face: { eyes: '#2F7F86' }, move: 'groove', stage: 'arcade', light: 'cool' }) },
+  { id: 'cipher', name: 'Cipher', spec: hero('zoe', 'cyber', { hair: { id: 'side-bob', color: '#D6457A', tips: '#7B3FD1' }, gear: { head: { id: 'visor', color: null }, hand: { id: 'light-blade', color: '#FF4FD8' } }, move: 'guard', stage: 'neon', light: 'cool' }) },
+  { id: 'seraph', name: 'Seraph', spec: hero('sofia', 'gown', { hair: { id: 'long-straight', color: '#EFDCAF', tips: null }, face: { eyes: '#6FA3C8' }, wear: { dress: w('dress-evening-gown', { color: '#F4F1EA', color2: '#D9A441' }) }, gear: { wings: { id: 'angel', color: null }, head: { id: 'halo', color: null }, aura: { id: 'sparkles', color: null } }, stage: 'sky' }) },
+  { id: 'draco', name: 'Draco', spec: hero('liam', 'royal', { hair: { id: 'swept-back', color: '#E8E6E2', tips: null }, face: { eyes: '#B08A2E' }, wear: { back: null }, gear: { wings: { id: 'dragon', color: null }, head: { id: 'horns', color: null }, hand: { id: 'sword', color: null } }, stage: 'mountains', light: 'dramatic' }) },
+  { id: 'mystic', name: 'Mystic', spec: hero('ananya', 'mage', { hair: { id: 'long-straight', color: '#1F3C88', tips: '#B46BE0' }, face: { eyes: '#5A4A8C' }, gear: { hand: { id: 'staff', color: null }, aura: { id: 'orbs', color: null } }, stage: 'forest', light: 'cool' }) },
+  { id: 'captain', name: 'Captain Star', spec: hero('kofi', 'superhero', { hair: { id: 'high-top', color: '#14100F', tips: null }, move: 'hero', stage: 'city', light: 'dramatic' }) },
+  { id: 'fae', name: 'Fae', spec: hero('sofia', 'floral', { hair: { id: 'curled-bob', color: '#2F8F4E', tips: '#F19BC0' }, skin: { tone: '#9FD8D0', lips: '#1F8A70' }, face: { eyes: '#3F7A4A' }, wear: { dress: w('dress-summer', { print: 'leaves', color: '#1F8A70', color2: '#D9F2C4' }), head: w('head-flower-crown') }, gear: { wings: { id: 'butterfly', color: '#F19BC0' }, hand: { id: 'wand', color: null }, aura: { id: 'petals', color: null } }, stage: 'garden' }) },
+  { id: 'neko', name: 'Neko', spec: hero('yuna', 'anime-school', { hair: { id: 'long-fringe-bob', color: '#F19BC0', tips: '#FFFFFF' }, face: { eyes: '#D6457A' }, gear: { head: { id: 'cat-ears', color: '#F19BC0' }, aura: { id: 'hearts', color: null } }, stage: 'confetti' }) },
+  { id: 'dhol', name: 'Dhol King', spec: hero('vikram', 'dhoti', { hair: { id: 'short-neat', color: '#14100F', tips: null }, wear: { head: w('head-turban', { color: '#C4161C' }), outer: w('outer-nehru-vest', { color: '#1F8A70' }), neck: w('neck-garland') }, gear: { aura: { id: 'notes', color: '#F2B829' } }, move: 'bhangra', stage: 'festival', light: 'warm' }) },
 ]; // prettier-ignore
 
 // ------------------------------------------------------------------- from a 2D avatar
@@ -862,5 +1059,9 @@ export function describeAvatar3d(s: Avatar3dSpec): string {
   const parts = [o.dress, o.top, o.outer, o.bottom, o.shoes, o.head, o.eyes]
     .map((x) => x && wearItem(x.id)?.name.toLowerCase())
     .filter(Boolean);
+  for (const slot of GEAR_SLOTS) {
+    const g = s.gear?.[slot];
+    if (g) parts.push(gearItem(slot, g.id)!.name.toLowerCase());
+  }
   return `3D avatar, ${s.hair.id === 'none' ? 'shaved head' : `${hair} hair`}, wearing ${parts.join(', ')}`;
 }
