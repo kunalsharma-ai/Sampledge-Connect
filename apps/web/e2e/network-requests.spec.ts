@@ -51,6 +51,12 @@ async function pair(browser: Browser, names: [string, string]): Promise<[Page, P
   );
   return [a!, b!];
 }
+/** Suggestions with a Follow button are in the look "Classic" (docs/network.md). */
+async function classic(page: Page) {
+  await page.locator('[data-testid^="look-button"]:visible').click();
+  await page.getByTestId('look-classic').click();
+  await expect(page.getByTestId('look-chooser')).toHaveCount(0);
+}
 const card = (page: Page, who: string) =>
   page
     .getByTestId('everyone')
@@ -116,7 +122,8 @@ test('withdrawing twice warns first, then the button says from when', async ({ b
   }
   await expect(popup(fay, 'Ed').getByRole('button', { name: 'Accept' })).toHaveCount(0);
   const button = card(ed, 'Fay').getByTestId('connect');
-  await expect(button).toHaveText(/^From /);
+  // "From Jan 20", or only the date where the button is small.
+  await expect(button).toHaveText(/\d/);
   // Marked as disabled, yet a press explains it: Playwright would wait for "enabled".
   await button.click({ force: true });
   await expect(ed.getByText(/You can ask again from/)).toBeVisible();
@@ -124,6 +131,7 @@ test('withdrawing twice warns first, then the button says from when', async ({ b
 
 test('Follow on a suggestion shows that it worked', async ({ browser }) => {
   const [gus] = await pair(browser, ['Gus', 'Hal']);
+  await classic(gus);
   const row = gus.getByTestId('suggestion').first();
   const name = await row.getAttribute('aria-label');
   await row.getByRole('button', { name: `Follow ${name}` }).click();
@@ -132,6 +140,7 @@ test('Follow on a suggestion shows that it worked', async ({ browser }) => {
 
 test('a slow server is tried again by itself', async ({ browser }) => {
   const [ida] = await pair(browser, ['Ida', 'Jon']);
+  await classic(ida);
   let tries = 0;
   await ida.route('**/v1/network/follows/user/*', (r) =>
     ++tries === 1 ? r.fulfill({ status: 503, body: '{}' }) : r.continue(),
