@@ -217,6 +217,7 @@ export * from './sampcoin-art.js';
 export * from './sampcoin-wallet.js';
 export * from './engagement.js';
 export * from './rank-settings.js';
+export * from './gaming-identity.js';
 export * from './streak-social.js';
 export * from './avatar.js';
 export * from './avatar-art.js';

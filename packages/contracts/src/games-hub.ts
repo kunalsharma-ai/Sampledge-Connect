@@ -3718,7 +3718,7 @@ export function gamerNameProblem(raw: string): string | null {
   const name = raw.trim().replace(/\s+/g, ' ');
   if (name.length < GAMER_NAME_MIN) return `Use at least ${GAMER_NAME_MIN} characters`;
   if (name.length > GAMER_NAME_MAX) return `Use at most ${GAMER_NAME_MAX} characters`;
-  if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u.test(name))
+  if (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._-]*$/u.test(name))
     return 'Use letters, numbers, spaces, dots, dashes or underscores, starting with a letter or number';
   const key = gamerNameKey(name);
   const words = name.split(/[\s._-]+/).map(gamerNameKey);

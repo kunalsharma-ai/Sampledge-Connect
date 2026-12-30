@@ -13,6 +13,7 @@ export const GAME_SHARE_KINDS = [
   'rank',
   'record',
   'certificate',
+  'player',
 ] as const;
 export type GameShareKind = (typeof GAME_SHARE_KINDS)[number];
 
@@ -65,6 +66,7 @@ const lead: Record<GameShareKind, (c: GameShareCard) => string> = {
   streak: (c) => `${c.emoji} ${c.headline} on SampConnect Games!`,
   rank: (c) => `${c.emoji} ${c.headline} on this week’s games leaderboard!`,
   record: (c) => `${c.emoji} My games record: ${c.headline}.`,
+  player: (c) => `${c.emoji} My player card on SampConnect: ${c.headline}.`,
   certificate: (c) => `${c.emoji} I earned a ${c.title} certificate: ${c.headline}!`,
 };
 /** The words that go with the link. */

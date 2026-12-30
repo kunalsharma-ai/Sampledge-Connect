@@ -5,6 +5,7 @@ import {
   AchievementRulesSchema,
   type AchievementRules,
 } from './game-achievements.js';
+import { GamingNameRulesSchema } from './gaming-identity.js';
 import { RankRulesSchema, type RankRules } from './player-ranks.js';
 
 /**
@@ -30,6 +31,7 @@ export const RankSettingsSchema = z
         message: 'Each streak title needs more days than the one before it',
       }),
     achievements: AchievementRulesSchema,
+    names: GamingNameRulesSchema,
   })
   .strict();
 export type RankSettings = z.infer<typeof RankSettingsSchema>;
@@ -44,13 +46,14 @@ export interface RankSettingsView {
   achievements: { id: string; emoji: string; about: string; max: number }[];
 }
 
-type Part = Pick<EngagementConfig, 'players' | 'ranks' | 'achievements'>;
+type Part = Pick<EngagementConfig, 'players' | 'ranks' | 'achievements' | 'gamingNames'>;
 export const rankSettingsOf = (c: Part): RankSettings => ({
   ranks: c.players as RankRules,
   streak: [...c.ranks]
     .sort((a, b) => a.days - b.days)
     .map((r) => ({ days: r.days, title: r.title, points: r.points })),
   achievements: c.achievements as AchievementRules,
+  names: c.gamingNames,
 });
 /** The rules with these settings in them. A streak title keeps its words and colour by place. */
 export function withRankSettings<C extends Part>(c: C, s: RankSettings): C {
@@ -58,6 +61,7 @@ export function withRankSettings<C extends Part>(c: C, s: RankSettings): C {
   return {
     ...c,
     players: s.ranks,
+    gamingNames: s.names,
     achievements: { ...c.achievements, ...s.achievements },
     ranks: s.streak.map((r, i) => ({ ...(look[i] ?? look.at(-1)!), ...r })),
   };

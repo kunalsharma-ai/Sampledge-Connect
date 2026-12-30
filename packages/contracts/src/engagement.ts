@@ -1,3 +1,4 @@
+import { DEFAULT_GAMING_NAME_RULES, GamingNameRulesSchema } from './gaming-identity.js';
 import { z } from 'zod';
 import { addDays } from './insights.js';
 import { FREEZE_COST, WEEKLY_BONUS_DAYS, WEEKLY_BONUS_POINTS, weekOf } from './rewards.js';
@@ -447,6 +448,8 @@ export const EngagementConfigSchema = z
     players: RankRulesSchema,
     /** Badges for games and Brain Arena (docs/player-ranks.md → Achievements). */
     achievements: AchievementRulesSchema,
+    /** Player names (docs/gaming-profile.md → The name). */
+    gamingNames: GamingNameRulesSchema,
     ranks: z.array(
       z
         .object({
@@ -590,6 +593,7 @@ export const DEFAULT_ENGAGEMENT_CONFIG: EngagementConfig = {
   },
   players: DEFAULT_RANK_RULES,
   achievements: DEFAULT_ACHIEVEMENT_RULES,
+  gamingNames: DEFAULT_GAMING_NAME_RULES,
   ranks: STREAK_RANKS.map((r) => ({ ...r })),
   boards: { enabled: true, everyone: true, minScore: 1, off: [] },
   challenges: DEFAULT_CHALLENGES.map((c) => ({ ...c })),
@@ -628,6 +632,7 @@ export function fillEngagementConfig(saved: unknown): EngagementConfig {
     ranks: streakRanksOf(s.ranks),
     players: { ...d.players, ...s.players },
     achievements: { ...d.achievements, ...s.achievements },
+    gamingNames: { ...d.gamingNames, ...s.gamingNames },
     challenges: (s.challenges ?? d.challenges).map((c) => ({
       ...c,
       title: sampCoinWords(c.title),
