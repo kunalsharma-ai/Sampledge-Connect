@@ -4,7 +4,7 @@ import type { SectionKey } from '@sampledge/design-tokens';
 import { useWindowDimensions, View } from 'react-native';
 import { FeatureHelp } from '../components/FeatureHelp';
 import { Text } from '../components/Text';
-import { fonts, space } from '../theme/themes';
+import { weights, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { GradientIcon } from './GradientIcon';
 
@@ -154,7 +154,7 @@ export function SectionHeaderTitle({
       <Text
         numberOfLines={1}
         style={{
-          fontFamily: fonts.semibold,
+          fontWeight: weights.semibold,
           fontSize: 17,
           color: theme.colors.text,
           flexShrink: 1,

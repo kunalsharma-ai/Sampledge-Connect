@@ -450,7 +450,7 @@ async function drawLogoBackground(brand: CallBackgroundState['brand']): Promise<
     y += size.h + 28 + 14;
   }
   if (brand.name) {
-    g.font = '600 26px Inter, system-ui, sans-serif';
+    g.font = '600 26px -apple-system, "Segoe UI", Roboto, sans-serif';
     g.fillStyle = 'rgba(255,255,255,0.9)';
     g.textAlign = 'right';
     g.textBaseline = 'top';

@@ -29,7 +29,7 @@ import { withVoiceShortcut } from '../../components/voice/VoiceShortcut';
 import { useFeatureShown } from '../../lib/features';
 import { useWorkspace } from '../../state/AppProvider';
 import { useHubRead } from '../../state/useCommunityHub';
-import { fonts, radius, space } from '../../theme/themes';
+import { weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { EmptyState } from '../../ui/EmptyState';
 import { withSection } from '../../ui/section';
@@ -224,7 +224,11 @@ function Hub() {
                           style={styles.quick}
                         >
                           <Ionicons name={icon} size={17} color={color} />
-                          <Text variant="label" tone="muted" style={{ fontFamily: fonts.semibold }}>
+                          <Text
+                            variant="label"
+                            tone="muted"
+                            style={{ fontWeight: weights.semibold }}
+                          >
                             {label}
                           </Text>
                         </Pressable>

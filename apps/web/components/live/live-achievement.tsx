@@ -38,7 +38,7 @@ export interface LiveAchievement {
 
 const W = 1080;
 const H = 1350;
-const FONT = '"Inter", "Segoe UI", system-ui, sans-serif';
+const FONT = '-apple-system, "Segoe UI", Roboto, sans-serif';
 
 const loadPicture = async (url: string): Promise<ImageBitmap | null> => {
   try {

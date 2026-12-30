@@ -51,7 +51,7 @@ import { LOCAL_STATUS, STATUS_GRADIENT, audienceWords } from '../../../lib/netwo
 import { StatusTimer } from '../../../components/StatusTimer';
 import { useWorkspace } from '../../../state/AppProvider';
 import { useNet, useStatusFeed } from '../../../state/useNetwork';
-import { fonts, radius, space } from '../../../theme/themes';
+import { weights, radius, space } from '../../../theme/themes';
 
 type Sheet = 'comments' | 'activity' | 'share' | null;
 
@@ -1106,7 +1106,7 @@ function VoicePlayer({
           />
         ))}
       </View>
-      <Text style={[styles.white, { fontFamily: fonts.medium }]}>
+      <Text style={[styles.white, { fontWeight: weights.medium }]}>
         {fmt(st.currentTime * 1000)} / {fmt(d)}
       </Text>
     </View>
@@ -1155,7 +1155,7 @@ function CommentsList({
           >
             <Avatar name={c.author.displayName} uri={c.author.avatarUrl} size={30} />
             <View style={styles.bubble}>
-              <Text variant="meta" style={[styles.white, { fontFamily: fonts.semibold }]}>
+              <Text variant="meta" style={[styles.white, { fontWeight: weights.semibold }]}>
                 {c.author.displayName}
               </Text>
               {c.avatarSticker ? (
@@ -1437,7 +1437,7 @@ const styles = StyleSheet.create({
   replyInput: {
     flex: 1,
     color: '#fff',
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 16,
     paddingHorizontal: space.md,
     paddingVertical: 10,
@@ -1463,7 +1463,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: '#fff',
   },
-  countText: { color: '#000', fontSize: 10, fontFamily: fonts.bold, textAlign: 'center' },
+  countText: { color: '#000', fontSize: 10, fontWeight: weights.bold, textAlign: 'center' },
   close: { position: 'absolute', right: space.md },
   sheet: {
     position: 'absolute',

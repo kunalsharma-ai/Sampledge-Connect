@@ -48,7 +48,7 @@ import Svg, {
   RadialGradient,
   Stop,
 } from 'react-native-svg';
-import { fonts } from '../theme/themes';
+import { weights } from '../theme/themes';
 import { Avatar } from './Avatar';
 import { SeasonScene } from './SeasonLayer';
 import { Text } from './Text';
@@ -825,7 +825,7 @@ function Sentence({
   max: number;
 }) {
   const base = {
-    fontFamily: bold ? fonts.bold : fonts.medium,
+    fontWeight: bold ? weights.bold : weights.medium,
     fontSize: size,
     lineHeight: Math.round(size * 1.28),
     letterSpacing: bold ? -0.5 : 0,
@@ -1179,7 +1179,7 @@ export const WelcomeShow = memo(function WelcomeShow(props: WelcomeShowProps) {
                   numberOfLines={1}
                   maxFontSizeMultiplier={1.15}
                   style={{
-                    fontFamily: fonts.semibold,
+                    fontWeight: weights.semibold,
                     fontSize: 14,
                     lineHeight: 20,
                     color: look.ink,
@@ -1245,7 +1245,7 @@ export const WelcomeShow = memo(function WelcomeShow(props: WelcomeShowProps) {
         >
           <Text
             maxFontSizeMultiplier={1.15}
-            style={{ fontFamily: fonts.semibold, fontSize: 14, lineHeight: 20, color: look.ink }}
+            style={{ fontWeight: weights.semibold, fontSize: 14, lineHeight: 20, color: look.ink }}
           >
             {tr('Skip')}
           </Text>
@@ -1290,7 +1290,7 @@ const styles = StyleSheet.create({
   label: {
     marginTop: 4,
     textAlign: 'center',
-    fontFamily: fonts.semibold,
+    fontWeight: weights.semibold,
     fontSize: 11,
     lineHeight: 15,
   },

@@ -32,7 +32,7 @@ import {
 } from 'react-native';
 import { useConversation, useDirectory, type DirectoryEntry } from '../../state/hooks';
 import { useHubActions } from '../../state/useCommunityHub';
-import { alpha, fonts, radius, space, type as typeScale } from '../../theme/themes';
+import { alpha, weights, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Avatar } from '../Avatar';
 import { OptionsSheet } from '../ChatSpaces';
@@ -129,7 +129,7 @@ export function ChannelIcon({
         <Text
           style={{
             color: '#fff',
-            fontFamily: fonts.bold,
+            fontWeight: weights.bold,
             fontSize: size * 0.36,
             lineHeight: size * 0.5,
           }}
@@ -322,7 +322,7 @@ export function HubText({
   const [open, setOpen] = useState(false);
   const parts = useMemo(() => hubTextParts(text, mentions, channels), [text, mentions, channels]);
   const long = text.length > fold * 55 || text.split('\n').length > fold;
-  const link = { color: c.accent, fontFamily: fonts.medium };
+  const link = { color: c.accent, fontWeight: weights.medium };
   return (
     <View>
       <Text numberOfLines={long && !open ? fold : undefined}>
@@ -532,7 +532,7 @@ export function PillTabs<K extends string>({
               <View style={[styles.count, { backgroundColor: on ? c.onAccent : c.danger }]}>
                 <Text
                   variant="meta"
-                  style={{ color: on ? c.accent : '#fff', fontFamily: fonts.bold }}
+                  style={{ color: on ? c.accent : '#fff', fontWeight: weights.bold }}
                 >
                   {t.count > 99 ? '99+' : t.count}
                 </Text>

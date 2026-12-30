@@ -12,7 +12,8 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
-import { fonts } from '../theme/themes';
+import { SYSTEM_FONT } from '../theme/systemFont';
+import {} from '../theme/themes';
 
 /** The card as SVG, from your settings or a design you are trying out. */
 export function cardSvg(card: MyCard, design?: QrDesign): QrCardSvg {
@@ -33,8 +34,8 @@ export function cardSvg(card: MyCard, design?: QrDesign): QrCardSvg {
 }
 
 const PHONE_FONT: Record<QrDesign['font'], string> = {
-  sans: fonts.bold,
-  rounded: fonts.bold,
+  sans: SYSTEM_FONT,
+  rounded: SYSTEM_FONT,
   serif: Platform.OS === 'android' ? 'serif' : 'Georgia',
   mono: Platform.OS === 'android' ? 'monospace' : 'Menlo',
 };

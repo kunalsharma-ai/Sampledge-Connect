@@ -15,7 +15,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { Wordmark } from '../components/AnimatedLogo';
 import { useWelcome } from '../lib/welcome';
 import { Text } from '../components/Text';
-import { fonts, space } from '../theme/themes';
+import { weights, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 
 /** Shown once per app start, so returning from the background is instant. */
@@ -76,7 +76,7 @@ export function BootSplash() {
 const styles = StyleSheet.create({
   fill: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.lg },
   tag: {
-    fontFamily: fonts.medium,
+    fontWeight: weights.medium,
     fontSize: 14,
     lineHeight: 20,
     color: 'rgba(255,255,255,0.8)',

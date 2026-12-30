@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useWorkspace } from '../state/AppProvider';
 import { useNet } from '../state/useNetwork';
-import { alpha, fonts, radius, space } from '../theme/themes';
+import { alpha, weights, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { PersonAvatar } from './Avatar';
 import { Glass } from './Glass';
@@ -355,7 +355,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     minWidth: 0,
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 17,
     paddingVertical: 14,
     // No browser focus box on the phone web build: the bar's border shows focus.

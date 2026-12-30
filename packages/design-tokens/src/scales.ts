@@ -3,11 +3,19 @@
  * Tailwind theme values (see tailwind.css).
  */
 
+/**
+ * The device's own font, as social apps use: San Francisco (Apple), Segoe UI (Windows), Roboto
+ * (Android). Nothing is downloaded, and other scripts (Devanagari, Arabic, CJK...) come from the
+ * device too. `system-ui` is left out: on Chinese, Japanese and Korean Windows it picks a font
+ * that draws Latin text badly.
+ */
+const SYSTEM_SANS =
+  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif';
+
 export const fonts = {
-  sans: '"Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
-  display:
-    '"Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Inter Variable", ui-sans-serif, system-ui, sans-serif',
-  mono: '"Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+  sans: SYSTEM_SANS,
+  display: SYSTEM_SANS,
+  mono: 'ui-monospace, SFMono-Regular, Menlo, monospace',
 } as const;
 
 /**
@@ -15,11 +23,11 @@ export const fonts = {
  * Line heights are tighter for display sizes and roomier for reading text.
  */
 export const typeScale = {
-  'display-lg': ['3rem', '1.08', '-0.03em', '700'],
-  display: ['2.25rem', '1.12', '-0.025em', '700'],
-  h1: ['1.75rem', '1.2', '-0.02em', '650'],
-  h2: ['1.375rem', '1.27', '-0.015em', '650'],
-  h3: ['1.125rem', '1.35', '-0.01em', '600'],
+  'display-lg': ['3rem', '1.08', '-0.015em', '700'],
+  display: ['2.25rem', '1.12', '-0.012em', '700'],
+  h1: ['1.75rem', '1.2', '-0.01em', '650'],
+  h2: ['1.375rem', '1.27', '-0.005em', '650'],
+  h3: ['1.125rem', '1.35', '0em', '600'],
   body: ['0.9375rem', '1.55', '-0.003em', '400'],
   message: ['0.9375rem', '1.5', '-0.003em', '400'],
   label: ['0.8125rem', '1.35', '0', '550'],

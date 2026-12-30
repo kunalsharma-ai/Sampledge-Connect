@@ -10,7 +10,7 @@ import type { LocalConversation, LocalMessage } from '../db/store';
 import { forwardFrom, forwardSnapshot, forwardTargets } from '../lib/forward';
 import { useWorkspace } from '../state/AppProvider';
 import { chatLabel, useConversations, usePeople } from '../state/hooks';
-import { alpha, fonts, radius, space } from '../theme/themes';
+import { alpha, weights, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 
 const KIND_ICON: Record<LocalConversation['kind'], keyof typeof Ionicons.glyphMap> = {
@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  input: { flex: 1, fontFamily: fonts.regular, fontSize: 16, paddingVertical: 10 },
+  input: { flex: 1, fontWeight: weights.regular, fontSize: 16, paddingVertical: 10 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
   },
   footer: { padding: space.lg, gap: space.sm, borderTopWidth: StyleSheet.hairlineWidth },
   comment: {
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 15,
     minHeight: 44,
     maxHeight: 110,

@@ -40,7 +40,7 @@ import {
   useRecentSearches,
   useSearchSaving,
 } from '../state/hooks';
-import { alpha, fonts, radius, space } from '../theme/themes';
+import { alpha, weights, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { withSection } from '../ui/section';
 
@@ -242,7 +242,7 @@ function Search() {
           style={{
             backgroundColor: alpha(c.accent, 0.22),
             color: c.text,
-            fontFamily: fonts.semibold,
+            fontWeight: weights.semibold,
           }}
         >
           {p.text}
@@ -912,7 +912,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  input: { flex: 1, fontFamily: fonts.regular, fontSize: 16, paddingVertical: 11 },
+  input: { flex: 1, fontWeight: weights.regular, fontSize: 16, paddingVertical: 11 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   chip: {
     flexDirection: 'row',

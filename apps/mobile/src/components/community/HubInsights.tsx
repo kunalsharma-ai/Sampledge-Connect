@@ -16,7 +16,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { insightsQuery } from '../../lib/insights';
 import { todayYmd, useCalendy } from '../../state/useCalendy';
 import { useHubActions, useHubRead } from '../../state/useCommunityHub';
-import { fonts, space } from '../../theme/themes';
+import { weights, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { EmptyState } from '../../ui/EmptyState';
 import { DatePick } from '../Calendy';
@@ -244,7 +244,7 @@ function Numbers({ d, onChannel }: { d: HubInsights; onChannel: (id: string) => 
             >
               <ChannelIcon channel={x.channel} size={34} />
               <View style={{ flex: 1 }}>
-                <Text variant="label" style={{ fontFamily: fonts.semibold }}>
+                <Text variant="label" style={{ fontWeight: weights.semibold }}>
                   {x.channel.name}
                 </Text>
                 <Text variant="meta" tone="muted">
@@ -321,7 +321,7 @@ function Numbers({ d, onChannel }: { d: HubInsights; onChannel: (id: string) => 
         <HubCard style={{ gap: space.md }}>
           {HUB_FIGURES.map((f) => (
             <View key={f.id}>
-              <Text variant="label" style={{ fontFamily: fonts.semibold }}>
+              <Text variant="label" style={{ fontWeight: weights.semibold }}>
                 {f.label}
               </Text>
               <Text variant="label" tone="muted">

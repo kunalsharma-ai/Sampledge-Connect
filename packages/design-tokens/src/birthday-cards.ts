@@ -141,7 +141,7 @@ export function birthdayCardSvg(c: BirthdayCardInput): string {
   const titleFont = serif
     ? "Georgia, 'Playfair Display', 'Times New Roman', serif"
     : "'Poppins', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
-  const bodyFont = "'Inter', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
+  const bodyFont = "'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
   const bright = ['#ff5d8f', '#ffc93c', '#5ee7b0', '#6aa9ff', '#b388ff', '#ff8a5b'];
 
   let defs = `<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${bg}"/><stop offset="1" stop-color="${bg2}"/></linearGradient><radialGradient id="glow" cx=".5" cy=".3" r=".55"><stop offset="0" stop-color="${withAlpha(accent, 0.45)}"/><stop offset="1" stop-color="${withAlpha(accent, 0)}"/></radialGradient><clipPath id="photo"><circle cx="300" cy="235" r="105"/></clipPath>`;

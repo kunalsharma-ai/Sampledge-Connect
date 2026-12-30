@@ -9,7 +9,7 @@ import {
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { alpha, fonts, radius, space } from '../../theme/themes';
+import { alpha, weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { ChoiceButton } from '../calendar/Fields';
 import { Text } from '../Text';
@@ -123,7 +123,10 @@ export function AnnouncementLine({ post }: { post: HubPost }) {
   return (
     <View style={{ gap: 5 }}>
       <View style={[styles.kind, { backgroundColor: urgent ? '#B91C1C' : alpha(color, 0.15) }]}>
-        <Text variant="meta" style={{ color: urgent ? '#fff' : color, fontFamily: fonts.semibold }}>
+        <Text
+          variant="meta"
+          style={{ color: urgent ? '#fff' : color, fontWeight: weights.semibold }}
+        >
           {k.emoji} {k.label}
         </Text>
       </View>

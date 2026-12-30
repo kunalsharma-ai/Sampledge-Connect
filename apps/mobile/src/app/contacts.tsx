@@ -45,7 +45,7 @@ import { Text } from '../components/Text';
 import { useApp, useWorkspace } from '../state/AppProvider';
 import { useCalls, useConversations } from '../state/hooks';
 import { useContacts, usePhonebookMatches } from '../state/useContacts';
-import { alpha, fonts, radius, space } from '../theme/themes';
+import { alpha, weights, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { EmptyState } from '../ui/EmptyState';
 import { PressableScale } from '../ui/PressableScale';
@@ -549,7 +549,7 @@ function ContactsScreen() {
           }
           renderSectionHeader={({ section }) => (
             <View style={styles.letter}>
-              <Text variant="label" style={{ color: look.ink, fontFamily: fonts.bold }}>
+              <Text variant="label" style={{ color: look.ink, fontWeight: weights.bold }}>
                 {section.title}
               </Text>
             </View>
@@ -808,7 +808,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.18)',
   },
-  heroTitle: { color: '#fff', fontFamily: fonts.bold, fontSize: 18, lineHeight: 22 },
+  heroTitle: { color: '#fff', fontWeight: weights.bold, fontSize: 18, lineHeight: 22 },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -817,7 +817,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     height: 38,
   },
-  input: { flex: 1, fontFamily: fonts.regular, fontSize: 15, height: 38, paddingVertical: 0 },
+  input: { flex: 1, fontWeight: weights.regular, fontSize: 15, height: 38, paddingVertical: 0 },
   chips: { paddingHorizontal: space.lg, gap: space.sm, paddingBottom: space.sm },
   chip: {
     flexDirection: 'row',

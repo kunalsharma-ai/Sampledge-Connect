@@ -43,7 +43,7 @@ import { Text } from '../../components/Text';
 import { confirmThen } from '../../lib/confirm';
 import { useDirectory } from '../../state/hooks';
 import { useHubActions, useHubPeople, useHubRead } from '../../state/useCommunityHub';
-import { fonts, radius, space, type as typeScale } from '../../theme/themes';
+import { weights, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { EmptyState } from '../../ui/EmptyState';
 import { withSection } from '../../ui/section';
@@ -379,7 +379,7 @@ function People({
             ) : null}
           </View>
           {p.role && p.role !== 'member' ? (
-            <Text variant="label" tone="accent" style={{ fontFamily: fonts.semibold }}>
+            <Text variant="label" tone="accent" style={{ fontWeight: weights.semibold }}>
               {p.role === 'owner' ? 'Owner' : 'Admin'}
             </Text>
           ) : null}

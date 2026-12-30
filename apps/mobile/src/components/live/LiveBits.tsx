@@ -31,7 +31,7 @@ import {
   type LiveRoom,
 } from '../../state/useLive';
 import { useOnline } from '../../state/useWorld';
-import { fonts, radius, space } from '../../theme/themes';
+import { weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { EmojiArt } from '../creative/EmojiArt';
 import { Text } from '../Text';
@@ -564,7 +564,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
-  pillText: { color: '#fff', fontFamily: fonts.semibold, fontSize: 12, lineHeight: 15 },
+  pillText: { color: '#fff', fontWeight: weights.semibold, fontSize: 12, lineHeight: 15 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#fff' },
   round: {
     width: 44,
@@ -603,7 +603,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 4,
   },
-  caption: { color: '#fff', fontFamily: fonts.medium, fontSize: 11, lineHeight: 14 },
+  caption: { color: '#fff', fontWeight: weights.medium, fontSize: 11, lineHeight: 14 },
   count: {
     position: 'absolute',
     top: -4,
@@ -616,7 +616,7 @@ export const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: '#F9A825',
   },
-  countText: { color: '#1b1200', fontFamily: fonts.bold, fontSize: 11, lineHeight: 14 },
+  countText: { color: '#1b1200', fontWeight: weights.bold, fontSize: 11, lineHeight: 14 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   tile: { flexGrow: 1, flexBasis: '30%', borderRadius: radius.md, padding: space.md, gap: 2 },
 });

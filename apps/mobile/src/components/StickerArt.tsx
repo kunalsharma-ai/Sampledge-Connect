@@ -1,7 +1,7 @@
 import { STICKER_TONE_COLORS, type StickerDef } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Text as RNText, View } from 'react-native';
-import { fonts } from '../theme/themes';
+import { weights } from '../theme/themes';
 
 /**
  * A library sticker (docs/messaging.md → Stickers): a gradient badge with a big emoji and its
@@ -35,7 +35,7 @@ export function StickerArt({ sticker, size }: { sticker: StickerDef; size: numbe
           adjustsFontSizeToFit
           style={{
             color: c.text,
-            fontFamily: fonts.bold,
+            fontWeight: weights.bold,
             fontSize: size * 0.11,
             textAlign: 'center',
             textTransform: 'uppercase',

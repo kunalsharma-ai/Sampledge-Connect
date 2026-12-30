@@ -21,7 +21,7 @@ import { Text } from '../../components/Text';
 import { useApp } from '../../state/AppProvider';
 import { useTenantRole } from '../../state/hooks';
 import { useInNetwork } from '../../state/useNetwork';
-import { alpha, fonts, radius, space } from '../../theme/themes';
+import { alpha, weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
 type Tab = 'home' | 'guides' | 'faqs';
@@ -118,7 +118,7 @@ export default function HelpCenter() {
               style={{
                 flex: 1,
                 color: '#0B3B2B',
-                fontFamily: fonts.regular,
+                fontWeight: weights.regular,
                 fontSize: 15,
                 padding: 0,
               }}

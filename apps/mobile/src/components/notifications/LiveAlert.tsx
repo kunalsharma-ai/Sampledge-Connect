@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import type { LocalNotification } from '../../db/store';
 import { LIVE_SAYS } from '../../lib/liveAlerts';
-import { fonts, radius } from '../../theme/themes';
+import { weights, radius } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Avatar } from '../Avatar';
 import { Text } from '../Text';
@@ -74,7 +74,7 @@ export function LiveAlert({
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.white} numberOfLines={2}>
-            <Text style={[styles.white, { fontFamily: fonts.bold }]}>{name}</Text>{' '}
+            <Text style={[styles.white, { fontWeight: weights.bold }]}>{name}</Text>{' '}
             {LIVE_SAYS[n.kind]}
           </Text>
           {n.preview ? (

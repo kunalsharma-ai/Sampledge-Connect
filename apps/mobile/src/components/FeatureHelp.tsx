@@ -12,7 +12,7 @@ import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { alpha, fonts, radius, space } from '../theme/themes';
+import { alpha, weights, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { PressableScale } from '../ui/PressableScale';
 import { Text } from './Text';
@@ -46,7 +46,7 @@ export function HelpMark({ size = 16 }: { size?: number }) {
       <Text
         style={{
           color: BRAND.goldLight,
-          fontFamily: fonts.bold,
+          fontWeight: weights.bold,
           fontSize: size * 0.62,
           lineHeight: size * 0.8,
           includeFontPadding: false,
@@ -92,7 +92,7 @@ export function HeaderTitleWithHelp({ title, id }: { title: string; id: FeatureH
       <Text
         numberOfLines={1}
         style={{
-          fontFamily: fonts.semibold,
+          fontWeight: weights.semibold,
           fontSize: 17,
           color: theme.colors.text,
           flexShrink: 1,
@@ -202,14 +202,14 @@ export function GuideView({
             </Text>
             <Text
               variant="label"
-              style={{ color: 'rgba(255,255,255,0.88)', fontFamily: fonts.regular }}
+              style={{ color: 'rgba(255,255,255,0.88)', fontWeight: weights.regular }}
             >
               {entry.summary}
             </Text>
             {audience ? (
               <View style={styles.audience}>
                 <Ionicons name="shield-checkmark" size={11} color="#3D2A00" />
-                <Text variant="meta" style={{ color: '#3D2A00', fontFamily: fonts.semibold }}>
+                <Text variant="meta" style={{ color: '#3D2A00', fontWeight: weights.semibold }}>
                   {audience}
                 </Text>
               </View>
@@ -254,7 +254,7 @@ export function GuideView({
           {entry.how.map((step, i) => (
             <View key={i} style={{ flexDirection: 'row', gap: space.sm }}>
               <View style={styles.step}>
-                <Text style={{ color: BRAND.goldLight, fontFamily: fonts.bold, fontSize: 12 }}>
+                <Text style={{ color: BRAND.goldLight, fontWeight: weights.bold, fontSize: 12 }}>
                   {i + 1}
                 </Text>
               </View>
@@ -277,7 +277,7 @@ export function GuideView({
                   color={BRAND.goldInk}
                   style={{ marginTop: 2 }}
                 />
-                <Text variant="label" style={{ flex: 1, fontFamily: fonts.regular }}>
+                <Text variant="label" style={{ flex: 1, fontWeight: weights.regular }}>
                   {t}
                 </Text>
               </View>

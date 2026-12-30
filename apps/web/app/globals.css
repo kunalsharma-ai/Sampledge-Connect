@@ -2,8 +2,6 @@
 @import '@sampledge/design-tokens/themes.css';
 @import '@sampledge/design-tokens/tailwind.css';
 @import '@sampledge/ui/styles.css';
-@import '@fontsource-variable/inter';
-@import '@fontsource-variable/plus-jakarta-sans';
 @import './sections.css';
 @import './iconverse.css';
 @import './landing.css';
