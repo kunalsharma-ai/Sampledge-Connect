@@ -47,6 +47,7 @@ import {
 import { Button, Field, Input, Textarea, cn, useToast } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { isConnect } from '@/lib/connect-mode';
 import { useProfileUpload, useProfileWriter } from '@/lib/identity';
 import { lookStyle } from './look-style';
 
@@ -536,122 +537,136 @@ export function ProjectsEditor({
               </select>
             </Field>
           </div>
-          <div className="flex flex-col gap-1.5">
-            <p className="text-label text-text">Pictures, videos and documents</p>
-            <div className="flex flex-wrap gap-2">
-              {x.media.map((m) => (
-                <span
-                  key={m.attachmentId}
-                  className="relative flex h-16 w-24 items-center justify-center overflow-hidden rounded-lg border border-border bg-surface text-meta text-text-muted"
-                >
-                  {m.kind === 'image' && previews[m.attachmentId] ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={previews[m.attachmentId]} alt="" className="size-full object-cover" />
-                  ) : (
-                    <span className="flex flex-col items-center gap-0.5 px-1 text-center">
-                      <FileText className="size-4" aria-hidden />
-                      <span className="line-clamp-1 text-[10px]">{m.name ?? m.kind}</span>
+          {isConnect() ? null : (
+            <>
+              <div className="flex flex-col gap-1.5">
+                <p className="text-label text-text">Pictures, videos and documents</p>
+                <div className="flex flex-wrap gap-2">
+                  {x.media.map((m) => (
+                    <span
+                      key={m.attachmentId}
+                      className="relative flex h-16 w-24 items-center justify-center overflow-hidden rounded-lg border border-border bg-surface text-meta text-text-muted"
+                    >
+                      {m.kind === 'image' && previews[m.attachmentId] ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={previews[m.attachmentId]}
+                          alt=""
+                          className="size-full object-cover"
+                        />
+                      ) : (
+                        <span className="flex flex-col items-center gap-0.5 px-1 text-center">
+                          <FileText className="size-4" aria-hidden />
+                          <span className="line-clamp-1 text-[10px]">{m.name ?? m.kind}</span>
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        aria-label="Remove file"
+                        onClick={() =>
+                          set(x.id, {
+                            media: x.media.filter((y) => y.attachmentId !== m.attachmentId),
+                          })
+                        }
+                        className="absolute right-0.5 top-0.5 rounded-full bg-black/60 p-0.5 text-white"
+                      >
+                        <X className="size-3" />
+                      </button>
                     </span>
-                  )}
-                  <button
-                    type="button"
-                    aria-label="Remove file"
-                    onClick={() =>
-                      set(x.id, { media: x.media.filter((y) => y.attachmentId !== m.attachmentId) })
-                    }
-                    className="absolute right-0.5 top-0.5 rounded-full bg-black/60 p-0.5 text-white"
-                  >
-                    <X className="size-3" />
-                  </button>
-                </span>
-              ))}
-              {x.media.length < 10 ? (
-                <label className="flex h-16 w-24 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-border text-meta text-text-muted hover:border-accent hover:text-accent">
-                  {uploading === x.id ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <ImagePlus className="size-4" />
-                  )}
-                  Add files
-                  <input
-                    type="file"
-                    multiple
-                    className="sr-only"
-                    accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime,application/pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
-                    onChange={(e) => {
-                      void addFiles(x, e.target.files);
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
-              ) : null}
-            </div>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <p className="text-label text-text">Links</p>
-            {x.links.map((l, i) => (
-              <div key={i} className="flex gap-2">
-                <select
-                  aria-label="Link type"
-                  className={cn(select, 'w-28')}
-                  value={l.type}
-                  onChange={(e) =>
-                    set(x.id, {
-                      links: x.links.map((y, j) =>
-                        j === i ? { ...y, type: e.target.value as typeof l.type } : y,
-                      ),
-                    })
-                  }
-                >
-                  <option value="link">Link</option>
-                  <option value="video">Video</option>
-                  <option value="document">Document</option>
-                </select>
-                <Input
-                  aria-label="Link label"
-                  placeholder="Label"
-                  value={l.label ?? ''}
-                  maxLength={60}
-                  onChange={(e) =>
-                    set(x.id, {
-                      links: x.links.map((y, j) => (j === i ? { ...y, label: e.target.value } : y)),
-                    })
-                  }
-                />
-                <Input
-                  aria-label="Link address"
-                  placeholder="example.com/case-study"
-                  value={l.url}
-                  maxLength={300}
-                  onChange={(e) =>
-                    set(x.id, {
-                      links: x.links.map((y, j) => (j === i ? { ...y, url: e.target.value } : y)),
-                    })
-                  }
-                />
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  aria-label="Remove link"
-                  onClick={() => set(x.id, { links: x.links.filter((_, j) => j !== i) })}
-                >
-                  <X />
-                </Button>
+                  ))}
+                  {x.media.length < 10 ? (
+                    <label className="flex h-16 w-24 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-border text-meta text-text-muted hover:border-accent hover:text-accent">
+                      {uploading === x.id ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        <ImagePlus className="size-4" />
+                      )}
+                      Add files
+                      <input
+                        type="file"
+                        multiple
+                        className="sr-only"
+                        accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime,application/pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
+                        onChange={(e) => {
+                          void addFiles(x, e.target.files);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  ) : null}
+                </div>
               </div>
-            ))}
-            {x.links.length < 6 ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="self-start"
-                onClick={() =>
-                  set(x.id, { links: [...x.links, { url: '', label: null, type: 'link' }] })
-                }
-              >
-                <Plus /> Add link
-              </Button>
-            ) : null}
-          </div>
+              <div className="flex flex-col gap-1.5">
+                <p className="text-label text-text">Links</p>
+                {x.links.map((l, i) => (
+                  <div key={i} className="flex gap-2">
+                    <select
+                      aria-label="Link type"
+                      className={cn(select, 'w-28')}
+                      value={l.type}
+                      onChange={(e) =>
+                        set(x.id, {
+                          links: x.links.map((y, j) =>
+                            j === i ? { ...y, type: e.target.value as typeof l.type } : y,
+                          ),
+                        })
+                      }
+                    >
+                      <option value="link">Link</option>
+                      <option value="video">Video</option>
+                      <option value="document">Document</option>
+                    </select>
+                    <Input
+                      aria-label="Link label"
+                      placeholder="Label"
+                      value={l.label ?? ''}
+                      maxLength={60}
+                      onChange={(e) =>
+                        set(x.id, {
+                          links: x.links.map((y, j) =>
+                            j === i ? { ...y, label: e.target.value } : y,
+                          ),
+                        })
+                      }
+                    />
+                    <Input
+                      aria-label="Link address"
+                      placeholder="example.com/case-study"
+                      value={l.url}
+                      maxLength={300}
+                      onChange={(e) =>
+                        set(x.id, {
+                          links: x.links.map((y, j) =>
+                            j === i ? { ...y, url: e.target.value } : y,
+                          ),
+                        })
+                      }
+                    />
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label="Remove link"
+                      onClick={() => set(x.id, { links: x.links.filter((_, j) => j !== i) })}
+                    >
+                      <X />
+                    </Button>
+                  </div>
+                ))}
+                {x.links.length < 6 ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="self-start"
+                    onClick={() =>
+                      set(x.id, { links: [...x.links, { url: '', label: null, type: 'link' }] })
+                    }
+                  >
+                    <Plus /> Add link
+                  </Button>
+                ) : null}
+              </div>
+            </>
+          )}
           <label className="flex items-center gap-2 text-label text-text">
             <input
               type="checkbox"
@@ -755,14 +770,16 @@ export function AwardsEditor({ value, onChange }: { value: ProfileSections; onCh
             />
           </Field>
           <YearMonth label="Date" value={a.date} onChange={(v) => set(a.id, { date: v })} />
-          <Field label="Credential or news link" htmlFor={`aw-${a.id}-u`} hint="Optional">
-            <Input
-              id={`aw-${a.id}-u`}
-              value={a.url ?? ''}
-              maxLength={300}
-              onChange={(e) => set(a.id, { url: e.target.value || null })}
-            />
-          </Field>
+          {isConnect() ? null : (
+            <Field label="Credential or news link" htmlFor={`aw-${a.id}-u`} hint="Optional">
+              <Input
+                id={`aw-${a.id}-u`}
+                value={a.url ?? ''}
+                maxLength={300}
+                onChange={(e) => set(a.id, { url: e.target.value || null })}
+              />
+            </Field>
+          )}
           <Field label="Description" htmlFor={`aw-${a.id}-d`} hint="Optional">
             <Input
               id={`aw-${a.id}-d`}

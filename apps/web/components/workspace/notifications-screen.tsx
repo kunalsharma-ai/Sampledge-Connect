@@ -9,6 +9,7 @@ import {
   AlarmClock,
   Flame,
   AtSign,
+  BriefcaseBusiness,
   Award,
   Bell,
   CakeSlice,
@@ -119,6 +120,11 @@ export const NOTIFICATION_KIND: Record<
   follow: { icon: UserPlus, verb: 'started following you' },
   follow_request: { icon: UserRoundPlus, verb: 'asked to follow you' },
   follow_accepted: { icon: UserCheck, verb: 'accepted your follow request' },
+  // Jobs (docs/jobs.md).
+  job_match: { icon: BriefcaseBusiness, verb: 'posted a job that fits you' },
+  job_application: { icon: BriefcaseBusiness, verb: 'is interested in your job' },
+  job_answer: { icon: BriefcaseBusiness, verb: 'answered your application' },
+  job_comment: { icon: BriefcaseBusiness, verb: 'wrote about a job' },
   // People discovery (docs/discovery.md).
   invite_joined: { icon: PartyPopper, verb: 'joined through your invite' },
   prospect_reminder: { icon: AlarmClock, verb: 'is on your To invite list' },

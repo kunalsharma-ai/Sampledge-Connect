@@ -119,8 +119,9 @@ const SCOPE_PATHS: Record<Scope, RegExp> = {
   prospects: /^\/v1\/network\/(prospects|invites\/personal)/,
   /** Recent People searches under the search bar (docs/discovery.md → Search bar). */
   recentSearches: /^\/v1\/network\/recent-searches/,
+  savedSearches: /^\/v1\/network\/saved-searches/,
   /** The Console changed the section (docs/network.md → Console settings). */
-  config: /^\/v1\/network\/(config|people|suggestions|active|me$)/,
+  config: /^\/v1\/(network\/(config|people|suggestions|active|me$)|connect\/people\/)/,
 };
 
 export function NetworkProvider({ children }: { children: React.ReactNode }) {

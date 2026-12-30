@@ -858,6 +858,29 @@ export const FEATURE_HELP = [
     related: ['network', 'communities'],
   },
   {
+    id: 'jobs',
+    title: 'Jobs',
+    category: 'network',
+    audience: 'everyone',
+    summary: 'Post a job, or find one and apply.',
+    what: 'One list of open jobs with a search box, one form to post a job, and My jobs with who applied to yours and where you applied.',
+    why: 'Find work, or people for your work, without leaving SampConnect.',
+    where: {
+      web: 'Jobs in the navigation.',
+      mobile: 'On the web for now. News about jobs shows in Activity.',
+    },
+    how: [
+      'Open a job and select Apply now. A CV as PDF or Word, up to 3 MB, is optional.',
+      'Or write under the job, with “I’m interested”.',
+      'To find somebody, select Post a job and fill in the form.',
+    ],
+    tips: [
+      'Your CV is seen only by the person who posted that job.',
+      'A phone number or e-mail address in a comment is hidden from everybody else.',
+    ],
+    related: ['network-people'],
+  },
+  {
     id: 'communities',
     title: 'Communities',
     category: 'network',

@@ -1,13 +1,13 @@
 'use client';
 import * as React from 'react';
 import {
+  BriefcaseBusiness,
   Ban,
   Bell,
   BellOff,
   Check,
   EllipsisVertical,
   Flag,
-  MapPin,
   Plus,
   QrCode,
   ShieldHalf,
@@ -18,20 +18,24 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import type {
-  DiscoverCard,
-  MutualConnectionsPage,
-  NetworkPerson,
-  PersonWithRelationship,
-  Relationship,
+import {
+  countryByCode,
+  type DiscoverCard,
+  type MutualConnectionsPage,
+  type NetworkPerson,
+  type PersonWithRelationship,
+  type Relationship,
 } from '@sampledge/contracts';
 import { Avatar, Button, Dialog, DialogContent, Skeleton, cn } from '@sampledge/ui';
+import { Flag as CountryFlag } from '../auth/country';
 import { BlueTick } from '../profile/blue-tick';
+import { AttributeTags, StatusBadge } from '../profile/status-badge';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
-import { isConnect } from '@/lib/connect-mode';
 import { useNetworkConfig } from '@/lib/network';
+import { useConnect } from '@/lib/connect';
+import { openJobs } from '@/lib/jobs';
 import { ConfirmDialog } from '../games/confirm-dialog';
 import { ShareProfileDialog } from '../profile/share-profile';
 import { bannerGradient } from '../profile/profile-cover';
@@ -50,6 +54,44 @@ type OnMessage = ((id: string) => void) | null;
 /** Their headline, or what they put as their work. Never what somebody is inside a workspace. */
 export const headlineOf = (p: NetworkPerson, card?: DiscoverCard) =>
   p.headline || [card?.title, card?.company].filter(Boolean).join(' at ');
+
+/** Jobs somebody has open: a status that says "Hiring" is no vacancy, this is. */
+export function JobsLink({ person, card }: { person: NetworkPerson; card?: DiscoverCard }) {
+  const connect = useConnect();
+  const n = card?.openJobs ?? 0;
+  if (!n || (connect && !connect.has('jobs'))) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => openJobs({ by: { userId: person.userId, name: person.displayName } })}
+      data-testid="view-jobs"
+      className="inline-flex h-6 max-w-full shrink-0 items-center gap-1 rounded-full border border-accent/50 px-2 text-[11.5px] font-semibold text-accent transition-colors hover:bg-accent-soft"
+    >
+      <BriefcaseBusiness className="size-3 shrink-0" aria-hidden />
+      <span className="truncate">{n === 1 ? 'View job' : `View ${n} jobs`}</span>
+    </button>
+  );
+}
+
+/** The flag with the name of the country, and the city or state where they show it. */
+export function Place({ card, className }: { card?: DiscoverCard; className?: string }) {
+  if (!card?.country) return null;
+  const country = countryByCode(card.country)?.name ?? card.country;
+  return (
+    <span
+      data-testid="person-place"
+      className={cn(
+        'flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-text-muted',
+        className,
+      )}
+    >
+      <CountryFlag code={card.country} className="h-3 w-[18px]" />
+      <span className="min-w-0 truncate">
+        {[card.city || card.region, country].filter(Boolean).join(', ')}
+      </span>
+    </span>
+  );
+}
 
 /**
  * Everything that is not the main button, in one menu: the same on cards, in lists, on the small
@@ -303,8 +345,7 @@ function FollowIcon({
 }) {
   const act = useAct();
   const on = r.following || r.followRequested;
-  // Following is no part of SampConnect in the panels.
-  if (isConnect() || (!r.canFollow && !on)) return null;
+  if (!r.canFollow && !on) return null;
   return (
     <Button
       size="icon-sm"
@@ -384,6 +425,8 @@ export function PersonTile({
   onDismiss,
 }: CardProps) {
   const { openProfile } = useProfileViewer();
+  const main = card?.attributes?.[0];
+  const says = headlineOf(person, card);
   return (
     <article
       aria-label={person.displayName}
@@ -415,18 +458,35 @@ export function PersonTile({
           size="lg"
           className="transition-transform duration-200 group-hover:scale-105 motion-reduce:group-hover:scale-100 [&>span:first-child]:size-14 [&>span:first-child]:text-body"
         />
+        {card?.badge ? <StatusBadge badge={card.badge} small className="mt-1.5" /> : null}
         <span className="mt-2 line-clamp-1 max-w-full break-all text-label font-semibold text-text">
           {person.displayName}
           <BlueTick userId={person.userId} />
         </span>
-        <span className="line-clamp-1 max-w-full break-words text-[12px] leading-4 text-text-muted">
-          {headlineOf(person, card) || `@${person.handle}`}
-        </span>
+        {main ? (
+          <span className="line-clamp-1 max-w-full break-words text-[12px] font-semibold leading-4 text-accent">
+            {main.label}
+            {main.credential === 'self_declared' ? (
+              <span className="font-normal text-text-muted"> (self-declared)</span>
+            ) : null}
+          </span>
+        ) : null}
+        {main && says.toLowerCase().startsWith(main.label.toLowerCase()) ? null : (
+          <span className="line-clamp-1 max-w-full break-words text-[12px] leading-4 text-text-muted">
+            {says || `@${person.handle}`}
+          </span>
+        )}
       </button>
+      <Place card={card} className="mt-1 max-w-full" />
+      {card?.openJobs ? (
+        <span className="mt-1.5 max-w-full">
+          <JobsLink person={person} card={card} />
+        </span>
+      ) : null}
       <Common
         person={person}
         relation={relation}
-        reason={reason ?? card?.interests?.[0] ?? card?.skills?.[0] ?? card?.city}
+        reason={reason ?? card?.interests?.[0] ?? card?.skills?.[0]}
         className="mt-1 max-w-full"
       />
       <div className="mt-auto flex w-full items-center gap-1.5 pt-2.5">
@@ -499,12 +559,7 @@ export function PersonCard({
           <p className="line-clamp-2 break-words text-meta text-text-muted">
             {headlineOf(person, card) || `@${person.handle}`}
           </p>
-          {card?.location ? (
-            <p className="mt-0.5 flex items-center gap-1 text-[12px] text-text-subtle">
-              <MapPin className="size-3 shrink-0" aria-hidden />
-              <span className="truncate">{card.city || card.location}</span>
-            </p>
-          ) : null}
+          <Place card={card} className="mt-1" />
         </div>
         <div className="-me-1.5 -mt-1.5 shrink-0">
           {onDismiss ? (
@@ -514,6 +569,17 @@ export function PersonCard({
           )}
         </div>
       </div>
+      {card?.badge ? (
+        <div>
+          <StatusBadge badge={card.badge} small />
+        </div>
+      ) : null}
+      {card?.openJobs ? (
+        <div>
+          <JobsLink person={person} card={card} />
+        </div>
+      ) : null}
+      {card?.attributes?.length ? <AttributeTags items={card.attributes} max={3} /> : null}
       {tags.length ? (
         <p className="flex flex-wrap gap-1">
           {tags.map((s) => (
@@ -601,6 +667,13 @@ export function PersonItem({
         <p className="truncate text-meta text-text-muted">
           {headlineOf(person, card) || `@${person.handle}`}
         </p>
+        {card?.badge || card?.country ? (
+          <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            {card.badge ? <StatusBadge badge={card.badge} small /> : null}
+            <Place card={card} />
+            <JobsLink person={person} card={card} />
+          </span>
+        ) : null}
         {relation?.mutualConnections ? (
           <p className="text-[12px] text-text-subtle">
             <MutualButton person={person} count={relation.mutualConnections} />

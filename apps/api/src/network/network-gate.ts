@@ -16,6 +16,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/network' },
   // Everyone in the Network, A to Z (docs/discovery.md → Everyone).
   { prefix: '/v1/connect/people', methods: ['GET'] },
+  // Jobs (docs/jobs.md): every route checks whose job or application it is.
+  { prefix: '/v1/jobs' },
   { prefix: '/v1/auth' },
   { prefix: '/v1/me' },
   // Maintenance and announcements are for everyone (docs/maintenance.md).

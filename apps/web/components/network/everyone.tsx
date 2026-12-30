@@ -1,9 +1,14 @@
 'use client';
 import * as React from 'react';
-import type { ConnectPeoplePage, NetworkView } from '@sampledge/contracts';
+import {
+  PEOPLE_SEGMENT_LABELS,
+  type ConnectPeoplePage,
+  type NetworkView,
+} from '@sampledge/contracts';
 import { Button, StateView, cn } from '@sampledge/ui';
 import { useConnectPages } from '@/lib/connect';
 import { useNetwork } from '@/lib/network';
+import { useProfileViewer } from '../profile/profile-viewer';
 import { LoadMore } from '../connect/load-more';
 import { MainAction } from './connect';
 import { NO_QUERY, ViewSwitch, isAsked, queryString, type PeopleQuery } from './filters';
@@ -65,6 +70,18 @@ const letterOf = (name: string) => {
   return /^[A-Z]$/.test(c) ? c : '#';
 };
 
+/** What to do when nobody fits: one step that usually helps. */
+const hint = (q: PeopleQuery) =>
+  q.picks.cities?.length
+    ? 'Take the city away to look in the whole state.'
+    : q.picks.regions?.length
+      ? 'Take the state away to look in the whole country.'
+      : q.picks.countries?.length
+        ? 'Take the country away to look everywhere.'
+        : q.segment
+          ? 'Look under Everyone, or try another word.'
+          : 'Try a shorter word, or take a filter away.';
+
 export function Everyone({
   onMessage,
   query: asked,
@@ -105,6 +122,8 @@ export function Everyone({
       ),
     [net, reload],
   );
+  const { editProfile } = useProfileViewer();
+  const sensitive = asked.segment === 'caregiver' || asked.segment === 'patient';
   const filtered = isAsked(asked);
   const cell = (p: ConnectPeoplePage['items'][number]) => ({
     person: p.person,
@@ -114,28 +133,62 @@ export function Everyone({
   });
   return (
     <section aria-label="People" data-testid="everyone">
-      <div className="mb-2 flex items-center justify-between gap-2 px-1">
-        <h2 aria-live="polite" className="min-w-0 truncate text-label font-semibold text-text">
-          {filtered ? 'Results' : letter ? `Names with ${letter.toUpperCase()}` : 'Everyone'}
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-1">
+        <h2
+          aria-live="polite"
+          className={cn(
+            'min-w-0 truncate text-label font-semibold text-text',
+            // A phone gives the words a line of their own.
+            (asked.text.trim() || asked.segment) && 'max-sm:basis-full',
+          )}
+        >
+          {asked.text.trim()
+            ? `${asked.text.trim()} –`
+            : asked.segment && !letter
+              ? PEOPLE_SEGMENT_LABELS[asked.segment]
+              : filtered
+                ? 'Results'
+                : letter
+                  ? `Names with ${letter.toUpperCase()}`
+                  : 'Everyone'}
           {typeof first?.total === 'number' ? (
             <span className="ms-1.5 font-normal text-text-subtle">
-              {first.total.toLocaleString()}
+              {asked.text.trim()
+                ? `${first.total.toLocaleString()} ${first.total === 1 ? 'person' : 'people'} found`
+                : first.total.toLocaleString()}
             </span>
           ) : null}
         </h2>
         <div className="flex shrink-0 items-center gap-2">
           <select
             aria-label="Order"
-            value={asked.sort}
+            value={asked.sort === 'best' && !asked.text.trim() ? 'newest' : asked.sort}
             onChange={(e) => onQuery({ ...asked, sort: e.target.value as PeopleQuery['sort'] })}
             className="h-9 rounded-full border border-border bg-surface px-3 text-meta text-text"
           >
+            {asked.text.trim() ? <option value="best">Best match</option> : null}
             <option value="newest">Recently joined</option>
             <option value="name">A to Z</option>
           </select>
           <ViewSwitch value={view} onChange={onView} />
         </div>
       </div>
+      {sensitive ? (
+        <p className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl bg-accent-soft px-4 py-2.5 text-meta text-text">
+          <span className="min-w-0 flex-1 basis-56">
+            Only people who chose to be here are shown. You can join, and leave again at any time.
+          </span>
+          <Button
+            size="sm"
+            variant="secondary"
+            className="rounded-full"
+            onClick={() => editProfile('identity')}
+            data-testid="join-segment"
+          >
+            Show me here
+          </Button>
+        </p>
+      ) : null}
       {byName ? <LetterBar value={letter} onChange={setLetter} /> : null}
       {error && !items ? (
         <StateView
@@ -198,7 +251,9 @@ export function Everyone({
           }
           description={
             filtered
-              ? 'Try another word, or take a filter away.'
+              ? sensitive
+                ? 'Only people who chose to be here are shown.'
+                : hint(asked)
               : letter
                 ? 'Choose another letter, or All.'
                 : 'People appear here as they join.'
