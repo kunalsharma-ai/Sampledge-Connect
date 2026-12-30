@@ -101,6 +101,9 @@ import { trustSafetyMigration } from './163-trust-safety.js';
 import { safetyLadderMigration } from './164-safety-ladder.js';
 import { recipientProtectionMigration } from './165-recipient-protection.js';
 import { internalRolesMigration } from './191-internal-roles.js';
+import { profileBasicsMigration } from './193-profile-basics.js';
+import { savedSearchesMigration } from './194-saved-searches.js';
+import { jobsMigration } from './195-jobs.js';
 import { panelKnocksMigration } from './174-panel-knocks.js';
 import { learningLibraryMigration } from './176-learning-library.js';
 import { learningReadingMigration } from './177-learning-reading.js';
@@ -316,6 +319,9 @@ export const MIGRATIONS: Migration[] = [
   publicStatusesMigration,
   rewardsPolicyMigration,
   internalRolesMigration,
+  profileBasicsMigration,
+  savedSearchesMigration,
+  jobsMigration,
 ];
 
 /**

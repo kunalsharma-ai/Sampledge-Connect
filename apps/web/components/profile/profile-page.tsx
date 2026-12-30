@@ -40,6 +40,7 @@ import { CompletionCard } from './completion';
 import { BirthdayPage } from '../celebrations/birthday-page';
 import { BirthdayBadge } from '../celebrations/effects';
 import { avatarUrl } from '@/components/workspace/helpers';
+import { AttributeTags, StatusBadge, badgeRing } from './status-badge';
 import { ClosedNote, ConnectProfile, MyPortrait } from '../connect/profile';
 import { AboutCards } from './about-cards';
 import { CoverButton, IdentityCard, Portrait, ProfileLayout, Shortcuts } from './identity-card';
@@ -334,7 +335,7 @@ function ProfileBody({
         ? ('unseen' as const)
         : ('seen' as const)
       : ('none' as const),
-    frame: frameGradient(streaks?.frame),
+    frame: badgeRing(p.badge) ?? frameGradient(streaks?.frame),
     onOpen:
       statuses.length && onOpenStatus
         ? onOpenStatus
@@ -421,6 +422,8 @@ function ProfileBody({
               ) : null}
             </>
           }
+          badge={p.badge ? <StatusBadge badge={p.badge} /> : null}
+          tags={p.attributes?.length ? <AttributeTags items={p.attributes} /> : null}
           headline={
             p.headline ? (
               <p

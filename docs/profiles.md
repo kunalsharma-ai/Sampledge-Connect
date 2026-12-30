@@ -86,6 +86,28 @@ A profile with all three parts complete has a blue tick behind the name: in list
   When the last thing is there, congratulations are shown once. There are no reminders by push or e-mail.
 - The phone app does not show it yet.
 
+## Basic information
+
+`packages/contracts/src/profile-basics.ts`. Names, birthday, contact, place, education and work, as a panel's basic profile asks for them.
+Members of MADP's panels never type them again: MADP sends them when somebody has joined. Others fill them in.
+
+- Every line starts as **Only me** and is opened one by one. Ways to reach somebody, the full names, the birthday, the
+  children and the address can go to connections at most, never to everyone.
+- What the person writes here wins over the panel until they take the panel's answer back.
+- Stored encrypted, and not used by search unless the line is open to everyone.
+
+## Attributes
+
+A few words that say who somebody is ("Gamer", "Sales Executive"). They pick them, one stands first. MADP keeps the list.
+Caregivers and people living with a condition appear only after they said yes to it themselves, and can leave any time.
+A professional title is **self-declared** until MADP checked it.
+
+## Status badge
+
+One line at the photo: hiring, open to work, freelance and so on, from MADP's list or in own words. The person chooses the
+shape, the colour, who sees it and until when. What a badge _means_ decides who is found with "Hiring" or "Open to work" and who
+hears of a new [job](jobs.md). It never covers the face.
+
 ## Cover photo
 
 The whole picture is kept (up to 2400 px on the long edge, 2.5 MB) with its **framing**:

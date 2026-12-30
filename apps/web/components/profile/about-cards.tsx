@@ -2,7 +2,9 @@
 import * as React from 'react';
 import { motion } from 'motion/react';
 import {
+  BookOpen,
   BriefcaseBusiness,
+  CalendarCheck,
   ChevronDown,
   CircleUserRound,
   ExternalLink,
@@ -13,15 +15,23 @@ import {
   Lock,
   Pencil,
   Plus,
+  Star,
   UserCheck,
   type LucideIcon,
 } from 'lucide-react';
 import {
+  BASIC_FIELDS,
+  EMPLOYMENT_LABELS,
+  FREELANCE_LABELS,
   INTEREST_GROUPS,
+  JOB_SEARCH_LABELS,
+  NETWORKING_LABELS,
   PROFICIENCY_LABELS,
   PROFILE_AUDIENCE_LABELS,
   RELATIONSHIP_LABELS,
   SOCIAL_LABELS,
+  START_LABELS,
+  WORKPLACE_LABELS,
   countryByCode,
   experienceSpan,
   socialLink,
@@ -35,6 +45,8 @@ import {
 import { cn, useToast } from '@sampledge/ui';
 import { isConnect } from '@/lib/connect-mode';
 import { birthdayText, useMyProfile } from '@/lib/profile';
+import { basicText, useMyBasics } from '@/lib/profile-identity';
+import { refTitle } from './more-editor';
 import { SocialIcon, socialTint } from './social-icon';
 
 /** The three choices everybody understands. The privacy page has the finer ones. */
@@ -52,7 +64,7 @@ export const PROFILE_BLOCKS = {
     icon: CircleUserRound,
     tone: '#2563eb',
     step: 'basic',
-    fields: ['about', 'location', 'birthday', 'languages', 'personal'],
+    fields: ['about', 'location', 'languages', 'personal'],
   },
   work: {
     title: 'Professional',
@@ -60,6 +72,20 @@ export const PROFILE_BLOCKS = {
     tone: '#0f766e',
     step: 'skills',
     fields: ['work', 'company', 'skills', 'education', 'awards'],
+  },
+  more: {
+    title: 'Writing and volunteering',
+    icon: BookOpen,
+    tone: '#4f46e5',
+    step: 'experience',
+    fields: ['publications', 'volunteer'],
+  },
+  availability: {
+    title: 'Availability',
+    icon: CalendarCheck,
+    tone: '#15803d',
+    step: 'availability',
+    fields: ['availability'],
   },
   interests: {
     title: 'Personal interests',
@@ -177,7 +203,7 @@ function Block({
         >
           <b.icon className="size-[18px]" />
         </span>
-        <h3 className="min-w-0 flex-1 truncate text-body font-semibold text-text">{b.title}</h3>
+        <h3 className="min-w-0 flex-1 break-words text-body font-semibold text-text">{b.title}</h3>
         {onEdit ? (
           <>
             {filled ? <BlockAudience block={id} /> : null}
@@ -352,25 +378,85 @@ export function AboutCards({
         ] as [string, string])
       : null,
     p.pronouns ? (['Pronouns', p.pronouns] as [string, string]) : null,
-    s.gender ? (['Gender', s.gender] as [string, string]) : null,
+    s.gender && !(p.basics ?? []).some((b) => b.id === 'gender')
+      ? (['Gender', s.gender] as [string, string])
+      : null,
     s.relationship
       ? (['Relationship', RELATIONSHIP_LABELS[s.relationship]] as [string, string])
       : null,
-    !isConnect() && p.email ? (['Email', p.email] as [string, string]) : null,
-    !isConnect() && p.phone ? (['Phone', p.phone] as [string, string]) : null,
+    !onEdit && !isConnect() && p.email ? (['Email', p.email] as [string, string]) : null,
+    !onEdit && !isConnect() && p.phone ? (['Phone', p.phone] as [string, string]) : null,
+    // Lines they opened to you. The state stands with the place already.
+    ...(onEdit ? [] : (p.basics ?? []))
+      .filter((b) => !(b.id === 'state' && place.includes(b.value)))
+      .map((b) => [BASIC_FIELDS[b.id].label, basicText(b.id, b.value)] as [string, string]),
   ];
+  const av = s.availability;
+  const looking = !!av && av.jobSearch !== 'closed';
+  const available = [
+    looking ? (['Job', JOB_SEARCH_LABELS[av.jobSearch]] as [string, string]) : null,
+    looking && av.roles.length ? (['As', av.roles.join(', ')] as [string, string]) : null,
+    looking && (av.employmentTypes.length || av.workplaces.length)
+      ? ([
+          'Kind of work',
+          [
+            ...av.employmentTypes.map((x) => EMPLOYMENT_LABELS[x]),
+            ...av.workplaces.map((x) => WORKPLACE_LABELS[x]),
+          ].join(', '),
+        ] as [string, string])
+      : null,
+    looking && av.locations.length
+      ? (['Places', av.locations.join(', ')] as [string, string])
+      : null,
+    looking && av.start ? (['Can start', START_LABELS[av.start]] as [string, string]) : null,
+    av && av.freelance !== 'no'
+      ? ([
+          'Freelance',
+          [FREELANCE_LABELS[av.freelance], av.freelanceNote].filter(Boolean).join('. '),
+        ] as [string, string])
+      : null,
+    av?.networking.length
+      ? (['Interested in', av.networking.map((x) => NETWORKING_LABELS[x]).join(', ')] as [
+          string,
+          string,
+        ])
+      : null,
+  ];
+  const publications = s.publications ?? [];
+  const volunteer = s.volunteer ?? [];
+  const industries = (s.industryExperience ?? []).filter((x) => x.industry);
+  const special = s.specialisations ?? [];
+  const featured = s.featured.flatMap((f) => {
+    const title = f.ref ? refTitle(s, f.ref) : f.url && !isConnect() ? f.title : null;
+    return title ? [{ id: f.id, title, url: f.ref ? null : f.url }] : [];
+  });
+  const month = (d: { year: number; month: number | null } | null) =>
+    d
+      ? new Date(Date.UTC(d.year, (d.month ?? 1) - 1, 1)).toLocaleDateString(undefined, {
+          year: 'numeric',
+          ...(d.month ? { month: 'short' } : {}),
+          timeZone: 'UTC',
+        })
+      : '';
   const working = !!(
     jobs.length ||
     s.education.length ||
     skills.length ||
     s.industry ||
     s.careerSummary ||
-    credentials.length
+    credentials.length ||
+    industries.length ||
+    special.length ||
+    featured.length ||
+    s.projects?.length
   );
   const nothing =
     !onEdit &&
     !basic.some(Boolean) &&
     !working &&
+    !available.some(Boolean) &&
+    !publications.length &&
+    !volunteer.length &&
     !s.interests.length &&
     !contact.length &&
     !sites.length;
@@ -390,6 +476,7 @@ export function AboutCards({
         empty="Where you live, your birthday and the languages you speak"
       >
         <Rows rows={basic} />
+        {onEdit ? <OwnBasics /> : null}
       </Block>
       <Block
         id="interests"
@@ -417,6 +504,31 @@ export function AboutCards({
         empty="What you do or study, and what you are good at"
         className="@2xl:col-span-2"
       >
+        {featured.length ? (
+          <ul className="mb-4 grid gap-2 @lg:grid-cols-2 @3xl:grid-cols-3" data-testid="featured">
+            {featured.map((f) => (
+              <li
+                key={f.id}
+                className="flex min-w-0 items-center gap-2 rounded-2xl px-3 py-2.5 text-label font-medium text-text"
+                style={{ background: `${tone}14` }}
+              >
+                <Star className="size-4 shrink-0" style={{ color: tone }} aria-hidden />
+                {f.url ? (
+                  <a
+                    href={f.url}
+                    target="_blank"
+                    rel="noopener noreferrer nofollow"
+                    className="min-w-0 break-words hover:underline"
+                  >
+                    {f.title}
+                  </a>
+                ) : (
+                  <span className="min-w-0 break-words">{f.title}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <div className="grid gap-x-8 gap-y-4 @2xl:grid-cols-2">
           <div className="min-w-0">
             {now || s.industry ? (
@@ -437,6 +549,40 @@ export function AboutCards({
               <>
                 <Sub>Skills</Sub>
                 <ProfileChips items={skills} strong={s.topSkills} tone={tone} />
+              </>
+            ) : null}
+            {special.length ? (
+              <>
+                <Sub>Specialised in</Sub>
+                <ProfileChips items={special} tone={tone} />
+              </>
+            ) : null}
+            {industries.length ? (
+              <>
+                <Sub>Industry experience</Sub>
+                <ProfileChips
+                  items={industries.map(
+                    (x) => `${x.industry}, ${x.years} ${x.years === 1 ? 'year' : 'years'}`,
+                  )}
+                  tone={tone}
+                />
+              </>
+            ) : null}
+            {isConnect() && s.projects?.length ? (
+              <>
+                <Sub>Projects</Sub>
+                <ul className="flex flex-col gap-2">
+                  {s.projects.map((x) => (
+                    <li key={x.id} className="min-w-0">
+                      <p className="break-words text-label font-medium text-text">{x.title}</p>
+                      {x.description ? (
+                        <p className="line-clamp-3 break-words text-meta text-text-muted">
+                          {x.description}
+                        </p>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
               </>
             ) : null}
             {credentials.length ? (
@@ -490,6 +636,54 @@ export function AboutCards({
           ) : null}
         </div>
       </Block>
+      <Block
+        id="availability"
+        onEdit={onEdit}
+        filled={available.some(Boolean)}
+        empty="Looking for a job, freelance work or new contacts? Say it here"
+      >
+        <Rows rows={available} />
+      </Block>
+      <Block
+        id="more"
+        onEdit={onEdit}
+        filled={!!(publications.length || volunteer.length)}
+        empty="What you wrote, and what you do for others"
+      >
+        {publications.length ? (
+          <>
+            <Sub>Publications</Sub>
+            <Steps
+              tone={PROFILE_BLOCKS.more.tone}
+              items={publications.map((x) => ({
+                id: x.id,
+                title: x.title,
+                place: [x.publisher, x.authors && `with ${x.authors}`].filter(Boolean).join(', '),
+                time: month(x.date),
+                text: x.description,
+              }))}
+            />
+          </>
+        ) : null}
+        {volunteer.length ? (
+          <>
+            <Sub>Volunteering</Sub>
+            <Steps
+              tone={PROFILE_BLOCKS.more.tone}
+              items={volunteer.map((x) => ({
+                id: x.id,
+                title: x.role,
+                place: x.organization,
+                time: x.start
+                  ? `${month(x.start)} to ${x.end ? month(x.end) : 'today'}`
+                  : month(x.end),
+                text: x.description,
+                now: !x.end,
+              }))}
+            />
+          </>
+        ) : null}
+      </Block>
       {/* A profile in a panel carries no way to reach somebody outside it. */}
       {isConnect() ? null : (
         <Block
@@ -524,6 +718,56 @@ export function AboutCards({
         </Block>
       )}
     </div>
+  );
+}
+
+/** Your own basic lines with who sees each. Others get only what you opened. */
+function OwnBasics() {
+  const { data } = useMyBasics();
+  const [all, setAll] = React.useState(false);
+  // The place and the birthday stand above.
+  const lines = (data?.fields ?? []).filter(
+    (l) => l.value && !['country', 'city', 'state'].includes(l.id),
+  );
+  if (!data) return null;
+  if (!lines.length)
+    return data.fromPanel && !data.syncedAt ? (
+      <p className="mt-3 text-meta text-text-muted">
+        Your basic information is on its way from your panel.
+      </p>
+    ) : null;
+  return (
+    <>
+      <dl className="mt-3 grid gap-x-6 gap-y-3 @lg:grid-cols-2" data-testid="own-basics">
+        {(all ? lines : lines.slice(0, 6)).map((l) => {
+          const Icon = AUDIENCE_ICON[l.audience];
+          return (
+            <div key={l.id} className="min-w-0">
+              <dt className="flex items-center gap-1 text-[12px] text-text-subtle">
+                {BASIC_FIELDS[l.id].label}
+                <Icon
+                  className="size-3"
+                  role="img"
+                  aria-label={PROFILE_AUDIENCE_LABELS[l.audience].label}
+                />
+              </dt>
+              <dd className="break-words text-label font-normal text-text">
+                {basicText(l.id, l.value!)}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+      {lines.length > 6 ? (
+        <button
+          type="button"
+          onClick={() => setAll(!all)}
+          className="mt-2 min-h-9 text-meta font-medium text-accent hover:underline"
+        >
+          {all ? 'Show less' : `Show all ${lines.length}`}
+        </button>
+      ) : null}
+    </>
   );
 }
 

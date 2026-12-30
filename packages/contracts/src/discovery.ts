@@ -1,3 +1,5 @@
+import type { ShownAttribute } from './profile-attributes.js';
+import type { ShownBadge } from './profile-badge.js';
 import { z } from 'zod';
 import { ClientIdSchema } from './ids.js';
 import { countryByCode } from './phone.js';
@@ -96,6 +98,11 @@ export interface DiscoverCard {
   /** Cover photo, a path on the API, with how it is framed. */
   coverUrl?: string | null;
   coverFraming?: CoverInfo | null;
+  /** Main attribute first (docs/profiles.md → Attributes). */
+  attributes?: ShownAttribute[];
+  badge?: ShownBadge | null;
+  /** Jobs of theirs that are open right now; a "Hiring" status alone says nothing about that. */
+  openJobs?: number;
 }
 
 export interface DiscoverPerson extends PersonWithRelationship {

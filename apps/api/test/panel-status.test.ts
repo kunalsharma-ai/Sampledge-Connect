@@ -481,37 +481,34 @@ describe('a profile that is still being filled in', () => {
     ).toBeNull();
   });
 
-  it('takes what somebody does for a living, and no links, featured things or projects', async () => {
-    expect((await as(ann, 'PATCH', '/v1/me/profile/full', { skills: ['Baking'] })).status).toBe(
-      200,
-    );
-    for (const body of [
-      { websites: [{ url: 'https://demo.example.invalid', label: 'Demo' }] },
-      {
-        projects: [
-          {
-            id: 'p1',
-            title: 'Demo project',
-            kind: 'personal',
-            status: 'ongoing',
-            description: '',
-            role: '',
-            outcomes: '',
-            start: null,
-            end: null,
-            skills: [],
-            links: [],
-            media: [],
-            featured: false,
-            experienceId: null,
-          },
-        ],
-      },
-    ])
-      expect(
-        (await as(ann, 'PATCH', '/v1/me/profile/full', body)).status,
-        JSON.stringify(body),
-      ).toBe(403);
+  it('takes what somebody does for a living and projects in words, but no links to the outside', async () => {
+    const project = (links: object[]) => ({
+      projects: [
+        {
+          id: 'p1',
+          title: 'Demo project',
+          kind: 'personal',
+          status: 'ongoing',
+          description: '',
+          role: '',
+          outcomes: '',
+          start: null,
+          end: null,
+          skills: [],
+          links,
+          media: [],
+          featured: false,
+          experienceId: null,
+        },
+      ],
+    });
+    const link = { type: 'link', label: 'Demo', url: 'https://demo.example.invalid' };
+    const save = async (body: object) =>
+      (await as(ann, 'PATCH', '/v1/me/profile/full', body)).status;
+    expect(await save({ skills: ['Baking'] })).toBe(200);
+    expect(await save(project([]))).toBe(200);
+    expect(await save(project([link]))).toBe(403);
+    expect(await save({ websites: [{ label: 'Demo', url: link.url }] })).toBe(403);
   });
 
   it('opens Iconverse Studio, without uploads and without rules for others', async () => {

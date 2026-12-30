@@ -102,6 +102,7 @@ const THEIRS: [field: string, tables: Table[]][] = [
       'network_blocks',
       'network_connections',
       'network_recent_searches',
+      'network_saved_searches',
       'network_suggestion_dismissals',
       'network_status_comments',
     ],
@@ -119,9 +120,13 @@ const THEIRS: [field: string, tables: Table[]][] = [
       'insight_subjects',
       'network_prospects',
       'network_status_lists',
+      'job_files',
     ],
   ],
-  ['authorId', ['birthday_wishes']],
+  ['creatorId', ['jobs']],
+  ['applicantId', ['job_applications']],
+  ['jobCreatorId', ['job_applications', 'job_comments']],
+  ['authorId', ['birthday_wishes', 'job_comments']],
   [
     'userId',
     [

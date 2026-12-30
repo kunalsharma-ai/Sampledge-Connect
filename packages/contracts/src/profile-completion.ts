@@ -56,9 +56,11 @@ export function completionPercent(parts: readonly ProfilePart[]): number {
 export const PROFILE_STEPS = [
   'intro',
   'photos',
+  'identity',
   'basic',
   'skills',
   'experience',
+  'availability',
   'interests',
   'links',
   'privacy',

@@ -344,6 +344,8 @@ export const ReportSchema = z.object({
     'comment',
     'live',
     'live_comment',
+    'job',
+    'job_comment',
   ]),
   targetId: ServerIdSchema,
   reason: z.enum(REPORT_REASONS),
@@ -592,6 +594,7 @@ export interface NetworkChangedEvent {
     | 'prospects'
     /** Your recent People searches (docs/discovery.md → Search bar). */
     | 'recentSearches'
+    | 'savedSearches'
     /** The Console changed the Network section, or your weekly requests changed. */
     | 'config';
   id?: string;
@@ -608,6 +611,8 @@ export const REPORT_TARGETS = [
   'comment',
   'live',
   'live_comment',
+  'job',
+  'job_comment',
 ] as const;
 export type ReportTarget = (typeof REPORT_TARGETS)[number];
 export const REPORT_STATUSES = ['open', 'actioned', 'dismissed'] as const;

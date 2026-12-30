@@ -65,6 +65,7 @@ const CONNECT: Nav[] = [
   ['reading', 'Knowledge Hub', 'book-open-text', 'book-open-live', 'book'],
   ['learning', 'Discovery Hub', 'earth', 'globe-spin', 'earth'],
   ['people', 'Network', 'user-round-plus', 'people-wave', 'person-add'],
+  ['jobs', 'Jobs', 'briefcase-business', 'briefcase-shine', 'briefcase'],
 ];
 const BUSINESS: Nav[] = [
   ['business-inbox', 'Business Inbox', 'inbox', 'inbox-drop', 'mail'],

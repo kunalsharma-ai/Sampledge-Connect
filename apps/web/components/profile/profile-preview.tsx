@@ -38,6 +38,7 @@ import { StatusViewer } from '../network/status';
 import { MainAction, useAct } from '../network/connect';
 import { MoreActions, MutualButton } from '../network/person-card';
 import { ConnectNote } from './profile-network';
+import { AttributeTags, StatusBadge } from './status-badge';
 import { ProfileCover } from './profile-cover';
 import { useProfileSafety } from './profile-safety';
 import { SocialIcon, socialTint } from './social-icon';
@@ -464,6 +465,8 @@ function Card({
           {p.headline || p.title ? (
             <p className="mt-1.5 text-label font-normal text-text">{p.headline ?? p.title}</p>
           ) : null}
+          {p.badge ? <StatusBadge badge={p.badge} small className="mt-2" /> : null}
+          {p.attributes?.length ? <AttributeTags items={p.attributes} className="mt-2.5" /> : null}
           <AccountStatusCard userId={p.userId} className="mt-3" />
           {!p.limited ? <StatusAvatarCard userId={p.userId} className="mt-3 w-fit" /> : null}
         </motion.div>

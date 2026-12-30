@@ -21,6 +21,7 @@ export const SECTION_MODULE: Record<ConnectSection, ModuleId> = {
   'knowledge-hub': 'reading',
   'discovery-hub': 'learning',
   network: 'people',
+  jobs: 'jobs',
   messages: 'messages',
 };
 
@@ -93,6 +94,7 @@ export function connectTarget(section: string | null): string {
 /** One line under the names that need it. */
 export const SECTION_HINT: Partial<Record<ModuleId, string>> = {
   people: 'Discover & connect',
+  jobs: 'Find work or people',
   messages: 'Chat with your connections',
   reading: 'Daily news and e-books',
   learning: 'World, space and facts',

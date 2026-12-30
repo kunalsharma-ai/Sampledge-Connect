@@ -52,6 +52,7 @@ const TOPIC_OF: Record<NotificationCategory, NotificationTopic> = {
   publishing: 'posts',
   work: 'work',
   loop: 'work',
+  jobs: 'work',
   games: 'games',
   streaks: 'achievements',
   achievements: 'achievements',

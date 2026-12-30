@@ -60,6 +60,10 @@ also followers, invites, blocked people and privacy.
   Professionals, Education, Location, New members, Mutual connections; several at once), and a
   **More filters** panel with order, interest or skill, role, school, city, industry and country. Filters
   in use stand below as chips that take themselves away.
+- **Tabs and filters** MADP chooses: everyday life, work, healthcare, and caregivers and patients who said yes themselves. A filter
+  that MADP took away is closed on the server too.
+- **Results** have the tabs All, People, Jobs, Hiring and Services & Freelancers. Hiring is what somebody says about
+  themselves; Jobs are open [jobs](jobs.md).
 - **Sections** (`components/network/suggestions.tsx`), while nothing is asked: who wants to connect,
   recently active, people you may know, new members, your interests, professionals, topics to
   browse, popular and near you. Each looks different, and `GET /v1/network/shelves` puts everybody in one

@@ -285,23 +285,25 @@ export function ProfileSectionsMain({ p }: { p: RichProfile }) {
         </Section>
       ) : null}
 
-      {!hid('work') && s.featured.length ? (
+      {!hid('work') && s.featured.some((f) => f.url) ? (
         <Section title="Featured" tone="featured" icon={<Star />}>
           <div className="grid gap-2 sm:grid-cols-2">
-            {s.featured.map((f) => (
-              <a
-                key={f.id}
-                href={f.url}
-                target="_blank"
-                rel="noopener noreferrer nofollow"
-                className="group rounded-2xl border border-border bg-surface-raised p-3 transition hover:-translate-y-0.5 hover:border-accent"
-              >
-                <p className="text-label font-semibold text-text group-hover:text-accent">
-                  {f.title}
-                </p>
-                <p className="truncate text-meta text-text-muted">{host(f.url)}</p>
-              </a>
-            ))}
+            {s.featured.map((f) =>
+              f.url ? (
+                <a
+                  key={f.id}
+                  href={f.url}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  className="group rounded-2xl border border-border bg-surface-raised p-3 transition hover:-translate-y-0.5 hover:border-accent"
+                >
+                  <p className="text-label font-semibold text-text group-hover:text-accent">
+                    {f.title}
+                  </p>
+                  <p className="truncate text-meta text-text-muted">{host(f.url)}</p>
+                </a>
+              ) : null,
+            )}
           </div>
         </Section>
       ) : null}
