@@ -1,3 +1,4 @@
+import { learnPageAt, learnPages } from './learning-books.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -239,5 +240,17 @@ describe('the look', () => {
     expect(learnBannerShown(b, '2026-12-31')).toBe(true);
     expect(learnBannerShown(b, '2027-01-01')).toBe(false);
     expect(learnBannerShown({ ...b, title: '' }, '2026-12-01')).toBe(false);
+  });
+});
+
+describe('pages of a book', () => {
+  const contents = [{ words: 600 }, { words: 0 }, { words: 250 }];
+  it('are counted the same on every screen, one after another through the chapters', () => {
+    expect(learnPages(contents)).toBe(5);
+    expect(learnPageAt(contents, 0, 0)).toBe(1);
+    expect(learnPageAt(contents, 0, 0.5)).toBe(2);
+    expect(learnPageAt(contents, 0, 1)).toBe(3);
+    expect(learnPageAt(contents, 1, 1)).toBe(4);
+    expect(learnPageAt(contents, 2, 1)).toBe(5);
   });
 });

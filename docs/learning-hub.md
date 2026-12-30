@@ -162,6 +162,29 @@ than 80 years (`LEARN_PD_YEARS`), not only that it is free in the United States.
   Progress, bookmarks, saved, favourite, finished and history are kept with the person (`learn_reading`),
   seen by nobody else, and deleted with the account.
 
+#### The pages (`page-look.ts`, `pages.tsx`, `pages.css`)
+
+- **Every book has designed pages, old and new**, with nothing to set per book: colours and letters come from its cover
+  (`learnCover`), the pattern from its genre (`MOTIFS`), the pictures of a chapter from `learnChapterArt`. They are our
+  own renders. Books about grave subjects keep quiet pictures.
+- **The text is never touched.** The opening of a chapter, the small pictures between paragraphs and the end of a chapter
+  are drawn around the blocks and are hidden from screen readers where they only decorate.
+- A reader chooses the design (as the book, garden, ocean, sunset, royal, old paper, starry or plain) and the colour of
+  the page (light, warm, sepia, dark). `page-look.test.ts` holds every pair to a contrast of 4.5.
+- **Page numbers** are counted from the words (`learnPages`, 250 to a page), so they are the same on every screen.
+- Pages turn only where movement is set to full. A chapter read to its end gets a tick (`learn_reading.read`).
+- **Key points, words and a question** below a chapter are written by admins in MADP (`parts.aid`). A chapter without
+  them shows nothing; nothing is made up by a machine.
+- Books that open on their own site can't be designed here. Comics keep their own pages; the room around them has the
+  book's colours.
+
+#### The notepad (`notepad.tsx`)
+
+Beside the text on a wide screen, a sheet from below on a phone. A note belongs to a page, a chapter or the whole book
+and is kept as a `learn_notes` row like any other note, so it is in My Reading too. It saves itself 0.9 seconds after the
+last letter, when the page is left, and again every 5 seconds while the connection is away. Search, expand, minimise,
+and delete after a second question. Private like highlights: no admin address returns it.
+
 ### Quizzes, journeys and yours
 
 - A round is ten questions made from `bank.json` by `learnRound`: the same seed gives the same round.
@@ -289,14 +312,14 @@ the derived file stays open under the same licence.
 
 ### Covers
 
-No publisher's cover is copied and no picture is made by AI. 158 objects and 29 backgrounds are modelled and
+No publisher's cover is copied and no picture is made by AI. 163 objects and 29 backgrounds are modelled and
 rendered by our own scripts (Blender); `learnCover()` puts them together by rule: the title's words, then the
 subjects, then the genre choose the objects; the genre gives the colours and letters; the book's id the rest.
 A test makes the covers of all 5,374 books of the first list and allows no two alike. The best known have a cover
 chosen by hand (`PICKED`). The title is drawn as text, measured with the font's real widths (`cover-type.ts`), so
 it is never cut and stays sharp; movement is CSS only and stops when less movement is asked for.
 
-To add an object: a function in `o4.py`, its name in `LEARN_ART`, its words in `WORDS`; then
+To add an object: a function in `o5.py`, its name in `LEARN_ART`, its words in `WORDS`; then
 
 ```
 cd scripts/learning/covers && python run.py out 600 30 name && python pack.py out ../../../apps/web/public/learning/covers/art
@@ -315,6 +338,8 @@ collection, so nobody's bookmarks, highlights, notes or progress moved.
 - **Files** arrive in pieces of at most 1 MB, are put together, looked through for scripts and viruses' usual tricks, and
   only then replace the old file. Chapters and pages keep their places, and a reader whose place is gone starts at the
   nearest one. Everything is in MongoDB; nothing is written to the server's disk.
+- **Key points** of a chapter: `PUT books/:id/parts/:n/aid`, books made of chapters only. A replaced file keeps them, the
+  chapters read and the page of every note with the chapter of the same name.
 - **States**: draft, review, scheduled, published, hidden, archived, removed. `publishable` names what is missing.
 - **What comes with the app** (`apps/api/data`): complete Wikisource books whose authors died more than 80 years ago,
   the Pepper&Carrot comics (CC BY) and links to StoryWeaver (CC BY). A removed book does not come back with the next
@@ -322,6 +347,24 @@ collection, so nobody's bookmarks, highlights, notes or progress moved.
 - **For children**: the Kids' Story World shows books with a children's age group only. Teens stay without the hub unless
   the panel rules allow it.
 - `apps/api/test/digital-library.test.ts` and the last tests of `learning-library.spec.ts` cover it.
+
+### Great books of India
+
+The Bhagavad Gita, the Ramayan (Ramcharitmanas), the Mahabharat, the Ashtavakra Gita and Chanakya Niti in Hindi, and
+the last two in English; the English Gita, Ramayan and Mahabharat were in the first library already. The shelf "Bharat
+ke Mahan Granth" (`LEARN_GREAT_BOOKS`) shows Hindi and English side by side, first on the home page; migration 203 adds
+it where the shelves were saved before.
+
+- **Only old editions**: the texts come from books of 1890 to 1925, read from Hindi Wikisource and Internet Archive
+  scans. No Gita Press, ISKCON, Osho or Gandhi translation is used: those are not free here. Tilak, Sapre, Dwivedi and
+  Surendranath Tagore died more than 80 years ago. When Raghunathji, Baijnath, Jalim Singh and Meharchand died is not
+  known; their editions are more than 120 years old and were accepted by the owner on 30 December 2026.
+- **Checked by rule**: verse numbers without a gap (700 in the Gita, 298 in the Ashtavakra Gita, every doha of the seven
+  kaands), the beats of every line of the Ramcharitmanas, and words no scan confirms. Nobody has read all of it.
+- **What is ours**: the short Hindi meanings of the Ashtavakra Gita. What is left out is said in the book and in its credit.
+- **Covers**: a chariot, a conch, a bow, a peacock feather and a palm-leaf book. No face of a god or a hero is drawn.
+- To change a text: `scripts/learning/build-epics.mjs`. A running app only adds books it does not have; a book it has
+  keeps its text.
 
 ## Console
 

@@ -384,6 +384,9 @@ export class TenantDb {
   get gameOffersDue(): Collection<TenantCollections['game_offers']> {
     return this.db.collection<TenantCollections['game_offers']>('game_offers');
   }
+  get gameChallengesDue(): Collection<TenantCollections['game_challenges']> {
+    return this.db.collection<TenantCollections['game_challenges']>('game_challenges');
+  }
   get gameSeekersAll(): Collection<TenantCollections['game_seekers']> {
     return this.db.collection<TenantCollections['game_seekers']>('game_seekers');
   }
@@ -671,6 +674,7 @@ export class TenantDb {
       rank_follows: c('rank_follows'),
       rank_cheers: c('rank_cheers'),
       game_offers: c('game_offers'),
+      game_challenges: c('game_challenges'),
       game_meets: c('game_meets'),
       game_scores: c('game_scores'),
       game_matches: c('game_matches'),

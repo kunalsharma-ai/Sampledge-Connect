@@ -200,6 +200,9 @@ async function serve(page: Page) {
         ...n, id: `n${notes.length + 1}`, part: n.part ?? 0, from: n.from ?? 0, to: n.to ?? 0, ink: n.ink ?? null, text: n.text ?? '', book: n.book ?? null,
         title: here.title, partTitle: `Chapter ${(n.part ?? 0) + 1}`,
         quote: learnSlice(chapter(n.part ?? 0), n.from ?? 0, n.to ?? 0), createdAt: now, updatedAt: now,
+        ...n, id: `n${notes.length + 1}`, part: n.part ?? 0, from: n.from ?? 0, to: n.to ?? 0, ink: n.ink ?? null, page: 1, text: n.text ?? '', book: n.book ?? null,
+        title: n.kind === 'news' ? news[0]!.title : here.title, partTitle: n.kind === 'news' ? '' : `Chapter ${(n.part ?? 0) + 1}`,
+        quote: learnSlice(n.kind === 'news' ? story : chapter(n.part ?? 0), n.from ?? 0, n.to ?? 0), createdAt: now, updatedAt: now,
       }; // prettier-ignore
         notes = [...notes, made];
         return json(made);
@@ -254,6 +257,7 @@ async function serve(page: Page) {
         const n = Number(path.at(-1));
         return json({
         n, title: `Chapter ${n + 1}`, blocks: chapter(n),
+        aid: n ? null : { points: ['The lamp never stops'], words: [{ word: 'Keeper', means: 'Who looks after the light' }], question: 'Would you stay?' },
       }); // prettier-ignore
       }
       if (path.endsWith('/find'))
@@ -478,22 +482,80 @@ test('books: find, read, keep a place, and go on from there', async ({ page }) =
   await sound(page, 'note');
   await page.getByTestId('note-save').click();
   await expect(page.getByTestId('note-sheet')).toHaveCount(0);
+  await expect(page.getByTestId('chapter-opening')).toContainText('Chapter 1 of 2, 10 min');
+  await expect(place).toContainText('Page 1 of 16, 0%');
   await page.emulateMedia({ media: 'print' });
   await expect(text).toBeHidden();
   await page.emulateMedia({ media: 'screen' });
 
-  for (const look of ['Light', 'Sepia', 'Dark']) {
+  // On a big screen the notepad is already open beside the text.
+  const pad = page.getByTestId('notepad');
+  const openPad = async () => {
+    if (!(await pad.isVisible())) await page.getByTestId('reader-notes').click();
+  };
+  await openPad();
+  await page.getByTestId('notepad-text').fill('The lighthouse keeper');
+  await expect(page.getByTestId('notepad-state')).toContainText('Saved');
+  await sound(page, 'notepad');
+  await page.getByTestId('notepad-text').fill('The lighthouse keeper is alone');
+  await expect(page.getByTestId('notepad-state')).toContainText('Saving');
+  await expect(page.getByTestId('notepad-state')).toContainText('Saved');
+  await page.getByTestId('notepad-new').click();
+  await page.getByRole('button', { name: 'This chapter' }).click();
+  await page.getByTestId('notepad-text').fill('Who wrote this?');
+  // Words are kept even when the notepad goes away at once.
+  await page.getByTestId('notepad-all').click();
+  await expect(page.getByTestId('note-list').getByRole('listitem')).toHaveCount(2);
+  await page.getByTestId('notepad-search').fill('ALONE');
+  await expect(page.getByTestId('note-list').getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByTestId('note-list')).toContainText('Page 1, Chapter 1');
+  await sound(page, 'notepad-all');
+  await page.getByTestId('notepad-search').fill('');
+  await page.getByRole('button', { name: 'Edit: Who wrote this?' }).click();
+  await expect(page.getByTestId('notepad-text')).toHaveValue('Who wrote this?');
+  await page.getByTestId('notepad-delete').click();
+  await page.getByTestId('notepad-sure').click();
+  await page.getByTestId('notepad-all').click();
+  await expect(page.getByTestId('note-list').getByRole('listitem')).toHaveCount(1);
+  await page.getByTestId('notepad-min').click();
+  await expect(pad).toBeHidden();
+
+  // The end of a chapter: what the admins wrote, and a question that opens the notepad.
+  await page.getByTestId('chapter-question').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('chapter-points')).toContainText('The lamp never stops');
+  await sound(page, 'chapter-end');
+  await page.getByTestId('chapter-write').click();
+  await expect(page.getByTestId('notepad-text')).toHaveValue('Would you stay?\n');
+  await page.getByTestId('notepad-min').click();
+  await page.getByTestId('chapter-next').click();
+  await expect(page.getByTestId('chapter-opening')).toContainText('Chapter 2 of 2');
+  await expect(page.getByTestId('chapter-points')).toHaveCount(0);
+  await page.getByTestId('reader-contents').click();
+  await expect(page.getByTestId('reader-side').getByRole('img', { name: 'Read' })).toHaveCount(1);
+  await page
+    .getByTestId('reader-side')
+    .getByRole('button', { name: /^Chapter 1/ })
+    .click();
+  await expect(text).toContainText('Line 1 of chapter 1');
+
+  for (const look of ['Light', 'Warm', 'Sepia', 'Dark']) {
     await page.getByTestId('reader-look').click();
     await page.getByRole('button', { name: look, exact: true }).click();
     await sound(page, `reader-${look}`);
     await page.getByTestId('reader-side').getByRole('button', { name: 'Close', exact: true }).click(); // prettier-ignore
+  }
+  await page.getByTestId('reader-look').click();
+  for (const d of ['starry', 'plain', 'book']) {
+    await page.getByTestId(`design-${d}`).click();
+    await expect(page.getByTestId('reader')).toHaveAttribute('data-design', d);
+    await expect(page.getByTestId('chapter-opening')).toHaveCount(d === 'plain' ? 0 : 1);
   }
   await page.getByTestId('reader-search').click();
   await page.getByLabel('Words to find').fill('chapter');
   await page.keyboard.press('Enter');
   await page.getByTestId('reader-found').getByRole('button').click();
   await expect(text).toContainText('of chapter 2');
-  await expect(place).toContainText('Chapter 2 of 2, 7');
+  await expect(place).toContainText(/^Page 1[0-3] of 16, 7/);
   await page.getByTestId('reader-mark').click();
   await expect(page.getByText('Bookmark kept')).toBeVisible();
   const was = await place.textContent();
@@ -569,6 +631,11 @@ test('comics and children: a shelf of their own, pages to turn, zoom and strip',
   await page.keyboard.press('0');
   await page.getByTestId('pages-mark').click();
   await expect(page.getByText('Bookmark kept')).toBeVisible();
+  const pad = page.getByTestId('notepad');
+  if (!(await pad.isVisible())) await page.getByTestId('pages-notes').click();
+  await page.getByTestId('notepad-text').fill('Look at the colours');
+  await expect(page.getByTestId('notepad-state')).toContainText('Saved');
+  await page.getByTestId('notepad-min').click();
   await page.getByTestId('pages-strip').click();
   await expect(page.getByTestId('page-picture')).toHaveCount(3);
   await expect(place).toHaveText('Page 2 of 3');

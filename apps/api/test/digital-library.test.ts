@@ -1,4 +1,5 @@
 import { zipSync, strToU8 } from 'fflate';
+import { MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   type LearnBookList,
@@ -18,6 +19,7 @@ import {
   type LibraryReport,
   type Session,
 } from '@sampledge/contracts';
+import { greatBooksMigration } from '../src/database/migrations/203-great-books.js';
 import { TenantDb } from '../src/database/tenant-db.js';
 import { LearnBookImport } from '../src/learning/book-import.service.js';
 import { LearnBooksService } from '../src/learning/books.service.js';
@@ -87,11 +89,16 @@ describe('the library that comes with the app', () => {
     const imp = h.app.get(LearnBookImport);
     expect(await imp.seedWorld()).toBe(true);
     expect(await imp.seedWorld()).toBe(false);
-    // One language is enough here; every text of every language is looked at below.
+    // Thai and the great books of India are enough here; every text is looked at below.
     const db = h.app.get(TenantDb).learning;
     await db.books.updateMany({ _id: { $regex: '^ws-(?!th-)' } }, { $set: { state: 'hidden' } });
-    expect(await imp.shipped()).toBe(true);
+    for (const _ of ['th', 'hi', 'en']) expect(await imp.shipped()).toBe(true);
     expect(await imp.shipped()).toBe(false);
+    const gita = (await me<LearnBookPage>('GET', 'books/mg-hi-gita')).body;
+    expect(gita).toMatchObject({ licence: 'cc-by-sa', rules: { read: 'here', copy: true } });
+    expect(gita.parts).toBe(18);
+    const first = (await me<LearnBookPart>('GET', 'books/mg-hi-gita/parts/0')).body;
+    expect(JSON.stringify(first.blocks[0])).toContain('धर्मक्षेत्रे कुरुक्षेत्रे');
     const start = (await me<LearnBookStart>('GET', 'books/start')).body;
     expect(start.langs.length).toBeGreaterThan(30);
     expect(start.langs[0]!.id).toBe('hi');
@@ -123,6 +130,56 @@ describe('the library that comes with the app', () => {
     }
   }, 120_000);
 
+  it('has the great books of India whole, in Hindi and in English', async () => {
+    const imp = h.app.get(LearnBookImport);
+    const world = new Map(imp.readWorld()!.books.map((b) => [b.id, b.book]));
+    const [hi, en] = [await imp.readTexts('hi'), await imp.readTexts('en')];
+    const all = (id: string) =>
+      (hi[id] ?? en[id])!.map((p) => p.blocks.map((b) => b.s.join('')).join('\n')).join('\n');
+    expect(hi['mg-hi-gita']).toHaveLength(18);
+    expect(hi['mg-hi-mahabharat']).toHaveLength(25);
+    expect(hi['mg-hi-ashtavakra']).toHaveLength(20);
+    expect(hi['mg-hi-chanakya']).toHaveLength(17);
+    expect(en['mg-en-ashtavakra']).toHaveLength(22);
+    expect(en['mg-en-chanakya']).toHaveLength(18);
+    // Every doha of the seven kaands, none skipped.
+    const kaands = new Map<string, number[]>();
+    for (const p of hi['mg-hi-ramcharitmanas']!) {
+      const list = kaands.get(p.title.split(':')[0]!) ?? [];
+      kaands.set(p.title.split(':')[0]!, list);
+      for (const b of p.blocks)
+        if (/^(दोहा|सोरठा)$/.test(b.s[1] ?? ''))
+          for (const m of b.s.join('').matchAll(/॥([०-९]+)(?:\([^)]*\))?॥/g))
+            list.push(Number([...m[1]!].map((c) => '०१२३४५६७८९'.indexOf(c)).join('')));
+    }
+    expect([...kaands.values()].map((l) => Math.max(...l))).toEqual([
+      361, 326, 46, 30, 60, 121, 130,
+    ]);
+    for (const [name, l] of kaands) expect(new Set(l).size, name).toBe(Math.max(...l));
+    for (const id of [...world.keys()].filter((x) => x.startsWith('mg-'))) {
+      expect(all(id), id).not.toMatch(/undefined|\uFFFD|[|{}<>]/);
+      expect(world.get(id)!.credit, id).toBeTruthy();
+    }
+    // Nothing is left out in silence.
+    expect(all('mg-hi-chanakya')).toContain('यहाँ नहीं दिया गया');
+    expect(all('mg-en-chanakya')).toContain('left out here');
+  }, 60_000);
+
+  it('adds their shelf where an admin has saved the shelves before, once', async () => {
+    const mongo = await MongoClient.connect(h.mongoUrl);
+    const db = mongo.db(h.dbName);
+    const t = db.collection<{ _id: string; policy: { collections: { id: string }[] } }>('learn_settings'); // prettier-ignore
+    const kept = await t.findOne({ _id: 'knowledge' });
+    await t.replaceOne({ _id: 'knowledge' }, { policy: { collections: [{ id: 'mine' }] } }, { upsert: true }); // prettier-ignore
+    await greatBooksMigration.up(db);
+    await greatBooksMigration.up(db);
+    const now = await t.findOne({ _id: 'knowledge' });
+    expect(now!.policy.collections.map((c) => c.id)).toEqual(['mahan-granth', 'mine']);
+    if (kept) await t.replaceOne({ _id: 'knowledge' }, kept);
+    else await t.deleteOne({ _id: 'knowledge' });
+    await mongo.close();
+  });
+
   it('turns the pages of a comic, taking each from its source once', async () => {
     const comic = (await me<LearnBookList>('GET', 'books?lang=hi&form=pages')).body;
     expect(comic.total).toBe(2);
@@ -152,14 +209,15 @@ describe('the library that comes with the app', () => {
 
   it('fills the home page: Hindi, every regional language, comics, kids and heritage', async () => {
     const s = (await me<LearnShelves>('GET', 'books/shelves')).body;
-    expect(s.home.map((r) => r.id)).toEqual(['hindi', 'regional', 'international', 'comics', 'kids', 'heritage']); // prettier-ignore
-    expect(s.home[1]!.langs.map((l) => l.id)).toContain('kok');
-    expect(s.home[1]!.langs.map((l) => l.id)).not.toContain('hi');
-    expect(s.home[3]!.books.every((b) => b.form === 'pages')).toBe(true);
+    expect(s.home.map((r) => r.id)).toEqual(['mahan-granth', 'hindi', 'regional', 'international', 'comics', 'kids', 'heritage']); // prettier-ignore
+    expect(s.home[0]!.find).toBeNull();
+    expect(s.home[2]!.langs.map((l) => l.id)).toContain('kok');
+    expect(s.home[2]!.langs.map((l) => l.id)).not.toContain('hi');
+    expect(s.home[4]!.books.every((b) => b.form === 'pages')).toBe(true);
     await me('PUT', 'follow', { langs: ['ta'] });
     await me('PATCH', 'follow', { langs: ['ta'] });
     const t = (await me<LearnShelves>('GET', 'books/shelves')).body;
-    expect(t.home[1]!.langs[0]!.id).toBe('ta');
+    expect(t.home[2]!.langs[0]!.id).toBe('ta');
   });
 });
 
@@ -219,6 +277,28 @@ describe('MADP’s admins', () => {
     expect(JSON.stringify(shown)).not.toMatch(/Asha|madp|"by"|permission/i);
   });
 
+  it('write key points for a chapter, which readers see and which never touch the text', async () => {
+    const path = `/books/${id}/parts/1/aid`;
+    const aid = {
+      points: ['दोस्ती से बड़ा न्याय है।'],
+      words: [{ word: 'पंच', means: 'गाँव का न्यायाधीश' }],
+      question: 'आप क्या करते?',
+    };
+    const before = (await me<LearnBookPart>('GET', `books/${id}/parts/1`)).body;
+    expect(before.aid).toBeNull();
+    const r = await admin<LibraryBookPage>('PUT', path, aid);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.contents.map((c) => c.aid)).toEqual([false, true]);
+    expect(r.body.log[0]).toMatchObject({ action: 'key points saved', detail: 'भाग २' });
+    const now = (await me<LearnBookPart>('GET', `books/${id}/parts/1`)).body;
+    expect(now).toEqual({ ...before, aid });
+    expect((await admin('PUT', path, { points: ['x'.repeat(301)] })).status).toBe(400);
+    expect((await admin('PUT', `/books/${id}/parts/9/aid`, aid)).status).toBe(404);
+    // Only MADP writes them.
+    const other = await api(h, 'PUT', `/v1/panel-network/admin/library${path}`, { token: mia.accessToken, body: aid }); // prettier-ignore
+    expect([401, 403]).toContain(other.status);
+  });
+
   it('replace the file, and every highlight, note, bookmark and place stays', async () => {
     const quote = 'पंच में परमेश्वर वास करते हैं।';
     const part = (await me<LearnBookPart>('GET', `books/${id}/parts/1`)).body;
@@ -226,6 +306,9 @@ describe('MADP’s admins', () => {
     const from = text.indexOf(quote);
     const n = await me<LearnNote>('POST', 'notes', { kind: 'book', item: id, part: 1, scope: 'words', from, to: from + quote.length, text: 'सबसे सुंदर पंक्ति' }); // prettier-ignore
     expect(n.status, JSON.stringify(n.body)).toBe(200 + (n.status % 100));
+    expect(n.body.page).toBe(2);
+    await me('POST', `library/${id}/progress`, { part: 0, at: 1 });
+    await me('POST', `library/${id}/progress`, { part: 0, at: 1 });
     await me('POST', `library/${id}/progress`, { part: 1, at: 0.5 });
     await me('POST', `library/${id}/marks`, { part: 0, at: 0.9, text: 'खाला ने कहा' });
     const r = await send<{ book: LibraryBookPage }>(`/books/${id}/file?format=html`, Buffer.from(`<html><body><h1>नई भूमिका</h1><p>${FILL.repeat(2)}</p><h1>भाग १</h1><p>${FILL.repeat(5)}</p><p>खाला ने कहा, मेरी जायदाद लौटा दो।</p><h1>भाग २</h1><p>सुनो। ${quote}</p><p>${FILL}</p></body></html>`)); // prettier-ignore
@@ -235,10 +318,16 @@ describe('MADP’s admins', () => {
     expect(notes).toHaveLength(1);
     expect(notes[0]).toMatchObject({ part: 2, partTitle: 'भाग २', scope: 'words', text: 'सबसे सुंदर पंक्ति' }); // prettier-ignore
     const now = (await me<LearnBookPart>('GET', `books/${id}/parts/2`)).body;
+    expect(notes[0]!.page).toBe(3);
+    // What was written for a chapter went along with it.
+    expect(now.aid?.question).toBe('आप क्या करते?');
+    expect(r.body.book.contents.map((c) => c.aid)).toEqual([false, false, true]);
+    expect((await admin<LibraryBookPage>('PUT', `/books/${id}/parts/2/aid`, {})).body.contents.some((c) => c.aid)).toBe(false); // prettier-ignore
     expect(now.blocks.map((b) => b.s.join('')).join('\n').slice(notes[0]!.from, notes[0]!.to)).toBe(quote); // prettier-ignore
     const row = (await me<{ row: LearnReadingRow }>('GET', `library/${id}`)).body.row;
     expect(row.part).toBe(2);
     expect(row.marks[0]!.part).toBe(1);
+    expect(row.read).toEqual([1]);
   });
 
   it('keep the licence honest', async () => {

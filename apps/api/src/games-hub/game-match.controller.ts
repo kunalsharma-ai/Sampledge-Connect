@@ -1,13 +1,19 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { GameChallengeService } from './game-challenge.service.js';
+import { MatchOnline } from './match-online.js';
 import { GameMatchService } from './game-match.service.js';
 
 /** Find an Opponent, the Gaming Arena and what happens inside a match (docs/multiplayer.md). */
 @Controller('v1/games/match')
 @UseGuards(AuthGuard)
 export class GameMatchController {
-  constructor(private readonly match: GameMatchService) {}
+  constructor(
+    private readonly match: GameMatchService,
+    private readonly online: MatchOnline,
+    private readonly challenges: GameChallengeService,
+  ) {}
 
   @Get()
   state(@Ctx() ctx: TenantContext) {
@@ -42,6 +48,25 @@ export class GameMatchController {
   @Get('arena')
   arena(@Ctx() ctx: TenantContext, @Query() q: Record<string, string>) {
     return this.match.arena(ctx, q);
+  }
+  /** Who is online now, or players by name with `q`. */
+  @Get('players')
+  players(@Ctx() ctx: TenantContext, @Query() q: Record<string, string>) {
+    return this.online.list(ctx, q);
+  }
+  @Get('challenges')
+  mine(@Ctx() ctx: TenantContext) {
+    return this.challenges.mine(ctx);
+  }
+  @Post('challenges')
+  @HttpCode(200)
+  challenge(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.challenges.send(ctx, body);
+  }
+  @Post('challenges/answer')
+  @HttpCode(200)
+  answerChallenge(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.challenges.answer(ctx, body);
   }
   @Get('friends')
   friends(@Ctx() ctx: TenantContext) {

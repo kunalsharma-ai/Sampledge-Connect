@@ -37,11 +37,14 @@ let helper: Session; // SampConnect support
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 const call = <T>(s: Session, m: Method, path: string, body?: unknown) =>
   api<T>(h, m, path, { token: s.accessToken, ...(body === undefined ? {} : { body }) });
+// A plain count, not a random id: now and then a random id reads as an Aadhaar or card number, and
+// the safety check rightly refuses to publish it.
+let sent = 0;
 const send = (s: Session, body: Record<string, unknown> = {}) =>
   call<VoiceSubmission>(s, 'POST', '/v1/voice/submissions', {
     clientId: uuidv7(),
     categoryId: 'feature',
-    title: `Idea ${uuidv7()}`,
+    title: `Idea ${++sent}`,
     body: 'It would help everyone.',
     route: 'org',
     ...body,
@@ -237,7 +240,7 @@ describe('IdeaSphere', () => {
     const r = await send(s, {
       share,
       route,
-      title: `Dark calendar ${uuidv7()}`,
+      title: `Dark calendar ${++sent}`,
       body: 'Mail me at ravi@example.com',
     });
     const base = route === 'org' ? '/v1/voice-desk' : '/v1/platform/voice';

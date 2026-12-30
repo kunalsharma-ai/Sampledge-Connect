@@ -1306,8 +1306,12 @@ export interface GameSeekerDoc extends TenantOwned {
   offerId: string | null;
   roomId: string | null;
   note: 'declined' | 'expired' | null;
-  /** Blocked either way, and people declined in this search. */
+  /** The section they asked from, when they named no game. */
+  home?: 'games' | 'brain' | null;
+  /** Blocked either way, and people the rules keep apart. */
   skip: string[];
+  /** Turned down (either way), and until when they are not offered again. */
+  passed?: { userId: string; until: Date }[];
   /** Played not long ago: only when nobody else comes. */
   recent: string[];
   since: Date;
@@ -1320,11 +1324,27 @@ export interface GameOfferDoc extends TenantOwned {
   users: [string, string];
   game: string;
   difficulty: import('@sampledge/contracts').Difficulty | null;
+  /** What each of them asked for (null: any game). */
+  wants?: Record<string, string | null>;
+  /** How often the game on the table was changed. */
+  swaps?: number;
   accepted: string[];
   status: 'open' | 'starting' | 'started' | 'declined' | 'expired';
   roomId: string | null;
   expiresAt: Date;
   createdAt: Date;
+}
+/** Somebody asked a player from the list for a game (docs/multiplayer.md → Challenges). */
+export interface GameChallengeDoc extends TenantOwned {
+  /** The one who asked first, then the one who was asked. */
+  users: [string, string];
+  game: string;
+  difficulty: import('@sampledge/contracts').Difficulty | null;
+  status: 'open' | 'starting' | 'accepted' | 'declined' | 'cancelled' | 'expired';
+  roomId: string | null;
+  expiresAt: Date;
+  createdAt: Date;
+  answeredAt: Date | null;
 }
 /** Who met whom in a match: history, no repeats, and the daily limit for ratings. */
 export interface GameMeetDoc extends TenantOwned {
@@ -3759,6 +3779,7 @@ export interface LearnNoteDoc {
   scope: import('@sampledge/contracts').LearnScope;
   from: number;
   to: number;
+  page?: number | null;
   quote: string;
   ink: import('@sampledge/contracts').LearnInk | null;
   text: string;
@@ -3870,6 +3891,8 @@ export interface LearnBookPartDoc {
   n: number;
   title: string;
   blocks: import('@sampledge/contracts').LearnBlock[];
+  /** Key points and more, written by the library's admins. */
+  aid?: import('@sampledge/contracts').LearnAid;
 }
 /** One person and one book. Only that person can read it. */
 export interface LearnReadingDoc {
@@ -3883,6 +3906,8 @@ export interface LearnReadingDoc {
   saved: boolean;
   favourite: boolean;
   marks: import('@sampledge/contracts').LearnMark[];
+  /** Chapters read to their end. */
+  read?: number[];
   openedAt: Date | null;
   updatedAt: Date;
 }
@@ -4561,6 +4586,7 @@ export interface TenantCollections {
   game_solo: GameSoloDoc;
   game_seekers: GameSeekerDoc;
   game_offers: GameOfferDoc;
+  game_challenges: GameChallengeDoc;
   game_meets: GameMeetDoc;
   game_scores: GameScoreDoc;
   game_matches: GameMatchDoc;
