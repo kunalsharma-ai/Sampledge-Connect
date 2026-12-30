@@ -858,6 +858,30 @@ export const FEATURE_HELP = [
     related: ['network', 'communities'],
   },
   {
+    id: 'benefits',
+    title: 'Rewards & Benefits',
+    category: 'network',
+    audience: 'everyone',
+    summary: 'Use the points you earned for vouchers, offers, scratch cards and spins.',
+    what: 'Your points wallet, the rewards you can take with your points, offers of partners, and My Rewards with everything you took.',
+    why: 'Points from games, streaks and Brain Arena get a use.',
+    where: {
+      web: 'Rewards & Benefits in the navigation.',
+      mobile: 'Rewards & Benefits in the menu.',
+    },
+    how: [
+      'Look at your wallet on top: it says how many points you can use and where they came from.',
+      'Select a reward, read what it is and confirm. The points are taken only when you confirm.',
+      'Open My Rewards for the code, how to use it and until when.',
+    ],
+    tips: [
+      'If a reward can’t be delivered, your points come back by themselves.',
+      'Points have no cash value and can’t be sent to somebody else.',
+      'Before you spin or scratch, “Chances” shows how likely each result is.',
+    ],
+    related: ['streaks', 'games'],
+  },
+  {
     id: 'community-posts',
     title: 'Community Posts',
     category: 'network',

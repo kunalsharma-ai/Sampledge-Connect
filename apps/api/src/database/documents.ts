@@ -1,4 +1,17 @@
 import type {
+  BenefitBrandValues,
+  BenefitCategoryValues,
+  BenefitCheck,
+  BenefitDelivery,
+  BenefitGameKind,
+  BenefitGameValues,
+  BenefitOrderState,
+  BenefitPart,
+  BenefitReward,
+  BenefitRewardValues,
+  BenefitSettings,
+  BenefitSource,
+  BenefitTurn,
   ApplicationStatus,
   CpColor,
   CpFormat,
@@ -3271,6 +3284,10 @@ export interface RewardProfileDoc extends TenantOwned {
   equipped?: Partial<import('@sampledge/contracts').LockerEquipped>;
   /** Points spent on redemptions (available = xp − spent; level follows xp). */
   spent?: number;
+  /** Rewards & Benefits: points used there, less what came back (part of `spent`). */
+  benefitUsed?: number;
+  /** Points left from before Rewards & Benefits started, as counted on the first look. */
+  benefitOld?: number;
   /** Competitive points from matches, kept apart from XP (gamification). */
   comp?: { earned?: number; deducted?: number } | null;
   /** Locker items redeemed with points. */
@@ -3423,9 +3440,8 @@ export interface StreakBoardSnapshotDoc {
 }
 /** One rewards wallet row (docs/streaks.md → Rewards wallet). */
 export interface RewardLedgerDoc extends TenantOwned {
-  /** Always the engagement ledger, never redeemable (rewards-policy.ts). */
+  /** Always the points of SampConnect, never the survey rewards of a panel (rewards-policy.ts). */
   ledger: import('@sampledge/contracts').EngagementLedger['ledger'];
-  redeemable: import('@sampledge/contracts').EngagementLedger['redeemable'];
   userId: string;
   /** Unique per person: the same credit or redemption is written once. */
   key: string;
@@ -4798,6 +4814,17 @@ export interface TenantCollections {
   cp_comments: CpCommentDoc;
   cp_members: CpMemberDoc;
   cp_settings: CpSettingsDoc;
+  rb_settings: RbSettingsDoc;
+  rb_categories: RbCategoryDoc;
+  rb_brands: RbBrandDoc;
+  rb_rewards: RbRewardDoc;
+  rb_codes: RbCodeDoc;
+  rb_games: RbGameDoc;
+  rb_plays: RbPlayDoc;
+  rb_orders: RbOrderDoc;
+  rb_clicks: RbClickDoc;
+  rb_members: RbMemberDoc;
+  rb_pictures: RbPictureDoc;
   network_statuses: NetworkStatusDoc;
   network_status_views: NetworkStatusViewDoc;
   network_status_comments: NetworkStatusCommentDoc;
@@ -5104,6 +5131,138 @@ export interface JobFileDoc extends TenantOwned {
 }
 export interface JobSettingsDoc extends TenantOwned {
   settings: Partial<JobSettings>;
+}
+
+/** Rewards & Benefits (docs/rewards-benefits.md): written in MADP only. */
+export interface RbSettingsDoc extends TenantOwned {
+  settings?: Partial<BenefitSettings>;
+  /** The first time it was switched on. */
+  startedAt?: Date | null;
+  /** Part of the address partners report results to. */
+  partnerKey?: string;
+  /** The categories to begin with were made. */
+  begun?: boolean;
+}
+export interface RbCategoryDoc extends TenantOwned, BenefitCategoryValues {
+  order: number;
+  createdAt: Date;
+}
+export interface RbBrandDoc extends TenantOwned, BenefitBrandValues {
+  nameKey: string;
+  createdAt: Date;
+}
+export interface RbRewardDoc
+  extends TenantOwned, Omit<BenefitRewardValues, 'code' | 'from' | 'to'> {
+  /** The coupon code for everybody, sealed. */
+  codeEnc: string | null;
+  codeEnd: string | null;
+  from: Date | null;
+  to: Date | null;
+  /** How many went out (rewards without codes of their own). Never over `stock`. */
+  given: number;
+  /** Orders that hold one and aren't finished: taking and giving back count once. */
+  holds: string[];
+  order: number;
+  archivedAt: Date | null;
+  /** Telling members about it, when MADP asked for it. */
+  tell?: { state: 'waiting' | 'done'; after: string; busyUntil: Date | null; told: number } | null;
+  createdAt: Date;
+}
+export interface RbCodeDoc extends TenantOwned {
+  rewardId: string;
+  codeEnc: string;
+  pinEnc: string | null;
+  /** Keyed hash: the same code is never put up twice. */
+  hash: string;
+  end: string;
+  /** Last day; '9999-12-31' without one, so the ones that end first go first. */
+  lastDay: string;
+  state: 'free' | 'given' | 'removed';
+  orderId?: string;
+  batch: string;
+  createdAt: Date;
+}
+export interface RbGameDoc extends TenantOwned, Omit<BenefitGameValues, 'from' | 'to' | 'parts'> {
+  parts: (BenefitPart & { won: number })[];
+  from: Date | null;
+  to: Date | null;
+  archivedAt: Date | null;
+  createdAt: Date;
+}
+export interface RbPlayDoc extends TenantOwned {
+  gameId: string;
+  kind: BenefitGameKind;
+  userId: string;
+  clientId: string;
+  state: 'drawing' | 'sealed' | 'open' | 'failed';
+  turn: BenefitTurn;
+  points: number;
+  partId: string | null;
+  label: string | null;
+  rewardId: string | null;
+  orderId: string | null;
+  won: boolean;
+  /** What could come up at that moment, and the number that was drawn: for a later check. */
+  draw: { parts: { id: string; weight: number }[]; roll: number; of: number } | null;
+  /** Points to give back after a failed turn. */
+  back?: 'due' | 'done';
+  member: boolean;
+  country: string | null;
+  ipHash: string | null;
+  ipCountry: string | null;
+  at: Date;
+}
+export interface RbOrderDoc extends TenantOwned {
+  ref: string;
+  userId: string;
+  clientId: string;
+  rewardId: string;
+  categoryId: string;
+  brandId: string | null;
+  gameId: string | null;
+  source: BenefitSource;
+  points: number;
+  state: BenefitOrderState;
+  checks: BenefitCheck[];
+  title: string;
+  delivery: BenefitDelivery;
+  worth: BenefitReward['worth'];
+  /** The words of that day: a later edit of the reward doesn't change what was given. */
+  how: string;
+  terms: string;
+  /** Handed over by the team, sealed. */
+  codeEnc: string | null;
+  until: Date | null;
+  note: string | null;
+  /** Points and stock to give back after it failed. */
+  back?: 'due' | 'done';
+  reminded?: boolean;
+  member: boolean;
+  country: string | null;
+  ipHash: string | null;
+  at: Date;
+  doneAt: Date | null;
+}
+export interface RbClickDoc extends TenantOwned {
+  rewardId: string;
+  orderId: string;
+  userId: string;
+  convertedAt: Date | null;
+  at: Date;
+}
+export interface RbMemberDoc extends TenantOwned {
+  userId: string;
+  /** The terms they agreed to, and that they are an adult. */
+  terms?: string | null;
+  agreedAt?: Date | null;
+  notClosedPlace?: boolean;
+  /** One thing at a time per person. */
+  busyUntil?: Date | null;
+}
+export interface RbPictureDoc extends TenantOwned {
+  mimeType: string;
+  bytes: import('mongodb').Binary;
+  createdAt: Date;
 }
 
 /** Community Posts (docs/community-posts.md): written in MADP only. */

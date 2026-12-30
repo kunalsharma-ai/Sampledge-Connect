@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
-  NonRedeemable,
+  PointsNote,
   RewardsPolicyCard,
   RewardsPolicyFirst,
 } from '../../components/rewards/Policy';
@@ -147,7 +147,7 @@ function Landing({ data }: { data: BrainOverview | null }) {
           <HeroStat label="Days" value={data?.totals.days ?? '–'} />
           <HeroStat label="Streak" value={data ? `${data.totals.streak}🔥` : '–'} />
         </View>
-        <NonRedeemable onColour style={{ marginTop: space.sm }} />
+        <PointsNote onColour style={{ marginTop: space.sm }} />
         <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm }}>
           <Pressable
             onPress={() => router.push({ pathname: '/brain', params: { category: 'battles' } })}

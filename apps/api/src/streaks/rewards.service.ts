@@ -6,6 +6,9 @@ import {
   isInAppUse,
   BADGE_POINTS,
   availablePoints,
+  usablePoints,
+  type BenefitWallet,
+  type RewardTxnType,
   HUB_GAME_BY_ID,
   REDEEMABLE_ITEMS,
   REWARD_CATEGORIES,
@@ -73,6 +76,18 @@ const AVAILABLE_EXPR = {
     },
   ],
 };
+
+/** What adds to or takes from the points earned since Rewards & Benefits started. */
+const FRESH_TYPES: RewardTxnType[] = [
+  'earned',
+  'corrected',
+  'match_win',
+  'match_loss',
+  'match_hold',
+  'match_reversal',
+];
+const freshSign = (type: RewardTxnType, sign: number | null): number =>
+  sign ?? (type === 'corrected' || type === 'match_loss' ? -1 : 1);
 
 @Injectable()
 export class RewardsService {
@@ -760,6 +775,207 @@ export class RewardsService {
     };
   }
 
+  // ─── Rewards & Benefits (docs/rewards-benefits.md) ───────────────────────────
+
+  /**
+   * What somebody has, and what of it can be used in Rewards & Benefits: all points earned since
+   * it started, and older ones up to MADP's limit.
+   */
+  async usable(o: Owner, startedAt: Date, oldLimit: number) {
+    const t = this.db.for(o.tenantId);
+    const cfg = await this.engagement.config();
+    let p = await this.streaks.profile(o);
+    const today = localDayHour(new Date(), p.tz).day;
+    if (cfg.points.expireAfterDays && p.lapsedDay !== today) {
+      await this.expire(o, today, cfg.points.expireAfterDays);
+      p = await this.streaks.profile(o);
+    }
+    const rows = await t.reward_ledger
+      .aggregate<{ _id: { type: RewardTxnType; sign: number | null }; n: number }>([
+        {
+          $match: {
+            userId: o.userId,
+            status: 'completed',
+            type: { $in: FRESH_TYPES },
+            at: { $gte: startedAt },
+          },
+        },
+        {
+          $group: {
+            _id: { type: '$type', sign: { $ifNull: ['$sign', null] } },
+            n: { $sum: '$amount' },
+          },
+        },
+      ])
+      .toArray();
+    const fresh = Math.max(
+      0,
+      rows.reduce((n, r) => n + freshSign(r._id.type, r._id.sign) * r.n, 0),
+    );
+    const available = availablePoints(p);
+    let old = p.benefitOld;
+    if (old === undefined) {
+      old = Math.max(0, available - fresh);
+      await t.reward_profiles.updateOne(
+        { userId: o.userId, benefitOld: { $exists: false } },
+        { $set: { benefitOld: old } },
+      );
+    }
+    const used = p.benefitUsed ?? 0;
+    const u = usablePoints({ available, fresh, old, oldLimit, used });
+    return { ...u, p, available, fresh, old, used, today };
+  }
+
+  /**
+   * Takes points for a reward or a turn. One update checks the balance, the limit for old points and
+   * that this key wasn't paid before, so two requests at the same moment never pay with the same
+   * points. The same key again: already paid.
+   */
+  async payBenefit(
+    o: Owner,
+    x: { key: string; amount: number; allowance: number; title: string; ref: string },
+  ): Promise<boolean> {
+    const t = this.db.for(o.tenantId);
+    const p = await this.streaks.profile(o);
+    let row: RewardLedgerDoc;
+    try {
+      row = await t.reward_ledger.insertOne({
+        ...ENGAGEMENT_LEDGER,
+        userId: o.userId,
+        key: x.key,
+        type: 'redeemed',
+        category: 'redeem',
+        amount: x.amount,
+        wanted: null,
+        status: 'pending',
+        title: x.title,
+        detail: `Used ${x.amount} points in Rewards & Benefits.`,
+        reason: 'Being processed.',
+        ref: null,
+        item: `benefit:${x.ref}`,
+        day: localDayHour(new Date(), p.tz).day,
+        at: new Date(),
+      });
+    } catch (e) {
+      if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
+      row = (await t.reward_ledger.findOne({ userId: o.userId, key: x.key }))!;
+      if (row.status !== 'pending') return row.status === 'completed';
+    }
+    const debit = await t.reward_profiles.updateOne(
+      {
+        userId: o.userId,
+        suspended: null,
+        recentKeys: { $ne: x.key },
+        $expr: {
+          $and: [
+            { $gte: [AVAILABLE_EXPR, x.amount] },
+            { $lte: [{ $add: [{ $ifNull: ['$benefitUsed', 0] }, x.amount] }, x.allowance] },
+          ],
+        },
+      } as never,
+      {
+        $inc: { spent: x.amount, benefitUsed: x.amount, v: 1 },
+        $push: { recentKeys: { $each: [x.key], $slice: -100 } },
+      },
+    );
+    const paid =
+      debit.modifiedCount === 1 || !!(await this.streaks.profile(o)).recentKeys?.includes(x.key);
+    await t.reward_ledger.updateOne(
+      { _id: row._id },
+      {
+        $set: paid
+          ? { status: 'completed', reason: null }
+          : { status: 'failed', detail: 'Nothing was charged.', reason: 'Not enough points.' },
+      },
+    );
+    if (paid) await this.streaks.ping(o);
+    return paid;
+  }
+
+  /** Points come back once, however often this is asked. Nothing happens when none were taken. */
+  async returnBenefit(o: Owner, key: string, why: string): Promise<number> {
+    const t = this.db.for(o.tenantId);
+    const row = await t.reward_ledger.findOne({ userId: o.userId, key, status: 'completed' });
+    if (!row) return 0;
+    const back = `${key}:refund`;
+    await t.reward_ledger
+      .insertOne({
+        ...ENGAGEMENT_LEDGER,
+        userId: o.userId,
+        key: back,
+        type: 'refunded',
+        category: 'redeem',
+        amount: row.amount,
+        wanted: null,
+        status: 'pending',
+        title: `Refund: ${row.title}`,
+        detail: why,
+        reason: null,
+        ref: null,
+        item: row.item,
+        day: row.day,
+        at: new Date(),
+      })
+      .catch((e) => {
+        if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
+      });
+    if ((await t.reward_ledger.findOne({ userId: o.userId, key: back }))?.status !== 'pending')
+      return row.amount;
+    await t.reward_profiles.updateOne({ userId: o.userId, recentKeys: { $ne: back } }, {
+      $inc: { spent: -row.amount, benefitUsed: -row.amount, v: 1 },
+      $push: { recentKeys: { $each: [back], $slice: -100 } },
+    } as never);
+    await t.reward_ledger.updateOne(
+      { userId: o.userId, key: back },
+      { $set: { status: 'completed' } },
+    );
+    await this.streaks.ping(o);
+    return row.amount;
+  }
+
+  /** Points by where they came from, all time. */
+  async sources(o: Owner): Promise<BenefitWallet['sources']> {
+    const rows = await this.db
+      .for(o.tenantId)
+      .reward_ledger.aggregate<{ _id: { c: string; brain: boolean }; n: number }>([
+        {
+          $match: {
+            userId: o.userId,
+            type: { $in: ['earned', 'match_win'] },
+            status: 'completed',
+          },
+        },
+        {
+          $group: {
+            _id: {
+              c: '$category',
+              brain: { $eq: [{ $substrCP: [{ $ifNull: ['$ref.id', ''] }, 0, 5] }, 'brain'] },
+            },
+            n: { $sum: '$amount' },
+          },
+        },
+      ])
+      .toArray();
+    const sum = new Map<BenefitWallet['sources'][number]['id'], number>();
+    for (const r of rows) {
+      const id =
+        r._id.c === 'game'
+          ? r._id.brain
+            ? 'brain'
+            : 'games'
+          : ((
+              {
+                streak: 'streaks',
+                daily: 'activities',
+                bonus: 'activities',
+                achievement: 'badges',
+              } as const
+            )[r._id.c] ?? 'other');
+      sum.set(id, (sum.get(id) ?? 0) + r.n);
+    }
+    return [...sum].map(([id, points]) => ({ id, points })).sort((a, b) => b.points - a.points);
+  }
+
   /** Sweep: finish credits and redemptions a crash or restart left pending. */
   async reconcile(now = new Date()): Promise<number> {
     const rows = await this.db.streaksDue.reward_ledger
@@ -768,6 +984,8 @@ export class RewardsService {
       .toArray();
     let n = 0;
     for (const r of rows) {
+      // Rewards & Benefits finishes its own (benefits.service.ts).
+      if (r.item?.startsWith('benefit:')) continue;
       const o = { tenantId: r.tenantId, userId: r.userId };
       try {
         if (r.type === 'redeemed') await this.applyRedemption(o, r);

@@ -5,7 +5,7 @@ import {
   GAME_POINTS_LABEL,
   GAME_REWARDS_TEXT,
   GAME_REWARDS_TITLE,
-  NON_REDEEMABLE_LABEL,
+  POINTS_LABEL,
   REWARDS_POLICY_TEXT,
   REWARDS_POLICY_TITLE,
   REWARDS_POLICY_VERSION,
@@ -66,7 +66,7 @@ export function RewardsPolicyCard({
         <div className="grid gap-2 sm:grid-cols-2">
           <Side
             icon={<Ban />}
-            label={about === 'games' ? GAME_POINTS_LABEL : NON_REDEEMABLE_LABEL}
+            label={POINTS_LABEL}
             text="Games, streaks, challenges, badges and learning. Used inside SampConnect only."
           />
           <Side
@@ -93,7 +93,7 @@ function Side({ icon, label, text }: { icon: React.ReactNode; label: string; tex
 }
 
 /** The permanent label beside a balance. Pressing it opens the whole policy. */
-export function NonRedeemable({
+export function PointsNote({
   about = 'games',
   onColour = false,
   className,
@@ -108,7 +108,7 @@ export function NonRedeemable({
     <>
       <button
         type="button"
-        data-testid="non-redeemable"
+        data-testid="points-note"
         onClick={(e) => {
           e.stopPropagation();
           setOpen(true);
@@ -122,7 +122,7 @@ export function NonRedeemable({
         )}
       >
         <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
-        {about === 'games' ? GAME_POINTS_LABEL : NON_REDEEMABLE_LABEL}
+        {POINTS_LABEL}
         <Info className="size-3.5 shrink-0 opacity-80" aria-hidden />
       </button>
       {open ? <PolicyDialog about={about} onClose={() => setOpen(false)} /> : null}

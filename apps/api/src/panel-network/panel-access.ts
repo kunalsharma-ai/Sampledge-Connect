@@ -66,6 +66,8 @@ const NOTICES: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
   'job_comment',
   'cpost_new',
   'cpost_share',
+  'benefit_order',
+  'benefit_news',
   'status_like',
   'status_removed',
   'birthday_today',

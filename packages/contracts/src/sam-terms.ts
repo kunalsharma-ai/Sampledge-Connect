@@ -8,7 +8,7 @@ import { REWARDS_POLICY_TEXT } from './rewards-policy.js';
  *
  * A new version asks every member again the next time they open SampConnect.
  */
-export const SAM_TERMS_VERSION = '2026-12-31';
+export const SAM_TERMS_VERSION = '2027-01-01';
 export const SAM_TERMS_TITLE = 'SAM Network Terms and Conditions';
 /** Beside the box. The box is never ticked for the person. */
 export const SAM_CONSENT_LABEL = 'I have read and agree to the SAM Network Terms and Conditions.';
@@ -102,6 +102,10 @@ export const SAM_TERMS: readonly TextSection[] = [
     points: [
       REWARDS_POLICY_TEXT,
       'This applies to everything in SampConnect that gives points, now and later: games, streaks, challenges, badges, learning, events and invitations.',
+      'Rewards & Benefits shows what points can be used for: for example vouchers and offers of partners. What is there, what it costs and in which countries it is open can change. A reward is yours once it is shown as ready. If we cannot deliver it, your points come back.',
+      'Scratch cards and wheels show the chance of every result before you play. They are open only for adults, and only where the law allows them.',
+      'One person, one account. We can check or stop a reward, and take back points, when they were earned with more than one account, with a program, or by cheating.',
+      'A voucher follows the terms of the brand that issues it. For some offers we receive a commission from the partner; that is said beside the offer.',
       'Rewards for completed surveys are separate. They stay on your panel and follow the panel’s own reward rules.',
     ],
   },
@@ -228,11 +232,10 @@ export const SAM_FAQ: readonly Faq[] = [
   },
   {
     id: 'points',
-    question: 'Can I redeem the points I earn in games and streaks?',
+    question: 'What can I use the points from games and streaks for?',
     answer:
-      'No. ' +
       REWARDS_POLICY_TEXT +
-      ' You can use points inside SampConnect, for a new look or a streak freeze. Rewards for completed surveys are separate and stay on your panel.',
+      ' Your wallet in Rewards & Benefits shows how many points you can use. When a reward cannot be delivered, the points come back.',
   },
   {
     id: 'support',

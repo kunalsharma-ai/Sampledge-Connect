@@ -37,7 +37,7 @@ import {
   rankLine,
   scoreText,
 } from '../../components/rankings/Kit';
-import { NonRedeemable } from '../../components/rewards/Policy';
+import { PointsNote } from '../../components/rewards/Policy';
 import { Screen } from '../../components/Screen';
 import { Panel, PillRow } from '../../components/streaks/SphereBits';
 import { Text } from '../../components/Text';
@@ -127,7 +127,7 @@ function Rankings() {
               </Text>
             </View>
           ) : null}
-          <NonRedeemable onColour about="all" />
+          <PointsNote onColour about="all" />
         </LinearGradient>
         {error && !home ? (
           <Retry text={error} again={() => void reload()} />
@@ -315,7 +315,7 @@ function Boards({
             </View>
           </View>
           {data.hidden ? <Button title="Join the boards" onPress={onMe} /> : null}
-          {data.me && hasPoints(board) ? <NonRedeemable about="all" /> : null}
+          {data.me && hasPoints(board) ? <PointsNote about="all" /> : null}
           {circle === 'country' && !home.prefs.country ? (
             <Button kind="quiet" title="Show me on my country’s board" onPress={onMe} />
           ) : null}
@@ -413,7 +413,7 @@ function League() {
           ) : null}
         </View>
       ))}
-      <NonRedeemable about="all" />
+      <PointsNote about="all" />
     </View>
   );
 }
@@ -468,7 +468,7 @@ function Daily() {
         />
       )}
       {data.me && !data.rows.some((r) => r.me) ? <Row board="games" r={data.me} /> : null}
-      <NonRedeemable />
+      <PointsNote />
     </View>
   );
 }
@@ -522,7 +522,7 @@ function Following() {
           </Panel>
         </Pressable>
       ))}
-      <NonRedeemable about="all" />
+      <PointsNote about="all" />
     </View>
   );
 }

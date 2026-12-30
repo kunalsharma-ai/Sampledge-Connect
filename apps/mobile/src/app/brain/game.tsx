@@ -1,4 +1,4 @@
-import { NonRedeemable } from '../../components/rewards/Policy';
+import { PointsNote } from '../../components/rewards/Policy';
 import {
   BRAIN_CATEGORY_BY_ID,
   BRAIN_GAME_BY_ID,
@@ -101,7 +101,7 @@ function BrainGamePage() {
               <Mini label="Points" value={st.points} />
             </View>
           ) : null}
-          {st ? <NonRedeemable onColour /> : null}
+          {st ? <PointsNote onColour /> : null}
         </LinearGradient>
 
         <View style={{ gap: space.sm }}>

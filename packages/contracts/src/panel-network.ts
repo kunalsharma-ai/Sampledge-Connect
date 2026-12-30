@@ -26,6 +26,7 @@ export const CONNECT_SECTIONS = [
   { id: 'my-journey', label: 'My Journey', group: 'personal' },
   { id: 'streaks-rewards', label: 'Streaks & Rewards', group: 'engagement' },
   { id: 'rankings', label: 'Rankings', group: 'engagement' },
+  { id: 'rewards-benefits', label: 'Rewards & Benefits', group: 'engagement' },
   { id: 'avatar-studio', label: 'Avatar Studio', group: 'personal' },
   { id: 'celebration', label: 'Celebration', group: 'engagement' },
   { id: 'insights', label: 'Insights', group: 'personal' },

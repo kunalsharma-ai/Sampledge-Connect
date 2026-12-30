@@ -313,6 +313,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
    */
   /** Extra sweep work (the rewards wallet's reconcile), set by RewardsService. */
   afterSweep: ((now: Date) => Promise<number>) | null = null;
+  /** Rewards & Benefits looks whether something opened (benefits.service.ts). */
+  earned: ((o: Owner, points: number) => Promise<void>) | null = null;
   /** StreakSphere's part, set by StreakSocialService (docs/streaks.md → StreakSphere). */
   sphere: SphereHooks | null = null;
   private readonly running = new Set<Promise<unknown>>();
@@ -379,6 +381,21 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     if (this.owners.size > 5000) this.owners.clear();
     this.owners.set(k, { o, at: Date.now() });
     return o;
+  }
+
+  /** Days in a row of the SampConnect streak, as it stands now. */
+  async overallDays(o: Owner): Promise<number> {
+    const d = await this.db.for(o.tenantId).streaks.findOne({ userId: o.userId, kind: OVERALL });
+    if (!d) return 0;
+    const p = await this.profile(o);
+    const day = this.dayFor(d, p.tz);
+    return lookAt(
+      d,
+      day,
+      this.breakOf(p),
+      d.todayDay === day ? d.todayCount : 0,
+      this.rules(OVERALL),
+    ).current;
   }
 
   /** Accounts that should hear about an owner's changes (the network id and its work login). */
@@ -650,6 +667,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     await this.addBoard(o, 'xp', granted);
     await this.setBoard(o, 'xp', total);
     if (levelUp) await this.onLevelUp(o, levelUp);
+    void this.earned?.(o, granted).catch((e) => this.log.warn(`after earning: ${String(e)}`));
     const reached = POINT_MILESTONES.filter((m) => total >= m && total - granted < m).at(-1);
     if (reached)
       this.share(o, {

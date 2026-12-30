@@ -1,7 +1,7 @@
 'use client';
 import { AnimatedLogo } from '../brand';
 import * as React from 'react';
-import { NonRedeemable } from '../rewards/policy';
+import { PointsNote } from '../rewards/policy';
 import { ArrowLeft, RotateCcw, Trophy, Medal } from 'lucide-react';
 import {
   computerScore,
@@ -217,7 +217,7 @@ function ResultPanel<S>({
             +{r.points} game points
           </div>
         ) : null}
-        {r.points > 0 ? <NonRedeemable /> : null}
+        {r.points > 0 ? <PointsNote /> : null}
         {r.reward?.lines.length ? (
           <ul className="text-meta text-text-muted">
             {r.reward.lines.map((l) => (

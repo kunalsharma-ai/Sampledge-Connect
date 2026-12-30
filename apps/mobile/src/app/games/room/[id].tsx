@@ -1,4 +1,4 @@
-import { NonRedeemable } from '../../../components/rewards/Policy';
+import { PointsNote } from '../../../components/rewards/Policy';
 import { Ionicons } from '@expo/vector-icons';
 import {
   MatchAfter,
@@ -523,7 +523,7 @@ function RoomScreen() {
         ) : null}
         {body}
         {room.status === 'active' || (room.status === 'finished' && !strangers) ? (
-          <NonRedeemable style={{ alignSelf: 'center' }} />
+          <PointsNote style={{ alignSelf: 'center' }} />
         ) : null}
         {withGuests && !match ? <GuestChat room={room} onRoom={setRoom} /> : null}
       </ScrollView>

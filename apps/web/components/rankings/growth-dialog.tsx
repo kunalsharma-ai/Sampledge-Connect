@@ -10,7 +10,7 @@ import {
 import { Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
 import { useCompetitionApi } from '@/lib/game-competition';
 import { useRanking, useRankingsApi, useRankingsNav } from '@/lib/rankings';
-import { NonRedeemable } from '../rewards/policy';
+import { PointsNote } from '../rewards/policy';
 import { BOARD_LOOK, Face, scoreText } from './kit';
 
 /** Somebody's growth beside yours: follow it, cheer for it, or challenge them (docs/rankings.md → Growth). */
@@ -72,7 +72,7 @@ export function GrowthDialog({
                 {data?.cheers ? ` · 👏 ${data.cheers} this week` : ''}
               </p>
             </div>
-            <NonRedeemable onColour about="all" />
+            <PointsNote onColour about="all" />
           </div>
           {error ? <StateView state="error" title="This didn’t load" description={error} /> : null}
           {!data && !error ? (

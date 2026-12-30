@@ -20,11 +20,10 @@ export const HELP_FAQS: readonly HelpFaq[] = [
   {
     id: 'points-redeem',
     category: 'basics',
-    question: 'Can I redeem the points I earn in games and streaks?',
+    question: 'What can I use the points from games and streaks for?',
     answer:
-      'No. ' +
       REWARDS_POLICY_TEXT +
-      ' You can use points inside SampConnect, for a new look or a streak freeze.',
+      ' If a reward cannot be delivered, the points come back to your wallet.',
   },
   // Getting around
   {

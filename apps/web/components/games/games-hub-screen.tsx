@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { NonRedeemable, RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
+import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
 import { isConnect } from '@/lib/connect-mode';
 import { ShareButton, SharedLinks } from './share-dialog';
 import { ChessOptions, readChessChoice, type ChessChoice } from './chess-options';
@@ -317,7 +317,7 @@ export function GamesHubScreen({
               tab === 'leaderboard' ||
               tab === 'trophies' ||
               tab === 'me') ? (
-              <NonRedeemable className="self-start" />
+              <PointsNote className="self-start" />
             ) : null}
             {hub && !hub.settings.enabled ? (
               <StateView
@@ -471,7 +471,7 @@ function HubHeader({
             Daily challenges, quick brain games and real multiplayer with{' '}
             {isConnect() ? 'your connections' : 'your colleagues and friends'}.
           </p>
-          <NonRedeemable onColour className="mt-3" />
+          <PointsNote onColour className="mt-3" />
         </div>
         {me ? (
           <div className="flex flex-wrap gap-2">

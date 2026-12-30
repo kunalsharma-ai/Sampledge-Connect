@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
-  NonRedeemable,
+  PointsNote,
   RewardsPolicyCard,
   RewardsPolicyFirst,
 } from '../../components/rewards/Policy';
@@ -120,7 +120,7 @@ function GamesHome() {
               <HeroStat label="Wins" value={String(me.wins)} />
             </View>
           ) : null}
-          <NonRedeemable onColour />
+          <PointsNote onColour />
           <View style={styles.tabs}>
             {(
               [

@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { NonRedeemable } from '../rewards/policy';
+import { PointsNote } from '../rewards/policy';
 import { ArrowRight, Bookmark, Flame, History, Medal, Star, Trash2 } from 'lucide-react';
 import {
   LEARN_BADGES,
@@ -150,7 +150,7 @@ export function MyLearningPage({
               <p className="text-meta font-normal text-white/90">{label}</p>
             </div>
           ))}
-          <NonRedeemable about="all" onColour className="col-span-3 justify-self-start" />
+          <PointsNote about="all" onColour className="col-span-3 justify-self-start" />
         </div>
       }
     >

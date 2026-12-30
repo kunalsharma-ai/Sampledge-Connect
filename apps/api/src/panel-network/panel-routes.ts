@@ -150,6 +150,18 @@ const ROUTES: PanelRoute[] = [
   { methods: 'GET POST', path: '/v1/community-posts/:id/comments', section: 'community-posts' },
   { methods: 'POST', path: '/v1/community-posts/:id/share', section: 'community-posts' },
 
+  // Rewards & Benefits: MADP puts everything there (docs/rewards-benefits.md). Adults only.
+  { methods: READ, path: '/v1/benefits', section: 'rewards-benefits' },
+  { methods: 'POST', path: '/v1/benefits/agree', section: 'rewards-benefits' },
+  { methods: 'POST', path: '/v1/benefits/rewards/:id/take', section: 'rewards-benefits' },
+  { methods: 'POST', path: '/v1/benefits/games/:id/play', section: 'rewards-benefits' },
+  // What somebody already has stays open to them.
+  { methods: READ, path: '/v1/benefits/plays' },
+  { methods: 'POST', path: '/v1/benefits/plays/:id/scratch' },
+  { methods: READ, path: '/v1/benefits/mine' },
+  { methods: 'POST', path: '/v1/benefits/mine/:id/open' },
+  { methods: 'PUT', path: '/v1/benefits/mine/:id/used' },
+
   { methods: READ, path: '/v1/network/active', section: 'network' },
   { methods: READ, path: '/v1/network/people/:id/mutual', section: 'network' },
   { methods: READ, path: '/v1/network/requests/history', section: 'network' },
@@ -357,6 +369,8 @@ const PUBLIC: PanelRoute[] = [
   { methods: READ, path: '/v1/avatars/:tenant/:key' },
   { methods: READ, path: '/v1/files/:tenant/:id' },
   { methods: READ, path: '/v1/community-posts/media/:id' },
+  { methods: READ, path: '/v1/benefits/pictures/:id' },
+  { methods: READ, path: '/v1/benefits/partner/:key' },
   { methods: READ, path: '/v1/learning/news/pictures/:id' },
   { methods: READ, path: '/v1/learning/books/pictures/:id' },
   { methods: READ, path: '/v1/system/status' },

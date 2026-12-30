@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { NonRedeemable } from '../rewards/policy';
+import { PointsNote } from '../rewards/policy';
 import { Flame } from 'lucide-react';
 import type { AchievementPerson, PublicStreaks } from '@sampledge/contracts';
 import { usePublicStreaks } from '@/lib/streaks';
@@ -44,7 +44,7 @@ export function ProfileStreaks({
           </span>
         ) : null}
       </div>
-      <NonRedeemable about="all" className="mt-2" />
+      <PointsNote about="all" className="mt-2" />
       {s.visible && s.rank ? (
         <div
           className="mt-3 flex items-center gap-3 rounded-xl p-2.5"
