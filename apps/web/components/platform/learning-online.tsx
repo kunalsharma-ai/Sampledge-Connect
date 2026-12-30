@@ -17,6 +17,11 @@ import {
 } from 'lucide-react';
 import {
   LEARN_AGES,
+  LEARN_BOOK_LANGS,
+  learnAgeName,
+  learnBookLangName,
+  learnGenreName,
+  isLearnBaseGenre,
   LEARN_BOOK_STATES,
   LEARN_COUNTRY_LANGS,
   LEARN_GENRES,
@@ -342,6 +347,9 @@ function OffCountries({
     </>
   );
 }
+const BOOK_LANGS = Object.entries(LEARN_BOOK_LANGS).map(
+  ([l, [, name]]) => [l, name] as [string, string],
+);
 const LANGS = LEARN_LANG_IDS.map((l) => [l, langName(l)] as const);
 const CATS = LEARN_NEWS_CAT_IDS.map((c) => [c, LEARN_NEWS_CATS[c]] as const);
 const GENRES = LEARN_GENRE_IDS.map((g) => [g, LEARN_GENRES[g]] as const);
@@ -1074,7 +1082,14 @@ export function BooksDesk({ call, online }: Props) {
           label="Genres"
           list={GENRES}
           on={LEARN_GENRE_IDS.filter((g) => !draft.hiddenGenres.includes(g))}
-          onChange={(on) => set({ hiddenGenres: LEARN_GENRE_IDS.filter((g) => !on.includes(g)) })}
+          onChange={(on) =>
+            set({
+              hiddenGenres: [
+                ...LEARN_GENRE_IDS.filter((g) => !on.includes(g)),
+                ...draft.hiddenGenres.filter((g) => !isLearnBaseGenre(g)),
+              ],
+            })
+          }
         />
         <Names
           title="Other names for the genres"
@@ -1237,9 +1252,9 @@ function Rows({ call, online, counts }: Props & { counts: LearnBookDesk['counts'
                   <p className="break-words text-meta font-normal text-text-muted">
                     {[
                       b.authors.join(', '),
-                      langName(b.lang),
-                      b.genres.map((g) => LEARN_GENRES[g]).join(', '),
-                      LEARN_AGES[b.age],
+                      learnBookLangName(b.lang)[0],
+                      b.genres.map(learnGenreName).join(', '),
+                      learnAgeName(b.age),
                       LEARN_LICENCES[b.licence].name,
                     ]
                       .filter(Boolean)
@@ -1396,7 +1411,7 @@ function EditBook({
     authors: book?.authors.join('\n') ?? '',
     text: book?.text ?? '',
     genres: book?.genres ?? ([] as LearnGenre[]),
-    lang: book?.lang ?? ('en' as LearnLang),
+    lang: book?.lang ?? 'en',
     publisher: book?.publisher ?? '',
     year: book?.year?.toString() ?? '',
     licence: book?.licence ?? ('cc-by' as LearnLicence),
@@ -1423,6 +1438,15 @@ function EditBook({
     source: { name: b.sourceName, url: b.sourceUrl },
     age: b.age,
     level: b.level || null,
+    // Set in MADP's library; kept as they are.
+    subtitle: book?.subtitle ?? '',
+    country: book?.country ?? '',
+    edition: book?.edition ?? '',
+    isbn: book?.isbn ?? '',
+    rating: book?.rating ?? 'all',
+    credit: book?.credit ?? '',
+    holder: book?.holder ?? '',
+    permission: book?.permission ?? '',
   } satisfies LearnBookInput);
   const save = async () => {
     if (!whole.success) return;
@@ -1493,7 +1517,7 @@ function EditBook({
             <Choose
               label="Language"
               value={b.lang}
-              list={LANGS}
+              list={BOOK_LANGS}
               onChange={(lang) => put({ lang })}
             />
             <Choose label="For whom" value={b.age} list={AGES} onChange={(age) => put({ age })} />

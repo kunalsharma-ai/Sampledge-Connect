@@ -107,6 +107,7 @@ import { jobsMigration } from './195-jobs.js';
 import { panelKnocksMigration } from './174-panel-knocks.js';
 import { learningLibraryMigration } from './176-learning-library.js';
 import { learningReadingMigration } from './177-learning-reading.js';
+import { digitalLibraryMigration } from './178-digital-library.js';
 import { panelGrievancesMigration } from './175-panel-grievances.js';
 import { publicStatusesMigration } from './189-public-statuses.js';
 import { rewardsPolicyMigration } from './190-rewards-policy.js';
@@ -315,6 +316,7 @@ export const MIGRATIONS: Migration[] = [
   panelGrievancesMigration,
   learningLibraryMigration,
   learningReadingMigration,
+  digitalLibraryMigration,
   publicStatusesMigration,
   rewardsPolicyMigration,
   internalRolesMigration,

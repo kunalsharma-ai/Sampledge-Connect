@@ -1,5 +1,15 @@
 import { z } from 'zod';
-import { LEARN_GENRE_IDS, type LearnBlock, type LearnBook, type LearnGenre, type LearnReadingRow } from './learning-books.js'; // prettier-ignore
+
+import {
+  LEARN_INDIA_LANGS,
+  LearnAgeSchema,
+  LearnBookLangSchema,
+  LearnGenreSchema,
+  type LearnBlock,
+  type LearnBook,
+  type LearnBookQuery,
+  type LearnReadingRow,
+} from './learning-books.js';
 import {
   LEARN_NEWS_CAT_IDS,
   type LearnNewsCat,
@@ -156,12 +166,20 @@ export const LearnFollowSchema = z
     countries: z.array(z.string().regex(/^[A-Z]{2}$/)).max(20),
     /** Words of their own: "solar power". */
     topics: z.array(z.string().trim().min(2).max(40)).max(30),
-    genres: z.array(z.enum(LEARN_GENRE_IDS)).max(LEARN_GENRE_IDS.length),
+    genres: z.array(LearnGenreSchema).max(100),
+    /** Languages they like to read books in, first one first. */
+    langs: z.array(LearnBookLangSchema).max(20),
   })
   .partial()
   .strict();
 export type LearnFollow = Required<z.infer<typeof LearnFollowSchema>>;
-export const LEARN_FOLLOW_NONE: LearnFollow = { cats: [], countries: [], topics: [], genres: [] };
+export const LEARN_FOLLOW_NONE: LearnFollow = {
+  cats: [],
+  countries: [],
+  topics: [],
+  genres: [],
+  langs: [],
+};
 
 // ─── news ───────────────────────────────────────────────────────────────────
 
@@ -290,6 +308,14 @@ export type LearnHubBanner = z.infer<typeof LearnHubBannerSchema>;
 export const learnHubBannerShown = (b: LearnHubBanner, today: string) =>
   b.on && (!b.from || today >= b.from) && (!b.until || today <= b.until);
 
+export const LEARN_SHELF_LOOKS = {
+  shelf: 'A row of covers',
+  langs: 'A shelf for every language',
+  comics: 'Comic panels',
+  kids: 'Colourful story world',
+  heritage: 'Gold and lotus',
+} as const;
+export type LearnShelfLook = keyof typeof LEARN_SHELF_LOOKS;
 export const LearnCollectionSchema = z
   .object({
     id: z.string().regex(/^[a-z0-9-]{2,40}$/),
@@ -298,14 +324,32 @@ export const LearnCollectionSchema = z
     art: Art.default('books'),
     /** Chosen one by one, in this order; or, when empty, by genre and words. */
     books: z.array(Id).max(60).default([]),
-    genre: z.enum(LEARN_GENRE_IDS).nullable().default(null),
+    genre: LearnGenreSchema.nullable().default(null),
+    /** More genres; a book of any of them is in. */
+    genres: z.array(LearnGenreSchema).max(20).default([]),
     words: z.string().trim().max(80).default(''),
+    langs: z.array(LearnBookLangSchema).max(60).default([]),
+    region: z.enum(['', 'india', 'world']).default(''),
+    ages: z.array(LearnAgeSchema).max(20).default([]),
+    form: z.enum(['', 'text', 'pages']).default(''),
+    /** How its row looks on the home page of the library. */
+    look: z
+      .enum(Object.keys(LEARN_SHELF_LOOKS) as [LearnShelfLook, ...LearnShelfLook[]])
+      .default('shelf'),
+    /** A row of its own on the home page, not only a card among the collections. */
+    home: z.boolean().default(false),
     on: z.boolean().default(true),
   })
   .strict();
 export type LearnCollection = z.infer<typeof LearnCollectionSchema>;
-const col = (id: string, name: string, text: string, art: string, genre: LearnGenre | null, words = ''): LearnCollection => ({ id, name, text, art, books: [], genre, words, on: true }); // prettier-ignore
-const LEARN_COLLECTIONS: readonly LearnCollection[] = [
+const col = (id: string, name: string, text: string, art: string, genre: string | null, words = '', more: Partial<LearnCollection> = {}): LearnCollection => ({ id, name, text, art, books: [], genre, genres: [], words, langs: [], region: '', ages: [], form: '', look: 'shelf', home: false, on: true, ...more }); // prettier-ignore
+export const LEARN_COLLECTIONS: readonly LearnCollection[] = [
+  col('hindi', 'Hindi Collection', 'Premchand, Prasad, Devaki Nandan Khatri and more, whole books in Hindi', 'lotus', null, '', { langs: ['hi'], home: true }),
+  col('regional', 'Regional Literature', 'Every language of India has its own shelf', 'temple', null, '', { langs: LEARN_INDIA_LANGS.filter((l) => l !== 'hi'), look: 'langs', home: true }),
+  col('international', 'International Books', 'Literature of the world in its own words', 'globe', null, '', { region: 'world', look: 'langs', home: true }),
+  col('comics', 'Comics & Graphic Stories', 'Turn the page, panel by panel', 'bubbles', null, '', { form: 'pages', genres: ['comics'], look: 'comics', home: true }),
+  col('kids', 'Kids’ Story World', 'Bedtime, moral, animal and fairy tales to read together', 'teddy', null, '', { ages: ['kids'], look: 'kids', home: true }),
+  col('heritage', 'Mythology & Indian Heritage', 'Ramayana, Mahabharata, Gita, Panchatantra and the tales behind them', 'lotus', null, '', { genres: ['mythology'], look: 'heritage', home: true }),
   col('great-novels', 'Great novels of the world', 'Stories that never went out of print', 'rose', 'classics'),
   col('detectives', 'Detectives and secrets', 'Clues, foggy streets and clever minds', 'magnifier', null, 'detective'),
   col('voyages', 'Voyages and adventures', 'Across seas, deserts and ice', 'ship', 'adventure'),
@@ -344,6 +388,22 @@ export interface LearnShelves {
     /** The first few. */
     books: LearnBook[];
   })[];
+  /** Rows of the home page with their first books; `langs` for one with a shelf for each. */
+  home: LearnHomeRow[];
+  /** The languages this person reads books in, first one first. */
+  langs: string[];
   forYou: LearnBook[];
   why: 'follow' | 'read' | null;
+}
+export interface LearnHomeRow {
+  id: string;
+  name: string;
+  text: string;
+  art: string;
+  look: LearnShelfLook;
+  /** The same books as a search of the library; null for a list picked by hand. */
+  find: Partial<Pick<LearnBookQuery, 'genre' | 'lang' | 'region' | 'age' | 'form'>> | null;
+  n: number;
+  books: LearnBook[];
+  langs: { id: string; n: number; books: LearnBook[] }[];
 }

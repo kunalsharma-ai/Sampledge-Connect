@@ -1,20 +1,26 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Filter } from 'mongodb';
+import { Binary, type Filter } from 'mongodb';
 import type { Redis } from 'ioredis';
 import {
   DEFAULT_LEARN_BOOK_POLICY,
   LEARN_BOOK_PAGE,
-  LEARN_GENRES,
-  LEARN_GENRE_IDS,
+  LEARN_INDIA_LANGS,
   LEARN_MARKS_MOST,
   LEARN_TREND_LEAST,
+  LIBRARY_PIC_BYTES,
   LearnBookPolicySchema,
   LearnBookQuerySchema,
   LearnMarkSchema,
   LearnProgressSchema,
   LearnShelveSchema,
+  LibraryShelvesSchema,
   learnBookRules,
   learnNorm,
+  learnRtl,
+  libraryAges,
+  libraryGenres,
+  libraryLangs,
+  libraryLook,
   uuidv7,
   type LearnBook,
   type LearnBookList,
@@ -24,10 +30,10 @@ import {
   type LearnBookStart,
   type LearnCollection,
   type LearnFound,
-  type LearnGenre,
-  type LearnLang,
+  type LearnHomeRow,
   type LearnMark,
   type LearnReadingRow,
+  type LibraryShelves,
 } from '@sampledge/contracts';
 import { z } from 'zod';
 import { AppError, notFound, parse } from '../common/errors.js';
@@ -38,7 +44,9 @@ import { TenantDb } from '../database/tenant-db.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { REDIS } from '../redis/redis.module.js';
 import { countryOfIp } from '../panel-network/ip-country.js';
+import { safeFetch } from '../link-previews/safe-fetch.js';
 import { LearningService } from './learning.service.js';
+import { pictureOf } from './library-file.js';
 
 const TTL_MS = 10_000;
 const START_MS = 60_000;
@@ -46,11 +54,38 @@ const SHELF = 18;
 const LIBRARY_MOST = 500;
 const FOUND_MOST = 60;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** `kids` holds `kids-6` too. */
+const agesIn = (ages: readonly string[]) => ({ $in: ages.map((a) => new RegExp(`^${escape(a)}(-|$)`)) }); // prettier-ignore
+const FORMS: Record<'text' | 'pages' | 'link', Filter<LearnBookDoc>> = {
+  text: { 'parts.0': { $exists: true }, 'pages.0': { $exists: false } },
+  pages: { 'pages.0': { $exists: true } },
+  link: { 'parts.0': { $exists: false } },
+};
+type ShelfWish = Pick<LearnCollection, 'books' | 'genre' | 'words'> &
+  Partial<Pick<LearnCollection, 'genres' | 'langs' | 'region' | 'ages' | 'form'>>;
+/** A collection as a search of the library, so that all of it can be paged through and filtered. */
+function asFind(x: LearnCollection): LearnHomeRow['find'] {
+  const genres = [...(x.genre ? [x.genre] : []), ...x.genres];
+  if (x.books.length || x.words || [genres, x.langs, x.ages].some((l) => l.length > 1)) return null;
+  return {
+    ...(genres[0] ? { genre: genres[0] } : {}),
+    ...(x.langs[0] ? { lang: x.langs[0] } : x.region ? { region: x.region } : {}),
+    ...(x.ages[0] ? { age: x.ages[0] } : {}),
+    ...(x.form ? { form: x.form } : {}),
+  };
+}
 const PartNo = z.coerce.number().int().min(0).max(5000);
 
-export const bookFind = (b: Pick<LearnBookDoc, 'title' | 'authors' | 'text' | 'publisher'>) =>
-  learnNorm(`${b.title} ${b.authors.join(' ')} ${b.publisher} ${b.text}`).slice(0, 1200);
+export const bookFind = (
+  b: Pick<LearnBookDoc, 'title' | 'authors' | 'text' | 'publisher' | 'subtitle' | 'isbn'>,
+) =>
+  learnNorm(
+    `${b.title} ${b.subtitle ?? ''} ${b.authors.join(' ')} ${b.publisher} ${b.isbn ?? ''} ${b.text}`,
+  ).slice(0, 1200);
 
+/** Its text or its pages are in the library. */
+export const bookForm = (d: Pick<LearnBookDoc, 'parts' | 'pages'>) =>
+  d.pages?.length ? 'pages' : d.parts.length ? 'text' : 'link';
 /** What everybody sees of a book. */
 export const bookView = (d: LearnBookDoc): LearnBook => ({
   id: d._id,
@@ -69,7 +104,21 @@ export const bookView = (d: LearnBookDoc): LearnBook => ({
   addedAt: d.addedAt.toISOString(),
   words: d.words,
   parts: d.parts.length,
+  subtitle: d.subtitle ?? '',
+  country: d.country ?? '',
+  edition: d.edition ?? '',
+  isbn: d.isbn ?? '',
+  rating: d.rating ?? 'all',
+  credit: d.credit ?? '',
+  holder: d.holder ?? '',
+  form: bookForm(d),
+  cover: d.cover ?? null,
+  look: d.look ?? libraryLook(d.genres, []),
+  rtl: d.rtl ?? learnRtl(d.lang),
 });
+
+/** A piece of a book's file that is still arriving; no picture of anything. */
+export const PIECE = 'application/octet-stream';
 
 /**
  * Free E-Book Library for its readers (docs/learning-hub.md → Books). A book's text leaves this
@@ -94,6 +143,7 @@ export class LearnBooksService {
   }
   async settings() {
     if (this.policyCache && Date.now() - this.policyCache.at < TTL_MS) return this.policyCache;
+    await this.own(); // `visible` asks for the languages that are switched off
     const d = await this.c.settings.findOne({ _id: 'books' });
     const r = LearnBookPolicySchema.safeParse(d?.policy ?? {});
     return (this.policyCache = {
@@ -102,18 +152,29 @@ export class LearnBooksService {
       updatedAt: d?.updatedAt ?? null,
     });
   }
+  private shelvesCache: { at: number; v: LibraryShelves } | null = null;
+  /** Languages, genres and age groups that admins added, and the upload template. */
+  async own(): Promise<LibraryShelves> {
+    if (this.shelvesCache && Date.now() - this.shelvesCache.at < TTL_MS) return this.shelvesCache.v;
+    const d = await this.c.settings.findOne({ _id: 'library' });
+    const r = LibraryShelvesSchema.safeParse(d?.policy ?? {});
+    const v = r.success ? r.data : LibraryShelvesSchema.parse({});
+    this.shelvesCache = { at: Date.now(), v };
+    return v;
+  }
   /** The console changed something: the next question gets a fresh answer. */
   forget() {
     this.policyCache = null;
     this.startCache = null;
+    this.shelvesCache = null;
   }
   private visible(p: LearnBookPolicy): Filter<LearnBookDoc> {
+    const off = this.shelvesCache?.v.langs.filter((l) => !l.on).map((l) => l.id) ?? [];
     return {
+      ...(off.length ? { lang: { $nin: off } } : {}),
       state: 'published',
       linkOk: true,
-      ...(p.hiddenGenres.length
-        ? { genres: { $in: LEARN_GENRE_IDS.filter((g) => !p.hiddenGenres.includes(g)) } }
-        : {}),
+      ...(p.hiddenGenres.length ? { genres: { $elemMatch: { $nin: p.hiddenGenres } } } : {}),
     };
   }
 
@@ -132,20 +193,20 @@ export class LearnBooksService {
   async start(ip: string | null = null): Promise<LearnBookStart> {
     const v = await this.offer();
     return (await this.away(ip))
-      ? { on: false, total: 0, here: 0, genres: [], langs: [], featured: [], fresh: [], mostRead: [] }
+      ? { on: false, total: 0, here: 0, genres: [], langs: [], ages: [], kids: [], featured: [], fresh: [], mostRead: [] }
       : v;
   } // prettier-ignore
   private async offer(): Promise<LearnBookStart> {
     if (this.startCache && Date.now() - this.startCache.at < START_MS) return this.startCache.v;
-    const { policy } = await this.settings();
+    const [{ policy }, own] = await Promise.all([this.settings(), this.own()]);
     const match = this.visible(policy);
     const some = async (f: Filter<LearnBookDoc>, sort: Record<string, 1 | -1>) =>
       (await this.c.books.find({ $and: [match, f] }, { sort, limit: SHELF }).toArray()).map(bookView); // prettier-ignore
-    const [total, here, genres, langs, featured, fresh, mostRead] = await Promise.all([
+    const [total, here, genres, langs, ages, kids, featured, fresh, mostRead] = await Promise.all([
       this.c.books.countDocuments(match),
-      this.c.books.countDocuments({ ...match, words: { $gt: 0 } }),
+      this.c.books.countDocuments({ ...match, 'parts.0': { $exists: true } }),
       this.c.books
-        .aggregate<{ _id: LearnGenre; n: number }>([
+        .aggregate<{ _id: string; n: number }>([
           { $match: match },
           { $unwind: '$genres' },
           { $group: { _id: '$genres', n: { $sum: 1 } } },
@@ -153,9 +214,23 @@ export class LearnBooksService {
         ])
         .toArray(),
       this.c.books
-        .aggregate<{ _id: LearnLang; n: number }>([
+        .aggregate<{ _id: string; n: number }>([
           { $match: match },
           { $group: { _id: '$lang', n: { $sum: 1 } } },
+          { $sort: { n: -1, _id: 1 } },
+        ])
+        .toArray(),
+      this.c.books
+        .aggregate<{ _id: string; n: number }>([
+          { $match: match },
+          { $group: { _id: '$age', n: { $sum: 1 } } },
+        ])
+        .toArray(),
+      this.c.books
+        .aggregate<{ _id: string; n: number }>([
+          { $match: { $and: [match, { age: agesIn(['kids']) }] } },
+          { $unwind: '$genres' },
+          { $group: { _id: '$genres', n: { $sum: 1 } } },
           { $sort: { n: -1, _id: 1 } },
         ])
         .toArray(),
@@ -167,8 +242,36 @@ export class LearnBooksService {
       on: policy.on,
       total,
       here,
-      genres: genres.filter((g) => !policy.hiddenGenres.includes(g._id)).map((g) => ({ id: g._id, name: policy.names[g._id] ?? LEARN_GENRES[g._id], n: g.n })), // prettier-ignore
-      langs: langs.map((l) => ({ id: l._id, n: l.n })),
+      // Shelves nobody has filled yet are not shown.
+      genres: libraryGenres(own, policy)
+        .map((g) => ({
+          id: g.id,
+          name: g.name,
+          look: g.look,
+          parent: g.parent,
+          n: g.on ? (genres.find((x) => x._id === g.id)?.n ?? 0) : 0,
+        }))
+        .filter((g) => g.n)
+        .sort((a, b) => b.n - a.n),
+      langs: libraryLangs(own)
+        .filter((l) => l.on)
+        .map((l) => ({
+          id: l.id,
+          own: l.own,
+          name: l.name,
+          rtl: l.rtl,
+          region: l.region,
+          n: langs.find((x) => x._id === l.id)?.n ?? 0,
+        }))
+        .filter((l) => l.n),
+      ages: libraryAges(own)
+        .filter((a) => a.on)
+        // `kids` holds everything inside it too.
+        .map((a) => ({ id: a.id, name: a.name, n: ages.filter((x) => x._id === a.id || x._id.startsWith(`${a.id}-`)).reduce((n, x) => n + x.n, 0) }))
+        .filter((a) => a.n), // prettier-ignore
+      kids: kids
+        .filter((k) => k._id !== 'children' && !policy.hiddenGenres.includes(k._id))
+        .map((k) => ({ id: k._id, n: k.n })),
       featured,
       fresh,
       mostRead,
@@ -178,13 +281,18 @@ export class LearnBooksService {
   }
 
   /** A collection of the console: its own list in its own order, or a genre and words. */
-  async shelf(x: Pick<LearnCollection, 'books' | 'genre' | 'words'>, most: number) {
+  async shelf(x: ShelfWish, most: number) {
     const { policy } = await this.settings();
     const and: Filter<LearnBookDoc>[] = [this.visible(policy)];
     if (!policy.on) return { n: 0, books: [] };
     if (x.books.length) and.push({ _id: { $in: x.books } });
     else {
-      if (x.genre) and.push({ genres: x.genre });
+      const genres = [...new Set([...(x.genre ? [x.genre] : []), ...(x.genres ?? [])])];
+      if (genres.length) and.push({ genres: { $in: genres } });
+      if (x.langs?.length) and.push({ lang: { $in: x.langs } });
+      else if (x.region) and.push({ lang: { $in: await this.region(x.region) } });
+      if (x.ages?.length) and.push({ age: agesIn(x.ages) });
+      if (x.form) and.push(FORMS[x.form]);
       for (const w of learnNorm(x.words).split(' ').filter(Boolean)) and.push({ find: { $regex: escape(w) } }); // prettier-ignore
     }
     const [n, rows] = await Promise.all([
@@ -194,8 +302,37 @@ export class LearnBooksService {
     if (x.books.length) rows.sort((a, b) => x.books.indexOf(a._id) - x.books.indexOf(b._id));
     return { n, books: rows.slice(0, most).map(bookView) };
   }
+  private async region(r: 'india' | 'world') {
+    return libraryLangs(await this.own()).filter((l) => l.region === r).map((l) => l.id); // prettier-ignore
+  }
+  /** A row of the home page: its first books, or a few of every language it holds. */
+  async homeRow(x: LearnCollection, first: readonly string[], most: number): Promise<LearnHomeRow> {
+    const base = {
+      id: x.id,
+      name: x.name,
+      text: x.text,
+      art: x.art,
+      look: x.look,
+      find: asFind(x),
+    };
+    if (x.look !== 'langs') {
+      const { n, books } = await this.shelf(x, most);
+      return { ...base, n, books, langs: [] };
+    }
+    const want = x.langs.length ? x.langs : x.region ? await this.region(x.region) : LEARN_INDIA_LANGS; // prettier-ignore
+    const rows = await Promise.all(want.map(async (id) => ({ id, ...(await this.shelf({ ...x, langs: [id], region: '' }, 8)) }))); // prettier-ignore
+    const place = (id: string) => (first.includes(id) ? first.indexOf(id) : 100);
+    const langs = rows.filter((r) => r.n).sort((a, b) => place(a.id) - place(b.id) || b.n - a.n);
+    return { ...base, n: langs.reduce((n, l) => n + l.n, 0), books: [], langs };
+  }
   /** By the genres somebody follows, else those of the books in their library; never one they have. */
-  async forYou(ctx: TenantContext, follow: readonly LearnGenre[], most: number) {
+  async forYou(
+    ctx: TenantContext,
+    follow: readonly string[],
+    most: number,
+    langs: readonly string[] = [],
+  ) {
+    // prettier-ignore
     const { policy } = await this.settings();
     const mine = await this.c.reading
       .find(
@@ -206,7 +343,7 @@ export class LearnBooksService {
     let genres = [...follow];
     if (!genres.length && mine.length) {
       const read = await this.c.books.find({ _id: { $in: mine.slice(0, 40).map((m) => m.book) } }, { projection: { genres: 1 } }).toArray(); // prettier-ignore
-      const n = new Map<LearnGenre, number>();
+      const n = new Map<string, number>();
       for (const b of read) for (const g of b.genres) n.set(g, (n.get(g) ?? 0) + 1);
       genres = [...n].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([g]) => g); // prettier-ignore
     }
@@ -217,7 +354,13 @@ export class LearnBooksService {
       genres.slice(0, 6).map((g) =>
         this.c.books
           .find(
-            { $and: [this.visible(policy), { genres: g, _id: { $nin: have } }] },
+            {
+              $and: [
+                this.visible(policy),
+                { genres: g, _id: { $nin: have } },
+                langs.length ? { lang: { $in: [...langs] } } : {},
+              ],
+            },
             { sort: { featured: -1, rank: 1, _id: 1 }, limit: most },
           ) // prettier-ignore
           .toArray(),
@@ -236,11 +379,14 @@ export class LearnBooksService {
     const and: Filter<LearnBookDoc>[] = [this.visible(policy)];
     if (q.genre) and.push({ genres: q.genre });
     if (q.lang) and.push({ lang: q.lang });
+    else if (q.region) and.push({ lang: { $in: await this.region(q.region) } });
+    if (q.form) and.push(FORMS[q.form]);
+    if (q.publisher) and.push({ publisher: q.publisher });
     if (q.author) and.push({ authors: q.author });
     if (q.licence) and.push({ licence: q.licence });
-    if (q.age) and.push({ age: q.age });
+    if (q.age) and.push({ age: agesIn([q.age]) });
     if (q.level) and.push({ level: q.level });
-    if (q.read) and.push({ words: q.read === 'here' ? { $gt: 0 } : 0 });
+    if (q.read) and.push({ 'parts.0': { $exists: q.read === 'here' } });
     if (q.from !== undefined) and.push({ year: { $gte: q.from } });
     if (q.to !== undefined) and.push({ year: { $ne: null, $lte: q.to } });
     for (const w of learnNorm(`${q.q ?? ''} ${q.subject ?? ''}`)
@@ -278,7 +424,48 @@ export class LearnBooksService {
       ...bookView(d),
       rules: learnBookRules(d.licence, d.parts.length > 0),
       contents: d.parts.map((p) => ({ n: p.n, title: p.title, words: p.words })),
+      pages: d.pages ?? [],
     };
+  }
+
+  // ─── covers and pages ─────────────────────────────────────────────────────
+
+  /** Replaced in tests. */
+  fetchPicture = async (url: string): Promise<Buffer> => {
+    const r = await safeFetch(url, { maxBytes: LIBRARY_PIC_BYTES, timeoutMs: 30_000 });
+    if (r.status !== 200) throw new Error(`The source answered ${r.status}`);
+    return r.body;
+  };
+  private readonly fetching = new Map<string, Promise<{ type: string; data: Buffer } | null>>();
+  /** A page of a free comic is taken from its source when somebody first turns to it, and kept. */
+  async picture(id: string): Promise<{ type: string; data: Buffer } | null> {
+    const d = await this.c.bookPics.findOne({ _id: id });
+    if (!d || d.type === PIECE) return null;
+    if (d.data) return { type: d.type, data: Buffer.from(d.data.buffer) };
+    if (!d.url || (d.tries >= 3 && d.triedAt && Date.now() - d.triedAt.getTime() < 3_600_000)) return null; // prettier-ignore
+    let got = this.fetching.get(id);
+    if (!got) {
+      got = this.take(id, d.url).finally(() => this.fetching.delete(id));
+      this.fetching.set(id, got);
+    }
+    return got;
+  }
+  private async take(id: string, url: string) {
+    try {
+      const data = await this.fetchPicture(url);
+      const p = pictureOf(data);
+      if (!p) throw new Error('Not a picture');
+      await this.c.bookPics.updateOne({ _id: id }, { $set: { ...p, data: new Binary(data), triedAt: new Date() } }); // prettier-ignore
+      // The next reader knows how much room it takes before it is there.
+      await this.c.books.updateOne(
+        { 'pages.id': id },
+        { $set: { 'pages.$.w': p.w, 'pages.$.h': p.h } },
+      );
+      return { type: p.type, data };
+    } catch {
+      await this.c.bookPics.updateOne({ _id: id }, { $set: { triedAt: new Date() }, $inc: { tries: 1 } }); // prettier-ignore
+      return null;
+    }
   }
 
   // ─── reading ──────────────────────────────────────────────────────────────
@@ -388,8 +575,11 @@ export class LearnBooksService {
     }
     const here = d.parts[part];
     if (!here) throw notFound('Chapter');
-    const before = d.parts.slice(0, part).reduce((n, p) => n + p.words, 0);
-    const percent = Math.min(100, Math.round((100 * (before + at * here.words)) / Math.max(1, d.words))); // prettier-ignore
+    // Pages of a comic count alike, chapters by their words.
+    const size = (p: { words: number }) => (d.pages?.length ? 1 : p.words);
+    const all = d.parts.reduce((n, p) => n + size(p), 0);
+    const before = d.parts.slice(0, part).reduce((n, p) => n + size(p), 0);
+    const percent = Math.min(100, Math.round((100 * (before + at * size(here))) / Math.max(1, all))); // prettier-ignore
     const done = part === d.parts.length - 1 && at >= 0.98;
     await this.touch(ctx, d, { part, at, percent, openedAt: now, ...(done ? { done } : {}) });
     return { ok: true, percent, done };

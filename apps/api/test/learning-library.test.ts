@@ -260,7 +260,9 @@ describe('books', () => {
     expect(await ids('?read=here')).toEqual(['pg-10']);
     expect((await ids('?from=2019')).sort()).toEqual(['doab-9', 'stax-money']);
     expect(await ids('?to=2000')).toEqual([]);
-    expect((await call(mia, 'GET', '/v1/learning/books?genre=nope')).status).toBe(400);
+    // Genres are made by the admins, so one nobody made is an empty shelf, not a mistake.
+    expect(await ids('?genre=nope')).toEqual([]);
+    expect((await call(mia, 'GET', '/v1/learning/books?genre=$ne')).status).toBe(400);
   });
 
   it('opens page by page, only for signed-in people, never as a file', async () => {
@@ -336,7 +338,9 @@ describe('books', () => {
     await call(staff, 'POST', `${at}/move`, { ids: ['pg-11'], to: 'hidden', note: 'Not for us' });
     expect((await call(mia, 'GET', '/v1/learning/books/pg-11')).status).toBe(404);
 
-    expect((await call(staff, 'PATCH', `${at}/rows/pg-10`, { licence: 'cc-by' })).status).toBe(400);
+    expect((await call(staff, 'PATCH', `${at}/rows/pg-10`, { licence: 'cc-by-nc' })).status).toBe(
+      400,
+    );
     await call(staff, 'PATCH', `${at}/rows/pg-10`, { age: 'kids', title: 'The Boat, Again' });
     expect((await list('?age=kids&q=again')).items.map((b) => b.id)).toEqual(['pg-10']);
     const own = { ...linked('x', 'Our Own Find').book, source: { name: 'Site', url: 'https://free.example.org/find' } }; // prettier-ignore

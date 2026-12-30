@@ -267,6 +267,7 @@ export * from './trinity.js';
 export * from './learning-news.js';
 export * from './learning-books.js';
 export * from './learning-read.js';
+export * from './digital-library.js';
 export * from './learning-covers.js';
 export * from './learning-solar.js';
 export * from './learning-space.js';

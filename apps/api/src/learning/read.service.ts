@@ -21,6 +21,7 @@ import {
   learnSlice,
   uuidv7,
   type LearnBlock,
+  type LearnHomeRow,
   type LearnDesk,
   type LearnKnowledgePolicy,
   type LearnList,
@@ -76,6 +77,7 @@ const noteFind = (d: Pick<LearnNoteDoc, 'title' | 'quote' | 'text'>) =>
 @Injectable()
 export class LearnReadService {
   private policyCache: { at: number; policy: LearnKnowledgePolicy } | null = null;
+  private homeCache = new Map<string, { at: number; v: LearnHomeRow[] }>();
   private shelfCache: { at: number; v: LearnShelves['collections'] } | null = null;
 
   constructor(
@@ -351,6 +353,12 @@ export class LearnReadService {
 
   // ─── the shop window ──────────────────────────────────────────────────────
 
+  /** An admin changed something. */
+  forget() {
+    this.policyCache = null;
+    this.shelfCache = null;
+    this.homeCache.clear();
+  }
   async policy(): Promise<LearnKnowledgePolicy> {
     if (this.policyCache && Date.now() - this.policyCache.at < TTL_MS) return this.policyCache.policy; // prettier-ignore
     const d = await this.c.settings.findOne({ _id: 'knowledge' });
@@ -359,11 +367,22 @@ export class LearnReadService {
     this.policyCache = { at: Date.now(), policy };
     return policy;
   }
+  /** The rows of the home page, the languages somebody reads first. */
+  private async home(p: LearnKnowledgePolicy, langs: readonly string[]): Promise<LearnHomeRow[]> {
+    const key = langs.join(' ');
+    const had = this.homeCache.get(key);
+    if (had && Date.now() - had.at < SHELVES_MS) return had.v;
+    const rows = await Promise.all(p.collections.filter((x) => x.on && x.home).map((x) => this.books.homeRow(x, langs, 18))); // prettier-ignore
+    const v = rows.filter((r) => r.n);
+    if (this.homeCache.size > 200) this.homeCache.clear();
+    this.homeCache.set(key, { at: Date.now(), v });
+    return v;
+  }
   private async collections(p: LearnKnowledgePolicy): Promise<LearnShelves['collections']> {
     if (this.shelfCache && Date.now() - this.shelfCache.at < SHELVES_MS) return this.shelfCache.v;
     const all = await Promise.all(
       p.collections
-        .filter((x) => x.on)
+        .filter((x) => x.on && !x.home)
         .map(async (x) => {
           const { n, books } = await this.books.shelf(x, ROW);
           return { id: x.id, name: x.name, text: x.text, art: x.art, n, books };
@@ -384,11 +403,18 @@ export class LearnReadService {
     const p = await this.policy();
     const me = await this.learning.mine(ctx);
     const today = new Date().toISOString().slice(0, 10);
-    const { list, why } = await this.books.forYou(ctx, me.follow?.genres ?? [], 18);
+    const { list, why } = await this.books.forYou(
+      ctx,
+      me.follow?.genres ?? [],
+      18,
+      me.follow?.langs ?? [],
+    );
     return {
       rows: learnLanding(p).filter((r) => r.on).map((r) => r.id), // prettier-ignore
       banners: p.banners.filter((b) => learnHubBannerShown(b, today)),
       collections: await this.collections(p),
+      home: await this.home(p, me.follow?.langs ?? []),
+      langs: me.follow?.langs ?? [],
       forYou: list,
       why,
     };
@@ -426,8 +452,7 @@ export class LearnReadService {
       metadata: { knowledge: true, before, after: policy },
       ip,
     });
-    this.policyCache = null;
-    this.shelfCache = null;
+    this.forget();
     this.realtime.toPlatform('platform:changed', { area: 'content' });
     this.realtime.toEveryone('learning:changed', {});
     return policy;

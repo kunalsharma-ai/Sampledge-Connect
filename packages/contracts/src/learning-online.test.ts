@@ -67,14 +67,16 @@ describe('news', () => {
 });
 
 describe('books', () => {
-  it('limits copying only where nobody owns the text', () => {
+  it('limits copying only where the licence allows a limit', () => {
+    const inside = ['pd', 'cc0', 'cc-by', 'cc-by-sa', 'cc-by-nd', 'owner'];
     for (const l of LEARN_LICENCE_IDS) {
       const r = learnBookRules(l);
-      const free = l === 'pd' || l === 'cc0';
-      expect(r.read).toBe(free ? 'here' : 'there');
-      expect([r.copy, r.print, r.download]).toEqual([!free, !free, !free]);
+      expect(r.read, l).toBe(inside.includes(l) ? 'here' : 'there');
+      // Creative Commons forbids technical locks, also on a book that is read here.
+      if (l.startsWith('cc-')) expect([r.copy, r.print], l).toEqual([true, true]);
+      expect(learnBookRules(l, false).read, l).toBe('there');
     }
-    expect(learnBookRules('pd', false).read).toBe('there');
+    expect(learnBookRules('pd').copy).toBe(false);
   });
   it('are free only 80 years after the last of their makers', () => {
     expect(learnPublicDomain([1870, 1945], 2026)).toBe(true);

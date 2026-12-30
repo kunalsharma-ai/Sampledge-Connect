@@ -293,6 +293,27 @@ To add an object: a function in `o4.py`, its name in `LEARN_ART`, its words in `
 cd scripts/learning/covers && python run.py out 600 30 name && python pack.py out ../../../apps/web/public/learning/covers/art
 ```
 
+## Digital library
+
+One library for every language, run from MADP → Digital library through `v1/panel-network/admin/library/*` (MADP's key;
+`digital-library.controller.ts`, `digital-library.service.ts`). The older book code (`books.service.ts`) reads the same
+collection, so nobody's bookmarks, highlights, notes or progress moved.
+
+- **Languages, genres, age groups, collections and the upload template** are data (`learning-books.ts` has the first
+  set). A shelf appears to members once it has a published book.
+- **Books** are chapters (`parts`), pictures to turn (`pages`: comics, picture books, PDF) or a link. Only licences that
+  allow it are kept here (`LEARN_LICENCES`); CC NC books open on their own site.
+- **Files** arrive in pieces of at most 1 MB, are put together, looked through for scripts and viruses' usual tricks, and
+  only then replace the old file. Chapters and pages keep their places, and a reader whose place is gone starts at the
+  nearest one. Everything is in MongoDB; nothing is written to the server's disk.
+- **States**: draft, review, scheduled, published, hidden, archived, removed. `publishable` names what is missing.
+- **What comes with the app** (`apps/api/data`): complete Wikisource books whose authors died more than 80 years ago,
+  the Pepper&Carrot comics (CC BY) and links to StoryWeaver (CC BY). A removed book does not come back with the next
+  version.
+- **For children**: the Kids' Story World shows books with a children's age group only. Teens stay without the hub unless
+  the panel rules allow it.
+- `apps/api/test/digital-library.test.ts` and the last tests of `learning-library.spec.ts` cover it.
+
 ## Console
 
 Feature management: `learning.hub` (the section), `learning.globe` (3D) and `learning.quiz` (quizzes,

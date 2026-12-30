@@ -190,6 +190,34 @@ export function readBook(html: string, lang: string, name = ''): BookText {
     return !((i < 25 || i > blocks.length - 25) && t.length < 600 && NOTES.test(t));
   });
 
+  return shape(kept, lang, name, { least: WORDS_LEAST, year });
+}
+
+type Raw = LearnBlock & { level?: number };
+/**
+ * Any HTML an admin uploads, alone or as the chapters of an EPUB. Whatever is not text (scripts,
+ * styles, forms, pictures) never gets past `walkBook`.
+ */
+export function readPages(pages: { html: string; title?: string }[], lang: string, name = ''): BookText {
+  const blocks: Raw[] = [];
+  for (const p of pages) {
+    const doc = parseDocument(p.html);
+    const body = DomUtils.findOne((e) => e.name === 'body', doc.children);
+    const own = walkBook((body ?? doc).children as Node[]);
+    if (!own.some((b) => /[\p{L}\p{N}]/u.test(textOf(b)))) continue;
+    // A chapter whose heading is only in the table of contents.
+    if (p.title && !own.some((b) => b.level)) blocks.push({ t: 'h', s: [p.title], level: 2 });
+    blocks.push(...own);
+  }
+  return shape(blocks, lang, name, { least: 20, year: null });
+} // prettier-ignore
+
+function shape(
+  kept: Raw[],
+  lang: string,
+  name: string,
+  { least: leastWords, year }: { least: number; year: number | null },
+): BookText {
   let parts: { title: string; blocks: LearnBlock[] }[] = [{ title: '', blocks: [] }];
   for (const { level, ...b } of kept) {
     if (!level) {
@@ -222,6 +250,7 @@ export function readBook(html: string, lang: string, name = ''): BookText {
   });
   // The title page: names, publisher and city in capitals.
   while (
+    leastWords === WORDS_LEAST &&
     parts.length > 1 &&
     (size(parts[0]!) < 150 || listed(parts[0]!.blocks)) &&
     !/preface|introduc|foreword|dedicat|prolog/i.test(parts[0]!.title)
@@ -268,7 +297,7 @@ export function readBook(html: string, lang: string, name = ''): BookText {
   out.forEach((p, i) => (p.title ||= `Part ${i + 1}`));
 
   const words = out.reduce((n, p) => n + p.words, 0);
-  if (words < WORDS_LEAST) throw new BookTextError('Too little text was found');
+  if (words < leastWords) throw new BookTextError('Too little text was found');
   if (words > WORDS_MOST || out.length > PARTS_MOST * 2) throw new BookTextError('Too long for the reader'); // prettier-ignore
   const all = out.map((p) => p.blocks.map(textOf).join('\n')).join('\n');
   const doubts: string[] = [];

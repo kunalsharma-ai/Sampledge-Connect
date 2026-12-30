@@ -335,6 +335,7 @@ const PUBLIC: PanelRoute[] = [
   { methods: READ, path: '/v1/avatars/:tenant/:key' },
   { methods: READ, path: '/v1/files/:tenant/:id' },
   { methods: READ, path: '/v1/learning/news/pictures/:id' },
+  { methods: READ, path: '/v1/learning/books/pictures/:id' },
   { methods: READ, path: '/v1/system/status' },
   { methods: READ, path: '/health/**' },
 ];

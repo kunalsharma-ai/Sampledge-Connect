@@ -5,6 +5,8 @@ import {
   LEARN_ART,
   LEARN_GENRES,
   LEARN_GENRE_IDS,
+  LearnCollectionSchema,
+  learnGenreName,
   LEARN_LANDING,
   LEARN_NEWS_CATS,
   LEARN_NEWS_CAT_IDS,
@@ -171,16 +173,12 @@ export function KnowledgeDesk({ call, online }: { call: Call; online: boolean })
             onClick={() =>
               set({
                 collections: [
-                  {
+                  LearnCollectionSchema.parse({
                     id: newId(draft.collections, 'collection'),
                     name: 'New collection',
-                    text: '',
                     art: 'books',
-                    books: [],
-                    genre: null,
-                    words: '',
                     on: false,
-                  },
+                  }),
                   ...draft.collections,
                 ],
               })
@@ -205,7 +203,7 @@ export function KnowledgeDesk({ call, online }: { call: Call; online: boolean })
                 <summary className="cursor-pointer text-label font-normal text-text-muted">
                   {c.books.length
                     ? `${c.books.length} chosen ${c.books.length === 1 ? 'book' : 'books'}`
-                    : [c.genre && LEARN_GENRES[c.genre], c.words && `“${c.words}”`].filter(Boolean).join(', ') || 'Not filled yet'}
+                    : [c.genre && learnGenreName(c.genre), c.words && `“${c.words}”`].filter(Boolean).join(', ') || (c.home ? 'A row of the E-Books home page, set in MADP' : 'Not filled yet')}
                 </summary>
                 <div className="mt-3 grid gap-3 md:grid-cols-2">
                   <Line label="Name" value={c.name} most={60} onPut={(name) => col(c.id, { name })} />

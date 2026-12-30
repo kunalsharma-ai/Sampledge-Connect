@@ -7,6 +7,7 @@ import {
   LearnBookMoveSchema,
   LearnBookPolicySchema,
   LEARN_LICENCES,
+  learnMayKeep,
   learnNorm,
   uuidv7,
   type LearnBookDesk,
@@ -131,6 +132,10 @@ export class LearnBookDeskService {
       readers: d.readers,
       linkOk: d.linkOk,
       openReports: n.get(`book:${d._id}`) ?? 0,
+      permission: d.permission ?? '',
+      publishAt: d.publishAt?.toISOString() ?? null,
+      createdAt: d.createdAt.toISOString(),
+      by: d.by?.startsWith('madp:') ? 'MADP' : '',
     }));
   }
   /** Reading a book before it is approved. */
@@ -164,10 +169,10 @@ export class LearnBookDeskService {
     const p = parse(LearnBookEditSchema, body);
     const was = await this.c.books.findOne({ _id: id });
     if (!was) throw notFound('Book');
-    if (was.words && p.licence && p.licence !== 'pd' && p.licence !== 'cc0')
+    if (was.parts.length && p.licence && !learnMayKeep(p.licence))
       throw new AppError(
         'VALIDATION_FAILED',
-        'We keep this text ourselves, so its licence can only be public domain. Hide the book if that is wrong.',
+        'We keep this text ourselves, and this licence only allows a link. Hide the book if the licence is wrong.',
       );
     const set = Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined));
     const next = { ...was, ...set } as LearnBookDoc;

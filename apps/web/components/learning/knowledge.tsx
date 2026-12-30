@@ -76,7 +76,7 @@ export function KnowledgeHome() {
     collections: () => (booksOn && w?.collections.length ? <Section title={LEARN_LANDING.collections}><ul className="grid gap-4 md:grid-cols-2">{w.collections.slice(0, 4).map((c, i) => <Reveal as="li" key={c.id} i={i % 2} className="flex"><CollectionCard c={c} /></Reveal>)}</ul></Section> : null),
     fresh: () => (lib?.fresh.length ? <Section title={LEARN_LANDING.fresh}><BookRow label={LEARN_LANDING.fresh} list={lib.fresh} /></Section> : null),
     read: () => (lib?.mostRead.length ? <Section title={LEARN_LANDING.read} text="By how many people opened them"><BookRow label={LEARN_LANDING.read} list={lib.mostRead} /></Section> : null),
-    genres: () => (lib?.genres.length ? <Section title={LEARN_LANDING.genres}><ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">{lib.genres.slice(0, 15).map((g, i) => <Reveal as="li" key={g.id} i={i % 5} className="flex"><GenreTile id={g.id} n={g.n} onOpen={() => books({ genre: g.id })} /></Reveal>)}</ul></Section> : null),
+    genres: () => (lib?.genres.length ? <Section title={LEARN_LANDING.genres}><ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">{lib.genres.filter((g) => !g.parent).slice(0, 15).map((g, i) => <Reveal as="li" key={g.id} i={i % 5} className="flex"><GenreTile id={g.id} look={g.look} n={g.n} onOpen={() => books({ genre: g.id })} /></Reveal>)}</ul></Section> : null),
   }; // prettier-ignore
   const order = w?.rows ?? (Object.keys(LEARN_LANDING) as LearnLandingId[]);
   return (

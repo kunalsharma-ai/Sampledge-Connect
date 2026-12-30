@@ -16,19 +16,22 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
-  LEARN_AGES,
+  LEARN_FORMS,
   LEARN_BOOK_PAGE,
   LEARN_GENRE_ART,
-  LEARN_LANGS,
   LEARN_LICENCES,
+  LEARN_RATINGS,
   LEARN_READING,
   learnCover,
   learnLookScene,
   learnLookTone,
   learnNumber,
+  type LearnBaseGenre,
   type LearnBook,
   type LearnBookList,
   type LearnBookPage as BookFull,
+  type LearnBookStart,
+  type LearnBookQuery,
   type LearnGenre,
   type LearnPaletteId,
   type LearnReadingRow,
@@ -37,8 +40,10 @@ import {
 import { Button, StateView, cn } from '@sampledge/ui';
 import { query, useAsk, useSettled } from './ask';
 import { Cover, Scene, toneVars } from './cover';
+import { Band, HomeRow, KidsChips, MyLangs } from './home-rows';
 import { Press, Reveal, Section, Shelf, Tabs, Waiting, paletteVars } from './kit';
 import { Out, ReportButton } from './library';
+import { countryName } from './follow';
 import { ListPicker } from './lists';
 import { useMine } from './me';
 import { useReading } from './reading';
@@ -46,14 +51,16 @@ import { Pick, SignIn, newsTime } from './news';
 import { SELECT } from './shelves';
 
 /** Free E-Book Library (docs/learning-hub.md → Books): finding a book, its page and one's own shelves. */
-export const GENRE_LOOK: Record<LearnGenre, LearnPaletteId> = {
+const GENRE_LOOK: Record<LearnBaseGenre, LearnPaletteId> = {
   classics: 'bronze', fiction: 'violet', mystery: 'midnight', adventure: 'saffron', fantasy: 'cosmos',
   poetry: 'rose', children: 'candy', biography: 'amber', history: 'bronze', geography: 'reef',
   culture: 'coral', philosophy: 'plum', psychology: 'violet', growth: 'sunset', business: 'midnight',
   marketing: 'coral', finance: 'mint', technology: 'electric', ai: 'electric', engineering: 'amber',
   science: 'ocean', maths: 'teal', health: 'rose', environment: 'forest', politics: 'bronze',
   education: 'teal', language: 'sky', reference: 'midnight', arts: 'plum', hobbies: 'saffron',
+  folktales: 'saffron', mythology: 'amber', comics: 'carnival',
 }; // prettier-ignore
+const paletteOf = (b: Pick<LearnBook, 'look'>) => GENRE_LOOK[b.look];
 export const byline = (b: Pick<LearnBook, 'authors'>) =>
   b.authors.length > 2 ? `${b.authors[0]} and others` : b.authors.join(' and ');
 /** 230 words a minute. */
@@ -79,7 +86,7 @@ export function BookCard({
     <button
       type="button"
       onClick={() => (onOpen ?? book)(b.id)}
-      style={paletteVars(GENRE_LOOK[b.genres[0]!])}
+      style={paletteVars(paletteOf(b))}
       className="lh cv-tilt flex w-full min-w-0 flex-col rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4"
       data-testid="book-card"
     >
@@ -89,10 +96,11 @@ export function BookCard({
           <span className="lh-line block h-full rounded-full" style={{ width: `${percent}%` }} />
         </span>
       )}
-      <span lang={b.lang} className="mt-3 line-clamp-2 break-words text-label leading-snug text-text">{shortTitle(b.title)}</span>
+      <span lang={b.lang} dir="auto" className="mt-3 line-clamp-2 break-words text-label leading-snug text-text">{shortTitle(b.title)}</span>
+      {b.subtitle && b.lang !== 'en' ? <span className="line-clamp-1 break-words text-meta font-normal text-text-muted">{b.subtitle}</span> : null}
       <span className="mt-0.5 line-clamp-1 break-words text-meta font-normal text-text-muted">{note ?? byline(b)}</span>
       <span className="mt-1 flex items-center gap-1 text-meta font-normal text-text-muted">
-        {b.parts ? <>Read here · {long(b.words)}</> : <><ExternalLink aria-hidden className="size-3 shrink-0" /> <span className="truncate">{b.source.name}</span></>}
+        {b.form === 'pages' ? <>Read here · {b.parts} pages</> : b.parts ? <>Read here · {long(b.words)}</> : <><ExternalLink aria-hidden className="size-3 shrink-0" /> <span className="truncate">{b.source.name}</span></>}
       </span>
     </button>
   ); // prettier-ignore
@@ -159,11 +167,21 @@ export function BookWindow({
     </section>
   ); // prettier-ignore
 }
-export function GenreTile({ id, n, onOpen }: { id: LearnGenre; n: number; onOpen: () => void }) {
+export function GenreTile({
+  id,
+  look,
+  n,
+  onOpen,
+}: {
+  id: LearnGenre;
+  look: LearnBaseGenre;
+  n: number;
+  onOpen: () => void;
+}) {
   const { genre } = useReading();
   return (
     <button type="button" onClick={onOpen} data-testid={`book-genre-${id}`} className="cv-tilt relative isolate flex h-32 w-full flex-col justify-end overflow-hidden rounded-2xl p-3.5 text-left text-white outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-      <Scene hero={LEARN_GENRE_ART[id]} scene={learnLookScene(id)} tone={learnLookTone(id)} place="end" sizes="140px" className="cv-slow !absolute inset-0 -z-20" />
+      <Scene hero={LEARN_GENRE_ART[look]} scene={learnLookScene(look)} tone={learnLookTone(look)} place="end" sizes="140px" className="cv-slow !absolute inset-0 -z-20" />
       <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-tr from-black/85 via-black/40 to-transparent" />
       <span className="max-w-[58%] break-words text-label leading-tight">{genre(id)}</span>
       <span className="text-meta font-normal text-white/90">{learnNumber(n)} {n === 1 ? 'book' : 'books'}</span>
@@ -189,14 +207,17 @@ export function CollectionCard({ c }: { c: LearnShelves['collections'][number] }
   ); // prettier-ignore
 }
 
-export interface BookFind {
-  q?: string;
-  genre?: LearnGenre;
-  author?: string;
-}
+export type BookFind = Partial<Pick<LearnBookQuery, 'q' | 'genre' | 'author' | 'lang' | 'region' | 'age' | 'form'>>; // prettier-ignore
 export function BooksPage({ find }: { find: BookFind }) {
   const { call } = useMine();
-  const { library: start, mine: openMine, genre: genreName, read } = useReading();
+  const {
+    library: start,
+    mine: openMine,
+    genre: genreName,
+    lang: langName,
+    age: ageName,
+    read,
+  } = useReading();
   const shop = useAsk<LearnShelves>('books/shelves');
   const mine = useAsk<LearnReadingRow[]>('library');
   const { q: first = '', genre: startGenre, author: startAuthor } = find;
@@ -204,10 +225,13 @@ export function BooksPage({ find }: { find: BookFind }) {
   const [word, setWord] = React.useState(first);
   const [genre, setGenre] = React.useState<LearnGenre | ''>(startGenre ?? '');
   const [author, setAuthor] = React.useState(startAuthor ?? '');
-  const [lang, setLang] = React.useState('');
+  const [lang, setLang] = React.useState(find.lang ?? '');
+  const [region, setRegion] = React.useState<string>(find.region ?? '');
+  const [form, setForm] = React.useState<string>(find.form ?? '');
+  const [publisher, setPublisher] = React.useState('');
   const [where, setWhere] = React.useState('');
   const [licence, setLicence] = React.useState('');
-  const [age, setAge] = React.useState('');
+  const [age, setAge] = React.useState(find.age ?? '');
   const [level, setLevel] = React.useState('');
   const [subject, setSubject] = React.useState('');
   const [from, setFrom] = React.useState('');
@@ -217,14 +241,16 @@ export function BooksPage({ find }: { find: BookFind }) {
   const [page, setPage] = React.useState(0);
   const q = useSettled(word.trim());
   const about = useSettled(subject.trim());
+  const house = useSettled(publisher.trim());
   const year = (v: string) => (/^-?\d{1,4}$/.test(v) ? v : '');
-  const ask = { q, genre, author, lang, read: where, licence, age, level, subject: about, from: year(useSettled(from)), to: year(useSettled(to)), sort }; // prettier-ignore
+  const ask = { q, genre, author, lang, region: lang ? '' : region, form, publisher: house, read: where, licence, age, level, subject: about, from: year(useSettled(from)), to: year(useSettled(to)), sort }; // prettier-ignore
   const key = JSON.stringify(ask);
   React.useEffect(() => setPage(0), [key]);
   const s = start.data;
   const w = shop.data;
   const list = useAsk<LearnBookList>(s?.on ? `books${query({ ...ask, page })}` : null);
   const top = React.useRef<HTMLDivElement>(null);
+  const more = useAsk<LearnBookList>(s?.on && !s.mostRead.length ? 'books?read=here' : null);
   const plain = !Object.entries(ask).some(([k, v]) => k !== 'sort' && v);
   const pages = Math.ceil((list.data?.total ?? 0) / LEARN_BOOK_PAGE);
   const now = reading(mine.data);
@@ -233,6 +259,9 @@ export function BooksPage({ find }: { find: BookFind }) {
     setGenre('');
     setAuthor('');
     setLang('');
+    setRegion('');
+    setForm('');
+    setPublisher('');
     setWhere('');
     setLicence('');
     setAge('');
@@ -263,6 +292,8 @@ export function BooksPage({ find }: { find: BookFind }) {
               action={<Button onClick={() => openMine('books')} data-testid="my-library" className="bg-white text-black hover:bg-white/90"><LibraryBig aria-hidden /> My books</Button>}
             />
           ) : null}
+          {plain && s && w ? <MyLangs mine={w.langs} onSaved={shop.again} /> : null}
+          {plain ? null : <ShelfHead ask={ask} total={list.data?.total} />}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <label className="relative min-w-0 flex-1 basis-56">
@@ -276,12 +307,14 @@ export function BooksPage({ find }: { find: BookFind }) {
             </div>
             {open ? (
               <div className="lh-card grid grid-cols-2 gap-3 p-4 lg:grid-cols-4">
-                <Pick label="Genre" value={genre} onChange={(v) => setGenre(v as LearnGenre)} all="All genres" list={(s?.genres ?? []).map((g) => [g.id, `${g.name} (${g.n})`])} />
-                <Pick label="Language" value={lang} onChange={setLang} all="All languages" list={(s?.langs ?? []).map((l) => [l.id, `${LEARN_LANGS[l.id][0]} (${l.n})`])} />
+                <Pick label="Genre" value={genre} onChange={(v) => setGenre(v as LearnGenre)} all="All genres" list={byParent(s?.genres ?? [])} />
+                <Pick label="Language" value={lang} onChange={setLang} all="All languages" list={(s?.langs ?? []).map((l) => [l.id, `${l.own}${l.own === l.name ? '' : ` · ${l.name}`} (${l.n})`])} />
+                <Pick label="Kind" value={form} onChange={setForm} all="All kinds" list={Object.entries(LEARN_FORMS)} />
                 <Pick label="Where to read" value={where} onChange={setWhere} all="Everywhere" list={[['here', 'In our reader'], ['there', 'On the source’s site']]} />
                 <Pick label="Licence" value={licence} onChange={setLicence} all="All licences" list={Object.entries(LEARN_LICENCES).map(([id, l]) => [id, l.name])} />
-                <Pick label="For whom" value={age} onChange={setAge} all="Everybody" list={Object.entries(LEARN_AGES)} />
+                <Pick label="For whom" value={age} onChange={setAge} all="Everybody" list={(s?.ages ?? []).map((a) => [a.id, `${a.name} (${a.n})`])} />
                 <Pick label="Reading level" value={level} onChange={setLevel} all="All levels" list={Object.entries(LEARN_READING)} />
+                <Text label="Publisher" value={publisher} onChange={setPublisher} placeholder="For example: Pratham" />
                 <Text label="Subject" value={subject} onChange={setSubject} placeholder="For example: sea" />
                 <div className="grid grid-cols-2 gap-2">
                   <Text label="Year from" value={from} onChange={setFrom} placeholder="1800" number />
@@ -302,40 +335,41 @@ export function BooksPage({ find }: { find: BookFind }) {
               {now.length ? (
                 <Section title="Continue reading"><Continue rows={now} onRead={onRead} /></Section>
               ) : null}
+              {w ? w.home.map((r) => <HomeRow key={r.id} row={r} />) : <Waiting className="h-64" />}
+              {s?.fresh.length ? (
+                <Section title="Recently added"><BookRow label="Recently added" list={s.fresh} /></Section>
+              ) : null}
+              {s?.mostRead.length || more.data?.items.length ? (
+                <Section title="Popular free books" text={s?.mostRead.length ? 'Opened by the most people here' : 'The best known of the books you can read right here'}><BookRow label="Popular free books" list={s?.mostRead.length ? s.mostRead : more.data!.items} /></Section>
+              ) : null}
               {w?.forYou.length ? (
                 <Section title="Recommended for you" text={w.why === 'follow' ? 'From the kinds of books you like' : 'From what you have opened'} data-testid="book-for-you"><BookRow label="Recommended for you" list={w.forYou} /></Section>
               ) : null}
-              {s?.featured.length ? (
-                <Section title="Editor’s picks" text="Chosen by hand, a good place to begin"><BookRow label="Editor’s picks" list={s.featured} /></Section>
-              ) : s ? null : <Waiting className="h-64" />}
+              {s && s.featured.length > 5 ? (
+                <Section title="Editor’s picks" text="Chosen by hand, a good place to begin"><BookRow label="Editor’s picks" list={s.featured.slice(5)} /></Section>
+              ) : null}
               {w?.collections.length ? (
                 <Section title="Popular collections">
                   <ul className="grid gap-4 md:grid-cols-2" data-testid="book-collections">{w.collections.map((c, i) => <Reveal as="li" key={c.id} i={i % 2} className="flex"><CollectionCard c={c} /></Reveal>)}</ul>
                 </Section>
               ) : null}
-              {s?.mostRead.length ? (
-                <Section title="Trending" text="Opened by the most people here"><BookRow label="Trending" list={s.mostRead} /></Section>
-              ) : null}
               {s?.genres.length ? (
                 <Section title="Find your genre">
                   <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5" data-testid="book-genres">
-                    {s.genres.map((g, i) => (
+                    {s.genres.filter((g) => !g.parent).map((g, i) => (
                       <Reveal as="li" key={g.id} i={i % 5} className="flex">
-                        <GenreTile id={g.id} n={g.n} onOpen={() => { setGenre(g.id); top.current?.scrollIntoView({ block: 'start' }); }} />
+                        <GenreTile id={g.id} look={g.look} n={g.n} onOpen={() => { setGenre(g.id); top.current?.scrollIntoView({ block: 'start' }); }} />
                       </Reveal>
                     ))}
                   </ul>
                 </Section>
-              ) : null}
-              {s?.fresh.length ? (
-                <Section title="Recently added"><BookRow label="Recently added" list={s.fresh} /></Section>
               ) : null}
             </div>
           ) : null}
 
           <div ref={top} className="scroll-mt-4">
             <Section
-              title={genre ? genreName(genre) : plain ? 'All books' : 'Found for you'}
+              title={plain ? 'All books' : lang && !q ? 'All of them' : genre ? genreName(genre) : lang ? langName(lang)[0] : age ? ageName(age) : 'Found for you'}
               text={list.data ? `${learnNumber(list.data.total)} ${list.data.total === 1 ? 'book' : 'books'}` : ' '}
               action={
                 <span className="flex flex-wrap gap-2">
@@ -376,6 +410,36 @@ export function BooksPage({ find }: { find: BookFind }) {
     </div>
   ); // prettier-ignore
 }
+/** Genres with their subgenres under them. */
+function byParent(all: LearnBookStart['genres']): [string, string][] {
+  const kids = (id: string | null) => all.filter((g) => g.parent === id);
+  const top = all.filter((g) => !g.parent || !all.some((x) => x.id === g.parent));
+  return top.flatMap((g) => [
+    [g.id, `${g.name} (${g.n})`] as [string, string],
+    ...kids(g.id).map((k) => [k.id, `\u2003${k.name} (${k.n})`] as [string, string]),
+  ]);
+}
+/** What a filtered page is about, in the look of its shelf on the home page. */
+function ShelfHead({ ask: a, total }: { ask: { q: string; genre: string; lang: string; age: string; form: string }; total?: number }) {
+  const { lang } = useReading();
+  const n = total === undefined ? ' ' : `${learnNumber(total)} ${total === 1 ? 'book' : 'books'}, free for everybody`;
+  if (a.age.startsWith('kids'))
+    return <Band top id="kids-page" look="kids" title="Kids’ Story World" text={`${n}. Stories to read together, by age and theme. What opens on another site opens in a new tab.`} art="teddy" chips={<KidsChips age={a.age === 'kids' ? undefined : a.age} genre={a.genre || undefined} />} />;
+  if (a.form === 'pages')
+    return <Band top id="comics-page" look="comics" title="Comics & Graphic Stories" text={`${n}. Turn the pages, zoom in, read in full screen.`} art="bubbles" />;
+  if (a.genre === 'mythology')
+    return <Band top id="heritage-page" look="heritage" title="Mythology & Heritage" text={n} art="lotus" />;
+  if (a.lang && !a.q) {
+    const [own, name] = lang(a.lang);
+    return (
+      <header data-testid="book-lang-head">
+        <h1 lang={a.lang} dir="auto" className="font-serif text-[2.2rem] font-semibold leading-tight text-text md:text-[3rem]">{own}</h1>
+        <p className="text-label font-normal text-text-muted">{own === name ? '' : `${name} · `}{n}</p>
+      </header>
+    );
+  }
+  return null;
+} // prettier-ignore
 function Text({
   label,
   value,
@@ -408,7 +472,7 @@ export function Continue({
     <Shelf label="Continue reading">
       {rows.slice(0, 12).map((r) => (
         <li key={r.book.id} className="flex w-[min(21rem,82vw)]">
-          <Press onClick={() => onRead(r.book.id)} className="flex flex-row items-center gap-4 p-3" style={paletteVars(GENRE_LOOK[r.book.genres[0]!])} data-testid="book-continue">
+          <Press onClick={() => onRead(r.book.id)} className="flex flex-row items-center gap-4 p-3" style={paletteVars(paletteOf(r.book))} data-testid="book-continue">
             <span className="w-16 shrink-0"><Cover book={r.book} sizes="70px" /></span>
             <span className="min-w-0 flex-1">
               <span className="line-clamp-2 break-words text-label text-text">{shortTitle(r.book.title)}</span>
@@ -427,7 +491,7 @@ export function Continue({
 
 export function BookPage({ id, onBack }: { id: string; onBack: () => void }) {
   const { call } = useMine();
-  const { read, books, genre, mine: openMine } = useReading();
+  const { read, books, genre, lang, age, mine: openMine } = useReading();
   const at = encodeURIComponent(id);
   const { data: b, error, again } = useAsk<BookFull>(`books/${at}`);
   const mine = useAsk<{ row: LearnReadingRow | null }>(`library/${at}`);
@@ -458,17 +522,23 @@ export function BookPage({ id, onBack }: { id: string; onBack: () => void }) {
   const topics = b.text.startsWith('About: ') ? b.text.slice(7).replace(/\.$/, '').split('; ').slice(0, 8) : []; // prettier-ignore
   const facts: [string, React.ReactNode][] = [
     ['Licence', licence.url ? <Out href={licence.url}>{licence.name}</Out> : licence.name],
-    ['Source', <Out key="s" href={b.source.url}>{b.source.name}</Out>],
+    ['Source', b.source.url ? <Out key="s" href={b.source.url}>{b.source.name}</Out> : b.source.name],
+    ...(b.holder ? [['Rights holder', b.holder] as [string, string]] : []),
     ...(b.publisher && b.publisher !== b.source.name ? [['Publisher', b.publisher] as [string, string]] : []),
     ...(b.year ? [[here ? 'This edition' : 'Published', String(b.year)] as [string, string]] : []),
-    ['Language', LEARN_LANGS[b.lang][0]],
-    ['For', LEARN_AGES[b.age]],
+    ['Language', <button key="l" type="button" onClick={() => books({ lang: b.lang })} className="underline underline-offset-2"><span lang={b.lang}>{lang(b.lang)[0]}</span></button>],
+    ...(b.country ? [['Country of origin', countryName(b.country)] as [string, string]] : []),
+    ...(b.edition ? [['Edition', b.edition] as [string, string]] : []),
+    ...(b.isbn ? [['ISBN', b.isbn] as [string, string]] : []),
+    ['For', age(b.age)],
+    ...(b.rating === 'all' ? [] : [['Rating', LEARN_RATINGS[b.rating]] as [string, string]]),
     ...(b.level ? [['Reading level', LEARN_READING[b.level]] as [string, string]] : []),
-    ...(b.words ? [['Length', `${learnNumber(b.words)} words, about ${long(b.words)}`] as [string, string]] : []),
+    ...(b.form === 'pages' ? [['Length', `${b.parts} pages`] as [string, string]] : b.words ? [['Length', `${learnNumber(b.words)} words, about ${long(b.words)}`] as [string, string]] : []),
+    ['Availability', here ? 'Free to read here' : `Free on ${b.source.name}`],
   ]; // prettier-ignore
   const others = (more.data?.items ?? []).filter((x) => x.id !== b.id).slice(0, 14);
   return (
-    <div className="lh-page pb-14" data-testid="learn-page-books" style={{ ...paletteVars(GENRE_LOOK[b.genres[0]!]) }}>
+    <div className="lh-page pb-14" data-testid="learn-page-books" style={{ ...paletteVars(paletteOf(b)) }}>
       <header style={toneVars(look.tone, look.scene)} className="relative isolate overflow-hidden bg-[var(--cv-d)] text-white">
         <span aria-hidden className="cv-scene -z-20 scale-110 blur-[3px]" />
         <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-black/90 via-black/75 to-black/45 max-md:bg-black/75" />
@@ -478,12 +548,14 @@ export function BookPage({ id, onBack }: { id: string; onBack: () => void }) {
             <div className="cv-tilt mx-auto w-52 md:w-full"><Cover book={b} live eager sizes="320px" /></div>
             <div className="min-w-0 max-md:text-center">
               <h1 lang={b.lang} className="break-words font-serif text-[1.8rem] font-semibold leading-[1.14] md:text-[2.6rem]">{b.title.length > 90 ? shortTitle(b.title) : b.title}</h1>
+              {b.subtitle ? <p className="mt-1 text-body text-white/90">{b.subtitle}</p> : null}
               <p className="mt-2 text-h3 font-normal text-white/90">{byline(b) || b.source.name}</p>
               <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-label font-normal text-white/90 max-md:justify-center">
                 <span>{genre(b.genres[0]!)}</span>
-                {b.words ? <span className="flex items-center gap-1.5"><Clock aria-hidden className="size-4" /> {long(b.words)} to read</span> : null}
-                {b.contents.length > 1 ? <span>{b.contents.length} chapters</span> : null}
-                <span>{LEARN_LANGS[b.lang][0]}</span>
+                {b.words && b.form === 'text' ? <span className="flex items-center gap-1.5"><Clock aria-hidden className="size-4" /> {long(b.words)} to read</span> : null}
+                {b.form === 'pages' ? <span>{b.parts} pages</span> : null}
+                {b.form === 'text' && b.contents.length > 1 ? <span>{b.contents.length} chapters</span> : null}
+                <span lang={b.lang}>{lang(b.lang)[0]}</span>
               </p>
               {row?.openedAt && here ? (
                 <div className="mt-5 max-w-sm max-md:mx-auto">
@@ -503,7 +575,7 @@ export function BookPage({ id, onBack }: { id: string; onBack: () => void }) {
                     </a>
                   </Button>
                 )}
-                <Toggle on={!!row?.saved} onClick={() => shelve({ saved: !row?.saved })} icon={<BookMarked aria-hidden />} yes="Saved" no="Save" />
+                <Toggle on={!!row?.saved} onClick={() => shelve({ saved: !row?.saved })} icon={<BookMarked aria-hidden />} yes="In My Library" no="Save to My Library" />
                 <Toggle on={!!row?.favourite} onClick={() => shelve({ favourite: !row?.favourite })} icon={<Heart aria-hidden />} yes="Favourite" no="Favourite" />
                 <Toggle on={!!row?.done} onClick={() => shelve({ done: !row?.done })} icon={<CheckCheck aria-hidden />} yes="Finished" no="Mark as finished" />
                 <Button size="lg" variant="ghost" aria-expanded={listing} onClick={() => setListing(!listing)} className="border border-white/35 text-white hover:bg-white/15 hover:text-white"><FolderPlus aria-hidden /> Lists</Button>
@@ -530,7 +602,7 @@ export function BookPage({ id, onBack }: { id: string; onBack: () => void }) {
                 <p lang={b.lang} className="mt-2 max-w-prose break-words text-body leading-relaxed text-text">{b.text}</p>
               </section>
             ) : null}
-            {b.contents.length > 1 ? (
+            {b.form === 'text' && b.contents.length > 1 ? (
               <section>
                 <h2 className="text-h3 text-text">Contents</h2>
                 <ol className="mt-2 max-h-[27rem] divide-y divide-border overflow-y-auto pr-2" data-testid="book-contents">
@@ -557,8 +629,9 @@ export function BookPage({ id, onBack }: { id: string; onBack: () => void }) {
               ))}
             </dl>
             <p className="text-meta font-normal text-text-muted" data-testid="book-rules">
-              {b.rules.why}{here ? ' Copying, printing and downloading are switched off in our reader.' : ''} The cover is our own artwork, not the publisher’s.
+              {b.rules.why}{here && !b.rules.copy ? ' Copying, printing and downloading are switched off in our reader.' : ''}{b.cover ? '' : ' The cover is our own artwork, not the publisher’s.'}
             </p>
+            {b.credit ? <p className="break-words text-meta font-normal text-text-muted" data-testid="book-credit">Credit: {b.credit}</p> : null}
             <div className="flex flex-wrap gap-2">
               {b.genres.map((g) => <button key={g} type="button" onClick={() => books({ genre: g })} className="lh-soft lh-text min-h-9 rounded-full px-3.5 text-label">{genre(g)}</button>)}
               {b.authors.slice(0, 4).map((a) => <button key={a} type="button" onClick={() => books({ author: a })} className="min-h-9 rounded-full border border-border px-3.5 text-left text-label text-text hover:border-border-strong">More by {a}</button>)}
@@ -657,7 +730,7 @@ export function MyBooks() {
                     {r.marks.map((m) => (
                       <li key={m.id} className="flex items-center gap-2">
                         <button type="button" onClick={() => onRead(r.book.id, m.part, m.at)} className="min-h-11 min-w-0 flex-1 py-2 text-left text-label font-normal text-text hover:text-[var(--lh-accent)]">
-                          <span className="block text-meta text-text-muted">Chapter {m.part + 1}, {newsTime(m.on)}</span>
+                          <span className="block text-meta text-text-muted">{r.book.form === 'pages' ? 'Page' : 'Chapter'} {m.part + 1}, {newsTime(m.on)}</span>
                           <span className="line-clamp-2 break-words">{m.text ? `“${m.text}…”` : 'Bookmark'}</span>
                         </button>
                         <Button size="icon" variant="ghost" aria-label="Remove this bookmark" onClick={() => act('DELETE', `/${encodeURIComponent(r.book.id)}/marks/${m.id}`)}><Trash2 aria-hidden /></Button>
