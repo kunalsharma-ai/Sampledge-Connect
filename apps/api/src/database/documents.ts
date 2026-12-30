@@ -611,6 +611,9 @@ export interface UserDoc extends TenantOwned {
     /** Read receipts off: others see delivered, not seen (docs/presence.md). Absent = on. */
     readReceipts?: boolean;
     awayAfterMinutes: number;
+    /** LIVE NOW (docs/live-now.md). Absent = what holds for everybody. */
+    liveNow?: 'everyone' | 'connections' | 'nobody';
+    liveActivity?: boolean;
   } | null;
   /** People who don't see this person online, typing or reading (docs/network.md → Restrict). */
   restrictedIds?: string[];
@@ -4975,7 +4978,7 @@ export interface NetworkProfileDoc extends TenantOwned {
     /** MADP switched SampConnect on for this teen. */
     teenAccess?: boolean;
     groups: string[];
-    /** The version of the SAM Network Terms they agreed to. */
+    /** The version of the SampConnect Terms they agreed to. */
     terms?: string | null;
     /** When they were first listed ("Recently joined"). */
     listedAt?: Date | null;

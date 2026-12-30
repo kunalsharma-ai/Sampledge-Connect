@@ -257,6 +257,7 @@ export * from './journey-view.js';
 export * from './voice.js';
 export * from './live.js';
 export * from './live-badges.js';
+export * from './live-now.js';
 export * from './live-events.js';
 export * from './live-offline.js';
 export * from './live-social.js';

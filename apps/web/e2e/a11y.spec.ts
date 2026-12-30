@@ -239,6 +239,7 @@ for (const theme of THEMES) {
         'meetings',
         'games',
         'people',
+        'live-now',
         'publishing',
         'streaks',
         'rankings',
