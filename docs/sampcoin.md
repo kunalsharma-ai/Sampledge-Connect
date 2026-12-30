@@ -42,6 +42,8 @@ What a game pays is in [games-hub.md](games-hub.md) → Rewards, activities and 
   today's rules and the new ones, with the functions that pay for real. It compares rules; it is no forecast. Missions,
   badges, cups and invites are not in it. It writes nothing.
 
+Ranks, streak titles and achievements have their own page: [player-ranks.md](player-ranks.md) → Settings.
+
 ## Limits
 
 | Limit                         | Default | Counts                                          |

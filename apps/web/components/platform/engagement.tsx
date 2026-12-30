@@ -68,7 +68,7 @@ const PANES: { id: Pane; label: string; icon: React.ReactNode }[] = [
   { id: 'social', label: 'Social & visibility', icon: <Eye /> },
   { id: 'categories', label: 'Categories', icon: <Shapes /> },
   { id: 'levels', label: 'Levels', icon: <Crown /> },
-  { id: 'ranks', label: 'Ranks', icon: <Award /> },
+  { id: 'ranks', label: 'Streak titles', icon: <Award /> },
   { id: 'challenges', label: 'Challenges & events', icon: <Flag /> },
   { id: 'messages', label: 'Notifications', icon: <Bell /> },
   { id: 'protected', label: 'Protected days', icon: <ShieldCheck /> },
@@ -878,8 +878,8 @@ function RanksPane({ draft, change }: P) {
   return (
     <div className={box}>
       <div className="flex items-start justify-between gap-3">
-        <Title hint="Days in a row of the SampConnect streak. A rank already earned stays as it was.">
-          Ranks
+        <Title hint="Days in a row of the SampConnect streak. A title already earned stays as it was. Ranks of Games and Brain Arena, and achievements, are set in MADP.">
+          Streak titles
         </Title>
         <Button
           size="sm"
@@ -890,7 +890,7 @@ function RanksPane({ draft, change }: P) {
               (c) =>
                 void c.ranks.push({
                   days: Math.min(3650, Math.max(...c.ranks.map((r) => r.days)) + 100),
-                  title: 'New rank',
+                  title: 'New title',
                   description: '',
                   emoji: '⭐',
                   color: '#f59e0b',
@@ -899,7 +899,7 @@ function RanksPane({ draft, change }: P) {
             )
           }
         >
-          <Plus /> Add rank
+          <Plus /> Add title
         </Button>
       </div>
       {draft.ranks.map((r, i) => (
@@ -922,14 +922,14 @@ function RanksPane({ draft, change }: P) {
           />
           <span className="text-meta text-text-muted">days</span>
           <Input
-            aria-label="Rank name"
+            aria-label="Title"
             className="h-9 w-48"
             value={r.title}
             maxLength={60}
             onChange={(e) => change((c) => void (c.ranks[i]!.title = e.target.value))}
           />
           <Input
-            aria-label="Rank description"
+            aria-label="Description"
             className="h-9 min-w-40 flex-1"
             value={r.description}
             maxLength={200}

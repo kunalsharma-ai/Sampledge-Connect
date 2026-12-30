@@ -457,7 +457,8 @@ them by source (`GET /v1/platform/engagement/sources?days=`), only when somebody
 
 Points per result (`pointsFor`): solo win 10 (+5 Medium, +10 Hard), daily 20, vs computer win
 10+, multiplayer win 15 (team win 12), draws and plays earn a little. Leaderboards: this week,
-this month, all time, per game (best score), people or teams. 15 badges (`ACHIEVEMENTS`).
+this month, all time, per game (best score), people or teams. Achievements and ranks:
+[player-ranks.md](player-ranks.md).
 
 ## Owner controls
 

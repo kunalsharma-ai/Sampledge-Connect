@@ -35,15 +35,15 @@ Connecting with people and group conversations have no streak of their own, but 
 - **Recovery**: within 2 days, once per 30 days. The method is a Console choice: extra activity in one day (default 2), points, a recovery token, or approval in the Console. The break stays in the history next to the recovery.
 - **Protected days**: a heartbeat notices when the server was down (default 60+ minutes of a day) and protects those days before any streak is judged. While maintenance mode ([maintenance.md](maintenance.md)) is on nothing is judged, and that time is protected afterwards. The Console can also protect any time by hand. Turning the system off protects the days it was off.
 - **Break mode**: pause all streaks up to 14 days; next break 8 days after the last one ends.
-- Ranks, badges, level and points stay when a streak ends.
+- Streak titles, badges, level and points stay when a streak ends.
 
-### Ranks
+### Streak titles
 
-3 Getting Started, 7 Consistency Rookie, 14 Consistency Pro, 30 Streak Champion, 50 Dedicated Member, 100 Elite Performer, 180 Legendary Member, 365 Ultimate Streak Legend. Edited in the Console. Stored as badges `rank-<days>` with a copy of how the rank looked, so a later change never rewrites what someone earned.
+3 Spark Starter, 7 Daily Dynamo, 14 Consistency Keeper, 30 Momentum Builder, 60 Streak Warrior, 100 Unstoppable Force, 365 Eternal Flame. Each pays its own SampCoins once and nothing extra for the badge. Edited in MADP or the Console ([player-ranks.md](player-ranks.md) → Settings); a saved version that still had the former eight gets these seven. Stored as badges `rank-<days>` with a copy of how the rank looked, so a later change never rewrites what someone earned.
 
 ### Moments
 
-Saved on the profile, shown once, on any screen, never during a call and only in the account on screen (`GET /v1/streaks/moments`). Broken (the flame goes out in smoke while the number falls to 0, with the way back), restored, new rank and milestone are full screen. The rest is one small card that leaves by itself. Reduced motion shows the end state without movement. Web `components/streaks/moment.tsx` + `flame.tsx`; phone `Moments.tsx` + `Flame.tsx`.
+Saved on the profile, shown once, on any screen, never during a call and only in the account on screen (`GET /v1/streaks/moments`). Broken (the flame goes out in smoke while the number falls to 0, with the way back), restored, a new streak title, Games rank or Brain Arena rank, and a milestone are full screen. The rest is one small card that leaves by itself. Reduced motion shows the end state without movement. Web `components/streaks/moment.tsx` + `flame.tsx`; phone `Moments.tsx` + `Flame.tsx`.
 
 ### History
 
