@@ -98,6 +98,7 @@ export function ConnectProfile({
   const face = {
     name: p.displayName,
     src: photo,
+    seed: p.userId,
     frame: badgeRing(p.badge),
     motion: p.photoMotion,
     onOpen: photo ? () => setViewing('photo') : undefined,
@@ -113,7 +114,7 @@ export function ConnectProfile({
           cover={{
             url: cover,
             framing: oldCover?.framing ?? p.bannerFraming,
-            seed: p.displayName + p.userId,
+            seed: p.userId,
             onOpen:
               mine && onEditCover ? onEditCover : cover ? () => setViewing('cover') : undefined,
           }}

@@ -223,7 +223,13 @@ export function InvitePicker({
                   )
                 }
               />
-              <Avatar name={p.displayName} src={p.avatarUrl} size="sm" profile={false} />
+              <Avatar
+                name={p.displayName}
+                who={p.userId}
+                src={p.avatarUrl}
+                size="sm"
+                profile={false}
+              />
               <span className="min-w-0 truncate text-label text-text">{p.displayName}</span>
             </label>
           </li>

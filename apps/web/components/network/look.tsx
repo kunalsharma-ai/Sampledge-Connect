@@ -5,8 +5,11 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CircleDot,
   Columns2,
+  GalleryHorizontalEnd,
   Globe,
+  IdCard,
   Layers,
   LayoutGrid,
   List,
@@ -20,11 +23,12 @@ import {
 import type { NetworkPerson, NetworkView } from '@sampledge/contracts';
 import { Avatar, Button, Dialog, DialogContent, cn, useTheme } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
+import { personStyle } from './person-style';
 
 /**
  * "Pick your look" (docs/discovery.md → Looks): every member decides how their Network looks. Each
- * look has a name, one line that says what it does and one colour of its own; everything else in
- * it stays plain, so the people are what catches the eye.
+ * look has a name, one line that says what it does, a stage and a colour for its buttons and tabs. The
+ * people in it bring their own colours (person-style.tsx), the same in every look.
  */
 
 interface Look {
@@ -37,6 +41,8 @@ interface Look {
   dark: [string, string];
   /** Names and headings on light: a deep tone of the colour, softer than near-black. */
   ink: string;
+  /** Behind its name and its drawing: white words stand on it. */
+  paint: string;
 }
 export const LOOKS: Look[] = [
   {
@@ -47,6 +53,7 @@ export const LOOKS: Look[] = [
     light: ['#c22f4e', '#ffffff'],
     dark: ['#ff8a78', '#33100b'],
     ink: '#6d1f38',
+    paint: 'linear-gradient(135deg, #8a1848, #d23f63)',
   },
   {
     id: 'gallery',
@@ -56,6 +63,7 @@ export const LOOKS: Look[] = [
     light: ['#111827', '#ffffff'],
     dark: ['#f3f4f6', '#111827'],
     ink: '#3b4458',
+    paint: 'linear-gradient(135deg, #1b2140, #5a3fb0)',
   },
   {
     id: 'split',
@@ -65,6 +73,7 @@ export const LOOKS: Look[] = [
     light: ['#0f6b5c', '#ffffff'],
     dark: ['#5fd0b8', '#06251f'],
     ink: '#0f5a4e',
+    paint: 'linear-gradient(135deg, #0a5a4e, #11858a)',
   },
   {
     id: 'classic',
@@ -74,6 +83,7 @@ export const LOOKS: Look[] = [
     light: ['#1f4fd8', '#ffffff'],
     dark: ['#8fb0ff', '#0a1a45'],
     ink: '#243f8f',
+    paint: 'linear-gradient(135deg, #1c35c4, #3f74ea)',
   },
   {
     id: 'orbit',
@@ -83,6 +93,7 @@ export const LOOKS: Look[] = [
     light: ['#6b3fa0', '#ffffff'],
     dark: ['#c3a5f0', '#26103f'],
     ink: '#4f2f7c',
+    paint: 'linear-gradient(135deg, #23115c, #7a3fd0)',
   },
   {
     id: 'deck',
@@ -92,6 +103,7 @@ export const LOOKS: Look[] = [
     light: ['#b0430d', '#ffffff'],
     dark: ['#ffa574', '#391402'],
     ink: '#7a3310',
+    paint: 'linear-gradient(135deg, #a03a0a, #cf4f3a)',
   },
   {
     id: 'world',
@@ -101,6 +113,7 @@ export const LOOKS: Look[] = [
     light: ['#16325c', '#ffffff'],
     dark: ['#a9c8ff', '#0b1c38'],
     ink: '#234a80',
+    paint: 'linear-gradient(135deg, #0a2456, #1667b8)',
   },
   {
     id: 'story',
@@ -110,6 +123,7 @@ export const LOOKS: Look[] = [
     light: ['#7a5a00', '#ffffff'],
     dark: ['#e9c55a', '#2b2000'],
     ink: '#5c4608',
+    paint: 'linear-gradient(135deg, #8f4a06, #c23a72)',
   },
   {
     id: 'quick',
@@ -119,6 +133,37 @@ export const LOOKS: Look[] = [
     light: ['#0b6584', '#ffffff'],
     dark: ['#7cc7e2', '#06222d'],
     ink: '#0d4f66',
+    paint: 'linear-gradient(135deg, #0a5470, #0f8296)',
+  },
+  {
+    id: 'carousel',
+    name: 'Carousel',
+    line: 'A 3D row that turns',
+    icon: GalleryHorizontalEnd,
+    light: ['#7a2391', '#ffffff'],
+    dark: ['#eaa6f7', '#33083e'],
+    ink: '#5b1f70',
+    paint: 'linear-gradient(135deg, #1b2468, #8c2f94)',
+  },
+  {
+    id: 'passport',
+    name: 'Passport',
+    line: 'Everyone on a card of their country',
+    icon: IdCard,
+    light: ['#0a6b43', '#ffffff'],
+    dark: ['#7fdcae', '#05281a'],
+    ink: '#17543c',
+    paint: 'linear-gradient(135deg, #0a5a3c, #7b6a10)',
+  },
+  {
+    id: 'bubbles',
+    name: 'Bubbles',
+    line: 'The more you share, the bigger',
+    icon: CircleDot,
+    light: ['#4a3cc8', '#ffffff'],
+    dark: ['#b9b3ff', '#160f4d'],
+    ink: '#3a3490',
+    paint: 'linear-gradient(135deg, #2f55c8, #a3399f)',
   },
 ];
 export const lookOf = (id: NetworkView) => LOOKS.find((l) => l.id === id) ?? LOOKS[0]!;
@@ -127,7 +172,8 @@ export const lookOf = (id: NetworkView) => LOOKS.find((l) => l.id === id) ?? LOO
 export function useLookStyle(view: NetworkView): React.CSSProperties {
   const dark = useTheme().theme.mode === 'dark';
   return React.useMemo(() => {
-    const { ink, ...look } = lookOf(view);
+    const look = lookOf(view);
+    const ink = look.ink;
     const [c, on] = look[dark ? 'dark' : 'light'];
     const quiet = `color-mix(in srgb, ${ink} 40%, #5f6675)`;
     const soft = `color-mix(in srgb, ${c} ${dark ? 15 : 10}%, var(--sc-color-surface))`;
@@ -157,21 +203,23 @@ export function useLookStyle(view: NetworkView): React.CSSProperties {
 }
 
 /**
- * A person's photo as large and as square as its place asks for. Without a photo their initials
- * stand on a soft tone of the look, so a page of people never turns into a page of colours.
+ * A person's photo as large and as square as its place asks for. Without one it is their initials
+ * in their own colours (docs/profiles.md → Without a photo).
  */
 export function Face({
   person,
   className,
   presence = true,
-  strong,
+  box,
+  mark,
 }: {
   person: Pick<NetworkPerson, 'userId' | 'displayName' | 'avatarUrl'>;
-  /** Size, corners and the size of the initials. */
+  /** Size and corners. */
   className?: string;
   presence?: boolean;
-  /** On a stage of its own: without a photo the initials stand on the full colour. */
-  strong?: boolean;
+  /** Not round: the small logo stands inside the corner. */
+  box?: boolean;
+  mark?: boolean;
 }) {
   return (
     // The name always stands beside it.
@@ -179,14 +227,14 @@ export function Face({
       <Avatar
         name={person.displayName}
         src={person.avatarUrl ? toApiUrl(person.avatarUrl) : null}
+        who={person.userId}
         userId={presence ? person.userId : undefined}
         profile={false}
         size="lg"
+        box={box}
+        mark={mark}
         className={cn(
-          'size-14 [&>span:first-child]:size-full [&>span:first-child]:rounded-[inherit] [&>span:first-child]:bg-none! [&>span:first-child]:text-[length:inherit]',
-          strong
-            ? '[&>span:first-child]:bg-accent [&>span:first-child]:text-accent-fg'
-            : '[&>span:first-child]:bg-accent-soft [&>span:first-child]:text-accent',
+          'size-14 rounded-full [&>span:first-child]:size-full [&>span:first-child]:rounded-[inherit]',
           className,
         )}
       />
@@ -213,8 +261,9 @@ export function NextPerson({
   className?: string;
   testId: string;
 }) {
+  // White on any stage, light or dark; the arrow has the colours of who comes.
   const press =
-    'transition-[transform,box-shadow] duration-200 hover:shadow-md active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface';
+    'bg-white text-[#1c2447] shadow-[0_10px_24px_-14px_#0b1030] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 active:scale-[0.97] motion-reduce:hover:translate-y-0 motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#ffc94d] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1c2447]';
   return (
     <div className={cn('flex w-full min-w-0 items-center gap-2.5', className)}>
       <button
@@ -224,7 +273,7 @@ export function NextPerson({
         disabled={!onBack}
         onClick={() => onBack?.()}
         className={cn(
-          'grid size-14 shrink-0 place-items-center rounded-full bg-surface text-accent shadow-sm disabled:pointer-events-none disabled:opacity-45',
+          'grid size-14 shrink-0 place-items-center rounded-full disabled:pointer-events-none disabled:opacity-45',
           press,
         )}
       >
@@ -235,25 +284,26 @@ export function NextPerson({
         onClick={onNext}
         data-testid={testId}
         className={cn(
-          'group flex h-16 min-w-0 flex-1 items-center gap-3 rounded-full bg-surface p-1.5 text-start shadow-sm',
+          'group flex h-16 min-w-0 flex-1 items-center gap-3 rounded-full p-1.5 text-start',
           press,
         )}
       >
-        {next ? (
-          <Face person={next} presence={false} className="size-13 rounded-full text-h3" />
-        ) : null}
+        {next ? <Face person={next} presence={false} className="size-13" /> : null}
         <span className={cn('min-w-0 flex-1', !next && 'ps-4')}>
-          <span className="block truncate text-meta text-text-muted">
+          <span className="block truncate text-meta text-[#4d5679]">
             {place ? `Next, ${place}` : 'Next'}
           </span>
           <span
             data-testid="next-name"
-            className="block truncate font-display text-body font-bold leading-tight text-text"
+            className="block truncate font-display text-body font-bold leading-tight"
           >
             {next ? next.displayName : 'See what comes'}
           </span>
         </span>
-        <span className="grid size-13 shrink-0 place-items-center rounded-full bg-accent text-accent-fg transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:group-hover:translate-x-0 rtl:group-hover:-translate-x-0.5">
+        <span
+          style={(next ? personStyle(next.userId, false) : undefined) as React.CSSProperties}
+          className="grid size-13 shrink-0 place-items-center rounded-full bg-[#1c2447] bg-(image:--p-button) text-white transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:group-hover:translate-x-0 rtl:group-hover:-translate-x-0.5"
+        >
           <ChevronRight className="size-6 stroke-[2.6] rtl:-scale-x-100" aria-hidden />
         </span>
       </button>
@@ -280,7 +330,12 @@ export function LookButton({
       aria-haspopup="dialog"
       aria-label={`Change how your Network looks. Now: ${look.name}`}
       title="Pick your look"
-      className={cn('shrink-0 rounded-full font-bold', small ? 'size-11 p-0' : 'h-9', className)}
+      style={{ backgroundImage: look.paint }}
+      className={cn(
+        'shrink-0 rounded-full font-bold text-white',
+        small ? 'size-11 p-0' : 'h-9',
+        className,
+      )}
       data-testid={small ? 'look-button-small' : 'look-button'}
     >
       <look.icon aria-hidden />
@@ -293,11 +348,11 @@ export function LookButton({
   );
 }
 
-const S = 'rounded-[4px] bg-[color-mix(in_oklab,var(--k)_28%,transparent)]';
-const F = 'rounded-[4px] bg-(--k)';
-const dot = 'absolute rounded-full bg-(--k) -translate-x-1/2 -translate-y-1/2';
+const S = 'rounded-[4px] bg-white/35';
+const F = 'rounded-[4px] bg-white';
+const dot = 'absolute rounded-full bg-white -translate-x-1/2 -translate-y-1/2';
 const ring =
-  'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-[color-mix(in_oklab,var(--k)_45%,transparent)]';
+  'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-white/50';
 const times = (n: number, className: string, first = className) =>
   Array.from({ length: n }, (_, i) => <i key={i} className={i ? className : first} />);
 
@@ -351,9 +406,7 @@ function Mini({ id }: { id: NetworkView }) {
               key={turn}
               className={cn(
                 'absolute inset-y-0 left-1/2 -ml-[22px] w-11 rounded-md',
-                i === 2
-                  ? 'bg-(--k)'
-                  : 'bg-[color-mix(in_oklab,var(--k)_28%,var(--sc-color-surface))]',
+                i === 2 ? 'bg-white' : 'bg-[#f0b6a4]',
                 turn,
               )}
             />
@@ -362,7 +415,7 @@ function Mini({ id }: { id: NetworkView }) {
       );
     case 'world':
       return (
-        <span className="relative mx-auto block aspect-square h-full rounded-full bg-[color-mix(in_oklab,var(--k)_24%,transparent)]">
+        <span className="relative mx-auto block aspect-square h-full rounded-full bg-white/25">
           {[
             [32, 34],
             [68, 46],
@@ -379,18 +432,59 @@ function Mini({ id }: { id: NetworkView }) {
     case 'story':
       return (
         <span className="relative grid size-full gap-1.5">
-          <i className="absolute inset-y-0 left-1/2 w-[3px] -translate-x-1/2 rounded-full bg-(--k)" />
+          <i className="absolute inset-y-0 left-1/2 w-[3px] -translate-x-1/2 rounded-full bg-white" />
           {[0, 1, 2].map((i) => (
             <i key={i} className={cn(S, 'w-[42%]', i % 2 && 'ml-auto')} />
           ))}
         </span>
       );
     case 'quick':
-      return <span className="grid size-full gap-1">{times(6, S, F)}</span>;
+      return <span className="grid size-full grid-cols-2 gap-1">{times(12, S, F)}</span>;
+    case 'carousel':
+      return (
+        <span className="flex size-full items-center justify-center gap-1">
+          {[42, 66, 96, 66, 42].map((h, i) => (
+            <i
+              key={i}
+              className={cn(i === 2 ? F : S, i === 2 ? 'w-[30%]' : 'w-[13%]')}
+              style={{ height: `${h}%` }}
+            />
+          ))}
+        </span>
+      );
+    case 'passport':
+      return (
+        <span className="grid size-full grid-cols-2 gap-1.5">
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className={cn(S, 'relative overflow-hidden')}>
+              <i className="absolute inset-x-0 top-0 h-[30%] bg-white" />
+              <i className="absolute bottom-[14%] start-[10%] h-[42%] w-[28%] rounded-[2px] bg-white/80" />
+            </span>
+          ))}
+        </span>
+      );
+    case 'bubbles':
+      return (
+        <span className="relative block size-full">
+          {[
+            [20, 34, 30],
+            [50, 46, 42],
+            [80, 30, 24],
+            [30, 80, 20],
+            [76, 76, 32],
+          ].map(([x, y, d], i) => (
+            <i
+              key={x}
+              className={cn(dot, i !== 1 && 'opacity-55')}
+              style={{ left: `${x}%`, top: `${y}%`, height: `${d}px`, width: `${d}px` }}
+            />
+          ))}
+        </span>
+      );
   }
 }
 
-/** All nine looks with a drawing of each: a sheet from below on a phone. */
+/** All looks with a drawing of each: a sheet from below on a phone. */
 export function LookChooser({
   view,
   onPick,
@@ -410,10 +504,14 @@ export function LookChooser({
         title="Pick your look"
         description="Your people stay the same. Change it any time."
         titleClassName="font-display font-extrabold"
-        className="net-type max-h-[90dvh] w-[min(720px,calc(100vw-2rem))] rounded-3xl max-sm:bottom-0 max-sm:left-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:p-4 max-sm:pb-6 max-sm:data-[state=open]:animate-[sc-fade-in_180ms_ease-out]"
+        className="net-type max-h-[90dvh] w-[min(860px,calc(100vw-2rem))] rounded-3xl max-sm:bottom-0 max-sm:left-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:p-4 max-sm:pb-6 max-sm:data-[state=open]:animate-[sc-fade-in_180ms_ease-out]"
         data-testid="look-chooser"
       >
-        <div role="group" aria-label="Looks" className="grid grid-cols-3 gap-2 sm:gap-3.5">
+        <div
+          role="group"
+          aria-label="Looks"
+          className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3"
+        >
           {LOOKS.map((l) => {
             const on = l.id === view;
             const [k, fg] = l[dark ? 'dark' : 'light'];
@@ -435,7 +533,8 @@ export function LookChooser({
               >
                 <span
                   aria-hidden
-                  className="block h-[74px] w-full shrink-0 overflow-hidden rounded-xl bg-surface p-2 sm:h-[100px] sm:p-2.5"
+                  style={{ backgroundImage: l.paint }}
+                  className="block h-[74px] w-full shrink-0 overflow-hidden rounded-xl p-2.5 sm:h-[96px] sm:p-3"
                 >
                   <Mini id={l.id} />
                 </span>

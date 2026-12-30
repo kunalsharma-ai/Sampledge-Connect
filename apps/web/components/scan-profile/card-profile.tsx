@@ -92,6 +92,7 @@ export function CardProfile({
           <div className="relative rounded-full border-4 border-surface bg-surface shadow-lg">
             <Avatar
               name={card.displayName}
+              who={card.code}
               src={photo ?? undefined}
               size="lg"
               className={

@@ -157,6 +157,7 @@ export function ActivityRadar({
             >
               <Avatar
                 name={focus.person.displayName}
+                who={focus.person.userId}
                 src={photo(focus.person.avatarUrl)}
                 size="md"
                 profile={false}
@@ -193,6 +194,7 @@ export function ActivityRadar({
                     >
                       <Avatar
                         name={b.person.displayName}
+                        who={b.person.userId}
                         src={photo(b.person.avatarUrl)}
                         size="xs"
                         profile={false}
@@ -558,6 +560,7 @@ function RadarPeopleDialog({
                 <span className={cn('relative rounded-full', !p.active && 'opacity-60')}>
                   <Avatar
                     name={p.person.displayName}
+                    who={p.person.userId}
                     src={p.person.avatarUrl ? toApiUrl(p.person.avatarUrl) : null}
                     size="sm"
                   />

@@ -3,6 +3,7 @@ import * as React from 'react';
 import { ACCOUNT_STATUS_INFO, type PresenceStatus } from '@sampledge/contracts';
 import { cn } from '../cn.js';
 import { AccountStatusIcon, useAccountStatus } from './account-status.js';
+import { DefaultFace, FaceMark } from './default-art.js';
 import { useOpensProfile } from './person.js';
 import { PresenceBadge, presenceLabelOf, usePresence } from './presence.js';
 
@@ -12,24 +13,6 @@ const sizes = {
   md: 'size-10 text-label',
   lg: 'size-14 text-h3',
 } as const;
-
-function hashHue(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  return h % 360;
-}
-
-/** The colours behind somebody's initials: the same wherever they are drawn. */
-export function avatarGradient(name: string): string {
-  const hue = hashHue(name);
-  return `linear-gradient(135deg, hsl(${hue} 62% 52%), hsl(${(hue + 40) % 360} 58% 42%))`;
-}
-
-export function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  return ((parts[0]![0] ?? '') + (parts.length > 1 ? (parts.at(-1)![0] ?? '') : '')).toUpperCase();
-}
 
 export interface AvatarProps {
   name: string;
@@ -51,6 +34,15 @@ export interface AvatarProps {
   profile?: boolean;
   /** Whose profile a click opens when it differs from `userId` or no badge is wanted. */
   profileId?: string | null;
+  /**
+   * Whose colours to draw without a photo, where neither id above is given. With any of the three it
+   * is a person; without one (a group, a client) only the initials show.
+   */
+  who?: string | null;
+  /** The small logo on a photo drawn for them. */
+  mark?: boolean;
+  /** Corners instead of a circle: the logo stands inside. */
+  box?: boolean;
   className?: string;
 }
 
@@ -63,6 +55,9 @@ export function Avatar({
   presenceLabel,
   profile = true,
   profileId,
+  who,
+  mark = true,
+  box,
   className,
 }: AvatarProps) {
   const opens = useOpensProfile<HTMLSpanElement>(profileId ?? userId, name, profile);
@@ -76,6 +71,7 @@ export function Avatar({
   // Suspended by SampConnect: the shield takes the place of the presence badge.
   const account = useAccountStatus(userId ?? profileId);
   const out = account && account.status !== 'lifted' ? account.status : null;
+  const id = userId ?? profileId ?? who;
   return (
     <span
       ref={opens.ref}
@@ -89,11 +85,10 @@ export function Avatar({
     >
       <span
         className={cn(
-          'inline-flex items-center justify-center overflow-hidden rounded-full font-semibold text-white',
+          'relative inline-flex items-center justify-center overflow-hidden rounded-full font-semibold text-white',
           sizes[size],
           (out === 'suspended' || out === 'disabled') && 'grayscale',
         )}
-        style={photo ? undefined : { backgroundImage: avatarGradient(name) }}
       >
         {photo ? (
           <img
@@ -104,7 +99,7 @@ export function Avatar({
             className="block size-full object-cover"
           />
         ) : (
-          <span aria-hidden>{initials(name)}</span>
+          <DefaultFace name={name} seed={id ?? name} figure={!!id} />
         )}
         <span className="sr-only">
           {name}
@@ -112,6 +107,7 @@ export function Avatar({
           {opens.props ? ', open profile' : ''}
         </span>
       </span>
+      {id && !photo && mark && !out ? <FaceMark box={box} /> : null}
       {out ? (
         <span
           className="absolute -bottom-1 -right-1 leading-none"
@@ -182,6 +178,8 @@ export function AvatarStack({
           size={size}
           presence={null}
           profileId={profiles ? p.id : null}
+          who={p.id}
+          mark={false}
           className={cn('ring-2', ringClassName, i > 0 && (size === 'xs' ? '-ms-1.5' : '-ms-2'))}
         />
       ))}

@@ -1017,12 +1017,13 @@ export function Face({
   person,
   size = 'sm',
 }: {
-  person: Pick<JourneyPerson, 'name' | 'avatarUrl'>;
+  person: Pick<JourneyPerson, 'name' | 'avatarUrl'> & { key: string | null };
   size?: 'xs' | 'sm' | 'md' | 'lg';
 }) {
   return (
     <Avatar
       name={person.name}
+      who={person.key?.split(':').at(-1)}
       src={person.avatarUrl ? toApiUrl(person.avatarUrl) : null}
       size={size}
       profile={false}

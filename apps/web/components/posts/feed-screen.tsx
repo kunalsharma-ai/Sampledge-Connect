@@ -157,6 +157,7 @@ export function StartPost({
       <div className="flex items-center gap-3">
         <Avatar
           name={me?.displayName ?? 'You'}
+          who={me?.userId}
           src={me?.avatarUrl ? toApiUrl(me.avatarUrl) : null}
           size="md"
         />
@@ -616,6 +617,7 @@ export function PersonPostsDialog({
             <div className="flex items-center gap-3">
               <Avatar
                 name={page.person.displayName}
+                who={page.person.userId}
                 src={page.person.avatarUrl ? toApiUrl(page.person.avatarUrl) : null}
                 size="lg"
               />

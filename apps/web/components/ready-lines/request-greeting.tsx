@@ -28,7 +28,7 @@ export function RequestGreetingDialog({
   onOpenChange,
   onSend,
 }: {
-  person: { displayName: string; avatarUrl?: string | null; line?: string };
+  person: { userId: string; displayName: string; avatarUrl?: string | null; line?: string };
   /** They only take requests with a message. */
   required?: boolean;
   min?: number;
@@ -81,6 +81,7 @@ export function RequestGreetingDialog({
           <div className="flex items-center gap-3">
             <Avatar
               name={person.displayName}
+              who={person.userId}
               src={person.avatarUrl ? toApiUrl(person.avatarUrl) : null}
               size="md"
             />
@@ -272,7 +273,7 @@ export function PageConnectDialog({
   const [required, setRequired] = React.useState(false);
   return (
     <RequestGreetingDialog
-      person={person}
+      person={{ ...person, userId }}
       required={required}
       open={open}
       onOpenChange={onOpenChange}

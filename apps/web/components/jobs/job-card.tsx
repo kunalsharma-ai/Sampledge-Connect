@@ -136,6 +136,7 @@ export function JobCard({ job, onOpen }: { job: JobCardData; onOpen: () => void 
       <span className="mt-auto flex w-full min-w-0 items-center gap-2 border-t border-border pt-3 text-[12px] text-text-muted">
         <Avatar
           name={job.by.displayName}
+          who={job.by.userId}
           src={job.by.avatarUrl ? toApiUrl(job.by.avatarUrl) : null}
           size="xs"
         />

@@ -307,6 +307,7 @@ export function JobView({
             >
               <Avatar
                 name={job.by.displayName}
+                who={job.by.userId}
                 src={job.by.avatarUrl ? toApiUrl(job.by.avatarUrl) : null}
                 size="sm"
                 profile={false}
@@ -556,6 +557,7 @@ function Comments({ job }: { job: Job }) {
       >
         <Avatar
           name={c.person.displayName}
+          who={c.person.userId}
           src={c.person.avatarUrl ? toApiUrl(c.person.avatarUrl) : null}
           size="sm"
           profile={false}

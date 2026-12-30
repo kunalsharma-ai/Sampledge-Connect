@@ -27,7 +27,16 @@ import {
   type PhotoLook,
   type WardrobeItem,
 } from '@sampledge/contracts';
-import { Button, Dialog, DialogContent, Input, cn, initials, useToast } from '@sampledge/ui';
+import {
+  Button,
+  DefaultFace,
+  Dialog,
+  DialogContent,
+  Input,
+  cn,
+  initials,
+  useToast,
+} from '@sampledge/ui';
 import { avatarUrl } from '@/components/workspace/helpers';
 import { CropDialog } from '@/components/workspace/profile-card';
 import {
@@ -307,7 +316,7 @@ export default function LookStudio({
               ? { x: 50, y: 50, zoom: 1, fit: 'cover', width: 1500, height: 500 }
               : p?.bannerFraming
         }
-        seed={name + (p?.userId ?? '')}
+        seed={p?.userId ?? ''}
         rounded={false}
         className="aspect-auto h-[72px] md:h-[104px]"
       />
@@ -318,7 +327,7 @@ export default function LookStudio({
             motionId !== 'none' && `sc-look-${motionId}`,
           )}
         >
-          <Face src={photoSrc ?? avatarUrl(p?.avatarUrl)} name={name} />
+          <Face src={photoSrc ?? avatarUrl(p?.avatarUrl)} name={name} seed={p?.userId ?? ''} />
         </span>
         <span className="min-w-0 flex-1 pt-1.5 md:w-full md:pt-0">
           <span className="block truncate font-display text-h3 font-extrabold text-text">
@@ -570,17 +579,21 @@ export default function LookStudio({
   );
 }
 
-function Face({ src, name }: { src: string | null | undefined; name: string }) {
+function Face({
+  src,
+  name,
+  seed,
+}: {
+  src: string | null | undefined;
+  name: string;
+  /** Their id: without a picture they have the default one (docs/profiles.md). */
+  seed: string;
+}) {
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={src} alt="" className="size-full rounded-full object-cover" />
   ) : (
-    <span
-      className="grid size-full place-items-center rounded-full font-display text-h2 font-extrabold text-white"
-      style={{ background: paletteCss('blue') }}
-    >
-      {initials(name)}
-    </span>
+    <DefaultFace name={name} seed={seed} />
   );
 }
 

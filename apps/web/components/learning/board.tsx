@@ -117,7 +117,7 @@ export function KnowledgeBoard() {
                   >
                     {r.rank}
                   </span>
-                  <Avatar name={r.name} src={avatarUrl(r.avatarUrl)} size="sm" />
+                  <Avatar name={r.name} who={r.userId} src={avatarUrl(r.avatarUrl)} size="sm" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-label text-text">
                       {r.name}

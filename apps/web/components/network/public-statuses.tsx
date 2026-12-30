@@ -84,6 +84,7 @@ function Tile({ p, onOpen }: { p: StatusFeedPerson; onOpen: () => void }) {
         <StatusRing statuses={p.statuses} size="sm" badge={false}>
           <Avatar
             name={p.person.displayName}
+            who={p.person.userId}
             src={p.person.avatarUrl ? toApiUrl(p.person.avatarUrl) : null}
             size="sm"
           />

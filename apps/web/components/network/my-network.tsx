@@ -14,6 +14,7 @@ import type {
 import { Button, Input, StateView, cn } from '@sampledge/ui';
 import { useNet } from '@/lib/network';
 import { MainAction, WithdrawDialog, useAct, useAnswerRequest } from './connect';
+import { NobodyHere } from './nobody-here';
 import { MoreActions, PeopleBox, PeopleSkeleton, PersonItem } from './person-card';
 import { QueuedBadge } from './ui';
 
@@ -61,9 +62,7 @@ export function Pills<T extends string>({
 }
 
 const Empty = ({ children }: { children: React.ReactNode }) => (
-  <p className="rounded-2xl border border-dashed border-border px-4 py-10 text-center text-label font-normal text-text-muted">
-    {children}
-  </p>
+  <NobodyHere title={children} small />
 );
 
 /** "Today", "3 days ago", "12 March". */
@@ -324,8 +323,7 @@ export function ConnectionsView({
     return loading ? <PeopleSkeleton /> : <StateView state="error" title="This could not load" />;
   if (!data.length)
     return (
-      <StateView
-        state="empty"
+      <NobodyHere
         title="No connections yet"
         description={
           panel

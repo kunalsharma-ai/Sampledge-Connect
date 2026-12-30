@@ -208,6 +208,7 @@ export function Applications({
               >
                 <Avatar
                   name={a.person.displayName}
+                  who={a.person.userId}
                   src={a.person.avatarUrl ? toApiUrl(a.person.avatarUrl) : null}
                   size="md"
                   profile={false}
@@ -315,6 +316,7 @@ export function ApplicationView({
           >
             <Avatar
               name={a.person.displayName}
+              who={a.person.userId}
               src={a.person.avatarUrl ? toApiUrl(a.person.avatarUrl) : null}
               size="lg"
               profile={false}

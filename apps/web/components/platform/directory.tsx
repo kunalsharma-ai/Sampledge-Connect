@@ -254,7 +254,11 @@ export function UsersTab({
           onClick={() => setOpen(owner)}
           className="flex items-center gap-3 rounded-xl border border-[#D4A017]/40 bg-gradient-to-r from-[#D4A017]/10 to-transparent p-3 text-left transition-colors hover:border-[#D4A017]/70"
         >
-          <Avatar name={owner.name} src={owner.avatarUrl ? toApiUrl(owner.avatarUrl) : null} />
+          <Avatar
+            name={owner.name}
+            who={owner.userId}
+            src={owner.avatarUrl ? toApiUrl(owner.avatarUrl) : null}
+          />
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1.5 text-label text-text">
               <Crown className="size-4 text-[#D4A017]" aria-hidden /> {owner.name}
@@ -402,6 +406,7 @@ export function UsersTab({
                         <Avatar
                           size="sm"
                           name={p.name}
+                          who={p.userId}
                           src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null}
                         />
                         <div className="min-w-0">
@@ -681,7 +686,12 @@ function PersonDetail({
   return (
     <div className="flex flex-col gap-4" data-testid="platform-person">
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-gradient-to-r from-accent/10 via-transparent to-accent-2/10 p-3">
-        <Avatar size="lg" name={p.name} src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null} />
+        <Avatar
+          size="lg"
+          name={p.name}
+          who={p.userId}
+          src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null}
+        />
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-1.5 text-h3 text-text">
             {p.name}

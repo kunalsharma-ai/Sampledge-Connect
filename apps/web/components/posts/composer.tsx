@@ -1109,6 +1109,7 @@ function Preview({ post }: { post: Post }) {
       <div className="mb-2 flex items-center gap-2">
         <Avatar
           name={post.author.displayName}
+          who={post.author.userId}
           src={post.author.avatarUrl ? toApiUrl(post.author.avatarUrl) : null}
           size="sm"
         />
@@ -1742,6 +1743,7 @@ function MentionTextarea({
             >
               <Avatar
                 name={p.displayName}
+                who={p.userId}
                 src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null}
                 size="xs"
               />
@@ -2067,6 +2069,7 @@ function PeoplePicker({ value, onChange }: { value: string[]; onChange: (v: stri
               />
               <Avatar
                 name={p.displayName}
+                who={p.userId}
                 src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null}
                 size="xs"
               />

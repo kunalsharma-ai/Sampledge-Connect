@@ -379,6 +379,7 @@ export function LiveComments({
                 >
                   <Avatar
                     name={c.author.displayName}
+                    who={c.author.userId}
                     src={c.author.avatarUrl}
                     size="xs"
                     profile={false}
@@ -739,7 +740,13 @@ export function LiveComposer({
                 onClick={() => name(p)}
                 className="flex w-full items-center gap-2 px-3 py-2 text-start hover:bg-surface-raised focus-visible:bg-surface-raised"
               >
-                <Avatar name={p.displayName} src={p.avatarUrl} size="xs" profile={false} />
+                <Avatar
+                  name={p.displayName}
+                  who={p.userId}
+                  src={p.avatarUrl}
+                  size="xs"
+                  profile={false}
+                />
                 <span className="min-w-0 flex-1 truncate text-[13px] text-text">
                   {p.displayName} <span className="text-text-muted">@{p.handle}</span>
                 </span>

@@ -825,6 +825,7 @@ function MessageRows(p: ResultsProps & { items: MsgItem[] }) {
             >
               <Avatar
                 name={nameOf(m.senderId, p.directory)}
+                who={m.senderId}
                 src={
                   (p.directory.get(m.senderId) as { avatarUrl?: string | null } | undefined)
                     ?.avatarUrl ?? undefined

@@ -199,6 +199,7 @@ export function StatusMenu({
   const { status, dnd, schedule, setStatus } = useMyStatus();
   const { openProfile } = useProfileViewer();
   const { session } = useAuth();
+  const ownId = session?.user.userId;
   const me = session!.user.userId;
   const live = usePresence(me);
   const line = usePresenceLine(me);
@@ -256,6 +257,7 @@ export function StatusMenu({
           <span className="relative shrink-0" aria-hidden>
             <Avatar
               name={userName}
+              who={ownId}
               src={userAvatar}
               size="sm"
               presence={dot}
@@ -307,7 +309,7 @@ export function StatusMenu({
               onClick={go(openMine)}
               className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left hover:bg-surface-raised"
             >
-              <Avatar name={userName} src={userAvatar} size="md" presence={dot} />
+              <Avatar name={userName} who={ownId} src={userAvatar} size="md" presence={dot} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-label font-semibold text-text">
                   {userName}

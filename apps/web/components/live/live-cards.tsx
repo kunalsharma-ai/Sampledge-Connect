@@ -132,6 +132,7 @@ export function LiveCard({ live, onOpen }: { live: LiveView; onOpen: () => void 
       <span className="flex gap-3 p-3">
         <Avatar
           name={live.host.displayName}
+          who={live.host.userId}
           src={face(live.host.avatarUrl)}
           size="md"
           profile={false}
@@ -167,6 +168,7 @@ export function LiveFace({ live, onOpen }: { live: LiveView; onOpen: () => void 
         <span className="block rounded-full bg-bg p-[2px]">
           <Avatar
             name={live.host.displayName}
+            who={live.host.userId}
             src={face(live.host.avatarUrl)}
             size="lg"
             profile={false}
@@ -218,6 +220,7 @@ export function LiveHero({ live, onOpen }: { live: LiveView; onOpen: () => void 
         <span className="rounded-full bg-gradient-to-br from-[#FF8A5C] to-[#7A1FA2] p-[3px]">
           <Avatar
             name={live.host.displayName}
+            who={live.host.userId}
             src={face(live.host.avatarUrl)}
             size="lg"
             profile={false}
@@ -266,6 +269,7 @@ export function DoorCard({ door, onOpen }: { door: LiveDoor; onOpen: () => void 
         <span className="relative shrink-0 rounded-full bg-gradient-to-br from-[#FF8A5C] via-[#E0245E] to-[#7A1FA2] p-[2.5px]">
           <Avatar
             name={d.host.displayName}
+            who={d.host.userId}
             src={face(d.host.avatarUrl)}
             size="md"
             profile={false}
@@ -330,7 +334,13 @@ export function EventCard({ event: e, onOpen }: { event: LiveEvent; onOpen: () =
         </span>
       </CoverBox>
       <span className="flex gap-3 p-3">
-        <Avatar name={e.host.displayName} src={face(e.host.avatarUrl)} size="md" profile={false} />
+        <Avatar
+          name={e.host.displayName}
+          who={e.host.userId}
+          src={face(e.host.avatarUrl)}
+          size="md"
+          profile={false}
+        />
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 text-label font-semibold text-text">{e.title}</span>
           <span className="block truncate text-meta text-text-muted">
@@ -434,6 +444,7 @@ export function CreatorCard({
     >
       <Avatar
         name={c.person.displayName}
+        who={c.person.userId}
         src={face(c.person.avatarUrl)}
         size="lg"
         profile={false}

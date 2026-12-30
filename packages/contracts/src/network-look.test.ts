@@ -9,7 +9,7 @@ import {
 describe('the look of the Network', () => {
   it('starts with Spotlight and keeps every look', () => {
     expect(NetworkLookSchema.parse({})).toEqual({ view: 'spotlight', topics: [] });
-    expect(NETWORK_VIEWS).toHaveLength(9);
+    expect(NETWORK_VIEWS).toHaveLength(12);
     for (const view of NETWORK_VIEWS) {
       expect(NetworkLookSchema.parse({ view }).view).toBe(view);
       expect(UpdateNetworkProfileSchema.parse({ look: { view } }).look).toEqual({ view });
