@@ -8,7 +8,7 @@ import { REWARDS_POLICY_TEXT } from './rewards-policy.js';
  *
  * A new version asks every member again the next time they open SampConnect.
  */
-export const SAM_TERMS_VERSION = '2027-01-01';
+export const SAM_TERMS_VERSION = '2027-01-02';
 export const SAM_TERMS_TITLE = 'SAM Network Terms and Conditions';
 /** Beside the box. The box is never ticked for the person. */
 export const SAM_CONSENT_LABEL = 'I have read and agree to the SAM Network Terms and Conditions.';
