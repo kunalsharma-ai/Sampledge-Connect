@@ -2802,7 +2802,11 @@ export function applyRoomAction(
     n.startedAt = new Date(ms + wait).toISOString();
     events.push('started');
     settle();
-    if (n.turnAt && n.status === 'active') n.turnAt += wait;
+    if (n.turnAt && n.status === 'active') {
+      // The room looks again when the first turn is over, not 3-2-1 before that.
+      if (n.deadlineAt === n.turnAt) n.deadlineAt += wait;
+      n.turnAt += wait;
+    }
   };
   const leaveMidGame = (userId: string, how: 'left' | 'removed' | 'time' | 'gone') => {
     const seat = n.seats.indexOf(userId);
