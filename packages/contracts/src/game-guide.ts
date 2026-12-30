@@ -940,6 +940,36 @@ const GUIDE: Record<string, Entry> = {
       Stones: (s) => s.stones || 'None',
     },
   },
+  puckclash: {
+    goal: 'Put the puck in the other goal more often than your opponent.',
+    controls: [
+      'Mouse or finger: the mallet follows it. Keyboard: arrow keys or W A S D.',
+      'You always play from the bottom of the table.',
+    ],
+    scoring: ['Every goal counts 1.'],
+    win: 'First to 7 goals, or more goals after 2 minutes. Level: the next goal within 30 seconds wins.',
+    time: 'Two minutes, and up to 30 seconds more when it is level.',
+    tips: [
+      'Stay between the puck and your goal; go back there after every shot.',
+      'Shots off the side wall are harder to read.',
+      'Keep the puck longer than 7 seconds and it is thrown out of your half.',
+    ],
+  },
+  roboring: {
+    goal: 'Take all the power from the other robot, twice.',
+    controls: [
+      'Move: ← → or A D. Jump: ↑ or W. Block: hold ↓, S or L. Punch: J or Space. Bolt: K.',
+      'On a phone: the buttons under the ring.',
+    ],
+    scoring: ['Every round won counts 1.'],
+    win: 'Win two rounds. When the time is up, the robot with more power left wins the round.',
+    time: '45 seconds a round, at most three rounds.',
+    tips: [
+      'Three punches in a row knock the other robot down.',
+      'Block a bolt or jump over it; both cost less than being hit.',
+      'Watch your energy: without it neither bolts nor blocks work.',
+    ],
+  },
   penalty: {
     goal: 'Win the shootout: score more than you let in.',
     controls: ['Tap a part of the goal (or keys 1 to 6), then tap to stop the meter or to dive.'],

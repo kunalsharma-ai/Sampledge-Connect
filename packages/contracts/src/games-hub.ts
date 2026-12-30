@@ -42,6 +42,7 @@ import { DASH_THEMES } from './games-action.js';
 import { TILE_TABLES } from './games-tiles.js';
 import { RACE_SKIES } from './games-racing.js';
 import { BRAIN_BATTLE_RULES } from './brain-battle.js';
+import { LIVE_RULES, liveReport, type LiveSimReport, type LiveRoomState } from './games-live.js';
 import { RACE_KINDS, RACE_RULES, setRaceBook, setRaceRules } from './games-race.js';
 import {
   BATTLE_AGAIN_MS,
@@ -211,6 +212,7 @@ export const ROOM_RULES = {
   ...BRAIN_BATTLE_RULES,
   ...STRATEGY_ROOM_RULES,
   ...RACE_RULES,
+  ...LIVE_RULES,
 } as Record<string, GameRules & Partial<Pick<RoomRules, 'scene'>>>;
 export type RoomKind =
   | keyof typeof GAME_RULES
@@ -218,7 +220,8 @@ export type RoomKind =
   | keyof typeof ARENA_RULES
   | keyof typeof BRAIN_BATTLE_RULES
   | keyof typeof STRATEGY_ROOM_RULES
-  | keyof typeof RACE_RULES;
+  | keyof typeof RACE_RULES
+  | keyof typeof LIVE_RULES;
 
 export interface HubGame {
   id: string;
@@ -1429,6 +1432,50 @@ const GAME_LIST: HubGame[] = [
     addedAt: '2026-12-18',
   }),
   // Sports (docs/games-hub.md → Sports & racing)
+  g({
+    id: 'puckclash',
+    title: 'Puck Clash',
+    emoji: '🏒',
+    blurb: 'Live table hockey: both play at the same moment. First to seven goals wins.',
+    category: 'sports',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '3 min',
+    colors: ['#0E7490', '#DB2777'],
+    howTo: [
+      'Drag your mallet with a finger or the mouse; on a keyboard use the arrow keys or W A S D.',
+      'Hit the puck into the goal on the other side. You can’t cross the middle line.',
+      'First to 7 goals, or more goals after 2 minutes. The puck gets faster in the last 30 seconds.',
+      'Level at the end: the next goal within 30 seconds wins.',
+    ],
+    tags: ['air hockey', 'hockey', 'live', 'real time', 'table'],
+    room: 'live',
+    settings: { game: 'puckclash' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-30',
+  }),
+  g({
+    id: 'roboring',
+    title: 'Robo Ring',
+    emoji: '🤖',
+    blurb: 'Live robot boxing: punch, block, jump and throw energy bolts. Best of three rounds.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '3 min',
+    colors: ['#4338CA', '#EA580C'],
+    howTo: [
+      'Move with the arrows or A and D, jump with W or the up arrow. On a phone use the buttons.',
+      'J punches: three hits in a row knock the other robot down. K throws a bolt and costs energy.',
+      'Hold L or the down arrow to block. Blocking uses energy; without energy the guard breaks.',
+      'A round ends when a robot is out of power or after 45 seconds. Two rounds win the match.',
+    ],
+    tags: ['fighting', 'boxing', 'robots', 'live', 'real time', 'duel'],
+    room: 'live',
+    settings: { game: 'roboring' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-30',
+  }),
   g({
     id: 'penalty',
     title: 'Penalty shootout',
@@ -2715,6 +2762,9 @@ function outcomeToResult(r: RoomRecord, o: GameOutcome, leftBy: string | null = 
  * Applies one action to a room. Pure: returns the new record and what happened, or throws
  * GameMoveError with a message for the person. `now` is the server clock.
  */
+/** Nobody has a turn that can run out: everybody plays at the same time. */
+const clockless = (kind: string) => kind === 'live' || RACE_KINDS.includes(kind);
+
 export function applyRoomAction(
   r: RoomRecord,
   actorId: string,
@@ -2730,6 +2780,8 @@ export function applyRoomAction(
     ready?: boolean;
     /** With `tick`: players whose connection is gone. */
     gone?: string[];
+    /** With `tick`: how a live game stands, from the server that runs it (games-live.ts). */
+    live?: LiveSimReport;
   } = {},
 ): { room: RoomRecord; events: RoomEvent[]; touched: string[] } {
   const rules = ROOM_RULES[r.kind]!;
@@ -2761,7 +2813,7 @@ export function applyRoomAction(
       n.computerAt = ms + COMPUTER_MOVE_MS;
       n.deadlineAt = Math.min(n.deadlineAt, n.computerAt);
     }
-    if (n.turnMs && !RACE_KINDS.includes(n.kind)) {
+    if (n.turnMs && !clockless(n.kind)) {
       // Placing the fleet is one turn, however often it is shuffled.
       const placing = n.kind === 'fleet' && (n.state as { phase?: string }).phase === 'place';
       if (!placing || !n.turnAt) n.turnAt = ms + n.turnMs;
@@ -3136,6 +3188,14 @@ export function applyRoomAction(
         break;
       }
       if (n.status !== 'active') return { room: r, events, touched };
+      if (extra.live) {
+        if (n.kind !== 'live') return { room: r, events, touched };
+        n.state = liveReport(n.state as LiveRoomState, extra.live);
+        // It has begun: from here leaving is losing.
+        n.moves = Math.max(2, n.moves + 1);
+        settle();
+        break;
+      }
       const gone = (extra.gone ?? []).filter((u) =>
         n.members.some((m) => m.userId === u && m.status === 'joined' && n.seats.includes(u)),
       );
@@ -3158,7 +3218,7 @@ export function applyRoomAction(
         events.push('moved');
         break;
       }
-      if (n.turnAt && n.turnAt <= ms && !RACE_KINDS.includes(n.kind)) {
+      if (n.turnAt && n.turnAt <= ms && !clockless(n.kind)) {
         dropOut(
           rules.toMove(n.state as never).map((s) => n.seats[s]!),
           'time',

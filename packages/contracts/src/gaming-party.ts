@@ -177,6 +177,7 @@ export const WATCH_SCORES: readonly string[] = [
   'brainbattle',
   'trivia',
   'scramblebattle',
+  'live',
 ];
 export const watchableGame = (g: Pick<HubGame, 'id' | 'room'> | null | undefined): boolean =>
   !!g?.room &&

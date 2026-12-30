@@ -12,7 +12,7 @@ import {
 
 /** Rooms a guest's page can play: drawing and brain battles need the full app. */
 export const guestGameOk = (g: Pick<HubGame, 'room'> | null | undefined): boolean =>
-  !!g?.room && !['sketch', 'brainbattle', 'race'].includes(g.room);
+  !!g?.room && !['sketch', 'brainbattle', 'race', 'live'].includes(g.room);
 
 export const GUEST_LINK_HOURS = [1, 6, 24] as const;
 export const GuestLinkRequestSchema = z.object({

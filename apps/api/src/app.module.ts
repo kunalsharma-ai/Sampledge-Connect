@@ -235,6 +235,7 @@ import { GameBattleService } from './games-hub/game-battle.service.js';
 import { GameMatchService } from './games-hub/game-match.service.js';
 import { GameChallengeService } from './games-hub/game-challenge.service.js';
 import { GamePartyService } from './games-hub/game-party.service.js';
+import { GameLiveService } from './games-hub/game-live.service.js';
 import { GameWatchService } from './games-hub/game-watch.service.js';
 import { GamingProfileService } from './games-hub/gaming-profile.service.js';
 import { MatchOnline } from './games-hub/match-online.js';
@@ -986,6 +987,7 @@ export class AppModule {
         GameChallengeService,
         GamePartyService,
         GameWatchService,
+        GameLiveService,
         GamingProfileService,
         GameBattleService,
         GameMatchService,

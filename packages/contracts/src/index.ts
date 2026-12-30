@@ -163,6 +163,7 @@ export * from './games-ai.js';
 export * from './games-chess-engine.js';
 export * from './game-stats.js';
 export * from './games-hub.js';
+export * from './games-live.js';
 export * from './games-race.js';
 export * from './games-computer.js';
 export * from './games-match.js';
