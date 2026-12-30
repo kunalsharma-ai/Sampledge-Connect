@@ -103,7 +103,8 @@ until then, and a new version of the text asks everybody again.
   connection.
 - **Text only:** members write words to each other. A file, picture, voice note, GIF or sticker is refused by the server, and only
   the chat with the support team takes files.
-- **Files:** 1 MB for every upload, refused before the bytes are read. MADP can lower it. The one exception is a status: 10 MB.
+- **Files:** 1 MB for every upload, refused before the bytes are read. MADP can lower it. The exceptions are a status (10 MB) and,
+  in Jobs, a CV or a job's document (3 MB).
   Types, programs and malware: [file sharing](file-sharing.md) and [security](security.md).
 - **No calls:** no route, no menu entry (`calls.*` is off and hidden).
 - **Teens:** games against the computer, the support team and settings. No people, messages, uploads, presence or live
@@ -111,11 +112,13 @@ until then, and a new version of the text asks everybody again.
 - **Members don't publish:** no posts, communities, broadcasts, live videos or groups. A 24-hour status is all.
 - **Profiles:** no e-mail, phone, websites or outside accounts, neither shown nor stored. Free text (headline, about) is the
   member's own; the content safety filter reads it like everywhere else.
+- **Basic information:** what somebody answered in their panel's basic profile comes to **My Profile** by itself, for people who
+  joined only, stored encrypted and set to "Only me" ([profiles](profiles.md) → Basic information). Survey and health answers never do.
 - **No panel in the directory:** members can't filter by panel, because that would tell who uses the health panel.
 
-## The 12 sections
+## The 13 sections
 
-Messages, Network, My Space, My Calendar, My Journey, Streaks & Rewards, Avatar Studio, Celebration, Insights, Games, Brain
+Messages, Network, [Jobs](jobs.md), My Space, My Calendar, My Journey, Streaks & Rewards, Avatar Studio, Celebration, Insights, Games, Brain
 Arena and Learning Hub. Names, order and groups are in `packages/contracts/src/panel-network.ts`; the groups are headings only.
 MADP switches sections for everybody and per group of members; a switched-off section also closes its routes. Each section
 stands in the menu once. Live, Vibe, Publish, Communities, My Personal Space and the tour are gone.
@@ -206,6 +209,10 @@ made by MADP and shown once.
 | `POST /v1/panel-network/admin/people/:id/suspend`, `restore` | MADP   | Moderation                                        |
 | `GET /v1/panel-network/admin/counts`                         | MADP   | People per state and per panel                    |
 | `GET /v1/panel-network/admin/reports`, `POST …/:id/action`   | MADP   | Reports from members and what was decided         |
+| `GET /v1/panel-network/admin/basics/wanted`, `POST …/basics` | MADP   | Who needs basic information, and the answers      |
+| `GET, PATCH /v1/panel-network/admin/profile-options`         | MADP   | Attributes, badges, tabs and filters              |
+| `GET /v1/panel-network/admin/verifications`, `POST …/:id`    | MADP   | Titles somebody asked to have checked             |
+| `GET /v1/panel-network/admin/jobs`, `…/settings`             | MADP   | [Jobs](jobs.md)                                   |
 | `GET /v1/panel-network/admin/audit`, `GET …/analytics`       | MADP   | Who changed what; numbers                         |
 | `GET /v1/panel-network/admin/country-checks`                 | MADP   | Addresses that don't match the profile's country  |
 | `GET /v1/panel-network/admin/grievances`, `POST …/answers`   | MADP   | Complaints                                        |

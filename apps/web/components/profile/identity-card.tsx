@@ -197,6 +197,8 @@ export function IdentityCard({
   portrait,
   name,
   under,
+  badge,
+  tags,
   headline,
   about,
   facts,
@@ -212,6 +214,10 @@ export function IdentityCard({
   name: React.ReactNode;
   /** @name, pronouns, badges. */
   under?: React.ReactNode;
+  /** The status badge, below the photo and never on it. */
+  badge?: React.ReactNode;
+  /** Attributes. */
+  tags?: React.ReactNode;
   headline?: React.ReactNode;
   about?: React.ReactNode;
   facts?: { key: string; icon: React.ReactNode; text: React.ReactNode }[];
@@ -242,9 +248,12 @@ export function IdentityCard({
         ) : null}
       </ProfileCover>
       <div className="px-4 pb-4 @4xl:px-5 @4xl:pb-5">
-        <div className="flex items-end gap-3.5 @4xl:flex-col @4xl:items-center @4xl:gap-2.5 @4xl:text-center">
+        <div className="flex flex-wrap items-end gap-x-3.5 gap-y-2.5 @4xl:flex-col @4xl:flex-nowrap @4xl:items-center @4xl:gap-2.5 @4xl:text-center">
           <div className="-mt-9 @4xl:-mt-14">{portrait}</div>
-          <motion.div variants={rise} className="min-w-0 flex-1 pt-2.5 @4xl:w-full @4xl:pt-0">
+          <motion.div
+            variants={rise}
+            className="order-2 min-w-0 flex-1 pt-2.5 @4xl:order-3 @4xl:w-full @4xl:pt-0"
+          >
             <h2 className="break-words font-display text-[19px] font-bold leading-6 text-text @4xl:text-[21px] @4xl:leading-7">
               {name}
             </h2>
@@ -254,10 +263,14 @@ export function IdentityCard({
               </div>
             ) : null}
           </motion.div>
+          {badge ? (
+            <div className="order-3 flex w-full @4xl:order-2 @4xl:justify-center">{badge}</div>
+          ) : null}
         </div>
         <motion.div variants={rise} className="mt-2.5 @4xl:text-center">
           {headline}
           {about}
+          {tags ? <div className="mt-2.5 @4xl:[&_ul]:justify-center">{tags}</div> : null}
         </motion.div>
         {facts?.length ? (
           <motion.ul

@@ -60,6 +60,10 @@ const NOTICES: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
   'follow',
   'follow_request',
   'follow_accepted',
+  'job_match',
+  'job_application',
+  'job_answer',
+  'job_comment',
   'status_like',
   'status_removed',
   'birthday_today',
@@ -353,13 +357,6 @@ export class PanelAccess implements OnModuleInit, OnApplicationShutdown {
       throw notFound('Person');
     if (!p.settings.connectionRequests) throw forbidden('New connections are switched off');
     return true;
-  }
-
-  /** What is published stays on its own side: members don't follow others, nor others them. */
-  async sameSide(a: string, b: string): Promise<boolean> {
-    if (!this.on) return true;
-    const [x, y] = await Promise.all([this.member(a), this.member(b)]);
-    return !x === !y;
   }
 
   /** Of these people, the ones on the same side as `userId`. */

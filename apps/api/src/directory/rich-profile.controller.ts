@@ -73,6 +73,7 @@ import { NetworkService } from '../network/network.service.js';
 import { DiscoveryIndexer, photoAudience, toPerson, withPick } from '../network/discovery-index.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { ProfileCompletionService } from './profile-completion.service.js';
+import { ProfileIdentityService, shownAttributes, shownBadge } from './profile-identity.service.js';
 
 /** Recognise the image from its bytes, not from what the client claims. */
 export function sniffImage(b: Buffer): UserAvatarDoc['mimeType'] | null {
@@ -164,6 +165,7 @@ export class RichProfileController {
     private readonly attachments: AttachmentsService,
     private readonly console: NetworkSettingsService,
     private readonly completion: ProfileCompletionService,
+    private readonly identity: ProfileIdentityService,
   ) {}
 
   private async inNetwork(ctx: TenantContext) {
@@ -255,6 +257,7 @@ export class RichProfileController {
     const phone = net ? net.phone : (user.phone ?? null);
     const email = net ? net.email : user.email;
     const b = user.birthday ?? null;
+    const options = await this.identity.options();
     const showOrg = net ? net.privacy.showOrganization && can('work') && can('company') : true;
     return {
       userId: user._id,
@@ -314,6 +317,11 @@ export class RichProfileController {
       },
       endorsements: can('skills') && !limited ? await this.endorsements(ctx, user, !!net) : [],
       media: limited ? {} : await this.mediaLinks(user, can),
+      attributes: can('attributes')
+        ? shownAttributes(user.profileIdentity, new Map(options.attributes.map((a) => [a.id, a])))
+        : [],
+      badge: limited ? null : shownBadge(user.profileIdentity?.badge, options, rel),
+      basics: limited ? [] : this.identity.openBasics(user, rel),
     };
   }
 
@@ -634,8 +642,13 @@ export class RichProfileController {
       (req.phone ||
         req.socials?.length ||
         req.websites?.length ||
-        req.featured?.length ||
-        req.projects?.length ||
+        [
+          ...(req.featured ?? []),
+          ...(req.publications ?? []),
+          ...(req.awards ?? []),
+          ...(req.certifications ?? []),
+        ].some((x) => x.url) ||
+        req.projects?.some((x) => x.links.length || x.media.length) ||
         Object.values(req.modes?.link ?? {}).some(Boolean))
     )
       throw forbidden('Contact details can’t be added to a profile here');
@@ -732,7 +745,8 @@ export class RichProfileController {
         { userId: ctx.userId },
         { $set: { ...netSet, updatedAt: new Date() } },
       );
-    if (fields.length) await this.changed(ctx, network, fields);
+    await this.identity.afterProfile(ctx, req, fields);
+    if (fields.length) await this.identity.changed(ctx, network, fields);
     // Files no longer on the profile are deleted (and stop counting toward storage).
     if (dropped.length) {
       const rows = await t.attachments
@@ -790,7 +804,7 @@ export class RichProfileController {
       },
     );
     if (prev) await t.user_avatars.deleteMany({ _id: prev });
-    await this.changed(ctx, await this.inNetwork(ctx), [`photo.${m}`]);
+    await this.identity.changed(ctx, await this.inNetwork(ctx), [`photo.${m}`]);
     return this.mine(ctx);
   }
 
@@ -816,7 +830,7 @@ export class RichProfileController {
       },
     );
     if (prev) await t.user_avatars.deleteMany({ _id: prev });
-    await this.changed(ctx, await this.inNetwork(ctx), [`photo.${m}`]);
+    await this.identity.changed(ctx, await this.inNetwork(ctx), [`photo.${m}`]);
     return this.mine(ctx);
   }
 
@@ -866,7 +880,7 @@ export class RichProfileController {
       },
     );
     if (prev) await t.user_avatars.deleteMany({ _id: prev });
-    await this.changed(ctx, await this.inNetwork(ctx), [`banner.${m}`]);
+    await this.identity.changed(ctx, await this.inNetwork(ctx), [`banner.${m}`]);
     return this.mine(ctx);
   }
 
@@ -892,7 +906,7 @@ export class RichProfileController {
       },
     );
     if (prev) await t.user_avatars.deleteMany({ _id: prev });
-    await this.changed(ctx, await this.inNetwork(ctx), [`banner.${m}`]);
+    await this.identity.changed(ctx, await this.inNetwork(ctx), [`banner.${m}`]);
     return this.mine(ctx);
   }
 
@@ -1004,7 +1018,7 @@ export class RichProfileController {
       },
     );
     if (prev?.bannerKey) await t.user_avatars.deleteMany({ _id: prev.bannerKey });
-    await this.changed(ctx, await this.inNetwork(ctx), ['banner']);
+    await this.identity.changed(ctx, await this.inNetwork(ctx), ['banner']);
     return this.mine(ctx);
   }
 
@@ -1018,7 +1032,7 @@ export class RichProfileController {
         { $set: { bannerKey: null, bannerFraming: null, bannerSize: null } },
       );
       await t.user_avatars.deleteMany({ _id: prev.bannerKey });
-      await this.changed(ctx, await this.inNetwork(ctx), ['banner']);
+      await this.identity.changed(ctx, await this.inNetwork(ctx), ['banner']);
     }
     return this.mine(ctx);
   }
@@ -1058,44 +1072,7 @@ export class RichProfileController {
       target: { type: 'user', id: ctx.userId },
       metadata: { from: user.email, to: req.email },
     });
-    await this.changed(ctx, network, ['email']);
+    await this.identity.changed(ctx, network, ['email']);
     return this.mine(ctx);
-  }
-
-  private async changed(ctx: TenantContext, network: boolean, fields: string[]) {
-    // People search reads what this person shares (docs/discovery.md).
-    if (network) await this.indexer.reindex(ctx.userId);
-    else void this.indexer.reindexHome(ctx.tenantId, ctx.userId);
-    if (network) {
-      const t = this.db.for(ctx.tenantId);
-      // Connections and followers: both may see parts of the profile (and its number in Contacts).
-      const [conns, followers] = await Promise.all([
-        t.network_connections
-          .find({ userId: ctx.userId }, { projection: { otherUserId: 1 } })
-          .toArray(),
-        t.network_follows
-          .find({ targetType: 'user', targetId: ctx.userId }, { projection: { followerId: 1 } })
-          .toArray(),
-      ]);
-      const ids = [
-        ...new Set([
-          ctx.userId,
-          ...conns.map((c) => c.otherUserId),
-          ...followers.map((f) => f.followerId),
-        ]),
-      ];
-      for (const id of ids)
-        this.realtime.toUser(ctx.tenantId, id, 'directory:updated', { userId: ctx.userId });
-      await this.network.changed(ids, { scope: 'profile' });
-    } else {
-      this.realtime.toTenant(ctx.tenantId, 'directory:updated', { userId: ctx.userId });
-    }
-    void this.audit.record({
-      tenantId: ctx.tenantId,
-      actorId: ctx.userId,
-      action: 'profile.updated',
-      target: { type: 'user', id: ctx.userId },
-      metadata: { fields },
-    });
   }
 }
