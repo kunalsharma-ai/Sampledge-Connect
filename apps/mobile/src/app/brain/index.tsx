@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { WalletButton } from '../../components/coin/Wallet';
 import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../../components/rewards/Policy';
 import { OnlinePlayersCard } from '../../components/games/match/Online';
 import { WeeklyCups } from '../../components/games/WeeklyCups';
@@ -148,6 +149,7 @@ function Landing({ data }: { data: BrainOverview | null }) {
           <HeroStat label="Days" value={data?.totals.days ?? '–'} />
           <HeroStat label="Streak" value={data ? `${data.totals.streak}🔥` : '–'} />
         </View>
+        <WalletButton style={{ marginTop: space.sm }} />
         <PointsNote onColour style={{ marginTop: space.sm }} />
         <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm }}>
           <Pressable

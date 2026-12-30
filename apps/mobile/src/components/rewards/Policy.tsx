@@ -1,3 +1,4 @@
+import { SampCoin } from '../coin/SampCoin';
 import { Ionicons } from '@expo/vector-icons';
 import {
   GAME_POINTS_LABEL,
@@ -54,11 +55,7 @@ export function RewardsPolicyCard({ about = 'all' }: { about?: About }) {
     >
       <View style={styles.head}>
         <LinearGradient colors={['#FDE68A', '#F59E0B']} style={styles.badge}>
-          <Ionicons
-            name={about === 'games' ? 'game-controller' : 'trophy'}
-            size={24}
-            color="#78350F"
-          />
+          <SampCoin size={38} />
         </LinearGradient>
         <Text variant="heading" style={[styles.white, { flex: 1 }]} accessibilityRole="header">
           {w.title}

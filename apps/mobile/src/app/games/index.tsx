@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { WalletButton } from '../../components/coin/Wallet';
 import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../../components/rewards/Policy';
 import { OnlinePlayersCard } from '../../components/games/match/Online';
 import { WeeklyCups } from '../../components/games/WeeklyCups';
@@ -124,6 +125,7 @@ function GamesHome() {
               <HeroStat label="Wins" value={String(me.wins)} />
             </View>
           ) : null}
+          <WalletButton />
           <PointsNote onColour />
           <View style={styles.tabs}>
             {(

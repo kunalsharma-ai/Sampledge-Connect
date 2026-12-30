@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
-import { Ban, Gamepad2, Gift, Info, ShieldCheck, Sparkles, Trophy, Wallet } from 'lucide-react';
+import { SampCoin } from '../coin/coin';
+import { Ban, Gift, Info, ShieldCheck, Sparkles, Trophy, Wallet } from 'lucide-react';
 import {
   GAME_POINTS_LABEL,
   GAME_REWARDS_TEXT,
@@ -56,7 +57,7 @@ export function RewardsPolicyCard({
       <div className="relative flex flex-col gap-4">
         <div className="flex items-start gap-3">
           <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] text-[#78350F] shadow-[inset_0_2px_0_rgba(255,255,255,.6),0_6px_14px_rgba(0,0,0,.25)]">
-            {about === 'games' ? <Gamepad2 className="size-6" /> : <Trophy className="size-6" />}
+            <SampCoin turn className="text-[2.4rem]" />
           </span>
           <Title className="min-w-0 self-center text-title font-black leading-snug">
             {w.title}

@@ -1,6 +1,5 @@
 import {
-  BENEFIT_SOURCE_LABELS,
-  txnSigned,
+  walletOfBenefits,
   type BenefitArt,
   type BenefitCampaign,
   type BenefitGame,
@@ -18,7 +17,6 @@ import {
   MyRewards,
   OrderBody,
   TakeBody,
-  usePages,
 } from '../../components/benefits/Orders';
 import {
   Art,
@@ -37,13 +35,14 @@ import { Gold, TurnBody, canTurn, turnsText, wayToTurn } from '../../components/
 import { Wheel } from '../../components/benefits/Wheel';
 import { Button } from '../../components/Button';
 import { BottomSheet } from '../../components/network/Connect';
+import { TurningCoin } from '../../components/coin/SampCoin';
+import { MyWallet, WalletBody } from '../../components/coin/Wallet';
 import { PointsNote } from '../../components/rewards/Policy';
 import { Screen } from '../../components/Screen';
 import { Panel, PillRow } from '../../components/streaks/SphereBits';
 import { Text } from '../../components/Text';
 import { benefitReason, useBenefitPicture, useBenefits, type OrdersView } from '../../lib/benefits';
 import { Ionicons } from '@expo/vector-icons';
-import { useStreaksApi } from '../../lib/streaks';
 import { alpha, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { EmptyState } from '../../ui/EmptyState';
@@ -128,21 +127,19 @@ function Benefits() {
           />
         }
       >
-        {error && !home ? (
+        {why === 'benefits_off' ? (
+          <>
+            <Panel>
+              <Text variant="heading">Rewards & Benefits opens soon</Text>
+              <Text tone="muted">Your SampCoins are safe and keep adding up.</Text>
+            </Panel>
+            <MyWallet version={version} />
+          </>
+        ) : error && !home ? (
           <EmptyState
             icon={why ? 'gift' : 'cloud-offline'}
-            title={
-              why === 'benefits_off'
-                ? 'Rewards & Benefits opens soon'
-                : why
-                  ? 'For adult members'
-                  : 'Rewards & Benefits didn’t load'
-            }
-            body={
-              why === 'benefits_off'
-                ? 'Your SampCoins are safe and keep adding up.'
-                : (error as Error).message
-            }
+            title={why ? 'For adult members' : 'Rewards & Benefits didn’t load'}
+            body={(error as Error).message}
           >
             {why ? null : <Button title="Try again" onPress={() => void reload()} />}
           </EmptyState>
@@ -150,17 +147,19 @@ function Benefits() {
           <Text tone="muted">Loading…</Text>
         ) : (
           <>
-            <Head
-              home={home}
-              onMine={(v) => {
-                setView(v);
-                setTab('mine');
-              }}
-              onNext={() => {
-                const reward = home.rewards.find((x) => x.rewardId === home.next?.rewardId);
-                if (reward) setSheet({ kind: 'take', reward });
-              }}
-            />
+            {tab === 'wallet' ? null : (
+              <Head
+                home={home}
+                onMine={(v) => {
+                  setView(v);
+                  setTab('mine');
+                }}
+                onNext={() => {
+                  const reward = home.rewards.find((x) => x.rewardId === home.next?.rewardId);
+                  if (reward) setSheet({ kind: 'take', reward });
+                }}
+              />
+            )}
             <PillRow
               label="Rewards & Benefits"
               value={tab}
@@ -194,7 +193,7 @@ function Benefits() {
                 onShop={() => setTab('shop')}
               />
             ) : (
-              <Wallet home={home} version={version} />
+              <WalletBody wallet={walletOfBenefits(home.wallet)} version={version} />
             )}
           </>
         )}
@@ -303,7 +302,7 @@ function Head({
       style={styles.head}
     >
       <View style={styles.line}>
-        <Art art="coin" size={56} />
+        <TurningCoin size={56} loop={false} />
         <View style={{ flex: 1 }}>
           <Text testID="benefit-usable" style={styles.big}>
             {num(w.usable)}
@@ -830,131 +829,6 @@ function TurnCard({
   );
 }
 
-function Wallet({ home, version }: { home: BenefitsHome; version: number }) {
-  const w = home.wallet;
-  const boxes: [string, number, string?][] = [
-    ['Earned in all', w.earned],
-    ['Available', w.available],
-    ['Used', w.redeemed],
-    ['Pending', w.pending],
-    ['Expired', w.expired],
-  ];
-  if (w.locked)
-    boxes.push(['Only for looks and freezes', w.locked, 'From before Rewards & Benefits opened']);
-  const most = Math.max(1, ...w.sources.map((s) => s.points));
-  return (
-    <View style={{ gap: space.md }} testID="benefit-wallet">
-      <View style={styles.grid}>
-        {boxes.map(([label, n, hint]) => (
-          <View key={label} style={{ width: '48.5%' }}>
-            <Panel>
-              <Text variant="meta" tone="muted">
-                {label}
-              </Text>
-              <Text variant="title" style={{ fontWeight: '900' }}>
-                {num(n)}
-              </Text>
-              {hint ? (
-                <Text variant="meta" tone="muted">
-                  {hint}
-                </Text>
-              ) : null}
-            </Panel>
-          </View>
-        ))}
-      </View>
-      <Text variant="meta" tone="muted">
-        {w.expiry}
-      </Text>
-      {w.sources.length ? (
-        <Panel>
-          <Text variant="heading">Where your SampCoins come from</Text>
-          {w.sources.map((s) => (
-            <View key={s.id} style={{ gap: 4 }}>
-              <View style={styles.line}>
-                <Text variant="label" style={{ flex: 1 }}>
-                  {BENEFIT_SOURCE_LABELS[s.id]}
-                </Text>
-                <Text variant="label" style={{ fontWeight: '900' }}>
-                  {num(s.points)}
-                </Text>
-              </View>
-              <Bar
-                done={s.points}
-                goal={most}
-                label={`${BENEFIT_SOURCE_LABELS[s.id]}, beside the best one`}
-              />
-            </View>
-          ))}
-        </Panel>
-      ) : null}
-      <History version={version} />
-    </View>
-  );
-}
-
-type Which = 'all' | 'earned' | 'redeemed' | 'pending' | 'expired';
-const WHICH: [Which, string][] = [
-  ['all', 'All'],
-  ['earned', 'Earned'],
-  ['redeemed', 'Used'],
-  ['pending', 'Pending'],
-  ['expired', 'Expired'],
-];
-function History({ version }: { version: number }) {
-  const c = useTheme().theme.colors;
-  const api = useStreaksApi();
-  const [type, setType] = useState<Which>('all');
-  const { list, error, more, next, reset } = usePages(
-    (before) => api.transactions({ type, ...(before ? { before } : {}) }),
-    [api, type, version],
-  );
-  return (
-    <Panel>
-      <Text variant="heading">History</Text>
-      <PillRow
-        label="Which SampCoins"
-        value={type}
-        options={WHICH}
-        onChange={(t) => {
-          if (t !== type) reset();
-          setType(t);
-        }}
-      />
-      {error ? <Text accessibilityRole="alert">{error}</Text> : null}
-      {!list ? (
-        error ? null : (
-          <Text tone="muted">Loading…</Text>
-        )
-      ) : !list.items.length ? (
-        <Text tone="muted">Nothing here yet.</Text>
-      ) : (
-        list.items.map((t) => (
-          <View key={t.id} testID="wallet-row" style={[styles.txn, { borderColor: c.border }]}>
-            <View style={{ flex: 1 }}>
-              <Text variant="label" style={{ fontWeight: '800' }}>
-                {t.title}
-              </Text>
-              <Text variant="meta" tone="muted">
-                {day(t.at)}
-                {t.status !== 'completed' ? ` · ${t.status}` : ''}
-                {t.type === 'over_cap' ? ' · over the limit of the day, not added' : ''}
-              </Text>
-            </View>
-            {/* The sign is the ledger's; the number is written like every other one here. */}
-            <Text variant="label" style={{ fontWeight: '900' }}>
-              {txnSigned(t).replace(/\d+/, num(t.amount))}
-            </Text>
-          </View>
-        ))
-      )}
-      {list?.next ? (
-        <Button title="Show more" kind="quiet" busy={more} onPress={() => void next()} />
-      ) : null}
-    </Panel>
-  );
-}
-
 const styles = StyleSheet.create({
   head: { borderRadius: 28, padding: space.lg, gap: space.md },
   white: { color: '#fff' },
@@ -1012,13 +886,6 @@ const styles = StyleSheet.create({
     borderColor: '#fff9',
   },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: '3%', rowGap: 12 },
-  txn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
 });
 
 export default withSection('benefits', Benefits);

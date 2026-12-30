@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { WalletButton } from '../coin/wallet';
 import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
 import { isConnect } from '@/lib/connect-mode';
 import { ShareButton, SharedLinks } from './share-dialog';
@@ -489,7 +490,10 @@ function HubHeader({
             Daily challenges, quick brain games and real multiplayer with{' '}
             {isConnect() ? 'your connections' : 'your colleagues and friends'}.
           </p>
-          <PointsNote onColour className="mt-3" />
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <WalletButton />
+            <PointsNote onColour />
+          </div>
         </div>
         {me ? (
           <div className="flex flex-wrap gap-2">

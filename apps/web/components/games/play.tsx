@@ -50,7 +50,8 @@ import { useGamesApi, useRoom, useServerNow, usePlayerName } from '@/lib/games-h
 import { RewardBreakdownView } from './company-board';
 import { ConfirmDialog } from './confirm-dialog';
 import { GameTable, isClassic, playerEntry, roomDirectory, useRoomNews } from './game-table';
-import { Coin, Prize } from './game-art';
+import { CoinsIn, SampCoin } from '../coin/coin';
+import { Prize } from './game-art';
 import { GuideButton } from './game-guide';
 import { ShareButton } from './share-dialog';
 import { GuestChat, GuestLinkPanel } from './guest-link';
@@ -972,15 +973,18 @@ function ResultCard({
       <div className="flex flex-wrap justify-center gap-3">
         {score !== undefined ? <Stat label="Score" value={<CountUp to={score} />} /> : null}
         {points !== undefined ? (
-          <Stat
-            label="SampCoins"
-            value={
-              <>
-                <Coin />
-                <CountUp to={points} prefix="+" />
-              </>
-            }
-          />
+          <span className="relative">
+            {won && points > 0 ? <CoinsIn n={points} /> : null}
+            <Stat
+              label="SampCoins"
+              value={
+                <>
+                  <SampCoin turn className="me-1" />
+                  <CountUp to={points} prefix="+" />
+                </>
+              }
+            />
+          </span>
         ) : null}
         {rank ? <Stat label="Today’s rank" value={`#${rank}`} /> : null}
       </div>

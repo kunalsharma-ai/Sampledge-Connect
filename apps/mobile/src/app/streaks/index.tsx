@@ -1,3 +1,4 @@
+import { WalletButton } from '../../components/coin/Wallet';
 import {
   AUDIENCE_INFO,
   BADGE_GROUPS,
@@ -267,6 +268,7 @@ function Hero({
           </Pressable>
         ) : null}
       </View>
+      <WalletButton />
       {x ? (
         <View>
           <View style={styles.bar}>

@@ -517,11 +517,15 @@ export class RewardsService {
       });
     if (q.category) Object.assign(f, { category: q.category });
     if (q.day) Object.assign(f, { day: q.day });
+    else if (q.from) Object.assign(f, { day: { $gte: q.from } });
     if (q.before) {
       const b = await t.reward_ledger.findOne({ _id: q.before, userId: o.userId });
-      if (b) Object.assign(f, { at: { $lt: b.at } });
+      // Several rows can carry the same moment; the id keeps them apart, so none is skipped.
+      if (b) Object.assign(f, { $or: [{ at: { $lt: b.at } }, { at: b.at, _id: { $lt: b._id } }] });
     }
-    const rows = await t.reward_ledger.find(f, { sort: { at: -1 }, limit: q.limit + 1 }).toArray();
+    const rows = await t.reward_ledger
+      .find(f, { sort: { at: -1, _id: -1 }, limit: q.limit + 1 })
+      .toArray();
     const items = rows.slice(0, q.limit).map((r) => this.txnOut(r));
     return { items, next: rows.length > q.limit ? items[items.length - 1]!.id : null };
   }

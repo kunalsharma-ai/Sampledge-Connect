@@ -213,6 +213,11 @@ export const RewardTxnQuerySchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
+  /** Rows that count for this local day or a later one. */
+  from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   /** Id of the last row of the previous page. */
   before: z.string().max(40).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
