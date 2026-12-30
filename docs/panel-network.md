@@ -104,6 +104,8 @@ When a feature changes what others can see or do, change the text with it. The s
   connection.
 - **Text only:** members write words to each other. A file, picture, voice note, GIF or sticker is refused by the server, and only
   the chat with the support team takes files.
+- **Links, numbers and codes:** links to unknown websites, phone numbers, e-mail addresses, payment details and codes are
+  refused between members ([safety](safety.md) → Links, numbers and codes).
 - **Files:** 1 MB for every upload, refused before the bytes are read. MADP can lower it. The exceptions are a status (10 MB) and,
   in Jobs, a CV or a job's document (3 MB).
   Types, programs and malware: [file sharing](file-sharing.md) and [security](security.md).
@@ -203,6 +205,7 @@ made by MADP and shown once.
 | Route                                                        | Who    | What                                              |
 | ------------------------------------------------------------ | ------ | ------------------------------------------------- |
 | `GET, PATCH /v1/panel-network/admin/settings`                | MADP   | Main switch, sections, messaging, files, notice   |
+| `GET /v1/panel-network/admin/text-guard`                     | MADP   | How often links and numbers were stopped, and who |
 | `GET /v1/panel-network/admin/panels`, `PUT …/:panel`         | MADP   | Panels, their addresses, `join` or `notice`       |
 | `POST /v1/panel-network/admin/panels/:panel/key`             | MADP   | A new key for the panel                           |
 | `POST /v1/panel-network/admin/people`                        | MADP   | Accounts, with `dryRun`                           |

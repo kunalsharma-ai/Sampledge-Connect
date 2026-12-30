@@ -144,7 +144,10 @@ function Notice({ notice: n, asks }: { notice: SecurityNotice; asks: boolean }) 
         </>
       }
     >
-      <Label tone={tone} text={t(SECURITY_LEVEL_INFO[n.level].label)} />
+      <Label
+        tone={tone}
+        text={n.rule === 'members' ? t('Kept safe') : t(SECURITY_LEVEL_INFO[n.level].label)}
+      />
       <Text variant="title" style={[ss.white, styles.middle]}>
         {t(n.title)}
       </Text>
@@ -160,19 +163,21 @@ function Notice({ notice: n, asks }: { notice: SecurityNotice; asks: boolean }) 
         ) : null}
       </View>
       {n.level !== 'pending' && n.reasons.length ? <Reasons items={n.reasons} /> : null}
-      <View style={ss.facts}>
-        <Fact
-          label={t('Status')}
-          value={t(
-            n.level === 'pending'
-              ? 'Scan running'
-              : n.level === 'unverified'
-                ? 'Scan incomplete'
-                : 'Scan finished',
-          )}
-        />
-        {n.ref ? <Fact label={t('Reference')} value={n.ref} /> : null}
-      </View>
+      {n.rule === 'members' ? null : (
+        <View style={ss.facts}>
+          <Fact
+            label={t('Status')}
+            value={t(
+              n.level === 'pending'
+                ? 'Scan running'
+                : n.level === 'unverified'
+                  ? 'Scan incomplete'
+                  : 'Scan finished',
+            )}
+          />
+          {n.ref ? <Fact label={t('Reference')} value={n.ref} /> : null}
+        </View>
+      )}
       <Text variant="label" style={[ss.white, styles.middle]}>
         {t(n.advice)}
       </Text>

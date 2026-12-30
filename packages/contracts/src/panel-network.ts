@@ -1,6 +1,7 @@
 import { PeopleFilterShape } from './people-search.js';
 import { z } from 'zod';
 import { nameWithoutInternalRole } from './internal-roles.js';
+import { DEFAULT_TEXT_GUARD, TextGuardSettingsSchema } from './text-guard.js';
 import { RANKING_SWITCHES, RankingSwitchSchema } from './rankings.js';
 import type { DiscoverCard } from './discovery.js';
 import type { ModerationQueue, ModerationReport, PersonWithRelationship } from './network.js';
@@ -294,6 +295,8 @@ export const PanelNetworkSettingsSchema = z.object({
   sectionsOffFor: z.record(GroupCode, SectionList).default({}),
   /** Rankings switched off for the members of the panels (docs/rankings.md → Switches). */
   rankingsOff: z.array(RankingSwitchSchema).max(RANKING_SWITCHES.length).default([]),
+  /** No unknown links, numbers or codes between members (docs/safety.md). */
+  textGuard: TextGuardSettingsSchema.default(DEFAULT_TEXT_GUARD),
   /** No longer used: teens get TEEN_CONNECT_SECTIONS. Kept because an older MADP still sends it. */
   teenSections: SectionList.default([]),
   connectionRequests: z.boolean().default(true),
@@ -317,6 +320,7 @@ export const UpdatePanelNetworkSettingsSchema = z
     sectionsOff: SectionList,
     sectionsOffFor: z.record(GroupCode, SectionList),
     rankingsOff: z.array(RankingSwitchSchema).max(RANKING_SWITCHES.length),
+    textGuard: TextGuardSettingsSchema,
     teenSections: SectionList,
     connectionRequests: z.boolean(),
     messaging: z.boolean(),

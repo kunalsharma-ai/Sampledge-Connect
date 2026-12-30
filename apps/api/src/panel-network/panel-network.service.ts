@@ -42,6 +42,7 @@ import {
   type ProvisionOutcome,
   type ProvisionResult,
 } from '@sampledge/contracts';
+import { TextGuard } from '../safety/text-guard.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
@@ -145,6 +146,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     private readonly support: PanelSupportService,
     private readonly grievances: PanelGrievanceService,
     private readonly accounts: AccountManagementService,
+    private readonly textGuard: TextGuard,
   ) {}
 
   onModuleInit() {
@@ -221,11 +223,17 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     return this.store.settings();
   }
 
+  /** How often members were stopped, and who again and again. */
+  textGuardReport() {
+    return this.textGuard.report();
+  }
+
   async updateSettings(body: unknown, by: string): Promise<PanelNetworkSettings> {
     const patch = parse(UpdatePanelNetworkSettingsSchema, body);
     const before = await this.store.settings();
     const after = await this.store.saveSettings(patch as Partial<PanelNetworkSettings>);
     this.access.forget();
+    this.textGuard.forget();
     await this.record(by, 'panel_network.settings', null, { changed: Object.keys(patch) });
     // Off means nobody sees members any more, wherever people are found; on brings them back.
     if (before.enabled !== after.enabled) {

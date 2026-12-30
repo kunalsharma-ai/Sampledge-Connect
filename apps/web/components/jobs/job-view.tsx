@@ -510,7 +510,7 @@ function ApplyDialog({
 
 const INTERESTED = 'I’m interested';
 
-/** Words only. A phone number or an address in them is shown to who posted the job, nobody else. */
+/** Words only: a phone number, an address or an unknown link is refused (docs/safety.md). */
 function Comments({ job }: { job: Job }) {
   const { call } = useJobsApi();
   const { toast } = useToast();
@@ -684,8 +684,7 @@ function Comments({ job }: { job: Job }) {
               </Button>
             )}
             <span className="min-w-0 flex-1 text-[12px] text-text-muted max-sm:order-last max-sm:basis-full">
-              A phone number or e-mail address here is seen only by{' '}
-              {replyTo ? 'the two of you' : 'who posted the job'}.
+              Words only. Phone numbers, e-mail addresses and links can’t be sent here.
             </span>
             <Button
               type="submit"

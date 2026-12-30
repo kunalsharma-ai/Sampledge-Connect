@@ -373,7 +373,7 @@ describe('drafts, scheduling and the content manager', () => {
     const p = await post(ownerNet, { format: 'text', text: 'v1' });
     const e = await api(h, 'PATCH', `/v1/network/posts/${p.body.postId}`, {
       token: ownerNet.accessToken,
-      body: { format: 'link', link: 'https://example.com' },
+      body: { format: 'link', link: 'https://youtube.com' },
     });
     expect(e.status).toBe(400);
     const ok = await api<Post>(h, 'PATCH', `/v1/network/posts/${p.body.postId}`, {

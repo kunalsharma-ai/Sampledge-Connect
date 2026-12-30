@@ -261,6 +261,7 @@ export * from './client-apps.js';
 export * from './app-layout.js';
 export * from './partner.js';
 export * from './panel-network.js';
+export * from './text-guard.js';
 export * from './panel-support.js';
 export * from './sam-terms.js';
 export * from './plan-expiry.js';

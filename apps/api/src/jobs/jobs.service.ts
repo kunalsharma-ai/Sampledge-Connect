@@ -41,6 +41,7 @@ import {
   type NotificationKind,
   type PeopleOption,
 } from '@sampledge/contracts';
+import { TextGuard } from '../safety/text-guard.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -96,6 +97,7 @@ export class JobsService {
     private readonly notifications: NotificationsService,
     private readonly rateLimit: RateLimitService,
     private readonly audit: AuditService,
+    private readonly guard: TextGuard,
   ) {}
 
   // ─── what MADP decides ──────────────────────────────────────────────────────
@@ -417,10 +419,22 @@ export class JobsService {
     };
   }
 
+  /** The other lines of the form; title and description are read before the request gets here. */
+  private assertSendable(
+    ctx: TenantContext,
+    j: { company: string; skills: string[]; state: string; city: string },
+  ) {
+    return this.guard.check(ctx, {
+      surface: 'other',
+      texts: [j.company, ...j.skills, j.state, j.city],
+    });
+  }
+
   async post(ctx: TenantContext, input: unknown): Promise<Job> {
     const { net, s } = await this.open(ctx);
     if (!s.posting) throw forbidden('Posting jobs is switched off');
     const { clientActionId, doc } = this.fields(input);
+    await this.assertSendable(ctx, doc);
     const me = await this.network.requireProfile(ctx.userId);
     const make = async () => {
       const today = await net.jobs.countDocuments({
@@ -453,6 +467,7 @@ export class JobsService {
     const { net, j } = await this.own(ctx, id);
     if (j.removedAt) throw forbidden('This job was taken down');
     const { doc } = this.fields(input);
+    await this.assertSendable(ctx, doc);
     await net.jobs.updateOne({ _id: id }, { $set: { ...doc, updatedAt: new Date() } });
     return this.get(ctx, id);
   }

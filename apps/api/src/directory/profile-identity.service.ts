@@ -42,6 +42,7 @@ import {
   PEOPLE_FILTERS,
   PEOPLE_SEGMENTS,
 } from '@sampledge/contracts';
+import { TextGuard } from '../safety/text-guard.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -146,6 +147,7 @@ export class ProfileIdentityService {
     private readonly network: NetworkService,
     private readonly indexer: DiscoveryIndexer,
     private readonly safety: SafetyService,
+    private readonly guard: TextGuard,
     private readonly limits: RateLimitService,
   ) {
     this.config = mongo.collection('profile_options');
@@ -359,6 +361,16 @@ export class ProfileIdentityService {
 
   async updateBasics(ctx: TenantContext, body: unknown): Promise<MyBasics> {
     const req = parse(UpdateBasicsSchema, body);
+    // Phone and e-mail have their own lines there, with their own audience.
+    await this.guard.check(ctx, {
+      surface: 'profile',
+      texts: Object.entries(req.values ?? {}).flatMap(([k, v]) =>
+        ['text', 'long'].includes(BASIC_FIELDS[k as BasicFieldId].kind) &&
+        !['postalCode', 'address'].includes(k)
+          ? [v]
+          : [],
+      ),
+    });
     const { t, network, user, net } = await this.load(ctx);
     const sealed = open(user.profileBasics);
     const before = new Map(this.lines(user, net).map((l) => [l.id, l]));

@@ -82,11 +82,18 @@ export function writtenText(body: unknown): string[] {
   return out;
 }
 
-export function surfaceOf(path: string): SafetySurface | null {
-  const p = path
+/** Your own calendar checks what it sends to guests itself; until then nobody else reads it. */
+const ONLY_MINE = /^calendy\/events(\/|$)/;
+/** Who applied and who posted the job have to be able to reach each other. */
+const CONTACT = /^jobs\/(applications\/|[^/]+\/apply$)/;
+export const cleanPath = (path: string) =>
+  path
     .split('?')[0]!
     .replace(/^\/?(api\/)?v1\//, '')
     .replace(/\/$/, '');
+
+export function surfaceOf(path: string): SafetySurface | null {
+  const p = cleanPath(path);
   const row = ROUTES.find(([re]) => re.test(p));
   return row ? row[1] : 'other';
 }
@@ -100,10 +107,18 @@ export class SafetyInterceptor implements NestInterceptor {
     const req = context.switchToHttp().getRequest<AuthedRequest & { body?: unknown }>();
     if (!req.ctx || !['POST', 'PUT', 'PATCH'].includes(req.method.toUpperCase()))
       return next.handle();
-    const surface = surfaceOf(String(req.originalUrl ?? req.url ?? ''));
+    const path = cleanPath(String(req.originalUrl ?? req.url ?? ''));
+    const surface = surfaceOf(path);
     if (!surface) return next.handle();
     const texts = writtenText(req.body);
     if (!texts.length) return next.handle();
-    return from(this.safety.check(req.ctx, { surface, texts })).pipe(mergeMap(() => next.handle()));
+    return from(
+      this.safety.check(req.ctx, {
+        surface,
+        texts,
+        onlyMine: ONLY_MINE.test(path),
+        contactAllowed: CONTACT.test(path),
+      }),
+    ).pipe(mergeMap(() => next.handle()));
   }
 }

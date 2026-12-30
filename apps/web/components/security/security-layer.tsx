@@ -75,6 +75,8 @@ export function NoticeCard({ notice: n, asks }: { notice: SecurityNotice; asks: 
   const t = useT();
   const id = React.useId();
   const look = LOOK(n.level);
+  // Nothing dangerous was found: it is only something members can't send each other.
+  const members = n.rule === 'members';
   const status =
     n.level === 'pending'
       ? 'Scan running'
@@ -90,7 +92,9 @@ export function NoticeCard({ notice: n, asks }: { notice: SecurityNotice; asks: 
       data-testid="security-notice"
       data-level={n.level}
     >
-      <p className={base.label}>{t(SECURITY_LEVEL_INFO[n.level].label)}</p>
+      <p className={base.label}>
+        {members ? t('Kept safe') : t(SECURITY_LEVEL_INFO[n.level].label)}
+      </p>
       <h2 id={`${id}t`} className={base.title}>
         {t(n.title)}
       </h2>
@@ -112,7 +116,7 @@ export function NoticeCard({ notice: n, asks }: { notice: SecurityNotice; asks: 
           ))}
         </ul>
       ) : null}
-      <dl className={base.facts}>
+      <dl className={base.facts} hidden={members}>
         <div className={base.fact}>
           <dt>{t('Status')}</dt>
           <dd>{t(status)}</dd>

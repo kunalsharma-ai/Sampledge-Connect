@@ -368,6 +368,20 @@ export function socialLink(network: SocialNetwork, value: string): string | null
   return handle && BASES[network] ? `${BASES[network]}${handle}` : null;
 }
 
+/** An account on the platform it says it is on, not a link to some other website. */
+export function onItsPlatform(a: { network: SocialNetwork; value: string }): boolean {
+  const home = a.network === 'whatsapp' ? 'https://wa.me/' : BASES[a.network];
+  const link = socialLink(a.network, a.value);
+  if (!home || !link) return false;
+  try {
+    const bare = (u: string) => new URL(u).hostname.replace(/^www\./, '');
+    const host = bare(link);
+    return host === bare(home) || host.endsWith(`.${bare(home)}`);
+  } catch {
+    return false;
+  }
+}
+
 export const SOCIAL_ACCOUNT_AUDIENCES = ['everyone', 'connections', 'only_me'] as const;
 export const SocialAccountSchema = z.object({
   network: SocialNetworkSchema,

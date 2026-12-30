@@ -1,4 +1,6 @@
 import type {
+  GuardKind,
+  SafetySurface,
   ApplicationStatus,
   JobExperience,
   JobFile,
@@ -1576,6 +1578,14 @@ export interface RankFollowDoc extends TenantOwned {
   targetId: string;
   at: Date;
 }
+/** Something the text guard stopped (docs/safety.md → Links, numbers and codes). Never the words. */
+export interface TextGuardHitDoc extends TenantOwned {
+  userId: string;
+  kind: GuardKind;
+  surface: SafetySurface;
+  at: Date;
+}
+
 export interface RankCheerDoc extends TenantOwned {
   userId: string;
   targetId: string;
@@ -4601,6 +4611,7 @@ export interface TenantCollections {
   rank_groups: RankGroupDoc;
   rank_follows: RankFollowDoc;
   rank_cheers: RankCheerDoc;
+  text_guard_hits: TextGuardHitDoc;
   brain_snapshots: BrainSnapshotDoc;
   brain_history: BrainHistoryDoc;
   brain_packs: BrainPackDoc;

@@ -400,7 +400,7 @@ describe('messages', () => {
     } as never);
     expect(live.ok).toBe(false);
     sock.close();
-    expect((await send({ content: { text: 'Hello 😊 https://example.com' } })).status).toBeLessThan(
+    expect((await send({ content: { text: 'Hello 😊 https://youtube.com' } })).status).toBeLessThan(
       300,
     );
     // Every other upload stays under 1 MB, profile pictures included.

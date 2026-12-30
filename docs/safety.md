@@ -42,6 +42,34 @@ which is not retried by the offline outbox.
 - Built-in checks: card numbers (Luhn), Aadhaar (Verhoeff), PAN and SSN on public surfaces only,
   blocked web addresses, bare IP links and look-alike (punycode) hosts.
 
+## Links, numbers and codes
+
+In the shared Network (panel members and everybody's personal side of the full app) people can't send each other what
+fraud needs. `TextGuard` (`apps/api/src/safety/text-guard.service.ts`, the rules in `text-guard.ts`) runs first in
+`SafetyService.check()`, on the server, for new and edited text alike. A company's own workspace keeps the other checks only.
+
+| Found           | Examples                                                                                                   |
+| --------------- | ---------------------------------------------------------------------------------------------------------- |
+| Unknown website | `https://…`, `site.xyz`, `t.me/x`, `site dot com`, `site[.]com`, `डॉट कॉम`, addresses made of numbers      |
+| E-mail address  | `a@b.com`, `a at b dot com`                                                                                |
+| Phone number    | Digits in any script, spaced, dotted, spelled out, or split over several messages in the same chat (Redis) |
+| Payment details | UPI ids, card and bank account numbers, IFSC, IBAN, crypto wallets                                         |
+| Codes           | OTPs and other one-time codes, gift card codes                                                             |
+| Program code    | `<script>`, `javascript:`, commands to paste into a computer                                               |
+
+- **Trusted websites** may be sent, with their subdomains and nothing else: MADP keeps the list
+  (`DEFAULT_TRUSTED_WEBSITES` to begin with). SampConnect's own address is always trusted.
+- **Where:** chats, comments, status, profile, names, basic information, Jobs, game chat, invitations to calendar events
+  and booking pages with guests. A link never gets as far as being opened by the server.
+- **Not checked:** the chat with the Support Team, what MADP posts, somebody's own calendar and journal. In a job **application**
+  a phone number and an e-mail address are allowed, links are not.
+- The writer sees what was found, keeps the text and can correct it. It never counts against anyone (no points, no case).
+- `text_guard_hits` keeps who, what kind, where and when for 90 days, never the words. MADP shows the last 30: how often and who most often;
+  deleting an account removes them.
+- `GET /v1/panel-network/admin/text-guard` is that count, `PATCH …/admin/settings` with `textGuard` the switch and the list.
+- It is a filter of rules: somebody who tries hard enough will find a way to write a number it does not know, and pictures
+  between members of the full app are read by the media check, not by this one.
+
 ## Dictionaries and rules
 
 Stored in MongoDB and edited in **Console → Safety & Misconduct Control Center**: `safety_terms` (word or phrase,
