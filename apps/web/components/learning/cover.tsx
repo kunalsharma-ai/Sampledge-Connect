@@ -3,13 +3,11 @@ import * as React from 'react';
 import {
   LEARN_TONES,
   learnCover,
-  learnNewsArt,
   learnRtl,
   learnTonePale,
   type LearnArt,
   type LearnBook,
   type LearnCover,
-  type LearnNewsItem,
   type LearnScene,
   type LearnTone,
 } from '@sampledge/contracts';
@@ -173,39 +171,6 @@ export const Scene = React.memo(function Scene({
     </span>
   );
 }); // prettier-ignore
-
-/** An article's own free picture with its maker's name, or one of ours. */
-export function NewsPicture({
-  item: i,
-  className,
-  sizes = '(min-width: 1024px) 400px, 100vw',
-  eager,
-}: {
-  item: LearnNewsItem;
-  className?: string;
-  sizes?: string;
-  eager?: boolean;
-}) {
-  const [broken, setBroken] = React.useState(false);
-  const look = React.useMemo(() => learnNewsArt(i), [i]);
-  if (!i.picture || broken)
-    return <Scene {...look} className={className} sizes="320px" eager={eager} />;
-  return (
-    <span className={cn('cv-photo', className)}>
-      <img
-        src={`/api/v1/learning/news/pictures/${i.picture.id}`}
-        sizes={sizes}
-        width={i.picture.w}
-        height={i.picture.h}
-        alt={i.picture.alt}
-        loading={eager ? 'eager' : 'lazy'}
-        decoding="async"
-        draggable={false}
-        onError={() => setBroken(true)}
-      />
-    </span>
-  );
-}
 
 /** The book opens before the reader comes: a second of paper, or nothing at all with less movement. */
 export function Opening({ book, onDone }: { book: Covered; onDone: () => void }) {

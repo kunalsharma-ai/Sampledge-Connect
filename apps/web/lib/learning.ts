@@ -13,6 +13,7 @@ import {
   type LearnCountry,
   type LearnCoverage,
   type LearnFact,
+  type LearnFilePhoto,
   type LearnIndex,
   type LearnPictures,
   type LearnRegion,
@@ -59,6 +60,10 @@ const once = <T>(load: () => Promise<T>) => {
 export const loadCountries = once(() => get<LearnCountry[]>(LEARN_FILES.countries));
 export const loadWorld = once(async (): Promise<LearnWorld> =>
   readWorld(await get<LearnTopo>(LEARN_FILES.world)),
+);
+/** Photos of places for news without one of its own, by country. */
+export const loadNewsPhotos = once(() =>
+  get<Record<string, LearnFilePhoto[]>>('/learn/data/news-photos.json'),
 );
 export const loadPhysical = once(() => get<LearnPhysical>(LEARN_FILES.physical));
 export const loadCities = once(async (): Promise<LearnCity[]> =>

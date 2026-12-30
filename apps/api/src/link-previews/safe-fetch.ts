@@ -165,17 +165,26 @@ export function getOnce(u: URL, maxBytes: number, timeoutMs: number, accept: str
   });
 }
 
-/** GET with up to `maxRedirects` redirects, each one checked like the first URL. */
+/**
+ * GET with up to `maxRedirects` redirects, each one checked like the first URL. With `allow` only
+ * https and the hosts it says yes to are opened, on the way there too.
+ */
 export async function safeFetch(
   raw: string,
-  opts: { maxBytes: number; timeoutMs?: number; maxRedirects?: number; accept?: string },
+  opts: { maxBytes: number; timeoutMs?: number; maxRedirects?: number; accept?: string; allow?: (host: string) => boolean }, // prettier-ignore
 ): Promise<FetchResult> {
-  let u = assertFetchableUrl(raw);
+  const check = (link: string) => {
+    const to = assertFetchableUrl(link);
+    if (opts.allow && (to.protocol !== 'https:' || !opts.allow(to.hostname)))
+      throw new UnsafeUrlError(`${to.hostname} is not an approved address`);
+    return to;
+  };
+  let u = check(raw);
   for (let i = 0; i <= (opts.maxRedirects ?? 3); i++) {
     const r = await getOnce(u, opts.maxBytes, opts.timeoutMs ?? 5000, opts.accept ?? '*/*');
     if (r.status >= 300 && r.status < 400) {
       if (!r.location) throw new Error('Redirect without a location');
-      u = assertFetchableUrl(new URL(r.location, u).toString());
+      u = check(new URL(r.location, u).toString());
       continue;
     }
     return { url: u.toString(), status: r.status, contentType: r.contentType, body: r.body };

@@ -371,6 +371,9 @@ const GRAVE =
   /\b(african americans?|black (people|women|men|history|lives|life)|blacks|negro(es)?|colou?red|slaves?|slavery|enslaved|racial|racis[mt]s?|races?|ethnic(ity)?|ethnolog(y|ical)|indigenous|aborigin(es|als?)|native americans?|indians of|tribes?|tribal|jew(s|ish|ry)?|judaism|antisemitism|islam(ic)?|muslims?|mosques?|hajj|quran|qur an|roma|gyps(y|ies)|immigrants?|migrants?|refugees?|asylum|minorit(y|ies)|coloni(al|alism|zation)|genocides?|holocaust|massacres?|rape|sexual|violence|violent|abuse|suicides?|murders?|killed|killings?|deaths?|dead|terror(ism|ist)?|victims?|torture|famine|earthquakes?|gays?|lesbians?|transgender|queer|disabilit(y|ies)|disabled)\b/;
 const QUIET: readonly LearnArt[] = ['openbook', 'books', 'scroll', 'quill', 'candle', 'dove', 'column', 'lamp', 'sunrise', 'lantern', 'scales', 'gate', 'envelope', 'tree']; // prettier-ignore
 
+/** A sad or delicate subject, told by its English words. */
+export const learnGrave = (text: string) => GRAVE.test(words(text));
+
 function compose(
   id: string,
   about: readonly string[],
@@ -442,13 +445,13 @@ const NEWS_LOOKS: Record<LearnNewsCat, LearnBaseGenre> = {
   startups: 'growth', marketing: 'marketing', technology: 'technology', science: 'science',
   space: 'ai', health: 'health', education: 'education', careers: 'business',
   environment: 'environment', agriculture: 'environment', politics: 'politics', culture: 'culture',
-  sports: 'growth', travel: 'geography',
+  sports: 'growth', entertainment: 'arts', travel: 'geography',
 }; // prettier-ignore
 export const LEARN_CAT_ART: Record<LearnNewsCat, LearnArt> = {
   world: 'globe', national: 'column', business: 'briefcase', finance: 'coins', startups: 'rocket',
   marketing: 'megaphone', technology: 'chip', science: 'atom', space: 'telescope', health: 'heartbeat',
   education: 'gradcap', careers: 'stairs', environment: 'leaf', agriculture: 'wheat', politics: 'ballot',
-  culture: 'mask', sports: 'target', travel: 'suitcase',
+  culture: 'column', sports: 'target', entertainment: 'mask', travel: 'suitcase',
 }; // prettier-ignore
 export const LEARN_GENRE_ART: Record<LearnBaseGenre, LearnArt> = {
   classics: 'rose', fiction: 'openbook', mystery: 'magnifier', adventure: 'compass', fantasy: 'dragon',

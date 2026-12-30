@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   Param,
   Patch,
@@ -22,9 +23,11 @@ import { LearnBooksService } from './books.service.js';
 import { LearnNewsService } from './news.service.js';
 import { LearnReadService } from './read.service.js';
 
+/** News lives in the memory of the server and of the open page: no browser writes it to its disk. */
+const NEVER = 'no-store';
 const speaks = (req: Request) => String(req.headers['accept-language'] ?? '').slice(0, 200);
 
-/** Free pictures of articles, from our own server; without a session, as a page asks for them. */
+/** Pictures of stories, through our own server and its memory; without a session, as a page asks for them. */
 @Controller('v1/learning/news/pictures')
 export class LearnPicturesController {
   constructor(private readonly news: LearnNewsService) {}
@@ -34,7 +37,7 @@ export class LearnPicturesController {
     if (!p) throw notFound('Picture');
     res.setHeader('Content-Type', p.type);
     res.setHeader('Content-Length', String(p.data.length));
-    res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+    res.setHeader('Cache-Control', NEVER);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'");
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
@@ -53,14 +56,17 @@ export class LearnLibraryController {
   ) {}
 
   @Get('news/home')
+  @Header('Cache-Control', NEVER)
   newsHome(@Ctx() ctx: TenantContext, @Req() req: Request) {
     return this.news.home(ctx, req.ip ?? null, speaks(req));
   }
   @Get('news/start')
+  @Header('Cache-Control', NEVER)
   newsStart(@Ctx() ctx: TenantContext, @Req() req: Request) {
     return this.news.start(ctx, req.ip ?? null, speaks(req));
   }
   @Get('news')
+  @Header('Cache-Control', NEVER)
   newsList(@Ctx() ctx: TenantContext, @Query() query: unknown, @Req() req: Request) {
     return this.news.list(ctx, query, req.ip ?? null, speaks(req));
   }
@@ -68,20 +74,15 @@ export class LearnLibraryController {
   newsPrefs(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.news.prefs(ctx, body);
   }
+  @Patch('news/country')
+  newsCountry(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.news.country(ctx, body);
+  }
   @Get('news/:id')
+  @Header('Cache-Control', NEVER)
   newsOne(@Ctx() ctx: TenantContext, @Param('id') id: string, @Req() req: Request) {
     return this.news.article(ctx, id, req.ip ?? null);
   }
-  @Patch('news/:id')
-  newsKeep(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
-    return this.news.keep(ctx, id, body);
-  }
-  @Post('news/:id/open')
-  @HttpCode(200)
-  newsOpen(@Ctx() ctx: TenantContext, @Param('id') id: string) {
-    return this.news.open(ctx, id);
-  }
-
   @Get('books/start')
   booksStart(@Req() req: Request) {
     return this.books.start(req.ip ?? null);
@@ -245,6 +246,7 @@ export class LearnLibraryAdminController {
     return this.news.tryFeed(ctx, body);
   }
   @Get('news/items')
+  @Header('Cache-Control', NEVER)
   newsItems(@Ctx() ctx: TenantContext, @Query('q') q: unknown, @Query('page') page: unknown) {
     return this.news.items(ctx, String(q ?? ''), Math.min(200, Math.max(0, Math.trunc(Number(page) || 0)))); // prettier-ignore
   }

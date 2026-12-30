@@ -89,7 +89,7 @@ export function Personalise({
       },
     );
   };
-  const countries = [...new Set([...s.countries, 'IN', 'US', 'GB', 'CA', 'AU', 'AE', 'SG', 'ZA', 'BR', 'DE', 'FR', 'JP'])].filter((c) => !f.countries.includes(c)).sort((a, b) => countryName(a).localeCompare(countryName(b))); // prettier-ignore
+  const countries = [...new Set([...s.countries.map((c) => c.id), 'IN', 'US', 'GB', 'CA', 'AU', 'AE', 'SG', 'ZA', 'BR', 'DE', 'FR', 'JP'])].filter((c) => !f.countries.includes(c)).sort((a, b) => countryName(a).localeCompare(countryName(b))); // prettier-ignore
   const Part = ({ title, text, children }: { title: string; text?: string; children: React.ReactNode }) => (
     <fieldset className="mt-6">
       <legend className="text-label text-text">{title}</legend>

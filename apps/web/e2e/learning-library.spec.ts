@@ -1,5 +1,5 @@
 /**
- * Knowledge Hub → news, article page, e-books, reader, highlights, notes and My Reading
+ * Knowledge Hub → news, a story, e-books, reader, highlights, notes and My Reading
  * (docs/learning-hub.md). The server parts have apps/api/test/learning-library.test.ts; here their
  * answers are made up, because nothing on the internet is opened in a check.
  */
@@ -7,7 +7,10 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import {
   LEARN_FOLLOW_NONE,
+  LEARN_NEWS_CATS,
+  LEARN_NEWS_CAT_IDS,
   learnBookRules,
+  learnNewsJustIn,
   learnSlice,
   type LearnBlock,
   type LearnBook,
@@ -16,6 +19,7 @@ import {
   type LearnNewsArticle,
   type LearnNewsHome,
   type LearnNewsItem,
+  type LearnNewsPage,
   type LearnNewsStart,
   type LearnNote,
   type LearnNoteInput,
@@ -93,27 +97,37 @@ const comic = book(3, {
 /** A page of the comic: its number on a coloured sheet. */
 const sheet = (n: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="700" height="990"><rect width="700" height="990" fill="#ffe9b0"/><text x="300" y="540" font-size="160">${n}</text></svg>`;
-const article = (id: string, title: string, lang: LearnNewsItem['lang']): LearnNewsItem => ({
+/** `on` is what it is about, `h` hours ago. */
+const article = (id: string, title: string, on: Partial<LearnNewsItem> = {}, h = 5): LearnNewsItem => ({
   id,
   title,
-  text: 'A few lines of the article.',
+  text: 'A few lines of the article, as its publisher sends them.',
   url: `https://example.org/${id}`,
   source: 'test',
   sourceName: 'Test Publisher',
-  licence: 'CC BY',
-  lang,
+  licence: 'CC BY 4.0',
+  terms: 'https://example.org/terms',
+  lang: 'en',
   cats: ['science'],
-  country: null,
+  countries: [],
   author: 'Ana Writer',
   topics: ['Comets'],
-  whole: id === 'en1',
+  whole: false,
   minutes: 2,
   picture: null,
-  saved: false,
-  publishedAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
-  seenAt: new Date().toISOString(),
+  publishedAt: new Date(Date.now() - h * 3_600_000).toISOString(),
+  breaking: false,
   featured: false,
-});
+  ...on,
+}); // prettier-ignore
+const NEWS: LearnNewsItem[] = [
+  article('en1', 'A new comet is found', { whole: true, picture: { id: 'comet', w: 800, h: 450, alt: 'A comet', credit: 'Jo Li, CC BY-SA 4.0', from: 'https://example.org/photo' } }, 1),
+  article('in1', 'India opens a railway over the hills', { countries: ['IN'], cats: ['national', 'business'] }, 2),
+  article('in2', 'A cricket school for every district', { countries: ['IN'], cats: ['sports'] }, 4),
+  article('hi1', 'नया धूमकेतु मिला', { lang: 'hi', countries: ['IN'] }, 4),
+  article('ke1', 'Kenya plants a million trees', { countries: ['KE'], cats: ['environment'] }, 6),
+  ...Array.from({ length: 26 }, (_, n) => article(`w${n}`, `World story number ${n + 1}`, { cats: ['world'], sourceName: 'Other Publisher' }, 7 + n / 4)),
+]; // prettier-ignore
 
 const chapter = (n: number): LearnBlock[] =>
   Array.from({ length: 40 }, (_, i) => ({ t: 'p', s: [`Line ${i + 1} of chapter ${n + 1}. ${'The lamp turned slowly over the water. '.repeat(6)}`] })); // prettier-ignore
@@ -124,16 +138,28 @@ async function serve(page: Page) {
   const asked: string[] = [];
   let chosen: LearnNewsStart['chosen'] = null;
   let notes: LearnNote[] = [];
-  const news = [
-    article('en1', 'A new comet is found', 'en'),
-    article('hi1', 'नया धूमकेतु मिला', 'hi'),
-  ];
+  let country: string | null = null;
+  const count = <T extends string>(ids: T[]) => [...new Set(ids)].map((id) => ({ id, n: ids.filter((x) => x === id).length })); // prettier-ignore
+  const cats = LEARN_NEWS_CAT_IDS.map((id) => ({ id, name: LEARN_NEWS_CATS[id], n: NEWS.filter((a) => a.cats.includes(id)).length })); // prettier-ignore
   const start = (): LearnNewsStart => ({
-    on: true, suggested: ['en', 'hi'], chosen, langs: [{ id: 'en', n: 1 }, { id: 'hi', n: 1 }, { id: 'fr', n: 0 }],
-    cats: [{ id: 'science', name: 'Science & Research', n: 2 }], topics: ['Comets'], countries: [],
-    sources: [{ id: 'test', name: 'Test Publisher' }], follow: LEARN_FOLLOW_NONE, updatedAt: new Date().toISOString(),
+    on: true, suggested: ['en', 'hi'], chosen, country, cats, topics: ['Comets'],
+    langs: [{ id: 'en', n: NEWS.length - 1 }, { id: 'hi', n: 1 }, { id: 'fr', n: 0 }],
+    countries: count(NEWS.flatMap((a) => a.countries)),
+    sources: ['Other Publisher', 'Test Publisher'].map((name) => ({ id: name, name, n: NEWS.filter((a) => a.sourceName === name).length, home: 'https://example.org/', licence: 'CC BY 4.0', terms: 'https://example.org/terms' })),
+    follow: LEARN_FOLLOW_NONE, updatedAt: new Date().toISOString(),
   }); // prettier-ignore
-  const shown = () => news.filter((a) => !chosen || chosen.langs.includes(a.lang));
+  const list = (q: URLSearchParams): LearnNewsPage => {
+    const langs = q.get('langs')?.split(',') ?? ['en', 'hi'];
+    const here = NEWS.filter((a) => langs.includes(a.lang) && (!q.get('country') || a.countries.includes(q.get('country')!)));
+    const cat = q.get('cat');
+    const found = here.filter((a) => (!cat || (cat === 'breaking' ? learnNewsJustIn(a) : a.cats.includes(cat as never))) && a.title.toLowerCase().includes((q.get('q') ?? '').toLowerCase()) && (!q.get('source') || a.sourceName === q.get('source')));
+    const from = Number(q.get('page') ?? 0) * 24;
+    return {
+      items: found.slice(from, from + 24), total: found.length, more: found.length > from + 24, all: here.length,
+      cats: [{ id: 'breaking', n: here.filter((a) => learnNewsJustIn(a)).length }, ...LEARN_NEWS_CAT_IDS.map((id) => ({ id, n: here.filter((a) => a.cats.includes(id)).length }))],
+      updatedAt: new Date().toISOString(), feeds: { read: 2, failed: 1 },
+    };
+  }; // prettier-ignore
   let row: LearnReadingRow = {
     book: here, part: 0, at: 0, percent: 0, done: false, saved: false, favourite: false, marks: [], openedAt: null,
   }; // prettier-ignore
@@ -148,29 +174,32 @@ async function serve(page: Page) {
       const json = (v: unknown) => route.fulfill({ json: v });
       if (path === 'news/start') return json(start());
       if (path === 'news/home')
-      return json({
-        top: shown(), breaking: shown(), trending: [], forYou: [], why: null, near: [],
-        cats: [{ id: 'science', items: shown() }], start: start(),
-      } satisfies LearnNewsHome); // prettier-ignore
+        return json({ top: NEWS.slice(0, 6), breaking: NEWS.slice(0, 2), forYou: [], start: start(), everywhere: false } satisfies LearnNewsHome); // prettier-ignore
       if (path === 'news/prefs') {
-        chosen = body as never;
-        return json(chosen);
+        chosen = (body.langs as unknown as string[]).length ? (body as never) : null;
+        return json({ ok: true });
       }
-      if (path === 'news') {
-        const langs = url.searchParams.get('langs')?.split(',') ?? ['en', 'hi'];
-        return json({ items: news.filter((a) => langs.includes(a.lang)), more: false });
+      if (path === 'news/country') {
+        country = body.country ?? null;
+        return json({ ok: true });
       }
-      if (/^news\/\w+$/.test(path) && method === 'GET') {
-        const item = news.find((a) => path.endsWith(a.id))!;
+      if (path === 'news') return json(list(url.searchParams));
+      if (path.startsWith('news/pictures/'))
+        return route.fulfill({ contentType: 'image/svg+xml', body: sheet(1) });
+      if (/^news\/\w+$/.test(path)) {
+        const item = NEWS.find((a) => path.endsWith(`/${a.id}`))!;
         return json({
-        item, blocks: item.whole ? story : [{ t: 'p', s: [item.text] }], whole: item.whole, pictures: [],
-        related: news.filter((a) => a !== item), prev: null, next: news.find((a) => a !== item) ?? null, mine: null,
-      } satisfies LearnNewsArticle); // prettier-ignore
+          item, blocks: item.whole ? story : [{ t: 'p', s: [item.text] }], whole: item.whole, pictures: [],
+          related: NEWS.slice(1, 4), prev: null, next: NEWS[1]!,
+        } satisfies LearnNewsArticle); // prettier-ignore
       }
       if (path === 'notes' && method === 'POST') {
         const n = body as unknown as Required<LearnNoteInput>;
         const now = new Date().toISOString();
         const made: LearnNote = {
+        ...n, id: `n${notes.length + 1}`, part: n.part ?? 0, from: n.from ?? 0, to: n.to ?? 0, ink: n.ink ?? null, text: n.text ?? '', book: n.book ?? null,
+        title: here.title, partTitle: `Chapter ${(n.part ?? 0) + 1}`,
+        quote: learnSlice(chapter(n.part ?? 0), n.from ?? 0, n.to ?? 0), createdAt: now, updatedAt: now,
         ...n, id: `n${notes.length + 1}`, part: n.part ?? 0, from: n.from ?? 0, to: n.to ?? 0, ink: n.ink ?? null, page: 1, text: n.text ?? '', book: n.book ?? null,
         title: n.kind === 'news' ? news[0]!.title : here.title, partTitle: n.kind === 'news' ? '' : `Chapter ${(n.part ?? 0) + 1}`,
         quote: learnSlice(n.kind === 'news' ? story : chapter(n.part ?? 0), n.from ?? 0, n.to ?? 0), createdAt: now, updatedAt: now,
@@ -191,8 +220,8 @@ async function serve(page: Page) {
       if (path === 'lists') return json([]);
       if (path === 'desk')
       return json({
-        going: row.openedAt ? [row] : [], goingNews: [], savedNews: [], savedBooks: [], history: [], marks: notes, notes: notes.filter((n) => n.text),
-        lists: [], follow: LEARN_FOLLOW_NONE, tally: { booksDone: 0, booksGoing: 0, articles: 1, marks: notes.length, notes: 0, saved: 0, words: 1200 },
+        going: row.openedAt ? [row] : [], savedBooks: [], history: [], marks: notes, notes: notes.filter((n) => n.text),
+        lists: [], follow: LEARN_FOLLOW_NONE, tally: { booksDone: 0, booksGoing: 0, marks: notes.length, notes: 0, saved: 0, words: 1200 },
       }); // prettier-ignore
       if (path === 'books/shelves')
       return json({
@@ -277,6 +306,8 @@ async function sound(page: Page, name: string) {
   );
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}.png` });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // Cards that are cut off by the page's own box count as too wide as well.
+  expect(await page.evaluate(() => [...document.querySelectorAll('[data-testid="news-list"] article')].filter((e) => e.getBoundingClientRect().right > innerWidth).length)).toBe(0); // prettier-ignore
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
@@ -292,50 +323,128 @@ const pick = (page: Page, id: string, words: string) =>
     getSelection()!.setBaseAndExtent(t, from, t, from + w.length);
   }, words); // prettier-ignore
 
-test('news: the front page, languages, and a story to mark', async ({ page }) => {
+const greeted = (page: Page) =>
+  page.getByRole('button', { name: 'Skip' }).click({ timeout: 5000 }).catch(() => undefined); // prettier-ignore
+
+test('news: a country, a category, a language and a search, without loading the page again', async ({
+  page,
+}) => {
   const asked = await serve(page);
   await openHub(page, 'reading');
-  // The greeting of a first visit.
-  await page.getByRole('button', { name: 'Skip' }).click({ timeout: 5000 }).catch(() => undefined); // prettier-ignore
+  await greeted(page);
   await sound(page, 'knowledge');
   await page.getByTestId('hub-go-news').click();
   const list = page.getByTestId('learn-page-news');
+  const cards = page.getByTestId('news-list').locator('article');
   await calm(list).toContainText('A new comet is found');
   await expect(list).toContainText('नया धूमकेतु मिला');
+  await expect(page.getByTestId('news-updated')).toContainText(/Updated just now/);
+  // Every card names its publisher and leads to the original.
+  await expect(cards.first().getByTestId('read-original')).toHaveAttribute('href', /^https:/);
+  await expect(page.getByTestId('news-list').getByTestId('read-original')).toHaveCount(await cards.count()); // prettier-ignore
+  await expect(page.getByTestId('news-credits')).toContainText('Other Publisher');
   await sound(page, 'news');
+  await expect(cards).toHaveCount(24);
+  await page.getByTestId('news-more').click();
+  await expect(cards).toHaveCount(NEWS.length);
 
-  // The whole story is here, because its licence allows that; what is marked is kept.
-  await list.getByRole('button', { name: 'A new comet is found' }).first().click();
-  const text = page.getByTestId('article-text');
-  await calm(text).toContainText('Paragraph 14.');
-  await sound(page, 'article');
-  await pick(page, 'article-text', 'Paragraph 2');
-  await page.getByTestId('ink-green').click();
-  await expect(text.locator('mark')).toHaveText('Paragraph 2');
-  await expect(text.locator('mark')).toHaveAttribute('data-ink', 'green');
-  await text.locator('mark').click();
-  await page.getByTestId('note-text').fill('Ask about the tail');
-  await sound(page, 'note');
-  await page.getByTestId('note-save').click();
-  await expect(page.getByTestId('note-sheet')).toHaveCount(0);
-  await page.getByTestId('hub-go-reading').click();
-  await calm(page.getByTestId('my-reading')).toContainText('Ask about the tail');
-  await sound(page, 'my-reading');
-  await page.getByRole('tab', { name: 'Highlights' }).click();
-  await page.getByTestId('note-search').fill('tail');
-  await calm(page.getByTestId('note-desk')).toContainText('Paragraph 2');
-  // Pressing it goes back to the words.
-  await page.getByTestId('note-desk').getByRole('button', { name: /Paragraph 2/ }).first().click(); // prettier-ignore
-  await calm(text.locator('mark')).toBeInViewport();
+  // Only the country: nothing else stays on the page, and the page itself was not loaded again.
+  await page.evaluate(() => Object.assign(window, { still: true }));
+  await page.getByTestId('news-country').click();
+  await sound(page, 'news-countries');
+  await page.getByRole('combobox', { name: 'Find a country' }).fill('indi');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('news-country')).toContainText('India');
+  await expect(cards).toHaveCount(3);
+  await expect(page.getByTestId('news-list')).not.toContainText('Kenya');
+  await sound(page, 'news-india');
+  await page
+    .getByTestId('news-cats')
+    .getByRole('button', { name: /^Sports/ })
+    .click();
+  await expect(cards).toHaveCount(1);
+  await expect(page.getByTestId('news-list')).toContainText('A cricket school');
+  await page
+    .getByTestId('news-cats')
+    .getByRole('button', { name: /^Politics/ })
+    .click();
+  await expect(list).toContainText('No Politics news from India right now');
+  await page.getByTestId('news-default').click();
+  await expect(page.getByTestId('news-default')).toHaveCount(0);
+  expect(asked.some((a) => a.startsWith('PATCH news/country'))).toBe(true);
 
+  // A country without news says so, instead of showing other news.
+  await page.getByTestId('news-country').click();
+  await page.getByRole('combobox', { name: 'Find a country' }).fill('Iceland');
+  await page.getByRole('option', { name: /Iceland/ }).click();
+  await expect(list).toContainText('No news from Iceland right now');
+  await sound(page, 'news-none');
+  await page.getByTestId('news-reset').click();
+  await expect(cards).toHaveCount(24);
+  expect(await page.evaluate(() => 'still' in window)).toBe(true);
+
+  const at = test.info().project.name === 'phone' ? 'phone' : 'wide';
+  if (at === 'phone') await page.getByTestId('news-tools').click();
+  await sound(page, 'news-tools');
+  await page.getByTestId(`news-search-${at}`).fill('trees');
+  await expect(cards).toHaveCount(1);
+  await page.getByTestId(`news-search-${at}`).fill('');
+  await page.getByTestId(`news-lang-${at}`).selectOption('hi');
+  await expect(cards).toHaveCount(1);
+  await expect(page.getByTestId('news-list')).toContainText('नया धूमकेतु मिला');
+
+  // What this browser keeps has no story in it.
+  const kept = await page.evaluate(async () => {
+    const dbs = (await indexedDB.databases()).map((d) => d.name).join();
+    const files: string[] = [];
+    for (const n of await caches.keys())
+      for (const r of await (await caches.open(n)).keys()) files.push(r.url);
+    return `${JSON.stringify(localStorage)} ${JSON.stringify(sessionStorage)} ${dbs} ${files.join()}`;
+  });
+  expect(kept).not.toMatch(/new comet|cricket|धूमकेतु|learning\/news/i);
+});
+
+test('news: a story here, and back to the same place', async ({ page }) => {
+  await serve(page);
+  await openHub(page, 'reading');
+  await greeted(page);
   await page.getByTestId('hub-go-news').click();
-  await page.getByTestId('news-langs').first().click();
-  const dialog = page.getByRole('dialog');
-  await sound(page, 'news-languages');
-  await dialog.getByText('English', { exact: true }).first().click();
-  await dialog.getByTestId('news-langs-save').click();
-  await expect(list).not.toContainText('A new comet is found');
-  expect(asked.some((a) => a.startsWith('PATCH news/prefs'))).toBe(true);
+  const list = page.getByTestId('news-list');
+  await calm(list).toContainText('A new comet is found');
+  await page
+    .getByTestId('news-cats')
+    .getByRole('button', { name: /^Science/ })
+    .click();
+  await list.getByRole('button', { name: 'A new comet is found' }).first().click();
+  await calm(page.getByTestId('article-text')).toContainText('Paragraph 14.');
+  await expect(page.getByText('Jo Li, CC BY-SA 4.0').first()).toBeVisible();
+  await expect(page.getByText('Ana Writer').first()).toBeVisible();
+  expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain('en1');
+  await sound(page, 'article');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByTestId('news-cats').getByRole('button', { name: /^Science/ })).toHaveAttribute('aria-pressed', 'true'); // prettier-ignore
+});
+
+test('news: asks again after half an hour, and says when it can’t', async ({ page }) => {
+  await page.clock.install();
+  // A clock that runs ahead would break the live connection, which asks again when it is back.
+  await page.routeWebSocket(/socket/, (ws) => void ws.close());
+  await page.route(/\/socket\.io\//, (r) => r.abort());
+  const asked = await serve(page);
+  await openHub(page, 'reading');
+  await greeted(page);
+  await page.getByTestId('hub-go-news').click();
+  await calm(page.getByTestId('news-list')).toBeVisible();
+  const n = () => asked.filter((a) => a.startsWith('GET news?')).length;
+  const was = n();
+  await page.clock.runFor(20 * 60_000);
+  expect(n()).toBe(was);
+  await page.clock.runFor(12 * 60_000);
+  await expect.poll(n).toBeGreaterThan(was);
+  await page.route(/\/v1\/learning\/news\?/, (r) => r.fulfill({ status: 503, json: { error: { code: 'X', message: 'The server is busy' } } })); // prettier-ignore
+  await page.getByTestId('news-cats').getByRole('button', { name: /^Health|^Science/ }).first().click(); // prettier-ignore
+  await calm(page.getByTestId('learn-page-news')).toContainText('The news could not be loaded');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
 });
 
 test('books: find, read, keep a place, and go on from there', async ({ page }) => {
@@ -368,6 +477,11 @@ test('books: find, read, keep a place, and go on from there', async ({ page }) =
   await pick(page, 'reader-text', 'Line 2 of chapter 1');
   await page.getByTestId('ink-pink').click();
   await expect(text.locator('mark')).toHaveText('Line 2 of chapter 1');
+  await text.locator('mark').click();
+  await page.getByTestId('note-text').fill('Ask about the lamp');
+  await sound(page, 'note');
+  await page.getByTestId('note-save').click();
+  await expect(page.getByTestId('note-sheet')).toHaveCount(0);
   await expect(page.getByTestId('chapter-opening')).toContainText('Chapter 1 of 2, 10 min');
   await expect(place).toContainText('Page 1 of 16, 0%');
   await page.emulateMedia({ media: 'print' });
@@ -465,6 +579,13 @@ test('books: find, read, keep a place, and go on from there', async ({ page }) =
   await sound(page, 'library');
   await page.getByTestId('library-marks').getByRole('button', { name: /Chapter 2/ }).click(); // prettier-ignore
   await calm(text).toContainText('of chapter 2');
+  await page.getByRole('button', { name: 'Close the book' }).click();
+  await page.getByTestId('hub-go-reading').click();
+  await calm(page.getByTestId('my-reading')).toContainText('Ask about the lamp');
+  await sound(page, 'my-reading');
+  await page.getByRole('tab', { name: 'Highlights' }).click();
+  await page.getByTestId('note-search').fill('lamp');
+  await calm(page.getByTestId('note-desk')).toContainText('Line 2 of chapter 1');
 });
 
 test('comics and children: a shelf of their own, pages to turn, zoom and strip', async ({

@@ -21,6 +21,7 @@ import { Cover, Scene } from './cover';
 import { Reveal, Section, Shelf, Waiting, useKit } from './kit';
 import { useMine } from './me';
 import { CatBlock, Instead, MineButton, More, NewsSearch, SignIn } from './news';
+import { NewsPhotos } from './news-photo';
 import { useReading } from './reading';
 import { CatTile, StoryLead, StoryLine, StoryTile, newsTime } from './story';
 
@@ -31,7 +32,7 @@ import { CatTile, StoryLead, StoryLine, StoryTile, newsTime } from './story';
 export function KnowledgeHome() {
   const { call } = useMine();
   const { categories } = useKit();
-  const { start, library, news, books, read, collection, book, story } = useReading();
+  const { start, library, news, books, read, collection, book } = useReading();
   const on = (id: string) => categories.some((c) => c.id === id && c.on);
   const newsOn = on('news') && start.data?.on !== false;
   const booksOn = on('books') && library.data?.on !== false;
@@ -54,25 +55,23 @@ export function KnowledgeHome() {
     else if (b.to === 'genre') books({ genre: t as LearnGenre });
     else if (b.to === 'collection') collection(t);
     else if (b.to === 'book') book(t);
-    else if (b.to === 'article') story(t);
   };
   const rows: Record<LearnLandingId, () => React.ReactNode> = {
     going: () => (now.length ? <Section title={LEARN_LANDING.going}><Continue rows={now} onRead={(id) => read(id)} /></Section> : null),
-    top: () => (h && h.top.length > 1 ? <Section title={LEARN_LANDING.top} action={<More onClick={() => news()}>All news</More>}><CatBlock items={h.top.slice(1)} way={0} /></Section> : null),
+    top: () => (h && h.top.length > 1 ? <Section title={LEARN_LANDING.top} action={<More onClick={() => news()}>All news</More>}><CatBlock items={h.top.slice(1)} /></Section> : null),
     picks: () => (picks.length ? <Section title={LEARN_LANDING.picks} text="E-books chosen by hand" action={<More onClick={() => books()}>All e-books</More>}><BookRow label={LEARN_LANDING.picks} list={picks} /></Section> : null),
     forYou: () => (h?.forYou.length || (booksOn && w?.forYou.length) ? (
-      <Section title={LEARN_LANDING.forYou} text="From what you follow and what you open" action={<MineButton onSaved={() => { front.again(); shop.again(); }} />}>
+      <Section title={LEARN_LANDING.forYou} text="From what you follow" action={<MineButton onSaved={() => { front.again(); shop.again(); }} />}>
         {h?.forYou.length ? <ul className="grid gap-x-6 gap-y-9 sm:grid-cols-2 lg:grid-cols-4">{h.forYou.slice(0, 4).map((x) => <li key={x.id} className="flex"><StoryTile item={x} /></li>)}</ul> : null}
         {booksOn && w?.forYou.length ? <div className="mt-8"><BookRow label="E-books recommended for you" list={w.forYou} /></div> : null}
       </Section>
     ) : null),
-    cats: () => (newsOn && start.data?.cats.length ? (
+    cats: () => (newsOn && start.data?.cats.some((c) => c.n) ? (
       <Section title={LEARN_LANDING.cats}>
-        <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4" data-testid="news-cats">{start.data.cats.slice(0, 12).map((c, i) => <Reveal as="li" key={c.id} i={i % 4} className="flex"><CatTile id={c.id} note={`${c.n} ${c.n === 1 ? 'story' : 'stories'}`} onOpen={() => news({ cat: c.id })} /></Reveal>)}</ul>
+        <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4" data-testid="news-cats">{start.data.cats.filter((c) => c.n).slice(0, 12).map((c, i) => <Reveal as="li" key={c.id} i={i % 4} className="flex"><CatTile id={c.id} note={`${c.n} ${c.n === 1 ? 'story' : 'stories'}`} onOpen={() => news({ cat: c.id })} /></Reveal>)}</ul>
       </Section>
     ) : null),
-    breaking: () => (h && h.breaking.length > 2 ? <Section title={LEARN_LANDING.breaking} text="The newest of the last 24 hours"><Shelf label={LEARN_LANDING.breaking}>{h.breaking.map((x) => <li key={x.id} className="flex w-64 border-l-2 border-border pl-4"><StoryLine item={x} /></li>)}</Shelf></Section> : null),
-    trending: () => (h?.trending.length ? <Section title={LEARN_LANDING.trending} text="What people here really opened this week"><ol className="grid gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-3">{h.trending.slice(0, 6).map((x, i) => <li key={x.id} className="flex"><StoryLine item={x} n={i + 1} /></li>)}</ol></Section> : null),
+    breaking: () => (h && h.breaking.length > 2 ? <Section title={LEARN_LANDING.breaking} text="Breaking news and the last three hours"><Shelf label={LEARN_LANDING.breaking}>{h.breaking.map((x) => <li key={x.id} className="flex w-64 border-l-2 border-border pl-4"><StoryLine item={x} /></li>)}</Shelf></Section> : null),
     collections: () => (booksOn && w?.collections.length ? <Section title={LEARN_LANDING.collections}><ul className="grid gap-4 md:grid-cols-2">{w.collections.slice(0, 4).map((c, i) => <Reveal as="li" key={c.id} i={i % 2} className="flex"><CollectionCard c={c} /></Reveal>)}</ul></Section> : null),
     fresh: () => (lib?.fresh.length ? <Section title={LEARN_LANDING.fresh}><BookRow label={LEARN_LANDING.fresh} list={lib.fresh} /></Section> : null),
     read: () => (lib?.mostRead.length ? <Section title={LEARN_LANDING.read} text="By how many people opened them"><BookRow label={LEARN_LANDING.read} list={lib.mostRead} /></Section> : null),
@@ -80,6 +79,7 @@ export function KnowledgeHome() {
   }; // prettier-ignore
   const order = w?.rows ?? (Object.keys(LEARN_LANDING) as LearnLandingId[]);
   return (
+    <NewsPhotos items={h ? [...h.top, ...h.breaking, ...h.forYou] : []}>
     <div className="lh-page mx-auto w-full max-w-7xl space-y-14 px-4 pb-14 pt-5 md:px-6" data-testid="knowledge-home">
       <div className="space-y-5">
         <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
@@ -96,12 +96,13 @@ export function KnowledgeHome() {
         {w?.banners.length ? <ul className="grid gap-4">{w.banners.map((b) => <li key={b.id}><Banner b={b} onOpen={() => go(b)} /></li>)}</ul> : null}
         <Instead lang={h?.instead} />
         <div className={cn('grid gap-5', newsOn && booksOn && 'lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]')}>
-          {newsOn ? (lead ? <StoryLead item={lead} /> : front.error ? <StateView state="error" title="The news could not be loaded" description={front.error} action={<Button onClick={front.again}>Try again</Button>} /> : h ? <StateView state="empty" title="No news yet" description="The first stories are on their way." /> : <Waiting className="h-[25rem] lg:h-[31rem]" />) : null}
+          {newsOn ? (lead ? <StoryLead item={lead} /> : front.error ? <StateView state="error" title="The news could not be loaded" description={front.error} action={<Button onClick={front.again}>Try again</Button>} /> : h ? <StateView state="empty" title="No news right now" description="Nothing came out in the last 24 hours, or the feeds are being read. Look again in a minute." /> : <Waiting className="h-[25rem] lg:h-[31rem]" />) : null}
           {booksOn ? <BookDoor n={lib?.total} books={picks.slice(0, 3)} onOpen={() => books()} /> : null}
         </div>
       </div>
       {order.map((id) => <React.Fragment key={id}>{rows[id]()}</React.Fragment>)}
     </div>
+    </NewsPhotos>
   ); // prettier-ignore
 }
 

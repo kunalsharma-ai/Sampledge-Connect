@@ -4,9 +4,17 @@ import { learnNorm } from './learning-search.js';
 
 /**
  * Daily Global News (docs/learning-hub.md → News): which free feeds are read, in which languages,
- * and what is kept of an article: its headline, who published it and when, a few lines, and the
- * link. Sorting is done by rules; nothing is translated and nothing is written by a machine.
+ * and what is shown of a story: its headline, who published it and when, a few lines, and the link.
+ * Stories are held in the memory of the server for a day and never written to a database, a cache
+ * or a disk. Sorting is done by rules; nothing is translated and nothing is written by a machine.
  */
+
+/** Only what came out in the last day is news here, by the publisher's own clock. */
+export const LEARN_NEWS_WINDOW_MS = 24 * 3_600_000;
+/** How often the feeds are read, and an open page asks again. */
+export const LEARN_NEWS_REFRESH_MS = 30 * 60_000;
+/** Marked "Just in" until it is this old. */
+export const LEARN_NEWS_JUST_IN_MS = 3 * 3_600_000;
 
 // ─── languages ──────────────────────────────────────────────────────────────
 
@@ -148,28 +156,34 @@ const ISO3: Record<string, LearnLang> = {
 // ─── categories ─────────────────────────────────────────────────────────────
 
 export const LEARN_NEWS_CATS = {
-  world: 'International',
+  world: 'World Affairs',
   national: 'National',
-  business: 'Business & Economy',
-  finance: 'Finance & Markets',
+  business: 'Business',
+  finance: 'Finance',
   startups: 'Startups',
   marketing: 'Digital Marketing',
   technology: 'Technology',
-  science: 'Science & Research',
+  science: 'Science',
   space: 'Space & Astronomy',
-  health: 'Health & Medicine',
+  health: 'Health',
   education: 'Education',
   careers: 'Jobs & Careers',
-  environment: 'Environment & Climate',
+  environment: 'Environment',
   agriculture: 'Agriculture',
-  politics: 'Politics & Government',
+  politics: 'Politics',
   culture: 'History & Culture',
-  sports: 'Sports & Entertainment',
-  travel: 'Lifestyle & Travel',
+  sports: 'Sports',
+  entertainment: 'Entertainment',
+  travel: 'Lifestyle',
 } as const;
 export type LearnNewsCat = keyof typeof LEARN_NEWS_CATS;
 export const LEARN_NEWS_CAT_IDS = Object.keys(LEARN_NEWS_CATS) as [LearnNewsCat, ...LearnNewsCat[]];
 const Cat = z.enum(LEARN_NEWS_CAT_IDS);
+/** The order on the news page; the other categories follow when they have stories. */
+export const LEARN_NEWS_MAIN: readonly LearnNewsCat[] = [
+  'politics', 'business', 'finance', 'technology', 'science', 'education', 'sports',
+  'entertainment', 'health', 'world', 'environment', 'travel',
+]; // prettier-ignore
 
 /**
  * Words that put an article in a category, matched as whole words in its headline and in the
@@ -189,8 +203,9 @@ const CAT_WORDS: Partial<Record<LearnNewsCat, RegExp>> = {
   environment: /\b(environment|climate|biodiversity|pollution|conservation|wildlife|forests?|deforestation|emissions|oceans?|renewable|drought|floods?)\b/i,
   agriculture: /\b(agriculture|farm(s|ers?|ing)?|crops?|livestock|harvests?|soil)\b/i,
   politics: /\b(politics|elections?|governments?|governance|parliament|president|minister|senate|policy|democracy|law)\b/i,
-  culture: /\b(history|culture|arts?|music|films?|books?|literature|heritage|museums?|religion|festivals?|languages?)\b/i,
-  sports: /\b(sports?|football|soccer|cricket|olympics?|tennis|basketball|rugby|athletes?|world cup|marathon|entertainment|celebrit(y|ies)|movies?|television|cinema|video games?|concerts?)\b/i,
+  culture: /\b(history|culture|arts?|books?|literature|heritage|museums?|religion|festivals?|languages?)\b/i,
+  sports: /\b(sports?|football|soccer|cricket|olympics?|tennis|basketball|rugby|athletes?|world cup|marathon|championships?|athletics|hockey|badminton|chess)\b/i,
+  entertainment: /\b(entertainment|celebrit(y|ies)|movies?|films?|cinema|bollywood|hollywood|television|tv (shows?|series)|streaming|video games?|concerts?|music|theat(re|er)|box office|actors?|actress(es)?)\b/i,
   travel: /\b(travel|tourism|tourists?|holidays?|lifestyle|fashion|food|recipes?)\b/i,
 }; // prettier-ignore
 
@@ -223,6 +238,12 @@ export const LearnNewsSourceSchema = z
     category: Cat,
     /** Set when all of it is about one country. */
     country: z.string().regex(/^[A-Z]{2}$/).nullable().default(null),
+    /** Set when it mostly writes about one country: a story that names no other is about this one. */
+    mostly: z.string().regex(/^[A-Z]{2}$/).nullable().default(null),
+    /** Other hosts of the publisher that its pictures and links may stand on, with their subdomains. */
+    hosts: z.array(z.string().trim().toLowerCase().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/)).max(6).default([]),
+    /** The day somebody read those terms. */
+    checked: z.string().regex(/^\d{4}-\d\d-\d\d$/).nullable().default(null),
     /** What the publisher allows, in a few words, and where it says so. */
     licence: z.string().trim().min(2).max(120),
     terms: Https,
@@ -248,8 +269,11 @@ const gv = (lang: LearnLang, sub: string): LearnNewsSource => ({
   lang,
   category: 'world',
   country: null,
+  mostly: null,
   licence: 'Creative Commons Attribution (CC BY 3.0)',
   terms: 'https://globalvoices.org/about/global-voices-attribution-policy/',
+  hosts: ['globalvoices.org'],
+  checked: '2026-12-30',
   summary: true,
   whole: true,
   pictures: 'free',
@@ -269,8 +293,11 @@ const tc = (
   lang,
   category,
   country,
+  mostly: null,
   licence: 'Creative Commons Attribution, no changes (CC BY-ND)',
   terms: 'https://theconversation.com/global/republishing-guidelines',
+  hosts: [],
+  checked: '2026-12-30',
   summary: true,
   // "You can't systematically republish all of our articles", and pictures need their own licence.
   whole: false,
@@ -284,18 +311,66 @@ const nasa = (id: string, path: string, category: LearnNewsCat): LearnNewsSource
   home: 'https://www.nasa.gov/',
   lang: 'en',
   category,
-  country: null,
+  // The space agency of the United States, writing about its own work.
+  country: 'US',
+  mostly: null,
   licence: 'US government work, not under copyright in the US',
   terms: 'https://www.nasa.gov/nasa-brand-center/images-and-media/',
+  hosts: ['nasa.gov'],
+  checked: '2026-12-30',
   summary: true,
   whole: true,
   pictures: 'all',
   on: true,
 });
+/** Publishers in India whose own rules let anybody show this without asking. */
+const INDIA: readonly LearnNewsSource[] = [
+  {
+    ...gv('en', ''),
+    id: 'gv-india',
+    // Everything its writers file under India; the same story in the main feed is held once.
+    feed: 'https://globalvoices.org/-/world/south-asia/india/feed/',
+    category: 'national',
+  },
+  {
+    ...gv('en', ''),
+    id: 'info360',
+    name: '360info',
+    feed: 'https://360info.org/feed/',
+    home: 'https://360info.org/',
+    licence: 'Creative Commons Attribution (CC BY 4.0)',
+    terms: 'https://360info.org/about-us/terms-of-use/',
+    hosts: [],
+  },
+  {
+    ...tc('', '', 'national'),
+    id: 'idr',
+    name: 'India Development Review',
+    feed: 'https://idronline.org/feed/',
+    home: 'https://idronline.org/',
+    mostly: 'IN',
+    // Its rules allow the first lines with a link, and not all of its articles in full.
+    licence: 'Creative Commons Attribution-ShareAlike (CC BY-SA 4.0)',
+    terms: 'https://idronline.org/republishing-guidelines/',
+  },
+  {
+    ...tc('', '', 'national'),
+    id: 'boom',
+    name: 'BOOM',
+    feed: 'https://www.boomlive.in/google_feeds.xml',
+    home: 'https://www.boomlive.in/',
+    mostly: 'IN',
+    terms: 'https://www.boomlive.in/republishing-guidelines',
+    // Its text goes only with its logo beside it, so here are the headline and the link.
+    summary: false,
+  },
+];
 /**
- * The feeds that come with the app. The reuse terms of each were read on 29 December 2026 and allow
- * what is shown here on a company's site; feeds for private or non-commercial use only (UN News,
- * WHO and many newspapers) are left out on purpose.
+ * The feeds that come with the app. The reuse terms of each were read on the day in `checked` and
+ * allow what is shown here on a company's site without asking anybody; feeds that want a yes first,
+ * that refuse a server like ours (India's Press Information Bureau and Prime Minister's Office), that want
+ * to be asked before a link (Reserve Bank of India), or that are for private or non-commercial use only (UN
+ * News, WHO and many newspapers) are left out on purpose.
  */
 export const LEARN_NEWS_SOURCES: readonly LearnNewsSource[] = [
   gv('en', ''),
@@ -304,21 +379,7 @@ export const LEARN_NEWS_SOURCES: readonly LearnNewsSource[] = [
   gv('it', 'it'), gv('nl', 'nl'), gv('pl', 'pl'), gv('ru', 'ru'), gv('uk', 'uk'), gv('tr', 'tr'),
   gv('el', 'el'), gv('sw', 'sw'), gv('id', 'id'), gv('ja', 'jp'), gv('ko', 'ko'), gv('zh', 'zhs'),
   gv('zh-Hant', 'zht'),
-  {
-    id: 'pib-hi',
-    name: 'Press Information Bureau, Government of India',
-    feed: 'https://www.pib.gov.in/RssMain.aspx?ModId=6&Lang=2&Regid=3&reg=48',
-    home: 'https://www.pib.gov.in/',
-    lang: 'hi',
-    category: 'national',
-    country: 'IN',
-    licence: 'Free to reproduce with the source named',
-    terms: 'https://www.pib.gov.in/ContentPage.aspx?menuid=102&reg=48&lang=2',
-    summary: true,
-    whole: false,
-    pictures: 'none',
-    on: true,
-  },
+  ...INDIA,
   tc('world', 'global', 'world'),
   tc('india', 'topics/india-1429', 'national', 'en', 'IN'),
   tc('tech', 'uk/technology', 'technology'), tc('tech-us', 'us/technology', 'technology'),
@@ -343,10 +404,6 @@ const Country = z.string().regex(/^[A-Z]{2}$/);
 export const LearnNewsPolicySchema = z
   .object({
     on: z.boolean().default(true),
-    /** Hours between two rounds of reading the feeds. */
-    everyHours: z.number().int().min(1).max(24).default(4),
-    /** Days an article is shown. */
-    keepDays: z.number().int().min(2).max(60).default(21),
     langs: z.array(LearnLangSchema).min(1).max(LEARN_LANG_IDS.length).default(() => [...NEWS_LANGS]),
     /** Categories that are switched off. */
     hiddenCats: z.array(Cat).max(LEARN_NEWS_CAT_IDS.length).default([]),
@@ -374,6 +431,23 @@ export const learnNewsSources = (p: LearnNewsPolicy): LearnNewsSource[] => [
   ...p.sources,
 ];
 
+/** The hosts one source may be read from, its pictures and links included: nothing else is opened. */
+export function learnNewsHost(s: Pick<LearnNewsSource, 'feed' | 'home' | 'hosts'>, host: string) {
+  const own = [s.feed, s.home].map((u) => new URL(u).hostname.replace(/^www\./, ''));
+  const h = host.toLowerCase();
+  return [...own, ...s.hosts].some((x) => h === x || h.endsWith(`.${x}`));
+}
+
+/**
+ * A sad or dangerous matter: no photo of a sight stands beside it, only quiet artwork. Told by its
+ * English words, so a story in another language never gets a file photo.
+ */
+const HARD =
+  /\b(war|wars|attack(s|ed)?|bomb\w*|airstrikes?|strikes?|missiles?|shoot\w*|shot|crash\w*|accidents?|fires?|floods?|cyclones?|hurricanes?|landslides?|storms?|demise|condol\w*|mourn\w*|funeral|tributes?|dies|died|dying|kill\w*|deadly|fatal\w*|arrest\w*|crimes?|militias?|executions?|outbreaks?|epidemic|cancer|hunger|hostages?|protests?|riots?|corruption|fraud|scams?|trafficking|threats?|crisis|missing|injur\w*|ways to die)\b/i;
+export const learnNewsHard = (text: string) => HARD.test(text);
+/** A photo of a place in the story's country: Wikidata number, its name, maker, licence and file. */
+export type LearnFilePhoto = [q: string, name: string, by: string, licence: string, file: string];
+
 /** Never shown, whatever a feed sends. The console adds its own words to these. */
 const NEVER =
   /\b(porn\w*|xxx|erotic\w*|onlyfans|nudes?|sex tapes?|escorts?|camgirls?|hentai|casino bonus|betting tips|viagra)\b/i;
@@ -391,27 +465,34 @@ export function learnHasWord(text: string, words: readonly string[]): boolean {
 
 // ─── what people read ───────────────────────────────────────────────────────
 
-/** Only pictures under a free licence, kept on our own server (docs/learning-hub.md → News). */
+/** Only pictures the publisher's licence allows (docs/learning-hub.md → News → Pictures). */
 export interface LearnNewsPicture {
   /** GET /v1/learning/news/pictures/:id */
   id: string;
   w: number;
   h: number;
   alt: string;
+  /** Who made it and under which licence, as the publisher wrote it. */
   credit: string;
+  /** The page it comes from, when there is one. */
+  from: string | null;
 }
 export interface LearnNewsItem {
   id: string;
   title: string;
   /** The feed's own first lines, cut short; empty when there are none. */
   text: string;
+  /** The story at its publisher. */
   url: string;
   source: string;
   sourceName: string;
   licence: string;
+  /** Where the publisher says so. */
+  terms: string;
   lang: LearnLang;
   cats: LearnNewsCat[];
-  country: string | null;
+  /** The countries it is about; empty when the source, its labels and the headline name none. */
+  countries: string[];
   /** Who wrote it, when the feed says so. */
   author: string;
   /** What the publisher filed it under. */
@@ -421,18 +502,14 @@ export interface LearnNewsItem {
   /** Minutes to read what is here. */
   minutes: number;
   picture: LearnNewsPicture | null;
-  /** In one's own saved list. */
-  saved: boolean;
-  /** When the publisher says it came out; null for a feed that gives no date. */
-  publishedAt: string | null;
-  /** When it was first found here. */
-  seenAt: string;
+  /** When the publisher says it came out. A story without that isn't shown. */
+  publishedAt: string;
+  /** The publisher itself calls it breaking news. */
+  breaking: boolean;
   featured: boolean;
 }
-/** Younger than this is marked as new. */
-export const LEARN_NEWS_FRESH_HOURS = 24;
-export const learnNewsFresh = (i: Pick<LearnNewsItem, 'publishedAt' | 'seenAt'>, now = Date.now()) =>
-  now - Date.parse(i.publishedAt ?? i.seenAt) < LEARN_NEWS_FRESH_HOURS * 3_600_000; // prettier-ignore
+export const learnNewsJustIn = (i: Pick<LearnNewsItem, 'publishedAt'>, now = Date.now()) =>
+  now - Date.parse(i.publishedAt) < LEARN_NEWS_JUST_IN_MS;
 
 export const LearnNewsPrefsSchema = z
   .object({
@@ -444,6 +521,17 @@ export const LearnNewsPrefsSchema = z
   .strict();
 export type LearnNewsPrefs = z.infer<typeof LearnNewsPrefsSchema>;
 
+/** Kept with the person: the country the news opens with; null = all of them. */
+export const LearnNewsCountrySchema = z.object({ country: Country.nullable() }).strict();
+
+export interface LearnNewsPublisher {
+  id: string;
+  name: string;
+  n: number;
+  home: string;
+  licence: string;
+  terms: string;
+}
 /** GET /v1/learning/news/start. Says which languages are offered, never where somebody is. */
 export interface LearnNewsStart {
   on: boolean;
@@ -454,10 +542,15 @@ export interface LearnNewsStart {
   cats: { id: LearnNewsCat; name: string; n: number }[];
   /** What it is about most often now, to follow. */
   topics: string[];
-  countries: string[];
-  sources: { id: string; name: string }[];
+  /** The country they made their own; null = all countries. */
+  country: string | null;
+  /** Countries with stories now, most first. */
+  countries: { id: string; n: number }[];
+  /** Every publisher that is switched on, with its licence, and how many stories it has now. */
+  sources: LearnNewsPublisher[];
   /** What the person follows. */
   follow: LearnFollow;
+  /** When the feeds were last read. */
   updatedAt: string | null;
 }
 export const learnNewsLangs = (s: Pick<LearnNewsStart, 'suggested' | 'chosen'>): LearnLang[] => {
@@ -469,19 +562,16 @@ const LangList = z
   .string()
   .max(400)
   .transform((v) => v.split(',').filter(Boolean))
-  .pipe(z.array(LearnLangSchema).max(12));
+  .pipe(z.array(LearnLangSchema).max(LEARN_LANG_IDS.length));
 export const LearnNewsQuerySchema = z
   .object({
     langs: LangList.optional(),
-    cat: Cat.optional(),
+    /** `breaking`: what a publisher calls breaking, and what came out in the last three hours. */
+    cat: z.union([Cat, z.literal('breaking')]).optional(),
     country: Country.optional(),
     topic: z.string().trim().max(60).optional(),
     source: z.string().max(80).optional(),
     q: z.string().trim().max(80).optional(),
-    /** Published on or after, and on or before, this day. */
-    from: z.string().regex(/^\d{4}-\d\d-\d\d$/).optional(),
-    to: z.string().regex(/^\d{4}-\d\d-\d\d$/).optional(),
-    sort: z.enum(['new', 'top']).default('new'),
     page: z.coerce.number().int().min(0).max(100).default(0),
   })
   .strict(); // prettier-ignore
@@ -489,9 +579,17 @@ export type LearnNewsQuery = z.infer<typeof LearnNewsQuerySchema>;
 export const LEARN_NEWS_PAGE = 24;
 export interface LearnNewsPage {
   items: LearnNewsItem[];
+  total: number;
   more: boolean;
-  /** Nothing in the languages asked for: these are in English instead, and the page says so. */
-  instead?: LearnLang;
+  /** Stories by category for this country and these languages, whatever category is chosen. */
+  cats: { id: LearnNewsCat | 'breaking'; n: number }[];
+  /** Stories of this country in all categories. */
+  all: number;
+  /** Nothing in the languages asked for: these are in English (or in any language) instead. */
+  instead?: LearnLang | 'any';
+  /** When the feeds were last read, and how many of them answered. */
+  updatedAt: string | null;
+  feeds: { read: number; failed: number };
 }
 
 /** GET /v1/platform/learning/news: the console's view. */
@@ -502,6 +600,7 @@ export interface LearnNewsDesk {
   lastRunAt: string | null;
   sources: {
     id: string;
+    /** Stories of the last day held now by the server that answers. */
     items: number;
     lastOkAt: string | null;
     lastTryAt: string | null;
@@ -512,5 +611,4 @@ export interface LearnNewsDesk {
 }
 export interface LearnNewsDeskItem extends LearnNewsItem {
   hidden: boolean;
-  opens: number;
 }

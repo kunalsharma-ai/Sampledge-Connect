@@ -27,15 +27,13 @@ import {
   type LearnKnowledgePolicy,
   type LearnList,
   type LearnListPage,
-  type LearnNewsRow,
   type LearnNote,
   type LearnNotePage,
-  type LearnReadKind,
   type LearnShelves,
 } from '@sampledge/contracts';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
-import type { LearnListDoc, LearnNewsMineDoc, LearnNoteDoc } from '../database/documents.js';
+import type { LearnListDoc, LearnNoteDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
@@ -43,7 +41,6 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { LearnBooksService, bookView } from './books.service.js';
 import { LearningService } from './learning.service.js';
-import { LearnNewsService, newsMine } from './news.service.js';
 
 const TTL_MS = 10_000;
 const SHELVES_MS = 60_000;
@@ -96,7 +93,6 @@ export class LearnReadService {
   constructor(
     private readonly db: TenantDb,
     private readonly learning: LearningService,
-    private readonly news: LearnNewsService,
     private readonly books: LearnBooksService,
     private readonly limits: RateLimitService,
     private readonly admins: PlatformAdmins,
@@ -110,6 +106,7 @@ export class LearnReadService {
   // ─── highlights and notes ─────────────────────────────────────────────────
 
   /** The text a note is about, as its reader sees it. */
+  private async source(item: string, part: number) {
   private async source(ctx: TenantContext, kind: LearnReadKind, item: string, part: number) {
     if (kind === 'news') {
       const d = await this.news.one(item, ctx);
@@ -136,7 +133,7 @@ export class LearnReadService {
     if ((await this.c.notes.countDocuments({ owner })) >= LEARN_NOTES_MOST)
       throw new AppError('CONFLICT', `You can keep up to ${LEARN_NOTES_MOST} highlights and notes`);
     if (n.book) await this.list(owner, n.book, 'notebook');
-    const src = await this.source(ctx, n.kind, n.item, n.part);
+    const src = await this.source(n.item, n.part);
     const all = src.blocks.reduce((k, b) => k + learnLetters(b), 0);
     if (n.scope === 'words' && n.to > all) throw notFound('Text');
     // Taken from our own copy, so a note can't say the author wrote something they did not.
@@ -272,8 +269,7 @@ export class LearnReadService {
     const owner = await this.learning.owner(ctx);
     const d = await this.list(owner, id, 'list');
     if (on && !d.items.some((x) => x.kind === kind && x.item === item)) {
-      if (kind === 'news') await this.news.one(item, ctx);
-      else await this.books.one(item);
+      await this.books.one(item);
       const r = await this.c.lists.updateOne(
         { _id: id, owner, [`items.${LEARN_LIST_ITEMS_MOST - 1}`]: { $exists: false } },
         { $push: { items: { $each: [{ kind, item }], $position: 0 } }, $set: { updatedAt: new Date() } }, // prettier-ignore
@@ -288,56 +284,42 @@ export class LearnReadService {
     const owner = await this.learning.owner(ctx);
     const d = await this.c.lists.findOne({ _id: id, owner });
     if (!d) throw notFound('List');
-    const of = (k: LearnReadKind) => d.items.filter((x) => x.kind === k).map((x) => x.item);
-    const [news, books] = await Promise.all([
-      this.c.news.find({ _id: { $in: of('news') }, hidden: false, gone: false }).toArray(),
-      this.c.books.find({ _id: { $in: of('book') }, state: 'published' }).toArray(),
-    ]);
+    const books = await this.c.books
+      .find({ _id: { $in: d.items.map((x) => x.item) }, state: 'published' })
+      .toArray();
     const place = (id: string) => d.items.findIndex((x) => x.item === id);
-    const sort = <T extends { _id: string }>(l: T[]) => l.sort((a, b) => place(a._id) - place(b._id)); // prettier-ignore
     return {
       ...(await this.counted(owner, [d]))[0]!,
-      news: await this.news.views(ctx, sort(news)),
-      books: sort(books).map(bookView),
+      books: books.sort((a, b) => place(a._id) - place(b._id)).map(bookView),
     };
   }
 
   // ─── my reading dashboard ─────────────────────────────────────────────────
 
-  private async newsRows(ctx: TenantContext, rows: LearnNewsMineDoc[]): Promise<LearnNewsRow[]> {
-    const docs = await this.c.news
-      .find({ _id: { $in: rows.map((r) => r.news) }, hidden: false, gone: false })
-      .toArray();
-    const items = new Map((await this.news.views(ctx, docs)).map((v) => [v.id, v]));
-    return rows.flatMap((r) => (items.has(r.news) ? [{ item: items.get(r.news)!, ...newsMine(r) }] : [])); // prettier-ignore
-  }
   async desk(ctx: TenantContext): Promise<LearnDesk> {
     const me = await this.learning.mine(ctx);
     const owner = me._id;
-    const [library, news, marks, notes, nMarks, nNotes, lists] = await Promise.all([
+    const [library, marks, notes, nMarks, nNotes, lists] = await Promise.all([
       this.books.library(ctx),
-      this.c.newsMine.find({ owner }, { sort: { updatedAt: -1 }, limit: 400 }).toArray(),
       this.c.notes.find({ owner, scope: 'words' }, { sort: { updatedAt: -1 }, limit: 6 }).toArray(),
       this.c.notes.find({ owner, text: { $ne: '' } }, { sort: { updatedAt: -1 }, limit: 6 }).toArray(), // prettier-ignore
       this.c.notes.countDocuments({ owner, scope: 'words' }),
       this.c.notes.countDocuments({ owner, text: { $ne: '' } }),
       this.lists(ctx),
     ]);
-    const opened = news.filter((n) => n.openedAt);
     const read = library.filter((r) => r.openedAt);
     const going = read.filter((r) => !r.done && r.book.parts);
-    const [goingNews, savedNews] = await Promise.all([
-      this.newsRows(ctx, opened.filter((n) => !n.done && n.percent > 3 && n.words > 120).slice(0, 8)), // prettier-ignore
-      this.newsRows(ctx, news.filter((n) => n.saved).slice(0, 200)),
-    ]);
-    const history = [
-      ...opened.map((n) => ({ kind: 'news' as const, id: n.news, title: n.title, percent: n.percent, at: n.openedAt!.toISOString() })), // prettier-ignore
-      ...read.map((r) => ({ kind: 'book' as const, id: r.book.id, title: r.book.title, percent: r.percent, at: r.openedAt! })), // prettier-ignore
-    ].sort((a, b) => b.at.localeCompare(a.at));
+    const history = read
+      .map((r) => ({
+        kind: 'book' as const,
+        id: r.book.id,
+        title: r.book.title,
+        percent: r.percent,
+        at: r.openedAt!,
+      })) // prettier-ignore
+      .sort((a, b) => b.at.localeCompare(a.at));
     return {
       going: going.slice(0, 12),
-      goingNews,
-      savedNews,
       savedBooks: library.filter((r) => r.saved || r.favourite),
       history: history.slice(0, 200),
       marks: marks.map(noteView),
@@ -347,23 +329,16 @@ export class LearnReadService {
       tally: {
         booksDone: library.filter((r) => r.done).length,
         booksGoing: going.length,
-        articles: opened.length,
         marks: nMarks,
         notes: nNotes,
-        saved: news.filter((n) => n.saved).length + library.filter((r) => r.saved || r.favourite).length, // prettier-ignore
-        words: Math.round(
-          opened.reduce((n, x) => n + (x.words * x.percent) / 100, 0) +
-            read.reduce((n, r) => n + (r.book.words * r.percent) / 100, 0),
-        ),
+        saved: library.filter((r) => r.saved || r.favourite).length, // prettier-ignore
+        words: Math.round(read.reduce((n, r) => n + (r.book.words * r.percent) / 100, 0)),
       },
     };
   }
-  /** Forgets what was opened in news and books; what is saved, marked or noted stays. */
+  /** Forgets which books were opened; what is saved, marked or noted stays. */
   async clearHistory(ctx: TenantContext) {
-    const owner = await this.learning.owner(ctx);
     await this.books.clearHistory(ctx);
-    await this.c.newsMine.deleteMany({ owner, saved: false });
-    await this.c.newsMine.updateMany({ owner }, { $set: { openedAt: null, at: 0, percent: 0, done: false } }); // prettier-ignore
     return { ok: true };
   }
 
