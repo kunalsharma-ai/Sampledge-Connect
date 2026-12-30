@@ -117,7 +117,7 @@ export function PersonFields({
 
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <AuthField
           id="name"
           name="name"
@@ -169,7 +169,7 @@ export function PersonFields({
         required
         showErrors={tried}
       />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <AuthField
           id="password"
           name="password"

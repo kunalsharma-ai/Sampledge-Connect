@@ -70,6 +70,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import type { NetworkProfileDoc, UserAvatarDoc, UserDoc } from '../database/documents.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NetworkTenant } from '../network/network-tenant.js';
+import { EmailKeys } from '../network/email-keys.service.js';
 import { NetworkSettingsService } from '../network/network-settings.service.js';
 import { NetworkService } from '../network/network.service.js';
 import { DiscoveryIndexer, photoAudience, toPerson, withPick } from '../network/discovery-index.js';
@@ -179,6 +180,7 @@ export class RichProfileController {
     private readonly console: NetworkSettingsService,
     private readonly completion: ProfileCompletionService,
     private readonly identity: ProfileIdentityService,
+    private readonly emails: EmailKeys,
     private readonly look: LookService,
   ) {}
 
@@ -1037,6 +1039,12 @@ export class RichProfileController {
     return this.mine(ctx);
   }
 
+  /** The mailbox they leave, or null when the new address is the same one in another spelling. */
+  private async oldKey(email: string, next: string | null): Promise<string | null> {
+    const old = await this.emails.keyOf(email);
+    return old === next ? null : old;
+  }
+
   /** Change the sign-in email (password required). */
   @Put('me/email')
   async changeEmail(@Ctx() ctx: TenantContext, @Body() body: unknown): Promise<MyRichProfile> {
@@ -1053,7 +1061,11 @@ export class RichProfileController {
     const t = this.db.for(ctx.tenantId);
     if (await t.users.findOne({ email: req.email }, { projection: { _id: 1 } }))
       throw new AppError('CONFLICT', 'Another account already uses that email');
+    const key = network ? await this.emails.keyOf(req.email) : null;
+    if (await this.emails.claim(key, ctx.userId, 'signup'))
+      throw new AppError('CONFLICT', 'Another account already uses that email');
     await t.users.updateOne({ _id: ctx.userId }, { $set: { email: req.email } });
+    if (network) await this.emails.release(ctx.userId, { key: await this.oldKey(user.email, key) });
     if (network && net)
       await t.network_profiles.updateOne(
         { userId: ctx.userId },

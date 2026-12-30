@@ -222,6 +222,14 @@ export const PanelPersonSchema = z.object({
   host: z.boolean().default(false),
   /** Ids MADP merged into this person: their account is carried over, never doubled. */
   mergedFrom: z.array(ForeignId).max(20).default([]),
+  /**
+   * Keyed hashes of the e-mails their panels checked (GET admin/email-salt), so one person has one
+   * account. Never an address. Left out by an older MADP: nothing is compared.
+   */
+  emailKeys: z
+    .array(z.string().regex(/^[0-9a-f]{64}$/))
+    .max(20)
+    .optional(),
 });
 export type PanelPerson = z.output<typeof PanelPersonSchema>;
 export type PanelPersonInput = z.input<typeof PanelPersonSchema>;
@@ -512,6 +520,8 @@ export interface MyConnect {
    * Absent on an older server.
    */
   surveyNews?: { on: boolean; sound: boolean; perDay: number; allPerDay: number };
+  /** They have an account of their own with this e-mail: joining asks for the code sent to it. */
+  samePerson?: boolean;
 }
 
 /** The quick filters over the list of everyone (docs/discovery.md → Discover). */

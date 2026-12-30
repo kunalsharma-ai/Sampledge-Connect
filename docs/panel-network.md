@@ -36,14 +36,20 @@ switch hides or shows all members at once.
 - A member never signs up, signs in with a password or gets an invitation. Those routes answer them 404.
 - MADP sends its people in batches of up to 200 (`POST /v1/panel-network/admin/people`). The document id is MADP's person
   id, so repeating a batch, or two batches at the same moment, still gives one account per person.
-- One person can have accounts on several panels; each opens the same Connect account.
+- One person can have accounts on several panels, and **one** of them opens SampConnect: MADP sends that one only (the
+  panel account made first, or the one an admin picked). The others get 404, and what they had opened ends at once. The
+  account, its chats and points are the same after a switch, and the member is never told the name of another panel.
+- `emailKeys` are keyed hashes of the e-mails the panels checked, made with `GET …/admin/email-salt`; the address itself is
+  never sent. When somebody has an own sign-up with one of them, no second account opens: they get **You already have an
+  account**, a code goes to that mailbox (`POST /v1/panel-network/me/same-person/code`), and with it the two are one
+  (`POST …/same-person`). See [One e-mail, one account](network.md#one-e-mail-one-account).
 - A member who opens SampConnect before the account exists gets 404 `not_ready`, and stands in
   `GET /v1/panel-network/admin/knocks` until MADP makes the account. MADP looks every few seconds. When it makes none it
   says why (`POST …/knocks/answers`: `held` or `left_out`), and the panel hears that reason instead of `not_ready`. A teen
   whose parent's yes has not arrived is told to MADP the same way. A row holds the panel and member id only and is gone
   after a day.
 - `mergedFrom` carries the account over when MADP merges two people. If both already had one, the older id's account closes
-  (its chats and connections are not joined together).
+  and the two are noted as a pair, so an admin can join them with everything in them.
 - Every row has its own outcome (`created`, `updated`, `unchanged`, `failed` with a reason). `dryRun: true` counts and
   writes nothing.
 - The profile starts as it is on the panel: name, photo, city and country, nothing else. MADP sends them with the person
@@ -256,6 +262,10 @@ made by MADP and shown once.
 | `POST /v1/panel-network/admin/people`                         | MADP   | Accounts, with `dryRun`                                             |
 | `GET /v1/panel-network/admin/knocks`, `POST …/answers`        | MADP   | Who waits at the door, and why                                      |
 | `POST /v1/panel-network/admin/people/:id/suspend`, `restore`  | MADP   | Moderation                                                          |
+| `GET /v1/panel-network/admin/email-salt`                      | MADP   | The key for `emailKeys`                                             |
+| `GET /v1/panel-network/admin/twins`, `…/twins/preview`        | MADP   | Two accounts with one mailbox; what a join would do                 |
+| `GET, POST /v1/panel-network/admin/merges`, `…/:id/undo`      | MADP   | Joined accounts, join two, undo                                     |
+| `POST /v1/panel-network/me/same-person/code`, `…/same-person` | Member | A code to the mailbox, and joining with it                          |
 | `GET /v1/panel-network/admin/counts`                          | MADP   | People per state and per panel                                      |
 | `GET /v1/panel-network/admin/reports`, `POST …/:id/action`    | MADP   | Reports from members and what was decided                           |
 | `GET /v1/panel-network/admin/basics/wanted`, `POST …/basics`  | MADP   | Who needs basic information, and the answers                        |
