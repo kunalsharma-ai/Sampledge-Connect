@@ -504,6 +504,11 @@ export interface UserDoc extends TenantOwned {
   timeZone?: string | null;
   /** Key of the current row in `user_avatars`; a new key per photo. */
   avatarKey?: string | null;
+  /** The studio design behind the current photo or cover, when there is one. */
+  photoLook?: import('@sampledge/contracts').PhotoLook | null;
+  coverLook?: import('@sampledge/contracts').CoverLook | null;
+  /** Avatar & Cover Studio: favourite designs and the last ones used, newest first. */
+  lookPrefs?: { favourites?: string[]; recent?: string[] };
   /**
    * SampConnect Network work identities: the organization account's photo
    * (`/v1/avatars/<home tenant>/<key>`), shown while the network account has none (issue #143).
@@ -2305,6 +2310,20 @@ export interface UserAvatarDoc extends TenantOwned {
   data: Buffer;
   size: number;
   createdAt: Date;
+  /**
+   * An older photo or cover of its owner, kept in their Wardrobe. Nobody else can open it: the
+   * public address answers "not found" from the moment it is kept.
+   */
+  kept?: {
+    kind: import('@sampledge/contracts').WardrobeKind;
+    at: Date;
+    name: string | null;
+    pinned: boolean;
+    photo: import('@sampledge/contracts').PhotoLook | null;
+    cover: import('@sampledge/contracts').CoverLook | null;
+    framing: import('@sampledge/contracts').CoverFraming | null;
+    dimensions: { width: number; height: number } | null;
+  };
 }
 
 /** A person's call background choice, synced to all of their devices. */

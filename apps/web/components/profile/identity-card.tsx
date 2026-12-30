@@ -64,6 +64,7 @@ export function Portrait({
   openLabel,
   onChange,
   badge,
+  motion: moves,
 }: {
   name: string;
   src: string | null;
@@ -77,6 +78,8 @@ export function Portrait({
   openLabel?: string;
   onChange?: () => void;
   badge?: React.ReactNode;
+  /** How the photo moves (docs/avatar-cover-studio.md). */
+  motion?: RichProfile['photoMotion'];
 }) {
   const reduce = useReducedMotion();
   const mx = useMotionValue(0);
@@ -147,7 +150,10 @@ export function Portrait({
             : {})}
           data-testid="profile-photo"
           data-ring={ring}
-          className="absolute inset-[4px] overflow-hidden rounded-full border-[3px] border-surface bg-surface @4xl:inset-[5px]"
+          className={cn(
+            'absolute inset-[4px] overflow-hidden rounded-full border-[3px] border-surface bg-surface @4xl:inset-[5px]',
+            moves && moves !== 'none' && `sc-look-${moves}`,
+          )}
         >
           {src ? (
             // eslint-disable-next-line @next/next/no-img-element

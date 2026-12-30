@@ -5,6 +5,8 @@ import {
   COVER_UPLOAD_MAX_BYTES,
   coverFramingQuery,
   type CoverFraming,
+  type CoverLook,
+  type PhotoLook,
   type MyRichProfile,
   type RichProfile,
   type UpdateRichProfile,
@@ -136,10 +138,10 @@ export function useMyProfile() {
     update: (body: UpdateRichProfile) => run('PATCH', '/v1/me/profile/full', body),
     setBanner: (image: string) => run('PUT', '/v1/me/banner', { image }),
     /** A whole cover picture (already shrunk) with its framing. */
-    uploadBanner: async (image: Blob, framing: CoverFraming) => {
+    uploadBanner: async (image: Blob, framing: CoverFraming, look?: CoverLook) => {
       const v = await apiUpload<MyRichProfile>(
         'PUT',
-        `/v1/me/banner/image?${coverFramingQuery(framing)}`,
+        `/v1/me/banner/image?${coverFramingQuery(framing)}${look ? `&look=${encodeURIComponent(JSON.stringify(look))}` : ''}`,
         image,
         await getAccessToken(),
       );
@@ -153,8 +155,11 @@ export function useMyProfile() {
     removeBanner: () => run('DELETE', '/v1/me/banner'),
     changeEmail: (email: string, currentPassword: string) =>
       run('PUT', '/v1/me/email', { email, currentPassword }),
-    setAvatar: async (image: string) => {
-      await apiRequest('PUT', '/v1/me/avatar', { token: await getAccessToken(), body: { image } });
+    setAvatar: async (image: string, look?: PhotoLook) => {
+      await apiRequest('PUT', '/v1/me/avatar', {
+        token: await getAccessToken(),
+        body: { image, look },
+      });
       return q.reload();
     },
     removeAvatar: async () => {
@@ -195,7 +200,9 @@ export async function prepareCover(
   bmp.close();
   for (const q of [0.9, 0.82, 0.72, 0.6, 0.5]) {
     const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', q));
-    if (blob && blob.size <= COVER_UPLOAD_MAX_BYTES) return { blob, width, height };
+    // Panels take up to 1 MB (docs/panel-network.md → Routes); it looks the same.
+    if (blob && blob.size <= Math.min(COVER_UPLOAD_MAX_BYTES, 1_000_000))
+      return { blob, width, height };
   }
   throw new Error('That picture is too detailed to use as a cover photo. Try another one.');
 }
