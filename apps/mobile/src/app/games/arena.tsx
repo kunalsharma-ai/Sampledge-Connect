@@ -32,6 +32,12 @@ import {
 import { PersonAvatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { FindOpponentHero } from '../../components/games/match/Hero';
+import {
+  battleGames,
+  OpenRoomRow,
+  roomModeLabel,
+  useNow,
+} from '../../components/games/match/Battle';
 import { GamePicker } from '../../components/games/match/MatchLayer';
 import { OnlinePlayersCard } from '../../components/games/match/Online';
 import { PlayerFace, recordLine } from '../../components/games/match/PlayerFace';
@@ -59,6 +65,7 @@ function GamingArenaScreen() {
   const section: MatchSection = p.section === 'brain' ? 'brain' : 'games';
   const api = useGamesApi();
   const { arena, refused, failed, reload } = useGamingArena(section);
+  const now = useNow(arena?.serverNow);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,24 +126,12 @@ function GamingArenaScreen() {
               <Card icon="enter" title="Open rooms">
                 {arena.rooms.length ? (
                   arena.rooms.map((r) => (
-                    <Row
+                    <OpenRoomRow
                       key={r.roomId}
-                      left={<PlayerFace avatar={r.host.avatar} name={r.host.name} size={42} />}
-                      title={`${anyGameById(r.game)?.emoji} ${hubGameTitle(r.game)}`}
-                      sub={`${r.host.name} · ${r.players} of ${r.max}`}
-                      right={
-                        r.status === 'lobby' && r.players < r.max ? (
-                          <Small
-                            title="Join"
-                            disabled={busy}
-                            onPress={() => void enter({ roomId: r.roomId })}
-                          />
-                        ) : (
-                          <Text variant="label" style={{ color: c.success }}>
-                            {r.status === 'active' ? 'Playing' : 'Full'}
-                          </Text>
-                        )
-                      }
+                      room={r}
+                      now={now}
+                      busy={busy}
+                      onJoin={() => void enter({ roomId: r.roomId })}
                     />
                   ))
                 ) : (
@@ -327,7 +322,8 @@ function NewRoom({ section }: { section: MatchSection }) {
   );
   const [picking, setPicking] = useState(false);
   const [open, setOpen] = useState(true);
-  const [group, setGroup] = useState(false);
+  const [size, setSize] = useState({ max: 2, teams: false });
+  const [fill, setFill] = useState(true);
   const [level, setLevel] = useState<Difficulty>('medium');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -335,7 +331,23 @@ function NewRoom({ section }: { section: MatchSection }) {
   const canTwo = game.modes.includes('two');
   const canOpen = roomGame(game, true);
   const levels = !!game.difficulty && isRaceGame(game);
-  const mode = (group || !canTwo) && canGroup ? 'group' : 'two';
+  // How many, for this game: two, three to eight, or two teams.
+  const sizes = [
+    ...(canTwo ? [{ max: 2, teams: false }] : []),
+    ...(canGroup
+      ? [3, 4, 6, 8]
+          .filter((x) => x >= game.players.min && x <= game.players.max)
+          .map((max) => ({ max, teams: false }))
+      : []),
+    ...[4, 6, 8]
+      .filter((x) => battleGames(section, x, true).some((g) => g.id === game.id))
+      .map((max) => ({ max, teams: true })),
+  ];
+  const pick = sizes.find((x) => x.max === size.max && x.teams === size.teams) ?? sizes[0];
+  const mode = !pick || pick.max === 2 ? 'two' : pick.teams ? 'teams' : 'group';
+  // Quick battle only knows games strangers can play.
+  const fills =
+    open && canOpen && mode !== 'two' && battleGames(section, pick!.max, false).includes(game);
   const create = async () => {
     setBusy(true);
     setError(null);
@@ -344,6 +356,8 @@ function NewRoom({ section }: { section: MatchSection }) {
         game: game.id,
         mode,
         open: open && canOpen,
+        ...(mode !== 'two' ? { maxPlayers: pick!.max } : {}),
+        ...(fills && fill ? { fill: true } : {}),
         ...(levels ? { difficulty: level } : {}),
       });
       openMatchRoom(r.roomId);
@@ -381,13 +395,26 @@ function NewRoom({ section }: { section: MatchSection }) {
           {game.title} is for people you know, so its room always has a code.
         </Text>
       ) : null}
-      {canGroup && canTwo ? (
+      {sizes.length > 1 ? (
         <View style={styles.wrap}>
-          <Choice on={mode === 'two'} title="Two players" onPress={() => setGroup(false)} />
-          <Choice
-            on={mode === 'group'}
-            title={`Up to ${game.players.max}`}
-            onPress={() => setGroup(true)}
+          {sizes.map((x) => (
+            <Choice
+              key={`${x.max}-${x.teams}`}
+              on={x === pick}
+              title={roomModeLabel({ mode: x.teams ? 'teams' : 'group', max: x.max })}
+              onPress={() => setSize(x)}
+            />
+          ))}
+        </View>
+      ) : null}
+      {fills ? (
+        <View style={styles.head}>
+          <Text style={{ flex: 1 }}>Fill free places with players who press Quick battle</Text>
+          <Switch
+            value={fill}
+            onValueChange={setFill}
+            trackColor={{ true: c.accent }}
+            accessibilityLabel="Fill free places"
           />
         </View>
       ) : null}

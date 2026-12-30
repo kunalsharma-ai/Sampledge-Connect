@@ -200,6 +200,8 @@ export function useRoomNews(room: RoomView | null, me: string) {
     const was = last.current;
     last.current = now;
     if (!was || was.id !== now.id) return;
+    // The lobby of a Battle Room shows who comes and goes itself.
+    if (room.battle && was.status === 'lobby') return;
     const named = (u: string) => room.members.find((m) => m.userId === u)?.name;
     for (const u of now.in)
       if (!was.in.has(u) && u !== me && named(u))

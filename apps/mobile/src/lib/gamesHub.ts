@@ -10,6 +10,7 @@ import {
   type OnlinePlayers,
   type MyMatches,
   type OpenRoomRequest,
+  type QuickBattleRequest,
   type PlayFriend,
   type CreateRoomRequest,
   type GameChatInfo,
@@ -178,6 +179,8 @@ export function useGamesApi() {
           call<{ rows: ArenaTopRow[] }>('GET', `/v1/games/match/top/${encodeURIComponent(game)}`),
         open: (r: Omit<OpenRoomRequest, 'clientId'>) =>
           call<RoomView>('POST', '/v1/games/match/rooms', { clientId: uuidv7(), ...r }),
+        battle: (r: Omit<QuickBattleRequest, 'clientId'>) =>
+          call<RoomView>('POST', '/v1/games/match/battle', { clientId: uuidv7(), ...r }),
         join: (r: JoinRoomRequest) => call<RoomView>('POST', '/v1/games/match/join', r),
         here: (id: string) => call<RoomView>('POST', `/v1/games/match/rooms/${id}/here`, {}),
         chat: (id: string, text: string) =>

@@ -37,13 +37,22 @@ import {
   type MyMatches,
   type PlayFriend,
 } from '@sampledge/contracts';
-import { Avatar, Button, StateView, cn, useToast } from '@sampledge/ui';
+import { Avatar, Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
-import { useGamesApi, lastPlayed } from '@/lib/games-hub';
+import { useEngineChange } from '@/lib/engine';
+import { useGamesApi, lastPlayed, useServerNow } from '@/lib/games-hub';
 import { avatarUrl } from '../../workspace/helpers';
 import { GamePicker, MATCH_GAMES, useFinder, type Section } from './finder';
 import { PointsNote } from '../../rewards/policy';
 import { OnlinePlayersCard } from './online';
+import {
+  battleGames,
+  BattleSetup,
+  OpenRoomRow,
+  ResumeBar,
+  RouletteDialog,
+  roomModeLabel,
+} from './battle';
 import { PlayerFace, recordLine } from './player-face';
 import './match.css';
 
@@ -70,6 +79,10 @@ export function useGamingArena(section: Section) {
     }, 10_000);
     return () => clearInterval(id);
   }, [load]);
+  // Rooms and waiting players changed (docs/multiplayer.md → Live lobby).
+  useEngineChange(['gameLobby'], () => {
+    if (document.visibilityState === 'visible') void load();
+  });
   return { arena, refused, failed, reload: load };
 }
 
@@ -95,97 +108,243 @@ export function FindOpponentHero({
   const g = last ? anyGameById(last) : null;
   const start = () =>
     last === undefined ? finder.choose(section) : void finder.find({ game: last ?? null, section });
+  const now = useServerNow(arena?.serverNow);
+  const [box, setBox] = React.useState<'roulette' | 'room' | 'battle' | null>(null);
   const popular = (arena?.games ?? []).filter((x) => x.playing + x.searching > 0).slice(0, 4);
   return (
-    <section
-      className="sc-match-stage relative overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-7"
-      data-testid="find-opponent-hero"
-    >
-      <span
-        className="pointer-events-none absolute -right-4 -top-5 select-none text-[8rem] leading-none opacity-15"
-        aria-hidden
+    <>
+      <ResumeBar section={section} />
+      <section
+        className="sc-match-stage relative overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-7"
+        data-testid="find-opponent-hero"
       >
-        ⚔️
-      </span>
-      <div className="relative flex flex-col items-center gap-4 text-center">
-        <p className="text-title font-bold">
-          Find someone online, challenge them, and see who wins!
-        </p>
-        <button
-          type="button"
-          onClick={start}
-          disabled={finder.looking}
-          className="sc-match-cta flex w-full max-w-md items-center justify-center gap-3 rounded-full px-8 py-4 text-heading font-black uppercase tracking-wide outline-none transition focus-visible:ring-4 focus-visible:ring-white disabled:opacity-70 sm:text-h2"
-          data-testid="find-opponent"
+        <span
+          className="pointer-events-none absolute -right-4 -top-5 select-none text-[8rem] leading-none opacity-15"
+          aria-hidden
         >
-          <Swords className="size-7 shrink-0" />
-          {finder.looking ? 'Looking…' : 'Find an opponent'}
-        </button>
-        <button
-          type="button"
-          onClick={() => finder.choose(section)}
-          className="flex items-center gap-1.5 rounded-full bg-white/15 px-4 py-1.5 text-label font-semibold transition hover:bg-white/25"
-          data-testid="find-opponent-game"
-        >
-          {last === undefined ? 'Choose a game' : g ? `${g.emoji} ${g.title}` : '🎲 Any game'}
-          <ChevronDown className="size-4" />
-        </button>
-        {arena ? (
-          <div
-            className="flex flex-wrap items-center justify-center gap-2 text-label font-semibold"
-            data-testid="arena-numbers"
-          >
-            <Num dot value={arena.online} one="other player online" many="other players online" />
-            <Num value={arena.searching} one="looking for a match" many="looking for a match" />
-            <Num value={arena.playing} one="playing now" many="playing now" />
-          </div>
-        ) : null}
-        {popular.length ? (
-          <div className="flex flex-wrap items-center justify-center gap-1.5 text-meta">
-            <span className="opacity-85">Popular now</span>
-            {popular.map((x) => (
-              <button
-                key={x.game}
-                type="button"
-                className="rounded-full bg-black/20 px-2.5 py-1 font-semibold hover:bg-black/35"
-                onClick={() => void finder.find({ game: x.game })}
-              >
-                {anyGameById(x.game)?.emoji} {hubGameTitle(x.game)} · {x.playing + x.searching}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {other?.to === 'network' ? (
-          <p className="text-label opacity-95">
-            Here you play with people of your company only. More players are on SampConnect.
+          ⚔️
+        </span>
+        <div className="relative flex flex-col items-center gap-4 text-center">
+          <p className="text-title font-bold">
+            Find someone online, challenge them, and see who wins!
           </p>
-        ) : null}
-        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-label font-semibold">
-          {onArena ? (
-            <button
-              type="button"
-              onClick={onArena}
-              className="flex min-h-8 items-center gap-1 px-1 underline-offset-4 hover:underline"
-              data-testid="open-arena"
+          <button
+            type="button"
+            onClick={start}
+            disabled={finder.looking}
+            className="sc-match-cta flex w-full max-w-md items-center justify-center gap-3 rounded-full px-8 py-4 text-heading font-black uppercase tracking-wide outline-none transition focus-visible:ring-4 focus-visible:ring-white disabled:opacity-70 sm:text-h2"
+            data-testid="find-opponent"
+          >
+            <Swords className="size-7 shrink-0" />
+            {finder.looking ? 'Looking…' : 'Find an opponent'}
+          </button>
+          <button
+            type="button"
+            onClick={() => finder.choose(section)}
+            className="flex items-center gap-1.5 rounded-full bg-white/15 px-4 py-1.5 text-label font-semibold transition hover:bg-white/25"
+            data-testid="find-opponent-game"
+          >
+            {last === undefined ? 'Choose a game' : g ? `${g.emoji} ${g.title}` : '🎲 Any game'}
+            <ChevronDown className="size-4" />
+          </button>
+          {arena ? (
+            <div
+              className="flex flex-wrap items-center justify-center gap-2 text-label font-semibold"
+              data-testid="arena-numbers"
             >
-              Gaming Arena: players and rooms <ArrowRight className="size-4" />
-            </button>
-          ) : (
-            <PointsNote onColour />
-          )}
-          {other?.to === 'network' ? (
-            <button
-              type="button"
-              onClick={other.go}
-              className="flex min-h-10 items-center gap-1 rounded-full bg-white px-4 py-1.5 text-[#4338CA] transition hover:bg-white/90"
-              data-testid="play-on-network"
-            >
-              Play with everyone on SampConnect <ArrowRight className="size-4" />
-            </button>
+              <Num dot value={arena.online} one="other player online" many="other players online" />
+              <Num value={arena.searching} one="looking for a match" many="looking for a match" />
+              <Num value={arena.playing} one="playing now" many="playing now" />
+            </div>
           ) : null}
+          {popular.length ? (
+            <div className="flex flex-wrap items-center justify-center gap-1.5 text-meta">
+              <span className="opacity-85">Popular now</span>
+              {popular.map((x) => (
+                <button
+                  key={x.game}
+                  type="button"
+                  className="rounded-full bg-black/20 px-2.5 py-1 font-semibold hover:bg-black/35"
+                  onClick={() => void finder.find({ game: x.game })}
+                >
+                  {anyGameById(x.game)?.emoji} {hubGameTitle(x.game)} · {x.playing + x.searching}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {other?.to === 'network' ? (
+            <p className="text-label opacity-95">
+              Here you play with people of your company only. More players are on SampConnect.
+            </p>
+          ) : null}
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-label font-semibold">
+            {onArena ? (
+              <button
+                type="button"
+                onClick={onArena}
+                className="flex min-h-8 items-center gap-1 px-1 underline-offset-4 hover:underline"
+                data-testid="open-arena"
+              >
+                Gaming Arena: players and rooms <ArrowRight className="size-4" />
+              </button>
+            ) : (
+              <PointsNote onColour />
+            )}
+            {other?.to === 'network' ? (
+              <button
+                type="button"
+                onClick={other.go}
+                className="flex min-h-10 items-center gap-1 rounded-full bg-white px-4 py-1.5 text-[#4338CA] transition hover:bg-white/90"
+                data-testid="play-on-network"
+              >
+                Play with everyone on SampConnect <ArrowRight className="size-4" />
+              </button>
+            ) : null}
+          </div>
         </div>
+      </section>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="play-tiles">
+        <Tile
+          emoji="⚔️"
+          title="Challenge"
+          sub="Pick anyone online, or search a name"
+          onClick={() =>
+            document
+              .getElementById('online-players')
+              ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          }
+          id="challenge"
+        />
+        <Tile
+          emoji="🎯"
+          title="Roulette"
+          sub="Spin for a free player and a game"
+          onClick={() => setBox('roulette')}
+          id="roulette"
+        />
+        <Tile
+          emoji="🔑"
+          title="Private room"
+          sub="Share a code or a link"
+          onClick={() => setBox('room')}
+          id="room"
+        />
+        <Tile
+          emoji="👥"
+          title="Battle room"
+          sub="3 to 8 players, or team against team"
+          badge={
+            (arena?.rooms ?? []).filter((r) => r.status === 'lobby' && r.mode !== 'two').length
+          }
+          onClick={() => setBox('battle')}
+          id="battle"
+        />
       </div>
-    </section>
+      {box === 'roulette' ? (
+        <RouletteDialog section={section} onClose={() => setBox(null)} />
+      ) : null}
+      {box === 'battle' ? (
+        <BattleSetup
+          section={section}
+          rooms={arena?.rooms ?? []}
+          now={now}
+          onClose={() => setBox(null)}
+        />
+      ) : null}
+      {box === 'room' ? (
+        <Dialog open onOpenChange={(o) => !o && setBox(null)}>
+          <DialogContent title="Private room" className="w-[min(560px,calc(100vw-2rem))]">
+            <div className="flex flex-col gap-4">
+              <CodeForm onEnter={(code) => finder.join({ code })} />
+              <NewRoom
+                section={section}
+                secret
+                onRoom={(id, game) => {
+                  setBox(null);
+                  finder.openRoom(id, game);
+                }}
+              />
+            </div>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+    </>
+  );
+}
+
+function Tile({
+  emoji,
+  title,
+  sub,
+  badge = 0,
+  onClick,
+  id,
+}: {
+  emoji: string;
+  title: string;
+  sub: string;
+  /** Rooms that wait for players. */
+  badge?: number;
+  onClick: () => void;
+  id: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="sc-play-tile relative flex min-w-0 flex-col items-start gap-1 rounded-2xl border border-border bg-surface p-3.5 text-left transition hover:-translate-y-0.5 hover:border-accent hover:shadow-lg sm:p-4"
+      data-testid={`tile-${id}`}
+    >
+      <span className="text-3xl" aria-hidden>
+        {emoji}
+      </span>
+      <span className="text-title font-bold leading-tight">{title}</span>
+      <span className="text-meta text-text-muted">{sub}</span>
+      {badge ? (
+        <span className="absolute right-3 top-3 rounded-full bg-emerald-700 px-2.5 py-0.5 text-meta font-bold text-white">
+          {badge} waiting
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+/** Into a room by its code. */
+function CodeForm({ onEnter }: { onEnter: (code: string) => Promise<unknown> }) {
+  const [code, setCode] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const clean = cleanRoomCode(code);
+  return (
+    <form
+      className="flex flex-wrap items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (clean.length !== ROOM_CODE_LENGTH || busy) return;
+        setBusy(true);
+        void onEnter(clean).finally(() => setBusy(false));
+      }}
+    >
+      <label className="basis-full text-label font-semibold sm:basis-auto" htmlFor="room-code">
+        Have a room code?
+      </label>
+      <input
+        id="room-code"
+        value={code}
+        onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 12))}
+        placeholder="ABC234"
+        autoComplete="off"
+        spellCheck={false}
+        className="h-10 w-32 rounded-lg border border-border bg-surface px-3 text-center font-mono text-title font-bold tracking-widest outline-none focus:border-accent"
+        data-testid="room-code"
+      />
+      <Button
+        type="submit"
+        disabled={busy || clean.length !== ROOM_CODE_LENGTH}
+        data-testid="room-code-join"
+      >
+        Join
+      </Button>
+    </form>
   );
 }
 
@@ -410,7 +569,7 @@ export function GamingArenaPage({
   const api = useGamesApi();
   const { toast } = useToast();
   const { arena, refused, failed, reload } = useGamingArena(section);
-  const [code, setCode] = React.useState('');
+  const now = useServerNow(arena?.serverNow);
   const [busy, setBusy] = React.useState(false);
   const enter = async (r: { roomId: string } | { code: string }) => {
     setBusy(true);
@@ -445,7 +604,6 @@ export function GamingArenaPage({
     ) : (
       <StateView state="loading" title="Opening the Gaming Arena…" />
     );
-  const clean = cleanRoomCode(code);
   return (
     <div className="flex flex-col gap-5" data-testid="gaming-arena">
       <FindOpponentHero section={section} other={other} />
@@ -455,66 +613,21 @@ export function GamingArenaPage({
           {arena.rooms.length ? (
             <ul className="flex flex-col gap-2">
               {arena.rooms.map((r) => (
-                <li
+                <OpenRoomRow
                   key={r.roomId}
-                  className="flex items-center gap-3 rounded-xl border border-border bg-bg px-3 py-2"
-                >
-                  <PlayerFace avatar={r.host.avatar} name={r.host.name} size={42} />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-label font-semibold">
-                      {anyGameById(r.game)?.emoji} {hubGameTitle(r.game)}
-                    </div>
-                    <div className="truncate text-meta text-text-muted">
-                      {r.host.name} · {r.players} of {r.max}
-                    </div>
-                  </div>
-                  {r.status === 'lobby' && r.players < r.max ? (
-                    <Button
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => void enter({ roomId: r.roomId })}
-                    >
-                      Join
-                    </Button>
-                  ) : (
-                    <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-meta font-semibold text-success">
-                      {r.status === 'active' ? 'Playing' : 'Full'}
-                    </span>
-                  )}
-                </li>
+                  room={r}
+                  now={now}
+                  busy={busy}
+                  onJoin={() => void enter({ roomId: r.roomId })}
+                />
               ))}
             </ul>
           ) : (
             <Nothing>No open room right now. Make one below and others can join you.</Nothing>
           )}
-          <form
-            className="flex flex-wrap items-center gap-2 border-t border-border pt-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (clean.length === ROOM_CODE_LENGTH) void enter({ code: clean });
-            }}
-          >
-            <label className="text-label font-semibold" htmlFor="room-code">
-              Have a room code?
-            </label>
-            <input
-              id="room-code"
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 12))}
-              placeholder="ABC234"
-              autoComplete="off"
-              spellCheck={false}
-              className="h-10 w-32 rounded-lg border border-border bg-surface px-3 text-center font-mono text-title font-bold tracking-widest outline-none focus:border-accent"
-              data-testid="room-code"
-            />
-            <Button
-              type="submit"
-              disabled={busy || clean.length !== ROOM_CODE_LENGTH}
-              data-testid="room-code-join"
-            >
-              Join
-            </Button>
-          </form>
+          <div className="border-t border-border pt-3">
+            <CodeForm onEnter={(code) => enter({ code })} />
+          </div>
         </Card>
         <NewRoom section={section} onRoom={onRoom} />
         <Friends section={section} onRoom={onRoom} />
@@ -526,7 +639,16 @@ export function GamingArenaPage({
   );
 }
 
-function NewRoom({ section, onRoom }: { section: Section; onRoom: (id: string) => void }) {
+function NewRoom({
+  section,
+  secret = false,
+  onRoom,
+}: {
+  section: Section;
+  /** Starts as a private room. */
+  secret?: boolean;
+  onRoom: (id: string, game: string) => void;
+}) {
   const api = useGamesApi();
   const { toast } = useToast();
   const finder = useFinder();
@@ -541,15 +663,32 @@ function NewRoom({ section, onRoom }: { section: Section; onRoom: (id: string) =
       games[0]!,
   );
   const [picking, setPicking] = React.useState(false);
-  const [open, setOpen] = React.useState(true);
-  const [group, setGroup] = React.useState(false);
+  const [open, setOpen] = React.useState(!secret);
+  const [size, setSize] = React.useState<{ max: number; teams: boolean }>({ max: 2, teams: false });
+  const [fill, setFill] = React.useState(true);
   const [level, setLevel] = React.useState<Difficulty>('medium');
   const [busy, setBusy] = React.useState(false);
   const canGroup = game.modes.includes('group');
   const canTwo = game.modes.includes('two');
   const canOpen = roomGame(game, true);
   const levels = !!game.difficulty && ['race', 'arena', 'brainbattle'].includes(game.room ?? '');
-  const mode = (group || !canTwo) && canGroup ? 'group' : 'two';
+  // How many, for this game: two, three to eight, or two teams.
+  const sizes = [
+    ...(canTwo ? [{ max: 2, teams: false }] : []),
+    ...(canGroup
+      ? [3, 4, 6, 8]
+          .filter((x) => x >= game.players.min && x <= game.players.max)
+          .map((max) => ({ max, teams: false }))
+      : []),
+    ...[4, 6, 8]
+      .filter((x) => battleGames(section, x, true).some((g) => g.id === game.id))
+      .map((max) => ({ max, teams: true })),
+  ];
+  const pick = sizes.find((x) => x.max === size.max && x.teams === size.teams) ?? sizes[0];
+  const mode = !pick || pick.max === 2 ? 'two' : pick.teams ? 'teams' : 'group';
+  // Quick battle only knows games strangers can play.
+  const fills =
+    open && canOpen && mode !== 'two' && battleGames(section, pick!.max, false).includes(game);
   const create = async () => {
     setBusy(true);
     try {
@@ -557,9 +696,11 @@ function NewRoom({ section, onRoom }: { section: Section; onRoom: (id: string) =
         game: game.id,
         mode,
         open: open && canOpen,
+        ...(mode !== 'two' ? { maxPlayers: pick!.max } : {}),
+        ...(fills && fill ? { fill: true } : {}),
         ...(levels ? { difficulty: level } : {}),
       });
-      onRoom(r.roomId);
+      onRoom(r.roomId, r.game);
     } catch (e) {
       toast({ title: (e as Error).message, tone: 'danger' });
     } finally {
@@ -608,15 +749,33 @@ function NewRoom({ section, onRoom }: { section: Section; onRoom: (id: string) =
           {game.title} is for people you know, so its room always has a code.
         </p>
       ) : null}
-      {canGroup && canTwo ? (
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={chip(mode === 'two')} onClick={() => setGroup(false)}>
-            Two players
-          </button>
-          <button type="button" className={chip(mode === 'group')} onClick={() => setGroup(true)}>
-            Up to {game.players.max}
-          </button>
+      {sizes.length > 1 ? (
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Players">
+          {sizes.map((x) => (
+            <button
+              key={`${x.max}-${x.teams}`}
+              type="button"
+              role="radio"
+              aria-checked={x === pick}
+              className={chip(x === pick)}
+              onClick={() => setSize(x)}
+              data-testid={`room-size-${x.max}${x.teams ? '-teams' : ''}`}
+            >
+              {roomModeLabel({ mode: x.teams ? 'teams' : 'group', max: x.max })}
+            </button>
+          ))}
         </div>
+      ) : null}
+      {fills ? (
+        <label className="flex items-center gap-2 text-label">
+          <input
+            type="checkbox"
+            checked={fill}
+            onChange={(e) => setFill(e.target.checked)}
+            className="size-4 accent-[var(--color-accent)]"
+          />
+          Fill free places with players who press Quick battle
+        </label>
       ) : null}
       {levels ? (
         <label className="flex items-center gap-2 text-label">

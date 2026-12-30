@@ -14,6 +14,7 @@ import {
   type PlayerState,
 } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
+import { useEngineChange } from '@/lib/engine';
 import { useGamesApi } from '@/lib/games-hub';
 import { useClock } from './clock';
 import { useFinder, type Section } from './finder';
@@ -27,6 +28,9 @@ export function useOnlinePlayers(section: Section | null, q = '') {
   const api = useGamesApi();
   const [list, setList] = React.useState<OnlinePlayers | null>(null);
   const [failed, setFailed] = React.useState(false);
+  // Somebody came, went or started looking: at once, not with the next look.
+  const [news, tell] = React.useReducer((x: number) => x + 1, 0);
+  useEngineChange(['gameLobby'], () => document.visibilityState === 'visible' && tell());
   React.useEffect(() => {
     let live = true;
     const load = () =>
@@ -48,7 +52,7 @@ export function useOnlinePlayers(section: Section | null, q = '') {
       clearTimeout(first);
       clearInterval(id);
     };
-  }, [api, section, q]);
+  }, [api, section, q, news]);
   return { list, failed };
 }
 
@@ -133,6 +137,7 @@ export function OnlinePlayersCard({ section }: { section: Section }) {
   return (
     <section
       className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-surface p-4"
+      id="online-players"
       data-testid="online-players"
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
