@@ -490,6 +490,8 @@ export interface UserDoc extends TenantOwned {
   archiveReason?: string | null;
   /** Permanently deleted: personal details erased, kept only so records still resolve. */
   deletedAt?: Date | null;
+  /** Joined into this account of the same person (docs/network.md → One e-mail, one account). */
+  mergedInto?: string | null;
   createdAt: Date;
   /** Profile (edited by the person on PATCH /v1/me/profile). */
   department?: string | null;
@@ -1116,7 +1118,7 @@ export interface DeviceDoc extends TenantOwned {
    * `workplace`: opened from a partner's workplace view (SampCrew). The session reaches only the organization:
    * no Network, games or social routes (docs/sampcrew-partner.md → Workplace mode). Absent = the whole app.
    */
-  context?: 'workplace';
+  context?: 'workplace' | 'panel';
   /** Opened inside this Samp app: the session reaches only that app's chats (docs/app-chats.md). */
   viaApp?: import('@sampledge/contracts').PartnerProduct;
   refreshExpiresAt: Date;

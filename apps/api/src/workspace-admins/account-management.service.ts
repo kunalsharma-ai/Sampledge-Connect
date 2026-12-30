@@ -44,6 +44,7 @@ import { InvitationsService } from '../invitations/invitations.service.js';
 import { AccountMailService } from '../mail/account-mail.service.js';
 import { SocialAccounts } from '../network/social-accounts.service.js';
 import { EmailKeys } from '../network/email-keys.service.js';
+import { AccountMerge } from '../network/account-merge.service.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
@@ -103,6 +104,7 @@ export class AccountManagementService {
     private readonly accountMail: AccountMailService,
     private readonly social: SocialAccounts,
     private readonly emailKeys: EmailKeys,
+    private readonly merges: AccountMerge,
   ) {}
 
   // ─── who may act ──────────────────────────────────────────────────────────
@@ -788,6 +790,8 @@ export class AccountManagementService {
     await t.memberships.deleteMany({ userId });
     // The mailbox is free for a new account.
     await this.emailKeys.release(userId);
+    // Accounts that were joined into this one go with it, and so does the record to undo that.
+    for (const id of await this.merges.forget(userId)) await this.eraseUser(tenantId, id);
   }
 
   // ─── console only ─────────────────────────────────────────────────────────

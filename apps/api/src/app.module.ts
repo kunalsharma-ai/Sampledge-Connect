@@ -552,6 +552,7 @@ import { MinutesService } from './minutes/minutes.service.js';
 import type { Db } from 'mongodb';
 import { NetworkTenant } from './network/network-tenant.js';
 import { EmailKeys } from './network/email-keys.service.js';
+import { AccountMerge } from './network/account-merge.service.js';
 import { LinkedIdentity } from './network/linked-identity.js';
 import { PresenceService } from './presence/presence.service.js';
 import { CallReachService } from './calls/call-reach.service.js';
@@ -1160,6 +1161,7 @@ export class AppModule {
         TranscriptsService,
         NetworkTenant,
         EmailKeys,
+        AccountMerge,
         LinkedIdentity,
         PresenceService,
         TeamStatusService,

@@ -15,10 +15,20 @@ export interface EmailKeyDoc {
   at: Date;
 }
 
+/** Two live accounts with one mailbox: from before this rule, or a panel member with an own sign-up. */
+export interface EmailTwinDoc {
+  /** The two account ids in order, so a pair is there once. */
+  _id: string;
+  users: [string, string];
+  at: Date;
+}
+export const twinId = (a: string, b: string) => [a, b].sort().join(':');
+
 /** One e-mail, one account in the Network (docs/network.md → One e-mail, one account). */
 @Injectable()
 export class EmailKeys {
   private readonly keys: Collection<EmailKeyDoc>;
+  private readonly twins: Collection<EmailTwinDoc>;
   private salted: Promise<string> | null = null;
 
   constructor(
@@ -26,6 +36,7 @@ export class EmailKeys {
     private readonly network: NetworkTenant,
   ) {
     this.keys = db.collection('network_email_keys');
+    this.twins = db.collection('network_email_twins');
   }
 
   /** Made once by migration 207 and never changed: every key depends on it. */
@@ -88,6 +99,7 @@ export class EmailKeys {
   /** The account gives up a mailbox (or all of them, except `keep`). */
   async release(userId: string, opts: { key?: string | null; keep?: string | null } = {}) {
     if (opts.key === null) return;
+    if (!opts.key && !opts.keep) await this.twins.deleteMany({ users: userId });
     await this.keys.deleteMany({
       userId,
       ...(opts.key ? { _id: opts.key } : opts.keep ? { _id: { $ne: opts.keep } } : {}),
@@ -102,12 +114,55 @@ export class EmailKeys {
     return ids;
   }
 
+  /** An undo gives them back, unless somebody else has them by now. */
+  async moveBack(keys: string[], from: string, to: string) {
+    await this.keys.updateMany({ _id: { $in: keys }, userId: from }, { $set: { userId: to } });
+  }
+
+  async noteTwin(a: string, b: string): Promise<void> {
+    const users = [a, b].sort() as [string, string];
+    await this.twins.updateOne(
+      { _id: twinId(a, b) },
+      { $setOnInsert: { users, at: new Date() } },
+      { upsert: true },
+    );
+  }
+
+  /** The two are one now: other pairs of the closed account are pairs of the kept one. */
+  async forgetTwins(from: string, keep: string): Promise<void> {
+    const rows = await this.twins.find({ users: from }).toArray();
+    await this.twins.deleteMany({ users: from });
+    for (const t of rows) {
+      const other = t.users.find((x) => x !== from);
+      if (other && other !== keep) await this.noteTwin(keep, other);
+    }
+  }
+
+  async areTwins(a: string, b: string): Promise<boolean> {
+    return !!(await this.twins.findOne({ _id: twinId(a, b) }));
+  }
+
+  /** Pairs whose two accounts are both still there; what is over is taken out on the way. */
+  async twinPage(page: number, size: number): Promise<{ total: number; rows: EmailTwinDoc[] }> {
+    const rows = await this.twins
+      .find({})
+      .sort({ at: -1, _id: 1 })
+      .skip((page - 1) * size)
+      .limit(size)
+      .toArray();
+    const live: EmailTwinDoc[] = [];
+    for (const t of rows)
+      if ((await this.alive(t.users[0])) && (await this.alive(t.users[1]))) live.push(t);
+      else await this.twins.deleteOne({ _id: t._id });
+    return { total: await this.twins.countDocuments({}), rows: live };
+  }
+
   private async alive(userId: string): Promise<boolean> {
     const net = await this.network.scoped();
     const u = await net.users.findOne(
       { _id: userId },
-      { projection: { deletedAt: 1, email: 1 } as never },
+      { projection: { deletedAt: 1, mergedInto: 1 } },
     );
-    return !!u && !(u as { deletedAt?: Date | null }).deletedAt;
+    return !!u && !u.deletedAt && !u.mergedInto;
   }
 }

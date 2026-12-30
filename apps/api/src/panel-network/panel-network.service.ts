@@ -12,6 +12,11 @@ import type { Redis } from 'ioredis';
 import { ZodError, z } from 'zod';
 import {
   AcceptTermsSchema,
+  AccountPageQuerySchema,
+  AccountPairSchema,
+  MergeAccountsSchema,
+  SamePersonCodeSchema,
+  UndoMergeSchema,
   AnswerKnocksSchema,
   PanelBasicsPushSchema,
   DEFAULT_APPEARANCE,
@@ -27,6 +32,9 @@ import {
   SuspendPanelPersonSchema,
   UpdatePanelNetworkSettingsSchema,
   UpsertPanelSchema,
+  type AccountMergePage,
+  type AccountTwinPage,
+  type SamePersonSent,
   type MyConnect,
   type PanelBasicsAnswer,
   type PanelBasicsWanted,
@@ -60,6 +68,17 @@ import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { PanelAccess, sectionsFor } from './panel-access.js';
 import { NO_CLOSED_TEENS, PanelStore, type PanelDoc, type PanelPersonDoc } from './panel-store.js';
 import { ProfileIdentityService } from '../directory/profile-identity.service.js';
+import { EmailKeys } from '../network/email-keys.service.js';
+import { AccountMerge, type MergeBy } from '../network/account-merge.service.js';
+import { AccountMailService } from '../mail/account-mail.service.js';
+import { verificationCodeMail } from '../mail/account-mail.js';
+import { MailerService } from '../mail/mailer.service.js';
+import {
+  maskEmail,
+  newOneTimeCode,
+  oneTimeCodeHash,
+  sameOneTimeHash,
+} from '../auth/one-time-code.js';
 import { AccountManagementService } from '../workspace-admins/account-management.service.js';
 import { PanelGrievanceService } from './panel-grievance.service.js';
 import { countryOfIp } from './ip-country.js';
@@ -68,6 +87,7 @@ import { PanelSupportService } from './panel-support.service.js';
 const DAY_MS = 86_400_000;
 const LAUNCH_TTL_S = 60;
 const CHECKS_PAGE = 50;
+const SAME_PERSON_MINUTES = 15;
 const PageQuerySchema = z.object({ page: z.coerce.number().int().min(1).max(100_000).default(1) });
 /** After this long MADP looks again at somebody it left out. */
 const KNOCK_AGAIN_MS = 5 * 60_000;
@@ -87,6 +107,7 @@ export type StateFacts = Pick<
   | 'suspended'
   | 'mergedInto'
   | 'deletedAt'
+  | 'twin'
 > & {
   /** On at least one enabled panel that may list adults by notice. */
   noticePanel: boolean;
@@ -102,6 +123,8 @@ export function stateOf(f: StateFacts, noticeDays: number, now = Date.now()): Pa
   const out = Math.max(f.leftAt?.getTime() ?? 0, f.optedOutAt?.getTime() ?? 0);
   if (f.joinedAt && f.joinedAt.getTime() > out) return 'listed';
   if (out) return 'left';
+  // Not a second account beside their own: they come in with a code (samePerson).
+  if (f.twin) return 'waiting';
   if (f.noticePanel && f.noticeAt && f.noticeAt.getTime() + noticeDays * DAY_MS <= now)
     return 'listed';
   return 'waiting';
@@ -145,6 +168,10 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     private readonly support: PanelSupportService,
     private readonly grievances: PanelGrievanceService,
     private readonly accounts: AccountManagementService,
+    private readonly emails: EmailKeys,
+    private readonly merger: AccountMerge,
+    private readonly mailer: MailerService,
+    private readonly mails: AccountMailService,
   ) {}
 
   onModuleInit() {
@@ -418,6 +445,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
         joinedAt: before?.joinedAt ?? null,
         leftAt: before?.leftAt ?? null,
         suspended: before?.suspended ?? null,
+        twin: before?.twin ?? null,
         noticePanel: p.accounts.some((a) => this.byNotice(panels.get(a.panel))),
         accounts: ids.length,
       },
@@ -441,6 +469,8 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       !newPhoto &&
       mine.length === ids.length &&
       mine.every((a) => ids.includes(a._id)) &&
+      (!p.emailKeys ||
+        (found.emailKeys ?? []).join() === [...new Set(p.emailKeys)].sort().join()) &&
       merged.every((m) => m.mergedInto === p.personId);
     const outcome: ProvisionOutcome = {
       personId: p.personId,
@@ -486,14 +516,27 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
         },
         { upsert: true },
       );
-    await this.store.accounts.deleteMany({ personId: p.personId, _id: { $nin: ids } });
+    const { deletedCount: closed } = await this.store.accounts.deleteMany({
+      personId: p.personId,
+      _id: { $nin: ids },
+    });
+    // MADP opens SampConnect from another panel now: the screens the old one opened end.
+    if (closed)
+      await this.sessions.revokePanelSessions(await this.tenant.id(), doc.userId, 'panel_network');
     for (const m of merged) {
       // Carried over: the old row only pointed to the same account.
       if (m.userId === doc.userId) await this.store.people.deleteOne({ _id: m._id });
-      else await this.store.people.updateOne({ _id: m._id }, { $set: { mergedInto: p.personId } });
+      else {
+        await this.store.people.updateOne({ _id: m._id }, { $set: { mergedInto: p.personId } });
+        // What they did with the account that closes now is kept for joining the two.
+        if (!teen && m.audience !== 'teen') await this.emails.noteTwin(m.userId, doc.userId);
+      }
     }
-    await this.ensureAccount(doc);
-    await this.takeOver(doc, before);
+    if (!doc.own) {
+      await this.ensureAccount(doc);
+      await this.takeOver(doc, before);
+    }
+    if (p.emailKeys) await this.takeEmails(doc, p.emailKeys);
     await this.settle(doc, panels, settings);
     await this.store.knocks.deleteMany({ _id: { $in: ids } });
     for (const id of new Set([...movedFrom, ...merged.map((m) => m._id)])) {
@@ -501,6 +544,191 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       if (other) await this.settle(other, panels, settings);
     }
     return { ...outcome, state: (await this.store.people.findOne({ _id: doc._id }))!.state };
+  }
+
+  /**
+   * The mailboxes their panels checked belong to this account from now on. When somebody has an account
+   * of their own with one of them, no second one opens: they join the two themselves (samePerson).
+   */
+  private async takeEmails(doc: PanelPersonDoc, given: string[]): Promise<void> {
+    const keys = [...new Set(given)].sort();
+    for (const old of doc.emailKeys ?? [])
+      if (!keys.includes(old) && !doc.own) await this.emails.release(doc.userId, { key: old });
+    let twin: string | null = null;
+    for (const key of keys) {
+      const other = await this.emails.claim(key, doc.userId, 'panel');
+      if (!other) continue;
+      await this.emails.noteTwin(other.userId, doc.userId);
+      // Two panel accounts are for MADP to join; a teen is never asked.
+      if (other.source !== 'panel' && doc.audience === 'adult') twin ??= other.userId;
+    }
+    doc.emailKeys = keys;
+    doc.twin = twin;
+    await this.store.people.updateOne({ _id: doc._id }, { $set: { emailKeys: keys, twin } });
+  }
+
+  /** The other account, while it is still there. */
+  private async twinOf(doc: PanelPersonDoc): Promise<string | null> {
+    if (!doc.twin || doc.own) return null;
+    const net = await this.tenant.scoped();
+    const u = await net.users.findOne({ _id: doc.twin });
+    if (u && !u.deletedAt && !u.mergedInto) return doc.twin;
+    await this.takeEmails(doc, doc.emailKeys ?? []);
+    return doc.twin ?? null;
+  }
+
+  private samePersonKey = (userId: string) => `same-person:${userId}`;
+
+  /** A code to the address of their other account: only who reads that mailbox can join the two. */
+  async samePersonCode(ctx: TenantContext): Promise<SamePersonSent> {
+    const doc = await this.store.people.findOne({ userId: ctx.userId, mergedInto: null });
+    const other = doc && (await this.twinOf(doc));
+    if (!doc || !other) throw notFound('Account');
+    await this.rateLimit.consume('register_ip', `same-person:${ctx.userId}`);
+    const net = await this.tenant.scoped();
+    const [user, profile] = await Promise.all([
+      net.users.findOne({ _id: other }),
+      net.network_profiles.findOne({ userId: other }),
+    ]);
+    const email = profile?.email ?? user!.email;
+    if (!(await this.mailer.enabled(null)))
+      throw new AppError('UNAVAILABLE', 'Email isn’t set up here, so no code can be sent');
+    const code = newOneTimeCode();
+    await this.redis.set(
+      this.samePersonKey(ctx.userId),
+      JSON.stringify({ other, hash: oneTimeCodeHash(`${ctx.userId}:${other}`, code), tries: 0 }),
+      'EX',
+      SAME_PERSON_MINUTES * 60,
+    );
+    await this.mailer.send(
+      null,
+      verificationCodeMail({
+        to: { name: user!.displayName, email },
+        brand: await this.mails.brand(null),
+        code,
+        minutes: SAME_PERSON_MINUTES,
+      }),
+      { category: 'email_verification' },
+    );
+    return { email: maskEmail(email), minutes: SAME_PERSON_MINUTES };
+  }
+
+  /** The code is right: both accounts are one, the person is in, and the panel opens the kept one. */
+  async samePersonJoin(ctx: TenantContext, body: unknown): Promise<PanelLaunchTicket> {
+    const { code } = parse(SamePersonCodeSchema, body);
+    const key = this.samePersonKey(ctx.userId);
+    const raw = await this.redis.getdel(key);
+    const sent = raw ? (JSON.parse(raw) as { other: string; hash: string; tries: number }) : null;
+    if (!sent) throw new AppError('VALIDATION_FAILED', 'This code is over. Ask for a new one.');
+    if (!sameOneTimeHash(sent.hash, oneTimeCodeHash(`${ctx.userId}:${sent.other}`, code))) {
+      if (sent.tries < 4)
+        await this.redis.set(
+          key,
+          JSON.stringify({ ...sent, tries: sent.tries + 1 }),
+          'EX',
+          SAME_PERSON_MINUTES * 60,
+        );
+      throw new AppError('VALIDATION_FAILED', 'That code isn’t right');
+    }
+    const doc = await this.store.people.findOne({ userId: ctx.userId, mergedInto: null });
+    if (!doc || (await this.twinOf(doc)) !== sent.other) throw notFound('Account');
+    if (doc.terms?.version !== SAM_TERMS_VERSION)
+      throw new AppError('FORBIDDEN', 'Read and accept the SAM Network Terms first', {
+        reason: 'terms',
+      });
+    await this.joinAccounts(
+      ctx.userId,
+      sent.other,
+      { kind: 'member', id: ctx.userId },
+      'The member showed with a code that both accounts are theirs',
+    );
+    await this.change(doc._id, { joinedAt: new Date() }, 'self', 'join');
+    return this.ticket(sent.other, {});
+  }
+
+  /** Joins two accounts and puts the persons of MADP behind the kept one right. */
+  async joinAccounts(a: string, b: string, by: MergeBy, reason: string) {
+    const record = await this.merger.merge(a, b, by, reason);
+    await this.settleUsers([record.keepUserId]);
+    return record;
+  }
+  async splitAccounts(id: string, by: MergeBy, body: unknown) {
+    const { reason } = parse(UndoMergeSchema, body);
+    const record = await this.merger.undo(id, by, reason);
+    await this.settleUsers([record.keepUserId, record.fromUserId]);
+    return record;
+  }
+  private async settleUsers(userIds: string[]) {
+    const net = await this.tenant.scoped();
+    for (const doc of await this.store.people.find({ userId: { $in: userIds } }).toArray()) {
+      const p = await net.network_profiles.findOne({ userId: doc.userId });
+      const own = !!p && !p.panel;
+      const twin = own ? null : (doc.twin ?? null);
+      await this.store.people.updateOne({ _id: doc._id }, { $set: { own, twin } });
+      await this.settle({ ...doc, own, twin });
+    }
+  }
+
+  // ─── the same mailbox twice, for MADP ───────────────────────────────────────
+
+  /** What MADP makes the same keys with, so no address ever leaves it. */
+  async emailSalt(): Promise<{ salt: string }> {
+    return { salt: await this.emails.salt() };
+  }
+
+  async twins(query: unknown): Promise<AccountTwinPage> {
+    const { page } = parse(AccountPageQuerySchema, query);
+    const { total, rows } = await this.emails.twinPage(page, CHECKS_PAGE);
+    const ids = rows.flatMap((r) => r.users);
+    const net = await this.tenant.scoped();
+    const [profiles, people] = await Promise.all([
+      net.network_profiles.find({ userId: { $in: ids } }).toArray(),
+      this.store.people.find({ userId: { $in: ids } }).toArray(),
+    ]);
+    const of = (id: string) => profiles.find((p) => p.userId === id);
+    const kind = (id: string) => {
+      const p = of(id);
+      return p?.kind === 'work' ? 'work' : p?.panel ? 'panel' : 'signup';
+    };
+    return {
+      total,
+      page,
+      pageSize: CHECKS_PAGE,
+      twins: rows.map((r) => {
+        const each = <T>(f: (id: string) => T) => [f(r.users[0]), f(r.users[1])] as [T, T];
+        const email = r.users.map((id) => of(id)?.email).find(Boolean);
+        return {
+          id: r._id,
+          userIds: r.users,
+          names: each((id) => of(id)?.displayName ?? 'Member'),
+          kinds: each(kind),
+          personIds: each((id) => people.find((p) => p.userId === id)?._id ?? null),
+          email: email ? maskEmail(email) : null,
+          at: r.at.toISOString(),
+        };
+      }),
+    };
+  }
+  async mergePreview(query: unknown) {
+    const { a, b } = parse(AccountPairSchema, query);
+    await this.assertTwins(a, b);
+    return this.merger.preview(a, b, 'admin');
+  }
+  async mergeByAdmin(body: unknown, by: string) {
+    const { a, b, reason } = parse(MergeAccountsSchema, body);
+    await this.assertTwins(a, b);
+    return this.joinAccounts(a, b, { kind: 'admin', id: by }, reason);
+  }
+  async merges(query: unknown): Promise<AccountMergePage> {
+    const { page } = parse(AccountPageQuerySchema, query);
+    return { page, pageSize: CHECKS_PAGE, ...(await this.merger.records(page, CHECKS_PAGE)) };
+  }
+  /** Only two accounts with one mailbox, or of one person in MADP: never any two. */
+  private async assertTwins(a: string, b: string) {
+    if (!(await this.emails.areTwins(a, b)))
+      throw new AppError('CONFLICT', 'These two accounts don’t have the same email', {
+        reason: 'not_twins',
+      });
   }
 
   /**
@@ -632,7 +860,12 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     let after = '';
     for (;;) {
       const due = await this.store.people
-        .find({ photoDue: true, _id: { $gt: after }, $or: [{ state: 'listed' }, { photo: null }] })
+        .find({
+          photoDue: true,
+          own: { $ne: true },
+          _id: { $gt: after },
+          $or: [{ state: 'listed' }, { photo: null }],
+        })
         .sort({ _id: 1 })
         .limit(8)
         .toArray();
@@ -805,6 +1038,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       },
       rules.noticeDays,
     );
+    if (doc.own) return this.settleOwn(doc, state);
     const net = await this.tenant.scoped();
     const profile = await net.network_profiles.findOne({ userId: doc.userId });
     if (!profile) return state;
@@ -850,6 +1084,36 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       this.realtime.toUser(tenantId, doc.userId, 'session:expired', { reason: 'revoked' });
     }
     if (was === 'listed' || listed) await this.tellConnections(doc.userId);
+    return state;
+  }
+
+  /**
+   * An account they made themselves: closing it on a panel closes only what a panel opened. A
+   * suspension by MADP counts everywhere.
+   */
+  private async settleOwn(doc: PanelPersonDoc, state: PanelState): Promise<PanelState> {
+    if (doc.state !== state)
+      await this.store.people.updateOne(
+        { _id: doc._id },
+        { $set: { state, updatedAt: new Date() } },
+      );
+    const net = await this.tenant.scoped();
+    const { tenantId } = await this.tenant.get();
+    if (state === 'suspended')
+      await net.network_profiles.updateOne(
+        { userId: doc.userId, suspendedAt: { $not: { $type: 'date' } } } as never,
+        { $set: { suspendedAt: new Date(), suspendedReason: '', accountOff: true } },
+      );
+    else if (doc.state === 'suspended')
+      await net.network_profiles.updateOne(
+        { userId: doc.userId, accountOff: true },
+        { $set: { suspendedAt: null, accountOff: false } },
+      );
+    this.gate.forget(doc.userId);
+    if (state === 'suspended')
+      await this.sessions.revokeAllForUser(tenantId, doc.userId, 'panel_network');
+    else if (!['listed', 'waiting', 'left'].includes(state))
+      await this.sessions.revokePanelSessions(tenantId, doc.userId, 'panel_network');
     return state;
   }
 
@@ -980,6 +1244,14 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       if (this.cfg.NODE_ENV !== 'test') void this.copyPhotos();
     }
     await this.store.accounts.updateOne({ _id: account!._id }, { $set: { openedAt: new Date() } });
+    return this.ticket(person.userId, req);
+  }
+
+  /** A one-use address; the browser swaps it for a session within a minute. */
+  private async ticket(
+    userId: string,
+    req: { deviceName?: string; section?: string; open?: string | null },
+  ): Promise<PanelLaunchTicket> {
     const tenantId = await this.tenant.id();
     const code = randomBytes(32).toString('base64url');
     // Read by LaunchController.exchange. The device list says "Connect", never which panel.
@@ -987,8 +1259,9 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       `launch:x:${code}`,
       JSON.stringify({
         tenantId,
-        userId: person.userId,
+        userId,
         module: 'connect',
+        context: 'panel',
         deviceName: req.deviceName ?? 'SampConnect',
       }),
       'EX',
@@ -996,7 +1269,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     );
     const hash = new URLSearchParams({
       code,
-      u: person.userId,
+      u: userId,
       connect: '1',
       ...(req.section ? { s: req.section } : {}),
       ...(req.open ? { o: req.open } : {}),
@@ -1017,7 +1290,10 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     if (openedAt || !this.byNotice(panel)) return false;
     const p = await this.store.people.findOne({ _id: personId });
     return (
-      p?.state === 'waiting' && p.terms?.version === SAM_TERMS_VERSION && p.terms.via === panel._id
+      !p?.twin &&
+      p?.state === 'waiting' &&
+      p.terms?.version === SAM_TERMS_VERSION &&
+      p.terms.via === panel._id
     );
   }
 
@@ -1072,10 +1348,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
   // ─── the member ─────────────────────────────────────────────────────────────
 
   async me(ctx: TenantContext): Promise<MyConnect> {
-    const [settings, m] = await Promise.all([
-      this.access.settings(),
-      this.access.member(ctx.userId),
-    ]);
+    const [settings, m] = await Promise.all([this.access.settings(), this.access.memberIn(ctx)]);
     if (!m) throw notFound('Person');
     const person = await this.store.people.findOne({ userId: ctx.userId, mergedInto: null });
     const accounts = person
@@ -1096,6 +1369,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
         at: m.terms ? (person?.terms?.at.toISOString() ?? null) : null,
       },
       complaintNews: news?.count ?? 0,
+      ...(person?.twin && m.state !== 'listed' ? { samePerson: true } : {}),
     };
   }
 
@@ -1165,6 +1439,10 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       throw new AppError('FORBIDDEN', 'Read and accept the SAM Network Terms first', {
         reason: 'terms',
       });
+    if (what === 'join' && (await this.twinOf(doc)))
+      throw new AppError('FORBIDDEN', 'You already have a SampConnect account with this email', {
+        reason: 'same_person',
+      });
     const now = new Date();
     await this.change(doc._id, what === 'join' ? { joinedAt: now } : { leftAt: now }, 'self', what);
     // Listed from now on, so the photo of their panel profile can come too.
@@ -1209,6 +1487,13 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     if (!doc) throw notFound('Person');
     if (['off', 'suspended'].includes(doc.state))
       throw forbidden('SampConnect is not open for this account');
+    // It is more than the panel's: their own sign-in, and maybe their work account.
+    if (doc.own)
+      throw new AppError(
+        'CONFLICT',
+        'This is also your own SampConnect account. Sign in to the SampConnect app to delete it, or leave here.',
+        { reason: 'own_account' },
+      );
     if (await this.accounts.memberOnHold(doc.userId))
       throw new AppError(
         'CONFLICT',

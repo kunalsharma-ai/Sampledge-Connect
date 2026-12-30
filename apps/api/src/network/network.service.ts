@@ -669,7 +669,8 @@ export class NetworkService {
           profile = raced;
         } else throw e;
       }
-      await this.emails.claim(key, profile.userId, 'work');
+      const same = await this.emails.claim(key, profile.userId, 'work');
+      if (same) await this.emails.noteTwin(same.userId, profile.userId);
       await this.auditBoth(
         profile,
         'network.linked',
