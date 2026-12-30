@@ -49,6 +49,37 @@ game alone, then everybody in Games and Brain Arena (at most one a minute each),
 in the app (at most one in 30 minutes). After 20 seconds without an answer, people who like the game get one notification, at most one a day each.
 Both can be switched off.
 
+## Battle Rooms
+
+For three to eight players, everybody for themselves or in two teams (`battleGame`, `teamGame`). The
+points of a team are added up. Rules in `applyRoomAction` (`armBattle`), service
+`game-battle.service.ts`.
+
+- **Quick battle:** `POST /v1/games/match/battle {clientId, game | null, size: 3|4|6|8, teams}` puts
+  you into the fullest room that fits, or opens a new one others are put into (`battle.fill`).
+  Online players who are free get a banner that leads into the room. Two who pressed at the same
+  moment and are alone in two rooms are brought together with their next "still here".
+- **When it begins:** full: after 5 seconds. Everybody pressed Ready: at once. With free places,
+  everybody for themselves: 20 seconds after there are three, 45 with two. Teams wait until both
+  have the same number: a full room, everybody ready, or the host's Start. Then 3-2-1.
+- **In the lobby:** a new player goes to the smaller team and may change while there is a place. The
+  host's place goes on to somebody else when the host leaves. Not at the device for 45 seconds: the
+  place is free again. Somebody who starts something else is taken out of the lobby.
+- **While it runs:** one who leaves or loses the connection is out, the others play on. A team with
+  nobody left has lost.
+- **Play again:** the first one to press opens the next room, the others go into it; it begins when
+  all came, or after 10 seconds with those who did.
+- A room of your own (`POST rooms` with `mode: 'group' | 'teams'`) is private with a code, on the
+  list (`open`), and with `fill` also for Quick battle.
+
+**Back into a game:** `GET /v1/games/match` says `resume` while you are still in a match or a room,
+also on another device or after the app was closed.
+
+**Roulette:** `find {game: null, roulette: true}` meets the next opponent in a game picked by chance.
+
+**Live lobby:** people on a games screen get `game-match:lobby` when rooms or waiting players
+change (gathered for 1.5 seconds) and read the arena again.
+
 ## Online players
 
 `GET /v1/games/match/players {section?, q?}` (`match-online.ts`) lists the people who have the app
@@ -162,6 +193,7 @@ Nobody was in two matches in any run.
 ## Code
 
 Contracts `games-match.ts`, `games-race.ts`. API `games-hub/game-match.*`, `match-people.ts`,
-`match-mask.ts`, `match-online.ts`, `game-challenge.service.ts`, migrations 192 and 202. Web `components/games/match/`. Phone `src/lib/matchFinder.ts`,
+`match-mask.ts`, `match-online.ts`, `game-challenge.service.ts`, `game-battle.service.ts`,
+migrations 192, 202 and 203. Web `components/games/match/`. Phone `src/lib/matchFinder.ts`,
 `src/components/games/match/`, `src/app/games/arena.tsx`. Tests `games-match.test.ts`,
 `apps/api/test/game-match.test.ts`, `apps/web/e2e/multiplayer.spec.ts`.

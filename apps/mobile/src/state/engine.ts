@@ -448,7 +448,8 @@ export class ConnectEngine {
     gameRanks: { at: number };
     /** Find an Opponent (docs/multiplayer.md): your search, and somebody waiting for your game. */
     gameMatch: MatchFinder;
-    gameWaiting: { game: string | null; name?: string; key?: string };
+    gameWaiting: { game: string | null; name?: string; key?: string; roomId?: string };
+    gameLobby: { at: number };
     gameChallenges: import('@sampledge/contracts').MyChallenges;
     streaks: { scope: 'me' | 'friends' | null };
     /** Your avatar, looks or avatar privacy changed on some device. */
@@ -786,6 +787,7 @@ export class ConnectEngine {
         this.realtime.events.on('games', (e) => this.events.emit('games', e)),
         this.realtime.events.on('gameMatch', (e) => this.events.emit('gameMatch', e)),
         this.realtime.events.on('gameWaiting', (e) => this.events.emit('gameWaiting', e)),
+        this.realtime.events.on('gameLobby', (e) => this.events.emit('gameLobby', e)),
         this.realtime.events.on('gameChallenges', (e) => this.events.emit('gameChallenges', e)),
         this.realtime.events.on('gameRanks', (e) => this.events.emit('gameRanks', e)),
         this.realtime.events.on('streaks', (e) => this.events.emit('streaks', e)),

@@ -43,7 +43,16 @@ import { TILE_TABLES } from './games-tiles.js';
 import { RACE_SKIES } from './games-racing.js';
 import { BRAIN_BATTLE_RULES } from './brain-battle.js';
 import { RACE_KINDS, RACE_RULES, setRaceBook, setRaceRules } from './games-race.js';
-import { COUNTDOWN_MS, MATCH_AWAY_MS, type RoomMatchView, type RoomMatch } from './games-match.js';
+import {
+  BATTLE_AGAIN_MS,
+  BATTLE_FULL_MS,
+  BATTLE_GONE_MS,
+  battleWaitMs,
+  COUNTDOWN_MS,
+  MATCH_AWAY_MS,
+  type RoomMatchView,
+  type RoomMatch,
+} from './games-match.js';
 import { brainGame, brainRules } from './brain-registry.js';
 import { ARCADE_RULES } from './games-arcade.js';
 import { SPORTS_RULES } from './games-sports.js';
@@ -2372,6 +2381,21 @@ export interface RoomRecord {
   turnMs?: number | null;
   turnAt?: number | null;
   match?: RoomMatch | null;
+  battle?: RoomBattle | null;
+}
+/**
+ * The waiting part of a Battle Room (docs/multiplayer.md): a room for three or more, or two teams,
+ * that begins by itself. Only while it is in the lobby.
+ */
+export interface RoomBattle {
+  /** Free places go to whoever presses Quick battle. */
+  fill: boolean;
+  /** Who pressed Ready. */
+  ready: string[];
+  /** When it begins with the players it has; null: not enough yet. */
+  startAt: number | null;
+  /** When it closes if it never begins. */
+  until: number;
 }
 
 export const RoomResultSchema = z.object({
@@ -2426,6 +2450,7 @@ export interface RoomView {
   competition?: import('./game-competition.js').RoomCompetition | null;
   /** Players who may not know each other (docs/multiplayer.md). */
   match?: RoomMatchView | null;
+  battle?: RoomBattle | null;
 }
 
 export const ROOM_ACTIONS = [
@@ -2441,6 +2466,8 @@ export const ROOM_ACTIONS = [
   'move',
   'tick',
   'rematch',
+  'ready',
+  'unready',
 ] as const;
 export type RoomAction = (typeof ROOM_ACTIONS)[number];
 
@@ -2597,6 +2624,44 @@ export function addComputer(r: RoomRecord, id: string, now: Date): void {
 
 const joinedOf = (r: RoomRecord) => r.members.filter((m) => m.status === 'joined');
 
+/** How many are in each team of a Battle Room. */
+const teamSizes = (r: RoomRecord) =>
+  r.teamNames.map((_, t) => joinedOf(r).filter((m) => (m.team ?? 0) === t).length);
+/** The team with fewer players; `not`: without counting this one. */
+function smallerTeam(r: RoomRecord, not?: string): number {
+  const size = r.teamNames.map(
+    (_, t) => joinedOf(r).filter((m) => m.userId !== not && (m.team ?? 0) === t).length,
+  );
+  return size.indexOf(Math.min(...size));
+}
+/** May this Battle Room begin now? Teams have to be the same size. */
+export function battleProblem(r: RoomRecord): string | null {
+  const n = joinedOf(r).length;
+  if (n < Math.max(2, r.min)) return `At least ${Math.max(2, r.min)} players are needed`;
+  if (r.mode === 'teams' && new Set(teamSizes(r)).size > 1)
+    return 'Both teams need the same number of players';
+  return null;
+}
+/** Sets when a Battle Room begins, after somebody came, went or pressed Ready. */
+function armBattle(n: RoomRecord, ms: number): void {
+  const b = n.battle!;
+  const here = joinedOf(n);
+  b.ready = b.ready.filter((u) => here.some((m) => m.userId === u));
+  const ok = !battleProblem(n);
+  if (!ok) b.startAt = null;
+  else if (here.length >= n.max) b.startAt = Math.min(b.startAt ?? Infinity, ms + BATTLE_FULL_MS);
+  else if (here.every((m) => !isAccount(m) || b.ready.includes(m.userId)))
+    b.startAt = Math.min(b.startAt ?? Infinity, ms + BATTLE_AGAIN_MS);
+  // Two against two waits for its four; everybody for themselves goes on with those who came.
+  else if (b.fill && n.mode !== 'teams')
+    b.startAt = Math.max(
+      ms + BATTLE_FULL_MS,
+      Math.min(b.startAt ?? Infinity, ms + battleWaitMs(here.length)),
+    );
+  else b.startAt = null;
+  n.deadlineAt = b.startAt ?? b.until;
+}
+
 export type RoomEvent =
   | 'joined'
   | 'declined'
@@ -2660,6 +2725,8 @@ export function applyRoomAction(
     newId?: string;
     /** Let in by the server: from the Gaming Arena or with the room's code. */
     open?: boolean;
+    /** With `join`: they already said that they want to play (the rematch). */
+    ready?: boolean;
     /** With `tick`: players whose connection is gone. */
     gone?: string[];
   } = {},
@@ -2713,6 +2780,7 @@ export function applyRoomAction(
     return seat ?? null;
   };
   const start = () => {
+    if (n.battle) n.battle = { ...n.battle, startAt: null };
     const joined = joinedOf(n);
     if (joined.length < n.min) err(`At least ${n.min} players are needed`);
     const t = teamsOk(n);
@@ -2742,6 +2810,18 @@ export function applyRoomAction(
     if (n.match && n.match.source !== 'invite' && n.seats.length === 2 && n.moves < 2)
       return noGame('a player left before it began', userId);
     const rest = n.members.filter((m) => m.status === 'joined' && m.userId !== userId);
+    // One team is empty: the other one won.
+    const teams = new Set(rest.map((m) => m.team ?? 0));
+    if (n.match && n.mode === 'teams' && rest.length && teams.size === 1)
+      return finish(
+        {
+          winners: rest.map((m) => n.seats.indexOf(m.userId)),
+          draw: false,
+          scores: null,
+          reason: 'the other team left',
+        },
+        userId,
+      );
     // Computers don't play on among themselves once the last person has gone.
     const people = rest.some((m) => m.kind !== 'computer');
     if (rules.drop && n.seats.length > 2 && rest.length >= 2 && people) {
@@ -2777,6 +2857,22 @@ export function applyRoomAction(
     );
   };
 
+  /** Somebody goes before it begins: the room lives on, with another host when that was the host. */
+  const leaveLobby = (userId: string) => {
+    n.members.find((m) => m.userId === userId)!.status = 'left';
+    const next = joinedOf(n).find(isAccount);
+    if (!next) {
+      n.status = 'cancelled';
+      n.endedAt = at;
+      n.deadlineAt = null;
+      events.push('cancelled');
+      return;
+    }
+    if (n.hostId === userId) n.hostId = next.userId;
+    events.push('left');
+    armBattle(n, ms);
+  };
+
   /** These players are out: their turn ran out, or their connection. */
   const dropOut = (users: string[], how: 'time' | 'gone') => {
     const still = n.seats.filter((u) =>
@@ -2791,6 +2887,11 @@ export function applyRoomAction(
     }
   };
 
+  const allReady = () =>
+    !!n.battle &&
+    !battleProblem(n) &&
+    joinedOf(n).every((m) => !isAccount(m) || n.battle!.ready.includes(m.userId));
+
   switch (req.action) {
     case 'join': {
       if (n.status !== 'lobby') err('This game has already started');
@@ -2803,11 +2904,16 @@ export function applyRoomAction(
         me.status = 'joined';
         me.at = at;
         me.seenAt = at;
+        if (n.battle && n.mode === 'teams') {
+          me.team = null;
+          me.team = smallerTeam(n, actorId);
+        }
       } else
         n.members.push({
           userId: actorId,
           status: 'joined',
-          team: n.mode === 'teams' ? 1 : null,
+          // A Battle Room fills the smaller team.
+          team: n.mode !== 'teams' ? null : n.battle ? smallerTeam(n) : 1,
           seat: null,
           invitedBy: null,
           at,
@@ -2818,6 +2924,11 @@ export function applyRoomAction(
       touched.push(actorId);
       // Everyone invited is in (two-player games start right away).
       if (n.mode === 'two' && joinedOf(n).length === 2) start();
+      else if (n.battle) {
+        if (extra.ready) n.battle.ready.push(actorId);
+        armBattle(n, ms);
+        if (extra.ready && joinedOf(n).length >= n.max && allReady()) start();
+      }
       break;
     }
     case 'decline': {
@@ -2842,7 +2953,8 @@ export function applyRoomAction(
     case 'leave': {
       if (!me || me.status !== 'joined') err('You’re not in this room');
       if (n.status === 'lobby') {
-        if (host) {
+        if (n.battle) leaveLobby(actorId);
+        else if (host) {
           n.status = 'cancelled';
           n.endedAt = at;
           n.deadlineAt = null;
@@ -2862,7 +2974,22 @@ export function applyRoomAction(
     case 'start': {
       if (n.status !== 'lobby') err('This game has already started');
       if (!host) err('Only the host can start');
+      const problem = n.battle ? battleProblem(n) : null;
+      if (problem) err(problem);
       start();
+      break;
+    }
+    case 'ready':
+    case 'unready': {
+      if (n.status !== 'lobby' || !n.battle) err('This game has already started');
+      if (me?.status !== 'joined') err('Join the room first');
+      const on = req.action === 'ready';
+      if (n.battle!.ready.includes(actorId) === on) return { room: r, events, touched };
+      n.battle!.ready = on
+        ? [...n.battle!.ready, actorId]
+        : n.battle!.ready.filter((u) => u !== actorId);
+      armBattle(n, ms);
+      if (allReady()) start();
       break;
     }
     case 'cancel': {
@@ -2914,6 +3041,7 @@ export function applyRoomAction(
       m!.at = at;
       events.push('removed');
       touched.push(m!.userId);
+      if (n.status === 'lobby' && n.battle) armBattle(n, ms);
       if (wasPlaying) leaveMidGame(m!.userId, 'removed');
       break;
     }
@@ -2933,7 +3061,10 @@ export function applyRoomAction(
       if (!m) err('Pick someone in the room');
       const team = req.team ?? 0;
       if (team >= n.teamNames.length) err('Pick a team');
+      if (n.battle && m!.team !== team && teamSizes(n)[team]! >= n.max / n.teamNames.length)
+        err('This team is full');
       m!.team = team;
+      if (n.battle) armBattle(n, ms);
       events.push('team');
       break;
     }
@@ -2961,7 +3092,28 @@ export function applyRoomAction(
       break;
     }
     case 'tick': {
-      if (n.status === 'lobby' && n.deadlineAt !== null && n.deadlineAt <= ms) {
+      if (n.status === 'lobby' && n.battle) {
+        // Who is not at the device any more gives the place back.
+        const off = joinedOf(n).filter(
+          (m) => isAccount(m) && ms - Date.parse(m.seenAt ?? m.at) > BATTLE_GONE_MS,
+        );
+        for (const m of off) if ((n.status as RoomStatus) === 'lobby') leaveLobby(m.userId);
+        if ((n.status as RoomStatus) !== 'lobby') break;
+        // A place that came free starts the wait again, so this is asked after it.
+        if (!off.length && n.battle.startAt !== null && n.battle.startAt <= ms) {
+          start();
+          break;
+        }
+        if (n.battle.until > ms) {
+          if (!off.length) return { room: r, events, touched };
+          break;
+        }
+      }
+      if (
+        n.status === 'lobby' &&
+        n.deadlineAt !== null &&
+        (n.battle?.until ?? n.deadlineAt) <= ms
+      ) {
         n.status = 'expired';
         n.endedAt = at;
         n.deadlineAt = null;
@@ -3093,6 +3245,7 @@ export function roomView(roomId: string, r: RoomRecord, viewer: string, now: Dat
         ? (rules.deadline?.(r.state as never) ?? r.computerAt ?? null)
         : r.deadlineAt,
     serverNow: ms,
+    ...(r.battle ? { battle: r.battle } : {}),
   };
 }
 

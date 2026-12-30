@@ -939,6 +939,202 @@ describe('online players and challenges', () => {
   });
 });
 
+describe('Battle Rooms', () => {
+  const battle = (s: Session, body: Record<string, unknown> = {}) =>
+    post<RoomView & Err>(s, 'battle', { clientId: uuidv7(), ...body });
+  const inside = (v: RoomView) => v.members.filter((m) => m.status === 'joined').length;
+  const here = async (s: Session, id: string) => (await post<RoomView>(s, `rooms/${id}/here`)).body;
+  const clear = async () => {
+    await db.for(net).game_rooms.deleteMany({ status: { $in: ['lobby', 'active'] } });
+    await Promise.all([ana, ben, cai, gus].map((s) => post(s, 'cancel')));
+  };
+  /** The time it waits is over. */
+  const due = (id: string) =>
+    db.for(net).game_rooms.updateOne({ _id: id }, {
+      $set: { 'battle.startAt': Date.now() - 1, deadlineAt: Date.now() - 1 },
+    } as never);
+
+  it('Games: four press one button and play the same game', async () => {
+    await clear();
+    const a = await battle(ana, { game: 'ludo', size: 4 });
+    expect(a.status, JSON.stringify(a.body)).toBe(200);
+    const id = a.body.roomId;
+    expect(inside(a.body)).toBe(1);
+    // Pressed again: the same place.
+    expect((await battle(ana, { game: 'ludo', size: 4 })).body.roomId).toBe(id);
+    // Another number of players is another room.
+    const three = (await battle(cai, { game: 'ludo', size: 3 })).body.roomId;
+    expect(three).not.toBe(id);
+    expect((await battle(ben, { game: 'ludo', size: 4 })).body.roomId).toBe(id);
+    // Cai changes their mind: out of the other room, in this one.
+    expect((await battle(cai, { game: null, size: 4, section: 'games' })).body.roomId).toBe(id);
+    expect((await db.for(net).game_rooms.findOne({ _id: three }))!.status).toBe('cancelled');
+    const list = (await get<GamingArena>(gus, 'arena?section=games')).body.rooms;
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ players: 3, max: 4, fill: true, mode: 'group' });
+    expect(list[0]!.faces).toHaveLength(3);
+    const full = await battle(gus, { size: 4 });
+    expect(full.body.roomId).toBe(id);
+    expect(inside(full.body)).toBe(4);
+    const text = JSON.stringify(full.body);
+    for (const s of [ana, ben, cai]) expect(text).not.toContain(s.user.userId);
+    await due(id);
+    const v = await here(ben, id);
+    expect(v.status).toBe('active');
+    expect(v.seats).toHaveLength(4);
+    for (const s of [ana, ben, cai, gus]) {
+      const mine = await room(s, id);
+      expect(mine.version).toBe(v.version);
+      expect(mine.seats[mine.mySeat!]).toBe(s.user.userId);
+    }
+    // One leaves, three play on. A reload finds the way back.
+    await act(gus, id, { action: 'leave' });
+    expect((await room(ana, id)).status).toBe('active');
+    expect((await get<MatchFinder>(ana)).body.resume).toMatchObject({
+      roomId: id,
+      status: 'active',
+    });
+    expect((await get<MatchFinder>(gus)).body.resume).toBeNull();
+    await clear();
+  });
+
+  it('Brain Arena: two against two, team scores, and the same four again', async () => {
+    await clear();
+    let id = '';
+    for (const s of [ana, ben, cai, gus]) {
+      const r = await battle(s, { game: 'brain-quickcalc', size: 4, teams: true });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      id ||= r.body.roomId;
+      expect(r.body.roomId).toBe(id);
+    }
+    const teams = (await room(ana, id)).members.map((m) => m.team);
+    expect(teams).toEqual([0, 1, 0, 1]);
+    await due(id);
+    const v = await here(ana, id);
+    expect(v.status).toBe('active');
+    await db.for(net).game_rooms.updateOne({ _id: id }, {
+      $set: { 'state.runs.0': { score: 40, won: true, summary: 'Demo' } },
+    } as never);
+    for (const s of [cai, ben, gus]) {
+      const r = await act(s, id, { action: 'move', move: { forfeit: true } });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+    }
+    const end = await room(ben, id);
+    expect(end.status).toBe('finished');
+    expect(end.result).toMatchObject({ teamScores: [40, 0], winningTeams: [0] });
+    const won = async (s: Session) =>
+      until(async () => {
+        const top = (await get<MyMatches>(s, 'history')).body.history[0];
+        return top?.game === 'brain-quickcalc' && top.against.name === '3 players' && top.result;
+      });
+    expect([await won(ana), await won(cai), await won(ben)]).toEqual(['win', 'win', 'loss']);
+
+    const again = (s: Session) => post<RoomView>(s, `rooms/${id}/vote`, { what: 'again' });
+    const all = await Promise.all([ana, ben, cai, gus].map(again));
+    const next = new Set(all.map((r) => r.body.match?.nextRoomId));
+    expect(next.size, JSON.stringify(all.map((r) => r.body))).toBe(1);
+    const n = await room(cai, [...next][0]!);
+    expect(n.status).toBe('active');
+    expect(n.seats).toHaveLength(4);
+    await clear();
+  });
+
+  it('pressed at the same moment: nobody is left alone, nobody is in two', async () => {
+    for (let round = 0; round < 4; round++) {
+      await clear();
+      const people = [ana, ben, cai, gus];
+      await Promise.all(people.map((s) => battle(s, { game: 'quickmath', size: 4 })));
+      const mine = async (s: Session) => (await get<MatchFinder>(s)).body.resume?.roomId;
+      for (let i = 0; i < 4; i++)
+        for (const s of people) {
+          const id = await mine(s);
+          if (id) await here(s, id);
+        }
+      const ids = await Promise.all(people.map(mine));
+      expect(new Set(ids).size, JSON.stringify(ids)).toBeLessThan(people.length);
+      const rows = await db.for(net).game_rooms.find({ status: 'lobby' }).toArray();
+      expect(rows.flatMap((r) => r.members.filter((m) => m.status === 'joined'))).toHaveLength(4);
+      for (const r of rows)
+        expect(r.members.filter((m) => m.status === 'joined').length).not.toBe(1);
+    }
+    await clear();
+  });
+
+  it('blocked people are not put into one room; teens and closed sections stay out', async () => {
+    await clear();
+    const id = (await battle(ana, { game: 'ludo', size: 4 })).body.roomId;
+    await db.for(net).network_blocks.insertOne({
+      userId: ana.user.userId,
+      blockedUserId: ben.user.userId,
+      createdAt: new Date(),
+    } as never);
+    const other = (await battle(ben, { game: 'ludo', size: 4 })).body;
+    expect(other.roomId).not.toBe(id);
+    expect(JSON.stringify(await here(ben, other.roomId))).not.toContain(ana.user.userId);
+    await db.for(net).network_blocks.deleteMany({});
+    expect((await battle(kid, { game: 'ludo', size: 4 })).status).toBe(403);
+    expect((await battle(ana, { game: 'chess', size: 4 })).status).toBe(400);
+    expect((await battle(ana, { game: 'ludo', size: 4, teams: true })).status).toBe(400);
+    await clear();
+  });
+
+  it('who closes the app gives the place back, and online players hear about a room', async () => {
+    await clear();
+    await clearAsks();
+    const sock = await connect(h, gus.accessToken);
+    await until(async () => (await get<OnlinePlayers>(ana, 'players')).body.online === 1);
+    const told = nextEvent(sock, 'game-match:waiting');
+    const id = (await battle(ana, { game: 'ludo', size: 4 })).body.roomId;
+    expect(await told).toMatchObject({ game: 'ludo', roomId: id });
+    sock.close();
+    await battle(ben, { game: 'ludo', size: 4 });
+    await db
+      .for(net)
+      .game_rooms.updateOne(
+        { _id: id },
+        { $set: { 'members.$[m].seenAt': new Date(Date.now() - 60_000).toISOString() } } as never,
+        { arrayFilters: [{ 'm.userId': ana.user.userId }] },
+      );
+    const v = await here(ben, id);
+    expect(v).toMatchObject({ status: 'lobby', hostId: ben.user.userId });
+    expect(inside(v)).toBe(1);
+    // Looking for one opponent instead: out of the room.
+    await find(ben, { game: 'chess' });
+    expect((await db.for(net).game_rooms.findOne({ _id: id }))!.status).toBe('cancelled');
+    await clear();
+  });
+
+  it('a private 2v2 with a code: ready together, or not at all', async () => {
+    await clear();
+    const r = await post<RoomView & Err>(ana, 'rooms', {
+      clientId: uuidv7(),
+      game: 'quickmath',
+      mode: 'teams',
+      maxPlayers: 4,
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const id = r.body.roomId;
+    expect((await get<GamingArena>(gus, 'arena')).body.rooms).toEqual([]);
+    await post(ben, 'join', { code: r.body.match!.code });
+    await act(ana, id, { action: 'ready' });
+    expect((await room(ben, id)).battle!.ready).toHaveLength(1);
+    expect((await act(ben, id, { action: 'ready' })).body.status).toBe('active');
+    await clear();
+  });
+
+  it('roulette: a game nobody named, for two', async () => {
+    await clear();
+    await db.for(net).game_meets.deleteMany({});
+    const first = await find(ana, { game: null, roulette: true, section: 'games' });
+    expect(first).toMatchObject({ status: 'searching', roulette: true });
+    const f = await find(gus, { game: null, roulette: true, section: 'games' });
+    expect(f.status).toBe('offered');
+    expect(f.offer!.game).toBeTruthy();
+    expect(f.offer!.yourGame).toBeNull();
+    await clear();
+  });
+});
+
 describe('against the computer', () => {
   it('a solo game has a mark to beat', async () => {
     const s = await as<SoloSession & Err>(ana, 'POST', '/v1/games/solo', {
