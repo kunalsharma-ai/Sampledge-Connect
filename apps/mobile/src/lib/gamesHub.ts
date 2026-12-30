@@ -8,7 +8,14 @@ import {
   type MatchFinder,
   type MyChallenges,
   type OnlinePlayers,
+  type GamingProfile,
   type MyMatches,
+  type MyParty,
+  type PartyInviteRequest,
+  type PartyPlayRequest,
+  type WatchCheer,
+  type WatchRow,
+  type WatchView,
   type OpenRoomRequest,
   type QuickBattleRequest,
   type PlayFriend,
@@ -191,6 +198,29 @@ export function useGamesApi() {
           call<{ ok: true }>('POST', `/v1/games/match/rooms/${id}/block`, { userId }),
         report: (id: string, b: { reason: string; details?: string; userId?: string }) =>
           call<{ ok: true }>('POST', `/v1/games/match/rooms/${id}/report`, b),
+        /** Gaming Party (docs/multiplayer.md → Gaming Party). */
+        party: () => call<MyParty>('GET', '/v1/games/match/party'),
+        partyCreate: () => call<MyParty>('POST', '/v1/games/match/party', {}),
+        partyInvite: (r: PartyInviteRequest) =>
+          call<MyParty>('POST', '/v1/games/match/party/invite', r),
+        partyAnswer: (id: string, action: 'accept' | 'decline' | 'block') =>
+          call<MyParty>('POST', '/v1/games/match/party/answer', { id, action }),
+        partyJoin: (code: string) => call<MyParty>('POST', '/v1/games/match/party/join', { code }),
+        partyLeave: () => call<MyParty>('POST', '/v1/games/match/party/leave', {}),
+        partyMember: (key: string, action: 'remove' | 'lead') =>
+          call<MyParty>('POST', '/v1/games/match/party/member', { key, action }),
+        partyPlay: (r: Omit<PartyPlayRequest, 'clientId'>) =>
+          call<RoomView>('POST', '/v1/games/match/party/play', { clientId: uuidv7(), ...r }),
+        partyEnter: () => call<RoomView>('POST', '/v1/games/match/party/enter', {}),
+        /** Somebody from one of your lists; null: you. */
+        profile: (key: string | null) =>
+          call<GamingProfile>('GET', `/v1/games/match/profile${key ? `/${key}` : ''}`),
+        watchList: (section: 'games' | 'brain') =>
+          call<{ matches: WatchRow[] }>('GET', `/v1/games/match/watch?section=${section}`),
+        watch: (id: string) => call<WatchView>('GET', `/v1/games/match/watch/${id}`),
+        cheer: (id: string, emoji: WatchCheer) =>
+          call<WatchView>('POST', `/v1/games/match/watch/${id}/cheer`, { emoji }),
+        fill: (id: string) => call<RoomView>('POST', `/v1/games/match/rooms/${id}/fill`, {}),
       },
     };
   }, [engine]);

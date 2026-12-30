@@ -3,6 +3,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../components/Button';
+import { CupBanner, playForCup, prizeLine } from '../../components/games/WeeklyCups';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useCompetitionLive } from '../../lib/gameCompetition';
@@ -32,12 +33,16 @@ function TournamentsScreen() {
   const { theme } = useTheme();
   const c = theme.colors;
   const api = useTournamentsApi();
-  const params = useLocalSearchParams<{ id?: string }>();
+  const params = useLocalSearchParams<{ id?: string; section?: string }>();
   const list = useCompetitionLive(useCallback(() => api.list(), [api]));
   const season = useCompetitionLive(useCallback(() => api.season(), [api])).data;
   const [open, setOpen] = useState<string | null>(params.id ?? null);
   const [refreshing, setRefreshing] = useState(false);
   const data = list.data;
+  // Games and Brain Arena each show their own cups.
+  const only = params.section === 'brain' ? 'brain' : 'games';
+  const here = (l: TournamentView[], official = false) =>
+    l.filter((t) => t.section === only && t.official === official);
   if (open) return <TournamentDetail id={open} onBack={() => setOpen(null)} />;
   const card = [styles.card, { backgroundColor: c.surfaceRaised, borderColor: c.border }];
   const row = (t: TournamentView) => (
@@ -122,9 +127,18 @@ function TournamentsScreen() {
         ) : null}
         {data?.settings.enabled ? (
           <>
-            {section('Live now', data.running, 'No tournament is running right now.')}
-            {section('Sign-up open', data.open, 'Nothing to sign up for yet.')}
-            {data.finished.length ? section('Recent results', data.finished, '') : null}
+            {here([...data.running, ...data.open], true).map((t) => (
+              <CupBanner key={t.id} t={t} onChanged={list.reload} />
+            ))}
+            {section('Live now', here(data.running), 'No tournament is running right now.')}
+            {section('Sign-up open', here(data.open), 'Nothing to sign up for yet.')}
+            {data.finished.some((t) => t.section === only)
+              ? section(
+                  'Recent results',
+                  data.finished.filter((t) => t.section === only),
+                  '',
+                )
+              : null}
             {data.canCreate ? (
               <Text variant="meta" tone="muted">
                 Set up a new tournament from SampConnect on the web (Games → Tournaments).
@@ -175,18 +189,18 @@ function TournamentDetail({ id, onBack }: { id: string; onBack: () => void }) {
                 {t.maxPlayers} players
               </Text>
               <Text style={{ color: '#fff', opacity: 0.9 }}>
-                Prizes {t.prizes.map((p, i) => `${MEDALS[i]} ${p}`).join('  ')}
+                {prizeLine(t)}
                 {t.preview ? ` · match win +${t.preview.win}` : ''}
                 {t.preview?.deducts ? `, loss −${t.preview.loss}` : ''}
               </Text>
             </View>
             {note ? <Text tone="accent">{note}</Text> : null}
-            {t.status === 'registering' ? (
-              <Button
-                title={t.joined ? 'Leave' : 'Sign up'}
-                kind={t.joined ? 'quiet' : 'primary'}
-                onPress={() => act(t.joined ? 'leave' : 'join')}
-              />
+            {t.canJoin ? (
+              <Button title="Sign up" onPress={() => act('join')} />
+            ) : t.joined && t.status === 'registering' ? (
+              <Button title="Leave" kind="quiet" onPress={() => act('leave')} />
+            ) : t.joined && t.status === 'running' && !t.mine?.out ? (
+              <Button title="Play now" onPress={() => playForCup(t)} />
             ) : null}
             {t.podium.length ? (
               <View style={card}>

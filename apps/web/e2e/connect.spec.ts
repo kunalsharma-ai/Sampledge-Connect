@@ -1100,3 +1100,36 @@ test('members meet in a battle room and begin when both are ready', async ({ bro
   await Promise.all([a, b].map((p) => p.getByTestId('match-countdown').waitFor()));
   await Promise.all([a, b].map((p) => p.context().close()));
 });
+
+test('members stay together in a gaming party, by player name only', async ({ browser }) => {
+  const [a, b] = await Promise.all([enter(browser, 'Ana'), enter(browser, 'Bo')]);
+  for (const p of [a, b]) {
+    const policy = p.getByTestId('rewards-policy-ok');
+    await p.addLocatorHandler(policy, () => policy.click(), { noWaitAfter: true });
+    await go(p, 'games');
+    await p.getByTestId('tile-party').click();
+  }
+  await a.getByTestId('party-create').click();
+  const code = await a.getByTestId('party-code-text').innerText();
+  await b.getByTestId('party-code').fill(code);
+  await b.getByTestId('party-code-join').click();
+  await expect(a.getByTestId('party-member')).toHaveCount(2);
+  await expect(a.getByText(nameOf('Bo'))).toHaveCount(0);
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/panel-party.png` });
+  // Who is in it has a gaming profile, and no way to who they are.
+  await a
+    .getByTestId('party-member')
+    .filter({ hasNotText: 'You' })
+    .getByRole('button')
+    .first()
+    .click();
+  await a.getByTestId('gaming-profile').waitFor();
+  await expect(a.getByText(nameOf('Bo'))).toHaveCount(0);
+  await a.keyboard.press('Escape');
+  await a.getByTestId('party-play-games').click();
+  await a.getByTestId('pick-tictactoe').first().click();
+  await a.getByTestId('game-room').or(a.getByTestId('battle-lobby')).first().waitFor();
+  await b.getByTestId('party-enter').click();
+  await Promise.all([a, b].map((p) => p.getByTestId('game-room').waitFor()));
+  await Promise.all([a, b].map((p) => p.context().close()));
+});

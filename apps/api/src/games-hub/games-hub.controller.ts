@@ -19,6 +19,7 @@ import { MissionsService } from './missions.service.js';
 import { notFound } from '../common/errors.js';
 import { TeamsService } from './teams.service.js';
 import { TournamentsService } from './tournaments.service.js';
+import { OpenCupsService } from './open-cups.service.js';
 import { FameService } from './fame.service.js';
 import { GamesControlService } from './control.service.js';
 import { StrangersInterceptor } from './strangers.interceptor.js';
@@ -39,6 +40,7 @@ export class GamesHubController {
     private readonly missions: MissionsService,
     private readonly teams: TeamsService,
     private readonly tournaments: TournamentsService,
+    private readonly cups: OpenCupsService,
     private readonly fame: FameService,
     private readonly control: GamesControlService,
   ) {}
@@ -158,37 +160,35 @@ export class GamesHubController {
   // ---- Tournaments and seasons (docs/game-tournaments.md)
   @Get('tournaments')
   tournamentList(@Ctx() ctx: TenantContext) {
-    return this.tournaments.list(ctx);
+    return this.cups.list(ctx);
   }
 
   @Post('tournaments')
   @HttpCode(200)
   createTournament(@Ctx() ctx: TenantContext, @Body() body: unknown) {
-    return this.tournaments.create(ctx, body);
+    return this.cups.create(ctx, body);
   }
 
   @Get('seasons/current')
   season(@Ctx() ctx: TenantContext) {
-    return this.tournaments.season(ctx);
+    return this.cups.season(ctx);
   }
 
   @Get('tournaments/:id')
   tournament(@Ctx() ctx: TenantContext, @Param('id') id: string) {
-    return this.tournaments.view(ctx, id);
+    return this.cups.view(ctx, id);
   }
 
   @Post('tournaments/:id/:action')
   @HttpCode(200)
-  tournamentAction(
+  async tournamentAction(
     @Ctx() ctx: TenantContext,
     @Param('id') id: string,
     @Param('action') action: string,
   ) {
-    if (action === 'join') return this.tournaments.join(ctx, id);
-    if (action === 'leave') return this.tournaments.leave(ctx, id);
-    if (action === 'cancel') return this.tournaments.cancel(ctx, id);
-    if (action === 'start') return this.tournaments.startNow(ctx, id);
-    throw notFound('Unknown action');
+    const r = await this.cups.act(ctx, id, action);
+    if (!r) throw notFound('Unknown action');
+    return r;
   }
 
   @Get('admin/tournaments')

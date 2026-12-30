@@ -40,6 +40,9 @@ import {
 } from '../../components/games/match/Battle';
 import { GamePicker } from '../../components/games/match/MatchLayer';
 import { OnlinePlayersCard } from '../../components/games/match/Online';
+import { WeeklyCups } from '../../components/games/WeeklyCups';
+import { PartyPanel } from '../../components/games/match/Party';
+import { WatchList } from '../../components/games/match/Watch';
 import { PlayerFace, recordLine } from '../../components/games/match/PlayerFace';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -122,6 +125,10 @@ function GamingArenaScreen() {
             <>
               <FindOpponentHero section={section} arenaLink={false} />
               <OnlinePlayersCard section={section} />
+              <WeeklyCups section={section} />
+              <Card icon="people-circle" title="Gaming Party">
+                <PartyPanel section={section} />
+              </Card>
               {error ? <Text tone="danger">{error}</Text> : null}
               <Card icon="enter" title="Open rooms">
                 {arena.rooms.length ? (
@@ -161,6 +168,9 @@ function GamingArenaScreen() {
                 </View>
               </Card>
               <NewRoom section={section} />
+              <Card icon="eye" title="Watch live">
+                <WatchList section={section} />
+              </Card>
               <Friends section={section} />
               <Matches section={section} />
               <Top section={section} last={arena.me.lastGame} />
@@ -538,6 +548,7 @@ function Matches({ section }: { section: MatchSection }) {
   const api = useGamesApi();
   const { theme } = useTheme();
   const c = theme.colors;
+  const f = useMatchFinder();
   const [mine, setMine] = useState<MyMatches | null>(null);
   useEffect(() => {
     let live = true;
@@ -582,6 +593,12 @@ function Matches({ section }: { section: MatchSection }) {
       ) : (
         <Text tone="muted">Your matches with other players show here.</Text>
       )}
+      <Button
+        title="My gaming profile"
+        icon="person-circle"
+        kind="quiet"
+        onPress={() => f?.setProfile({ key: null, section })}
+      />
     </Card>
   );
 }
@@ -692,7 +709,7 @@ function PlayPrefs({ me, onSaved }: { me: PlayerCard; onSaved: () => void }) {
     }
   };
   const row = (
-    key: 'available' | 'hidden' | 'showPhoto' | 'matchNudges',
+    key: 'available' | 'hidden' | 'showPhoto' | 'matchNudges' | 'watchable',
     title: string,
     sub: string,
   ) => (
@@ -734,6 +751,11 @@ function PlayPrefs({ me, onSaved }: { me: PlayerCard; onSaved: () => void }) {
         'You are not on the list of online players and nobody can challenge you. You can still look for an opponent.',
       )}
       {row('showPhoto', 'Show my photo', 'Players you don’t know see your photo, not your avatar.')}
+      {row(
+        'watchable',
+        'Others may watch my matches',
+        'Only matches with players from anywhere, and only when everybody in them allows it.',
+      )}
       {row('matchNudges', 'Tell me when players are waiting', 'At most once a day.')}
       <Text variant="bodyStrong">Who may challenge or invite me</Text>
       <View style={styles.wrap}>
@@ -775,6 +797,7 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   code: {
     flex: 1,
+    minWidth: 0,
     height: 48,
     borderWidth: 1,
     borderRadius: radius.md,

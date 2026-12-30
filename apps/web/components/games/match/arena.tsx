@@ -9,6 +9,7 @@ import {
   ArrowRight,
   ChevronDown,
   DoorOpen,
+  Eye,
   History,
   KeyRound,
   Lock,
@@ -17,6 +18,7 @@ import {
   Settings2,
   Swords,
   Trophy,
+  UserRound,
   Users,
   Zap,
 } from 'lucide-react';
@@ -53,7 +55,10 @@ import {
   RouletteDialog,
   roomModeLabel,
 } from './battle';
+import { PartyDialog, PartyPanel } from './party';
 import { PlayerFace, recordLine } from './player-face';
+import { WatchList, WatchListDialog } from './watch';
+import { WeeklyCups } from '../tournaments';
 import './match.css';
 
 /** The arena's numbers, fresh while the screen is open. `refused`: not open for this account. */
@@ -109,7 +114,9 @@ export function FindOpponentHero({
   const start = () =>
     last === undefined ? finder.choose(section) : void finder.find({ game: last ?? null, section });
   const now = useServerNow(arena?.serverNow);
-  const [box, setBox] = React.useState<'roulette' | 'room' | 'battle' | null>(null);
+  const [box, setBox] = React.useState<'roulette' | 'room' | 'battle' | 'party' | 'watch' | null>(
+    null,
+  );
   const popular = (arena?.games ?? []).filter((x) => x.playing + x.searching > 0).slice(0, 4);
   return (
     <>
@@ -203,7 +210,7 @@ export function FindOpponentHero({
           </div>
         </div>
       </section>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="play-tiles">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" data-testid="play-tiles">
         <Tile
           emoji="⚔️"
           title="Challenge"
@@ -239,10 +246,28 @@ export function FindOpponentHero({
           onClick={() => setBox('battle')}
           id="battle"
         />
+        <Tile
+          emoji="🎉"
+          title="Gaming Party"
+          sub="One group, many games"
+          badge={finder.party?.party ? finder.party.party.members.length : 0}
+          badgeText="together"
+          onClick={() => setBox('party')}
+          id="party"
+        />
+        <Tile
+          emoji="👀"
+          title="Watch live"
+          sub="See others play and cheer"
+          onClick={() => setBox('watch')}
+          id="watch"
+        />
       </div>
       {box === 'roulette' ? (
         <RouletteDialog section={section} onClose={() => setBox(null)} />
       ) : null}
+      {box === 'party' ? <PartyDialog section={section} onClose={() => setBox(null)} /> : null}
+      {box === 'watch' ? <WatchListDialog section={section} onClose={() => setBox(null)} /> : null}
       {box === 'battle' ? (
         <BattleSetup
           section={section}
@@ -277,6 +302,7 @@ function Tile({
   title,
   sub,
   badge = 0,
+  badgeText = 'waiting',
   onClick,
   id,
 }: {
@@ -285,6 +311,7 @@ function Tile({
   sub: string;
   /** Rooms that wait for players. */
   badge?: number;
+  badgeText?: string;
   onClick: () => void;
   id: string;
 }) {
@@ -302,7 +329,7 @@ function Tile({
       <span className="text-meta text-text-muted">{sub}</span>
       {badge ? (
         <span className="absolute right-3 top-3 rounded-full bg-emerald-700 px-2.5 py-0.5 text-meta font-bold text-white">
-          {badge} waiting
+          {badge} {badgeText}
         </span>
       ) : null}
     </button>
@@ -559,10 +586,15 @@ const Nothing = ({ children }: { children: React.ReactNode }) => (
 export function GamingArenaPage({
   section,
   onRoom,
+  onCup,
+  onPlay,
   other,
 }: {
   section: Section;
   onRoom: (roomId: string) => void;
+  /** Opens a cup, and a game to play it for a cup. */
+  onCup: (id: string) => void;
+  onPlay: (game: string) => void;
   other?: { to: 'work' | 'network'; go: () => void } | null;
 }) {
   const finder = useFinder();
@@ -608,6 +640,12 @@ export function GamingArenaPage({
     <div className="flex flex-col gap-5" data-testid="gaming-arena">
       <FindOpponentHero section={section} other={other} />
       <OnlinePlayersCard section={section} />
+      <WeeklyCups section={section} onOpen={onCup} onPlay={onPlay} />
+      {finder?.party ? (
+        <Card icon={<Users />} title="Gaming Party" id="arena-party">
+          <PartyPanel section={section} />
+        </Card>
+      ) : null}
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <Card icon={<DoorOpen />} title="Open rooms" id="arena-rooms" sub="Anyone can join">
           {arena.rooms.length ? (
@@ -630,6 +668,9 @@ export function GamingArenaPage({
           </div>
         </Card>
         <NewRoom section={section} onRoom={onRoom} />
+        <Card icon={<Eye />} title="Watch live" id="arena-watch">
+          <WatchList section={section} />
+        </Card>
         <Friends section={section} onRoom={onRoom} />
         <Matches section={section} />
         <Top section={section} last={arena.me.lastGame} />
@@ -926,6 +967,7 @@ const RESULT = {
 };
 function Matches({ section }: { section: Section }) {
   const api = useGamesApi();
+  const finder = useFinder();
   const [mine, setMine] = React.useState<MyMatches | null>(null);
   React.useEffect(() => {
     let live = true;
@@ -942,6 +984,16 @@ function Matches({ section }: { section: Section }) {
   return (
     <Card
       icon={<History />}
+      right={
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => finder?.openProfile(null)}
+          data-testid="my-gaming-profile"
+        >
+          <UserRound /> My gaming profile
+        </Button>
+      }
       title="Your matches"
       id="arena-history"
       sub={
@@ -1089,7 +1141,7 @@ function PlayPrefs({ me, onSaved }: { me: GamingArena['me']['card']; onSaved: ()
     }
   };
   const row = (
-    key: 'available' | 'hidden' | 'showPhoto' | 'matchNudges',
+    key: 'available' | 'hidden' | 'showPhoto' | 'matchNudges' | 'watchable',
     title: string,
     sub: string,
   ) => (
@@ -1131,6 +1183,11 @@ function PlayPrefs({ me, onSaved }: { me: GamingArena['me']['card']; onSaved: ()
         'You are not on the list of online players and nobody can challenge you. You can still look for an opponent.',
       )}
       {row('showPhoto', 'Show my photo', 'Players you don’t know see your photo, not your avatar.')}
+      {row(
+        'watchable',
+        'Others may watch my matches',
+        'Only matches with players from anywhere, and only when everybody in them allows it.',
+      )}
       {row('matchNudges', 'Tell me when players are waiting', 'At most once a day.')}
       <label className="flex flex-wrap items-center gap-2 text-label font-semibold">
         Who may challenge or invite me

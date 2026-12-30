@@ -2,7 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   anyGameById,
   battleGame,
+  BATTLE_SIZES,
   hubGameTitle,
+  roomGame,
   sectionOfGame,
   teamGame,
   type ArenaRoom,
@@ -29,7 +31,9 @@ import { useTheme } from '../../../theme/ThemeProvider';
 import { Button } from '../../Button';
 import { Text } from '../../Text';
 import { GamePicker, STAGE, StageButton, useMoves } from './MatchLayer';
+import { PartyPanel } from './Party';
 import { PlayerFace } from './PlayerFace';
+import { WatchList } from './Watch';
 
 /**
  * Battle Rooms on the phone (docs/multiplayer.md → Battle Rooms), the same as on the web: Quick
@@ -138,7 +142,7 @@ export function OpenRoomRow({
 }
 
 /** A sheet from below with a title. */
-function Sheet({
+export function Sheet({
   title,
   onClose,
   children,
@@ -439,9 +443,10 @@ export function PlayTiles({
   const { theme } = useTheme();
   const c = theme.colors;
   const now = useNow(serverNow);
-  const [box, setBox] = useState<'roulette' | 'room' | 'battle' | null>(null);
+  const [box, setBox] = useState<'roulette' | 'room' | 'battle' | 'party' | 'watch' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const close = () => setBox(null);
+  const together = useMatchFinder()?.party?.party?.members.length ?? 0;
   const waiting = rooms.filter((r) => r.status === 'lobby').length;
   const tile = (id: string, emoji: string, title: string, sub: string, go: () => void) => (
     <Pressable
@@ -478,6 +483,14 @@ export function PlayTiles({
           setBox('roulette'),
         )}
         {tile('room', '🔑', 'Private room', 'Share a code with anyone', () => setBox('room'))}
+        {tile(
+          'party',
+          '🎉',
+          'Gaming Party',
+          together ? `${together} together` : 'One group, many games',
+          () => setBox('party'),
+        )}
+        {tile('watch', '👀', 'Watch live', 'See others play and cheer', () => setBox('watch'))}
         {arenaLink
           ? tile(
               'rooms',
@@ -493,6 +506,14 @@ export function PlayTiles({
         <BattleSetup section={section} rooms={rooms} now={now} onClose={close} />
       ) : box === 'roulette' ? (
         <Roulette section={section} onClose={close} />
+      ) : box === 'party' ? (
+        <Sheet title="Gaming Party" onClose={close} testID="party-sheet">
+          <PartyPanel section={section} onLeave={close} />
+        </Sheet>
+      ) : box === 'watch' ? (
+        <Sheet title="Watch live" onClose={close} testID="watch-sheet">
+          <WatchList section={section} onOpen={close} />
+        </Sheet>
       ) : box === 'room' ? (
         <GamePicker
           section={section}
@@ -756,6 +777,28 @@ export function BattleLobby({
           {Array.from({ length: free }, (_, x) => empty(`free-${x}`))}
         </View>
       )}
+      {host &&
+      !b.fill &&
+      free &&
+      room.match?.source === 'code' &&
+      roomGame(anyGameById(room.game)!, true) &&
+      BATTLE_SIZES.some((x) => x === room.max) ? (
+        <View style={{ gap: 8 }}>
+          <Text variant="meta" tone="muted">
+            {free} place{free === 1 ? '' : 's'} still free. Real players who look for a battle can
+            take {free === 1 ? 'it' : 'them'}.
+          </Text>
+          <Button
+            title="Let others in"
+            icon="people"
+            kind="quiet"
+            onPress={() =>
+              void api.match.fill(room.roomId).catch((e) => setError((e as Error).message))
+            }
+          />
+          {error ? <Text tone="danger">{error}</Text> : null}
+        </View>
+      ) : null}
     </View>
   );
 }

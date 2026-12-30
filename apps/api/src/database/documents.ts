@@ -1348,6 +1348,17 @@ export interface GameChallengeDoc extends TenantOwned {
   createdAt: Date;
   answeredAt: Date | null;
 }
+/** People who play one game after another together (docs/multiplayer.md → Gaming Party). */
+export interface GamePartyDoc extends TenantOwned {
+  code: string;
+  /** In the order they came; the first one leads. */
+  members: string[];
+  invited: { userId: string; by: string; at: Date; declined: boolean }[];
+  /** The room it was called to last. */
+  roomId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
 /** Who met whom in a match: history, no repeats, and the daily limit for ratings. */
 export interface GameMeetDoc extends TenantOwned {
   roomId: string;
@@ -1505,6 +1516,10 @@ export interface GameTournamentDoc extends TenantOwned {
   rev: number;
   finishedAt: Date | null;
   reason: string | null;
+  /** Weekly cups of SampConnect: made once per section and week. */
+  series?: string;
+  /** Made by a member of the Network: for fun, no points at all. */
+  noPoints?: boolean;
 }
 /** A settled season (one per workspace and season key). */
 export interface GameSeasonDoc extends TenantOwned {
@@ -4591,6 +4606,7 @@ export interface TenantCollections {
   game_seekers: GameSeekerDoc;
   game_offers: GameOfferDoc;
   game_challenges: GameChallengeDoc;
+  game_parties: GamePartyDoc;
   game_meets: GameMeetDoc;
   game_scores: GameScoreDoc;
   game_matches: GameMatchDoc;

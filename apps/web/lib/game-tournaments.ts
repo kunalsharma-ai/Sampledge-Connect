@@ -11,6 +11,8 @@ import { useAuth } from './auth';
 
 export interface TournamentsList {
   settings: TournamentSettings;
+  /** Cups for everybody on SampConnect (not a company's own). */
+  everyone: boolean;
   canCreate: boolean;
   open: TournamentView[];
   running: TournamentView[];

@@ -56,7 +56,7 @@ export function useOnlinePlayers(section: Section | null, q = '') {
   return { list, failed };
 }
 
-const LOOK: Record<PlayerState, { label: string; dot: string }> = {
+export const PLAYER_LOOK: Record<PlayerState, { label: string; dot: string }> = {
   available: { label: 'Free to play', dot: 'bg-emerald-500' },
   searching: { label: 'Looking for a match', dot: 'bg-emerald-500 sc-match-live' },
   playing: { label: 'In a match', dot: 'bg-amber-400' },
@@ -68,7 +68,7 @@ const doing = (p: OnlinePlayer) =>
     ? `Looking for ${p.game ? hubGameTitle(p.game) : 'any game'}`
     : p.state === 'playing' && p.game
       ? `Playing ${hubGameTitle(p.game)}`
-      : LOOK[p.state].label;
+      : PLAYER_LOOK[p.state].label;
 
 /** One player: who, what they do now, and the button that starts a game with them. */
 export function PlayerRow({ player: p, section }: { player: OnlinePlayer; section: Section }) {
@@ -80,29 +80,37 @@ export function PlayerRow({ player: p, section }: { player: OnlinePlayer; sectio
       data-testid="online-player"
       data-state={p.state}
     >
-      <span className="relative shrink-0">
-        <PlayerFace avatar={p.avatar} name={p.name} size={44} />
-        <span
-          className={cn(
-            'absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full ring-2 ring-bg',
-            LOOK[p.state].dot,
-          )}
-          aria-hidden
-        />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-label font-semibold">{p.name}</div>
-        <div className="truncate text-meta text-text-muted">{doing(p)}</div>
-        {p.likes.length ? (
-          <div className="truncate text-meta" title="Played last">
-            {p.likes.map((g) => (
-              <span key={g} className="mr-1" title={hubGameTitle(g)}>
-                {anyGameById(g)?.emoji}
-              </span>
-            ))}
-          </div>
-        ) : null}
-      </div>
+      <button
+        type="button"
+        onClick={() => finder?.openProfile(p.key)}
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        title={`${p.name}: gaming profile`}
+        data-testid="player-profile"
+      >
+        <span className="relative shrink-0">
+          <PlayerFace avatar={p.avatar} name={p.name} size={44} />
+          <span
+            className={cn(
+              'absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full ring-2 ring-bg',
+              PLAYER_LOOK[p.state].dot,
+            )}
+            aria-hidden
+          />
+        </span>
+        <span className="block min-w-0 flex-1">
+          <span className="block truncate text-label font-semibold">{p.name}</span>
+          <span className="block truncate text-meta text-text-muted">{doing(p)}</span>
+          {p.likes.length ? (
+            <span className="block truncate text-meta" title="Played last">
+              {p.likes.map((g) => (
+                <span key={g} className="mr-1" title={hubGameTitle(g)}>
+                  {anyGameById(g)?.emoji}
+                </span>
+              ))}
+            </span>
+          ) : null}
+        </span>
+      </button>
       {waiting ? (
         <span className="text-meta font-semibold text-accent">Asked…</span>
       ) : p.open ? (
@@ -152,10 +160,10 @@ export function OnlinePlayersCard({ section }: { section: Section }) {
           Online now <span className="tabular-nums">({list.online})</span>
         </h2>
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-meta text-text-muted">
-          {count(list.available, 'free', LOOK.available.dot)}
+          {count(list.available, 'free', PLAYER_LOOK.available.dot)}
           {count(list.searching, 'looking', 'bg-emerald-500')}
-          {count(list.playing, 'in a match', LOOK.playing.dot)}
-          {count(list.busy, 'busy', LOOK.busy.dot)}
+          {count(list.playing, 'in a match', PLAYER_LOOK.playing.dot)}
+          {count(list.busy, 'busy', PLAYER_LOOK.busy.dot)}
         </div>
         <label className="relative w-full sm:ml-auto sm:w-64">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted" />

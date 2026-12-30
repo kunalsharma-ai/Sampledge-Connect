@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../../components/rewards/Policy';
 import { OnlinePlayersCard } from '../../components/games/match/Online';
+import { WeeklyCups } from '../../components/games/WeeklyCups';
 import { FindOpponentHero, FloatingFind } from '../../components/games/match/Hero';
 import {
   CATEGORY_LOOKS,
@@ -97,6 +98,7 @@ function GamesHome() {
           <>
             <FindOpponentHero section="games" />
             <OnlinePlayersCard section="games" />
+            <WeeklyCups section="games" />
           </>
         ) : null}
         {hub?.settings.enabled && (tab === 'play' || tab === 'board') ? (

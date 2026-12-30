@@ -61,6 +61,7 @@ import {
   packChoices,
   useIsArenaOwner,
 } from './stages';
+import { TournamentsTab, WeeklyCups } from '../games/tournaments';
 import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from '../games/match/arena';
 import { useFinder, useSoloPresence } from '../games/match/finder';
 import { OnlinePlayersCard } from '../games/match/online';
@@ -86,7 +87,8 @@ type View =
   | { kind: 'extra'; id: string }
   | { kind: 'battle'; roomId: string }
   | { kind: 'content' }
-  | { kind: 'arena' };
+  | { kind: 'arena' }
+  | { kind: 'cups'; id: string | null };
 
 const LEVEL_KEY = 'sc.brain.level';
 const VARIANT_KEY = 'sc.brain.variant.';
@@ -113,7 +115,9 @@ export function BrainArenaScreen({
     if (openRoomId.startsWith('find:')) {
       setView({ kind: 'landing' });
       void findRef.current?.find({ game: openRoomId.slice(5) || null, section: 'brain' });
-    } else setView({ kind: 'battle', roomId: openRoomId });
+    } else if (openRoomId.startsWith('tournament:'))
+      setView({ kind: 'cups', id: openRoomId.split(':')[1]! });
+    else setView({ kind: 'battle', roomId: openRoomId });
     onRoomOpened?.();
   }, [openRoomId, onRoomOpened]);
   // Somebody waiting for this game can be offered while you play it alone.
@@ -128,6 +132,12 @@ export function BrainArenaScreen({
   const playDaily = (id: string, difficulty: Difficulty, variant: string | null) => {
     const g = BRAIN_GAME_BY_ID[id];
     if (g) setView({ kind: 'play', id, from: g.arena, difficulty, variant, round: 0 });
+  };
+  const openCup = (id: string | null) => setView({ kind: 'cups', id });
+  /** The game of a cup: its own page, to pick a level. */
+  const playFor = (id: string) => {
+    const g = BRAIN_GAME_BY_ID[id];
+    if (g) setView({ kind: 'game', id, from: g.arena });
   };
   if (view.kind === 'play') {
     const game = BRAIN_GAME_BY_ID[view.id]!;
@@ -186,7 +196,23 @@ export function BrainArenaScreen({
           section="brain"
           other={otherAccount}
           onRoom={(roomId) => setView({ kind: 'battle', roomId })}
+          onCup={openCup}
+          onPlay={playFor}
         />
+      </div>
+    );
+  else if (view.kind === 'cups')
+    body = (
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-10 sm:p-6">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          onClick={() => setView({ kind: 'landing' })}
+        >
+          <ArrowLeft /> Brain Arena
+        </Button>
+        <TournamentsTab key={view.id ?? ''} focus={view.id} section="brain" onPlay={playFor} />
       </div>
     );
   else if (view.kind === 'practice')
@@ -235,6 +261,7 @@ export function BrainArenaScreen({
               other={otherAccount}
             />
             <OnlinePlayersCard section="brain" />
+            <WeeklyCups section="brain" onOpen={openCup} onPlay={playFor} />
             <FloatingFind section="brain" />
           </>
         }

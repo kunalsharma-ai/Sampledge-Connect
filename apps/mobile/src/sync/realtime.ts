@@ -203,6 +203,8 @@ type RealtimeEvents = {
   gameWaiting: { game: string | null; name?: string; key?: string; roomId?: string };
   gameLobby: { at: number };
   gameChallenges: import('@sampledge/contracts').MyChallenges;
+  gameParty: import('@sampledge/contracts').MyParty;
+  gameWatch: import('@sampledge/contracts').WatchNews;
   streaks: { scope: 'me' | 'friends' };
   avatar: { scope: 'me' };
   studio: { scope: 'designs' | 'prefs' };
@@ -389,6 +391,8 @@ export class RealtimeClient {
     socket.on('game-match:waiting', (e) => this.events.emit('gameWaiting', e));
     socket.on('game-match:lobby', (e) => this.events.emit('gameLobby', e));
     socket.on('game-match:challenges', (e) => this.events.emit('gameChallenges', e));
+    socket.on('game-match:party', (e) => this.events.emit('gameParty', e));
+    socket.on('game-match:watch', (e) => this.events.emit('gameWatch', e));
     socket.on('games:ranks', (e) => this.events.emit('gameRanks', e));
     socket.on('streaks:changed', (e) => this.events.emit('streaks', e));
     socket.on('avatar:changed', (e) => this.events.emit('avatar', e));

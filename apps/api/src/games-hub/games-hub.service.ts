@@ -192,6 +192,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       ) => Promise<void>)
     | null = null;
 
+  /** Told about every checked result (open-cups.service.ts). */
+  onScore: ((tenantId: string, game: string) => void) | null = null;
+
   constructor(
     private readonly db: TenantDb,
     private readonly realtime: RealtimePublisher,
@@ -2284,6 +2287,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       if (e instanceof MongoServerError && e.code === 11000) return; // already recorded
       throw e;
     }
+    this.onScore?.(tenantId, row.game);
     // Games, brain and win streaks (docs/streaks.md). Never throws.
     void this.streaks.trackGame(tenantId, { ...row, gameCap }).catch(() => undefined);
     // Company leaderboards refresh live; the player hears what the game earned (quietly).

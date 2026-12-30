@@ -22,6 +22,8 @@ import {
   type HubGame,
   type MatchFinder,
   type MyChallenges,
+  type MyParty,
+  type PartyPlayRequest,
   type OnlinePlayer,
   type PlayerCard,
   type RoomView,
@@ -32,7 +34,10 @@ import { useGamesApi } from '@/lib/games-hub';
 import { takeRoomCode } from '@/lib/room-link';
 import { useClock } from './clock';
 import { AskedCard, ChallengeCard, FreePlayers } from './online';
+import { PartyCallCard, PartyInviteCard } from './party';
 import { PlayerFace, recordLine } from './player-face';
+import { GamingProfileDialog } from './profile';
+import { WatchDialog } from './watch';
 import './match.css';
 
 export type Section = 'games' | 'brain';
@@ -66,6 +71,15 @@ interface Finder {
   join: (r: JoinRoomRequest) => Promise<boolean>;
   /** Asks the server again where you are: a game you are still in. */
   reload: () => Promise<void>;
+  /** Your Gaming Party and invitations; null: not known yet, or not open for you. */
+  party: MyParty | null;
+  setParty: (p: MyParty) => void;
+  /** Opens a room for the party, and the way into the one it plays in. */
+  partyPlay: (r: Omit<PartyPlayRequest, 'clientId'>) => Promise<boolean>;
+  partyEnter: () => Promise<boolean>;
+  /** A player from one of your lists; null: your own gaming profile. */
+  openProfile: (key: string | null) => void;
+  openWatch: (roomId: string) => void;
 }
 const FinderContext = React.createContext<Finder | null>(null);
 /** null where nobody can be matched (a guest's page, a preview). */
@@ -155,6 +169,17 @@ export function MatchProvider({
   const [duels, setDuels] = React.useState<MyChallenges | null>(null);
   const [asked, setAsked] = React.useState<{ key: string; id: string } | null>(null);
   const [solo, setSolo] = React.useState<string | null>(null);
+  const [party, setParty] = React.useState<MyParty | null>(null);
+  /** Party cards put away: an invitation, or the call into a room. */
+  const [later, setLater] = React.useState<string[]>([]);
+  const [profile, setProfile] = React.useState<{ key: string | null } | null>(null);
+  const [watching, setWatching] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    void api.match
+      .party()
+      .then(setParty)
+      .catch(() => {});
+  }, [api]);
   const opened = React.useRef<string | null>(null);
   const mine = React.useRef(false);
   const roomRef = React.useRef(onRoom);
@@ -277,12 +302,13 @@ export function MatchProvider({
       .then(take)
       .catch(() => setLooking(false));
   }, [api, take, setLooking]);
-  useEngineChange(['gameMatch', 'gameWaiting', 'gameChallenges'], (e) => {
+  useEngineChange(['gameMatch', 'gameWaiting', 'gameChallenges', 'gameParty'], (e) => {
     if (e.type === 'gameMatch') take(e.finder);
     else if (e.type === 'gameWaiting') {
       if (!mine.current && !openMatchRoom.get())
         setOffer({ game: e.game, name: e.name, key: e.key, roomId: e.roomId });
     } else if (e.type === 'gameChallenges') takeDuels(e.mine);
+    else if (e.type === 'gameParty') setParty(e.mine);
     else if (mine.current)
       void api.match
         .state()
@@ -385,6 +411,12 @@ export function MatchProvider({
     (r: JoinRoomRequest) => into(() => api.match.join(r)),
     [api, into],
   );
+  const partyPlay = React.useCallback(
+    (r: Omit<PartyPlayRequest, 'clientId'>) => into(() => api.match.partyPlay(r)),
+    [api, into],
+  );
+  const partyEnter = React.useCallback(() => into(() => api.match.partyEnter()), [api, into]);
+  const openProfile = React.useCallback((key: string | null) => setProfile({ key }), []);
   const reload = React.useCallback(
     () =>
       api.match
@@ -412,9 +444,39 @@ export function MatchProvider({
       battle,
       join,
       reload,
+      party,
+      setParty,
+      partyPlay,
+      partyEnter,
+      openProfile,
+      openWatch: setWatching,
     }),
-    [state, looking, find, cancel, asked, battle, join, reload],
+    [
+      state,
+      looking,
+      find,
+      cancel,
+      asked,
+      battle,
+      join,
+      reload,
+      party,
+      partyPlay,
+      partyEnter,
+      openProfile,
+    ],
   );
+  const invited = (party?.invites ?? []).filter((i) => !later.includes(i.id)).slice(0, 1);
+  const call = party?.party?.room;
+  const called =
+    call &&
+    call.status === 'lobby' &&
+    !call.joined &&
+    call.players < call.max &&
+    !later.includes(call.roomId)
+      ? party!.party!
+      : null;
+  const putAway = (id: string) => setLater((x) => [...x.slice(-30), id]);
   const big = looking && !small && !!state && state.status !== 'matched';
   return (
     <FinderContext.Provider value={value}>
@@ -438,7 +500,7 @@ export function MatchProvider({
         />
       ) : null}
       {/* One column at the top: these never lie on each other. */}
-      {openDuels.length || (offer && !looking)
+      {openDuels.length || (offer && !looking) || invited.length || called
         ? createPortal(
             <div className="pointer-events-none fixed inset-x-3 top-16 z-[70] mx-auto flex max-w-md flex-col gap-2">
               {duels
@@ -467,7 +529,13 @@ export function MatchProvider({
                       />
                     ))
                 : null}
-              {offer && !looking && !openDuels.length ? (
+              {invited.map((i) => (
+                <PartyInviteCard key={i.id} invite={i} onLater={() => putAway(i.id)} />
+              ))}
+              {called ? (
+                <PartyCallCard party={called} onLater={() => putAway(called.room!.roomId)} />
+              ) : null}
+              {offer && !looking && !openDuels.length && !invited.length && !called ? (
                 <WaitingBanner
                   waiting={offer}
                   solo={!!solo}
@@ -483,6 +551,14 @@ export function MatchProvider({
             document.body,
           )
         : null}
+      {watching ? <WatchDialog roomId={watching} onClose={() => setWatching(null)} /> : null}
+      {profile ? (
+        <GamingProfileDialog
+          player={profile.key}
+          section={section ?? 'games'}
+          onClose={() => setProfile(null)}
+        />
+      ) : null}
       {asking ? (
         <GamePicker
           section={asking.s}

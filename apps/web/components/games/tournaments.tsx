@@ -1,15 +1,29 @@
 'use client';
 import * as React from 'react';
-import { ArrowLeft, CalendarClock, Crown, Medal, Plus, Swords, Trophy, Users } from 'lucide-react';
 import {
+  ArrowLeft,
+  CalendarClock,
+  Crown,
+  Medal,
+  Play,
+  Plus,
+  Swords,
+  Trophy,
+  Users,
+} from 'lucide-react';
+import {
+  BRAIN_GAMES,
   HUB_GAMES,
   STAKES,
   STAKES_LABELS,
   TOURNAMENT_FORMAT_LABELS,
   TOURNAMENT_FORMATS,
   TOURNAMENT_HOURS,
+  anyGameById,
   hubGameTitle,
+  matchableGame,
   uuidv7,
+  type CupSection,
   type Stakes,
   type TournamentFormat,
   type TournamentMatchView,
@@ -19,6 +33,7 @@ import {
 import { Button, Dialog, DialogContent, StateView, Switch, cn } from '@sampledge/ui';
 import { useCompetitionLive } from '@/lib/game-competition';
 import { useTournamentsApi, type TournamentsAdminView } from '@/lib/game-tournaments';
+import './match/match.css';
 import { useTimeLeft } from './missions';
 import { Card, useAct } from './teams';
 
@@ -48,7 +63,17 @@ const when = (iso: string) =>
 // ---------------------------------------------------------------- tab
 
 /** Games → Tournaments: the season board, open/live/finished tournaments, and each bracket. */
-export function TournamentsTab({ focus }: { focus?: string | null }) {
+export function TournamentsTab({
+  focus,
+  section: only = 'games',
+  onPlay,
+}: {
+  focus?: string | null;
+  /** Games and Brain Arena each show their own cups. */
+  section?: CupSection;
+  /** Opens this game to play it. */
+  onPlay?: (game: string) => void;
+}) {
   const api = useTournamentsApi();
   const read = React.useCallback(() => api.list(), [api]);
   const { data, error, reload } = useCompetitionLive(read);
@@ -61,6 +86,7 @@ export function TournamentsTab({ focus }: { focus?: string | null }) {
     return (
       <TournamentPage
         id={open}
+        onPlay={onPlay}
         onBack={() => {
           setOpen(null);
           void reload();
@@ -70,6 +96,11 @@ export function TournamentsTab({ focus }: { focus?: string | null }) {
   if (error && !data)
     return <StateView state="error" title="Tournaments didn’t load" description={error} />;
   if (!data) return <StateView state="loading" title="Loading tournaments…" />;
+  const here = (list: TournamentView[]) => list.filter((t) => t.section === only);
+  const weekly = here([...data.running, ...data.open]).filter((t) => t.official);
+  const running = here(data.running).filter((t) => !t.official);
+  const signUp = here(data.open).filter((t) => !t.official);
+  const finished = here(data.finished);
   const section = (title: string, list: TournamentView[], empty: string, id: string) => (
     <Card title={title} icon={<Trophy />} testId={id}>
       {list.length ? (
@@ -94,6 +125,9 @@ export function TournamentsTab({ focus }: { focus?: string | null }) {
           />
         ) : (
           <>
+            {weekly.length ? (
+              <CupBanners cups={weekly} onOpen={setOpen} onPlay={onPlay} onChanged={reload} />
+            ) : null}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-body text-text-muted">
                 Sign up, play the game during each round, and your best verified result counts.
@@ -106,20 +140,22 @@ export function TournamentsTab({ focus }: { focus?: string | null }) {
             </div>
             {section(
               'Live now',
-              data.running,
+              running,
               'No tournament is running right now.',
               'tournaments-live',
             )}
             {section(
               'Sign-up open',
-              data.open,
+              signUp,
               data.canCreate
-                ? 'Nothing to sign up for yet. Set one up for your colleagues!'
+                ? data.everyone
+                  ? 'Nobody has made a cup of their own right now. Make one, and everybody can sign up.'
+                  : 'Nothing to sign up for yet. Set one up for your colleagues!'
                 : 'Nothing to sign up for yet.',
               'tournaments-open',
             )}
-            {data.finished.length
-              ? section('Recent results', data.finished, '', 'tournaments-finished')
+            {finished.length
+              ? section('Recent results', finished, '', 'tournaments-finished')
               : null}
           </>
         )}
@@ -128,6 +164,8 @@ export function TournamentsTab({ focus }: { focus?: string | null }) {
       {creating ? (
         <CreateTournament
           settings={data.settings}
+          section={only}
+          everyone={data.everyone}
           onClose={() => setCreating(false)}
           onSaved={(t) => {
             setCreating(false);
@@ -136,6 +174,133 @@ export function TournamentsTab({ focus }: { focus?: string | null }) {
         />
       ) : null}
     </div>
+  );
+}
+
+/** The weekly cups of a section, with one button that does the next thing. */
+function CupBanners({
+  cups,
+  onOpen,
+  onPlay,
+  onChanged,
+}: {
+  cups: TournamentView[];
+  onOpen: (id: string) => void;
+  onPlay?: (game: string) => void;
+  onChanged: () => unknown;
+}) {
+  return (
+    <ul className="grid gap-3 sm:grid-cols-2" data-testid="weekly-cups">
+      {cups.map((t) => (
+        <CupBanner key={t.id} t={t} onOpen={onOpen} onPlay={onPlay} onChanged={onChanged} />
+      ))}
+    </ul>
+  );
+}
+
+function CupBanner({
+  t,
+  onOpen,
+  onPlay,
+  onChanged,
+}: {
+  t: TournamentView;
+  onOpen: (id: string) => void;
+  onPlay?: (game: string) => void;
+  onChanged: () => unknown;
+}) {
+  const api = useTournamentsApi();
+  const act = useAct();
+  const [busy, setBusy] = React.useState(false);
+  const left = useTimeLeft(t.status === 'running' ? t.endsAt : t.startsAt);
+  const best = t.format === 'score';
+  const join = async () => {
+    setBusy(true);
+    const r = await act(
+      () => api.act(t.id, 'join'),
+      best ? 'You’re in! Your best result of the week counts' : 'You’re in! It starts on Friday',
+    );
+    setBusy(false);
+    if (r) void onChanged();
+  };
+  return (
+    <li
+      className={cn(
+        'sc-cup flex min-w-0 flex-col gap-3 rounded-3xl p-4 text-white',
+        best ? 'sc-cup-week' : 'sc-cup-duel',
+      )}
+      data-testid={`cup-${t.format}`}
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="sc-cup-icon" aria-hidden>
+          {anyGameById(t.game)?.emoji ?? '🏆'}
+        </span>
+        <span className="min-w-0">
+          <span className="block text-meta font-bold uppercase tracking-wide opacity-90">
+            {best ? 'Weekly cup' : 'Friday knockout'}
+          </span>
+          <span className="block truncate text-title font-black">{hubGameTitle(t.game)}</span>
+        </span>
+      </div>
+      <p className="text-label opacity-95">
+        {best ? 'Your best result this week counts.' : 'One against one, a new round every day.'}{' '}
+        {t.playerCount} {t.playerCount === 1 ? 'player' : 'players'}
+        {left ? ` · ${best ? left : `starts in ${left.replace(' left', '')}`}` : ''}
+      </p>
+      <p className="text-meta opacity-90">{prizeLine(t)}</p>
+      <div className="mt-auto flex flex-wrap gap-2">
+        {t.canJoin ? (
+          <button type="button" className="sc-cup-go" disabled={busy} onClick={() => void join()}>
+            Sign up
+          </button>
+        ) : t.joined && t.status === 'running' && onPlay ? (
+          <button type="button" className="sc-cup-go" onClick={() => onPlay(t.game)}>
+            <Play className="size-4" /> Play now
+          </button>
+        ) : t.joined ? (
+          <span className="rounded-full bg-white/20 px-3 py-2 text-label font-bold">
+            ✓ You’re in
+          </span>
+        ) : null}
+        <button type="button" className="sc-cup-more" onClick={() => onOpen(t.id)}>
+          {best ? 'Standings' : t.status === 'running' ? 'Bracket' : 'Details'}
+        </button>
+      </div>
+    </li>
+  );
+}
+
+const prizeLine = (t: TournamentView) =>
+  t.prizes.some(Boolean)
+    ? `${t.prizes.map((p, i) => `${MEDALS[i]} ${p}`).join('  ')} points${
+        t.minPlayed ? ` when ${t.minPlayed} or more people play` : ''
+      }`
+    : 'For fun, without points';
+
+/** This week's cups of a section on its first page and in the Gaming Arena. */
+export function WeeklyCups({
+  section,
+  onOpen,
+  onPlay,
+}: {
+  section: CupSection;
+  onOpen: (id: string) => void;
+  onPlay?: (game: string) => void;
+}) {
+  const api = useTournamentsApi();
+  const read = React.useCallback(() => api.list(), [api]);
+  const { data, reload } = useCompetitionLive(read);
+  const cups = data
+    ? [...data.running, ...data.open].filter((t) => t.official && t.section === section)
+    : [];
+  if (!data?.settings.enabled || !cups.length) return null;
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="flex items-center gap-2 text-title font-bold">
+        <Trophy className="size-5 text-accent" /> Cups of this week
+      </h2>
+      <CupBanners cups={cups} onOpen={onOpen} onPlay={onPlay} onChanged={reload} />
+    </section>
   );
 }
 
@@ -240,7 +405,15 @@ function SeasonCard() {
 
 // ---------------------------------------------------------------- page
 
-function TournamentPage({ id, onBack }: { id: string; onBack: () => void }) {
+function TournamentPage({
+  id,
+  onPlay,
+  onBack,
+}: {
+  id: string;
+  onPlay?: (game: string) => void;
+  onBack: () => void;
+}) {
   const api = useTournamentsApi();
   const act = useAct();
   const read = React.useCallback(() => api.view(id), [api, id]);
@@ -283,25 +456,28 @@ function TournamentPage({ id, onBack }: { id: string; onBack: () => void }) {
             <p className="opacity-90">
               {hubGameTitle(t.game)} · {TOURNAMENT_FORMAT_LABELS[t.format]} ·{' '}
               {t.format === 'knockout' ? `${HOURS[t.hours]} per round` : HOURS[t.hours]} ·{' '}
-              {t.playerCount}/{t.maxPlayers} players · by {t.createdByName}
+              {t.official ? t.playerCount : `${t.playerCount}/${t.maxPlayers}`} players · by{' '}
+              {t.createdByName}
             </p>
             {t.description ? <p className="mt-1 max-w-xl opacity-90">{t.description}</p> : null}
             <p className="mt-2 text-label opacity-90">
-              Prizes: {t.prizes.map((p, i) => `${MEDALS[i]} ${p}`).join('  ')} points
+              {prizeLine(t)}
               {t.preview
                 ? ` · each match: win +${t.preview.win}${t.preview.deducts ? `, loss −${t.preview.loss}` : ''}`
                 : ''}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {t.status === 'registering' ? (
-              t.joined ? (
-                <Button variant="secondary" onClick={() => run('leave', 'You left')}>
-                  Leave
-                </Button>
-              ) : (
-                <Button onClick={() => run('join', 'You’re in! Good luck')}>Sign up</Button>
-              )
+            {t.canJoin ? (
+              <Button onClick={() => run('join', 'You’re in! Good luck')}>Sign up</Button>
+            ) : t.joined && t.status === 'registering' ? (
+              <Button variant="secondary" onClick={() => run('leave', 'You left')}>
+                Leave
+              </Button>
+            ) : t.status === 'running' && t.joined && !t.mine?.out && onPlay ? (
+              <Button onClick={() => onPlay(t.game)}>
+                <Play className="size-4" /> Play now
+              </Button>
             ) : null}
             {t.canManage && t.status === 'registering' ? (
               <Button variant="secondary" onClick={() => run('start', 'Tournament started')}>
@@ -464,10 +640,15 @@ function MatchBox({ m }: { m: TournamentMatchView }) {
 
 function CreateTournament({
   settings,
+  section,
+  everyone,
   onClose,
   onSaved,
 }: {
   settings: TournamentSettings;
+  section: CupSection;
+  /** For everybody on SampConnect: a cup for fun, without points. */
+  everyone: boolean;
   onClose: () => void;
   onSaved: (t: TournamentView) => void;
 }) {
@@ -475,7 +656,14 @@ function CreateTournament({
   const act = useAct();
   const [name, setName] = React.useState('');
   const [description, setDescription] = React.useState('');
-  const [game, setGame] = React.useState(HUB_GAMES[0]!.id);
+  const games = React.useMemo(
+    () =>
+      everyone
+        ? (section === 'brain' ? BRAIN_GAMES : HUB_GAMES).filter((g) => matchableGame(g))
+        : HUB_GAMES,
+    [everyone, section],
+  );
+  const [game, setGame] = React.useState(games[0]!.id);
   const [format, setFormat] = React.useState<TournamentFormat>('knockout');
   const [stakes, setStakes] = React.useState<Stakes>('medium');
   const [hours, setHours] = React.useState<number>(24);
@@ -527,20 +715,26 @@ function CreateTournament({
               className={field}
             />
           </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-label font-semibold">About it (optional)</span>
-            <input
-              value={description}
-              maxLength={300}
-              onChange={(e) => setDescription(e.target.value)}
-              className={field}
-            />
-          </label>
+          {everyone ? (
+            <p className="rounded-xl bg-accent-soft p-3 text-label">
+              Everybody can sign up. It is for fun: no points are won or lost.
+            </p>
+          ) : (
+            <label className="flex flex-col gap-1">
+              <span className="text-label font-semibold">About it (optional)</span>
+              <input
+                value={description}
+                maxLength={300}
+                onChange={(e) => setDescription(e.target.value)}
+                className={field}
+              />
+            </label>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1">
               <span className="text-label font-semibold">Game</span>
               <select value={game} onChange={(e) => setGame(e.target.value)} className={field}>
-                {HUB_GAMES.map((g) => (
+                {games.map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.emoji} {g.title}
                   </option>
@@ -601,7 +795,7 @@ function CreateTournament({
                 className={field}
               />
             </label>
-            {format === 'knockout' ? (
+            {format === 'knockout' && !everyone ? (
               <label className="flex flex-col gap-1">
                 <span className="text-label font-semibold">Match stakes</span>
                 <select
@@ -618,39 +812,46 @@ function CreateTournament({
               </label>
             ) : null}
           </div>
-          <div>
-            <div className="mb-1 text-label font-semibold">
-              Prizes (points, at most {settings.maxPrize} each)
+          {everyone ? null : (
+            <div>
+              <div className="mb-1 text-label font-semibold">
+                Prizes (points, at most {settings.maxPrize} each)
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {prizes.map((p, i) => (
+                  <label key={i} className="flex items-center gap-1">
+                    <span>{MEDALS[i]}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={settings.maxPrize}
+                      value={p}
+                      aria-label={`Prize for place ${i + 1}`}
+                      onChange={(e) =>
+                        setPrizes(
+                          prizes.map((x, j) =>
+                            j === i
+                              ? Math.max(
+                                  0,
+                                  Math.min(settings.maxPrize, Number(e.target.value) || 0),
+                                )
+                              : x,
+                          ),
+                        )
+                      }
+                      className={cn(field, 'w-full')}
+                    />
+                  </label>
+                ))}
+              </div>
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              {prizes.map((p, i) => (
-                <label key={i} className="flex items-center gap-1">
-                  <span>{MEDALS[i]}</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={settings.maxPrize}
-                    value={p}
-                    aria-label={`Prize for place ${i + 1}`}
-                    onChange={(e) =>
-                      setPrizes(
-                        prizes.map((x, j) =>
-                          j === i
-                            ? Math.max(0, Math.min(settings.maxPrize, Number(e.target.value) || 0))
-                            : x,
-                        ),
-                      )
-                    }
-                    className={cn(field, 'w-full')}
-                  />
-                </label>
-              ))}
-            </div>
-          </div>
+          )}
           <p className="text-meta text-text-muted">
             {format === 'knockout'
-              ? 'Players are seeded by season points. Each round, the better best result in the game goes through. Match points follow the workspace’s tournament rules.'
-              : 'Everyone plays during the window; the best single result ranks. Only prizes are paid.'}
+              ? 'Players are seeded by season points. Each round, the better best result in the game goes through.' +
+                (everyone ? '' : ' Match points follow the workspace’s tournament rules.')
+              : 'Everyone plays during the window; the best single result ranks.' +
+                (everyone ? '' : ' Only prizes are paid.')}
           </p>
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={onClose}>
