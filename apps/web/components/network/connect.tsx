@@ -523,7 +523,8 @@ export function MainAction({
       >
         <Button
           size={size}
-          className={className}
+          // The small round button makes room for the date.
+          className={cn(className, iconOnly && from && 'w-auto whitespace-nowrap px-2 text-xs')}
           disabled={busy}
           variant={blocked ? 'secondary' : 'primary'}
           // Still answers a press: on a phone there is no tooltip to say why.
@@ -536,8 +537,12 @@ export function MainAction({
           }
           data-testid="connect"
         >
-          {from && !iconOnly ? (
-            say(`From ${from}`)
+          {from ? (
+            iconOnly ? (
+              from
+            ) : (
+              say(`From ${from}`)
+            )
           ) : (
             <>
               {blocked ? <Clock /> : r.needsMessage ? <PenLine /> : <UserPlus />} {say('Connect')}

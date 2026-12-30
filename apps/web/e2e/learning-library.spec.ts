@@ -434,9 +434,16 @@ test('news: asks again after half an hour, and says when it can’t', async ({ p
   await calm(page.getByTestId('news-list')).toBeVisible();
   const n = () => asked.filter((a) => a.startsWith('GET news?')).length;
   const was = n();
-  await page.clock.runFor(20 * 60_000);
+  // Minute by minute: in one jump the sign-in, which is renewed on the way, runs into its time limit.
+  const minutes = async (m: number) => {
+    for (let i = 0; i < m; i++) {
+      await page.clock.runFor(60_000);
+      await page.waitForTimeout(100);
+    }
+  };
+  await minutes(20);
   expect(n()).toBe(was);
-  await page.clock.runFor(12 * 60_000);
+  await minutes(12);
   await expect.poll(n).toBeGreaterThan(was);
   await page.route(/\/v1\/learning\/news\?/, (r) => r.fulfill({ status: 503, json: { error: { code: 'X', message: 'The server is busy' } } })); // prettier-ignore
   await page.getByTestId('news-cats').getByRole('button', { name: /^Health|^Science/ }).first().click(); // prettier-ignore
@@ -474,11 +481,6 @@ test('books: find, read, keep a place, and go on from there', async ({ page }) =
   await pick(page, 'reader-text', 'Line 2 of chapter 1');
   await page.getByTestId('ink-pink').click();
   await expect(text.locator('mark')).toHaveText('Line 2 of chapter 1');
-  await text.locator('mark').click();
-  await page.getByTestId('note-text').fill('Ask about the lamp');
-  await sound(page, 'note');
-  await page.getByTestId('note-save').click();
-  await expect(page.getByTestId('note-sheet')).toHaveCount(0);
   await expect(page.getByTestId('chapter-opening')).toContainText('Chapter 1 of 2, 10 min');
   await expect(place).toContainText('Page 1 of 16, 0%');
   await page.emulateMedia({ media: 'print' });
@@ -534,6 +536,12 @@ test('books: find, read, keep a place, and go on from there', async ({ page }) =
     .getByRole('button', { name: /^Chapter 1/ })
     .click();
   await expect(text).toContainText('Line 1 of chapter 1');
+  // A highlight takes a note too, and My Reading finds it.
+  await text.locator('mark').click();
+  await page.getByTestId('note-text').fill('Ask about the lamp');
+  await sound(page, 'note');
+  await page.getByTestId('note-save').click();
+  await expect(page.getByTestId('note-sheet')).toHaveCount(0);
 
   for (const look of ['Light', 'Warm', 'Sepia', 'Dark']) {
     await page.getByTestId('reader-look').click();
