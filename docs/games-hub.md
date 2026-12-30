@@ -225,13 +225,13 @@ game.
 
 ## Player names
 
-Everyone can pick a **player name** (My stats → Your player name). It shows instead of the profile
+Everyone can pick a **player name** ([My Gaming Profile](gaming-profile.md)). It shows instead of the profile
 name in rooms, lobbies, scoreboards, the company leaderboard, challenges, match results and
 player cards; without one, the profile name shows.
 
-- 3 to 20 characters, letters/numbers/spaces/`.`/`_`/`-`. Unique per workspace, ignoring case,
+- 3 to 20 characters, letters/numbers/spaces/`.`/`_`/`-`. Unique in all of SampConnect, ignoring case,
   spaces, punctuation and look-alike characters (`gamerNameKey`; unique index `gamer_name`,
-  migration 117). Rude words are refused, also when disguised (`gamerNameProblem`, same check on
+  migration 117, and `gaming_identities`, migration 217). Rude words are refused, also when disguised (`gamerNameProblem`, same check on
   web, phone and server); names like Admin or SampConnect are reserved.
 - `GET /v1/games/names` → `{ names: { userId: name }, mine }` (cached 60 s per workspace).
   `PUT /v1/games/me/name` `{ name | null }` (null = use profile name; 10 changes an hour).

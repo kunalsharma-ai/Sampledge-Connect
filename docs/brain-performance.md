@@ -137,7 +137,7 @@ not intelligence and not an IQ test) stands next to them everywhere.
 ## Dashboard
 
 **Gaming & Brain Performance Dashboard**: `GET /v1/brain/performance/overview`, shown in Brain Arena and in
-Games → My dashboard, on web and phone.
+My Gaming Profile → Statistics, on web and phone.
 It shows games, wins, hours played, points and achievements, the rank, the eight skills, a week-by-week
 chart, personal records and this month's points among the people you can play with. Every figure is counted
 from finished games; someone who hasn't played sees an empty state and no made-up numbers.
