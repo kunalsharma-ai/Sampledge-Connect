@@ -467,7 +467,7 @@ export function PlayerProfileDialog({ userId, onClose }: { userId: string; onClo
                       className="rounded-xl border border-border bg-surface p-2 text-center"
                     >
                       <div className="text-meta text-text-muted">{PERIOD_LABEL[r.period][0]}</div>
-                      <div className="text-title font-black tabular-nums">
+                      <div className="whitespace-nowrap text-label font-black tabular-nums sm:text-title">
                         {r.rank ? `#${r.rank}` : '–'}
                       </div>
                       <div className="text-meta text-text-subtle">of {r.of}</div>
@@ -605,9 +605,12 @@ export function RewardTableCard({ gameId }: { gameId: string }) {
       </div>
       <div className="grid grid-cols-3 gap-2 max-[359px]:grid-cols-2">
         {t.rows.map((r) => (
-          <div key={r.difficulty} className="rounded-xl bg-surface-raised p-2.5 text-center">
+          <div
+            key={r.difficulty}
+            className="rounded-xl bg-surface-raised px-1.5 py-2.5 text-center"
+          >
             <div className="text-meta font-semibold">{DIFF_LABEL[r.difficulty]}</div>
-            <div className="text-title font-black tabular-nums">
+            <div className="whitespace-nowrap text-label font-black tabular-nums sm:text-title">
               {r.from === r.to ? r.to : `${r.from}–${r.to}`}
             </div>
             {r.timeLimitSec ? (
