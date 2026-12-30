@@ -3,7 +3,7 @@ import * as React from 'react';
 import { REMOVED_LINK_TEXT, splitRemoved, type RemovedLink } from '@sampledge/contracts';
 import { useT } from '@sampledge/i18n/react';
 import { cn } from '@sampledge/ui';
-import { ShieldAlert, ShieldX } from 'lucide-react';
+import { ShieldAlert, ShieldBan } from 'lucide-react';
 
 /** Stands where a dangerous link was taken out (docs/security.md → Links). Pressing it says why. */
 export function RemovedLinkSign({ kind, own }: { kind: RemovedLink; own?: boolean }) {
@@ -26,7 +26,7 @@ export function RemovedLinkSign({ kind, own }: { kind: RemovedLink; own?: boolea
           : 'border-danger/45 bg-danger/10 text-text',
       )}
     >
-      <ShieldX className={cn('mt-0.5 size-4 shrink-0', !own && 'text-danger')} aria-hidden />
+      <ShieldBan className={cn('mt-0.5 size-4 shrink-0', !own && 'text-danger')} aria-hidden />
       <span className="min-w-0">
         {t(label)}
         {open ? (

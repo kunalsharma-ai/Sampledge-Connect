@@ -9,15 +9,15 @@ import {
   type Conversation,
   type LinkOpening,
   type LinkVerdict,
+  type MadpLinkPage,
+  type MadpLinkRecord,
   type MadpSecurity,
   type Message,
   type PanelAuditEntry,
   type PanelLaunchTicket,
   type SecurityChangedEvent,
-  type SecurityIncidentPage,
   type SecurityNotice,
   type Session,
-  type ThreatIncident,
 } from '@sampledge/contracts';
 import type { OneResponse } from '../src/link-previews/safe-fetch.js';
 import { Incidents } from '../src/security/incidents.service.js';
@@ -106,7 +106,7 @@ const verdict = async (url: string) =>
   ok(await as<LinkVerdict>(b, 'POST', '/v1/security/links/check', { url }));
 const security = async () => ok(await admin<MadpSecurity>('GET', 'security'));
 const records = async (view: string) =>
-  ok(await admin<SecurityIncidentPage>('GET', `security/links?view=${view}`)).items;
+  ok(await admin<MadpLinkPage>('GET', `security/links?view=${view}`)).items;
 
 beforeAll(async () => {
   h = await startHarness(
@@ -326,24 +326,25 @@ describe('reports, and MADP', () => {
     const [i] = await records('reported');
     expect(i).toMatchObject({
       status: 'held',
-      person: { id: a.user.userId },
-      link: { host: 'new-scam.example', address: '' },
+      sender: { personId: 'demo-ana', name: 'Demo ana' },
+      website: 'new-scam.example',
+      address: null,
       reports: [{ reason: 'scam_website', by: 'Demo bo', note: 'asks for money' }],
     });
     // The list never carries what may be personal in an address.
     expect(JSON.stringify(await records('all'))).not.toContain('mia@example.com');
-    expect((await records('pending')).map((x) => x.incidentId)).toContain(i!.incidentId);
-    expect(
-      ok(await admin<ThreatIncident>('GET', `security/links/${i!.incidentId}`)).link!.address,
-    ).toContain('win?email=');
+    expect((await records('pending')).map((x) => x.id)).toContain(i!.id);
+    expect(ok(await admin<MadpLinkRecord>('GET', `security/links/${i!.id}`)).address).toContain(
+      'win?email=',
+    );
     ok(await admin('POST', 'security/websites', { action: 'block', website: 'new-scam.example' }));
     ok(
-      await admin('POST', `security/links/${i!.incidentId}/decision`, {
+      await admin('POST', `security/links/${i!.id}/decision`, {
         action: 'confirm',
         note: '',
       }),
     );
-    expect((await records('pending')).map((x) => x.incidentId)).not.toContain(i!.incidentId);
+    expect((await records('pending')).map((x) => x.id)).not.toContain(i!.id);
     await new Promise((r) => setTimeout(r, 50));
     expect((await deliver('again https://sub.new-scam.example/')).text).toBe(
       `again ${REMOVED_LINKS.listed}`,
@@ -365,7 +366,7 @@ describe('reports, and MADP', () => {
     ok(await as(a, 'POST', '/v1/security/reports', { ref: n.ref, reason: 'mistake' }));
     const i = (await records('mistakes')).find((x) => x.ref === n.ref)!;
     expect((await records('pending')).map((x) => x.ref)).toContain(n.ref);
-    ok(await admin('POST', `security/links/${i.incidentId}/decision`, { action: 'release' }));
+    ok(await admin('POST', `security/links/${i.id}/decision`, { action: 'release' }));
     expect((await deliver(`tool ${link}`)).text).toBe(`tool ${link}`);
   });
 

@@ -3,6 +3,7 @@ import type { Filter } from 'mongodb';
 import {
   LINK_REPORT_REASONS,
   MadpLinkPolicySchema,
+  SECURITY_FINDINGS,
   SECURITY_LEVEL_INFO,
   SecurityDecisionSchema,
   SecurityIncidentQuerySchema,
@@ -14,7 +15,9 @@ import {
   tenantCan,
   type IncidentView,
   type LinkVerdict,
+  type MadpLinkPage,
   type MadpLinkPolicy,
+  type MadpLinkRecord,
   type MadpSecurity,
   type SecurityPolicy,
   type SecurityIncidentPage,
@@ -709,22 +712,45 @@ export class SecurityAdmin implements OnModuleInit {
       },
     };
   }
-  async madpList(query: unknown) {
+  private async madpRecords(items: ThreatIncident[], full: boolean): Promise<MadpLinkRecord[]> {
+    const users = items.flatMap((i) => (i.person ? [i.person.id] : []));
+    const rows = await this.db.raw
+      .collection<{ _id: string; userId: string; mergedInto: string | null }>('panel_people')
+      .find({ userId: { $in: users }, mergedInto: null }, { projection: { userId: 1 } })
+      .toArray();
+    const person = new Map(rows.map((r) => [r.userId, r._id]));
+    return items.map((i) => ({
+      id: i.incidentId,
+      ref: i.ref,
+      at: i.at,
+      level: i.level,
+      status: i.status,
+      destination: i.destination,
+      reportedBy: i.reportedBy,
+      reports: i.reports,
+      messageRef: i.messageRef,
+      history: i.history,
+      website: i.link?.host ?? '',
+      endsAt: i.link?.endsAt ?? null,
+      address: full ? (i.link?.address ?? null) : null,
+      why: i.findings.map((f) => SECURITY_FINDINGS[f].text),
+      sender: i.person && { personId: person.get(i.person.id) ?? null, name: i.person.name },
+      can: { release: i.can.release, confirm: i.can.confirm },
+    }));
+  }
+  /** The list shows the website; the full address, with what may be personal in it, is opened. */
+  async madpList(query: unknown): Promise<MadpLinkPage> {
     const { s } = await this.madp('system');
-    const page = await this.listIn(s, query);
-    // The list shows the website; the full address, with what may be personal in it, is opened.
-    return {
-      ...page,
-      items: page.items.map((i) => ({ ...i, link: i.link && { ...i.link, address: '' } })),
-    };
+    const { items, next, total } = await this.listIn(s, query);
+    return { items: await this.madpRecords(items, false), next, total };
   }
-  async madpOne(id: string, by: string) {
+  async madpOne(id: string, by: string): Promise<MadpLinkRecord> {
     const { s, who } = await this.madp(by);
-    return this.oneIn(s, id, who);
+    return (await this.madpRecords([await this.oneIn(s, id, who)], true))[0]!;
   }
-  async madpDecide(id: string, body: unknown, by: string) {
+  async madpDecide(id: string, body: unknown, by: string): Promise<MadpLinkRecord> {
     const { s, who } = await this.madp(by);
-    return this.decideIn(s, id, body, who);
+    return (await this.madpRecords([await this.decideIn(s, id, body, who)], false))[0]!;
   }
 
   private readonly linkPart = (p: SecurityPolicy): MadpLinkPolicy => {

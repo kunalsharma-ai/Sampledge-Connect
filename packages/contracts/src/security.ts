@@ -633,6 +633,36 @@ export interface MadpSecurity {
   lists: { name: string; entries: number; at: string | null; error: string | null }[];
 }
 
+/** One line of MADP's lists. The full address comes only with the one record, and that is written down. */
+export type MadpLinkRecord = Pick<
+  ThreatIncident,
+  | 'ref'
+  | 'at'
+  | 'level'
+  | 'status'
+  | 'destination'
+  | 'reportedBy'
+  | 'reports'
+  | 'messageRef'
+  | 'history'
+> & {
+  id: string;
+  website: string;
+  /** Where it ended after its redirects, when that is another website. */
+  endsAt: string | null;
+  address: string | null;
+  /** In words. */
+  why: string[];
+  /** Who sent it. `personId` is MADP's own person; null for somebody of the full app. */
+  sender: { personId: string | null; name: string } | null;
+  can: { release: boolean; confirm: boolean };
+};
+export interface MadpLinkPage {
+  items: MadpLinkRecord[];
+  next: string | null;
+  total: number;
+}
+
 /** Socket `security:changed`. `queue`: for security admins, reload what you show. */
 export interface SecurityChangedEvent {
   kind: 'released' | 'confirmed' | 'blocked' | 'queue' | 'link_removed';

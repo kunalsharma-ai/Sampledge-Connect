@@ -201,31 +201,34 @@ from MADP have none.
 MADP's key is in the connection code (`scmadp_…`, kept here only as a hash); the header `X-Madp-Actor` names the admin for the audit log. Each panel has its own key,
 made by MADP and shown once.
 
-| Route                                                        | Who    | What                                              |
-| ------------------------------------------------------------ | ------ | ------------------------------------------------- |
-| `GET, PATCH /v1/panel-network/admin/settings`                | MADP   | Main switch, sections, messaging, files, notice   |
-| `GET /v1/panel-network/admin/panels`, `PUT …/:panel`         | MADP   | Panels, their addresses, `join` or `notice`       |
-| `POST /v1/panel-network/admin/panels/:panel/key`             | MADP   | A new key for the panel                           |
-| `POST /v1/panel-network/admin/people`                        | MADP   | Accounts, with `dryRun`                           |
-| `GET /v1/panel-network/admin/knocks`, `POST …/answers`       | MADP   | Who waits at the door, and why                    |
-| `POST /v1/panel-network/admin/people/:id/suspend`, `restore` | MADP   | Moderation                                        |
-| `GET /v1/panel-network/admin/counts`                         | MADP   | People per state and per panel                    |
-| `GET /v1/panel-network/admin/reports`, `POST …/:id/action`   | MADP   | Reports from members and what was decided         |
-| `GET /v1/panel-network/admin/basics/wanted`, `POST …/basics` | MADP   | Who needs basic information, and the answers      |
-| `GET, PATCH /v1/panel-network/admin/profile-options`         | MADP   | Attributes, badges, tabs and filters              |
-| `GET /v1/panel-network/admin/verifications`, `POST …/:id`    | MADP   | Titles somebody asked to have checked             |
-| `GET /v1/panel-network/admin/jobs`, `…/settings`             | MADP   | [Jobs](jobs.md)                                   |
-| `…/v1/panel-network/admin/community-posts/…`                 | MADP   | [Community Posts](community-posts.md)             |
-| `GET /v1/panel-network/admin/audit`, `GET …/analytics`       | MADP   | Who changed what; numbers                         |
-| `GET /v1/panel-network/admin/country-checks`                 | MADP   | Addresses that don't match the profile's country  |
-| `GET /v1/panel-network/admin/grievances`, `POST …/answers`   | MADP   | Complaints                                        |
-| `GET /v1/panel-network/admin/support`, `GET …/:id`           | MADP   | Support chats, one chat                           |
-| `POST …/support/:id/messages`, `PATCH …/:id`, `GET …/files`  | MADP   | Answer, close or open, a file                     |
-| `POST /v1/panel-network/news`                                | Panel  | Numbers for the bell of its dashboard             |
-| `GET, POST /v1/connect/support/:panel`, `…/files`            | Member | The member's chat with the panel's team           |
-| `POST /v1/panel-network/launch`                              | Panel  | A one-use address for its signed-in member (60 s) |
-| `GET /v1/panel-network/me`, `POST …/join`, `…/leave`         | Member | State and sections, joining, leaving              |
-| `GET, POST /v1/connect/grievances`                           | Member | The member's complaints                           |
+| Route                                                        | Who    | What                                                  |
+| ------------------------------------------------------------ | ------ | ----------------------------------------------------- |
+| `GET, PATCH /v1/panel-network/admin/settings`                | MADP   | Main switch, sections, messaging, files, notice       |
+| `GET /v1/panel-network/admin/panels`, `PUT …/:panel`         | MADP   | Panels, their addresses, `join` or `notice`           |
+| `POST /v1/panel-network/admin/panels/:panel/key`             | MADP   | A new key for the panel                               |
+| `POST /v1/panel-network/admin/people`                        | MADP   | Accounts, with `dryRun`                               |
+| `GET /v1/panel-network/admin/knocks`, `POST …/answers`       | MADP   | Who waits at the door, and why                        |
+| `POST /v1/panel-network/admin/people/:id/suspend`, `restore` | MADP   | Moderation                                            |
+| `GET /v1/panel-network/admin/counts`                         | MADP   | People per state and per panel                        |
+| `GET /v1/panel-network/admin/reports`, `POST …/:id/action`   | MADP   | Reports from members and what was decided             |
+| `GET /v1/panel-network/admin/basics/wanted`, `POST …/basics` | MADP   | Who needs basic information, and the answers          |
+| `GET, PATCH /v1/panel-network/admin/profile-options`         | MADP   | Attributes, badges, tabs and filters                  |
+| `GET /v1/panel-network/admin/verifications`, `POST …/:id`    | MADP   | Titles somebody asked to have checked                 |
+| `GET /v1/panel-network/admin/jobs`, `…/settings`             | MADP   | [Jobs](jobs.md)                                       |
+| `…/v1/panel-network/admin/community-posts/…`                 | MADP   | [Community Posts](community-posts.md)                 |
+| `GET, PATCH /v1/panel-network/admin/security`                | MADP   | [Link security](security.md#links): numbers, settings |
+| `POST …/security/websites`                                   | MADP   | Trust, block or forget one website                    |
+| `GET …/security/links`, `GET …/:id`, `POST …/:id/decision`   | MADP   | Reported and removed links, one of them, decide       |
+| `GET /v1/panel-network/admin/audit`, `GET …/analytics`       | MADP   | Who changed what; numbers                             |
+| `GET /v1/panel-network/admin/country-checks`                 | MADP   | Addresses that don't match the profile's country      |
+| `GET /v1/panel-network/admin/grievances`, `POST …/answers`   | MADP   | Complaints                                            |
+| `GET /v1/panel-network/admin/support`, `GET …/:id`           | MADP   | Support chats, one chat                               |
+| `POST …/support/:id/messages`, `PATCH …/:id`, `GET …/files`  | MADP   | Answer, close or open, a file                         |
+| `POST /v1/panel-network/news`                                | Panel  | Numbers for the bell of its dashboard                 |
+| `GET, POST /v1/connect/support/:panel`, `…/files`            | Member | The member's chat with the panel's team               |
+| `POST /v1/panel-network/launch`                              | Panel  | A one-use address for its signed-in member (60 s)     |
+| `GET /v1/panel-network/me`, `POST …/join`, `…/leave`         | Member | State and sections, joining, leaving                  |
+| `GET, POST /v1/connect/grievances`                           | Member | The member's complaints                               |
 
 ## Setting it up
 
