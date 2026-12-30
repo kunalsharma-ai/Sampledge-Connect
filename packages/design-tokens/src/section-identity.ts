@@ -37,6 +37,7 @@ export type SectionKey =
   | 'platform'
   | 'people'
   | 'jobs'
+  | 'live-now'
   | 'community-posts'
   | 'communities'
   | 'notifications'
@@ -286,6 +287,12 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     work: { from: '#BE123C', via: '#FB7185', to: '#F59E0B' },
     motion: 'sparkle',
     scene: 'spark',
+  },
+  'live-now': {
+    vibe: 'Deep teal to live green, waves of people arriving',
+    work: { from: '#07474C', via: '#0D8A80', to: '#22C55E' },
+    motion: 'pulse',
+    scene: 'rings',
   },
   'community-posts': {
     vibe: 'Warm coral to violet, news that is carried on',

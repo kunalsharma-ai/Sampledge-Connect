@@ -125,7 +125,11 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/connect/people/options', section: 'network' },
   { methods: 'GET POST', path: '/v1/network/saved-searches' },
   { methods: 'DELETE', path: '/v1/network/saved-searches/:id' },
-  { methods: READ, path: '/v1/network/config', section: ['network', 'rewards-benefits'] },
+  {
+    methods: READ,
+    path: '/v1/network/config',
+    section: ['network', 'live-now', 'rewards-benefits'],
+  },
 
   // Jobs: open to every member, text and two kinds of file (docs/jobs.md).
   { methods: 'GET POST', path: '/v1/jobs', section: 'jobs' },
@@ -182,7 +186,11 @@ const ROUTES: PanelRoute[] = [
   { methods: 'PUT', path: '/v1/benefits/mine/:id/used' },
 
   { methods: READ, path: '/v1/network/active', section: 'network' },
-  { methods: READ, path: '/v1/network/people/:id/mutual', section: 'network' },
+  // LIVE NOW (docs/live-now.md), and what its cards need where Network itself is off.
+  { methods: READ, path: '/v1/network/live-now', section: 'live-now' },
+  { methods: READ, path: '/v1/network/live-now/beat', section: 'live-now' },
+  { methods: READ, path: '/v1/network/live-now/pulse', section: 'live-now' },
+  { methods: READ, path: '/v1/network/people/:id/mutual', section: ['network', 'live-now'] },
   { methods: READ, path: '/v1/network/requests/history', section: 'network' },
   { methods: READ, path: '/v1/network/discover', section: 'network' },
   { methods: READ, path: '/v1/network/discover/typeahead', section: 'network' },
@@ -192,10 +200,10 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/network/suggestions', section: 'network' },
   { methods: 'DELETE', path: '/v1/network/suggestions/:id', section: 'network' },
   { methods: READ, path: '/v1/network/shelves', section: 'network' },
-  { methods: READ, path: '/v1/network/people/:id', section: 'network' },
-  { methods: 'GET POST', path: '/v1/network/requests', section: 'network' },
-  { methods: 'DELETE', path: '/v1/network/requests/:id', section: 'network' },
-  { methods: 'POST', path: '/v1/network/requests/:id/respond', section: 'network' },
+  { methods: READ, path: '/v1/network/people/:id', section: ['network', 'live-now'] },
+  { methods: 'GET POST', path: '/v1/network/requests', section: ['network', 'live-now'] },
+  { methods: 'DELETE', path: '/v1/network/requests/:id', section: ['network', 'live-now'] },
+  { methods: 'POST', path: '/v1/network/requests/:id/respond', section: ['network', 'live-now'] },
   { methods: READ, path: '/v1/network/connections' },
   { methods: 'DELETE', path: '/v1/network/connections/:id', section: 'network' },
   { methods: READ, path: '/v1/network/follows', section: 'network' },

@@ -55,6 +55,7 @@ on the phone.
 
 - **My Calendar** ([my-calendy.md](my-calendy.md)) is in Connect, after MySpace: a person's own events,
   reminders and special days. Work meetings stay in Calendar & Meetings.
+- **LIVE NOW** ([live-now.md](live-now.md)) is in Connect, after Network: who is online right now.
 - **Learning Hub** ([learning-hub.md](learning-hub.md)) is in Connect only, after Brain Arena.
 - AI Assistant, Workspace admin, Integrations, Billing, Branding and Security & Compliance are
   not menu entries: they are tabs of the one **Settings** area ([settings.md](settings.md)).
