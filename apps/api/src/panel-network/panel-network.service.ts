@@ -1183,6 +1183,11 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       });
     const doc = await this.store.people.findOne({ userId: ctx.userId, mergedInto: null });
     if (!doc) throw notFound('Person');
+    // A parent or guardian agrees for a teen, on the panel's own page. It arrives with the launch.
+    if (doc.audience === 'teen')
+      throw new AppError('FORBIDDEN', 'Your parent or guardian agrees to the terms for you', {
+        reason: 'guardian',
+      });
     if (doc.terms?.version !== version) await this.agree(doc._id, new Date(), 'sampconnect');
     if (join && doc.state === 'waiting') return this.mine(ctx, 'join');
     return this.me(ctx);
