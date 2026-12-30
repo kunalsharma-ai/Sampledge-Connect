@@ -6,9 +6,12 @@ import {
   matchableGame,
   sectionOfGame,
   type FindOpponentRequest,
+  type GameChallenge,
   type GamingArena,
   type HubGame,
   type MatchFinder,
+  type MyChallenges,
+  type OnlinePlayer,
 } from '@sampledge/contracts';
 import { router, usePathname } from 'expo-router';
 import Storage from 'expo-sqlite/kv-store';
@@ -39,7 +42,7 @@ export interface MatchFinderValue {
   setSmall: (on: boolean) => void;
   find: (r: FindOpponentRequest) => Promise<void>;
   cancel: () => Promise<void>;
-  answer: (accept: boolean) => Promise<void>;
+  answer: (accept: boolean, swap?: boolean) => Promise<void>;
   /** Your last choice in this section: a game, null for any game, undefined for none yet. */
   lastGame: (s: MatchSection) => string | null | undefined;
   picking: MatchSection | null;
@@ -47,8 +50,20 @@ export interface MatchFinderValue {
   /** The game being played alone now, so somebody waiting for it can be offered. */
   solo: string | null;
   setSolo: (game: string | null) => void;
-  /** Somebody waits for the game you play alone. */
-  waitingFor: string | null;
+  /** Somebody waits for an opponent, and you are free. */
+  waitingFor: { game: string | null; name?: string; key?: string } | null;
+  /** Challenges that wait for an answer, yours and to you. */
+  duels: { open: GameChallenge[]; serverNow: number } | null;
+  /** The key of the player you asked last, while they haven't answered. */
+  asked: string | null;
+  /** Challenging this player: the game is being picked. */
+  asking: { player: OnlinePlayer; section: MatchSection } | null;
+  setAsking: (a: { player: OnlinePlayer; section: MatchSection } | null) => void;
+  ask: (p: OnlinePlayer, game: string) => Promise<void>;
+  answerChallenge: (
+    c: GameChallenge,
+    action: 'accept' | 'decline' | 'cancel' | 'block',
+  ) => Promise<void>;
   dismissWaiting: () => void;
   error: string | null;
 }
@@ -91,7 +106,13 @@ export function MatchFinderHost() {
   const [small, setSmall] = useState(false);
   const [picking, choose] = useState<MatchSection | null>(null);
   const [solo, setSolo] = useState<string | null>(null);
-  const [waitingFor, setWaitingFor] = useState<string | null>(null);
+  const [waitingFor, setWaitingFor] = useState<MatchFinderValue['waitingFor']>(null);
+  const [challenges, setChallenges] = useState<MyChallenges | null>(null);
+  const [asked, setAsked] = useState<{ key: string; id: string } | null>(null);
+  const [asking, setAsking] = useState<MatchFinderValue['asking']>(null);
+  /** Challenges this phone asked or accepted: their game opens here by itself. */
+  const duel = useRef(new Set<string>());
+  const said = useRef(new Set<string>());
   const [error, setError] = useState<string | null>(null);
   const [last, setLast] = useState<Partial<Record<MatchSection, string | null>>>({});
   const mine = useRef(false);
@@ -127,6 +148,86 @@ export function MatchFinderHost() {
     },
     [setLooking],
   );
+  const takeDuels = useCallback(
+    (m: MyChallenges) => {
+      setChallenges(m);
+      for (const c of m.challenges) {
+        if (c.status === 'open' || said.current.has(c.id) || !duel.current.has(c.id)) continue;
+        said.current.add(c.id);
+        setAsked((a) => (a?.id === c.id ? null : a));
+        if (c.status === 'accepted' && c.roomId) {
+          setLooking(false);
+          openMatchRoom(c.roomId);
+        } else if (c.mine && c.status === 'declined')
+          setError(`${c.them.name} can’t play now. Ask somebody else`);
+        else if (c.mine && c.status === 'expired') setError(`${c.them.name} didn’t answer in time`);
+      }
+    },
+    [setLooking],
+  );
+  const loadDuels = useCallback(
+    () =>
+      void api.match
+        .challenges()
+        .then((m) => {
+          // The app was closed while you waited: your own question still belongs here.
+          for (const c of m.challenges) if (c.mine && c.status === 'open') duel.current.add(c.id);
+          takeDuels(m);
+        })
+        .catch(() => undefined),
+    [api, takeDuels],
+  );
+  useEffect(() => {
+    setChallenges(null);
+    setAsked(null);
+    loadDuels();
+    // A challenge can have come while the app was in the background.
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') loadDuels();
+    });
+    return () => sub.remove();
+  }, [selfId, loadDuels]);
+  const openDuels = useMemo(
+    () => (challenges?.challenges ?? []).filter((c) => c.status === 'open'),
+    [challenges],
+  );
+  const waitingForAnswer = openDuels.some((c) => c.mine);
+  // The news normally comes by itself; this is for a connection that was away for a moment.
+  useEffect(() => {
+    if (!waitingForAnswer) return;
+    const id = setInterval(loadDuels, 5_000);
+    return () => clearInterval(id);
+  }, [waitingForAnswer, loadDuels]);
+  const ask = useCallback(
+    async (p: OnlinePlayer, game: string) => {
+      setAsking(null);
+      try {
+        const m = await api.match.challenge({ key: p.key, game });
+        const c = m.challenges.find((x) => x.game === game && (x.mine || x.status === 'accepted'));
+        if (c) {
+          duel.current.add(c.id);
+          if (c.status === 'open') setAsked({ key: p.key, id: c.id });
+        }
+        takeDuels(m);
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    },
+    [api, takeDuels],
+  );
+  const answerChallenge = useCallback<MatchFinderValue['answerChallenge']>(
+    async (c, action) => {
+      if (action === 'accept') duel.current.add(c.id);
+      if (c.mine) setAsked(null);
+      try {
+        takeDuels(await api.match.answerChallenge(c.id, action));
+      } catch (e) {
+        setError((e as Error).message);
+        loadDuels();
+      }
+    },
+    [api, takeDuels, loadDuels],
+  );
   // Another account on this phone starts without a search.
   useEffect(() => {
     setLooking(false);
@@ -136,11 +237,12 @@ export function MatchFinderHost() {
     const offs = [
       engine.events.on('gameMatch', (e) => take(e)),
       engine.events.on('gameWaiting', (e) => {
-        if (!mine.current) setWaitingFor(e.game);
+        if (!mine.current) setWaitingFor({ game: e.game, name: e.name, key: e.key });
       }),
+      engine.events.on('gameChallenges', (e) => takeDuels(e)),
     ];
     return () => offs.forEach((off) => off());
-  }, [engine, take]);
+  }, [engine, take, takeDuels]);
   // "Still looking": the server takes us off the list when this stops.
   useEffect(() => {
     if (!looking) return;
@@ -228,11 +330,12 @@ export function MatchFinderHost() {
     }
   }, [api, setLooking]);
   const offerId = state?.offer?.offerId;
+  const offerGame = state?.offer?.game;
   const answer = useCallback(
-    async (accept: boolean) => {
+    async (accept: boolean, swap = false) => {
       if (!offerId) return;
       try {
-        take(await api.match.answer(offerId, accept));
+        take(await api.match.answer(offerId, accept, offerGame, swap));
       } catch (e) {
         setError((e as Error).message);
         void api.match
@@ -241,7 +344,7 @@ export function MatchFinderHost() {
           .catch(() => undefined);
       }
     },
-    [api, take, offerId],
+    [api, take, offerId, offerGame],
   );
   const value = useMemo<MatchFinderValue>(
     () => ({
@@ -259,9 +362,33 @@ export function MatchFinderHost() {
       setSolo,
       waitingFor,
       dismissWaiting: () => setWaitingFor(null),
+      duels: challenges ? { open: openDuels, serverNow: challenges.serverNow } : null,
+      asked: asked?.key ?? null,
+      asking,
+      setAsking,
+      ask,
+      answerChallenge,
       error,
     }),
-    [state, looking, small, find, cancel, answer, last, picking, solo, waitingFor, error],
+    [
+      state,
+      looking,
+      small,
+      find,
+      cancel,
+      answer,
+      last,
+      picking,
+      solo,
+      waitingFor,
+      error,
+      challenges,
+      openDuels,
+      asked,
+      asking,
+      ask,
+      answerChallenge,
+    ],
   );
   useEffect(() => publish(value), [value]);
   useEffect(() => () => publish(null), []);

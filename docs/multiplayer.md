@@ -24,22 +24,56 @@ Every game shows the ways that fit it (`WaysToPlay`): **Find an opponent** first
 
 1. `POST /v1/games/match/find {game | null, difficulty?, section?, wants?}` puts you on the list and
    looks at once. `null` is "any game": a game both played lately, else a short well-known one.
-2. The device says "still looking" every 3 seconds (`beat`). After 12 silent seconds you are off it.
+   Games and Brain Arena share one list; the section somebody came from is only a preference.
+2. The device says "still looking" every 3 seconds (`beat`). After 12 silent seconds you are off it,
+   but while the app still has its connection open (a locked phone, a tab in the background) you
+   stay for 75 (`SEEK_HIDDEN_MS`).
 3. Closest rating first. The allowed distance starts at 100 points and grows by 50 a second, so
    nobody waits long. Somebody you just played comes back only after 10 seconds of waiting.
    With many equally good opponents one of them is taken at random, so searches don't collide.
+   Nobody for the same game after 5 seconds (`WIDEN_MS`): somebody who waits for another game will
+   do. The offer takes the game of the one who waited longer and says what each asked for; the
+   other one can answer "play mine" (`swap`, twice at most), which asks the first one again.
 4. Both records are taken with conditional writes, always the smaller id first. Nobody is in two
    matches, on any number of servers.
-5. Both see the match card and have 15 seconds. If one declines or does not answer, the other one's
-   search goes on by itself, and those two are not offered to each other again in this search.
+5. Both see the match card and have 30 seconds. If one declines, both searches go on and those two
+   are not offered to each other for a minute (`PASS_MS`). If one does not answer, the other one's
+   search goes on by itself, and the late one is found again as soon as they look again.
 6. Both accepted: the room is made once, 3-2-1, and the game begins (`COUNTDOWN_MS`).
 
 A search survives a page change and a reload; it then sits in the corner. A reload during a match
 goes back into the match.
 
-Somebody playing the computer sees a small banner when a real player waits for that game. After 20
-seconds without an answer, people who like the game get one notification, at most one a day each.
+People who are online and free see a small banner when a real player waits: first those playing that
+game alone, then everybody in Games and Brain Arena (at most one a minute each), then everybody else
+in the app (at most one in 30 minutes). After 20 seconds without an answer, people who like the game get one notification, at most one a day each.
 Both can be switched off.
+
+## Online players
+
+`GET /v1/games/match/players {section?, q?}` (`match-online.ts`) lists the people who have the app
+open now: looking for somebody, free, in a game, or busy, with real numbers. It is made from the open
+connections (`PresenceService.onlineIds`), never from a "last seen" time. `q` finds players by name;
+with a gaming name also when they are away.
+
+Not on it: people the rules below keep out (teens, blocked, MADP's switches), whoever switched on
+"Appear offline" in Games (`prefs.hidden`), appears offline in the whole app, or shows nobody that
+they are online. The list carries a `key` per person that means them to this viewer only.
+
+## Challenges
+
+`POST /v1/games/match/challenges {key, game}` asks one player from the list (`game_challenges`). No
+connection is needed. They answer with accept, decline or block; the one who asked can cancel. A yes
+starts the room at once for both and ends every other search and challenge of the two.
+
+- Time to answer: `challengeSeconds` in the workspace's game settings, 45 seconds unless changed
+  (15 to 300). Somebody who is away gets a notification and 10 minutes.
+- Who may ask: "Who can invite you" (everyone, connections, nobody) and "Available to play" of the
+  one who is asked. Nobody can challenge a player who is in a game.
+- One open question per player; five at most in front of anybody; after three without a yes, that
+  player can't be asked again within the hour.
+- The card shows above every screen of the app, for the one who asked with the time that is left.
+- Both asked each other for the same game: it starts. The one who asked has left: it doesn't.
 
 ## Available to play
 
@@ -98,7 +132,8 @@ own bot or scoring. Reach it and you win. The screen says it is the computer.
 ## Gaming Arena
 
 `GET /v1/games/match/arena`: people online in games, looking and playing now, open rooms, who is
-waiting and for what. Rooms are open (listed) or private with a six-character code. A code can be
+waiting and for what. Rooms are open (listed) or private with a
+six-character code; `/app?s=games&room=CODE` is a link straight into one, also after signing in. A code can be
 tried 10 times a minute. A room nobody joins closes after 30 minutes. History and the best players
 per game are on the same screen.
 
@@ -127,6 +162,6 @@ Nobody was in two matches in any run.
 ## Code
 
 Contracts `games-match.ts`, `games-race.ts`. API `games-hub/game-match.*`, `match-people.ts`,
-`match-mask.ts`, migration 192. Web `components/games/match/`. Phone `src/lib/matchFinder.ts`,
+`match-mask.ts`, `match-online.ts`, `game-challenge.service.ts`, migrations 192 and 202. Web `components/games/match/`. Phone `src/lib/matchFinder.ts`,
 `src/components/games/match/`, `src/app/games/arena.tsx`. Tests `games-match.test.ts`,
 `apps/api/test/game-match.test.ts`, `apps/web/e2e/multiplayer.spec.ts`.

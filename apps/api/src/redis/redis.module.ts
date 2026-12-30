@@ -125,6 +125,8 @@ const POLICIES = {
   game_match: { points: 60, duration: 60 },
   /** "Still looking" and "still here", every few seconds on each device. */
   game_match_beat: { points: 120, duration: 60 },
+  /** Asking players from the list for a game. */
+  game_challenge: { points: 12, duration: 60 },
   /** Lines to somebody you don't know. */
   game_match_chat: { points: 8, duration: 10 },
   /** Guessing room codes. */

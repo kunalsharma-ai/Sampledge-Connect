@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   SAM_TERMS_VERSION,
   uuidv7,
@@ -6,15 +6,18 @@ import {
   type GamingArena,
   type LeaderboardRow,
   type MatchFinder,
+  type MyChallenges,
   type MyGames,
   type MyMatches,
   type NotificationPage,
+  type OnlinePlayers,
   type PanelLaunchTicket,
   type PanelPersonInput,
   type RoomView,
   type Session,
   type SoloSession,
 } from '@sampledge/contracts';
+import { GameChallengeService } from '../src/games-hub/game-challenge.service.js';
 import { GameMatchService } from '../src/games-hub/game-match.service.js';
 import { TenantDb } from '../src/database/tenant-db.js';
 import {
@@ -98,6 +101,15 @@ const playOut = async (id: string, a: Session, b: Session) => {
     expect(r.status, JSON.stringify(r.body)).toBe(200);
   }
   return { winner: x, loser: y };
+};
+
+/** Nobody was told about a waiting player yet. */
+const clearAsks = async () => {
+  const { Redis } = await import('ioredis');
+  const redis = new Redis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379');
+  const keys = await redis.keys(`gm:ask:${net}:*`);
+  if (keys.length) await redis.del(...keys);
+  redis.disconnect();
 };
 
 const person = (id: string, over: Partial<PanelPersonInput> = {}): PanelPersonInput => ({
@@ -249,17 +261,103 @@ describe('finding an opponent', () => {
     await act(ana, m.id, { action: 'leave' });
   });
 
-  it('“any game” finds somebody who asked for one, and one section stays in it', async () => {
-    await Promise.all([ana, ben, gus].map((s) => post(s, 'cancel')));
+  /** As if these had been waiting for this long. */
+  const waited = (ms: number) =>
+    db.for(net).game_seekers.updateMany({}, { $set: { since: new Date(Date.now() - ms) } });
+  const calm = async () => {
+    await Promise.all([ana, ben, cai, gus].map((s) => post(s, 'cancel')));
+    await db.for(net).game_meets.updateMany({}, { $set: { at: new Date(Date.now() - DAY) } });
+    await db.for(net).game_ratings.deleteMany({});
+  };
+
+  it('“any game” takes a game somebody asked for, from their own section first', async () => {
+    await calm();
     await find(ana, { game: null, section: 'brain' });
     expect((await find(ben, { game: 'fourinrow' })).status).toBe('searching');
     const f = await find(gus, { game: null, section: 'games' });
     expect(f.status).toBe('offered');
     expect(f.offer!.game).toBe('fourinrow');
-    await Promise.all([ana, ben, gus].map((s) => post(s, 'cancel')));
+    await calm();
+    // Games and Brain Arena are one list: nobody better came, so these two will do.
+    await find(ana, { game: null, section: 'brain' });
+    expect(await find(ben, { game: null, section: 'games' })).toMatchObject({
+      status: 'searching',
+      waiting: 0,
+      others: 1,
+    });
+    await waited(6_000);
+    expect((await post<MatchFinder>(ben, 'beat')).body.status).toBe('offered');
+    await calm();
   });
 
-  it('declining keeps the other one searching, and those two are not offered again', async () => {
+  it('different games: they meet after a moment, and one can ask for theirs', async () => {
+    await calm();
+    await find(ana, { game: 'chess' });
+    expect(await find(gus, { game: 'ludo' })).toMatchObject({
+      status: 'searching',
+      waiting: 0,
+      others: 1,
+    });
+    await waited(6_000);
+    const f = (await post<MatchFinder>(gus, 'beat')).body;
+    expect(f.status).toBe('offered');
+    const mine = (await get<MatchFinder>(ana)).body;
+    const [other, own] = f.offer!.yourGame ? [gus, f] : [ana, mine];
+    const them = other === gus ? ana : gus;
+    expect(own.offer!.yourGame).not.toBe(own.offer!.game);
+    await accept(them, f);
+    // "Play mine": a new question for the one who had said yes to the other game.
+    const s1 = (
+      await post<MatchFinder>(other, 'offer', {
+        offerId: f.offer!.offerId,
+        accept: true,
+        swap: true,
+      })
+    ).body;
+    expect(s1.offer).toMatchObject({
+      game: own.offer!.yourGame,
+      accepted: true,
+      theyAccepted: false,
+    });
+    // A yes to the game that was on the screen before doesn't count for the new one.
+    const old = await post<MatchFinder>(them, 'offer', {
+      offerId: f.offer!.offerId,
+      accept: true,
+      game: own.offer!.game,
+    });
+    expect(old.body.status).toBe('offered');
+    const done = (await accept(them, f)).body;
+    expect(done.status).toBe('matched');
+    expect((await room(them, done.roomId!)).game).toBe(own.offer!.yourGame);
+    await act(them, done.roomId!, { action: 'leave' });
+  });
+
+  it('a quiet search stays while the app is open, and goes when it is closed', async () => {
+    await calm();
+    const quiet = () =>
+      db
+        .for(net)
+        .game_seekers.updateOne(
+          { userId: ana.user.userId },
+          { $set: { beatAt: new Date(Date.now() - 40_000) } },
+        );
+    await find(ana, { game: 'dots' });
+    await quiet();
+    expect((await find(gus, { game: 'dots' })).status).toBe('searching');
+    await calm();
+    const sock = await connect(h, ana.accessToken);
+    try {
+      await find(ana, { game: 'dots' });
+      await quiet();
+      expect((await find(gus, { game: 'dots' })).status).toBe('offered');
+    } finally {
+      sock.close();
+    }
+    await calm();
+  });
+
+  it('declining keeps the other one searching; those two have a pause, not a ban', async () => {
+    await calm();
     await find(ana, { game: 'dots' });
     const f = await find(gus, { game: 'dots' });
     expect(f.status).toBe('offered');
@@ -269,7 +367,26 @@ describe('finding an opponent', () => {
     expect((await post<MatchFinder>(ana, 'beat')).body.status).toBe('searching');
     // The next one is found at once.
     expect((await find(cai, { game: 'dots' })).status).toBe('offered');
-    await Promise.all([ana, gus, cai].map((s) => post(s, 'cancel')));
+    await post(cai, 'cancel');
+    await db
+      .for(net)
+      .game_seekers.updateMany({}, { $set: { 'passed.$[].until': new Date(0) } } as never);
+    expect((await post<MatchFinder>(ana, 'beat')).body.status).toBe('offered');
+    await calm();
+  });
+
+  it('who missed the offer is found again as soon as they look again', async () => {
+    await calm();
+    await find(ana, { game: 'dots' });
+    const f = await find(cai, { game: 'dots' });
+    await accept(ana, f);
+    await db
+      .for(net)
+      .game_offers.updateOne({ _id: f.offer!.offerId }, { $set: { expiresAt: new Date(0) } });
+    await h.app.get(GameMatchService).sweep();
+    expect((await get<MatchFinder>(ana)).body.status).toBe('searching');
+    expect((await find(cai, { game: 'dots' })).status).toBe('offered');
+    await calm();
   });
 
   it('an offer nobody answers runs out: who accepted keeps looking', async () => {
@@ -525,6 +642,8 @@ describe('the Gaming Arena', () => {
   it('shows real numbers, who is looking and open rooms, by player name', async () => {
     const before = (await get<GamingArena>(ana, 'arena?section=games')).body;
     expect(before.searching).toBe(0);
+    const socks = [await connect(h, gus.accessToken), await connect(h, ben.accessToken)];
+    await until(async () => (await get<OnlinePlayers>(ana, 'players')).body.online === 2);
     await find(gus, { game: 'chess' });
     const r = await post<RoomView>(ben, 'rooms', {
       clientId: uuidv7(),
@@ -535,7 +654,8 @@ describe('the Gaming Arena', () => {
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     const a = (await get<GamingArena>(ana, 'arena?section=games')).body;
     expect(a.searching).toBe(1);
-    expect(a.online).toBeGreaterThanOrEqual(2);
+    expect(a.online).toBe(2);
+    socks.forEach((x) => x.close());
     expect(a.seekers).toHaveLength(1);
     expect(a.seekers[0]).toMatchObject({ game: 'chess' });
     expect(a.rooms).toHaveLength(1);
@@ -605,12 +725,17 @@ describe('the Gaming Arena', () => {
       await db.for(net).game_ratings.deleteMany({});
       await as(ben, 'PUT', '/v1/games/me/prefs', { available: false });
       for (const s of [ana, ben]) await post(s, 'ping', { game: 'chess' });
+      await clearAsks();
+      // In a match they would not be asked.
+      await db
+        .for(net)
+        .game_rooms.updateMany({ status: 'active' }, { $set: { status: 'finished' } });
       let wrong = 0;
       sb.on('game-match:waiting', () => wrong++);
       const heard = nextEvent(sa, 'game-match:waiting');
       await find(gus, { game: 'chess' });
       await post(gus, 'beat');
-      expect(await heard).toEqual({ game: 'chess' });
+      expect(await heard).toMatchObject({ game: 'chess', key: expect.stringMatching(/^p/) });
       expect(wrong).toBe(0);
       expect((await find(ana, { game: 'chess' })).status).toBe('offered');
     } finally {
@@ -649,6 +774,168 @@ describe('the Gaming Arena', () => {
     expect(bell).toHaveLength(1);
     expect(bell[0]).toMatchObject({ messageId: 'find:checkers' });
     expect(JSON.stringify(bell)).not.toContain(gus.user.userId);
+  });
+});
+
+describe('online players and challenges', () => {
+  const list = async (s: Session, q = '') => (await get<OnlinePlayers>(s, `players${q}`)).body;
+  const seen = (s: Session, n: number) =>
+    until(async () => {
+      const l = await list(s);
+      return l.online === n ? l : null;
+    });
+  const ask = (s: Session, key: string, game: string) =>
+    post<MyChallenges & Err>(s, 'challenges', { key, game });
+  const reply = (s: Session, id: string, action: string) =>
+    post<MyChallenges & Err>(s, 'challenges/answer', { id, action });
+  const mine = async (s: Session) => (await get<MyChallenges>(s, 'challenges')).body.challenges;
+  const prefs = (s: Session, p: object) => as(s, 'PUT', '/v1/games/me/prefs', p);
+  let socks: Awaited<ReturnType<typeof connect>>[] = [];
+  beforeEach(async () => {
+    await db.for(net).game_challenges.deleteMany({});
+    await db.for(net).game_rooms.updateMany({ status: 'active' }, { $set: { status: 'finished' } });
+    await Promise.all([ana, ben, cai, gus].map((s) => post(s, 'cancel')));
+  });
+  afterEach(async () => {
+    socks.forEach((x) => x.close());
+    socks = [];
+    await Promise.all([ana, ben, cai, gus].map((s) => prefs(s, {})));
+    await seen(cai, 0);
+  });
+  const on = async (...who: Session[]) => {
+    for (const s of who) socks.push(await connect(h, s.accessToken));
+  };
+
+  it('lists who is really online, by player name, and says what they are doing', async () => {
+    expect((await list(ana)).online).toBe(0);
+    await on(ana, ben, gus);
+    const l = await seen(ana, 2);
+    expect(l).toMatchObject({ online: 2, available: 2, searching: 0, playing: 0, busy: 0 });
+    expect(l.players.every((p) => p.open && p.state === 'available')).toBe(true);
+    const text = JSON.stringify(l);
+    for (const s of [ben, gus, kid]) expect(text).not.toContain(s.user.userId);
+    expect(text).not.toContain('Secret');
+    // A teen sees nobody and is seen by nobody.
+    expect((await get(kid, 'players')).status).toBe(403);
+
+    await find(gus, { game: 'chess' });
+    expect((await list(ana)).players[0]).toMatchObject({ state: 'searching', game: 'chess' });
+    await prefs(ben, { available: false });
+    expect(await list(ana)).toMatchObject({ searching: 1, busy: 1, available: 0 });
+    await prefs(ben, { hidden: true });
+    expect((await list(ana)).online).toBe(1);
+    await prefs(ben, {});
+    await as(ben, 'PUT', '/v1/me/status', { availability: 'offline' });
+    expect((await list(ana)).online).toBe(1);
+    await as(ben, 'PUT', '/v1/me/status', { availability: 'auto' });
+    expect((await list(ana)).online).toBe(2);
+  });
+
+  it('finds a player by name, also when they are away, unless they hide', async () => {
+    const r = await as(gus, 'PUT', '/v1/games/me/name', { name: 'Comet Rider' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const l = await list(ana, '?q=comet');
+    expect(l.players).toHaveLength(1);
+    expect(l.players[0]).toMatchObject({ name: 'Comet Rider', state: 'offline', open: true });
+    expect((await list(ana, '?q=nobodyhere')).players).toEqual([]);
+    await prefs(gus, { hidden: true });
+    expect((await list(ana, '?q=comet')).players).toEqual([]);
+    expect((await ask(ana, l.players[0]!.key, 'chess')).status).toBe(404);
+  });
+
+  for (const game of ['tictactoe', 'brain-quickcalc'])
+    it(`${game}: a challenge between strangers starts the game on both sides`, async () => {
+      await on(ana, gus);
+      const l = await seen(ana, 1);
+      const heard = nextEvent(socks[1]!, 'game-match:challenges');
+      const sent = await ask(ana, l.players[0]!.key, game);
+      expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+      expect(sent.body.challenges[0]).toMatchObject({ mine: true, status: 'open', game });
+      const c = (await heard).challenges[0]!;
+      expect(c).toMatchObject({ mine: false, status: 'open', game });
+      expect(c.expiresAt - c.createdAt).toBe(45_000);
+      expect(JSON.stringify(c)).not.toContain(ana.user.userId);
+      expect((await reply(ana, c.id, 'accept')).status).toBe(403);
+      const back = nextEvent(
+        socks[0]!,
+        'game-match:challenges',
+        (e) => e.challenges[0]?.status === 'accepted',
+      );
+      const yes = await reply(gus, c.id, 'accept');
+      expect(yes.status, JSON.stringify(yes.body)).toBe(200);
+      const id = yes.body.challenges[0]!.roomId!;
+      expect((await back).challenges[0]!.roomId).toBe(id);
+      const [x, y] = [await room(ana, id), await room(gus, id)];
+      for (const v of [x, y]) expect(v).toMatchObject({ status: 'active', game });
+      await until(async () => (await list(cai)).playing === 2);
+      expect((await list(cai)).players.every((p) => !p.open)).toBe(true);
+      await act(ana, id, { action: 'leave' });
+    });
+
+  it('declined, cancelled and not answered in time', async () => {
+    await on(ana, gus);
+    const key = (await seen(ana, 1)).players[0]!.key;
+    const send = async () => (await ask(ana, key, 'chess')).body.challenges[0]!.id;
+    let id = await send();
+    expect((await reply(gus, id, 'decline')).status).toBe(200);
+    expect((await mine(ana))[0]).toMatchObject({ id, status: 'declined' });
+    id = await send();
+    expect((await reply(gus, id, 'cancel')).status).toBe(403);
+    expect((await reply(ana, id, 'cancel')).status).toBe(200);
+    expect((await mine(gus))[0]).toMatchObject({ id, status: 'cancelled' });
+    expect((await reply(gus, id, 'accept')).status).toBe(409);
+    id = await send();
+    await db.for(net).game_challenges.updateOne({ _id: id }, { $set: { expiresAt: new Date(0) } });
+    expect(await h.app.get(GameChallengeService).sweep()).toBe(1);
+    expect((await mine(ana))[0]).toMatchObject({ id, status: 'expired' });
+    // Asked three times without a yes: enough for this hour.
+    await reply(gus, await send(), 'decline');
+    expect((await ask(ana, key, 'chess')).status).toBe(409);
+    // The other way round is still open.
+    const other = (await list(gus)).players[0]!.key;
+    expect((await ask(gus, other, 'chess')).status).toBe(200);
+  });
+
+  it('respects who may challenge, blocks, and a player who left', async () => {
+    await on(ana, gus);
+    const key = (await seen(ana, 1)).players[0]!.key;
+    for (const p of [{ available: false }, { invites: 'nobody' }, { invites: 'connections' }]) {
+      await prefs(gus, p);
+      expect((await list(ana)).players[0]!.open).toBe(false);
+      expect((await ask(ana, key, 'chess')).status).toBe(409);
+    }
+    await prefs(gus, {});
+    // The one who asked closed the app: no game against nobody.
+    const id = (await ask(ana, key, 'chess')).body.challenges[0]!.id;
+    socks[0]!.close();
+    await until(async () => (await list(gus)).online === 0);
+    expect((await reply(gus, id, 'accept')).status).toBe(409);
+    expect((await ask(cai, key, 'chess')).status).toBe(404); // ana's key means nothing to cai
+  });
+
+  it('both ask each other at once: one game', async () => {
+    await on(ana, gus);
+    const [k1, k2] = [(await seen(ana, 1)).players[0]!.key, (await seen(gus, 1)).players[0]!.key];
+    await ask(ana, k1, 'dots');
+    const r = await ask(gus, k2, 'dots');
+    expect(r.body.challenges[0]).toMatchObject({ status: 'accepted' });
+    expect((await mine(ana))[0]!.roomId).toBe(r.body.challenges[0]!.roomId);
+  });
+
+  it('somebody who is away gets a notification and more time', async () => {
+    await on(ana);
+    const key = (await list(ana, '?q=comet')).players[0]!.key;
+    const c = (await ask(ana, key, 'chess')).body.challenges[0]!;
+    expect(c.expiresAt - c.createdAt).toBe(600_000);
+    const bell = async () =>
+      (await as<NotificationPage>(gus, 'GET', '/v1/notifications')).body.items.filter(
+        (n) => n.messageId === `challenge:${c.id}`,
+      );
+    expect(await bell()).toHaveLength(1);
+    expect(JSON.stringify(await bell())).not.toContain(ana.user.userId);
+    const r = await reply(gus, c.id, 'accept');
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect((await bell()).filter((n) => !n.doneAt)).toEqual([]);
   });
 });
 

@@ -26,6 +26,7 @@ export const LEARN_ART = [
   'snowflake', 'tent', 'piano', 'eiffel', 'bigben', 'tricolour', 'dragon', 'umbrella', 'people', 'puzzle',
   'virus', 'drop', 'solar', 'battery', 'recycle', 'newspaper', 'phone', 'suitcase', 'hourglass', 'amphora',
   'ammonite', 'sword', 'rowboat', 'sunrise', 'zen', 'tools', 'dumbbell', 'emerald',
+  'rath', 'shankh', 'dhanush', 'morpankh', 'pothi',
 ] as const; // prettier-ignore
 export type LearnArt = (typeof LEARN_ART)[number];
 export const isLearnArt = (v: string): v is LearnArt => (LEARN_ART as readonly string[]).includes(v); // prettier-ignore
@@ -85,7 +86,10 @@ export interface LearnCover {
 const W = (s: string) => new RegExp(`\\b(?:${s})\\b`);
 const WORDS: readonly (readonly [RegExp, readonly LearnArt[]])[] = [
   // Scriptures and epics of India: quiet things, whatever language their title is in.
-  [W('ramayan(a|am)?|ramayan of valmiki|mahabharat(a|am)?|maha bharata|bhagavad gita|gita|upanishads?|vedas?|puranas?'), ['lotus', 'candle']],
+  [W('ramayan(a|am)?|ramayan of valmiki|ramcharitmanas'), ['dhanush', 'lotus', 'candle']],
+  [W('mahabharat(a|am)?|maha bharata'), ['shankh', 'rath', 'lotus']],
+  [W('bhagavad gita|gita'), ['rath', 'morpankh', 'lotus']],
+  [W('upanishads?|vedas?|puranas?'), ['pothi', 'lotus', 'candle']],
   [W('treasure|pirates?|buccaneers?'), ['chest', 'ship', 'island']],
   [W('whal(e|es|ing)|moby'), ['whale', 'ship']],
   [W('submarines?|underwater|leagues under'), ['submarine', 'whale']],
@@ -306,7 +310,7 @@ const PICKED: Readonly<Record<string, LearnCover>> = {
   'pg-2680': own('column', ['hourglass'], 'arch', 'sand', 'top', 'roman'),
   'pg-2701': own('whale', ['ship'], 'ocean', 'sapphire', 'top', 'bold'),
   'pg-15': own('whale', ['anchor'], 'ocean', 'lagoon', 'foot', 'roman'),
-  'pg-2388': own('lotus', ['sunrise'], 'rays', 'gold', 'plate', 'elegant'),
+  'pg-2388': own('rath', ['morpankh'], 'rays', 'gold', 'plate', 'elegant'),
   'pg-11': own('rabbit', ['cards', 'teacup'], 'forest', 'lilac', 'top', 'playful'),
   'pg-12': own('chess', ['rabbit', 'cards'], 'tiles', 'plum', 'foot', 'playful'),
   'pg-45': own('gables', ['tree'], 'hills', 'mint', 'top', 'elegant'),
@@ -327,6 +331,21 @@ const PICKED: Readonly<Record<string, LearnCover>> = {
   'pg-1661': own('magnifier', ['pipe'], 'night', 'steel', 'top', 'bold'),
   'pg-2591': own('gingerhouse', ['lantern'], 'forest', 'orchid', 'top', 'playful'),
   'pg-7164': own('rowboat', ['lotus'], 'rays', 'peach', 'foot', 'elegant'),
+  // The great books of India: a chariot, a conch, a bow, a peacock feather, a palm-leaf book. No
+  // face of a god or a hero is drawn.
+  'mg-hi-gita': own('rath', ['morpankh', 'shankh'], 'dunes', 'sunset', 'top', 'classic'),
+  'mg-hi-ramcharitmanas': own('dhanush', ['lotus', 'pothi'], 'forest', 'pine', 'top', 'classic'),
+  'pg-24869': own('dhanush', ['lotus'], 'leaves', 'jade', 'plate', 'elegant'),
+  'mg-hi-mahabharat': own('shankh', ['rath', 'dhanush'], 'clouds', 'crimson', 'top', 'classic'),
+  'pg-19630': own('shankh', ['dhanush'], 'peaks', 'wine', 'foot', 'elegant'),
+  'pg-15474': own('shankh', ['rath'], 'hall', 'royal', 'plate', 'roman'),
+  'pg-15475': own('rath', ['dhanush'], 'peaks', 'ember', 'plate', 'roman'),
+  'pg-15476': own('dhanush', ['shankh'], 'clouds', 'steel', 'plate', 'roman'),
+  'pg-15477': own('pothi', ['shankh'], 'steps', 'sapphire', 'plate', 'roman'),
+  'mg-hi-ashtavakra': own('lotus', ['lamp', 'pothi'], 'night', 'midnight', 'top', 'classic'),
+  'mg-en-ashtavakra': own('lotus', ['candle'], 'arch', 'orchid', 'plate', 'elegant'),
+  'mg-hi-chanakya': own('pothi', ['quill', 'coins'], 'hall', 'rust', 'top', 'classic'),
+  'mg-en-chanakya': own('pothi', ['scales'], 'arch', 'teal', 'plate', 'roman'),
 }; // prettier-ignore
 
 /** A steady row of numbers from an id (mulberry32 over FNV-1a). */
@@ -351,6 +370,9 @@ const named = (s: string) => WORDS.filter(([re]) => re.test(s)).slice(0, 3).map(
 const GRAVE =
   /\b(african americans?|black (people|women|men|history|lives|life)|blacks|negro(es)?|colou?red|slaves?|slavery|enslaved|racial|racis[mt]s?|races?|ethnic(ity)?|ethnolog(y|ical)|indigenous|aborigin(es|als?)|native americans?|indians of|tribes?|tribal|jew(s|ish|ry)?|judaism|antisemitism|islam(ic)?|muslims?|mosques?|hajj|quran|qur an|roma|gyps(y|ies)|immigrants?|migrants?|refugees?|asylum|minorit(y|ies)|coloni(al|alism|zation)|genocides?|holocaust|massacres?|rape|sexual|violence|violent|abuse|suicides?|murders?|killed|killings?|deaths?|dead|terror(ism|ist)?|victims?|torture|famine|earthquakes?|gays?|lesbians?|transgender|queer|disabilit(y|ies)|disabled)\b/;
 const QUIET: readonly LearnArt[] = ['openbook', 'books', 'scroll', 'quill', 'candle', 'dove', 'column', 'lamp', 'sunrise', 'lantern', 'scales', 'gate', 'envelope', 'tree']; // prettier-ignore
+
+/** A sad or delicate subject, told by its English words. */
+export const learnGrave = (text: string) => GRAVE.test(words(text));
 
 function compose(
   id: string,
@@ -423,13 +445,13 @@ const NEWS_LOOKS: Record<LearnNewsCat, LearnBaseGenre> = {
   startups: 'growth', marketing: 'marketing', technology: 'technology', science: 'science',
   space: 'ai', health: 'health', education: 'education', careers: 'business',
   environment: 'environment', agriculture: 'environment', politics: 'politics', culture: 'culture',
-  sports: 'growth', travel: 'geography',
+  sports: 'growth', entertainment: 'arts', travel: 'geography',
 }; // prettier-ignore
 export const LEARN_CAT_ART: Record<LearnNewsCat, LearnArt> = {
   world: 'globe', national: 'column', business: 'briefcase', finance: 'coins', startups: 'rocket',
   marketing: 'megaphone', technology: 'chip', science: 'atom', space: 'telescope', health: 'heartbeat',
   education: 'gradcap', careers: 'stairs', environment: 'leaf', agriculture: 'wheat', politics: 'ballot',
-  culture: 'mask', sports: 'target', travel: 'suitcase',
+  culture: 'column', sports: 'target', entertainment: 'mask', travel: 'suitcase',
 }; // prettier-ignore
 export const LEARN_GENRE_ART: Record<LearnBaseGenre, LearnArt> = {
   classics: 'rose', fiction: 'openbook', mystery: 'magnifier', adventure: 'compass', fantasy: 'dragon',

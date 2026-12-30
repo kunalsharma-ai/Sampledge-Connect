@@ -18,6 +18,7 @@ import {
   type NetworkPart,
   type NetworkSettings,
   type RequestAllowance,
+  MAX_WITHDRAWALS,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -156,6 +157,10 @@ export class NetworkSettingsService {
       message: { min: s.message.min, max: s.message.max },
       audiences: s.audiences,
       allowance: await this.allowance(userId, mine.weekly, s),
+      withdrawals:
+        s.antiSpam.on && s.antiSpam.askAgainDays
+          ? { max: MAX_WITHDRAWALS, days: s.antiSpam.askAgainDays }
+          : null,
     };
   }
 

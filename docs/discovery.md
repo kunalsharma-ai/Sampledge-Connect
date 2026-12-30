@@ -68,7 +68,8 @@ also followers, invites, blocked people and privacy.
   themselves; Jobs are open [jobs](jobs.md).
 - **Sections** (`components/network/suggestions.tsx`), while nothing is asked: who wants to connect,
   recently active, people you may know, new members, your interests, professionals, topics to
-  browse, popular and near you. Each looks different, and `GET /v1/network/shelves` puts everybody in one
+  browse, popular and near you. They all look the same (a title and people) and are in the look Classic.
+  `GET /v1/network/shelves` puts everybody in one
   section at most, without who somebody knows already or put away.
 - **Near you** is off until somebody switches it on (`privacy.nearby`), goes by the city of the profile
   only, and shows only people who switched it on too.
@@ -77,14 +78,40 @@ also followers, invites, blocked people and privacy.
 - **Your interests** uses the topics chosen in _Your Network, your way_, else the interests of the
   profile. For members of MADP's panels only interests the app itself offers count, never a word
   somebody typed about themselves.
-- **Your Network, your way** (`components/network/preferences.tsx`): how people are shown, topics, who can
+- **Your Network, your way** (`components/network/preferences.tsx`): the look, topics, who can
   find and ask you, near you, and which sections you come up in (`privacy.hiddenFrom`). The view and
   topics are `look` of `PATCH /v1/network/me`, so they follow you to every device.
 
+## Looks
+
+**Pick your look** (`components/network/look.tsx`): every member decides how their Network looks. The button stands beside
+the tabs, on a phone beside the search. The choice is `look.view` of `PATCH /v1/network/me`, so it follows them to every
+device; the full app and the panels have the same nine (`NETWORK_VIEWS`). Search, tabs, filters, jobs and Everyone are
+the same in all of them.
+
+| Look         | `view`      | What it shows                                                                                   |
+| ------------ | ----------- | ----------------------------------------------------------------------------------------------- |
+| Spotlight    | `spotlight` | One person large with why, the next with one tap; requests and faces in a row. **The default.** |
+| Gallery      | `gallery`   | Large photos                                                                                    |
+| Side by Side | `split`     | The list, and the person you tapped next to it (from below on a phone)                          |
+| Classic      | `classic`   | Your numbers and the sections of Discover                                                       |
+| Orbit        | `orbit`     | You in the middle, your connections around you, people to meet outside                          |
+| Deck         | `deck`      | One card on a stack; a button or a swipe brings the next                                        |
+| World        | `world`     | A globe with a pin for each part of the world                                                   |
+| Story        | `story`     | Requests, the days you connected and the day you joined, as a line                              |
+| Quick List   | `quick`     | One line for a person                                                                           |
+
+- Each look has **one colour** (`LOOKS`), which takes the place of the accent inside the Network, for light and dark. Photos
+  are the only other colour: without a photo the initials stand on a soft tone of it.
+- `grid`, `list` and `cards` from before are still accepted and read as Spotlight, Quick List and Side by Side.
+- **World** counts countries with `GET /v1/connect/people/options?field=countries`, so only people who show their place to
+  everybody. A pin stands for a whole part of the world (`world-data.ts`); names say the city at most. The globe stands still
+  for who asked for less motion, and has a button to stop it.
+- The space somebody has decides the layout (container queries), not the window: a panel is narrower than its page.
+
 ## Everyone
 
-Below the sections is **Everyone** (`components/network/everyone.tsx`) as Grid, List or Cards, page after
-page.
+Below is **Everyone** (`components/network/everyone.tsx`), page after page, drawn the way the look says.
 
 - Sorted A to Z it has a bar with the letters (`#` is everything that doesn't start with A to Z).
 - `GET /v1/connect/people?q=&letter=&sort=name|newest&title=&company=&interest=&school=&industry=&city=&country=&groups=&limit=&cursor=`

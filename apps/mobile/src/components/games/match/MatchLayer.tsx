@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   anyGameById,
+  hubGameTitle,
   sectionOfGame,
   type HubGame,
   type MatchFinder,
@@ -33,6 +34,7 @@ import {
 import { alpha, radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { Text } from '../../Text';
+import { ChallengeCard } from './Online';
 import { PlayerFace, recordLine } from './PlayerFace';
 
 export const STAGE = ['#4F46E5', '#7C3AED', '#DB2777'] as const;
@@ -88,7 +90,11 @@ export function MatchLayer() {
         <View style={styles.back}>
           {big && state ? (
             state.offer ? (
-              <OfferCard key={state.offer.offerId} state={state} onAnswer={f.answer} />
+              <OfferCard
+                key={`${state.offer.offerId}:${state.offer.game}`}
+                state={state}
+                onAnswer={f.answer}
+              />
             ) : (
               <Searching state={state} />
             )
@@ -128,8 +134,28 @@ export function MatchLayer() {
           </LinearGradient>
         </View>
       ) : null}
-      {f.waitingFor && !f.looking && f.solo === f.waitingFor ? (
-        <Waiting key={f.waitingFor} game={f.waitingFor} />
+      {/* One column at the top: these never lie on each other. */}
+      {f.duels?.open.length ? (
+        <View style={[styles.top, { top: insets.top + 60 }]} pointerEvents="box-none">
+          {[
+            ...f.duels.open.filter((x) => !x.mine).slice(0, 2),
+            ...f.duels.open.filter((x) => x.mine).slice(0, 1),
+          ].map((x) => (
+            <ChallengeCard key={x.id} challenge={x} serverNow={f.duels!.serverNow} />
+          ))}
+        </View>
+      ) : f.waitingFor && !f.looking ? (
+        <Waiting key={f.waitingFor.key ?? f.waitingFor.game} waiting={f.waitingFor} />
+      ) : null}
+      {f.asking ? (
+        <GamePicker
+          section={f.asking.section}
+          title={`Challenge ${f.asking.player.name}`}
+          any={false}
+          first={[f.asking.player.game, ...f.asking.player.likes].filter((g): g is string => !!g)}
+          onClose={() => f.setAsking(null)}
+          onPick={(g) => g && void f.ask(f.asking!.player, g)}
+        />
       ) : null}
       {f.error ? (
         <View style={[styles.pillWrap, { bottom: insets.bottom + 76 }]} pointerEvents="none">
@@ -247,7 +273,9 @@ function Searching({ state }: { state: MatchFinder }) {
           text={
             state.waiting
               ? `${state.waiting} other player${state.waiting === 1 ? '' : 's'} waiting`
-              : 'Nobody else is waiting right now'
+              : state.others
+                ? `${state.others} waiting for another game: you meet in a moment`
+                : 'Nobody else is waiting right now'
           }
         />
       </View>
@@ -295,7 +323,7 @@ function OfferCard({
   onAnswer,
 }: {
   state: MatchFinder;
-  onAnswer: (accept: boolean) => Promise<void>;
+  onAnswer: (accept: boolean, swap?: boolean) => Promise<void>;
 }) {
   const offer = state.offer!;
   const now = useServerClock(state.serverNow);
@@ -307,10 +335,10 @@ function OfferCard({
   useEffect(() => {
     if (Platform.OS !== 'web') Vibration.vibrate([0, 80, 60, 80]);
   }, []);
-  const go = async (accept: boolean) => {
+  const go = async (accept: boolean, swap = false) => {
     setBusy(true);
     try {
-      await onAnswer(accept);
+      await onAnswer(accept, swap);
     } finally {
       setBusy(false);
     }
@@ -329,6 +357,13 @@ function OfferCard({
       <Text variant="heading" style={styles.white}>
         {g?.emoji} {g?.title}
       </Text>
+      {offer.yourGame || offer.theirGame ? (
+        <Text variant="meta" style={[styles.white, styles.center]}>
+          {offer.yourGame
+            ? `They want ${g?.title}. You asked for ${hubGameTitle(offer.yourGame)}.`
+            : `They asked for ${hubGameTitle(offer.theirGame!)}, your game is on the table.`}
+        </Text>
+      ) : null}
       <View style={styles.versus}>
         <Side card={offer.me} label="You" ready={offer.accepted} />
         <Text style={styles.vs}>VS</Text>
@@ -351,6 +386,15 @@ function OfferCard({
             onPress={() => void go(true)}
             testID="match-accept"
           />
+          {offer.yourGame ? (
+            <StageButton
+              title={`Ask for ${hubGameTitle(offer.yourGame)}`}
+              icon="swap-horizontal"
+              disabled={busy}
+              onPress={() => void go(true, true)}
+              testID="match-swap"
+            />
+          ) : null}
           <StageButton
             title="Someone else"
             icon="play-skip-forward"
@@ -385,13 +429,17 @@ function Side({ card, label, ready }: { card: PlayerCard; label: string; ready: 
   );
 }
 
-/** While you play the computer: somebody real is waiting for this game. */
-function Waiting({ game }: { game: string }) {
+/** Somebody real is waiting for an opponent, and you are free. */
+function Waiting({
+  waiting: w,
+}: {
+  waiting: { game: string | null; name?: string; key?: string };
+}) {
   const f = useMatchFinder()!;
   const { theme } = useTheme();
   const c = theme.colors;
   const insets = useSafeAreaInsets();
-  const g = anyGameById(game);
+  const g = w.game ? anyGameById(w.game) : null;
   const close = useRef(f.dismissWaiting);
   close.current = f.dismissWaiting;
   useEffect(() => {
@@ -407,15 +455,15 @@ function Waiting({ game }: { game: string }) {
       accessibilityLiveRegion="polite"
       testID="match-waiting-banner"
     >
-      <Text style={{ fontSize: 28 }}>{g?.emoji}</Text>
+      <Text style={{ fontSize: 28 }}>{g?.emoji ?? '🎲'}</Text>
       <View style={{ flex: 1 }}>
-        <Text variant="bodyStrong">A player is ready for {g?.title}</Text>
+        <Text variant="bodyStrong">{w.name ?? 'A player'} is looking for an opponent</Text>
         <Text variant="meta" tone="muted">
-          Your game is saved. Play them now?
+          {g?.title ?? 'Any game'}. {f.solo ? 'Your game is saved. ' : ''}Play them now?
         </Text>
         <View style={{ flexDirection: 'row', gap: 16, paddingTop: 6 }}>
           <Pressable
-            onPress={() => void f.find({ game })}
+            onPress={() => void f.find({ game: w.game, ...(w.key ? { wants: w.key } : {}) })}
             accessibilityRole="button"
             hitSlop={8}
             testID="match-waiting-play"
@@ -441,6 +489,7 @@ export function GamePicker({
   title = 'What do you want to play?',
   any = true,
   games = MATCH_GAMES[section],
+  first,
   onPick,
   onClose,
 }: {
@@ -449,6 +498,8 @@ export function GamePicker({
   /** Offer "Any game". */
   any?: boolean;
   games?: HubGame[];
+  /** Shown on top: what the other one likes. */
+  first?: string[];
   onPick: (game: string | null) => void;
   onClose: () => void;
 }) {
@@ -462,7 +513,12 @@ export function GamePicker({
     const list = games.filter((g) => g.title.toLowerCase().includes(q.trim().toLowerCase()));
     const turns = list.filter((g) => !isRaceGame(g)).sort((a, b) => rank(a) - rank(b));
     const races = list.filter(isRaceGame);
-    const out: ({ head: string; sub?: string } | { game: HubGame })[] = [];
+    const out: ({ head: string; sub?: string } | { game: HubGame; liked?: boolean })[] = [];
+    const liked = q
+      ? []
+      : [...new Set(first)].flatMap((id) => games.find((g) => g.id === id) ?? []);
+    if (liked.length)
+      out.push({ head: 'They like' }, ...liked.map((game) => ({ game, liked: true })));
     if (turns.length) out.push({ head: 'Move by move' }, ...turns.map((game) => ({ game })));
     if (races.length)
       out.push(
@@ -470,7 +526,8 @@ export function GamePicker({
         ...races.map((game) => ({ game })),
       );
     return out;
-  }, [games, q]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [games, q, first?.join()]);
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
       <View
@@ -503,7 +560,7 @@ export function GamePicker({
         />
         <FlatList
           data={rows}
-          keyExtractor={(r) => ('game' in r ? r.game.id : r.head)}
+          keyExtractor={(r) => ('game' in r ? `${r.liked ? 'liked:' : ''}${r.game.id}` : r.head)}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ padding: space.lg, gap: 8, paddingBottom: insets.bottom + 40 }}
           ListHeaderComponent={
@@ -573,6 +630,15 @@ export function GamePicker({
 const styles = StyleSheet.create({
   white: { color: '#fff' },
   center: { textAlign: 'center' },
+  top: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    gap: 8,
+    maxWidth: 480,
+    alignSelf: 'center',
+    zIndex: 60,
+  },
   back: {
     flex: 1,
     alignItems: 'center',

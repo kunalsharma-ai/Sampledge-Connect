@@ -9,7 +9,6 @@ import {
   ArrowRight,
   ChevronDown,
   DoorOpen,
-  Eye,
   History,
   KeyRound,
   Lock,
@@ -44,6 +43,7 @@ import { useGamesApi, lastPlayed } from '@/lib/games-hub';
 import { avatarUrl } from '../../workspace/helpers';
 import { GamePicker, MATCH_GAMES, useFinder, type Section } from './finder';
 import { PointsNote } from '../../rewards/policy';
+import { OnlinePlayersCard } from './online';
 import { PlayerFace, recordLine } from './player-face';
 import './match.css';
 
@@ -135,7 +135,7 @@ export function FindOpponentHero({
             className="flex flex-wrap items-center justify-center gap-2 text-label font-semibold"
             data-testid="arena-numbers"
           >
-            <Num dot value={arena.online} one="player online" many="players online" />
+            <Num dot value={arena.online} one="other player online" many="other players online" />
             <Num value={arena.searching} one="looking for a match" many="looking for a match" />
             <Num value={arena.playing} one="playing now" many="playing now" />
           </div>
@@ -155,6 +155,11 @@ export function FindOpponentHero({
             ))}
           </div>
         ) : null}
+        {other?.to === 'network' ? (
+          <p className="text-label opacity-95">
+            Here you play with people of your company only. More players are on SampConnect.
+          </p>
+        ) : null}
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-label font-semibold">
           {onArena ? (
             <button
@@ -172,7 +177,8 @@ export function FindOpponentHero({
             <button
               type="button"
               onClick={other.go}
-              className="flex min-h-8 items-center gap-1 px-1 underline-offset-4 hover:underline"
+              className="flex min-h-10 items-center gap-1 rounded-full bg-white px-4 py-1.5 text-[#4338CA] transition hover:bg-white/90"
+              data-testid="play-on-network"
             >
               Play with everyone on SampConnect <ArrowRight className="size-4" />
             </button>
@@ -226,10 +232,12 @@ export function FloatingFind({ section }: { section: Section }) {
               ? finder.choose(section)
               : void finder.find({ game: saved, section })
           }
-          className="sc-game-badge fixed bottom-20 right-4 z-30 flex items-center gap-2 rounded-full bg-gradient-to-r from-[#4F46E5] to-[#DB2777] px-4 py-3 text-label font-bold text-white shadow-2xl transition hover:brightness-110 md:bottom-6"
+          className="sc-game-badge fixed bottom-20 right-3 z-30 grid size-12 place-items-center rounded-full bg-gradient-to-r from-[#4F46E5] to-[#DB2777] text-white shadow-2xl transition hover:brightness-110 md:bottom-6"
+          aria-label="Find an opponent"
+          title="Find an opponent"
           data-testid="find-opponent-float"
         >
-          <Swords className="size-5" /> Find an opponent
+          <Swords className="size-5" />
         </button>
       ) : null}
     </>
@@ -441,53 +449,8 @@ export function GamingArenaPage({
   return (
     <div className="flex flex-col gap-5" data-testid="gaming-arena">
       <FindOpponentHero section={section} other={other} />
+      <OnlinePlayersCard section={section} />
       <div className="grid items-start gap-5 lg:grid-cols-2">
-        <Card
-          icon={<Eye />}
-          title="Looking for a match"
-          sub="Press Play to challenge them"
-          id="arena-seekers"
-        >
-          {arena.seekers.length ? (
-            <ul className="flex flex-col gap-2">
-              {arena.seekers.map((s) => (
-                <li
-                  key={s.key}
-                  className="flex items-center gap-3 rounded-xl border border-border bg-bg px-3 py-2"
-                >
-                  <PlayerFace avatar={s.avatar} name={s.name} size={42} />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-label font-semibold">{s.name}</div>
-                    <div className="truncate text-meta text-text-muted">
-                      {s.game
-                        ? `${anyGameById(s.game)?.emoji} ${hubGameTitle(s.game)}`
-                        : '🎲 Any game'}{' '}
-                      · <span className="capitalize">{s.tier}</span>
-                    </div>
-                  </div>
-                  <Button
-                    size="sm"
-                    disabled={!finder || finder.looking}
-                    onClick={() =>
-                      void finder!.find({
-                        game: s.game,
-                        wants: s.key,
-                        ...(s.game ? {} : { section }),
-                      })
-                    }
-                  >
-                    <Swords /> Play
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <Nothing>
-              Nobody is waiting at this moment. Press Find an opponent and be the first: the next
-              player gets you.
-            </Nothing>
-          )}
-        </Card>
         <Card icon={<DoorOpen />} title="Open rooms" id="arena-rooms" sub="Anyone can join">
           {arena.rooms.length ? (
             <ul className="flex flex-col gap-2">
@@ -966,7 +929,11 @@ function PlayPrefs({ me, onSaved }: { me: GamingArena['me']['card']; onSaved: ()
       toast({ title: (e as Error).message, tone: 'danger' });
     }
   };
-  const row = (key: 'available' | 'showPhoto' | 'matchNudges', title: string, sub: string) => (
+  const row = (
+    key: 'available' | 'hidden' | 'showPhoto' | 'matchNudges',
+    title: string,
+    sub: string,
+  ) => (
     <label className="flex cursor-pointer items-start gap-3">
       <input
         type="checkbox"
@@ -997,12 +964,17 @@ function PlayPrefs({ me, onSaved }: { me: GamingArena['me']['card']; onSaved: ()
       {row(
         'available',
         'Available to play',
-        'Your connections see that you are ready, and we ask you when somebody waits for your game.',
+        'Players can challenge you, and we tell you when somebody waits for an opponent.',
+      )}
+      {row(
+        'hidden',
+        'Appear offline in games',
+        'You are not on the list of online players and nobody can challenge you. You can still look for an opponent.',
       )}
       {row('showPhoto', 'Show my photo', 'Players you don’t know see your photo, not your avatar.')}
       {row('matchNudges', 'Tell me when players are waiting', 'At most once a day.')}
       <label className="flex flex-wrap items-center gap-2 text-label font-semibold">
-        Who may invite me to a game
+        Who may challenge or invite me
         <select
           value={prefs?.invites ?? 'everyone'}
           disabled={!prefs}
@@ -1010,7 +982,7 @@ function PlayPrefs({ me, onSaved }: { me: GamingArena['me']['card']; onSaved: ()
           className="h-9 rounded-lg border border-border bg-surface px-2 font-normal"
           data-testid="pref-invites"
         >
-          <option value="everyone">Everyone I know here</option>
+          <option value="everyone">Everyone</option>
           <option value="connections">Only my connections</option>
           <option value="nobody">Nobody</option>
         </select>

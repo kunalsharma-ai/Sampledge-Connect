@@ -12,6 +12,7 @@ import {
   type ProfilePeopleList,
   CreateNetworkInviteSchema,
   DEFAULT_NETWORK_PRIVACY,
+  MAX_WITHDRAWALS,
   LinkNetworkRequestSchema,
   NetworkSearchQuerySchema,
   NetworkSignupRequestSchema,
@@ -98,8 +99,6 @@ const SELF: ViewerRelation = { self: true, connection: true, following: true };
 const MUTUAL_PAGE = 30;
 /** Muted people, and restricted ones. */
 const MAX_QUIET = 200;
-/** Withdrawing and asking again this often starts the same waiting time as a decline. */
-const MAX_WITHDRAWALS = 2;
 
 export { toPerson };
 

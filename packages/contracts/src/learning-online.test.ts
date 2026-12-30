@@ -1,21 +1,28 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LEARN_NEWS_POLICY as policy,
+  LEARN_NEWS_CATS,
+  LEARN_NEWS_MAIN,
   LEARN_NEWS_SOURCES,
   LEARN_LICENCE_IDS,
   LearnBookQuerySchema,
   LearnNewsPolicySchema,
   LearnNewsQuerySchema,
+  LearnNewsSourceSchema,
   learnBookBarred,
   learnBookRules,
   learnLangOf,
   learnNewsBlocked,
   learnLooksEnglish,
   learnNewsCats,
+  learnNewsHard,
+  learnNewsHost,
   learnNewsLangs,
   learnNewsSources,
   learnPublicDomain,
   learnSuggestLangs,
+  type LearnFilePhoto,
 } from './index.js';
 
 describe('language to start with', () => {
@@ -46,7 +53,38 @@ describe('news', () => {
     for (const s of LEARN_NEWS_SOURCES) {
       expect(s.feed).toMatch(/^https:\/\//);
       expect(s.licence).toBeTruthy();
+      expect(LearnNewsSourceSchema.parse(s)).toEqual(s);
+      // Somebody read what the publisher allows, and nobody has to be asked.
+      expect(s.checked, s.id).toBeTruthy();
+      expect(`${s.feed} ${s.licence}`).not.toMatch(/pib\.gov|mongabay|agenciabrasil|non-?commercial|\bNC\b/i); // prettier-ignore
     }
+  });
+  it('is read only from the hosts of its publisher', () => {
+    const s = LEARN_NEWS_SOURCES.find((x) => x.id === 'nasa')!;
+    expect(learnNewsHost(s, 'www.nasa.gov')).toBe(true);
+    expect(learnNewsHost(s, 'assets.science.nasa.gov')).toBe(true);
+    expect(learnNewsHost(s, 'nasa.gov.example.org')).toBe(false);
+    expect(learnNewsHost(s, 'notnasa.gov')).toBe(false);
+  });
+  it('has the categories asked for, and a country in its question', () => {
+    expect(LEARN_NEWS_MAIN.map((c) => LEARN_NEWS_CATS[c])).toEqual(['Politics', 'Business', 'Finance', 'Technology', 'Science', 'Education', 'Sports', 'Entertainment', 'Health', 'World Affairs', 'Environment', 'Lifestyle']); // prettier-ignore
+    expect(LearnNewsQuerySchema.parse({ country: 'IN', cat: 'breaking' })).toMatchObject({ country: 'IN', cat: 'breaking' }); // prettier-ignore
+    expect(LearnNewsQuerySchema.safeParse({ country: 'India' }).success).toBe(false);
+  });
+  it('never puts a photo of a sight beside a sad matter', () => {
+    expect(learnNewsHard('Six killed as a bridge falls')).toBe(true);
+    expect(learnNewsHard('A new library opens by the river')).toBe(false);
+  });
+  it('comes with file photos that each name their maker and a free licence', () => {
+    const file = new URL('../../../apps/web/public/learn/data/news-photos.json', import.meta.url);
+    const all = JSON.parse(readFileSync(file, 'utf8')) as Record<string, LearnFilePhoto[]>;
+    expect(all.IN!.length).toBeGreaterThan(0);
+    for (const [c, list] of Object.entries(all))
+      for (const [, name, by, licence] of list) {
+        expect(c).toMatch(/^[A-Z]{2}$/);
+        expect(name && by, c).toBeTruthy();
+        expect(licence, c).toMatch(/^(CC0|CC BY(-SA)?|Public domain|PDM|No restrictions|FAL|Attribution|GFDL|KOGL|OGL)/i); // prettier-ignore
+      }
   });
   it('is sorted by its words', () => {
     expect(learnNewsCats('world', 'New telescope finds a galaxy', ['Astronomy'])).toContain(

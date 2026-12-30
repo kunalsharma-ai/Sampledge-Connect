@@ -6,10 +6,11 @@ import {
   type DiscoverSection,
   type NetworkPrivacy,
 } from '@sampledge/contracts';
-import { Dialog, DialogContent, Skeleton, Switch, cn, useToast } from '@sampledge/ui';
+import { Button, Dialog, DialogContent, Skeleton, Switch, cn, useToast } from '@sampledge/ui';
 import { isConnect } from '@/lib/connect-mode';
 import { useNetwork, useNetworkConfig } from '@/lib/network';
-import { SHEET, ViewSwitch, useNetworkLook } from './filters';
+import { SHEET, type useNetworkLook } from './filters';
+import { lookOf } from './look';
 import { topicsToBrowse } from './suggestions';
 import { errorText } from './ui';
 
@@ -93,8 +94,17 @@ function Row({
   );
 }
 
-export function NetworkPreferences({ onClose }: { onClose: () => void }) {
-  const { me, view, setView, save } = useNetworkLook();
+export function NetworkPreferences({
+  look: { me, view, save },
+  onLook,
+  onClose,
+}: {
+  look: ReturnType<typeof useNetworkLook>;
+  /** Opens "Pick your look". */
+  onLook: () => void;
+  onClose: () => void;
+}) {
+  const now = lookOf(view);
   const setPrivacy = useSetPrivacy();
   const parts = useNetworkConfig()?.parts;
   const { toast } = useToast();
@@ -123,10 +133,16 @@ export function NetworkPreferences({ onClose }: { onClose: () => void }) {
           <Skeleton className="h-64 w-full rounded-2xl" />
         ) : (
           <>
-            <Part title="Show people as">
-              <span className="inline-flex">
-                <ViewSwitch value={view} onChange={setView} />
-              </span>
+            <Part title="Your look" hint={now.line}>
+              <Button
+                variant="secondary"
+                className="h-11 w-full justify-start rounded-xl"
+                onClick={onLook}
+                data-testid="preferences-look"
+              >
+                <now.icon aria-hidden /> {now.name}
+                <span className="ms-auto text-meta text-accent">Change</span>
+              </Button>
             </Part>
             <Part
               title="Show me people who like"

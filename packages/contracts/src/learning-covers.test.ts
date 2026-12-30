@@ -2,12 +2,17 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { LEARN_GENRE_IDS, type LearnBookInput } from './learning-books.js';
+import { LEARN_COLLECTIONS, LEARN_GREAT_BOOKS } from './learning-read.js';
 import { LEARN_ART, LEARN_SCENES, learnCover, learnCoverKey, learnNewsArt } from './learning-covers.js'; // prettier-ignore
 
-const file = new URL('../../../apps/api/assets/learning/books.json.gz', import.meta.url);
-const { books } = JSON.parse(gunzipSync(readFileSync(file)).toString()) as {
-  books: { id: string; book: LearnBookInput }[];
+const read = (name: string) => {
+  const file = new URL(`../../../apps/api/assets/learning/${name}.json.gz`, import.meta.url);
+  return JSON.parse(gunzipSync(readFileSync(file)).toString()) as {
+    books: { id: string; book: LearnBookInput }[];
+  };
 };
+const { books } = read('books');
+const { books: world } = read('library');
 const cover = (id: string, title: string, text = '', genres: LearnBookInput['genres'] = ['fiction']) => learnCover({ id, title, text, genres }); // prettier-ignore
 
 describe('book covers', () => {
@@ -50,7 +55,7 @@ describe('book covers', () => {
   it('uses every object and scene somewhere, so nothing is shipped for nothing', () => {
     const arts = new Set<string>();
     const scenes = new Set<string>();
-    for (const { id, book } of books) {
+    for (const { id, book } of [...books, ...world]) {
       const c = learnCover({ id, ...book });
       [c.hero, ...c.side].forEach((a) => arts.add(a));
       scenes.add(c.scene);
@@ -58,6 +63,17 @@ describe('book covers', () => {
     expect(LEARN_ART.filter((a) => !arts.has(a))).toEqual([]);
     expect(LEARN_SCENES.filter((s) => !scenes.has(s))).toEqual([]);
     for (const g of LEARN_GENRE_IDS) expect(cover('x', 'Untitled', '', [g]).hero).toBeTruthy();
+  });
+  it('gives the great books of India covers of their own, Hindi and English side by side', () => {
+    const all = new Map([...books, ...world].map((b) => [b.id, b.book]));
+    const shelf = LEARN_GREAT_BOOKS.books;
+    expect(LEARN_COLLECTIONS[0]).toBe(LEARN_GREAT_BOOKS);
+    expect(shelf.filter((id) => !all.has(id))).toEqual([]);
+    expect(shelf.slice(0, 10).map((id) => all.get(id)!.lang)).toEqual(['hi', 'en', 'hi', 'en', 'hi', 'en', 'hi', 'en', 'hi', 'en']); // prettier-ignore
+    const covers = shelf.map((id) => learnCover({ id, ...all.get(id)! }));
+    expect(new Set(covers.map((c) => `${c.scene} ${c.tone}`)).size).toBe(shelf.length);
+    const quiet = ['rath', 'shankh', 'dhanush', 'pothi', 'lotus'];
+    expect(covers.filter((c) => !quiet.includes(c.hero))).toEqual([]);
   });
   it('gives news without a picture one that fits', () => {
     expect(['telescope', 'planet', 'moonstar']).toContain(learnNewsArt({ id: 'n', title: 'New stars found', cats: ['space'] }).hero); // prettier-ignore

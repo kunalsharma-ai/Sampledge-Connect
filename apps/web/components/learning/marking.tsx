@@ -474,7 +474,7 @@ export function NoteList({
             {n.scope === 'words' ? (
               <span className="line-clamp-3"><mark data-ink={n.ink ?? 'yellow'}>{n.quote}</mark></span>
             ) : (
-              <span className={cn('flex items-center gap-1.5 text-meta', soft)}><Highlighter aria-hidden className="size-3.5" /> {where?.(n) ?? `${LEARN_SCOPES[n.scope]}${n.partTitle && n.kind === 'book' && n.scope !== 'all' ? `, ${n.partTitle}` : ''}`}</span>
+              <span className={cn('flex items-center gap-1.5 text-meta', soft)}><Highlighter aria-hidden className="size-3.5" /> {where?.(n) ?? `${LEARN_SCOPES[n.scope]}${n.partTitle && n.scope !== 'all' ? `, ${n.partTitle}` : ''}`}</span>
             )}
             {where && n.scope === 'words' ? <span className={cn('mt-0.5 block text-meta', soft)}>{where(n)}</span> : null}
             {n.text ? <span className="mt-1 line-clamp-4 block whitespace-pre-line break-words">{n.text}</span> : null}

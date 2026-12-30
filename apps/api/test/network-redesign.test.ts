@@ -533,6 +533,8 @@ describe('weekly limit', () => {
     const others = await Promise.all(['Xa A', 'Xb B', 'Xc C', 'Xd D', 'Xe E'].map(person));
     // Scenario 11.
     expect((await config(wes)).allowance).toMatchObject({ limit: 2, used: 0, left: 2 });
+    // The web says it before the second withdrawal to the same person.
+    expect((await config(wes)).withdrawals).toEqual({ max: 2, days: 21 });
     const one = await ask(wes, others[0]!);
     expect((await config(wes)).allowance).toMatchObject({ used: 1, left: 1 });
     // Asking the same person again costs nothing; withdrawing gives nothing back.

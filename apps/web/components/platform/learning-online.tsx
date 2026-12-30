@@ -70,6 +70,7 @@ import {
 } from '@sampledge/ui';
 import { loadCountries, useLoaded } from '@/lib/learning';
 import { query, useSettled } from '../learning/ask';
+import { countryName } from '../learning/follow';
 import { errorText } from './api';
 import { CountryPick, NotYet, Tag, card, select, useDesk, when, type Call } from './learning-parts';
 
@@ -396,27 +397,15 @@ export function NewsDesk({ call, online }: Props) {
             <h2 className="text-h3 text-text">Daily Global News</h2>
             <Text>
               Free public feeds only. The whole article is shown here where its licence allows that;
-              for all others the headline, a few lines and the link to the original.{' '}
+              for all others the headline, a few lines and the link to the original. Every server
+              reads the feeds each half hour into its memory; no story is stored, and each leaves
+              after 24 hours.{' '}
               {desk.lastRunAt ? `Last read ${when(desk.lastRunAt)}.` : 'Not read yet.'}
             </Text>
           </div>
           <Switch label="Show news" checked={draft.on} onChange={(on) => set({ on })} />
         </div>
         <div className="mt-4 flex flex-wrap items-end gap-4">
-          <Num
-            label="Read the feeds every … hours"
-            value={draft.everyHours}
-            min={1}
-            max={24}
-            onChange={(everyHours) => set({ everyHours })}
-          />
-          <Num
-            label="Keep an article for … days"
-            value={draft.keepDays}
-            min={2}
-            max={60}
-            onChange={(keepDays) => set({ keepDays })}
-          />
           <Button
             variant="secondary"
             disabled={!online || desk.running || dirty || !desk.policy.on}
@@ -496,7 +485,10 @@ export function NewsDesk({ call, online }: Props) {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-h3 text-text">Sources</h2>
-            <Text>Add only feeds whose terms allow this use on a company’s site.</Text>
+            <Text>
+              Only feeds that are free and whose terms allow this use on a company’s site without
+              asking the publisher.
+            </Text>
           </div>
           <Button variant="secondary" onClick={() => setAdding(true)} data-testid="news-add">
             <Plus aria-hidden /> Add a source
@@ -510,7 +502,8 @@ export function NewsDesk({ call, online }: Props) {
               <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
                 <div className="min-w-0 flex-1 basis-64">
                   <p className="break-words text-label text-text">
-                    {s.name}, {langName(s.lang)}, {LEARN_NEWS_CATS[s.category]}
+                    {s.name}, {langName(s.lang)}, {LEARN_NEWS_CATS[s.category]},{' '}
+                    {s.country ? countryName(s.country) : 'all countries'}
                   </p>
                   <p className="break-all text-meta font-normal text-text-muted">{s.feed}</p>
                   <p className="text-meta font-normal text-text-muted">
@@ -522,6 +515,10 @@ export function NewsDesk({ call, online }: Props) {
                     >
                       {s.licence}
                     </a>
+                    {s.checked ? `, allowed without asking. Terms read ${when(s.checked)}` : ''}
+                  </p>
+                  <p className="text-meta font-normal text-text-muted">
+                    {f?.lastOkAt ? `Last answered ${when(f.lastOkAt)}` : 'Has not answered yet'}
                   </p>
                 </div>
                 <Badge
@@ -534,7 +531,7 @@ export function NewsDesk({ call, online }: Props) {
                     : f?.fails
                       ? `Broken, ${f.fails} ${f.fails === 1 ? 'time' : 'times in a row'}`
                       : f?.lastOkAt
-                        ? `Works, ${learnNumber(f.items)} articles`
+                        ? `Works, ${learnNumber(f.items)} today`
                         : 'Not read yet'}
                 </Badge>
                 {f?.fails && f.error ? (
@@ -686,6 +683,8 @@ function CountryLangs({
 
 interface Tried {
   n: number;
+  /** Those that say when they came out; the others are never shown. */
+  dated: number;
   items: { title: string; publishedAt: string | null; cats: LearnNewsCat[] }[];
 }
 function AddSource({
@@ -715,6 +714,7 @@ function AddSource({
   const [tried, setTried] = React.useState<(Tried & { feed: string }) | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState('');
+  const [free, setFree] = React.useState(false);
   const put = (p: Partial<typeof s>) => setS({ ...s, ...p });
   const base =
     learnNorm(s.name)
@@ -723,7 +723,7 @@ function AddSource({
       .slice(0, 30) || 'source';
   let id = base.length > 1 ? base : `${base}-1`;
   for (let i = 2; taken.includes(id); i++) id = `${base}-${i}`;
-  const whole = LearnNewsSourceSchema.safeParse({ ...s, id, country: s.country || null });
+  const whole = LearnNewsSourceSchema.safeParse({ ...s, id, country: s.country || null, checked: new Date().toISOString().slice(0, 10) }); // prettier-ignore
   const test = async () => {
     setBusy(true);
     setError('');
@@ -832,7 +832,11 @@ function AddSource({
               role="status"
               className="rounded-xl border border-border p-3 text-label font-normal text-text"
             >
-              <p>It works: {tried.n} articles.</p>
+              <p>
+                {tried.dated
+                  ? `It works: ${tried.dated} of ${tried.n} articles say when they came out.`
+                  : 'None of its articles say when they came out, so none of them can be shown.'}
+              </p>
               <ul className="mt-1 list-disc pl-5">
                 {tried.items.map((i) => (
                   <li key={i.title}>{i.title}</li>
@@ -840,6 +844,16 @@ function AddSource({
               </ul>
             </div>
           ) : null}
+          <div className="flex items-center justify-between gap-3 text-label text-text">
+            <span aria-hidden>
+              I read the terms: it is free, a company may show it, and nobody has to be asked
+            </span>
+            <Switch
+              label="I read the terms: it is free, a company may show it, and nobody has to be asked"
+              checked={free}
+              onChange={setFree}
+            />
+          </div>
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={onClose}>
               Cancel
@@ -853,7 +867,7 @@ function AddSource({
               Try the feed
             </Button>
             <Button
-              disabled={!whole.success || !tried?.n || tried.feed !== s.feed}
+              disabled={!whole.success || !free || !tried?.dated || tried.feed !== s.feed}
               onClick={() => whole.success && onAdd(whole.data)}
             >
               Add
@@ -878,7 +892,10 @@ function Articles({ call, online }: Props) {
   return (
     <section className={card}>
       <h2 className="text-h3 text-text">Articles</h2>
-      <Text>Hide one that should not be here, or put one at the top.</Text>
+      <Text>
+        The last 24 hours, as this server holds them. Hide one that should not be here, or put one
+        at the top.
+      </Text>
       <Input
         type="search"
         aria-label="Find an article"
@@ -893,7 +910,11 @@ function Articles({ call, online }: Props) {
         <StateView
           state="empty"
           title={word || page ? 'No article found' : 'No articles yet'}
-          description={word || page ? undefined : 'They come with the first reading of the feeds.'}
+          description={
+            word || page
+              ? undefined
+              : 'Nothing came out in the last 24 hours, or the feeds are being read.'
+          }
         />
       ) : (
         <ul className="mt-2 divide-y divide-border" data-testid="news-items">
@@ -913,8 +934,7 @@ function Articles({ call, online }: Props) {
                   {i.title}
                 </a>
                 <p className="text-meta font-normal text-text-muted">
-                  {i.sourceName}, {langName(i.lang)}, {when(i.publishedAt ?? i.seenAt)}, opened{' '}
-                  {learnNumber(i.opens)} {i.opens === 1 ? 'time' : 'times'}
+                  {i.sourceName}, {langName(i.lang)}, {when(i.publishedAt)}
                 </p>
               </div>
               {i.hidden ? <Badge tone="warning">Hidden</Badge> : null}
