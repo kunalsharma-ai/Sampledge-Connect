@@ -497,10 +497,12 @@ import {
 import {
   ConnectSupportController,
   PanelSupportAdminController,
+  PanelBroadcastAdminController,
   PanelGrievanceAdminController,
   ConnectGrievanceController,
 } from './panel-network/panel-support.controller.js';
 import { PanelGrievanceService } from './panel-network/panel-grievance.service.js';
+import { PanelBroadcastService } from './panel-network/panel-broadcast.service.js';
 import { PanelSupportService } from './panel-network/panel-support.service.js';
 import { PanelStore } from './panel-network/panel-store.js';
 import { SampAppsService } from './partner/samp-apps.service.js';
@@ -804,6 +806,7 @@ export class AppModule {
         PanelSecurityController,
         ConnectSupportController,
         PanelSupportAdminController,
+        PanelBroadcastAdminController,
         PanelGrievanceAdminController,
         ConnectGrievanceController,
         AppLayoutsConsoleController,
@@ -1104,6 +1107,7 @@ export class AppModule {
         PanelAlertsService,
         MadpLinkService,
         PanelSupportService,
+        PanelBroadcastService,
         PanelGrievanceService,
         PeopleDirectoryService,
         NetworkSettingsService,

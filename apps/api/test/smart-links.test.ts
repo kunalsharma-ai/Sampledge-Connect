@@ -283,6 +283,16 @@ describe('a dangerous link', () => {
     expect(e.content.text).toBe(`then ${REMOVED_LINKS.listed}`);
   });
 
+  it('is taken out of the chat with the Support Team too', async () => {
+    const m = ok(
+      await as<{ text: string }>(a, 'POST', '/v1/connect/support/t2o', {
+        clientId: randomUUID(),
+        text: 'Is https://phish.example/x yours? My number is +91 98123 45678',
+      }),
+    );
+    expect(m.text).toBe(`Is ${REMOVED_LINKS.listed} yours? My number is +91 98123 45678`);
+  });
+
   it('a field that is only the address is refused with the reason, not emptied', async () => {
     const r = await as<{ error: { details: { security: SecurityNotice } } }>(
       a,

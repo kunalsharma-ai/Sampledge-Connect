@@ -200,7 +200,7 @@ import {
   type NetworkColleague,
 } from '@sampledge/contracts';
 import { CommandPalette } from './command-palette';
-import { TEXT_ONLY, Composer, type ComposerHandle } from './composer';
+import { NO_FILES, Composer, type ComposerHandle } from './composer';
 import { ChatDropOverlay, useChatDrop, type DropPayload } from './chat-drop';
 import { ChatTabPanel, ChatTabsBar, type ChatTab } from './chat-tabs';
 import { useFileSharing } from '@/lib/file-sharing';
@@ -325,7 +325,7 @@ import { useNotifications } from '@/lib/notifications';
 import { ConnectMobileNav, ConnectNav } from '../connect/nav';
 import { ConnectHome } from '../connect/home';
 import { ConnectSettings } from '../connect/settings';
-import { SupportChatView, SupportRows, useSupportChats } from '../connect/support';
+import { SupportChatView, SupportRows, supportLookId, useSupportChats } from '../connect/support';
 import { CONNECT_SETTINGS, connectModules } from '../connect/menu';
 import { hearDashboard, isOpenLink, tellDashboard, useConnect } from '@/lib/connect';
 import { NavRail } from './nav-rail';
@@ -824,6 +824,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
 
   // The chat with the panel's team (docs/panel-network.md → Support chat), and the tour.
   const support = useSupportChats(!!connect);
+  /** Their look is the member's own, like the look of any chat. */
+  const supportLooks = support.chats.map((c) => ({ id: supportLookId(c.panel), title: c.name }));
+  const supportMember = {
+    name: nameOf(me, directory).split(' ')[0]!,
+    onCreateAvatar: () => setModule('avatar'),
+  };
   const [supportPanel, setSupportPanel] = React.useState<string | null>(null);
   const supportChat =
     module === 'messages' || module === 'network-home'
@@ -2262,7 +2268,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     : readOnly
       ? 'You can’t send messages in this chat.'
       : network
-        ? TEXT_ONLY
+        ? NO_FILES
         : offline
           ? 'Sharing files needs a connection. Try again when you’re back online.'
           : null;
@@ -2668,6 +2674,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             chat={supportChat}
                             onBack={() => setSupportPanel(null)}
                             onChanged={support.reload}
+                            member={supportMember}
                           />
                         ) : connect && module === 'network-home' ? (
                           <ConnectHome
@@ -3366,6 +3373,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   chat={supportChat}
                                   onBack={() => setSupportPanel(null)}
                                   onChanged={support.reload}
+                                  member={supportMember}
                                 />
                               ) : active ? (
                                 <>
@@ -3893,7 +3901,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                                     ? 'This is an announcement channel. Only moderators can post here.'
                                                     : 'Join this channel to send messages.'
                                       }
-                                      textOnly={network}
+                                      noFiles={network}
                                       onCreatePoll={() => setPollOpen(true)}
                                       onGames={() => setGamesOpen(true)}
                                       onGreeting={() => setGreetingOpen(true)}
@@ -4050,7 +4058,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
 
                             {active && threadRoot ? (
                               <ThreadPanel
-                                textOnly={network}
+                                noFiles={network}
                                 key={threadRoot.messageId}
                                 root={threadRoot}
                                 messages={messages ?? []}
@@ -4455,6 +4463,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                       .map((m) => ({ id: m.id, label: m.label })),
                   }}
                   conversations={conversations ?? []}
+                  ownChats={supportLooks}
                   titleOf={(c) =>
                     c.kind === 'dm'
                       ? conversationTitle(c, me, directory)

@@ -102,8 +102,12 @@ When a feature changes what others can see or do, change the text with it. The s
 - **Messages:** only between two listed people with an accepted connection. A follow or a waiting request is not enough, a
   request carries no note, and removing the connection closes the chat at once. The same check runs on the live
   connection.
-- **Text only:** members write words to each other. A file, picture, voice note, GIF or sticker is refused by the server, and only
-  the chat with the support team takes files.
+- **No files:** members write words, emoji, stickers, greeting cards and polls to each other, react, and play
+  [games](games.md). A file, picture, voice note, recording, GIF or a forwarded file is refused by the server
+  (`assertNoFiles`); only the chat with the support team takes files.
+- **Chat look:** members change their chats as in the full app ([chat themes](chat-themes.md)): one theme for all chats or
+  for one, their own themes, favourites, and a theme "for both of you". An own photo is only for oneself, because "for both"
+  would send a picture to the other member.
 - **Files:** 1 MB for every upload, refused before the bytes are read. MADP can lower it. The exceptions are a status (10 MB) and,
   in Jobs, a CV or a job's document (3 MB).
   Types, programs and malware: [file sharing](file-sharing.md) and [security](security.md).
@@ -189,46 +193,67 @@ they allowed it. Quiet hours, do not disturb and muted chats hold for both; safe
 
 ## Support chat
 
-Everybody a panel sent has one chat per panel with "T2O / MFR / MHO Support Team" in Messages
+Everybody a panel sent has one chat per panel with "T2O / MFR / MHO Support Team", always on top of Messages
 (`panel-support.service.ts`, web `connect/support.tsx`). It needs no connection, works before joining and for teens, and is no
 conversation of the Network: only the member and the team can read it, and the member sees the team's name, never who
-answered. Files are at most 1 MB, checked by the server and scanned like every other file. The team answers in **MADP**
-(Support, SampConnect support); there is no other place. A closed chat opens again with the next message. Staff who came
-from MADP have none.
+answered. Staff who came from MADP have none.
+
+- **What it can do:** words, emoji, stickers, greeting cards, polls, reactions, a reply to one message, and files of at most
+  1 MB, checked by the server and scanned like every other file. No calls and no voice notes.
+- **Its look** is the member's own (the palette button) and nobody else sees it.
+- **The team answers in MADP** (Support, SampConnect support); there is no other place. An admin can take a chat or give it to
+  somebody (`assignedTo`), and a question without an answer for 24 hours is **late** (`SUPPORT_LATE_HOURS`).
+- **Resolved** is what MADP and the member see when the team is done. The next message opens the chat again.
+
+### To everybody
+
+An admin with that right writes one message in MADP to all members of one or more panels
+(`panel-broadcast.service.ts`): words, a file of at most 1 MB and an https link. It lands in each member's support chat.
+
+- Goes to everybody who has an account from the panel when it is sent, not to suspended or left accounts, and not to people
+  who come later. Sent in groups of 200 that a server claims, so a restart neither loses nor doubles anybody.
+- The team's inbox shows a chat only when its member writes back.
+- **Take back** removes the message from every chat. The path is `/take-back`: the rewards policy closes every address with
+  the other word in it ([streaks](streaks.md)).
 
 ## API
 
 MADP's key is in the connection code (`scmadp_…`, kept here only as a hash); the header `X-Madp-Actor` names the admin for the audit log. Each panel has its own key,
 made by MADP and shown once.
 
-| Route                                                        | Who    | What                                                  |
-| ------------------------------------------------------------ | ------ | ----------------------------------------------------- |
-| `GET, PATCH /v1/panel-network/admin/settings`                | MADP   | Main switch, sections, messaging, files, notice       |
-| `GET /v1/panel-network/admin/panels`, `PUT …/:panel`         | MADP   | Panels, their addresses, `join` or `notice`           |
-| `POST /v1/panel-network/admin/panels/:panel/key`             | MADP   | A new key for the panel                               |
-| `POST /v1/panel-network/admin/people`                        | MADP   | Accounts, with `dryRun`                               |
-| `GET /v1/panel-network/admin/knocks`, `POST …/answers`       | MADP   | Who waits at the door, and why                        |
-| `POST /v1/panel-network/admin/people/:id/suspend`, `restore` | MADP   | Moderation                                            |
-| `GET /v1/panel-network/admin/counts`                         | MADP   | People per state and per panel                        |
-| `GET /v1/panel-network/admin/reports`, `POST …/:id/action`   | MADP   | Reports from members and what was decided             |
-| `GET /v1/panel-network/admin/basics/wanted`, `POST …/basics` | MADP   | Who needs basic information, and the answers          |
-| `GET, PATCH /v1/panel-network/admin/profile-options`         | MADP   | Attributes, badges, tabs and filters                  |
-| `GET /v1/panel-network/admin/verifications`, `POST …/:id`    | MADP   | Titles somebody asked to have checked                 |
-| `GET /v1/panel-network/admin/jobs`, `…/settings`             | MADP   | [Jobs](jobs.md)                                       |
-| `…/v1/panel-network/admin/community-posts/…`                 | MADP   | [Community Posts](community-posts.md)                 |
-| `GET, PATCH /v1/panel-network/admin/security`                | MADP   | [Link security](security.md#links): numbers, settings |
-| `POST …/security/websites`                                   | MADP   | Trust, block or forget one website                    |
-| `GET …/security/links`, `GET …/:id`, `POST …/:id/decision`   | MADP   | Reported and removed links, one of them, decide       |
-| `GET /v1/panel-network/admin/audit`, `GET …/analytics`       | MADP   | Who changed what; numbers                             |
-| `GET /v1/panel-network/admin/country-checks`                 | MADP   | Addresses that don't match the profile's country      |
-| `GET /v1/panel-network/admin/grievances`, `POST …/answers`   | MADP   | Complaints                                            |
-| `GET /v1/panel-network/admin/support`, `GET …/:id`           | MADP   | Support chats, one chat                               |
-| `POST …/support/:id/messages`, `PATCH …/:id`, `GET …/files`  | MADP   | Answer, close or open, a file                         |
-| `POST /v1/panel-network/news`                                | Panel  | Numbers for the bell of its dashboard                 |
-| `GET, POST /v1/connect/support/:panel`, `…/files`            | Member | The member's chat with the panel's team               |
-| `POST /v1/panel-network/launch`                              | Panel  | A one-use address for its signed-in member (60 s)     |
-| `GET /v1/panel-network/me`, `POST …/join`, `…/leave`         | Member | State and sections, joining, leaving                  |
-| `GET, POST /v1/connect/grievances`                           | Member | The member's complaints                               |
+| Route                                                         | Who    | What                                                  |
+| ------------------------------------------------------------- | ------ | ----------------------------------------------------- |
+| `GET, PATCH /v1/panel-network/admin/settings`                 | MADP   | Main switch, sections, messaging, files, notice       |
+| `GET /v1/panel-network/admin/panels`, `PUT …/:panel`          | MADP   | Panels, their addresses, `join` or `notice`           |
+| `POST /v1/panel-network/admin/panels/:panel/key`              | MADP   | A new key for the panel                               |
+| `POST /v1/panel-network/admin/people`                         | MADP   | Accounts, with `dryRun`                               |
+| `GET /v1/panel-network/admin/knocks`, `POST …/answers`        | MADP   | Who waits at the door, and why                        |
+| `POST /v1/panel-network/admin/people/:id/suspend`, `restore`  | MADP   | Moderation                                            |
+| `GET /v1/panel-network/admin/counts`                          | MADP   | People per state and per panel                        |
+| `GET /v1/panel-network/admin/reports`, `POST …/:id/action`    | MADP   | Reports from members and what was decided             |
+| `GET /v1/panel-network/admin/basics/wanted`, `POST …/basics`  | MADP   | Who needs basic information, and the answers          |
+| `GET, PATCH /v1/panel-network/admin/profile-options`          | MADP   | Attributes, badges, tabs and filters                  |
+| `GET /v1/panel-network/admin/verifications`, `POST …/:id`     | MADP   | Titles somebody asked to have checked                 |
+| `GET /v1/panel-network/admin/jobs`, `…/settings`              | MADP   | [Jobs](jobs.md)                                       |
+| `…/v1/panel-network/admin/community-posts/…`                  | MADP   | [Community Posts](community-posts.md)                 |
+| `GET, PATCH /v1/panel-network/admin/security`                 | MADP   | [Link security](security.md#links): numbers, settings |
+| `POST …/security/websites`                                    | MADP   | Trust, block or forget one website                    |
+| `GET …/security/links`, `GET …/:id`, `POST …/:id/decision`    | MADP   | Reported and removed links, one of them, decide       |
+| `GET /v1/panel-network/admin/audit`, `GET …/analytics`        | MADP   | Who changed what; numbers                             |
+| `GET /v1/panel-network/admin/country-checks`                  | MADP   | Addresses that don't match the profile's country      |
+| `GET /v1/panel-network/admin/grievances`, `POST …/answers`    | MADP   | Complaints                                            |
+| `GET /v1/panel-network/admin/support`, `GET …/:id`            | MADP   | Support chats, one chat                               |
+| `POST …/support/:id/messages`, `GET, POST …/files`            | MADP   | Answer, with a file or poll                           |
+| `PATCH …/support/:id`                                         | MADP   | Resolve, open again, assign                           |
+| `PUT …/support/:id/messages/:message/reaction`, `vote`        | MADP   | React, vote                                           |
+| `GET, POST …/admin/support-broadcasts`, `/audience`, `/files` | MADP   | To everybody: list, count, file, send                 |
+| `POST …/support-broadcasts/:id/take-back`                     | MADP   | Take it back                                          |
+| `POST /v1/panel-network/news`                                 | Panel  | Numbers for the bell of its dashboard                 |
+| `GET, POST /v1/connect/support/:panel`, `…/files`             | Member | The member's chat with the panel's team               |
+| `PUT …/support/:panel/messages/:id/reaction`, `vote`          | Member | React, vote                                           |
+| `POST /v1/panel-network/launch`                               | Panel  | A one-use address for its signed-in member (60 s)     |
+| `GET /v1/panel-network/me`, `POST …/join`, `…/leave`          | Member | State and sections, joining, leaving                  |
+| `GET, POST /v1/connect/grievances`                            | Member | The member's complaints                               |
 
 ## Setting it up
 
@@ -247,7 +272,7 @@ No server settings, no second container and no second address (Kunal, 29 Decembe
 - `PANEL_NETWORK=true` with `PANEL_NETWORK_KEY` does the same without the Console, for tests and local work only.
 
 Tests: `apps/api/test/panel-network.test.ts`, `panel-open.test.ts`, `panel-support.test.ts`, `panel-status.test.ts`, `madp-link.test.ts`, in a browser `apps/web/e2e/connect.spec.ts`, `apps/api/src/panel-network/panel-network.test.ts`. Migrations
-`171-panel-network`, `174-panel-knocks`, `175-panel-grievances`, `189-public-statuses`.
+`171-panel-network`, `174-panel-knocks`, `175-panel-grievances`, `189-public-statuses`, `198-support-broadcasts`.
 
 The Console lists who came from MADP (**Users from MADP**: name, panel, type, state, last active; no contact details). It only
 reads: every action on a member is taken in MADP.

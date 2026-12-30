@@ -44,6 +44,8 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/connect/support', open: 'all' },
   { methods: 'GET POST', path: '/v1/connect/support/:panel', open: 'all' },
   { methods: 'POST', path: '/v1/connect/support/:panel/files', open: 'all' },
+  { methods: 'PUT', path: '/v1/connect/support/:panel/messages/:id/reaction', open: 'all' },
+  { methods: 'PUT', path: '/v1/connect/support/:panel/messages/:id/vote', open: 'all' },
   { methods: READ, path: '/v1/connect/support/:panel/files/:id', open: 'all' },
   { methods: 'GET POST', path: '/v1/connect/grievances', open: 'all' },
   { methods: READ, path: '/v1/safety/me', open: 'all' },
@@ -73,7 +75,15 @@ const ROUTES: PanelRoute[] = [
   { methods: 'GET PUT', path: '/v1/me/presence-settings' },
   { methods: 'GET PUT', path: '/v1/me/notification-prefs' },
   { methods: 'GET PUT', path: '/v1/me/chat-prefs' },
+  // How chats and the whole app look: for all chats, for one, one's own themes and pictures.
   { methods: 'GET PUT DELETE', path: '/v1/me/chat-theme' },
+  { methods: 'DELETE', path: '/v1/me/chat-theme/chats' },
+  { methods: 'PUT DELETE', path: '/v1/me/chat-theme/chats/:id' },
+  { methods: 'PUT', path: '/v1/me/chat-theme/favourites' },
+  { methods: 'PUT DELETE', path: '/v1/me/chat-themes/:id' },
+  { methods: 'POST', path: '/v1/me/chat-theme-images' },
+  { methods: 'GET PUT', path: '/v1/me/zone-themes' },
+  { methods: 'PUT DELETE', path: '/v1/me/zone-themes/:id' },
   { methods: 'GET PUT', path: '/v1/me/shortcuts' },
   { methods: READ, path: '/v1/me/app-layout' },
   { methods: READ, path: '/v1/me/icons' },
@@ -195,9 +205,10 @@ const ROUTES: PanelRoute[] = [
   },
   { methods: 'POST', path: '/v1/uploads/:id/complete', section: 'network' },
 
-  // Messages: text and reactions between two connected people. Files sent before they were taken
-  // out can still be opened; there is no way to add one. No groups, polls,
-  // games in chats, scheduled messages or exports.
+  // Messages between two connected people: words, reactions, stickers, greeting cards, polls and
+  // games. Files sent before they were taken out can still be opened; there is no way to add one.
+  // No groups, scheduled messages or exports. A theme "for both" is never a picture, and there is
+  // no route for a shared background, which would be one.
   { methods: 'GET POST', path: '/v1/conversations', section: 'messages' },
   { methods: READ, path: '/v1/conversations/deleted', section: 'messages' },
   { methods: 'POST', path: '/v1/conversations/delete-for-me', section: 'messages' },
@@ -211,6 +222,14 @@ const ROUTES: PanelRoute[] = [
   { methods: 'POST', path: '/v1/conversations/:id/delete-for-me', section: 'messages' },
   { methods: 'PUT', path: '/v1/conversations/:id/my-view', section: 'messages' },
   { methods: 'PUT', path: '/v1/conversations/:id/notify-level', section: 'messages' },
+  { methods: 'PUT DELETE', path: '/v1/conversations/:id/theme', section: 'messages' },
+  { methods: 'POST', path: '/v1/conversations/:id/polls', section: 'messages' },
+  { methods: 'GET POST', path: '/v1/conversations/:id/games', section: 'messages' },
+  { methods: 'GET PUT', path: '/v1/messages/:id/poll/vote', section: 'messages' },
+  { methods: 'PATCH', path: '/v1/messages/:id/poll', section: 'messages' },
+  { methods: 'POST', path: '/v1/messages/:id/poll/close', section: 'messages' },
+  { methods: 'POST', path: '/v1/messages/:id/game', section: 'messages' },
+  { methods: READ, path: '/v1/greetings/policy', section: 'messages' },
   { methods: 'PATCH DELETE', path: '/v1/messages/:id', section: 'messages' },
   { methods: 'PUT DELETE', path: '/v1/messages/:id/bookmark', section: 'messages' },
   { methods: READ, path: '/v1/messages/:id/edits', section: 'messages' },
@@ -358,6 +377,7 @@ const PUBLIC: PanelRoute[] = [
   { methods: READ, path: '/v1/avatars/:tenant/:key' },
   { methods: READ, path: '/v1/files/:tenant/:id' },
   { methods: READ, path: '/v1/community-posts/media/:id' },
+  { methods: READ, path: '/v1/chat-theme-images/:tenant/:key' },
   { methods: READ, path: '/v1/learning/news/pictures/:id' },
   { methods: READ, path: '/v1/learning/books/pictures/:id' },
   { methods: READ, path: '/v1/system/status' },

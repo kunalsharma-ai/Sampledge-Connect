@@ -324,7 +324,8 @@ function RequestSettings() {
       </ul>
       <p className="flex items-start gap-2.5 rounded-2xl bg-accent-soft p-4 text-label font-normal text-text">
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
-        Only your connections can write to you, and only text. Files go to the Support Team alone.
+        Only your connections can write to you: words, stickers, greeting cards, polls and games.
+        Files go to the Support Team alone.
       </p>
       <section aria-label="Blocked people">
         <h3 className="mb-2 flex items-center gap-2 px-1 text-label font-semibold text-text">

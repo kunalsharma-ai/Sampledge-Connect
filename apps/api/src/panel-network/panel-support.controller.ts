@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -18,6 +19,7 @@ import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { readRawBody } from '../common/raw-body.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { MadpKeyGuard, actor } from './panel-network.controller.js';
+import { PanelBroadcastService } from './panel-broadcast.service.js';
 import { PanelGrievanceService } from './panel-grievance.service.js';
 import { PanelSupportService } from './panel-support.service.js';
 
@@ -63,6 +65,24 @@ export class ConnectSupportController {
   ) {
     return this.svc.addFile(ctx, panel, name, await readRawBody(req, PANEL_MAX_FILE_BYTES));
   }
+  @Put(':panel/messages/:id/reaction')
+  react(
+    @Ctx() ctx: TenantContext,
+    @Param('panel') panel: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.svc.react(ctx, panel, id, body);
+  }
+  @Put(':panel/messages/:id/vote')
+  vote(
+    @Ctx() ctx: TenantContext,
+    @Param('panel') panel: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.svc.vote(ctx, panel, id, body);
+  }
   @Get(':panel/files/:id')
   async file(
     @Ctx() ctx: TenantContext,
@@ -97,9 +117,64 @@ export class PanelSupportAdminController {
   state(@Param('id') id: string, @Body() body: unknown, @Headers('x-madp-actor') by?: string) {
     return this.svc.adminState(id, body, actor(by));
   }
+  @Post(':id/files')
+  @HttpCode(200)
+  async add(@Param('id') id: string, @Query('name') name: unknown, @Req() req: Request) {
+    return this.svc.adminAddFile(id, name, await readRawBody(req, PANEL_MAX_FILE_BYTES));
+  }
   @Get(':id/files/:file')
   async file(@Param('id') id: string, @Param('file') file: string, @Res() res: Response) {
     give(res, await this.svc.adminFile(id, file));
+  }
+  @Put(':id/messages/:message/reaction')
+  react(@Param('id') id: string, @Param('message') message: string, @Body() body: unknown) {
+    return this.svc.adminReact(id, message, body);
+  }
+  @Put(':id/messages/:message/vote')
+  vote(@Param('id') id: string, @Param('message') message: string, @Body() body: unknown) {
+    return this.svc.adminVote(id, message, body);
+  }
+}
+
+/** One message to all members of a panel, from MADP only (docs/panel-network.md → To everybody). */
+@Controller('v1/panel-network/admin/support-broadcasts')
+@UseGuards(MadpKeyGuard)
+export class PanelBroadcastAdminController {
+  constructor(private readonly svc: PanelBroadcastService) {}
+
+  @Get()
+  list(@Query() q: unknown) {
+    return this.svc.list(q);
+  }
+  /** How many members it would reach. */
+  @Post('audience')
+  @HttpCode(200)
+  audience(@Body() body: unknown) {
+    return this.svc.audience(body);
+  }
+  @Post('files')
+  @HttpCode(200)
+  async add(@Query('name') name: unknown, @Req() req: Request) {
+    return this.svc.addFile(name, await readRawBody(req, PANEL_MAX_FILE_BYTES));
+  }
+  @Post()
+  @HttpCode(200)
+  send(@Body() body: unknown, @Headers('x-madp-actor') by?: string) {
+    return this.svc.send(body, actor(by));
+  }
+  @Get(':id')
+  one(@Param('id') id: string) {
+    return this.svc.one(id);
+  }
+  @Get(':id/file')
+  async file(@Param('id') id: string, @Res() res: Response) {
+    give(res, await this.svc.file(id));
+  }
+  // Not "withdraw": the rewards policy refuses every address with that word.
+  @Post(':id/take-back')
+  @HttpCode(200)
+  withdraw(@Param('id') id: string, @Headers('x-madp-actor') by?: string) {
+    return this.svc.withdraw(id, actor(by));
   }
 }
 

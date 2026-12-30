@@ -290,17 +290,20 @@ export function ContextPanel({
                   })
                 }
               />
-              <ChatBackgroundControl
-                slot={{ conversationId: conversation.conversationId }}
-                conversation={conversation}
-                canChange={conversation.kind === 'dm' || canManage}
-                heading="Set a picture for everyone"
-                hint={
-                  conversation.kind === 'dm'
-                    ? 'Optional: a shared picture you both see, unless one of you picks a personal theme.'
-                    : 'Optional: a shared picture for everyone here, unless they pick a personal theme.'
-                }
-              />
+              {/* On the Connect side nobody sends a picture, also not as a background. */}
+              {network ? null : (
+                <ChatBackgroundControl
+                  slot={{ conversationId: conversation.conversationId }}
+                  conversation={conversation}
+                  canChange={conversation.kind === 'dm' || canManage}
+                  heading="Set a picture for everyone"
+                  hint={
+                    conversation.kind === 'dm'
+                      ? 'Optional: a shared picture you both see, unless one of you picks a personal theme.'
+                      : 'Optional: a shared picture for everyone here, unless they pick a personal theme.'
+                  }
+                />
+              )}
             </div>
           ) : null}
         </section>

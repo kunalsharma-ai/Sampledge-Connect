@@ -27,6 +27,7 @@ import { NotificationsService, toNotification } from '../notifications/notificat
 import { PushProviders } from '../push/push-provider.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { PanelAccess, UPDATE_KINDS, sectionsFor } from './panel-access.js';
+import { PanelBroadcastService } from './panel-broadcast.service.js';
 import { PanelGrievanceService } from './panel-grievance.service.js';
 import { PanelStore, type PanelDoc } from './panel-store.js';
 import { PanelSupportService } from './panel-support.service.js';
@@ -62,7 +63,9 @@ export class PanelAlertsService {
     private readonly grievances: PanelGrievanceService,
     private readonly notifications: NotificationsService,
     private readonly providers: PushProviders,
+    broadcasts: PanelBroadcastService,
   ) {
+    broadcasts.announced = (userIds) => this.announced(userIds);
     support.answered = (accountId) => void this.teamAnswered(accountId).catch(() => undefined);
     grievances.answered = (accountId) => void this.teamAnswered(accountId).catch(() => undefined);
   }
@@ -401,6 +404,18 @@ export class PanelAlertsService {
       { upsert: true },
     );
     return { available: true, key: vapid.publicKey, on: true };
+  }
+
+  /** The support team wrote to everybody. The screen of a phone never says what. */
+  private async announced(userIds: string[]) {
+    await this.notifications.pushToUsers(
+      await this.tenant.id(),
+      userIds,
+      'SampConnect support',
+      'The support team has a message for you.',
+      { type: 'panel-support', tag: 'panel-support' },
+      { category: 'messages' },
+    );
   }
 
   /** The support team wrote back, or answered a complaint. */

@@ -2,18 +2,25 @@ import { Inject, Injectable } from '@nestjs/common';
 import { MongoServerError, type Collection, type Db, type Filter } from 'mongodb';
 import {
   PANEL_MAX_FILE_BYTES,
+  SUPPORT_LATE_HOURS,
   SendSupportSchema,
   SendTeamSupportSchema,
   SupportListSchema,
+  SupportReactionSchema,
   SupportStateSchema,
+  SupportVoteSchema,
   supportFileType,
+  supportLine,
   supportTeamName,
   type AdminSupportChat,
   type AdminSupportPage,
   type AdminSupportThread,
   type SupportChat,
+  type SupportExtra,
   type SupportFile,
+  type SupportLink,
   type SupportMessage,
+  type SupportPoll,
   type SupportThread,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -28,21 +35,29 @@ import { PanelAccess } from './panel-access.js';
 import { PanelStore, type PanelAccountDoc } from './panel-store.js';
 
 /** One chat per panel account, so a merge of two people in MADP never mixes or loses one. */
-interface SupportChatDoc {
+export interface SupportChatDoc {
   /** The account's id, `<panel>:<member id on the panel>`. */
   _id: string;
   panel: string;
   state: 'open' | 'closed';
   /** Written by the member and not answered since. */
   waiting: boolean;
+  /** Since when, for who waits longest and what is late. */
+  waitingSince?: Date | null;
+  /** The admin of MADP who takes care of it, by MADP's id. */
+  assignedTo?: string | null;
   last: { from: 'member' | 'team'; text: string; at: Date };
+  /** The newest message to everybody. Apart from `last`, so a question stays what the team sees. */
+  news?: { broadcastId: string; text: string; at: Date } | null;
+  /** Only messages to everybody so far: MADP has nothing to do here. */
+  quiet?: boolean;
   memberUnread: number;
   teamUnread: number;
   memberSeenAt: Date | null;
   teamSeenAt: Date | null;
   createdAt: Date;
 }
-interface SupportMessageDoc {
+export interface SupportMessageDoc {
   _id: string;
   chatId: string;
   from: 'member' | 'team';
@@ -52,8 +67,21 @@ interface SupportMessageDoc {
   text: string;
   file: SupportFile | null;
   at: Date;
+  extra?: SupportExtra;
+  poll?: SupportPoll;
+  link?: SupportLink;
+  replyTo?: SupportMessage['replyTo'];
+  reactions?: SupportMessage['reactions'];
+  /** Sent to everybody (PanelBroadcastService). */
+  broadcastId?: string;
 }
-interface SupportFileDoc {
+type Written = Pick<SupportMessageDoc, 'clientId' | 'text'> & {
+  fileId?: string | null;
+  extra?: SupportExtra | null;
+  poll?: Omit<SupportPoll, 'chosen'> | null;
+  replyTo?: string | null;
+};
+export interface SupportFileDoc {
   _id: string;
   chatId: string;
   name: string;
@@ -67,7 +95,10 @@ interface SupportFileDoc {
 
 const PAGE = 40;
 /** MADP's own team opens SampConnect as this panel: they are the ones who answer. */
-const STAFF_PANEL = 'madp';
+export const STAFF_PANEL = 'madp';
+/** Where the file of a message to everybody is kept, once for all chats. */
+export const broadcastFiles = (id: string) => `b:${id}`;
+const HOUR = 3_600_000;
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const iso = (d: Date | null | undefined) => d?.toISOString() ?? null;
 
@@ -81,9 +112,9 @@ export class PanelSupportService {
   /** Told when the team wrote, so the member hears of it with the dashboard closed (PanelAlertsService). */
   answered: (accountId: string) => void = () => undefined;
 
-  private readonly chats: Collection<SupportChatDoc>;
-  private readonly messages: Collection<SupportMessageDoc>;
-  private readonly files: Collection<SupportFileDoc>;
+  readonly chats: Collection<SupportChatDoc>;
+  readonly messages: Collection<SupportMessageDoc>;
+  readonly files: Collection<SupportFileDoc>;
 
   constructor(
     @Inject(MONGO_DB) db: Db,
@@ -116,17 +147,28 @@ export class PanelSupportService {
       .find({ personId: { $in: people.map((p) => p._id) }, panel: { $ne: STAFF_PANEL } })
       .sort({ panel: 1, linkedAt: 1 })
       .toArray();
+    return this.onePerPanel(rows);
+  }
+
+  /**
+   * Somebody with two accounts on one panel has one chat there: the one already written in, or the
+   * older account's. `rows` are sorted by when they were linked.
+   */
+  async onePerPanel(rows: PanelAccountDoc[]): Promise<PanelAccountDoc[]> {
+    const key = (r: PanelAccountDoc) => `${r.personId}|${r.panel}`;
+    const by = new Map<string, PanelAccountDoc[]>();
+    for (const r of rows) by.set(key(r), [...(by.get(key(r)) ?? []), r]);
+    const twice = [...by.values()].filter((x) => x.length > 1).flat();
     const used = new Set(
-      (
-        await this.chats
-          .find({ _id: { $in: rows.map((r) => r._id) } }, { projection: { _id: 1 } })
-          .toArray()
-      ).map((c) => c._id),
+      twice.length
+        ? (
+            await this.chats
+              .find({ _id: { $in: twice.map((r) => r._id) } }, { projection: { _id: 1 } })
+              .toArray()
+          ).map((c) => c._id)
+        : [],
     );
-    // Two accounts on one panel: the one already written with, or the older.
-    const by = new Map<string, PanelAccountDoc>();
-    for (const r of rows) if (!by.has(r.panel) || used.has(r._id)) by.set(r.panel, r);
-    return [...by.values()];
+    return [...by.values()].map((all) => all.findLast((r) => used.has(r._id)) ?? all[0]!);
   }
   private async mineOn(ctx: TenantContext, panel: string): Promise<PanelAccountDoc> {
     const a = (await this.mine(ctx)).find((x) => x.panel === panel);
@@ -146,12 +188,16 @@ export class PanelSupportService {
   }
 
   private forMember(panel: string, c: SupportChatDoc | null | undefined): SupportChat {
+    const last =
+      c?.news && c.news.at > c.last.at
+        ? { from: 'team' as const, text: c.news.text, at: c.news.at }
+        : c?.last;
     return {
       panel,
       name: supportTeamName(panel),
       state: c?.state ?? 'open',
       unread: c?.memberUnread ?? 0,
-      last: c ? { ...c.last, at: c.last.at.toISOString() } : null,
+      last: last ? { ...last, at: last.at.toISOString() } : null,
     };
   }
 
@@ -163,7 +209,7 @@ export class PanelSupportService {
     if (c?.memberUnread && !before)
       await this.chats.updateOne(
         // Not what came in after this page was read.
-        { _id: a._id, 'last.at': c.last.at },
+        { _id: a._id, 'last.at': c.last.at, 'news.at': c.news?.at ?? null } as never,
         { $set: { memberUnread: 0, memberSeenAt: new Date() } },
       );
     return {
@@ -191,6 +237,23 @@ export class PanelSupportService {
   ): Promise<SupportFile> {
     const a = await this.mineOn(ctx, panel);
     await this.rateLimit.consume('support_file', ctx.userId);
+    return this.keepFile(a._id, rawName, bytes);
+  }
+
+  async react(ctx: TenantContext, panel: string, messageId: string, body: unknown) {
+    const a = await this.mineOn(ctx, panel);
+    await this.rateLimit.consume('support_message', ctx.userId);
+    return this.reaction(a._id, 'member', messageId, body);
+  }
+
+  async vote(ctx: TenantContext, panel: string, messageId: string, body: unknown) {
+    const a = await this.mineOn(ctx, panel);
+    await this.rateLimit.consume('support_message', ctx.userId);
+    return this.answerPoll(a._id, 'member', messageId, body);
+  }
+
+  /** One file for a message, whoever adds it. */
+  async keepFile(chatId: string, rawName: unknown, bytes: Buffer): Promise<SupportFile> {
     if (!bytes.length || bytes.length > PANEL_MAX_FILE_BYTES)
       throw new AppError('VALIDATION_FAILED', 'Files can be up to 1 MB');
     const name =
@@ -205,13 +268,13 @@ export class PanelSupportService {
       throw new AppError('VALIDATION_FAILED', 'Use a picture, PDF, Word, Excel or text file');
     // What was added and never sent.
     await this.files.deleteMany({
-      chatId: a._id,
+      chatId,
       sentAt: null,
       createdAt: { $lt: new Date(Date.now() - 86_400_000) },
     });
     const doc: SupportFileDoc = {
       _id: newId(),
-      chatId: a._id,
+      chatId,
       name,
       mimeType,
       size: bytes.length,
@@ -231,9 +294,11 @@ export class PanelSupportService {
   async waitingFor(accountId: string): Promise<{ count: number; at: string } | null> {
     const c = await this.chats.findOne(
       { _id: accountId, memberUnread: { $gt: 0 } },
-      { projection: { memberUnread: 1, last: 1 } },
+      { projection: { memberUnread: 1, last: 1, news: 1 } },
     );
-    return c ? { count: c.memberUnread, at: c.last.at.toISOString() } : null;
+    if (!c) return null;
+    const at = c.news && c.news.at > c.last.at ? c.news.at : c.last.at;
+    return { count: c.memberUnread, at: at.toISOString() };
   }
 
   // ─── MADP ───────────────────────────────────────────────────────────────────
@@ -245,7 +310,11 @@ export class PanelSupportService {
     const base: Filter<SupportChatDoc> = {
       _id: { $nin: teens },
       ...(q.panels !== undefined ? { panel: { $in: panels } } : {}),
+      ...(q.assignedTo ? { assignedTo: q.assignedTo === 'none' ? null : q.assignedTo } : {}),
+      // A chat with nothing but messages to everybody is only found by name, to write to somebody first.
+      ...(q.q ? {} : { quiet: { $ne: true } }),
     };
+    const late = new Date(Date.now() - SUPPORT_LATE_HOURS * HOUR);
     if (q.q) {
       const people = await this.store.people
         .find(
@@ -264,20 +333,30 @@ export class PanelSupportService {
     const where = (s: string): Filter<SupportChatDoc> =>
       s === 'waiting'
         ? { ...base, state: 'open', waiting: true }
-        : s === 'all'
-          ? base
-          : { ...base, state: s as 'open' | 'closed' };
-    const [rows, waiting, open, closed] = await Promise.all([
+        : s === 'late'
+          ? { ...base, state: 'open', waiting: true, waitingSince: { $lte: late } }
+          : s === 'all'
+            ? base
+            : { ...base, state: s as 'open' | 'closed' };
+    const longest = q.state === 'waiting' || q.state === 'late';
+    const [rows, waiting, tooLong, open, closed] = await Promise.all([
       this.chats
         .find(where(q.state))
         // Who waits longest comes first; everywhere else the newest.
-        .sort({ 'last.at': q.state === 'waiting' ? 1 : -1, _id: 1 })
+        .sort(longest ? { waitingSince: 1, _id: 1 } : { 'last.at': -1, _id: 1 })
         .skip((q.page - 1) * q.limit)
         .limit(q.limit)
         .toArray(),
-      ...(['waiting', 'open', 'closed'] as const).map((s) => this.chats.countDocuments(where(s))),
+      ...(['waiting', 'late', 'open', 'closed'] as const).map((s) =>
+        this.chats.countDocuments(where(s)),
+      ),
     ]);
-    const counts = { waiting: waiting as number, open: open as number, closed: closed as number };
+    const counts = {
+      waiting: waiting as number,
+      late: tooLong as number,
+      open: open as number,
+      closed: closed as number,
+    };
     return {
       items: await this.forTeam(rows),
       total: q.state === 'all' ? counts.open + counts.closed : counts[q.state],
@@ -309,6 +388,12 @@ export class PanelSupportService {
         waiting: c.waiting,
         unread: c.teamUnread,
         last: { ...c.last, at: c.last.at.toISOString() },
+        waitingSince: c.waiting ? iso(c.waitingSince) : null,
+        late:
+          c.waiting &&
+          !!c.waitingSince &&
+          c.waitingSince.getTime() <= Date.now() - SUPPORT_LATE_HOURS * HOUR,
+        assignedTo: c.assignedTo ?? null,
       };
     });
   }
@@ -330,7 +415,10 @@ export class PanelSupportService {
     return {
       ...(await this.forTeam([c]))[0]!,
       seenAt: iso(c.memberSeenAt),
-      messages: page.rows.map((m) => ({ ...this.message(m), by: m.by })),
+      messages: page.rows.map((m) => {
+        const dto = this.message(m);
+        return { ...dto, by: m.by, line: supportLine(dto) };
+      }),
       before: page.before,
     };
   }
@@ -343,15 +431,40 @@ export class PanelSupportService {
     return this.message(m);
   }
 
-  async adminState(id: string, body: unknown, by: string): Promise<{ state: 'open' | 'closed' }> {
-    const { state } = parse(SupportStateSchema, body);
-    await this.chat(id);
+  async adminAddFile(id: string, rawName: unknown, bytes: Buffer): Promise<SupportFile> {
+    return this.keepFile((await this.chat(id))._id, rawName, bytes);
+  }
+  async adminReact(id: string, messageId: string, body: unknown) {
+    return this.reaction((await this.chat(id))._id, 'team', messageId, body);
+  }
+  async adminVote(id: string, messageId: string, body: unknown) {
+    return this.answerPoll((await this.chat(id))._id, 'team', messageId, body);
+  }
+
+  /** Solved or open again, and who takes care of it. */
+  async adminState(
+    id: string,
+    body: unknown,
+    by: string,
+  ): Promise<{ state: 'open' | 'closed'; assignedTo: string | null }> {
+    const { state, assignedTo } = parse(SupportStateSchema, body);
+    const c = await this.chat(id);
     await this.chats.updateOne(
       { _id: id },
-      { $set: { state, ...(state === 'closed' ? { waiting: false } : {}) } },
+      {
+        $set: {
+          ...(state ? { state } : {}),
+          ...(state === 'closed' ? { waiting: false, waitingSince: null } : {}),
+          ...(assignedTo !== undefined ? { assignedTo } : {}),
+        },
+      },
     );
-    await this.record(by, `support.${state}`, id);
-    return { state };
+    if (state) await this.record(by, `support.${state}`, id);
+    if (assignedTo !== undefined) await this.record(by, 'support.assigned', id);
+    return {
+      state: state ?? c.state,
+      assignedTo: assignedTo === undefined ? (c.assignedTo ?? null) : assignedTo,
+    };
   }
 
   async adminFile(id: string, fileId: string) {
@@ -371,7 +484,18 @@ export class PanelSupportService {
   // ─── both ───────────────────────────────────────────────────────────────────
 
   private message(m: SupportMessageDoc): SupportMessage {
-    return { messageId: m._id, from: m.from, text: m.text, file: m.file, at: m.at.toISOString() };
+    return {
+      messageId: m._id,
+      from: m.from,
+      text: m.text,
+      file: m.file,
+      at: m.at.toISOString(),
+      ...(m.extra ? { extra: m.extra } : {}),
+      ...(m.poll ? { poll: m.poll } : {}),
+      ...(m.link ? { link: m.link } : {}),
+      ...(m.replyTo ? { replyTo: m.replyTo } : {}),
+      ...(m.reactions ? { reactions: m.reactions } : {}),
+    };
   }
 
   private async page(chatId: string, before?: string) {
@@ -385,11 +509,71 @@ export class PanelSupportService {
     return { rows: shown, before: more ? shown[0]!._id : null };
   }
 
-  private async file(chatId: string, fileId: string) {
-    const f = await this.files.findOne({ _id: fileId, chatId });
+  async file(chatId: string, fileId: string) {
+    let f = await this.files.findOne({ _id: fileId, chatId });
+    if (!f) {
+      // The file of a message to everybody, for the chats that message is in.
+      const m = await this.messages.findOne({
+        chatId,
+        'file.fileId': fileId,
+        broadcastId: { $exists: true },
+      });
+      if (m) f = await this.files.findOne({ _id: fileId, chatId: broadcastFiles(m.broadcastId!) });
+    }
     if (!f) throw notFound('File');
     // The driver gives a Binary back.
     return { ...f, bytes: Buffer.from((f.bytes as unknown as { buffer: Uint8Array }).buffer) };
+  }
+
+  private async reaction(
+    chatId: string,
+    side: 'member' | 'team',
+    messageId: string,
+    body: unknown,
+  ): Promise<SupportMessage> {
+    const { emoji } = parse(SupportReactionSchema, body);
+    const field = `reactions.${side}`;
+    const m = await this.messages.findOneAndUpdate(
+      { _id: messageId, chatId },
+      emoji ? { $set: { [field]: emoji } } : { $unset: { [field]: '' } },
+      { returnDocument: 'after' },
+    );
+    if (!m) throw notFound('Message');
+    return this.message(m);
+  }
+
+  /** Only who was asked answers. The team hears of it like of a message. */
+  private async answerPoll(
+    chatId: string,
+    side: 'member' | 'team',
+    messageId: string,
+    body: unknown,
+  ): Promise<SupportMessage> {
+    const { options } = parse(SupportVoteSchema, body);
+    const m = await this.messages.findOne({ _id: messageId, chatId });
+    if (!m?.poll) throw notFound('Poll');
+    if (m.from === side) throw forbidden('The other side answers this one');
+    const chosen = [...new Set(options)].sort();
+    if (chosen.some((n) => n >= m.poll!.options.length) || (!m.poll.multiple && chosen.length > 1))
+      throw new AppError('VALIDATION_FAILED', 'Choose one of the answers');
+    const first = !m.poll.chosen.length && chosen.length > 0;
+    await this.messages.updateOne({ _id: messageId }, { $set: { 'poll.chosen': chosen } });
+    if (first) {
+      const at = new Date();
+      const text = `📊 ${chosen.map((n) => m.poll!.options[n]).join(', ')}`.slice(0, 160);
+      await this.chats.updateOne(
+        { _id: chatId },
+        {
+          $set: {
+            last: { from: side, text, at },
+            // the team's answer to a poll is an answer
+            ...(side === 'team' ? { waiting: false, waitingSince: null } : {}),
+          },
+          $inc: { [side === 'member' ? 'teamUnread' : 'memberUnread']: 1 },
+        },
+      );
+    }
+    return this.message({ ...m, poll: { ...m.poll, chosen } });
   }
 
   private async write(
@@ -397,11 +581,13 @@ export class PanelSupportService {
     panel: string,
     from: 'member' | 'team',
     by: string | null,
-    req: { clientId: string; text: string; fileId?: string | null },
+    req: Written,
     state: 'open' | 'closed' = 'open',
   ): Promise<SupportMessageDoc> {
     const again = await this.messages.findOne({ chatId, from, clientId: req.clientId });
     if (again) return again;
+    const answers = req.replyTo ? await this.messages.findOne({ _id: req.replyTo, chatId }) : null;
+    if (req.replyTo && !answers) throw notFound('Message');
     let file: SupportFile | null = null;
     if (req.fileId) {
       const f = await this.files.findOneAndUpdate(
@@ -422,6 +608,17 @@ export class PanelSupportService {
       text: req.text,
       file,
       at,
+      ...(req.extra ? { extra: req.extra } : {}),
+      ...(req.poll ? { poll: { ...req.poll, chosen: [] } } : {}),
+      ...(answers
+        ? {
+            replyTo: {
+              messageId: answers._id,
+              from: answers.from,
+              text: supportLine(answers).slice(0, 120),
+            },
+          }
+        : {}),
     };
     try {
       await this.messages.insertOne(doc);
@@ -433,14 +630,15 @@ export class PanelSupportService {
     }
     const mine = from === 'member' ? 'memberUnread' : 'teamUnread';
     const theirs = from === 'member' ? 'teamUnread' : 'memberUnread';
-    await this.chats.updateOne(
+    const was = await this.chats.findOneAndUpdate(
       { _id: chatId },
       {
         $set: {
           panel,
           state,
           waiting: from === 'member',
-          last: { from, text: (req.text || `📎 ${file?.name}`).slice(0, 160), at },
+          quiet: false,
+          last: { from, text: supportLine(doc).slice(0, 160), at },
           // Who answers has read what was there.
           [mine]: 0,
           [from === 'member' ? 'memberSeenAt' : 'teamSeenAt']: at,
@@ -451,8 +649,14 @@ export class PanelSupportService {
           [from === 'member' ? 'teamSeenAt' : 'memberSeenAt']: null,
         },
       } as never,
-      { upsert: true },
+      { upsert: true, projection: { waiting: 1 } },
     );
+    // Several messages in a row: they wait since the first one.
+    if (from === 'team' || !was?.waiting)
+      await this.chats.updateOne(
+        { _id: chatId },
+        { $set: { waitingSince: from === 'member' ? at : null } },
+      );
     if (from === 'team') this.answered(chatId);
     return doc;
   }

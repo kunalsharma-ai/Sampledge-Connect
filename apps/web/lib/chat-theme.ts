@@ -2,6 +2,7 @@
 import * as React from 'react';
 import {
   ChatThemePolicySchema,
+  PANEL_MAX_FILE_BYTES,
   DEFAULT_CHAT_THEME_POLICY,
   applyChatThemeChange,
   chatThemeChangeRequest,
@@ -28,6 +29,8 @@ import {
   type ResolvedZone,
 } from '@sampledge/design-tokens';
 import { useActiveZone, useTheme } from '@sampledge/ui';
+import { shrinkTo } from './shrink-image';
+import { isConnect } from './connect-mode';
 import { API_URL, toApiUrl } from './config';
 import { apiRequest, ApiFailure } from './api';
 import { useAuth } from './auth';
@@ -211,7 +214,9 @@ export function useChatTheme() {
 
   /** Uploads a prepared picture for My themes (needs a connection). */
   const uploadImage = React.useCallback(
-    async (image: Blob): Promise<ChatThemeImageUpload> => {
+    async (picture: Blob): Promise<ChatThemeImageUpload> => {
+      // In the panels no upload is over 1 MB (docs/panel-network.md → Files).
+      const image = isConnect() ? await shrinkTo(picture, PANEL_MAX_FILE_BYTES) : picture;
       let res: Response;
       try {
         res = await fetch(`${API_URL}/v1/me/chat-theme-images`, {

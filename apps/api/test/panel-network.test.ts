@@ -12,6 +12,7 @@ import {
   type AdminGrievancePage,
   type Grievance,
   type DiscoverPage,
+  type Message,
   type MyConnect,
   type MyEntitlements,
   type PanelLaunchTicket,
@@ -44,6 +45,10 @@ import { PanelStore } from '../src/panel-network/panel-store.js';
 const AGREED = { version: SAM_TERMS_VERSION, acceptedAt: '2026-12-29T00:00:00.000Z' };
 const MADP = 'demo-madp-key-for-tests-only-0123456789';
 const DAY = 86_400_000;
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
 let h: Harness;
 const keys: Record<string, string> = {};
 
@@ -367,7 +372,7 @@ describe('messages', () => {
     expect(late.ok).toBe(false);
     sock.close();
   });
-  it('are words only: no file, picture, GIF or sticker, whichever way it is tried', async () => {
+  it('carry no file, picture or GIF, whichever way it is tried', async () => {
     const r = await ask(a, c);
     await as(c, 'POST', `/v1/network/requests/${r.body.requestId}/respond`, {
       accept: true,
@@ -386,11 +391,10 @@ describe('messages', () => {
       );
     const extras: object[] = [
       { attachmentIds: ['0123456789abcdef01234567'] },
-      { sticker: { pack: 'classic', id: 'hello' } },
       { gif: { source: 'library', gifId: '0123456789abcdef01234567' } },
     ];
     for (const x of extras) expect((await send(x)).status, JSON.stringify(x)).toBeGreaterThan(399);
-    expect((await send(extras[0]!)).body.error?.details?.reason).toBe('text_only');
+    expect((await send(extras[0]!)).body.error?.details?.reason).toBe('no_files');
     const sock = await connect(h, a.accessToken);
     const live = await sock.emitWithAck('message:send', {
       conversationId,
@@ -413,6 +417,96 @@ describe('messages', () => {
       () => 413,
     );
     expect(avatar).toBe(413);
+  });
+  it('can be stickers, greeting cards, polls and games, only between connections', async () => {
+    const conversationId = (await dm(a, c)).body.conversationId;
+    const send = (extra: object) =>
+      as<{ message?: { metadata?: Record<string, unknown> } }>(
+        a,
+        'POST',
+        `/v1/conversations/${conversationId}/messages`,
+        { clientMessageId: uuidv7(), conversationId, content: { text: 'For you' }, ...extra },
+      );
+    const sticker = await send({ sticker: { id: 'hello' } });
+    expect(sticker.status, JSON.stringify(sticker.body)).toBeLessThan(300);
+    const card = { occasionId: 'birthday', styleId: 'radiant', title: 'Happy birthday', to: null };
+    const greeting = await send({ greeting: card });
+    expect(greeting.status, JSON.stringify(greeting.body)).toBeLessThan(300);
+
+    const ask = { question: 'Tea or coffee?', options: ['Tea', 'Coffee'] };
+    const poll = await as<Message>(a, 'POST', `/v1/conversations/${conversationId}/polls`, {
+      ...ask,
+      clientMessageId: uuidv7(),
+    });
+    expect(poll.status, JSON.stringify(poll.body)).toBeLessThan(300);
+    const vote = await as<Message>(c, 'PUT', `/v1/messages/${poll.body.messageId}/poll/vote`, {
+      optionIds: [poll.body.poll!.options[0]!.optionId],
+    });
+    expect(vote.body.poll?.totalVoters, JSON.stringify(vote.body)).toBe(1);
+
+    const game = await as<Message>(a, 'POST', `/v1/conversations/${conversationId}/games`, {
+      clientMessageId: uuidv7(),
+      kind: 'tictactoe',
+    });
+    expect(game.status, JSON.stringify(game.body)).toBeLessThan(300);
+
+    // Not in a chat of other people.
+    for (const what of ['polls', 'games'])
+      expect(
+        (
+          await as(b, 'POST', `/v1/conversations/${conversationId}/${what}`, {
+            ...ask,
+            kind: 'tictactoe',
+            clientMessageId: uuidv7(),
+          })
+        ).status,
+      ).toBeGreaterThan(399);
+  });
+  it('look as each member likes; a look for both is never a picture', async () => {
+    const conversationId = (await dm(a, c)).body.conversationId;
+    const chat = `/v1/me/chat-theme/chats/${conversationId}`;
+    expect((await as(a, 'PUT', chat, { themeId: 'solid-sky' })).status).toBeLessThan(500);
+    const img = await fetch(`${h.url}/v1/me/chat-theme-images`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${a.accessToken}`, 'content-type': 'image/png' },
+      body: new Uint8Array(PNG),
+    });
+    const { imageId } = (await img.json()) as { imageId: string };
+    expect(img.status, imageId).toBeLessThan(300);
+    const background = { kind: 'image', imageId };
+    const mine = await as(a, 'PUT', '/v1/me/chat-themes/demotheme1', {
+      name: 'My photo',
+      background,
+      bubbles: {},
+    });
+    expect(mine.status, JSON.stringify(mine.body)).toBe(200);
+    expect((await as(a, 'PUT', chat, { themeId: 'my:demotheme1' })).status).toBe(200);
+    // Themes of one's own also for the chat with the Support Team.
+    const team = '/v1/me/chat-theme/chats/support-t2o';
+    expect((await as(a, 'PUT', team, { themeId: 'my:demotheme1' })).status).toBe(200);
+    expect((await as(a, 'GET', '/v1/me/zone-themes')).status).toBe(200);
+
+    const both = (theme: object | null) =>
+      as<{ error?: { details?: { reason?: string } } }>(
+        a,
+        'PUT',
+        `/v1/conversations/${conversationId}/theme`,
+        { theme },
+      );
+    const refused = await both({ name: 'My photo', background, bubbles: {} });
+    expect(refused.status).toBe(403);
+    expect(refused.body.error?.details?.reason).toBe('no_files');
+    const ok = await both({
+      name: 'Blue',
+      background: { kind: 'solid', color: '#DCEBFF' },
+      bubbles: {},
+    });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    const theirs = await as<Conversation>(c, 'GET', `/v1/conversations/${conversationId}`);
+    expect(theirs.body.sharedTheme?.name).toBe('Blue');
+    expect((await as(a, 'PUT', `/v1/conversations/${conversationId}/background`, {})).status).toBe(
+      404,
+    );
   });
   it('have no calls anywhere', async () => {
     const conversationId = (await dm(a, c)).body.conversationId;
