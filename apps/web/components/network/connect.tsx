@@ -279,7 +279,7 @@ export function ConnectDialog({
               <p
                 id="connect-message-count"
                 aria-live="polite"
-                className="mt-1 flex justify-between text-[12px] text-text-subtle"
+                className="mt-1 flex justify-between text-meta text-text-subtle"
               >
                 <span>
                   {short ? `${short} more character${short === 1 ? '' : 's'} needed` : ''}

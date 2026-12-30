@@ -102,7 +102,13 @@ the same in all of them.
 | Quick List   | `quick`     | One line for a person                                                                           |
 
 - Each look has **one colour** (`LOOKS`), which takes the place of the accent inside the Network, for light and dark. Photos
-  are the only other colour: without a photo the initials stand on a soft tone of it.
+  are the only other colour: without a photo the initials stand on a soft tone of it, on a stage of their own (Spotlight,
+  Deck) on the full colour. Names and headings on light have a deep tone of it (`ink`), never near-black.
+- The Network has **letters of its own**: Outfit, one size larger than elsewhere (`.net-type` in `app/network.css`, files
+  with their licence in `public/fonts/network`). It is the only section with a font that is not the device's; scripts
+  that Outfit lacks (Hindi, Arabic...) still use the device's. A dialog of the Network needs the class too: it opens
+  outside the page.
+- **Next** (`NextPerson`) shows the face and the name of who comes next, in Spotlight and Deck.
 - `grid`, `list` and `cards` from before are still accepted and read as Spotlight, Quick List and Side by Side.
 - **World** counts countries with `GET /v1/connect/people/options?field=countries`, so only people who show their place to
   everybody. A pin stands for a whole part of the world (`world-data.ts`); names say the city at most. The globe stands still
