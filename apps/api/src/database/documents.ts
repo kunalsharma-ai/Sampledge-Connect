@@ -1601,6 +1601,28 @@ export interface GameRatingDoc extends TenantOwned {
   recent: string[];
   updatedAt: Date;
 }
+/** Games or Brain Arena rank of one person (docs/player-ranks.md), from checked results only. */
+export interface PlayerRankDoc extends TenantOwned {
+  userId: string;
+  system: import('@sampledge/contracts').RankSystem;
+  rating: number;
+  /** 1-10, after every condition. */
+  rank: number;
+  /** The highest rank reached. Each is celebrated once. */
+  best: number;
+  bestAt: Date | null;
+  /** Rated matches, or Brain Arena runs. */
+  runs: number;
+  /** Different rivals, or different Brain Arena games. */
+  variety: number;
+  /** Games: the game the rating comes from. */
+  game?: string | null;
+  /** Brain Arena: the games played, and the time of the last run counted (ms). */
+  games?: string[];
+  upTo?: number;
+  v: number;
+  updatedAt: Date;
+}
 /** Every saved version of a gamification configuration (history and audit). */
 export interface GameConfigVersionDoc extends TenantOwned {
   area: 'competition' | 'missions' | 'brain-performance' | 'teams' | 'tournaments' | 'fame';
@@ -4661,6 +4683,7 @@ export interface TenantCollections {
   game_seasons: GameSeasonDoc;
   game_cheers: GameCheerDoc;
   game_ratings: GameRatingDoc;
+  player_ranks: PlayerRankDoc;
   game_config_versions: GameConfigVersionDoc;
   game_achievements: GameAchievementDoc;
   game_shares: GameShareDoc;

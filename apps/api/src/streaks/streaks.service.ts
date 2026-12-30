@@ -48,6 +48,7 @@ import {
   finishedActivities,
   publicRules,
   rankBadge,
+  rankBadgeId,
   rankFor,
   rarityOf,
   rulesFor,
@@ -497,11 +498,17 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     return this.crowd.breakOf(p);
   }
 
-  /** Badges as they looked when earned, newest first. */
+  /** As it looked when earned; a streak title always carries the name it has now. */
+  badgeLook(b: RewardProfileDoc['badges'][number]) {
+    const title = this.engagement.current().ranks.find((r) => rankBadgeId(r.days) === b.id);
+    return title ? rankBadge(title) : (b.info ?? badgeInfo(b.id));
+  }
+
+  /** Badges, newest first. */
   badgesOf(p: Pick<RewardProfileDoc, 'badges'>): EarnedBadge[] {
     return p.badges
       .map((b) => {
-        const info = b.info ?? badgeInfo(b.id);
+        const info = this.badgeLook(b);
         return info ? { ...info, earnedAt: b.at.toISOString() } : null;
       })
       .filter((b): b is EarnedBadge => !!b)
@@ -851,6 +858,52 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         { userId: o.userId },
         { $push: { celebrations: { $each: [item], $slice: -10 } }, $inc: { v: 1 } },
       );
+  }
+
+  /** SampCoins from a part of SampConnect that keeps its own list (achievements). Once per key. */
+  async bonus(
+    tenantId: string,
+    userId: string,
+    b: { key: string; amount: number; title: string; detail: string; ref: XpSource['ref'] },
+  ): Promise<number> {
+    const cfg = await this.engagement.config();
+    if (!cfg.enabled || b.amount <= 0) return 0;
+    const o = await this.ownerOf(tenantId, userId);
+    return this.giveXp(
+      o,
+      b.amount,
+      await this.localToday(o),
+      { key: b.key, category: 'achievement', title: b.title, detail: b.detail, ref: b.ref },
+      true,
+    );
+  }
+
+  /** Something to celebrate on the next screen, and in the bell. Never throws. */
+  async moment(
+    tenantId: string,
+    userId: string,
+    m: {
+      key: string;
+      celebration: Omit<StreakCelebration, 'id' | 'at'>;
+      notify: { title: string; body: string } | null;
+    },
+  ): Promise<void> {
+    try {
+      const o = await this.ownerOf(tenantId, userId);
+      await this.celebrate(o, m.celebration);
+      if (m.notify)
+        await this.notify(
+          o,
+          'reward_unlocked',
+          m.key,
+          m.notify.title,
+          m.notify.body,
+          'achievements',
+        );
+      await this.ping(o);
+    } catch (e) {
+      this.log.error(`Moment ${m.key}: ${(e as Error).message}`);
+    }
   }
 
   /** One notification per owner and subject, replaced as it changes. */
@@ -1260,7 +1313,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     let shown = false;
     for (const r of due) {
       const badge = rankBadge(r);
-      if (!(await this.award(o, badge.id, badge, true))) continue;
+      // The title's own SampCoins are all it pays.
+      if (!(await this.award(o, badge.id, badge, true, false))) continue;
       const day = s.longestDay ?? s.lastDay ?? localDayHour(new Date(), p.tz).day;
       await this.event(o, 'rank', OVERALL, r.days, day, `New rank: ${r.title}.`, `rank:${r.days}`);
       await this.giveXp(
@@ -1286,6 +1340,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         color: r.color,
         value: r.days,
         streak: OVERALL,
+        art: cfg.ranks.map((x) => x.days).filter((d) => d <= r.days).length,
       });
       if (r.days >= SHARE_FROM_DAYS)
         this.share(o, {

@@ -1282,13 +1282,16 @@ export class RewardsService {
     const { o, p, cfg, t } = await this.me(ctx);
     const earned = p.badges.find((b) => b.id === id);
     const rank = cfg.ranks.find((r) => `rank-${r.days}` === id);
-    const info = earned?.info ?? (rank ? rankBadge(rank) : badgeInfo(id));
+    const info = rank ? rankBadge(rank) : (earned?.info ?? badgeInfo(id));
     if (!info) throw notFound('Badge');
-    const row = await t.reward_ledger.findOne({ userId: o.userId, key: `badge:${id}` });
+    const row = await t.reward_ledger.findOne({
+      userId: o.userId,
+      key: rank ? `rank:${rank.days}` : `badge:${id}`,
+    });
     return {
       badge: info,
       earnedAt: earned?.at.toISOString() ?? null,
-      points: BADGE_POINTS[info.rarity],
+      points: rank ? rank.points : BADGE_POINTS[info.rarity],
       txn: row ? this.txnOut(row) : null,
     };
   }

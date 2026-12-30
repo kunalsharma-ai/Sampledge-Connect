@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { addDays } from './insights.js';
 import { FREEZE_COST, WEEKLY_BONUS_DAYS, WEEKLY_BONUS_POINTS, weekOf } from './rewards.js';
+import { AchievementRulesSchema, DEFAULT_ACHIEVEMENT_RULES } from './game-achievements.js';
+import { DEFAULT_RANK_RULES, RankRulesSchema } from './player-ranks.js';
 import { RANKING_SWITCHES, RankingSwitchSchema } from './rankings.js';
 import { sampCoinWords } from './sampcoin.js';
 import {
@@ -10,6 +12,7 @@ import {
   STREAK_KINDS,
   RECOGNITION_LEVELS,
   STREAK_RANKS,
+  streakRanksOf,
   STREAK_MILESTONES,
   XP_DAILY_CAP,
   milestoneBonus,
@@ -440,6 +443,10 @@ export const EngagementConfigSchema = z
         redeem: z.boolean(),
       })
       .strict(),
+    /** Games and Brain Arena ranks (docs/player-ranks.md). */
+    players: RankRulesSchema,
+    /** Badges for games and Brain Arena (docs/player-ranks.md → Achievements). */
+    achievements: AchievementRulesSchema,
     ranks: z.array(
       z
         .object({
@@ -581,6 +588,8 @@ export const DEFAULT_ENGAGEMENT_CONFIG: EngagementConfig = {
     expireAfterDays: null,
     redeem: true,
   },
+  players: DEFAULT_RANK_RULES,
+  achievements: DEFAULT_ACHIEVEMENT_RULES,
   ranks: STREAK_RANKS.map((r) => ({ ...r })),
   boards: { enabled: true, everyone: true, minScore: 1, off: [] },
   challenges: DEFAULT_CHALLENGES.map((c) => ({ ...c })),
@@ -616,6 +625,9 @@ export function fillEngagementConfig(saved: unknown): EngagementConfig {
     ...s,
     // Opening the app pays nothing, also where an earlier version of the rules says so.
     activities: { ...activities, login: { ...activities.login, points: 0, overall: false } },
+    ranks: streakRanksOf(s.ranks),
+    players: { ...d.players, ...s.players },
+    achievements: { ...d.achievements, ...s.achievements },
     challenges: (s.challenges ?? d.challenges).map((c) => ({
       ...c,
       title: sampCoinWords(c.title),

@@ -945,7 +945,7 @@ export interface PerfBoardEntry {
   team: string | null;
   score: number;
   level: PerfLevel;
-  /** Challenge level 1-10 (BRAIN_LEVELS). */
+  /** Brain Arena rank 1-10 (docs/player-ranks.md). */
   brainLevel: number;
   points: number;
   games: number;

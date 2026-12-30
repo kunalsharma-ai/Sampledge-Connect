@@ -42,8 +42,8 @@ describe('engagement rules', () => {
 
   it('ranks follow the longest run', () => {
     expect(rankFor(c.ranks, 2)).toBeNull();
-    expect(rankFor(c.ranks, 49)?.title).toBe('Streak Champion');
-    expect(rankFor(c.ranks, 900)?.title).toBe('Ultimate Streak Legend');
+    expect(rankFor(c.ranks, 49)?.title).toBe('Momentum Builder');
+    expect(rankFor(c.ranks, 900)?.title).toBe('Eternal Flame');
   });
 
   it('challenge rounds and progress', () => {

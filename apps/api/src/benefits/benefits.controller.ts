@@ -152,6 +152,14 @@ export class BenefitsAdminController {
   simulate(@Body() body: unknown) {
     return this.svc.simulate(body);
   }
+  @Get('ranks')
+  ranks() {
+    return this.svc.ranks();
+  }
+  @Put('ranks')
+  saveRanks(@Body() body: unknown, @Headers('x-madp-actor') by?: string) {
+    return this.svc.saveRanks(body, actor(by));
+  }
   @Post('pictures')
   @HttpCode(200)
   async picture(@Req() req: Request) {

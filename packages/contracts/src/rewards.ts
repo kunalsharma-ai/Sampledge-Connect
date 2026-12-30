@@ -576,8 +576,10 @@ export function milestonesFor(
       points:
         s.kind === 'login'
           ? 0
-          : (rank ? rank.points : milestoneBonus(m, opts.milestones)) +
-            (badge ? BADGE_POINTS[badge.rarity] : 0),
+          : // A title's own number is all it pays; the badge that comes with it adds nothing.
+            rank
+            ? rank.points
+            : milestoneBonus(m, opts.milestones) + (badge ? BADGE_POINTS[badge.rarity] : 0),
       unlocks,
       earnedAt,
     };

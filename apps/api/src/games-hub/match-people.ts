@@ -5,6 +5,7 @@ import {
   brainGame,
   sectionOfGame,
   skillTierFor,
+  type RankStep,
   type HubGame,
   type PlayerCard,
   type PlayerRecord,
@@ -12,6 +13,7 @@ import {
 import { forbidden } from '../common/errors.js';
 import { photoOf } from '../common/shown-user.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { EngagementService } from '../streaks/engagement.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { NetworkService } from '../network/network.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
@@ -33,6 +35,7 @@ export class MatchPeople {
     private readonly network: NetworkTenant,
     private readonly people: NetworkService,
     private readonly panel: PanelAccess,
+    private readonly engagement: EngagementService,
   ) {}
 
   isNetwork(tenantId: string) {
@@ -151,7 +154,9 @@ export class MatchPeople {
       .for(tenantId)
       .game_ratings.find({ userId: { $in: users }, game })
       .toArray();
-    return new Map(rows.map((r) => [r.userId, recordOf(r)]));
+    return new Map(
+      rows.map((r) => [r.userId, recordOf(r, this.engagement.current().players.games)]),
+    );
   }
 
   /** What other players see of these people: player name, avatar, results. */
@@ -212,15 +217,18 @@ export class MatchPeople {
   }
 }
 
-export const recordOf = (r: {
-  rating: number;
-  games: number;
-  wins: number;
-  losses: number;
-  draws: number;
-}): PlayerRecord => ({
+export const recordOf = (
+  r: {
+    rating: number;
+    games: number;
+    wins: number;
+    losses: number;
+    draws: number;
+  },
+  ladder: readonly RankStep[],
+): PlayerRecord => ({
   rating: r.rating,
-  tier: skillTierFor(r.rating),
+  tier: skillTierFor(r.rating, ladder),
   played: r.games,
   wins: r.wins,
   losses: r.losses,

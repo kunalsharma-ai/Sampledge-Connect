@@ -47,6 +47,7 @@ import type {
 import { TenantDb } from '../database/tenant-db.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { PlayerRanksService } from './player-ranks.service.js';
 import { StreaksService, type Owner } from '../streaks/streaks.service.js';
 
 const DAY_MS = 86_400_000;
@@ -76,6 +77,7 @@ export class CompetitionService {
     private readonly notifications: NotificationsService,
     private readonly realtime: RealtimePublisher,
     private readonly audit: AuditService,
+    private readonly ranks: PlayerRanksService,
   ) {}
 
   // ---------------------------------------------------------------- configuration
@@ -468,6 +470,8 @@ export class CompetitionService {
       { _id: m._id, state: 'settling' },
       { $set: { lines, state: 'settled' } },
     );
+    if (lines.some((l) => l.ratingAfter !== null))
+      void this.ranks.matchRated(tenantId, m.playerIds);
     this.realtime.toUsers(tenantId, m.playerIds, 'games:changed', { scope: 'competition' });
     return new Map(lines.map((l) => [l.userId, l]));
   }
@@ -805,6 +809,10 @@ export class CompetitionService {
             $pull: { recent: m._id },
           },
         );
+    await this.ranks.matchRated(
+      m.tenantId,
+      m.lines.map((l) => l.userId),
+    );
   }
 
   async decide(ctx: TenantContext, id: string, body: unknown): Promise<MatchView> {
@@ -1018,7 +1026,7 @@ export class CompetitionService {
       ratings: ratings.map((r) => ({
         game: r.game,
         rating: r.rating,
-        tier: skillTierFor(r.rating),
+        tier: skillTierFor(r.rating, this.ranks.rules().games),
         games: r.games,
       })),
       recent: recentRaw.map(({ m, l, other }) => ({

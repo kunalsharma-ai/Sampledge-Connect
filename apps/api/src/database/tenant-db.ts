@@ -689,6 +689,7 @@ export class TenantDb {
       game_seasons: c('game_seasons'),
       game_cheers: c('game_cheers'),
       game_ratings: c('game_ratings'),
+      player_ranks: c('player_ranks'),
       game_config_versions: c('game_config_versions'),
       game_achievements: c('game_achievements'),
       game_shares: c('game_shares'),

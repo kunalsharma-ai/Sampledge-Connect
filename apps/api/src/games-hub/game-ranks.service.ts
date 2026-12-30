@@ -1,7 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import {
-  ACHIEVEMENTS,
   GamesSettingsSchema,
   HUB_GAME_BY_ID,
   PLAYER_TITLE_INFO,
@@ -27,6 +26,7 @@ import { notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { GameScoreDoc } from '../database/documents.js';
 import { OUTCOME_EXPR, isOutcome } from './stats.js';
+import { EngagementService } from '../streaks/engagement.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -120,6 +120,7 @@ export class GameRanksService {
     private readonly realtime: RealtimePublisher,
     private readonly notifications: NotificationsService,
     private readonly network: NetworkTenant,
+    private readonly engagement: EngagementService,
     @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
@@ -463,7 +464,7 @@ export class GameRanksService {
       t.game_scores.find({ userId }, { sort: { at: -1 }, limit: 15 }).toArray(),
       own ? Promise.resolve(null) : this.ownTotals(ctx.tenantId, userId),
     ]);
-    const achById = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
+    const achById = new Map(this.engagement.achievements(true).map((a) => [a.id, a]));
     const strip = ({ lastAt: _l, ...r }: RankRow & { lastAt: number }): RankRow => r;
     const totals = own ? strip(own) : allOwn;
     return {

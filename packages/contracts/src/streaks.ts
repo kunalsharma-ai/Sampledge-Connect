@@ -701,69 +701,76 @@ export interface BadgeInfo {
 export const STREAK_RANKS: readonly StreakRank[] = [
   {
     days: 3,
-    title: 'Getting Started',
+    title: 'Spark Starter',
     description: 'Three days in a row. The flame is lit.',
-    emoji: '🌱',
-    color: '#22c55e',
-    points: 30,
+    emoji: '✨',
+    color: '#f59e0b',
+    points: 15,
   },
   {
     days: 7,
-    title: 'Consistency Rookie',
+    title: 'Daily Dynamo',
     description: 'A full week without missing a day.',
     emoji: '⚡',
-    color: '#0ea5e9',
-    points: 70,
+    color: '#f97316',
+    points: 35,
   },
   {
     days: 14,
-    title: 'Consistency Pro',
+    title: 'Consistency Keeper',
     description: 'Two weeks in a row. This is a habit now.',
-    emoji: '🎯',
-    color: '#6366f1',
-    points: 140,
+    emoji: '🔥',
+    color: '#ea580c',
+    points: 75,
   },
   {
     days: 30,
-    title: 'Streak Champion',
+    title: 'Momentum Builder',
     description: 'A whole month, every single day.',
-    emoji: '🏆',
-    color: '#f59e0b',
+    emoji: '🚀',
+    color: '#dc2626',
+    points: 200,
+  },
+  {
+    days: 60,
+    title: 'Streak Warrior',
+    description: 'Two months in a row. Nothing stops you.',
+    emoji: '🛡️',
+    color: '#be123c',
     points: 300,
   },
   {
-    days: 50,
-    title: 'Dedicated Member',
-    description: 'Fifty days in a row.',
-    emoji: '💎',
-    color: '#06b6d4',
-    points: 500,
-  },
-  {
     days: 100,
-    title: 'Elite Performer',
+    title: 'Unstoppable Force',
     description: 'One hundred days in a row.',
-    emoji: '🚀',
-    color: '#ec4899',
-    points: 1000,
-  },
-  {
-    days: 180,
-    title: 'Legendary Member',
-    description: 'Half a year without missing a day.',
-    emoji: '🐉',
-    color: '#a855f7',
-    points: 1800,
+    emoji: '☄️',
+    color: '#a21caf',
+    points: 400,
   },
   {
     days: 365,
-    title: 'Ultimate Streak Legend',
+    title: 'Eternal Flame',
     description: 'Every day for a year. Almost nobody gets here.',
     emoji: '👑',
-    color: '#eab308',
-    points: 3650,
+    color: '#2563eb',
+    points: 500,
   },
 ];
+/** The titles before December 2026: saved rules that still hold them get the new ones. */
+const FORMER_STREAK_TITLES = [
+  'Getting Started',
+  'Consistency Rookie',
+  'Consistency Pro',
+  'Streak Champion',
+  'Dedicated Member',
+  'Elite Performer',
+  'Legendary Member',
+  'Ultimate Streak Legend',
+];
+export const streakRanksOf = (saved: StreakRank[] | undefined): StreakRank[] =>
+  !saved?.length || saved.every((r) => FORMER_STREAK_TITLES.includes(r.title))
+    ? STREAK_RANKS.map((r) => ({ ...r }))
+    : saved;
 export interface StreakRank {
   days: number;
   title: string;
@@ -843,7 +850,7 @@ function buildBadges(): BadgeInfo[] {
     {
       id: 'games-wins-10',
       group: 'games',
-      title: 'Unstoppable',
+      title: 'Ten straight',
       description: 'Won 10 games in a row.',
       emoji: '🏆',
       rarity: 'epic',
@@ -1047,6 +1054,11 @@ export interface StreakCelebration {
     /** A freeze covered a missed day. */
     | 'frozen'
     | 'rank'
+    /** A new Games or Brain Arena rank: `value` is the rank (1-10), `art` its emblem. */
+    | 'rank_games'
+    | 'rank_brain'
+    /** A game achievement: `value` is what it paid. */
+    | 'achievement'
     | 'challenge';
   title: string;
   body: string;
@@ -1056,6 +1068,8 @@ export interface StreakCelebration {
   at: string;
   /** Which streak it is about (broken, daily, frozen, restored, milestone). */
   streak?: StreakId;
+  /** The emblem of a new rank or streak title. */
+  art?: number;
 }
 
 /** What the app shows right after it happens, on any screen (GET /v1/streaks/moments). */

@@ -2,7 +2,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { MongoServerError } from 'mongodb';
 import {
-  ACHIEVEMENTS,
   DEFAULT_FAME_SETTINGS,
   FameSettingsSchema,
   GamePrefsSchema,
@@ -29,6 +28,7 @@ import { TenantDb } from '../database/tenant-db.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
+import { EngagementService } from '../streaks/engagement.service.js';
 import { StreaksService } from '../streaks/streaks.service.js';
 import type { OpenRules } from './tournaments.service.js';
 import { CompetitionService } from './competition.service.js';
@@ -38,7 +38,6 @@ const DAY_MS = 86_400_000;
 const FEED_DAYS = 14;
 const HOF_TTL_S = 60;
 const MEDALS = ['🥇', '🥈', '🥉'];
-const ACH = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
 
 /**
  * Trophy room, weekly mystery box, games feed with cheers and the Hall of Fame
@@ -57,6 +56,7 @@ export class FameService {
     private readonly notifications: NotificationsService,
     private readonly realtime: RealtimePublisher,
     private readonly audit: AuditService,
+    private readonly engagement: EngagementService,
     @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
@@ -290,7 +290,7 @@ export class FameService {
       });
     }
     for (const a of achievements) {
-      const def = ACH.get(a.achievementId);
+      const def = this.engagement.achievement(a.achievementId);
       if (!def) continue;
       list.push({
         id: `achievement:${a.achievementId}`,
@@ -503,7 +503,7 @@ export class FameService {
       });
     }
     for (const a of achievements) {
-      const def = ACH.get(a.achievementId);
+      const def = this.engagement.achievement(a.achievementId);
       if (!def || !ok(a.userId)) continue;
       raw.push({
         id: `achievement:${a._id}`,

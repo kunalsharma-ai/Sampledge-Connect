@@ -42,6 +42,11 @@ import {
   DEFAULT_GAME_REWARD_CONFIG,
   HUB_GAMES,
   SaveCoinRulesSchema,
+  SaveRankSettingsSchema,
+  achievementAbout,
+  rankSettingsOf,
+  withRankSettings,
+  type RankSettingsView,
   SimulateCoinsSchema,
   coinRulesOf,
   coinRulesProblem,
@@ -521,6 +526,26 @@ export class BenefitsAdminService {
       now: simulateCoins(games, cfg.points, members, cfg.ranks),
       next: simulateCoins(x.games, x.all.points, members, cfg.ranks),
     };
+  }
+
+  // ─── ranks, streak titles, achievements ─────────────────────────────────────
+
+  async ranks(): Promise<RankSettingsView> {
+    return {
+      settings: rankSettingsOf(await this.engagement.config()),
+      builtIn: rankSettingsOf(DEFAULT_ENGAGEMENT_CONFIG),
+      achievements: achievementAbout(),
+    };
+  }
+
+  /** Ranks already reached and achievements already earned stay; only what comes next follows. */
+  async saveRanks(body: unknown, by: string): Promise<RankSettingsView> {
+    const { settings, note } = parse(SaveRankSettingsSchema, body);
+    const cfg = await this.engagement.config();
+    const before = rankSettingsOf(cfg);
+    await this.engagement.save(withRankSettings(cfg, settings), by, note);
+    await this.record('ranks_updated', 'ranks', { by, note, before, after: settings });
+    return this.ranks();
   }
 
   // ─── categories, brands, pictures ───────────────────────────────────────────

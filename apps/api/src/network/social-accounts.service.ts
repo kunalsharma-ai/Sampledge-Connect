@@ -49,6 +49,7 @@ const THEIRS: [field: string, tables: Table[]][] = [
       'game_achievements',
       'game_prefs',
       'game_ratings',
+      'player_ranks',
       'game_shares',
       'game_cheers',
       'streaks',

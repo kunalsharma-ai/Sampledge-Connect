@@ -1,10 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import {
-  ACHIEVEMENTS,
-  sectionOfGame,
-  winRateOfMatches,
-  type GamingProfile,
-} from '@sampledge/contracts';
+import { sectionOfGame, winRateOfMatches, type GamingProfile } from '@sampledge/contracts';
 import { notFound } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { TenantDb } from '../database/tenant-db.js';
@@ -13,12 +8,12 @@ import { FameService } from './fame.service.js';
 import { GameMatchService } from './game-match.service.js';
 import { GamesHubService } from './games-hub.service.js';
 import { MatchOnline } from './match-online.js';
+import { PlayerRanksService } from './player-ranks.service.js';
 import { MatchPeople } from './match-people.js';
 
 const GAMES = 6;
 const BADGES = 12;
 const RECENT = 10;
-const BADGE = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
 
 /**
  * The gaming profile (docs/multiplayer.md → Gaming profile): what somebody did in games, by player
@@ -34,6 +29,7 @@ export class GamingProfileService {
     private readonly people: MatchPeople,
     private readonly fame: FameService,
     private readonly rateLimit: RateLimitService,
+    private readonly ranks: PlayerRanksService,
   ) {}
 
   async mine(ctx: TenantContext): Promise<GamingProfile> {
@@ -111,7 +107,7 @@ export class GamingProfileService {
     const place = (n: number) =>
       podiums.filter((x) => x.podium.some((p) => p.userId === userId && p.place === n)).length;
     const badges = earned.flatMap((e) => {
-      const b = BADGE.get(e.achievementId);
+      const b = this.ranks.achievement(e.achievementId);
       return b
         ? [
             {

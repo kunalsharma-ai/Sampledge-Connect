@@ -507,7 +507,7 @@ export interface GamingDashboard {
   achievements: { id: string; title: string; emoji: string; at: string }[];
   victories: { id: string; game: string; title: string; points: number; at: string }[];
   record: { wins: number; losses: number; draws: number; winRate: number };
-  suggested: { userId: string; name: string; game: string; tier: string }[];
+  suggested: { userId: string; name: string; game: string; tier: number }[];
   week: { now: PeriodStats; before: PeriodStats };
   month: { now: PeriodStats; before: PeriodStats };
   bestGame: { game: string; title: string; wins: number } | null;
