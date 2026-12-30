@@ -219,7 +219,7 @@ function Story({
       <article lang={i.lang} dir={dir} className="lh-page pb-10" data-testid="article">
         <header className="mx-auto max-w-3xl px-4 pt-8 text-center md:pt-12">
           <button type="button" onClick={() => news({ cat: i.cats[0] ?? 'world' })} className="lh-text min-h-8 text-label hover:underline">{cat(i.cats[0] ?? 'world')}</button>
-          <h1 className="mt-1 break-words font-serif text-[1.9rem] font-semibold leading-[1.16] text-text md:text-[2.7rem]">{i.title}</h1>
+          <h1 className="mt-1 break-words font-display text-[2.1rem] font-extrabold leading-[1.16] text-text md:text-[2.7rem]">{i.title}</h1>
           {i.text && a.whole ? <p className="mx-auto mt-4 line-clamp-4 max-w-2xl text-[1.1rem] leading-relaxed text-text-muted">{i.text}</p> : null}
           <p className="mt-4 text-label font-normal text-text-muted" dir="ltr">
             {i.author ? <><span className="text-text">{i.author}</span>, </> : null}<a href={i.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-text underline underline-offset-4">{i.sourceName}</a> · <When item={i} />{a.whole ? ` · ${i.minutes} min read` : ''}

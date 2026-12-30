@@ -20,14 +20,15 @@ export const fonts = {
 
 /**
  * Type scale: [font-size, line-height, letter-spacing, weight].
- * Line heights are tighter for display sizes and roomier for reading text.
+ * Line heights are tighter for display sizes and roomier for reading text. Headings are big and
+ * extra bold on purpose: with the device's own font, weight and size are what catches the eye.
  */
 export const typeScale = {
-  'display-lg': ['3rem', '1.08', '-0.015em', '700'],
-  display: ['2.25rem', '1.12', '-0.012em', '700'],
-  h1: ['1.75rem', '1.2', '-0.01em', '650'],
-  h2: ['1.375rem', '1.27', '-0.005em', '650'],
-  h3: ['1.125rem', '1.35', '0em', '600'],
+  'display-lg': ['3.25rem', '1.08', '-0.02em', '800'],
+  display: ['2.5rem', '1.12', '-0.018em', '800'],
+  h1: ['1.95rem', '1.16', '-0.015em', '800'],
+  h2: ['1.5rem', '1.22', '-0.01em', '800'],
+  h3: ['1.1875rem', '1.3', '-0.005em', '700'],
   body: ['0.9375rem', '1.55', '-0.003em', '400'],
   message: ['0.9375rem', '1.5', '-0.003em', '400'],
   label: ['0.8125rem', '1.35', '0', '550'],

@@ -333,7 +333,7 @@ export function FeatureControl({
                 active ? 'border-accent ring-1 ring-accent' : 'border-border',
               )}
             >
-              <span className="block text-h2 font-semibold tabular-nums text-text">{s.value}</span>
+              <span className="block text-h2 font-extrabold tabular-nums text-text">{s.value}</span>
               <span className="block text-meta text-text-muted">{s.label}</span>
             </button>
           );

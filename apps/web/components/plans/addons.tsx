@@ -81,7 +81,7 @@ export function AddOnsTab({ canEdit }: { canEdit: boolean }) {
                 <h3 className="min-w-0 flex-1 truncate text-label text-text">{a.name}</h3>
                 <Badge>{a.audience === 'workspace' ? 'Enterprise' : 'Social'}</Badge>
               </div>
-              <p className="text-h3 font-semibold tabular-nums text-text">
+              <p className="text-h3 font-bold tabular-nums text-text">
                 {formatMoney(a.price, a.currency)}
                 <span className="text-meta font-normal text-text-subtle">
                   {a.interval === 'once' ? ' once' : ` / ${a.interval}`}

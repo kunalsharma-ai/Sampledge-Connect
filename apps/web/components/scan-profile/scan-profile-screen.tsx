@@ -146,7 +146,7 @@ export function ScanProfileScreen({
             <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-meta font-semibold uppercase tracking-[0.18em] text-accent backdrop-blur">
               <QrCode className="size-3.5" aria-hidden /> Digital identity
             </p>
-            <h1 className="mt-2 bg-gradient-to-r from-text via-accent to-accent-2 bg-clip-text font-display text-[34px] font-bold leading-tight tracking-tight text-transparent sm:text-[40px]">
+            <h1 className="mt-2 bg-gradient-to-r from-text via-accent to-accent-2 bg-clip-text font-display text-[34px] font-extrabold leading-tight tracking-tight text-transparent sm:text-[40px]">
               Scan Profile
             </h1>
             <p className="text-label font-normal text-text-muted">

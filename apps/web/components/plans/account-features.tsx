@@ -335,7 +335,7 @@ function Tile({
       <span className="flex items-center gap-2 text-meta text-text-subtle">
         <Icon className="size-4" style={{ color }} /> {label}
       </span>
-      <span className="mt-1 block truncate text-h3 font-semibold text-text">{value}</span>
+      <span className="mt-1 block truncate text-h3 font-bold text-text">{value}</span>
       <span className="block text-meta text-text-muted">{note}</span>
     </div>
   );

@@ -199,7 +199,7 @@ function Hero({
           <Avatar name={name} src={avatar ?? null} size="lg" />
         </button>
         <div className="min-w-0 flex-1 basis-48">
-          <p className="break-words font-display text-h2 font-bold">
+          <p className="break-words font-display text-h2 font-extrabold">
             {greeting()},{' '}
             <span className="bg-gradient-to-r from-[#FFE9A8] via-[#FFC94D] to-[#FFE9A8] bg-clip-text text-transparent">
               {name.split(' ')[0]}!
@@ -267,7 +267,7 @@ function Tile({
       >
         <Icon className="size-5" aria-hidden />
       </span>
-      <span className="font-display text-h2 font-bold tabular-nums text-text">
+      <span className="font-display text-h2 font-extrabold tabular-nums text-text">
         {n === null ? <Skeleton className="h-7 w-10" /> : n.toLocaleString()}
       </span>
       <span className="text-meta text-text-muted">{label}</span>

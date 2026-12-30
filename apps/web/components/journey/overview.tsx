@@ -54,7 +54,7 @@ function Clock({ zone }: { zone: string }) {
     return () => clearInterval(t);
   }, []);
   return (
-    <time suppressHydrationWarning className="font-display text-h1 font-bold tabular-nums">
+    <time suppressHydrationWarning className="font-display text-h1 font-extrabold tabular-nums">
       {now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZone: zone })}
     </time>
   );
@@ -79,7 +79,7 @@ export function Overview({
   const next = journeyXpFor(level + 1);
   const big = (n: React.ReactNode, sub?: React.ReactNode) => (
     <span className="block">
-      <span className="font-display text-h1 font-bold tabular-nums text-text">{n}</span>
+      <span className="font-display text-h1 font-extrabold tabular-nums text-text">{n}</span>
       {sub ? <span className="mt-0.5 block text-meta text-text-muted">{sub}</span> : null}
     </span>
   );
@@ -294,7 +294,7 @@ export function Overview({
         <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
           <FramedFace j={j} />
           <div className="min-w-0 flex-1 basis-56">
-            <h1 className="font-display text-h2 font-bold">
+            <h1 className="font-display text-h2 font-extrabold">
               {greetingFor(s.me.name, s.timeZone).text}
             </h1>
             <p className="text-label font-normal text-white/85">{longDay(s.today)}</p>

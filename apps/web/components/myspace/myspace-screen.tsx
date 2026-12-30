@@ -459,7 +459,7 @@ function JoinCard({ onJoin }: { onJoin?: () => void }) {
       style={{ backgroundImage: gradientOf('friends') }}
       data-testid="myspace-join"
     >
-      <h2 className="font-display text-h3 font-semibold">Bring your people into MySpace</h2>
+      <h2 className="font-display text-h3 font-bold">Bring your people into MySpace</h2>
       <p className="mt-1 max-w-xl text-label text-white/85">
         Join SampConnect Network to see stories, your feed, friends, communities and memories here.
         Games, streaks, your avatar and messages already work.

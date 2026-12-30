@@ -319,7 +319,7 @@ export function CalendarScreen({
                     )}
                   >
                     <Icon className="size-4" />
-                    <p className="mt-1.5 font-display text-[22px] font-semibold leading-none text-text tabular-nums">
+                    <p className="mt-1.5 font-display text-[22px] font-extrabold leading-none text-text tabular-nums">
                       {c.value ?? '–'}
                     </p>
                     <p className="mt-1 text-[11px] leading-tight text-text-muted">{c.label}</p>

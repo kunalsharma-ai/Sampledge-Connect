@@ -245,7 +245,7 @@ export function IncomingCall({
                       <img src={photo} alt="" className="size-full object-cover" />
                     ) : (
                       <span
-                        className="grid size-full place-items-center font-display text-[56px] font-semibold"
+                        className="grid size-full place-items-center font-display text-[56px] font-extrabold"
                         style={{ background: `linear-gradient(135deg, ${pal.a}, ${pal.c})` }}
                       >
                         {initialsOf(caller)}
@@ -270,7 +270,7 @@ export function IncomingCall({
                 {group ? <Users className="size-4" /> : <PhoneIncoming className="size-4" />}
                 Incoming {label}
               </p>
-              <h2 className="mt-2 max-w-[90vw] truncate font-display text-[40px] font-bold leading-tight tracking-tight">
+              <h2 className="mt-2 max-w-[90vw] truncate font-display text-[40px] font-extrabold leading-tight tracking-tight">
                 {caller}
               </h2>
               {headline ? <p className="mt-1 text-body text-white/75">{headline}</p> : null}

@@ -154,7 +154,7 @@ export function Portrait({
             <img src={src} alt={name} className="size-full rounded-full object-cover" />
           ) : (
             <span
-              className="grid size-full place-items-center rounded-full font-display text-[26px] font-bold text-white @4xl:text-[32px]"
+              className="grid size-full place-items-center rounded-full font-display text-[26px] font-extrabold text-white @4xl:text-[32px]"
               style={{ backgroundImage: avatarGradient(name) }}
             >
               {initials(name)}
