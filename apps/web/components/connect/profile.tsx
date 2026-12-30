@@ -97,6 +97,7 @@ export function ConnectProfile({
   const face = {
     name: p.displayName,
     src: photo,
+    seed: p.userId,
     frame: badgeRing(p.badge),
     onOpen: photo ? () => setViewing('photo') : undefined,
     openLabel: 'View profile photo',

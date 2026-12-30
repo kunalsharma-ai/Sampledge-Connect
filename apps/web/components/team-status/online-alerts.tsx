@@ -112,6 +112,7 @@ function AlertCard({
               <span className="block rounded-full bg-surface p-[2px]">
                 <Avatar
                   name={a.displayName}
+                  who={a.userId}
                   src={avatarUrl(a.avatarUrl)}
                   presence="available"
                   presenceLabel="Available"

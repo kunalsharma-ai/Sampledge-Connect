@@ -1126,6 +1126,7 @@ function People({ list }: { list: KhPresent[] }) {
         >
           <Avatar
             name={p.name}
+            who={p.userId}
             src={avatarUrl(p.avatarUrl) ?? undefined}
             size="xs"
             profile={false}

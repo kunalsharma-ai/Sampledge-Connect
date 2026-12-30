@@ -108,7 +108,7 @@ export function LiveAlert({
         <span className="relative shrink-0">
           <span className="sc-live-ring absolute inset-0 rounded-full border-2 border-white/80" />
           <span className="block rounded-full bg-gradient-to-br from-[#FFC371] to-[#FF5F6D] p-[3px]">
-            <Avatar name={live.name} src={avatar} size="lg" profile={false} />
+            <Avatar name={live.name} who={live.hostId} src={avatar} size="lg" profile={false} />
           </span>
           <LiveBadge className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 text-[10px] ring-2 ring-[#5a1160]" />
         </span>

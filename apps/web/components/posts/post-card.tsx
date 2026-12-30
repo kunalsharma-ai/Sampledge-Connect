@@ -87,6 +87,7 @@ function Author({ person, onPerson }: { person: NetworkPerson; onPerson?: (id: s
     >
       <Avatar
         name={person.displayName}
+        who={person.userId}
         src={person.avatarUrl ? toApiUrl(person.avatarUrl) : null}
         size="md"
       />
@@ -1037,6 +1038,7 @@ function CommentRow({
       <button onClick={() => onPerson?.(c.author.userId)}>
         <Avatar
           name={c.author.displayName}
+          who={c.author.userId}
           src={c.author.avatarUrl ? toApiUrl(c.author.avatarUrl) : null}
           size="sm"
         />

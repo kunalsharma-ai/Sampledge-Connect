@@ -346,7 +346,7 @@ function Card({
       <ProfileCover
         url={banner}
         framing={p.bannerFraming}
-        seed={p.displayName + p.userId}
+        seed={p.userId}
         rounded={false}
         testId="preview-cover"
       >

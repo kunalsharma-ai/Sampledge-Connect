@@ -365,6 +365,7 @@ function PollCard({ poll, ...p }: Props & { poll: LivePoll }) {
               <span className="w-4 tabular-nums text-white/70">{i + 1}</span>
               <Avatar
                 name={l.person.displayName}
+                who={l.person.userId}
                 src={l.person.avatarUrl}
                 size="xs"
                 profile={false}
@@ -563,7 +564,13 @@ function BattleCard({ b, me, ...p }: Props & { b: LiveBattle; me: string }) {
       style={{ background: colour }}
       data-testid="live-battle-side"
     >
-      <Avatar name={s.person.displayName} src={s.person.avatarUrl} size="sm" profile={false} />
+      <Avatar
+        name={s.person.displayName}
+        who={s.person.userId}
+        src={s.person.avatarUrl}
+        size="sm"
+        profile={false}
+      />
       <span className="w-full truncate text-[13px] font-semibold">{s.person.displayName}</span>
       <span className="text-[12px] tabular-nums">
         {b.mode === 'quiz' ? `${s.points} right, ` : ''}

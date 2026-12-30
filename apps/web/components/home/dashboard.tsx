@@ -7,6 +7,7 @@ import { CircleCheck, CloudOff } from 'lucide-react';
 import { greetingFor, welcomeLine } from '@sampledge/contracts';
 import { SECTION_COLORS, sectionGradient, type SectionId } from '@sampledge/design-tokens';
 import { Avatar, Badge, Skeleton, cn } from '@sampledge/ui';
+import { useAuth } from '@/lib/auth';
 
 /**
  * Building blocks of the Home dashboards (work and personal space). Each block
@@ -133,6 +134,7 @@ export function HomeHero({
   side?: React.ReactNode;
   help?: React.ReactNode;
 }) {
+  const ownId = useAuth().session?.user.userId;
   const t = useT();
   const { fmt } = useI18n();
   const [now] = React.useState(() => new Date());
@@ -171,13 +173,13 @@ export function HomeHero({
                 className="block rounded-full bg-surface p-[2px] transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <span aria-hidden>
-                  <Avatar name={name} src={avatarSrc} size="lg" />
+                  <Avatar name={name} who={ownId} src={avatarSrc} size="lg" />
                 </span>
                 <span className="sr-only">View your profile</span>
               </button>
             ) : (
               <span className="block rounded-full bg-surface p-[2px]">
-                <Avatar name={name} src={avatarSrc} size="lg" />
+                <Avatar name={name} who={ownId} src={avatarSrc} size="lg" />
               </span>
             )}
           </span>

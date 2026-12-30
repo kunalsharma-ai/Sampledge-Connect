@@ -675,7 +675,12 @@ function ScannedList({
                 onClick={() => onOpen(i.code)}
                 className="flex min-w-0 flex-1 items-center gap-3 text-left"
               >
-                <Avatar name={i.displayName} src={avatarUrl(i.avatarUrl) ?? undefined} size="md" />
+                <Avatar
+                  name={i.displayName}
+                  who={i.code}
+                  src={avatarUrl(i.avatarUrl) ?? undefined}
+                  size="md"
+                />
                 <span className="min-w-0">
                   <span className="block truncate text-label text-text">{i.displayName}</span>
                   <span className="block truncate text-meta text-text-subtle">

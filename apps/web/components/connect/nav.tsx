@@ -8,6 +8,7 @@ import { Wordmark, AnimatedLogo } from '../brand';
 import { SectionIcon, useSectionStyles } from '../section/section-identity';
 import type { ModuleDef, ModuleId } from '../workspace/modules';
 import { SECTION_HINT, connectGroups } from './menu';
+import { useAuth } from '@/lib/auth';
 
 /** Name and logo of SampConnect, for the head of Connect's own pages. */
 export function ConnectBrand({ className }: { className?: string }) {
@@ -49,6 +50,7 @@ function Count({ n, dot }: { n: number; dot?: boolean }) {
 
 /** Side panel: open with names on a computer, icons on a tablet until it is opened. */
 export function ConnectNav({ modules, active, onSelect, badges, userName, userAvatar }: NavProps) {
+  const ownId = useAuth().session?.user.userId;
   const [open, setOpen] = React.useState(true);
   React.useEffect(() => {
     const wide = window.matchMedia(WIDE);
@@ -190,7 +192,7 @@ export function ConnectNav({ modules, active, onSelect, badges, userName, userAv
             open && 'flex-1',
           )}
         >
-          <Avatar name={userName} src={userAvatar ?? undefined} size="sm" />
+          <Avatar name={userName} who={ownId} src={userAvatar ?? undefined} size="sm" />
           {open ? <span className="truncate text-label text-text">{userName}</span> : null}
         </button>
         <IconButton label="Settings" onClick={() => pick('settings')}>
@@ -246,6 +248,7 @@ export function ConnectMobileNav({
   /** An open chat uses the whole height. */
   hidden?: boolean;
 }) {
+  const ownId = useAuth().session?.user.userId;
   const [more, setMore] = React.useState(false);
   const tabs = TABS.flatMap((id) => modules.find((m) => m.id === id) ?? []);
   const styles = useSectionStyles(
@@ -271,7 +274,7 @@ export function ConnectMobileNav({
             onClick={() => pick('profile')}
             className="mb-2 flex w-full items-center gap-3 rounded-2xl border border-border bg-surface-raised p-2.5 text-start"
           >
-            <Avatar name={userName} src={userAvatar ?? undefined} size="md" />
+            <Avatar name={userName} who={ownId} src={userAvatar ?? undefined} size="md" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-label font-semibold text-text">{userName}</span>
               <span className="block text-meta text-text-muted">View your profile</span>

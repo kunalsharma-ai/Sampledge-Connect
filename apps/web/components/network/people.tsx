@@ -372,6 +372,7 @@ function Waiting({ requests, onOpen }: { requests: Requests | undefined; onOpen:
           <span key={r.requestId} className="rounded-full bg-surface p-[2px]">
             <Avatar
               name={r.person.displayName}
+              who={r.person.userId}
               src={r.person.avatarUrl ? toApiUrl(r.person.avatarUrl) : null}
               size="md"
             />

@@ -161,7 +161,12 @@ function PerChatLevels() {
             const name = other ? chatLabel(c, me, directory) : (c.name ?? 'Group');
             return (
               <li key={c.conversationId} className="flex items-center gap-3 px-3 py-2">
-                <Avatar src={other ? avatarOf(other, directory) : null} name={name} size="sm" />
+                <Avatar
+                  src={other ? avatarOf(other, directory) : null}
+                  name={name}
+                  who={other}
+                  size="sm"
+                />
                 <span className="min-w-0 flex-1 truncate text-label text-text">{name}</span>
                 <NotifyLevelMenu conversation={c} />
               </li>

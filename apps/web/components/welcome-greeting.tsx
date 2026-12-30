@@ -210,7 +210,11 @@ export function WelcomeGreeting() {
       key={play.id}
       first={play.first}
       plan={plan}
-      user={{ displayName: user.displayName, avatarUrl: avatarUrl(user.avatarUrl) ?? null }}
+      user={{
+        userId: user.userId,
+        displayName: user.displayName,
+        avatarUrl: avatarUrl(user.avatarUrl) ?? null,
+      }}
       season={active && !active.manual && occasion ? active.season : null}
       calm={prefs.motion === 'calm' || prefersReducedMotion()}
       dark={theme.mode === 'dark'}

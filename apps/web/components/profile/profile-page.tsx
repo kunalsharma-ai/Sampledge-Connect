@@ -330,6 +330,7 @@ function ProfileBody({
   const face = {
     name: p.displayName,
     src: photo,
+    seed: p.userId,
     ring: statuses.length
       ? statuses.some((x) => !x.viewedByMe)
         ? ('unseen' as const)
@@ -359,7 +360,7 @@ function ProfileBody({
           cover={{
             url: banner,
             framing: bannerFraming,
-            seed: p.displayName + p.userId,
+            seed: p.userId,
             onOpen: banner ? () => setViewing('cover') : undefined,
           }}
           coverActions={

@@ -52,11 +52,13 @@ const Pick = ({
 /** The label below your photo: "Hiring", "Open to work" or your own words (docs/profiles.md). */
 export function BadgeEditor({
   name,
+  seed,
   photo,
   online,
   onSaved,
 }: {
   name: string;
+  seed: string;
   photo: string | null;
   online: boolean;
   onSaved: (p: MyRichProfile) => void;
@@ -120,7 +122,7 @@ export function BadgeEditor({
   return (
     <div className="flex flex-col gap-4" data-testid="badge-editor">
       <div className="@container flex flex-col items-center gap-2.5 rounded-3xl bg-surface-sunken p-5">
-        <Portrait name={name} src={photo} frame={badgeRing(look)} />
+        <Portrait name={name} seed={seed} src={photo} frame={badgeRing(look)} />
         {look ? (
           <StatusBadge badge={look} />
         ) : (

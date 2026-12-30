@@ -789,7 +789,12 @@ function Comments({ e, online }: { e: WorldEvent; online: boolean }) {
       <ul className="mt-3 flex flex-col gap-3">
         {(l.items ?? []).map((c) => (
           <li key={c.commentId} className="group flex items-start gap-2.5">
-            <Avatar name={c.author.name} src={avatarUrl(c.author.avatarUrl)} size="sm" />
+            <Avatar
+              name={c.author.name}
+              who={c.author.userId}
+              src={avatarUrl(c.author.avatarUrl)}
+              size="sm"
+            />
             <div className="min-w-0 flex-1 rounded-2xl rounded-ss-sm bg-surface-raised px-3 py-2">
               <p className="flex items-baseline gap-2 text-meta text-text-muted">
                 <span className="truncate font-semibold text-text">

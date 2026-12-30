@@ -314,6 +314,7 @@ export function workBadge(n: Notification): React.CSSProperties | undefined {
 export function actorOf(n: Notification, directory: Map<string, DirectoryEntry>) {
   const d = directory.get(n.actorId);
   return {
+    userId: n.actorId,
     name: d?.displayName ?? n.actorName ?? nameOf(n.actorId, directory),
     avatar:
       avatarOf(n.actorId, directory) ?? (n.actorAvatarUrl ? toApiUrl(n.actorAvatarUrl) : null),

@@ -188,7 +188,7 @@ export function PeoplePicker({
                 onClick={() => toggle(p.userId)}
                 className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-surface-raised"
               >
-                <Avatar name={p.displayName} src={photo(p)} size="sm" />
+                <Avatar name={p.displayName} who={p.userId} src={photo(p)} size="sm" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-label text-text">
                     <PersonLink userId={p.userId} name={p.displayName} />

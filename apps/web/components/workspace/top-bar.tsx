@@ -752,7 +752,7 @@ function NotificationBell({
                     )}
                   >
                     <span className="relative shrink-0">
-                      <Avatar name={who.name} src={who.avatar} size="sm" />
+                      <Avatar name={who.name} who={who.userId} src={who.avatar} size="sm" />
                       <span
                         className="absolute -bottom-1 -end-1 flex size-4 items-center justify-center rounded-full border-2 border-surface-raised bg-accent text-accent-fg"
                         style={workBadge(n)}

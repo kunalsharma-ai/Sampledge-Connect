@@ -38,6 +38,7 @@ export function Face({
   ) : (
     <Avatar
       name={p.name}
+      who={p.id}
       src={avatarUrl(p.avatarUrl)}
       size={size}
       presence={null}

@@ -252,6 +252,7 @@ export function ConnectDialog({
             <div className="flex items-center gap-3">
               <Avatar
                 name={person.displayName}
+                who={person.userId}
                 src={person.avatarUrl ? toApiUrl(person.avatarUrl) : null}
                 size="md"
               />
@@ -329,6 +330,7 @@ export function ConnectDialog({
               <div className="flex items-center gap-3">
                 <Avatar
                   name={me?.displayName ?? ''}
+                  who={me?.userId}
                   src={me?.avatarUrl ? toApiUrl(me.avatarUrl) : null}
                   size="md"
                 />

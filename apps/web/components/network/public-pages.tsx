@@ -191,6 +191,7 @@ export function PublicProfilePage({ handle }: { handle: string }) {
               <div className="inline-block rounded-full border-4 border-surface">
                 <Avatar
                   name={p.displayName}
+                  who={p.userId}
                   src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null}
                   size="lg"
                 />
@@ -464,6 +465,7 @@ export function NetworkInviteJoin({ token }: { token: string }) {
         <div className="mb-4 flex flex-col items-center text-center">
           <Avatar
             name={data.inviter.displayName}
+            who={data.inviter.userId}
             src={data.inviter.avatarUrl ? toApiUrl(data.inviter.avatarUrl) : null}
             size="lg"
           />

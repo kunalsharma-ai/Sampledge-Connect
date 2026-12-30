@@ -10,7 +10,7 @@ import {
 } from 'motion/react';
 import { Camera } from 'lucide-react';
 import type { CoverInfo, RichProfile } from '@sampledge/contracts';
-import { avatarGradient, cn, initials } from '@sampledge/ui';
+import { DefaultFace, FaceMark, cn } from '@sampledge/ui';
 import { ProfileCover } from './profile-cover';
 
 /**
@@ -56,6 +56,7 @@ const CIRCLE = 2 * Math.PI * 48;
 export function Portrait({
   name,
   src,
+  seed,
   ring = 'none',
   frame,
   percent = null,
@@ -67,6 +68,8 @@ export function Portrait({
 }: {
   name: string;
   src: string | null;
+  /** Their id: the colours of the photo drawn for them. */
+  seed: string;
   ring?: 'unseen' | 'seen' | 'none';
   /** Rewards frame, shown when there is no status. */
   frame?: string | null;
@@ -153,14 +156,10 @@ export function Portrait({
             // eslint-disable-next-line @next/next/no-img-element
             <img src={src} alt={name} className="size-full rounded-full object-cover" />
           ) : (
-            <span
-              className="grid size-full place-items-center rounded-full font-display text-[26px] font-extrabold text-white @4xl:text-[32px]"
-              style={{ backgroundImage: avatarGradient(name) }}
-            >
-              {initials(name)}
-            </span>
+            <DefaultFace name={name} seed={seed} />
           )}
         </Tag>
+        {src ? null : <FaceMark />}
       </motion.div>
       {onChange ? (
         <button

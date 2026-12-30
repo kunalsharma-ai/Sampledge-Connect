@@ -127,7 +127,7 @@ export function MySafetyPanel() {
         <ul className="divide-y divide-border">
           {s.blocked.map((b) => (
             <li key={b.userId} className="flex items-center gap-3 py-2.5">
-              <Avatar name={b.name} src={avatarUrl(b.avatarUrl)} size="sm" />
+              <Avatar name={b.name} who={b.userId} src={avatarUrl(b.avatarUrl)} size="sm" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-label text-text">{b.name}</span>
                 <span className="block truncate text-meta text-text-muted">
@@ -160,7 +160,12 @@ export function MySafetyPanel() {
         <ul className="divide-y divide-border">
           {s.notices.map((n) => (
             <li key={n.id} className="flex flex-wrap items-center gap-3 py-2.5">
-              <Avatar name={n.sender.name} src={avatarUrl(n.sender.avatarUrl)} size="sm" />
+              <Avatar
+                name={n.sender.name}
+                who={n.sender.userId}
+                src={avatarUrl(n.sender.avatarUrl)}
+                size="sm"
+              />
               <span className="min-w-0 flex-1 basis-48">
                 <span className="block text-label text-text">
                   {n.sender.name} · {t(SAFETY_HIDDEN_LABELS[n.hidden])}
@@ -217,7 +222,7 @@ export function MySafetyPanel() {
               key={p.userId}
               className="flex items-center gap-2 rounded-full border border-border py-1 pl-1 pr-3 text-label font-normal text-text"
             >
-              <Avatar name={p.name} size="xs" /> {p.name}
+              <Avatar name={p.name} who={p.userId} size="xs" /> {p.name}
               {isBlocked(p.userId) ? (
                 <Ban className="size-3.5 text-text-subtle" aria-label={t('Blocked')} />
               ) : null}

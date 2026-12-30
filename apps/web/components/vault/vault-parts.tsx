@@ -623,6 +623,7 @@ export function ShareDialog({
                     {other ? (
                       <Avatar
                         name={nameOf(other, directory)}
+                        who={other}
                         src={avatarOf(other, directory)}
                         size="sm"
                       />
