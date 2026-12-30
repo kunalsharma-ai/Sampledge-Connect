@@ -235,18 +235,26 @@ export function SpotlightHome({
                 type="button"
                 onClick={onRequests}
                 data-testid="requests-waiting"
-                aria-label={`${waiting.length} ${waiting.length === 1 ? 'person wants' : 'people want'} to connect with you`}
                 className={cn('relative block w-full rounded-2xl text-center', openRing)}
               >
+                <span className="sr-only">
+                  {`${waiting.length} ${waiting.length === 1 ? 'person wants' : 'people want'} to connect with you`}
+                </span>
                 <Face
                   person={waiting[0]!.person}
                   presence={false}
                   className="size-[72px] text-h2 ring-[3px] ring-accent ring-offset-2 ring-offset-surface"
                 />
-                <span className="absolute end-0 top-0 grid h-6 min-w-6 place-items-center rounded-full border-2 border-surface bg-accent px-1 text-[12px] font-extrabold leading-none text-accent-fg">
+                <span
+                  aria-hidden
+                  className="absolute end-0 top-0 grid h-6 min-w-6 place-items-center rounded-full border-2 border-surface bg-accent px-1 text-[12px] font-extrabold leading-none text-accent-fg"
+                >
                   {waiting.length}
                 </span>
-                <span className="mt-2 block truncate text-meta font-extrabold text-text">
+                <span
+                  aria-hidden
+                  className="mt-2 block truncate text-meta font-extrabold text-text"
+                >
                   Requests
                 </span>
               </button>
@@ -257,11 +265,13 @@ export function SpotlightHome({
               <button
                 type="button"
                 onClick={() => openProfile(p.userId)}
-                aria-label={`Open the profile of ${p.displayName}`}
-                className={cn('block w-full rounded-2xl text-center', openRing)}
+                className={cn('relative block w-full rounded-2xl text-center', openRing)}
               >
+                {/* Not an aria-label: without a photo the button also shows initials, and a name has
+                    to contain what a button shows. */}
+                <span className="sr-only">Open the profile of {p.displayName}</span>
                 <Face person={p} className="size-[72px] text-h2" />
-                <span className="mt-2 block truncate text-meta font-medium text-text">
+                <span aria-hidden className="mt-2 block truncate text-meta font-medium text-text">
                   {first(p.displayName)}
                 </span>
               </button>
@@ -382,7 +392,6 @@ export function OrbitHome({
                 key={n.person.userId}
                 type="button"
                 aria-pressed={picked === n}
-                aria-label={`${n.person.displayName}, ${n.near ? 'your connection' : 'someone to meet'}`}
                 onClick={() => setWho(n.person.userId)}
                 style={{ ...n.at, animationDelay: `${k * 35}ms` }}
                 className={cn(
@@ -392,6 +401,9 @@ export function OrbitHome({
                   openRing,
                 )}
               >
+                <span className="sr-only">
+                  {`${n.person.displayName}, ${n.near ? 'your connection' : 'someone to meet'}`}
+                </span>
                 <Face
                   person={n.person}
                   presence={false}
@@ -402,7 +414,9 @@ export function OrbitHome({
                     picked === n && 'ring-[3px] ring-accent ring-offset-[3px] ring-offset-surface',
                   )}
                 />
-                <span className={label}>{first(n.person.displayName)}</span>
+                <span aria-hidden className={label}>
+                  {first(n.person.displayName)}
+                </span>
               </button>
             ))}
         {!nodes.length && !loading ? (

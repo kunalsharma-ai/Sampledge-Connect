@@ -1,9 +1,10 @@
 'use client';
 import * as React from 'react';
-import { Check, CloudAlert, Lock, Maximize2, Minimize2, Minus, NotebookPen, Plus, Search, Trash2 } from 'lucide-react'; // prettier-ignore
+import { createPortal } from 'react-dom';
+import { ArrowRight, Check, CloudAlert, Lock, Maximize2, Minimize2, Minus, NotebookPen, Plus, Search, Trash2 } from 'lucide-react'; // prettier-ignore
 import { LEARN_NOTE_MOST, type LearnNote, type LearnNoteInput } from '@sampledge/contracts';
-import { cn } from '@sampledge/ui';
 import { NoteList, type Notes } from './marking';
+import { useReading } from './reading';
 
 /**
  * The notepad beside a book (docs/learning-hub.md → Books → Notepad): as many notes as somebody
@@ -186,12 +187,47 @@ export const sheetOf = (n: LearnNote): Sheet => ({
   gone: false,
 });
 
-type Tab = 'write' | 'marks' | 'all';
+/** `full`: the notepad takes the whole screen. `beside`: page and notepad next to each other. */
+export type PadRoom = 'full' | 'beside';
+export function usePadRoom(root: React.RefObject<HTMLElement | null>): PadRoom {
+  const [room, setRoom] = React.useState<PadRoom>('beside');
+  React.useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const read = () => setRoom(el.clientWidth < 720 ? 'full' : 'beside');
+    read();
+    const o = new ResizeObserver(read);
+    o.observe(el);
+    return () => o.disconnect();
+  }, [root]);
+  return room;
+}
+/** The part of the screen a phone's keyboard leaves free. */
+function useFree(on: boolean) {
+  const [free, setFree] = React.useState<{ top: number; height: number } | null>(null);
+  React.useLayoutEffect(() => {
+    const v = window.visualViewport;
+    if (!on || !v) return setFree(null);
+    const read = () => setFree({ top: v.offsetTop, height: v.height });
+    read();
+    v.addEventListener('resize', read);
+    v.addEventListener('scroll', read);
+    return () => {
+      v.removeEventListener('resize', read);
+      v.removeEventListener('scroll', read);
+    };
+  }, [on]);
+  return free;
+}
+
+type Tab = 'write' | 'all' | 'marks';
 export function Notepad({
   title,
   notes,
   sheets,
   size,
+  room,
+  vars,
   dark,
   comic,
   here,
@@ -203,6 +239,9 @@ export function Notepad({
   notes: Notes;
   sheets: Sheets;
   size: PadSize;
+  room: PadRoom;
+  /** The book's colours: over the whole screen it stands outside the reader. */
+  vars: React.CSSProperties;
   dark: boolean;
   /** A picture book has pages, but no chapters and no words to mark. */
   comic?: boolean;
@@ -217,9 +256,16 @@ export function Notepad({
   const [q, setQ] = React.useState('');
   const [sure, setSure] = React.useState(false);
   const field = React.useRef<HTMLTextAreaElement>(null);
+  const shut = React.useRef<HTMLButtonElement>(null);
+  const { notes: everything } = useReading();
   const { sheet, state, why, lay, type, drop, move } = sheets;
   const marks = notes.list.filter((n) => n.scope === 'words');
   const own = notes.list.filter((n) => n.text);
+  const full = room === 'full' && size !== 'min';
+  const free = useFree(full);
+  React.useEffect(() => {
+    if (full) shut.current?.focus({ preventScroll: true });
+  }, [full]);
   const fresh = React.useCallback(
     (scope: PadScope = 'page', text = '') => {
       const h = here(scope);
@@ -248,47 +294,72 @@ export function Notepad({
     (n) => !want || `${n.text} ${n.quote} ${n.partTitle}`.toLocaleLowerCase().includes(want),
   );
   const edit = (n: LearnNote) => {
-    if (n.scope === 'words') return onEdit(n);
+    if (n.scope === 'words') {
+      // The sheet of a highlight lies on the page.
+      if (full) onSize('min');
+      return onEdit(n);
+    }
     lay(sheetOf(n));
     setTab('write');
   };
+  const start = () => {
+    fresh();
+    setTab('write');
+    requestAnimationFrame(() => field.current?.focus());
+  };
+  const leave = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    everything?.();
+  };
   const colours = (dark
-    ? { '--np-paper': '#1b1d23', '--np-ink': '#efeae0', '--np-soft': '#b5aea2', '--np-line': '#33363f', '--np-margin': '#6b3f45' }
-    : { '--np-paper': '#fffdf3', '--np-ink': '#2b2620', '--np-soft': '#665d50', '--np-line': '#d6e0ec', '--np-margin': '#f0a5a5' }) as React.CSSProperties; // prettier-ignore
+    ? { '--np-paper': '#1b1d23', '--np-ink': '#efeae0', '--np-soft': '#b5aea2', '--np-line': '#33363f', '--np-tint': '#262932', '--np-on': '#3a3f4b' }
+    : { '--np-paper': '#fffdf6', '--np-ink': '#2b2620', '--np-soft': '#665d50', '--np-line': '#dbe2ea', '--np-tint': '#efeae0', '--np-on': '#ffffff' }) as React.CSSProperties; // prettier-ignore
+  const place = free ? { top: free.top, height: free.height } : undefined;
   const icon = 'flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-current/15 focus-visible:outline-2 focus-visible:outline-current [&_svg]:size-5'; // prettier-ignore
-  const chip = 'min-h-11 rounded-full px-3 text-label hover:bg-current/10 aria-pressed:bg-current/15 aria-selected:bg-current/15 focus-visible:outline-2 focus-visible:outline-current'; // prettier-ignore
-  return (
-    <aside aria-label="My notepad" data-testid="notepad" data-size={size} className="np" style={colours}>
-      <div className="np-head flex items-center gap-1 py-1 pl-4 pr-1.5">
-        <NotebookPen aria-hidden className="mr-1.5 size-5 shrink-0" />
+  const tabs: [Tab, string, number?][] = [['write', 'Write'], ['all', 'My notes', own.length], ...(comic ? [] : ([['marks', 'Highlights', marks.length]] as [Tab, string, number][]))]; // prettier-ignore
+  const pad = (
+    <aside aria-label="My notepad" {...(full ? { role: 'dialog', 'aria-modal': true } : {})} data-testid="notepad" data-size={size} data-room={room} className="np" style={{ ...vars, ...colours, ...place }} onKeyDown={(e) => { if (full && e.key === 'Escape') onSize('min'); }}>
+      <div className="np-head flex items-center gap-1 py-2 pl-4 pr-2">
         <div className="min-w-0 flex-1">
-          <h2 className="text-label">My notepad</h2>
-          <p dir="auto" className="truncate text-meta font-normal">{title}</p>
+          <h2 className="truncate font-display text-[1.0625rem] font-extrabold leading-snug">My notepad</h2>
+          <p role="status" data-testid="notepad-state" data-state={state} title={why || undefined} className="flex items-center gap-1 text-meta font-normal">
+            {state === 'kept' ? <><Check aria-hidden className="size-4 shrink-0" /> Saved</> : state === 'busy' ? 'Saving…' : state === 'late' ? <><CloudAlert aria-hidden className="size-4 shrink-0" /> Not saved yet, trying again</> : <><Lock aria-hidden className="size-3.5 shrink-0" /> Only you see it</>}
+          </p>
         </div>
-        <button type="button" className={icon} aria-label={size === 'wide' ? 'Smaller notepad' : 'Larger notepad'} title={size === 'wide' ? 'Smaller notepad' : 'Larger notepad'} onClick={() => onSize(size === 'wide' ? 'side' : 'wide')} data-testid="notepad-wide">{size === 'wide' ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}</button>
-        <button type="button" className={icon} aria-label="Put the notepad away" title="Put the notepad away" onClick={() => onSize('min')} data-testid="notepad-min"><Minus aria-hidden /></button>
+        <button type="button" className="np-new text-label" aria-label="New note" title="New note" onClick={start} data-testid="notepad-new"><Plus aria-hidden className="size-4" /> New</button>
+        {room === 'full' ? (
+          <button ref={shut} type="button" className="min-h-11 shrink-0 rounded-full px-3 text-label hover:bg-current/15 focus-visible:outline-2 focus-visible:outline-current" onClick={() => onSize('min')} data-testid="notepad-min">Done</button>
+        ) : (
+          <>
+            <button type="button" className={icon} aria-label={size === 'wide' ? 'Smaller notepad' : 'Larger notepad'} title={size === 'wide' ? 'Smaller notepad' : 'Larger notepad'} onClick={() => onSize(size === 'wide' ? 'side' : 'wide')} data-testid="notepad-wide">{size === 'wide' ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}</button>
+            <button type="button" className={icon} aria-label="Put the notepad away" title="Put the notepad away" onClick={() => onSize('min')} data-testid="notepad-min"><Minus aria-hidden /></button>
+          </>
+        )}
       </div>
-      <div className="flex flex-wrap items-center gap-1 border-b border-[var(--np-line)] px-2 py-1">
-        <div role="tablist" aria-label="Notepad" className="flex flex-1 gap-1">
-          {([['write', 'Write'], ...(comic ? [] : [['marks', `Highlights ${marks.length}`]]), ['all', `All notes ${own.length}`]] as [Tab, string][]).map(([t, l]) => (
-            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} data-testid={`notepad-${t}`} className={cn(chip, 'whitespace-nowrap')}>{l}</button>
-          ))}
-        </div>
-        <button type="button" className={icon} aria-label="New note" title="New note" onClick={() => { fresh(); setTab('write'); requestAnimationFrame(() => field.current?.focus()); }} data-testid="notepad-new"><Plus aria-hidden /></button>
+      <div role="tablist" aria-label="Notepad" className="np-tabs">
+        {tabs.map(([t, l, n]) => (
+          <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} data-testid={`notepad-${t}`} className="text-label">{l}{n === undefined ? '' : ` ${n}`}</button>
+        ))}
       </div>
       {tab === 'write' ? (
         sheet ? (
           <>
-            {sheet.id ? (
-              <p dir="auto" className="truncate px-4 py-2 text-meta font-normal text-[var(--np-soft)]" data-testid="notepad-where">{sheet.where}</p>
-            ) : (
-              <div role="group" aria-label="What this note is about" className="flex gap-1 px-2 py-1">
-                {([['page', 'This page'], ...(comic ? [] : [['part', 'This chapter']]), ['all', 'Whole book']] as [PadScope, string][]).map(([s, l]) => (
-                  <button key={s} type="button" aria-pressed={sheet.scope === s} className={cn(chip, 'font-normal')} onClick={() => { const h = here(s); move(s, h.spot, h.where); }}>{l}</button>
-                ))}
-              </div>
-            )}
-            <textarea ref={field} aria-label="Your note" dir="auto" value={sheet.text} maxLength={LEARN_NOTE_MOST} onChange={(e) => type(e.target.value)} placeholder="Write anything you want to remember. It is kept by itself." className="np-lines" data-testid="notepad-text" />
+            <textarea ref={field} aria-label="Your note" dir="auto" value={sheet.text} maxLength={LEARN_NOTE_MOST} onChange={(e) => type(e.target.value)} placeholder="Write anything you want to remember. It saves itself." className="np-lines" data-testid="notepad-text" />
+            <div className="flex min-h-14 shrink-0 items-center gap-2 border-t border-[var(--np-line)] px-3 text-label font-normal">
+              {sheet.id ? (
+                <p dir="auto" className="min-w-0 flex-1 truncate text-[var(--np-soft)]" title={sheet.where} data-testid="notepad-where">{sheet.where}</p>
+              ) : (
+                <label className="flex min-w-0 flex-1 items-center gap-2 text-[var(--np-soft)]">
+                  <span className="shrink-0">Note for</span>
+                  <select value={sheet.scope} onChange={(e) => { const s = e.target.value as PadScope; const h = here(s); move(s, h.spot, h.where); }} data-testid="notepad-scope" className="h-10 min-w-0 flex-1 rounded-full border border-[var(--np-line)] bg-[var(--np-tint)] px-3 text-label text-[var(--np-ink)] focus-visible:outline-2 focus-visible:outline-current">
+                    {([['page', 'this page'], ...(comic ? [] : [['part', 'this chapter']]), ['all', 'the whole book']] as [PadScope, string][]).map(([s, l]) => <option key={s} value={s} className="bg-[var(--np-paper)]">{l}</option>)}
+                  </select>
+                </label>
+              )}
+              {sheet.id ? sure ? (
+                <button type="button" className="min-h-11 shrink-0 rounded-full px-3 text-label underline" onClick={() => void drop()} data-testid="notepad-sure">Delete it</button>
+              ) : <button type="button" className={icon} aria-label="Delete this note" title="Delete this note" onClick={() => setSure(true)} data-testid="notepad-delete"><Trash2 aria-hidden /></button> : null}
+            </div>
           </>
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center text-body">
@@ -297,32 +368,24 @@ export function Notepad({
           </div>
         )
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-          <label className="relative m-1 mt-2 block">
-            <span className="sr-only">Search your notes</span>
-            <Search aria-hidden className="absolute left-3 top-3.5 size-4" />
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your notes" data-testid="notepad-search" className="h-11 w-full rounded-xl border-2 border-[var(--np-line)] bg-transparent pl-9 pr-3 text-body placeholder:text-[var(--np-soft)] focus-visible:outline-2 focus-visible:outline-current" />
-          </label>
-          {shown.length ? <NoteList notes={shown} soft="text-[var(--np-soft)]" where={noteWhere} onEdit={edit} onOpen={onOpen} /> : (
-            <p role="status" className="p-3 text-label font-normal">{want ? 'Nothing found.' : tab === 'marks' ? 'Choose words in the text, then pick a colour.' : 'What you write is listed here.'}</p>
-          )}
-        </div>
+        <>
+          <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+            <label className="relative mb-3 block">
+              <span className="sr-only">Search your notes</span>
+              <Search aria-hidden className="absolute left-3.5 top-3.5 size-4" />
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search in ${title}`} data-testid="notepad-search" className="h-11 w-full rounded-full border border-[var(--np-line)] bg-transparent pl-10 pr-3 text-body placeholder:text-[var(--np-soft)] focus-visible:outline-2 focus-visible:outline-current" />
+            </label>
+            {shown.length ? <NoteList notes={shown} soft="text-[var(--np-soft)]" where={noteWhere} onEdit={edit} onOpen={onOpen} /> : (
+              <p role="status" className="p-3 text-label font-normal">{want ? 'Nothing found.' : tab === 'marks' ? 'Choose words in the text, then pick a colour.' : 'What you write is listed here.'}</p>
+            )}
+          </div>
+          {everything ? <button type="button" onClick={leave} data-testid="notepad-everything" className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-t border-[var(--np-line)] px-4 text-label hover:bg-[var(--np-tint)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current">My Notes from all books <ArrowRight aria-hidden className="size-4" /></button> : null}
+        </>
       )}
-      <div className="flex min-h-12 items-center justify-between gap-2 border-t border-[var(--np-line)] px-4 text-meta font-normal text-[var(--np-soft)]">
-        <span className="flex items-center gap-1.5"><Lock aria-hidden className="size-3.5 shrink-0" /> Only you can see this</span>
-        {tab === 'write' && sheet ? (
-          <span className="flex min-w-0 items-center gap-1">
-            <span role="status" data-testid="notepad-state" data-state={state} title={why || undefined} className="flex items-center gap-1 truncate">
-              {state === 'kept' ? <><Check aria-hidden className="size-4" /> Saved</> : state === 'busy' ? 'Saving…' : state === 'late' ? <><CloudAlert aria-hidden className="size-4 shrink-0" /> Not saved yet, trying again</> : ''}
-            </span>
-            {sheet.id ? sure ? (
-              <button type="button" className="min-h-11 rounded-full px-3 text-label underline" onClick={() => void drop()} data-testid="notepad-sure">Delete it</button>
-            ) : <button type="button" className={icon} aria-label="Delete this note" title="Delete this note" onClick={() => setSure(true)} data-testid="notepad-delete"><Trash2 aria-hidden /></button> : null}
-          </span>
-        ) : null}
-      </div>
     </aside>
   ); // prettier-ignore
+  // The app's own bars would lie on it.
+  return full ? createPortal(pad, document.fullscreenElement ?? document.body) : pad;
 }
 
 /** What is left of the notepad while it is put away. */

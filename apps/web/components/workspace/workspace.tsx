@@ -2836,11 +2836,22 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               );
                             }}
                           />
-                        ) : module === 'learning' || module === 'reading' ? (
+                        ) : ['learning', 'reading', 'my-notes'].includes(module) ? (
                           <div className="flex min-h-0 min-w-0 flex-1 flex-col pb-16 md:pb-0">
                             <LearningSection
                               key={module}
-                              hub={module === 'reading' ? 'knowledge' : 'discovery'}
+                              hub={
+                                module === 'reading'
+                                  ? 'knowledge'
+                                  : module === 'my-notes'
+                                    ? 'notes'
+                                    : 'discovery'
+                              }
+                              onNotes={
+                                navModules.some((m) => m.id === 'my-notes' && !m.locked)
+                                  ? () => selectModule('my-notes')
+                                  : undefined
+                              }
                               onOpenBrain={
                                 navModules.some((m) => m.id === 'brain' && !m.locked)
                                   ? () => selectModule('brain')

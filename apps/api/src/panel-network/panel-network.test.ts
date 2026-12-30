@@ -82,6 +82,7 @@ describe('the sections', () => {
       'Games',
       'Brain Arena',
       'Knowledge Hub',
+      'My Notes',
       'Discovery Hub',
     ]);
   });
@@ -100,6 +101,13 @@ describe('the sections', () => {
     expect(sectionsFor(s, { ...m, groups: [], terms: true })).toContain('insights');
     expect(sectionsFor(s, { ...m, groups: ['g2'], terms: true })).not.toContain('insights');
     expect(sectionsFor(s, { ...m, groups: [], terms: true })).not.toContain('games');
+  });
+  it('closes My Notes with the Knowledge Hub, and alone', () => {
+    const off = (x: 'knowledge-hub' | 'my-notes') =>
+      sectionsFor({ ...on, sectionsOff: [x] }, { ...m, groups: [], terms: true });
+    expect(off('knowledge-hub')).not.toContain('my-notes');
+    expect(off('my-notes')).toContain('knowledge-hub');
+    expect(off('my-notes')).not.toContain('my-notes');
   });
   it('never gives a teen Network or Messages, whatever MADP sets', () => {
     const s = { ...on, teenSections: ['games' as const, 'messages' as const] };

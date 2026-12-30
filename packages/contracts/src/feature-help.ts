@@ -1103,7 +1103,7 @@ export const FEATURE_HELP = [
     audience: 'everyone',
     summary:
       'Daily news in your language and thousands of free e-books, with highlights and notes.',
-    what: 'A news magazine that is new every day and a library of free books. Many articles and the classics open right here; the others link to their own page. While you read you can mark words in five colours, write notes, keep bookmarks and make your own reading lists. My Reading shows all of it in one place.',
+    what: 'A news magazine that is new every day and a library of free books. Many articles and the classics open right here; the others link to their own page. While you read you can mark words in five colours, write notes, keep bookmarks and make your own reading lists. My Notes brings everything you kept from all books together.',
     why: 'Stay informed and read a good book without leaving SampConnect, and go on where you stopped on any device.',
     where: {
       web: 'Connect > My Library > Knowledge Hub in the left navigation.',
@@ -1121,7 +1121,27 @@ export const FEATURE_HELP = [
       'Letters, line spacing, margins and colours can be changed in the reader, and stay as you set them.',
       'Languages are suggested from your country. What you choose yourself always wins.',
     ],
-    related: ['learning-hub'],
+    related: ['learning-hub', 'my-notes'],
+  },
+  {
+    id: 'my-notes',
+    title: 'My Notes',
+    category: 'discover',
+    audience: 'everyone',
+    summary: 'Every note, highlight and bookmark from all your books in one place.',
+    what: 'A wall of cards with what you kept while you read: notes, highlights in five colours and bookmarks, from every book. Search all of them, or look by book, colour or kind, and sort notes into collections. Each day it shows you a line you marked earlier.',
+    why: 'A good line is easy to lose in a long book. Here you find it again, and one press opens the book on that very page.',
+    where: {
+      web: 'Connect > My Library > My Notes in the left navigation.',
+      mobile: 'Connect → Learn and play → My Notes.',
+    },
+    how: [
+      'In a book, choose words and pick a colour, write in the notepad, or press the bookmark.',
+      'Open My Notes. Press a cover to see one book only, or search all your notes.',
+      'Press a card to open the book at that place.',
+    ],
+    tips: ['Only you can see My Notes. Nobody else can, administrators included.'],
+    related: ['knowledge-hub'],
   },
   {
     id: 'vibelive',

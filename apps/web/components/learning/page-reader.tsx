@@ -28,10 +28,12 @@ import { Button, cn } from '@sampledge/ui';
 import { useAsk } from './ask';
 import { byline } from './books';
 import { bookPicture } from './cover';
-import { Block, useNotes } from './marking';
+import { Block, cardInk, useNotes } from './marking';
 import { useKit } from './kit';
+import { flyToNotes, middleOf, type Spot } from './fly';
 import { useMine } from './me';
-import { keepPad, keptPad, Notepad, PadPill, useSheets, type PadScope, type PadSize } from './notepad'; // prettier-ignore
+import { useReading } from './reading';
+import { keepPad, keptPad, Notepad, PadPill, usePadRoom, useSheets, type PadScope, type PadSize } from './notepad'; // prettier-ignore
 import { pageVars } from './page-look';
 import { Room, useLeaf } from './pages';
 import { Find, Line, Side, type Place } from './reader';
@@ -116,14 +118,30 @@ export function PageReader({
   const [full, setFull] = React.useState(false);
   const [box, setBox] = React.useState({ w: 0, h: 0 });
   const root = React.useRef<HTMLDivElement>(null);
+  /** Where on the screen the next thing that is kept comes from. */
+  const from_ = React.useRef<Spot | null>(null);
+  const { notes: toNotes } = useReading();
+  const home = toNotes ? 'My Notes' : 'My Reading';
   const page = React.useRef<HTMLDivElement>(null);
-  const notes = useNotes('book', b.id);
+  const store = useNotes('book', b.id);
+  // Everything that is kept is seen going to its place.
+  const notes = {
+    ...store,
+    add: async (n: Parameters<typeof store.add>[0]) => {
+      const from = from_.current ?? middleOf(root.current?.querySelector('.np-lines'));
+      from_.current = null;
+      const made = await store.add(n);
+      if (motion === 'full') flyToNotes(from, cardInk(made));
+      return made;
+    },
+  };
   const guard = !b.rules.copy;
   const vars = React.useMemo(() => pageVars(b, 'book', 'dark'), [b]);
   const arts = React.useMemo(() => learnChapterArt(b, 0), [b]);
   const { motion } = useKit();
   const leaf = useLeaf(motion === 'full');
   const sheets = useSheets(notes);
+  const room = usePadRoom(root);
   const [pad, setPadSize] = React.useState<PadSize>('min');
   React.useEffect(() => setPadSize(keptPad(root.current?.clientWidth ?? 0)), []);
   const narrow = () => (root.current?.clientWidth ?? 0) < 1360;
@@ -181,10 +199,8 @@ export function PageReader({
   const strip = React.useRef<(HTMLLIElement | null)[]>([]);
   const go = (to: number) => {
     const x = Math.min(last, Math.max(0, to));
-    if (window.innerWidth < 1024) {
-      setPanel(null);
-      setPadSize('min');
-    }
+    if (window.innerWidth < 1024) setPanel(null);
+    if (room === 'full') setPadSize('min');
     if (x !== n && mode === 'page') leaf.turn(x > n === !b.rtl ? 1 : -1);
     setN(x);
     if (mode === 'strip') strip.current[x]?.scrollIntoView({ block: 'start' });
@@ -315,7 +331,9 @@ export function PageReader({
     call?.<LearnMark>('POST', `${path}/marks`, { part: n, at: 0, text: `Page ${n + 1}` }).then(
       (m) => {
         setMarks((l) => [...l, m]);
-        setSaid('Bookmark kept');
+        setSaid(`Bookmark kept in ${home}`);
+        if (motion === 'full')
+          flyToNotes(middleOf(root.current?.querySelector('[data-testid="pages-mark"]')), 'green');
       },
       (e: Error) => setSaid(e.message),
     );
@@ -378,7 +396,7 @@ export function PageReader({
         ) : null}
       </header>
 
-      <div className="relative flex min-h-0 flex-1">
+      <div className="rd-row" data-pad={pad === 'min' ? undefined : room}>
         <div className="rd-room min-w-0 flex-1">
           <Room arts={arts} />
           {mode === 'page' ? <span className="max-sm:hidden"><Turn d={-1} /><Turn d={1} /></span> : null}
@@ -434,7 +452,7 @@ export function PageReader({
             )}
           </Side>
         ) : null}
-        <Notepad title={b.title} notes={notes} sheets={sheets} size={pad} dark comic here={spotOf} onSize={setPad} onEdit={() => undefined} onOpen={(x) => go(x.part)} />
+        <Notepad vars={vars} room={room} title={b.title} notes={notes} sheets={sheets} size={pad} dark comic here={spotOf} onSize={setPad} onEdit={() => undefined} onOpen={(x) => go(x.part)} />
         {pad === 'min' && !panel ? <PadPill n={notes.list.filter((x) => x.text).length} onOpen={() => setPad('side')} /> : null}
         {said ? <p role="status" className="absolute bottom-4 left-1/2 z-30 max-w-[90%] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-[var(--rd-ink)] px-5 py-2 text-label text-[var(--rd-paper)]">{said}</p> : null}
       </div>

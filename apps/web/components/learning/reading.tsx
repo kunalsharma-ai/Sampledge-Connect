@@ -30,6 +30,8 @@ export interface ReadingWays {
   books: (find?: Partial<Pick<LearnBookQuery, 'genre' | 'q' | 'author' | 'lang' | 'region' | 'age' | 'form'>>) => void; // prettier-ignore
   collection: (id: string) => void;
   mine: (tab?: string) => void;
+  /** To My Notes; missing where somebody doesn't have that section. */
+  notes?: () => void;
 }
 interface Reading extends ReadingWays {
   start: ReturnType<typeof useAsk<LearnNewsStart>>;

@@ -65,6 +65,7 @@ const CONNECT: Nav[] = [
   ['games', 'Games', 'gamepad-2', 'gamepad-play', 'game-controller'],
   ['brain', 'Brain Arena', 'brain', 'brain-spark', 'bulb'],
   ['reading', 'Knowledge Hub', 'book-open-text', 'book-open-live', 'book'],
+  ['my-notes', 'My Notes', 'notebook-pen', 'book-spark', 'bookmarks'],
   ['learning', 'Discovery Hub', 'earth', 'globe-spin', 'earth'],
   ['people', 'Network', 'user-round-plus', 'people-wave', 'person-add'],
   ['community-posts', 'Community Posts', 'megaphone', 'megaphone-live', 'megaphone'],

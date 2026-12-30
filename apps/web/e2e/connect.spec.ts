@@ -130,7 +130,7 @@ test('opens signed in, with the sections in their groups and no other menus', as
   for (const label of [
     ...['My Space', 'My Calendar', 'My Journey', 'Streaks & Rewards'],
     ...['Avatar Studio', 'Celebration', 'Insights', 'Games'],
-    ...['Brain Arena', 'Knowledge Hub', 'Discovery Hub', 'Network', 'Messages', 'Jobs'],
+    ...['Brain Arena', 'Knowledge Hub', 'My Notes', 'Discovery Hub', 'Network', 'Messages', 'Jobs'],
     'Community Posts',
   ])
     await expect(menu.getByRole('button', { name: label }).first()).toBeAttached();
@@ -158,7 +158,7 @@ test('every section opens, without an error and without sideways scrolling', asy
   });
   for (const s of [
     ...['network-home', 'my-calendy', 'journey', 'streaks', 'avatar'],
-    ...['celebrations', 'insights', 'games', 'brain', 'reading', 'learning', 'people'],
+    ...['celebrations', 'insights', 'games', 'brain', 'reading', 'my-notes', 'learning', 'people'],
     'community-posts',
     ...['messages', 'settings', 'profile', 'notifications'],
   ]) {
@@ -493,12 +493,12 @@ test('Network: each look shows people its own way', async ({ browser }) => {
   const next = page.getByTestId('spotlight-next');
   // Read and pressed in one go: suggestions that arrive in between may change who is next.
   const coming = await next.evaluate((b: HTMLElement) => {
-    const label = b.getAttribute('aria-label')!;
+    const name = b.querySelector('[data-testid=next-name]')!.textContent!;
     b.click();
-    return label.replace('Next person: ', '');
+    return name;
   });
   await expect(page.getByTestId('spotlight').locator('[aria-live]')).toContainText(coming);
-  await expect(next).not.toHaveAttribute('aria-label', `Next person: ${coming}`);
+  await expect(next.getByTestId('next-name')).not.toHaveText(coming);
   await expect.poll(() => page.getByTestId('spotlight').innerText()).not.toBe(said);
 
   await pickLook(page, 'deck');

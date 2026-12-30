@@ -21,6 +21,7 @@ export const SECTION_MODULE: Record<ConnectSection, ModuleId> = {
   games: 'games',
   'brain-arena': 'brain',
   'knowledge-hub': 'reading',
+  'my-notes': 'my-notes',
   'discovery-hub': 'learning',
   network: 'people',
   'community-posts': 'community-posts',
@@ -103,5 +104,6 @@ export const SECTION_HINT: Partial<Record<ModuleId, string>> = {
   jobs: 'Find work or people',
   messages: 'Chat with your connections',
   reading: 'Daily news and e-books',
+  'my-notes': 'Everything you kept from your books',
   learning: 'World, space and facts',
 };

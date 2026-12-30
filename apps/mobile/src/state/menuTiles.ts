@@ -72,6 +72,7 @@ export const TILE_LOOK: Record<string, string> = {
   benefits: 'benefits',
   brain: 'brain',
   reading: 'reading',
+  'my-notes': 'my-notes',
   learning: 'learning',
   'business-inbox': 'business-inbox',
   crm: 'crm',
@@ -364,6 +365,13 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       icon: 'book',
       section: 'communities',
       href: '/learning?hub=knowledge' as Href,
+    },
+    {
+      key: 'my-notes',
+      title: 'My Notes',
+      icon: 'bookmarks',
+      section: 'communities',
+      href: '/learning?hub=notes' as Href,
     },
     {
       key: 'learning',

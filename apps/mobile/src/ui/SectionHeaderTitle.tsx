@@ -52,6 +52,7 @@ export const SECTION_IONICON: Record<SectionKey, IconName> = {
   avatar: 'happy',
   brain: 'bulb',
   reading: 'book',
+  'my-notes': 'bookmarks',
   learning: 'earth',
   'team-status': 'radio',
   apps: 'apps',
