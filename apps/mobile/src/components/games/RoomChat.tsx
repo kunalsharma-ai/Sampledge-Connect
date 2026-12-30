@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { GAME_QUICK_MESSAGES, type RoomChatInfo, type RoomView } from '@sampledge/contracts';
+import { type RoomChatInfo, type RoomView } from '@sampledge/contracts';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -25,6 +25,7 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { PersonLink } from '../PersonLink';
 import { PersonAvatar } from '../Avatar';
+import { ReadyQuick } from '../ReadyLines';
 import { Text } from '../Text';
 
 const REACTIONS = ['👍', '😂', '🔥', '🎉', '😮', '👏'];
@@ -419,22 +420,9 @@ function ChatBody({
           </>
         ) : null}
       </View>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: space.xs, paddingHorizontal: space.md }}
-        style={{ flexGrow: 0 }}
-      >
-        {GAME_QUICK_MESSAGES.map((q) => (
-          <Pressable
-            key={q}
-            onPress={() => void send(q)}
-            style={[styles.quick, { borderColor: c.border, backgroundColor: c.surfaceSunken }]}
-          >
-            <Text variant="meta">{q}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
+      <View style={{ paddingHorizontal: space.md }}>
+        <ReadyQuick onSend={(line) => send(line)} />
+      </View>
       <View style={[styles.composer, { borderTopColor: c.border }]}>
         <TextInput
           value={text}

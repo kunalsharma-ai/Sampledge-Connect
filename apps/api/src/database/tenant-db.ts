@@ -46,6 +46,7 @@ import type {
   LearnRoundDoc,
   LearnSeenDoc,
   LearnSettingsDoc,
+  ReadyLineDoc,
   OccasionThemesDoc,
   CreativeLibraryDoc,
   OidcKeyDoc,
@@ -283,6 +284,11 @@ export class TenantDb {
   /** Calendar publishing rules: the console's and each organization's. */
   get calendarPolicies(): Collection<CalendarPolicyDoc> {
     return this.db.collection<CalendarPolicyDoc>('calendar_policies');
+  }
+
+  /** Global: MADP's changes to the ready-made messages. */
+  get readyLines(): Collection<ReadyLineDoc> {
+    return this.db.collection<ReadyLineDoc>('ready_lines');
   }
 
   /** Global: Learning Hub. Only learning/ reads these; a person's record is found by the person. */

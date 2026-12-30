@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { isConnect } from '@/lib/connect-mode';
-import { ArrowLeft, Check, Clock, MessageSquare, PenLine, Send, UserPlus, X } from 'lucide-react';
+import { Check, Clock, MessageSquare, PenLine, UserPlus, X } from 'lucide-react';
 import {
   allowanceText,
   allowanceUsedUpText,
@@ -11,10 +11,8 @@ import {
   type Relationship,
   type RequestHistory,
 } from '@sampledge/contracts';
-import { Avatar, Button, Dialog, DialogContent, Textarea, cn, useToast } from '@sampledge/ui';
+import { Button, cn, useToast } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
-import { toApiUrl } from '@/lib/config';
 import { trackProfileLink } from '@/lib/insights';
 import { answeredToast } from '@/lib/request-answer';
 import {
@@ -25,6 +23,7 @@ import {
   useNetworkOptional,
 } from '@/lib/network';
 import { ConfirmDialog } from '../games/confirm-dialog';
+import { RequestGreetingDialog } from '../ready-lines/request-greeting';
 import { errorText } from './ui';
 
 /**
@@ -186,13 +185,7 @@ export function useSendRequest(person: NetworkPerson) {
   };
 }
 
-const STARTERS = [
-  'We have a few connections in common and I’d like to stay in touch.',
-  'Your profile caught my eye. I’d like to hear more about what you do.',
-  'We share an interest and I thought it would be good to connect.',
-];
-
-/** Write to somebody with your request: compose, look at it the way they will, send. */
+/** Every Connect opens this: the greeting (docs/ready-messages.md) with this week's requests. */
 export function ConnectDialog({
   person,
   required,
@@ -208,172 +201,26 @@ export function ConnectDialog({
   onSent?: () => void;
 }) {
   const config = useNetworkConfig();
-  const { session } = useAuth();
   const send = useSendRequest(person);
-  const [message, setMessage] = React.useState('');
-  const [step, setStep] = React.useState<'write' | 'review'>('write');
-  const panel = isConnect();
-  const [circle, setCircle] = React.useState<Circle>(panel ? 'friends' : 'business');
-  const [busy, setBusy] = React.useState(false);
-  React.useEffect(() => {
-    if (open) setStep('write');
-  }, [open]);
-  const first = firstName(person.displayName);
-  const max = config?.message.max ?? 300;
-  const min = required ? (config?.message.min ?? 1) : 0;
-  const text = message.trim();
-  const short = text.length > 0 || required ? Math.max(0, min - text.length) : 0;
-  const out = config ? allowanceUsedUpText(config.allowance) : null;
-  const go = async () => {
-    setBusy(true);
-    const r = await send(text, circle);
-    setBusy(false);
-    if (r !== 'sent') return setStep('write');
-    setMessage('');
-    onOpenChange(false);
-    onSent?.();
-  };
-  const me = session?.user;
+  // The server may be the first to know that they ask for a message.
+  const [asked, setAsked] = React.useState(false);
   return (
-    <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent
-        title={step === 'write' ? `Connect with ${first}` : 'Review your request'}
-        description={
-          step === 'review'
-            ? 'Read it once more before it goes.'
-            : required
-              ? `${first} asks for a short message with every request.`
-              : 'Add a message if you like. People accept more often when they know why.'
-        }
-        className="max-w-md"
-      >
-        {step === 'write' ? (
-          <div className="flex flex-col gap-3" data-testid="connect-message">
-            <div className="flex items-center gap-3">
-              <Avatar
-                name={person.displayName}
-                src={person.avatarUrl ? toApiUrl(person.avatarUrl) : null}
-                size="md"
-              />
-              <div className="min-w-0">
-                <p className="truncate text-label text-text">{person.displayName}</p>
-                <p className="truncate text-meta text-text-muted">
-                  {person.headline || `@${person.handle}`}
-                </p>
-              </div>
-            </div>
-            <div className="rounded-2xl border border-border bg-surface-sunken p-3 transition focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
-              <Textarea
-                autoFocus
-                rows={5}
-                maxLength={max}
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                aria-label={`Message to ${person.displayName}`}
-                aria-required={required}
-                aria-describedby="connect-message-count"
-                placeholder={`Hi ${first}, …`}
-                className="resize-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0"
-                data-testid="connect-message-text"
-              />
-              <p
-                id="connect-message-count"
-                aria-live="polite"
-                className="mt-1 flex justify-between text-meta text-text-subtle"
-              >
-                <span>
-                  {short ? `${short} more character${short === 1 ? '' : 's'} needed` : ''}
-                </span>
-                <span className="tabular-nums">
-                  {message.length}/{max}
-                </span>
-              </p>
-            </div>
-            {!text ? (
-              <div className="flex flex-col items-start gap-1.5" aria-label="Ideas">
-                {STARTERS.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => setMessage(`Hi ${first}, ${s[0]!.toLowerCase()}${s.slice(1)}`)}
-                    className="rounded-2xl border border-border px-3 py-1.5 text-start text-meta text-text-muted transition-colors hover:border-accent hover:text-text"
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            <AllowanceMeter config={config} />
-            <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => onOpenChange(false)}>
-                Cancel
-              </Button>
-              {text || required ? (
-                <Button
-                  onClick={() => setStep('review')}
-                  disabled={!!short || !text || !!out}
-                  data-testid="connect-review"
-                >
-                  Review
-                </Button>
-              ) : (
-                <Button onClick={() => void go()} loading={busy} disabled={!!out}>
-                  <Send /> Send without a message
-                </Button>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-4" data-testid="connect-review-step">
-            <div className="rounded-2xl border border-border bg-surface-raised p-4">
-              <div className="flex items-center gap-3">
-                <Avatar
-                  name={me?.displayName ?? ''}
-                  src={me?.avatarUrl ? toApiUrl(me.avatarUrl) : null}
-                  size="md"
-                />
-                <p className="min-w-0 text-label font-normal text-text-muted">
-                  <span className="font-semibold text-text">{me?.displayName}</span> wants to
-                  connect
-                </p>
-              </div>
-              <p className="mt-3 whitespace-pre-wrap break-words rounded-2xl rounded-ss-md bg-accent-soft px-3.5 py-2.5 text-label font-normal text-text">
-                {text}
-              </p>
-            </div>
-            {panel ? null : (
-              <div className="flex items-center gap-2 text-meta text-text-muted">
-                Add to
-                {(['business', 'friends'] as const).map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    aria-pressed={circle === c}
-                    onClick={() => setCircle(c)}
-                    className={cn(
-                      'rounded-full border px-3 py-1 transition-colors',
-                      circle === c
-                        ? 'border-accent bg-accent-soft text-text'
-                        : 'border-border hover:text-text',
-                    )}
-                  >
-                    {c === 'business' ? 'Business' : 'Friends'}
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setStep('write')} disabled={busy}>
-                <ArrowLeft className="rtl:-scale-x-100" /> Edit
-              </Button>
-              <Button onClick={() => void go()} loading={busy} data-testid="connect-send">
-                <Send /> Send request
-              </Button>
-            </div>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+    <RequestGreetingDialog
+      person={{ ...person, line: person.headline || `@${person.handle}` }}
+      required={required || asked}
+      min={config?.message.min}
+      max={config?.message.max}
+      blocked={!!config && !!allowanceUsedUpText(config.allowance)}
+      footer={<AllowanceMeter config={config} />}
+      open={open}
+      onOpenChange={onOpenChange}
+      onSend={async (message, circle) => {
+        const r = await send(message, circle);
+        if (r === 'message_required') setAsked(true);
+        if (r === 'sent') onSent?.();
+        return r === 'sent';
+      }}
+    />
   );
 }
 
@@ -383,7 +230,6 @@ export function MainAction({
   relation: r,
   onMessage,
   onChanged,
-  ask = false,
   iconOnly = false,
   iconClass,
   size: wanted = 'sm',
@@ -393,8 +239,6 @@ export function MainAction({
   relation: Relationship;
   onMessage: ((id: string) => void) | null;
   onChanged?: () => void;
-  /** Offer to write something although it isn't asked for (on a profile). */
-  ask?: boolean;
   /** A small round button: the words are read out and shown as a tooltip. */
   iconOnly?: boolean;
   /** How that small button looks where it should be larger or quieter. */
@@ -404,11 +248,10 @@ export function MainAction({
 }) {
   const answerRequest = useAnswerRequest();
   const { toast } = useToast();
-  const send = useSendRequest(person);
   const config = useNetworkConfig();
   const [busy, setBusy] = React.useState(false);
   const [sent, setSent] = React.useState(false);
-  const [writing, setWriting] = React.useState<'required' | 'optional' | null>(null);
+  const [writing, setWriting] = React.useState(false);
   const [withdraw, setWithdraw] = React.useState(false);
   const size = iconOnly ? 'icon-sm' : wanted;
   // The next step pops in when the state changes, so a press is seen to have worked.
@@ -501,19 +344,6 @@ export function MainAction({
     r.askAgainAt && new Date(r.askAgainAt).getTime() > Date.now()
       ? new Date(r.askAgainAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
       : null;
-  const connect = async () => {
-    if (r.needsMessage) return setWriting('required');
-    // A member of a panel never sends words before they are connected: the server drops them.
-    if (ask && !isConnect()) return setWriting('optional');
-    setBusy(true);
-    const x = await send('', isConnect() ? 'friends' : 'business');
-    setBusy(false);
-    if (x === 'message_required') return setWriting('required');
-    if (x === 'sent') {
-      setSent(true);
-      onChanged?.();
-    }
-  };
   return (
     <>
       {/* A disabled button shows no tooltip of its own: the wrapper says why. */}
@@ -533,7 +363,7 @@ export function MainAction({
           onClick={() =>
             blocked
               ? toast({ title: 'You can’t ask right now', description: blocked, tone: 'info' })
-              : void connect()
+              : setWriting(true)
           }
           data-testid="connect"
         >
@@ -553,9 +383,9 @@ export function MainAction({
       {writing ? (
         <ConnectDialog
           person={person}
-          required={writing === 'required'}
+          required={r.needsMessage}
           open
-          onOpenChange={(o) => !o && setWriting(null)}
+          onOpenChange={setWriting}
           onSent={() => {
             setSent(true);
             onChanged?.();

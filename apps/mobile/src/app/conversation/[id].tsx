@@ -340,6 +340,12 @@ function Conversation() {
   const anyoneTyping = Object.keys(typers).length > 0;
   // Their message arrived: they've stopped typing it (no wait for the "stopped" ping).
   const latest = messages[messages.length - 1];
+  // A chat you have not written in yet, while it is still short: "Break the ice" opens by itself.
+  const newChat =
+    (conv?.kind === 'dm' || conv?.kind === 'group') &&
+    (messages.length > 0 || !conv.lastMessageAt) &&
+    messages.length < 30 &&
+    !messages.some((m) => m.senderId === selfId && m.messageType !== 'system');
   useEffect(() => {
     const sender = latest?.senderId;
     if (!sender) return;
@@ -1327,6 +1333,15 @@ function Conversation() {
                 }
                 // @mentions only where there is a group to mention in (not one-to-one chats).
                 members={conv?.kind === 'dm' ? [] : members}
+                starters={
+                  conv && conv.kind !== 'personal'
+                    ? {
+                        place: conv.kind === 'dm' ? 'chat' : 'group',
+                        first: conv.kind === 'dm' && !inNetwork ? 'professional' : undefined,
+                        fresh: newChat && !threadRoot,
+                      }
+                    : undefined
+                }
                 fill={fill}
                 mode={mode}
                 onCancelMode={() => setMode(null)}

@@ -41,6 +41,7 @@ const ROUTES: PanelRoute[] = [
   { methods: 'GET', path: '/v1/panel-network/me', open: 'all' },
   { methods: 'POST', path: '/v1/client-errors', open: 'all' },
   // The chat with the panel's own team is always there, also before joining.
+  { methods: READ, path: '/v1/me/ready-lines', open: 'all' },
   { methods: READ, path: '/v1/connect/support', open: 'all' },
   { methods: 'GET POST', path: '/v1/connect/support/:panel', open: 'all' },
   { methods: 'POST', path: '/v1/connect/support/:panel/files', open: 'all' },

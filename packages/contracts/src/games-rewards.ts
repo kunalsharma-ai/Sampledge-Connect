@@ -662,18 +662,6 @@ export interface RoomChatInfo {
   /** People you muted in game chats (their messages are hidden for you). */
   muted: string[];
 }
-/** Ready-made lines players can send in one tap (Quick messages). */
-export const GAME_QUICK_MESSAGES = [
-  'Good luck! 🍀',
-  'Nice move! 👏',
-  'Your turn 😄',
-  'Good game! 🤝',
-  'Rematch? 🔁',
-  'Be right back ⏳',
-  'Wow! 😮',
-  'Oops 😅',
-] as const;
-
 export const GameChatMuteSchema = z.object({
   userId: z.string().min(1).max(64),
   muted: z.boolean(),

@@ -31,6 +31,7 @@ import type {
   WorkMode,
 } from '@sampledge/contracts';
 import type { CreativeMessage } from '@sampledge/contracts';
+import type { ReadyGroupId } from '@sampledge/contracts';
 import type { AvatarStickerMessage } from '@sampledge/contracts';
 import type { RecordingEndReason, RecordingRequestStatus } from '@sampledge/contracts';
 import type { StreakState } from '@sampledge/contracts';
@@ -3852,6 +3853,17 @@ export interface LearnFeedDoc {
   fails: number;
   error: string;
 }
+/** A ready-made message MADP added, changed or switched off (docs/ready-messages.md). */
+export interface ReadyLineDoc {
+  _id: string;
+  group: ReadyGroupId;
+  en: string;
+  hi: string;
+  on: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+  updatedBy: string;
+}
 export interface LearnSettingsDoc {
   _id: 'news' | 'books' | 'knowledge' | 'library';
   policy: unknown;
@@ -4971,6 +4983,8 @@ export interface NetworkRequestDoc extends TenantOwned {
   pairKey: string;
   circle: 'business' | 'friends';
   message: string;
+  /** Own words to a member of a panel: they reach the chat after the yes (docs/ready-messages.md). */
+  held?: string;
   status: 'pending' | 'accepted' | 'declined' | 'cancelled';
   createdAt: Date;
   respondedAt: Date | null;

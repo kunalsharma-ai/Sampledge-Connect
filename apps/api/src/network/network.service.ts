@@ -77,6 +77,7 @@ import {
 } from './discovery-index.js';
 import { NetworkSettingsService } from './network-settings.service.js';
 import { PanelAccess } from '../panel-network/panel-access.js';
+import { ReadyLinesService } from '../ready-lines/ready-lines.service.js';
 
 const AVATAR_COLORS = ['#5B8CFF', '#8B5CF6', '#0D9488', '#D97706', '#DB2777', '#059669', '#2563EB'];
 /**
@@ -101,6 +102,14 @@ const MUTUAL_PAGE = 30;
 const MAX_QUIET = 200;
 
 export { toPerson };
+
+/** Words that went with a request, on their way into the chat (ready-lines/request-greetings). */
+export interface RequestGreeting {
+  key: string;
+  fromUserId: string;
+  toUserId: string;
+  text: string;
+}
 
 /**
  * Identity, people search, connection requests, follows, blocks, reports and invites.
@@ -128,7 +137,14 @@ export class NetworkService {
     private readonly mailer: MailerService,
     private readonly panel: PanelAccess,
     private readonly console: NetworkSettingsService,
+    private readonly ready: ReadyLinesService,
   ) {}
+
+  private greeted: (g: RequestGreeting) => Promise<void> = async () => undefined;
+  /** Called when a request with words is accepted (chats depend on this service, not it on them). */
+  onGreeting(f: (g: RequestGreeting) => Promise<void>) {
+    this.greeted = f;
+  }
 
   // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -1328,7 +1344,8 @@ export class NetworkService {
       requestId: r._id,
       direction: r.fromUserId === meId ? 'outgoing' : 'incoming',
       person: toPerson(other, view, meId),
-      message: r.message,
+      // Whoever wrote it sees it; the other person only reads what may go with a request.
+      message: r.fromUserId === meId ? (r.held ?? r.message) : r.message,
       circle: r.circle,
       status: r.status,
       createdAt: r.createdAt.toISOString(),
@@ -1339,9 +1356,17 @@ export class NetworkService {
   async sendRequest(ctx: TenantContext, input: unknown): Promise<ConnectionRequest | Connection> {
     const net = await this.assertNetwork(ctx);
     const req = parse(SendConnectionRequestSchema, input);
-    // A note on a request would be a message to someone who hasn't accepted yet.
     const noNote = await this.panel.assertMayAsk(ctx.userId, req.toUserId);
-    if (noNote) req.message = '';
+    const line = await this.ready.requestLine(ctx.userId, req.message);
+    // With a member of a panel own words would be a message to someone who hasn't accepted yet:
+    // only an unchanged ready-made line goes along (Kunal, 30 December 2026). A member sends no
+    // other; somebody else's words wait for the yes, and they are not told, because that would
+    // say where the other person comes from.
+    let held = '';
+    if (noNote && !line) {
+      if (!(await this.panel.isMember(ctx.userId))) held = req.message;
+      req.message = '';
+    }
     return this.once(ctx, req.clientActionId, async () => {
       if (req.toUserId === ctx.userId)
         throw new AppError('VALIDATION_FAILED', "You can't connect with yourself");
@@ -1361,11 +1386,11 @@ export class NetworkService {
       const pending = await net.network_requests.findOne({ pairKey: key, status: 'pending' });
       // They already asked me: sending one back accepts theirs.
       if (pending && pending.toUserId === ctx.userId)
-        return this.accept(ctx, me, other, pending, req.circle);
+        return this.accept(ctx, me, other, pending, req.circle, held || req.message);
       if (pending) return (await this.toRequest(ctx.userId, pending))!;
       if (other.privacy.allowRequestsFrom !== 'everyone')
         throw forbidden('This person is not accepting connection requests');
-      await this.assertMayRequest(me, other, req.message, noNote);
+      await this.assertMayRequest(me, other, held || req.message, noNote, !!line);
       await this.rateLimit.consume('network_request', ctx.userId);
       const giveBack = await this.console.take(me);
       let doc: NetworkRequestDoc;
@@ -1377,6 +1402,7 @@ export class NetworkService {
           pairKey: key,
           circle: me.panel ? 'friends' : req.circle,
           message: req.message,
+          ...(held && { held }),
           status: 'pending',
           createdAt: new Date(),
           respondedAt: null,
@@ -1406,6 +1432,8 @@ export class NetworkService {
     other: NetworkProfileDoc,
     message: string,
     noNote: boolean,
+    /** An unchanged ready-made line: many people may get the same one. */
+    ready: boolean,
   ): Promise<void> {
     const net = await this.net();
     const [s, mine] = await Promise.all([this.console.current(), this.console.partsOf(me)]);
@@ -1453,15 +1481,15 @@ export class NetworkService {
       );
     }
     const text = message.trim().toLowerCase().replace(/\s+/g, ' ');
-    if (s.antiSpam.sameMessage && text.length >= 20) {
+    if (s.antiSpam.sameMessage && !ready && text.length >= 20) {
       const day = await net.network_requests
         .find(
           { fromUserId: me.userId, createdAt: { $gt: new Date(Date.now() - DAY_MS) } },
-          { projection: { message: 1 }, limit: 1000 },
+          { projection: { message: 1, held: 1 }, limit: 1000 },
         )
         .toArray();
       const same = day.filter(
-        (r) => r.message.trim().toLowerCase().replace(/\s+/g, ' ') === text,
+        (r) => (r.held ?? r.message).trim().toLowerCase().replace(/\s+/g, ' ') === text,
       ).length;
       if (same >= s.antiSpam.sameMessage) {
         await this.console.flag(me.userId, 'same_message');
@@ -1492,6 +1520,8 @@ export class NetworkService {
     other: NetworkProfileDoc,
     request: NetworkRequestDoc,
     myCircle: 'business' | 'friends',
+    /** What I wrote, when I asked somebody who had asked me already. */
+    mine = '',
   ): Promise<Connection> {
     const net = await this.net();
     await this.panel.assertMayAsk(me.userId, other.userId);
@@ -1507,6 +1537,19 @@ export class NetworkService {
     await this.changed([me.userId, other.userId], { scope: 'connections' });
     await this.changed([me.userId, other.userId], { scope: 'requests', id: request._id });
     await this.notify(request.fromUserId, 'connected', me, request._id, '');
+    // The same for everybody, so a chat never shows whose words had to wait.
+    const said = [
+      { from: request.fromUserId, to: me.userId, text: request.held ?? request.message, key: '' },
+      { from: me.userId, to: request.fromUserId, text: mine, key: ':answer' },
+    ];
+    for (const s of said)
+      if (s.text.trim())
+        await this.greeted({
+          key: `${request._id}${s.key}`,
+          fromUserId: s.from,
+          toUserId: s.to,
+          text: s.text.trim(),
+        });
     // The request itself has been dealt with: it no longer counts as new.
     await this.notifications.markNetworkTargetRead(request.toUserId, request._id);
     return this.toConnection(myCircle, now, other);

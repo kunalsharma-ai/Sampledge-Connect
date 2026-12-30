@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { SAM_TERMS_VERSION } from '@sampledge/contracts';
 
+/** The greeting window of every Connect: the request goes with the picked line. */
+const sendRequest = (page: Page) => page.getByTestId('connect-send').click();
+
 /**
  * Connect, accept and follow between two members (docs/network.md → Asking to connect), as they see it.
  * Runs like connect.spec.ts and makes its own demo people:
@@ -79,6 +82,7 @@ test.beforeAll(async () => {
 test('a request is answered in its pop-up, which leaves the tabs free', async ({ browser }) => {
   const [ana, bo] = await pair(browser, ['Ana', 'Bo']);
   await card(ana, 'Bo').getByTestId('connect').click();
+  await sendRequest(ana);
   await expect(card(ana, 'Bo').getByTestId('connect-pending')).toBeEnabled();
   await expect(popup(bo, 'Ana')).toBeVisible();
   // Not covered: a real click reaches the tab while the pop-up is there.
@@ -100,6 +104,7 @@ test('a request is answered in its pop-up, which leaves the tabs free', async ({
 test('a double press is one answer without a false notice', async ({ browser }) => {
   const [cy, di] = await pair(browser, ['Cy', 'Di']);
   await card(cy, 'Di').getByTestId('connect').click();
+  await sendRequest(cy);
   await expect(popup(di, 'Cy')).toBeVisible();
   await di.getByTestId('network-nav-requests').click();
   // The list has it: the pop-up makes room.
@@ -113,6 +118,7 @@ test('withdrawing twice warns first, then the button says from when', async ({ b
   const [ed, fay] = await pair(browser, ['Ed', 'Fay']);
   for (const time of [1, 2]) {
     await card(ed, 'Fay').getByTestId('connect').click();
+    await sendRequest(ed);
     const pending = card(ed, 'Fay').getByTestId('connect-pending');
     await expect(pending).toBeEnabled();
     await pending.click();

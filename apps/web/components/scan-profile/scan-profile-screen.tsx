@@ -8,6 +8,7 @@ import {
   useSpring,
   useTransform,
 } from 'motion/react';
+import { PageConnectDialog } from '../ready-lines/request-greeting';
 import { CountUp } from '../home/dashboard';
 import {
   BarChart3,
@@ -764,27 +765,16 @@ export function ScannedCardDialog({
     })();
   }, [code]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const connect = async () => {
-    if (!card?.networkUserId) return;
-    try {
-      const token = auth.personal ? await auth.tokenFor('current') : await auth.tokenFor('network');
-      if (!token) {
-        toast({
-          title: 'Open SampConnect Network first',
-          description: 'Switch to Network once to connect with people outside your organization.',
-          tone: 'info',
-        });
-        return;
-      }
-      await apiRequest('POST', '/v1/network/requests', {
-        token,
-        body: { clientActionId: crypto.randomUUID(), toUserId: card.networkUserId },
+  const [asking, setAsking] = React.useState(false);
+  const networkToken = async () => {
+    const token = auth.personal ? await auth.tokenFor('current') : await auth.tokenFor('network');
+    if (!token)
+      toast({
+        title: 'Open SampConnect Network first',
+        description: 'Switch to Network once to connect with people outside your organization.',
+        tone: 'info',
       });
-      setRequested(true);
-      toast({ title: `Request sent to ${card.displayName}`, tone: 'success' });
-    } catch (e) {
-      toast({ title: "Couldn't send the request", description: errorText(e), tone: 'danger' });
-    }
+    return token;
   };
   const saveContact = async () => {
     if (!card) return;
@@ -850,7 +840,7 @@ export function ScannedCardDialog({
                       ) : (
                         <Button
                           variant={card.viewer?.sameWorkspaceUserId ? 'secondary' : 'primary'}
-                          onClick={() => void connect()}
+                          onClick={() => setAsking(true)}
                           disabled={requested}
                         >
                           <UserPlus /> {requested ? 'Requested' : 'Connect'}
@@ -877,6 +867,16 @@ export function ScannedCardDialog({
               }
             />
           )}
+          {card?.networkUserId ? (
+            <PageConnectDialog
+              userId={card.networkUserId}
+              person={card}
+              getToken={networkToken}
+              open={asking}
+              onOpenChange={setAsking}
+              onSent={() => setRequested(true)}
+            />
+          ) : null}
         </div>
       </DialogContent>
     </Dialog>

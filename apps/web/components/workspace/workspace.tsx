@@ -2278,6 +2278,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Drag and drop files (docs/file-sharing.md): anywhere on the open chat, or onto a chat in
   // the list (it opens with the files in its tray). The composer does the checks and uploads.
   const composerRef = React.useRef<ComposerHandle>(null);
+  // A chat you have not written in yet, while it is still short: "Break the ice" opens by itself.
+  const newChat =
+    !!active &&
+    (active.kind === 'dm' || active.kind === 'group') &&
+    !!messages &&
+    (messages.length > 0 || !active.lastMessageAt) &&
+    messages.length < 30 &&
+    !messages.some((m) => m.senderId === me && m.messageType !== 'system');
   const { policy: filePolicy } = useFileSharing();
   const [pendingDrop, setPendingDrop] = React.useState<{
     conversationId: string;
@@ -3948,6 +3956,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                                     : 'Join this channel to send messages.'
                                       }
                                       noFiles={network}
+                                      starters={
+                                        active.kind === 'personal'
+                                          ? undefined
+                                          : {
+                                              place: active.kind === 'dm' ? 'chat' : 'group',
+                                              // Work talk first where people meet as colleagues.
+                                              first:
+                                                active.kind === 'dm' && !network
+                                                  ? 'professional'
+                                                  : undefined,
+                                              fresh: newChat,
+                                            }
+                                      }
                                       onCreatePoll={() => setPollOpen(true)}
                                       onGames={() => setGamesOpen(true)}
                                       onGreeting={() => setGreetingOpen(true)}

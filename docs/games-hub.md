@@ -414,7 +414,7 @@ Every multiplayer room has its own players' chat, used while playing (Kunal, 202
   dots; the panel docks on the right of wide screens (the room moves left so the board is never
   covered) and is a bottom sheet above the tab bar on narrow screens (the room gains bottom
   space so the board scrolls above it). Player avatars with online/away and host crown, Everyone
-  / My team tabs, quick messages (`GAME_QUICK_MESSAGES`), emoji picker, reactions, flying emoji
+  / My team tabs, one-tap [ready-made messages](ready-messages.md), emoji picker, reactions, flying emoji
   for emoji-only messages and new reactions, big emoji messages, @mention suggestions of players,
   mention highlight, animated typing dots, mute/unmute, report. Keys typed in the chat never
   reach the game. Minimising keeps the game exactly where it was; open/closed is remembered per

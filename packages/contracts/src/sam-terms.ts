@@ -177,7 +177,7 @@ export const SAM_FAQ: readonly Faq[] = [
     id: 'requests',
     question: 'How can I send and accept connection requests?',
     answer:
-      'Press Connect to send one. Requests you received are in Network under Requests, where you can accept or decline. The other person is not told when you decline. You can take back a request you sent while it is waiting.',
+      'Press Connect, pick a ready-made greeting or none, and send it. Your own words can follow once they accept. Requests you received are in Network under Requests, where you can accept or decline. The other person is not told when you decline. You can take back a request you sent while it is waiting.',
   },
   {
     id: 'messages',

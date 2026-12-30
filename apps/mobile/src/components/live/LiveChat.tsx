@@ -4,6 +4,7 @@ import {
   LIVE_COMMENT_MAX,
   LIVE_PICTURE_MAX_BYTES,
   LIVE_QUICK_REACTIONS,
+  withReadyLine,
   LIVE_REACTIONS,
   LIVE_REACTION_SETS,
   gifMessageFor,
@@ -54,6 +55,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { Avatar } from '../Avatar';
 import { GifBubble, GifSheet, useGifConfig } from '../Gifs';
 import { netErrorText } from '../NetworkBits';
+import { ReadyStrip } from '../ReadyLines';
 import { Text } from '../Text';
 import { StudioSticker } from '../creative/StudioSticker';
 import { ReactionArt, type IconName } from './LiveBits';
@@ -475,6 +477,7 @@ export function LiveComposer({
   const live = room.live!;
   const gifs = useGifConfig();
   const [text, setText] = useState('');
+  const [ideas, setIdeas] = useState(false);
   const [picture, setPicture] = useState<LivePicked | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -616,7 +619,26 @@ export function LiveComposer({
           </Pressable>
         </View>
       ) : null}
+      {ideas && write ? (
+        <ReadyStrip
+          dark
+          place="group"
+          onPick={(line, lines) =>
+            setText((now) => withReadyLine(now, line, lines).slice(0, LIVE_COMMENT_MAX))
+          }
+          onSend={(line) => post(line, null).then(() => setIdeas(false), tell)}
+          onClose={() => setIdeas(false)}
+        />
+      ) : null}
       <View style={styles.tools}>
+        {write ? (
+          <Tool
+            icon="bulb-outline"
+            label="Ready-made messages"
+            on={ideas}
+            onPress={() => setIdeas((o) => !o)}
+          />
+        ) : null}
         {media ? (
           <>
             <Tool icon="happy-outline" label="Emoji" onPress={() => setOpen('emoji')} />

@@ -14,6 +14,7 @@ import type {
 import { Avatar, Badge, Button, StateView } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { PageConnectDialog } from '../ready-lines/request-greeting';
 import { Wordmark } from '../brand';
 import { PersonalSignupForm } from '../auth/personal-signup-form';
 import { BACKGROUNDS } from './status';
@@ -153,6 +154,7 @@ export function PublicProfilePage({ handle }: { handle: string }) {
   const router = useRouter();
   const networkToken = useNetworkAction();
   const [done, setDone] = React.useState<string | null>(null);
+  const [asking, setAsking] = React.useState(false);
   if (error) return <NotPublic handle={handle} />;
   if (!data)
     return (
@@ -161,28 +163,26 @@ export function PublicProfilePage({ handle }: { handle: string }) {
       </PublicShell>
     );
   const p = data.profile;
-  const act = async (kind: 'follow' | 'connect') => {
+  const follow = async () => {
     try {
       const token = await networkToken();
       if (!token) return;
-      if (kind === 'follow')
-        await apiRequest('PUT', `/v1/network/follows/user/${p.userId}`, { token });
-      else
-        await apiRequest('POST', '/v1/network/requests', {
-          token,
-          body: { clientActionId: crypto.randomUUID(), toUserId: p.userId },
-        });
-      setDone(
-        kind === 'follow'
-          ? `You’re following ${p.displayName}`
-          : `Request sent to ${p.displayName}`,
-      );
+      await apiRequest('PUT', `/v1/network/follows/user/${p.userId}`, { token });
+      setDone(`You’re following ${p.displayName}`);
     } catch (e) {
       setDone(errorText(e));
     }
   };
   return (
     <PublicShell>
+      <PageConnectDialog
+        userId={p.userId}
+        person={{ ...p, line: p.headline || `@${p.handle}` }}
+        getToken={networkToken}
+        open={asking}
+        onOpenChange={setAsking}
+        onSent={() => setDone(`Request sent to ${p.displayName}`)}
+      />
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
         <div className="flex flex-col gap-4">
           <section className="overflow-hidden rounded-2xl border border-border bg-surface shadow-lg">
@@ -213,10 +213,10 @@ export function PublicProfilePage({ handle }: { handle: string }) {
               </div>
               {auth.status === 'signed-in' ? (
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <Button onClick={() => void act('connect')}>
+                  <Button onClick={() => setAsking(true)}>
                     <UserPlus /> Connect
                   </Button>
-                  <Button variant="secondary" onClick={() => void act('follow')}>
+                  <Button variant="secondary" onClick={() => void follow()}>
                     Follow
                   </Button>
                   <Button variant="ghost" onClick={() => router.push('/app')}>

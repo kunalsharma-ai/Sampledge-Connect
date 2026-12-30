@@ -47,6 +47,8 @@ import { AvatarStickerView, StickerDialog, StickerView } from '../avatar/sticker
 import { TextWithSigns } from '../security/link-safety';
 import { openAppearanceStudio } from '../workspace/appearance-studio';
 import { ChatBackdrop } from '../workspace/chat-background';
+import { withReadyLine } from '@sampledge/contracts';
+import { ReadyButton, ReadyStrip } from '../ready-lines/ready-lines';
 import { EmojiButton } from '../workspace/emoji-picker';
 import { GreetingCardView, GreetingComposerDialog } from '../workspace/greetings';
 import { QUICK_REACTIONS } from '../workspace/message-parts';
@@ -251,7 +253,6 @@ interface Sending extends SupportMessage {
   failed?: string;
   retry: Draft & { clientId: string; fileId: string | null; replyTo: string | null };
 }
-const TOPICS = ['My points', 'A survey', 'My profile', 'Something does not work'];
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -501,6 +502,10 @@ export function SupportChatView({
 
   const known = new Set((thread?.messages ?? []).map((m) => m.messageId));
   const messages = [...older.filter((m) => !known.has(m.messageId)), ...(thread?.messages ?? [])];
+  // Ready-made messages (docs/ready-messages.md): open by themselves until the first question.
+  const [ideas, setIdeas] = React.useState<boolean | null>(null);
+  const firstTime = !!thread && !sending.length && !messages.some((m) => m.from === 'member');
+  const showIdeas = ideas ?? firstTime;
   const waiting = sending.filter((s) => !known.has(s.messageId));
   const newest = (waiting.at(-1) ?? messages.at(-1))?.messageId;
   React.useEffect(() => {
@@ -887,22 +892,6 @@ export function SupportChatView({
                     Write your question and add a picture or file if it helps. The answer comes
                     here, and the bell of your dashboard tells you.
                   </p>
-                  <ul className="flex flex-wrap justify-center gap-2">
-                    {TOPICS.map((t) => (
-                      <li key={t}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setText(`${t}: `);
-                            box.current?.focus();
-                          }}
-                          className="min-h-11 rounded-full border border-border bg-surface px-4 text-label text-text transition-transform hover:scale-105 hover:border-accent motion-reduce:hover:scale-100"
-                        >
-                          {t}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
                 </motion.div>
               ) : null}
               {messages.map((m) => bubble(m))}
@@ -975,6 +964,22 @@ export function SupportChatView({
               </button>
             </p>
           ) : null}
+          {showIdeas ? (
+            <ReadyStrip
+              place="support"
+              className="mb-2"
+              onPick={(line, lines) => {
+                setText((now) => withReadyLine(now, line, lines).slice(0, PANEL_SUPPORT_TEXT_MAX));
+                box.current?.focus();
+              }}
+              onSend={(line) => {
+                setIdeas(false);
+                if (text.trim() === line) setText('');
+                put({ text: line });
+              }}
+              onClose={() => setIdeas(false)}
+            />
+          ) : null}
           <div className="flex items-end gap-2">
             <input
               ref={pick}
@@ -1031,6 +1036,7 @@ export function SupportChatView({
               maxLength={PANEL_SUPPORT_TEXT_MAX}
               className={TOOL}
             />
+            <ReadyButton open={showIdeas} onToggle={() => setIdeas(!showIdeas)} className={TOOL} />
             {(
               [
                 ...(member

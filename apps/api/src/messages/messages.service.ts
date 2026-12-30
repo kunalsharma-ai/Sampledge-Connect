@@ -119,7 +119,12 @@ export class MessagesService {
    * Idempotent send. The same clientMessageId always yields the same message,
    * whether the retry arrives over REST or Socket.IO, from this device or another.
    */
-  async send(ctx: TenantContext, input: unknown): Promise<SendMessageAck> {
+  /** `quiet`: no notification and no streak, for words the other person was already told about. */
+  async send(
+    ctx: TenantContext,
+    input: unknown,
+    opts: { quiet?: boolean } = {},
+  ): Promise<SendMessageAck> {
     const req = parse(SendMessageRequestSchema, input);
     const t = this.db.for(ctx.tenantId);
 
@@ -408,7 +413,8 @@ export class MessagesService {
       .reviveDeletedChats(ctx.tenantId, req.conversationId)
       .catch((e) => this.log.warn(`deleted chat revive failed for ${doc._id}: ${String(e)}`));
     try {
-      await this.notifications.onMessageCreated(ctx.tenantId, doc, replyParentSenderId);
+      if (!opts.quiet)
+        await this.notifications.onMessageCreated(ctx.tenantId, doc, replyParentSenderId);
     } catch (e) {
       // The message is committed and delivered; a missed notification must not fail the send.
       this.log.error(`notification fan-out failed for ${doc._id}: ${String(e)}`);
@@ -418,7 +424,7 @@ export class MessagesService {
       .onMessageCreated(ctx.tenantId, doc)
       .catch((e) => this.log.warn(`webhook fan-out failed for ${doc._id}: ${String(e)}`));
     // Friend and community streaks (docs/streaks.md). Never blocks or fails the send.
-    void this.streaks.onMessage(ctx.tenantId, doc);
+    if (!opts.quiet) void this.streaks.onMessage(ctx.tenantId, doc);
     // A birthday card in a DM counts as wishing them (Home and bell clear everywhere).
     const other = conversation.dmKey?.split(':').find((id) => id !== ctx.userId);
     if (req.greeting?.occasionId === 'birthday' && conversation.kind === 'dm' && other)
