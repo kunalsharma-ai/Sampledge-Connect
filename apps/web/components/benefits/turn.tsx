@@ -195,8 +195,8 @@ export function TurnDialog({
                   {!canTurn(g)
                     ? ''
                     : g.turn === 'points'
-                      ? ' The points are taken whatever comes up.'
-                      : ' No points are taken.'}
+                      ? ' The SampCoins are taken whatever comes up.'
+                      : ' No SampCoins are taken.'}
                 </p>
                 {wayToTurn(g) ? (
                   <span className="w-full max-w-xs">
@@ -276,7 +276,7 @@ function Result({
             ? p.points
               ? 'They are in your wallet now.'
               : 'It is in My Rewards now.'
-            : 'Nothing won this time. Your points are still yours.'}
+            : 'Nothing won this time. Your SampCoins are still yours.'}
         </p>
         <div className="mt-5 grid gap-2">
           {p.orderId ? (

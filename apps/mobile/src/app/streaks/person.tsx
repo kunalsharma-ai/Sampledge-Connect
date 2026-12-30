@@ -114,7 +114,7 @@ function Achiever() {
                   />
                 </View>
                 <Text variant="meta" style={styles.white}>
-                  {(d.levelProgress.to - s.points).toLocaleString()} points to level {s.level + 1}
+                  {(d.levelProgress.to - s.points).toLocaleString()} SC to level {s.level + 1}
                 </Text>
               </View>
             ) : null}
@@ -190,7 +190,7 @@ function Body({ d }: { d: AchievementProfile }) {
     ['Longest streak', s.longest],
     ['Active streaks', s.activeStreaks],
     ['Streaks built', s.streaksBuilt],
-    ['Points', s.points],
+    ['SampCoins', s.points],
     ['Rewards earned', s.badges],
     ['Milestones', s.milestones],
   ];
@@ -359,12 +359,12 @@ function Compare({ id }: { id: string }) {
     row('🔥 Current streak', 'current'),
     row('🏔️ Longest streak', 'longest'),
     row('🎯 Consistency', 'consistency'),
-    row('💰 Points', 'points'),
+    row('💰 SampCoins', 'points'),
     row('🏅 Rewards', 'badges'),
     ...d.periods
       .filter((p) => p.period === 'week' || p.period === 'month')
       .map((p) => ({
-        label: `⚡ Points ${PERIOD[p.period].toLowerCase()}`,
+        label: `⚡ SampCoins ${PERIOD[p.period].toLowerCase()}`,
         me: p.me.points,
         them: p.them.points,
       })),

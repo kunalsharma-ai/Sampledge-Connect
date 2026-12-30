@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { WalletButton } from '../coin/wallet';
 import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
 import { isConnect } from '@/lib/connect';
 import {
@@ -63,6 +64,8 @@ import {
   useIsArenaOwner,
 } from './stages';
 import { TournamentsTab, WeeklyCups } from '../games/tournaments';
+import { PlayerRankCard } from '../ranks/rank-card';
+import { GamingProfileScreen, ProfileButton } from '../gaming-profile/screen';
 import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from '../games/match/arena';
 import { useFinder, useSoloPresence } from '../games/match/finder';
 import { OnlinePlayersCard } from '../games/match/online';
@@ -89,6 +92,7 @@ type View =
   | { kind: 'battle'; roomId: string }
   | { kind: 'content' }
   | { kind: 'arena' }
+  | { kind: 'profile' }
   | { kind: 'cups'; id: string | null };
 
 const LEVEL_KEY = 'sc.brain.level';
@@ -202,6 +206,12 @@ export function BrainArenaScreen({
         />
       </div>
     );
+  else if (view.kind === 'profile')
+    body = (
+      <div className="mx-auto flex w-full max-w-6xl flex-col p-4 pb-10 sm:p-6">
+        <GamingProfileScreen back="Brain Arena" onBack={() => setView({ kind: 'landing' })} />
+      </div>
+    );
   else if (view.kind === 'cups')
     body = (
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-10 sm:p-6">
@@ -267,6 +277,7 @@ export function BrainArenaScreen({
           </>
         }
         data={data}
+        onProfile={() => setView({ kind: 'profile' })}
         onCategory={(id) => setView({ kind: 'category', id })}
         onGame={(id, from) => setView({ kind: 'game', id, from })}
         onExtra={(id) => setView({ kind: 'extra', id })}
@@ -333,6 +344,7 @@ export function BrainArenaScreen({
 function Landing({
   hero,
   data,
+  onProfile,
   onCategory,
   onGame,
   onExtra,
@@ -342,6 +354,7 @@ function Landing({
   /** Find an Opponent, above everything else. */
   hero: React.ReactNode;
   data: BrainOverview;
+  onProfile: () => void;
   onCategory: (id: BrainCategoryId) => void;
   onGame: (id: string, from: BrainCategoryId) => void;
   onExtra: (id: string) => void;
@@ -355,6 +368,7 @@ function Landing({
     <div className="flex flex-col gap-6 pb-10">
       <div className="flex flex-col gap-4 px-5 pt-5 empty:hidden sm:px-8">
         {hero}
+        <PlayerRankCard system="brain" />
         <RankCard board="brain" />
       </div>
       <section className="sc-brain-hero relative overflow-hidden px-5 pb-7 pt-8 text-white sm:px-8">
@@ -376,12 +390,16 @@ function Landing({
             personal bests and challenge {isConnect() ? 'your connections' : 'your team'}. Every
             score is checked by the server.
           </p>
-          <PointsNote onColour className="mt-1 self-start" />
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <ProfileButton onClick={onProfile} />
+            <WalletButton />
+            <PointsNote onColour />
+          </div>
         </div>
         <div className="relative mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <HeroStat icon={Flame} label="Days in a row" value={data.totals.streak} />
           <HeroStat icon={Gamepad2} label="Rounds played" value={data.totals.played} />
-          <HeroStat icon={Star} label="Reward points" value={data.totals.points} />
+          <HeroStat icon={Star} label="SampCoins" value={data.totals.points} />
           <HeroStat icon={CalendarDays} label="Days practised" value={data.totals.days} />
         </div>
         <div className="relative mt-4 flex flex-wrap gap-2">
@@ -612,7 +630,7 @@ function CategoryPage({
               {mine?.played ?? 0} rounds played
             </span>
             <span className="rounded-full bg-black/25 px-3 py-1">
-              {mine?.points ?? 0} points earned
+              {mine?.points ?? 0} SC earned
             </span>
           </div>
         </div>

@@ -137,7 +137,7 @@ function Rankings() {
           <EmptyState
             icon="trophy"
             title="Rankings are switched off"
-            body="Your points, streaks and badges go on as before."
+            body="Your SampCoins, streaks and badges go on as before."
           />
         ) : (
           <>
@@ -257,7 +257,7 @@ function Boards({
           value={improved ? 'improved' : 'best'}
           onChange={(v) => setImproved(v === 'improved')}
           options={[
-            ['best', 'Most points'],
+            ['best', 'Most SampCoins'],
             ['improved', '✨ Most improved'],
           ]}
         />
@@ -495,7 +495,8 @@ function Following() {
   return (
     <View style={{ gap: space.md }} testID="following">
       <Text tone="muted">
-        Points this week, beside yours: {data.mine.toLocaleString()}. Only you see whom you follow.
+        SampCoins this week, beside yours: {data.mine.toLocaleString()}. Only you see whom you
+        follow.
       </Text>
       {data.people.map((x) => (
         <Pressable key={x.id} onPress={() => openGrowth(x)} accessibilityRole="button">

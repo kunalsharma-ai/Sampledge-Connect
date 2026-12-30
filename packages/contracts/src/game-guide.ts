@@ -1138,7 +1138,7 @@ const GUIDE: Record<string, Entry> = {
       'In 3D, drag beside the pieces to turn the board. Scroll or pinch to come closer.',
     ],
     scoring: [
-      'A win is what counts. Reward points depend on the level.',
+      'A win is what counts. SampCoins depend on the level.',
       'Each undo or hint takes a tenth off a win against the computer. The top level has neither.',
     ],
     win: 'Checkmate, or the other side running out of time. Stalemate, repetition and too few pieces are draws.',
@@ -1168,7 +1168,7 @@ const GUIDE: Record<string, Entry> = {
   checkers: {
     goal: 'Take all the other pieces, or leave them without a move.',
     controls: ['Tap a piece, then the square it goes to.'],
-    scoring: ['A win is what counts. Reward points depend on the level.'],
+    scoring: ['A win is what counts. SampCoins depend on the level.'],
     win: 'The player who can’t move loses. 40 moves without a capture is a draw.',
     tips: [
       'Keep your back row as long as you can.',
@@ -1178,14 +1178,14 @@ const GUIDE: Record<string, Entry> = {
   tictactoe: {
     goal: 'Get three in a row.',
     controls: ['Tap an empty square.'],
-    scoring: ['A win is what counts. Reward points depend on the level.'],
+    scoring: ['A win is what counts. SampCoins depend on the level.'],
     win: 'Three in a row. A full board is a draw.',
     tips: ['Take the centre, then the corners.', 'Make two threats at once.'],
   },
   fourinrow: {
     goal: 'Get four discs in a line.',
     controls: ['Tap a column to drop a disc.'],
-    scoring: ['A win is what counts. Reward points depend on the level.'],
+    scoring: ['A win is what counts. SampCoins depend on the level.'],
     win: 'Four in a line, in any direction. A full board is a draw.',
     tips: ['Play the middle columns.', 'Before you drop, check what the square above gives away.'],
   },
@@ -1550,7 +1550,7 @@ export const GUIDE_BASICS: { title: string; lines: string[] }[] = [
   {
     title: 'Levels',
     lines: [
-      `Six levels: ${DIFFICULTIES.map((d) => DIFFICULTY_LABELS[d]).join(', ')}. Higher levels earn more reward points.`,
+      `Six levels: ${DIFFICULTIES.map((d) => DIFFICULTY_LABELS[d]).join(', ')}. Higher levels earn more SampCoins.`,
     ],
   },
   {

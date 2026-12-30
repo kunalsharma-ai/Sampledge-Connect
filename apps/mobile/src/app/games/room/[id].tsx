@@ -45,6 +45,7 @@ import Svg, { Polyline, Rect } from 'react-native-svg';
 import { PersonAvatar } from '../../../components/Avatar';
 import { Button } from '../../../components/Button';
 import { Board } from '../../../components/games/GameCard';
+import { TurningCoin } from '../../../components/coin/SampCoin';
 import { Prize } from '../../../components/games/Prize';
 import { BrainBattlePanel } from '../../../components/brain/BattlePanel';
 import { ArenaRunPanel } from '../../../components/games/ArenaRun';
@@ -58,7 +59,13 @@ import { RoomChatButton } from '../../../components/games/RoomChat';
 import { RoomCompetitionPanel } from '../../../components/games/MatchResult';
 import { Screen } from '../../../components/Screen';
 import { Text } from '../../../components/Text';
-import { classicView, useGamesApi, useRoom, useGamePeople } from '../../../lib/gamesHub';
+import {
+  classicView,
+  useGamesApi,
+  useRoom,
+  useRoomReward,
+  useGamePeople,
+} from '../../../lib/gamesHub';
 import { useWorkspace } from '../../../state/AppProvider';
 import { alpha, radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
@@ -465,6 +472,7 @@ function RoomScreen() {
                   : `${room.result.winners.map(first).join(' & ')} won`}
             </Text>
             <Text tone="muted">{room.result.reason}</Text>
+            {room.seats.includes(selfId) ? <MatchCoins roomId={room.roomId} /> : null}
             {strangers ? (
               <MatchAfter room={room} me={selfId} setRoom={setRoom} onExit={exit} />
             ) : (
@@ -603,6 +611,24 @@ function RoomScreen() {
   );
 }
 export default withSection('games', RoomScreen);
+
+/** What the finished match gave, or why it gave nothing. */
+function MatchCoins({ roomId }: { roomId: string }) {
+  const reward = useRoomReward(roomId, true);
+  if (!reward) return null;
+  if (!reward.points)
+    return reward.why ? (
+      <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
+        {reward.why}
+      </Text>
+    ) : null;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }} testID="match-coins">
+      <TurningCoin size={44} loop={false} />
+      <Text variant="title">+{reward.points} SC</Text>
+    </View>
+  );
+}
 
 const PEN = ['#0F172A', '#EF4444', '#3B82F6', '#22C55E', '#F59E0B'];
 

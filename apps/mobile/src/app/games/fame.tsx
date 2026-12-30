@@ -110,7 +110,7 @@ function FameScreen() {
               )}
             </View>
             {board('🏆 Tournament champions', h.tournaments, 'wins')}
-            {board('💰 All-time points', h.points, 'pts')}
+            {board('💰 All-time SampCoins', h.points, 'SC')}
             {board('🔥 Longest win streaks', h.winStreaks, '')}
             {board('🏅 Most badges', h.achievers, '')}
             {board('👏 Most cheered', h.cheered, '')}

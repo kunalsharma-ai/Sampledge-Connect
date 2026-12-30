@@ -46,11 +46,12 @@ import { RoomCompetitionPanel } from './challenges';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { ApiFailure } from '@/lib/api';
-import { useGamesApi, useRoom, useServerNow, usePlayerName } from '@/lib/games-hub';
+import { useGamesApi, useRoomReward, useRoom, useServerNow, usePlayerName } from '@/lib/games-hub';
 import { RewardBreakdownView } from './company-board';
 import { ConfirmDialog } from './confirm-dialog';
 import { GameTable, isClassic, playerEntry, roomDirectory, useRoomNews } from './game-table';
-import { Coin, Prize } from './game-art';
+import { CoinsIn, SampCoin } from '../coin/coin';
+import { Prize } from './game-art';
 import { GuideButton } from './game-guide';
 import { ShareButton } from './share-dialog';
 import { GuestChat, GuestLinkPanel } from './guest-link';
@@ -753,7 +754,7 @@ export function SoloRunner({
       <ConfirmDialog
         open={confirmRestart}
         title="Restart this game?"
-        description="Your progress in this game is lost and it starts again from the beginning. The game you restart earns no points."
+        description="Your progress in this game is lost and it starts again from the beginning. The game you restart earns no SampCoins."
         confirm="Restart"
         tone="danger"
         onClose={() => setConfirmRestart(false)}
@@ -870,7 +871,7 @@ export function LocalRunner({
           won={outcome.winners.length === 1}
           draw={outcome.winners.length !== 1}
           title={outcome.winners.length === 1 ? `${names[outcome.winners[0]!]} won!` : 'A draw'}
-          summary={`${outcome.reason[0]!.toUpperCase()}${outcome.reason.slice(1)}. Games on one device earn no points.`}
+          summary={`${outcome.reason[0]!.toUpperCase()}${outcome.reason.slice(1)}. Games on one device earn no SampCoins.`}
           onAgain={again}
           onExit={onExit}
         />
@@ -972,19 +973,22 @@ function ResultCard({
       <div className="flex flex-wrap justify-center gap-3">
         {score !== undefined ? <Stat label="Score" value={<CountUp to={score} />} /> : null}
         {points !== undefined ? (
-          <Stat
-            label="Points"
-            value={
-              <>
-                <Coin />
-                <CountUp to={points} prefix="+" />
-              </>
-            }
-          />
+          <span className="relative">
+            {won && points > 0 ? <CoinsIn n={points} /> : null}
+            <Stat
+              label="SampCoins"
+              value={
+                <>
+                  <SampCoin turn className="me-1" />
+                  <CountUp to={points} prefix="+" />
+                </>
+              }
+            />
+          </span>
         ) : null}
         {rank ? <Stat label="Today’s rank" value={`#${rank}`} /> : null}
       </div>
-      {points !== undefined ? <PointsNote /> : null}
+      {points !== undefined && !after ? <PointsNote /> : null}
       {extra}
       {after ?? (
         <div className="flex flex-wrap justify-center gap-2">
@@ -1037,6 +1041,7 @@ export function RoomScreen({
   const directory = React.useMemo(() => roomDirectory(people, room), [people, room]);
   useRoomNews(room, me);
   const now = useServerNow(room?.serverNow);
+  const reward = useRoomReward(roomId, room?.status === 'finished' && room.seats.includes(me));
   const starting = useMatchStart(room, now);
   // No pop-up of the dashboard may cover a running match (lib/panel-news.ts).
   const playing = room?.status === 'active';
@@ -1249,6 +1254,12 @@ export function RoomScreen({
                   : `${room.result.winners.map((u) => (u === me ? 'You' : short(u))).join(' & ') || 'Nobody'} won`
             }
             summary={room.result.reason}
+            points={reward?.points}
+            extra={
+              reward && !reward.points && reward.why ? (
+                <p className="text-meta text-text-muted">{reward.why}</p>
+              ) : undefined
+            }
             shareRef={
               !strangers && mine?.status === 'joined' && room.seats.includes(me)
                 ? room.roomId

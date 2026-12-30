@@ -508,7 +508,7 @@ export function WaysToPlay({
           <Way
             icon={<Zap />}
             title="Practise first"
-            sub="Against the computer, no points"
+            sub="Against the computer, no SampCoins"
             onClick={() => setPractice(true)}
             id="practice"
           />

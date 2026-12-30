@@ -189,7 +189,7 @@ function Weeks({ g }: { g: RankingGrowth }) {
   return (
     <section className="rounded-2xl border border-border bg-surface p-4">
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h3 className="flex-1 text-label font-bold text-text">Points per week</h3>
+        <h3 className="flex-1 text-label font-bold text-text">SampCoins per week</h3>
         <span className="flex items-center gap-1.5 text-meta text-text-muted">
           <span aria-hidden className="size-2.5 rounded-full bg-[#7C3AED]" /> {them}
         </span>
@@ -224,7 +224,7 @@ function Weeks({ g }: { g: RankingGrowth }) {
         ))}
       </div>
       <table className="sr-only">
-        <caption>Points per week</caption>
+        <caption>SampCoins per week</caption>
         <thead>
           <tr>
             <th>Week of</th>

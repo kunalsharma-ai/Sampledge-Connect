@@ -25,6 +25,7 @@ import {
 } from './harness.js';
 
 let h: Harness;
+let slug: string;
 let owner: Session;
 let ravi: Session;
 let meera: Session;
@@ -34,7 +35,11 @@ const call = <T>(s: Session, method: string, path: string, body?: unknown) =>
   api<T>(h, method, path, { token: s.accessToken, body });
 
 /** Plays Number guess to the end (a win) or quits it; answers the finished session. */
-async function numberGuess(s: Session, difficulty: 'easy' | 'medium' | 'hard', quit = false) {
+async function numberGuess(
+  s: Session,
+  difficulty: 'easy' | 'medium' | 'hard' | 'expert',
+  quit = false,
+) {
   const g = (
     await call<SoloSession>(s, 'POST', '/v1/games/solo', {
       clientId: uuidv7(),
@@ -55,6 +60,7 @@ async function numberGuess(s: Session, difficulty: 'easy' | 'medium' | 'hard', q
 beforeAll(async () => {
   h = await startHarness();
   const t = await registerTenant(h);
+  slug = t.slug;
   owner = t.session;
   ravi = await inviteAndLogin(h, owner, t.slug, 'Ravi Kumar');
   meera = await inviteAndLogin(h, owner, t.slug, 'Meera Iyer');
@@ -73,24 +79,24 @@ describe('game rewards by difficulty', () => {
     expect(easy.status).toBe('finished');
     const r = easy.result!.reward!;
     expect(r.difficulty).toBe('easy');
-    expect(r.base).toBe(10);
+    expect(r.base).toBe(3);
     expect(r.total).toBe(easy.result!.points);
-    expect(r.total).toBeGreaterThanOrEqual(10);
-    expect(r.total).toBeLessThanOrEqual(15);
-    expect(r.lines[0]).toContain('10 points');
+    expect(r.total).toBeGreaterThanOrEqual(3);
+    expect(r.total).toBeLessThanOrEqual(5);
+    expect(r.lines[0]).toContain('3 SC');
 
     const hard = (await numberGuess(ravi, 'hard')).body.result!;
-    expect(hard.reward!.base).toBe(50);
+    expect(hard.reward!.base).toBe(13);
     expect(hard.points).toBeGreaterThan(easy.result!.points);
 
     const table = (await call<GameRewardTable>(ravi, 'GET', '/v1/games/rewards/numberguess')).body;
     expect(table.rows.map((x) => [x.difficulty, x.base])).toEqual([
-      ['beginner', 5],
-      ['easy', 10],
-      ['medium', 25],
-      ['hard', 50],
-      ['expert', 80],
-      ['impossible', 150],
+      ['beginner', 3],
+      ['easy', 5],
+      ['medium', 12],
+      ['hard', 25],
+      ['expert', 45],
+      ['impossible', 80],
     ]);
   });
 
@@ -137,6 +143,17 @@ describe('game rewards by difficulty', () => {
     expect(rep.total).toBe(rep.rows.reduce((n, r) => n + r.points, 0));
   });
 
+  it('the same level again pays half, then nothing', async () => {
+    const zoya = await inviteAndLogin(h, owner, slug, 'Zoya Rao');
+    const got: number[] = [];
+    for (let i = 0; i < 8; i++) got.push((await numberGuess(zoya, 'expert')).body.result!.points);
+    expect(got[0]).toBeGreaterThan(got[3]!);
+    expect(got[5]).toBeGreaterThan(0);
+    expect(got.slice(6)).toEqual([0, 0]);
+    // Another level still pays.
+    expect((await numberGuess(zoya, 'medium')).body.result!.points).toBeGreaterThan(0);
+  });
+
   it('console: only platform admins change rules; versions start later and never touch earned points', async () => {
     const denied = await call(owner, 'GET', '/v1/platform/game-rewards');
     expect(denied.status).toBe(403);
@@ -147,13 +164,10 @@ describe('game rewards by difficulty', () => {
     expect(view.current.config.dailyCap).toBe(DEFAULT_GAME_REWARD_CONFIG.dailyCap);
 
     const config = structuredClone(view.current.config);
-    config.games.numberguess = {
-      ...config.games.numberguess!,
-      base: { beginner: 20, easy: 40, medium: 60, hard: 90, expert: 120, impossible: 200 },
-    };
+    config.games.numberguess = { enabled: true, sharePct: 300 };
     // Bases must not go down with difficulty.
     const bad = structuredClone(config);
-    bad.games.numberguess!.base = { ...config.games.numberguess!.base, easy: 50, medium: 20 };
+    bad.defaults.base = { ...config.defaults.base, easy: 50, medium: 20 };
     expect(
       (await call(consoleAdmin, 'PUT', '/v1/platform/game-rewards', { config: bad })).status,
     ).toBe(400);
@@ -180,7 +194,7 @@ describe('game rewards by difficulty', () => {
     );
     expect(later.status).toBe(200);
     expect(later.body.upcoming).toHaveLength(1);
-    expect((await numberGuess(meera, 'easy')).body.result!.reward!.base).toBe(10);
+    expect((await numberGuess(meera, 'easy')).body.result!.reward!.base).toBe(3);
 
     const before = (
       await call<GamePlayerProfile>(ravi, 'GET', `/v1/games/players/${ravi.user.userId}`)
@@ -194,7 +208,7 @@ describe('game rewards by difficulty', () => {
     // Rules are cached for a few seconds on each server; the test server reads them again.
     const { GameRewardsService } = await import('../src/games-hub/game-rewards.service.js');
     (h.app.get(GameRewardsService) as unknown as { cache: null }).cache = null;
-    expect((await numberGuess(meera, 'easy')).body.result!.reward!.base).toBe(40);
+    expect((await numberGuess(meera, 'easy')).body.result!.reward!.base).toBe(8);
     const after = (
       await call<GamePlayerProfile>(ravi, 'GET', `/v1/games/players/${ravi.user.userId}`)
     ).body.recent.map((x) => x.points);
@@ -273,9 +287,7 @@ describe('company leaderboard', () => {
       await new Promise((r) => setTimeout(r, 200));
     }
     expect(items.filter((n) => n.kind === 'game_points')).toHaveLength(1);
-    expect(items.find((n) => n.kind === 'game_points')!.preview).toMatch(
-      /You earned \d+ reward points/,
-    );
+    expect(items.find((n) => n.kind === 'game_points')!.preview).toMatch(/You earned \d+ SC/);
     expect(items.some((n) => n.kind === 'game_rank')).toBe(true);
   });
 });

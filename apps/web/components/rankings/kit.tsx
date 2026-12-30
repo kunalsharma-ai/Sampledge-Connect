@@ -56,7 +56,7 @@ export function scoreText(board: RankingBoardId, n: number): string {
 }
 
 /** Points can be earned, never cashed; days and right answers need no such label. */
-export const hasPoints = (board: RankingBoardId) => RANKING_INFO[board].unit === 'points';
+export const hasPoints = (board: RankingBoardId) => RANKING_INFO[board].unit === 'SC';
 
 /** Counts up to its number once. */
 export function Counting({ n, className }: { n: number; className?: string }) {

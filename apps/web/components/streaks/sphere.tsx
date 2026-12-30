@@ -393,7 +393,7 @@ export function PostCard({
             ) : null}
             {p.points ? (
               <span className="rounded-full bg-white/20 px-2 py-0.5">
-                +{p.points.toLocaleString()} points
+                +{p.points.toLocaleString()} SC
               </span>
             ) : null}
             {p.badge ? (

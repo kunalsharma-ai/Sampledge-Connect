@@ -137,7 +137,7 @@ export const HUB_SECTIONS = [
     label: 'Rewards & achievements',
     short: 'Rewards',
     group: 'progress',
-    blurb: 'Points, badges and milestones you earned',
+    blurb: 'SampCoins, badges and milestones you earned',
   },
   {
     id: 'goals',
@@ -642,7 +642,7 @@ export const HUB_METRICS = {
   leaderboardRank: m(
     'Rank this week',
     'streaks',
-    'Your place by points this week among your connections. Empty when you have no points yet or hide yourself.',
+    'Your place by SampCoins this week among your connections. Empty when you have no SampCoins yet or hide yourself.',
     { level: true, up: 'neutral' },
   ),
   challengesToday: m('Challenges done today', 'streaks', 'Today’s missions you finished.', {
@@ -650,19 +650,19 @@ export const HUB_METRICS = {
   }),
 
   // Rewards
-  pointsEarned: m('Points earned', 'rewards', 'Activity points credited in the period.', {
+  pointsEarned: m('SampCoins earned', 'rewards', 'Activity SampCoins credited in the period.', {
     unit: 'points',
-    goal: 'Earn points',
+    goal: 'Earn SampCoins',
   }),
-  pointsTotal: m('Total points', 'rewards', 'All reward points you ever earned.', {
-    unit: 'points',
-    level: true,
-  }),
-  pointsAvailable: m('Points to spend', 'rewards', 'Points you can redeem now.', {
+  pointsTotal: m('Total SampCoins', 'rewards', 'All SampCoins you ever earned.', {
     unit: 'points',
     level: true,
   }),
-  pointsRedeemed: m('Points redeemed', 'rewards', 'Points spent on rewards, ever.', {
+  pointsAvailable: m('SampCoins to spend', 'rewards', 'SampCoins you can redeem now.', {
+    unit: 'points',
+    level: true,
+  }),
+  pointsRedeemed: m('SampCoins redeemed', 'rewards', 'SampCoins spent on rewards, ever.', {
     unit: 'points',
     level: true,
     up: 'neutral',
@@ -671,7 +671,7 @@ export const HUB_METRICS = {
   badgesEarned: m('New badges', 'rewards', 'Badges earned in the period.', {
     goal: 'Earn badges',
   }),
-  level: m('Level', 'rewards', 'Your level, from your total points.', { level: true }),
+  level: m('Level', 'rewards', 'Your level, from your total SampCoins.', { level: true }),
 } as const satisfies Record<string, HubMetricInfo>;
 export type HubMetricId = keyof typeof HUB_METRICS;
 export const HUB_METRIC_IDS = Object.keys(HUB_METRICS) as HubMetricId[];

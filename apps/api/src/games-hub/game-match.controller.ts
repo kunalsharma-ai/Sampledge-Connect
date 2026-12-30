@@ -7,6 +7,7 @@ import { MatchOnline } from './match-online.js';
 import { GameMatchService } from './game-match.service.js';
 import { GamePartyService } from './game-party.service.js';
 import { GameWatchService } from './game-watch.service.js';
+import { PlayerBoardsService } from './player-boards.service.js';
 import { GamingProfileService } from './gaming-profile.service.js';
 
 /** Find an Opponent, the Gaming Arena and what happens inside a match (docs/multiplayer.md). */
@@ -21,6 +22,7 @@ export class GameMatchController {
     private readonly parties: GamePartyService,
     private readonly watching: GameWatchService,
     private readonly profiles: GamingProfileService,
+    private readonly boards: PlayerBoardsService,
   ) {}
 
   @Get()
@@ -103,6 +105,29 @@ export class GameMatchController {
   party(@Ctx() ctx: TenantContext) {
     return this.parties.mine(ctx);
   }
+  // ---- My Gaming Profile (docs/gaming-profile.md)
+  @Get('me')
+  me(@Ctx() ctx: TenantContext) {
+    return this.profiles.whole(ctx);
+  }
+  @Get('me/name')
+  nameCheck(@Ctx() ctx: TenantContext, @Query('name') name?: string) {
+    return this.profiles.checkName(ctx, name);
+  }
+  @Post('me/card')
+  @HttpCode(200)
+  saveCard(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.profiles.saveCard(ctx, body);
+  }
+  @Get('me/log')
+  log(@Ctx() ctx: TenantContext, @Query() q: Record<string, string>) {
+    return this.profiles.log(ctx, q);
+  }
+  @Get('boards')
+  board(@Ctx() ctx: TenantContext, @Query() q: Record<string, string>) {
+    return this.boards.board(ctx, q);
+  }
+
   @Post('party')
   @HttpCode(200)
   createParty(@Ctx() ctx: TenantContext) {

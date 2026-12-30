@@ -569,7 +569,7 @@ export function GamesWidget({ env }: P) {
         <>
           <View style={{ flexDirection: 'row', gap: space.sm }}>
             {[
-              { label: 'Points this week', value: `${hub.me.pointsThisWeek}` },
+              { label: 'SampCoins this week', value: `${hub.me.pointsThisWeek}` },
               { label: 'Rank', value: hub.me.rankThisWeek ? `#${hub.me.rankThisWeek}` : '–' },
               { label: 'Wins', value: `${hub.me.wins}` },
             ].map((s) => (
@@ -597,7 +597,7 @@ export function GamesWidget({ env }: P) {
                 title={g.title}
                 detail={
                   d.done
-                    ? `Done · ${d.score ?? 0} points${d.rank ? ` · #${d.rank} of ${d.players}` : ''}`
+                    ? `Done · ${d.score ?? 0} SC${d.rank ? ` · #${d.rank} of ${d.players}` : ''}`
                     : `${d.players} played today`
                 }
                 onPress={() => openGame(g.id, !d.done)}

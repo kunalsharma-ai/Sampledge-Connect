@@ -498,7 +498,7 @@ test('a cup of one’s own: sign up, play, and both see the same standings', asy
   await form.getByLabel('Name').fill(name);
   await form.getByLabel('Game').selectOption('brain-quickcalc');
   await form.getByLabel('Format').selectOption('score');
-  await expect(form.getByText(/no points are won or lost/)).toBeVisible();
+  await expect(form.getByText(/no SampCoins are won or lost/)).toBeVisible();
   await a.getByRole('button', { name: 'Create tournament' }).click();
   await a.getByRole('button', { name: 'Sign up' }).click();
 

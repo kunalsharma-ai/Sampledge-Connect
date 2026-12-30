@@ -343,7 +343,7 @@ describe('ranks, challenges and boards', () => {
     await seed(asha, 'overall', 13, 1);
     await track(asha, 'content');
     const o = await me(asha);
-    expect(o.rank).toMatchObject({ days: 14, title: 'Consistency Pro' });
+    expect(o.rank).toMatchObject({ days: 14, title: 'Consistency Keeper' });
     expect(o.celebrations.filter((c) => c.kind === 'rank').map((c) => c.value)).toEqual([14]);
     expect(o.badges.map((b) => b.id)).toEqual(
       expect.arrayContaining(['rank-3', 'rank-7', 'rank-14']),
@@ -403,7 +403,7 @@ describe('ranks, challenges and boards', () => {
     const xp = (await board(owner, 'board=xp&period=all&circle=workspace')).body;
     expect(xp.rows.length).toBeGreaterThanOrEqual(3);
     expect(xp.rows.find((r) => r.userId === asha.user.userId)?.title?.title).toBe(
-      'Consistency Pro',
+      'Consistency Keeper',
     );
     const g = `board=xp&period=week&circle=group&group=${dm.conversationId}`;
     expect((await board(owner, g)).body.rows).toHaveLength(2);

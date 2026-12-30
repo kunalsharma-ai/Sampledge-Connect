@@ -627,8 +627,21 @@ export function tierFor(
     levels[0]!,
   );
 }
-/** XP bonus for reaching a streak milestone. */
-export const milestoneBonus = (days: number) => Math.min(500, days * 10);
+const MILESTONE_POINTS: Record<number, number> = {
+  3: 5,
+  7: 10,
+  14: 20,
+  30: 50,
+  50: 75,
+  100: 125,
+  180: 200,
+  365: 300,
+};
+/** What a milestone of one activity's streak pays, as long as nobody set it otherwise. */
+export const milestoneBonus = (
+  days: number,
+  set: readonly { days: number; points: number }[] = [],
+) => set.find((m) => m.days === days)?.points ?? MILESTONE_POINTS[days] ?? 0;
 
 export interface XpProgress {
   total: number;
@@ -688,69 +701,76 @@ export interface BadgeInfo {
 export const STREAK_RANKS: readonly StreakRank[] = [
   {
     days: 3,
-    title: 'Getting Started',
+    title: 'Spark Starter',
     description: 'Three days in a row. The flame is lit.',
-    emoji: '🌱',
-    color: '#22c55e',
-    points: 30,
+    emoji: '✨',
+    color: '#f59e0b',
+    points: 15,
   },
   {
     days: 7,
-    title: 'Consistency Rookie',
+    title: 'Daily Dynamo',
     description: 'A full week without missing a day.',
     emoji: '⚡',
-    color: '#0ea5e9',
-    points: 70,
+    color: '#f97316',
+    points: 35,
   },
   {
     days: 14,
-    title: 'Consistency Pro',
+    title: 'Consistency Keeper',
     description: 'Two weeks in a row. This is a habit now.',
-    emoji: '🎯',
-    color: '#6366f1',
-    points: 140,
+    emoji: '🔥',
+    color: '#ea580c',
+    points: 75,
   },
   {
     days: 30,
-    title: 'Streak Champion',
+    title: 'Momentum Builder',
     description: 'A whole month, every single day.',
-    emoji: '🏆',
-    color: '#f59e0b',
+    emoji: '🚀',
+    color: '#dc2626',
+    points: 200,
+  },
+  {
+    days: 60,
+    title: 'Streak Warrior',
+    description: 'Two months in a row. Nothing stops you.',
+    emoji: '🛡️',
+    color: '#be123c',
     points: 300,
   },
   {
-    days: 50,
-    title: 'Dedicated Member',
-    description: 'Fifty days in a row.',
-    emoji: '💎',
-    color: '#06b6d4',
-    points: 500,
-  },
-  {
     days: 100,
-    title: 'Elite Performer',
+    title: 'Unstoppable Force',
     description: 'One hundred days in a row.',
-    emoji: '🚀',
-    color: '#ec4899',
-    points: 1000,
-  },
-  {
-    days: 180,
-    title: 'Legendary Member',
-    description: 'Half a year without missing a day.',
-    emoji: '🐉',
-    color: '#a855f7',
-    points: 1800,
+    emoji: '☄️',
+    color: '#a21caf',
+    points: 400,
   },
   {
     days: 365,
-    title: 'Ultimate Streak Legend',
+    title: 'Eternal Flame',
     description: 'Every day for a year. Almost nobody gets here.',
     emoji: '👑',
-    color: '#eab308',
-    points: 3650,
+    color: '#2563eb',
+    points: 500,
   },
 ];
+/** The titles before December 2026: saved rules that still hold them get the new ones. */
+const FORMER_STREAK_TITLES = [
+  'Getting Started',
+  'Consistency Rookie',
+  'Consistency Pro',
+  'Streak Champion',
+  'Dedicated Member',
+  'Elite Performer',
+  'Legendary Member',
+  'Ultimate Streak Legend',
+];
+export const streakRanksOf = (saved: StreakRank[] | undefined): StreakRank[] =>
+  !saved?.length || saved.every((r) => FORMER_STREAK_TITLES.includes(r.title))
+    ? STREAK_RANKS.map((r) => ({ ...r }))
+    : saved;
 export interface StreakRank {
   days: number;
   title: string;
@@ -830,7 +850,7 @@ function buildBadges(): BadgeInfo[] {
     {
       id: 'games-wins-10',
       group: 'games',
-      title: 'Unstoppable',
+      title: 'Ten straight',
       description: 'Won 10 games in a row.',
       emoji: '🏆',
       rarity: 'epic',
@@ -1034,6 +1054,11 @@ export interface StreakCelebration {
     /** A freeze covered a missed day. */
     | 'frozen'
     | 'rank'
+    /** A new Games or Brain Arena rank: `value` is the rank (1-10), `art` its emblem. */
+    | 'rank_games'
+    | 'rank_brain'
+    /** A game achievement: `value` is what it paid. */
+    | 'achievement'
     | 'challenge';
   title: string;
   body: string;
@@ -1043,6 +1068,8 @@ export interface StreakCelebration {
   at: string;
   /** Which streak it is about (broken, daily, frozen, restored, milestone). */
   streak?: StreakId;
+  /** The emblem of a new rank or streak title. */
+  art?: number;
 }
 
 /** What the app shows right after it happens, on any screen (GET /v1/streaks/moments). */
@@ -1179,10 +1206,10 @@ export const STREAK_BOARD_INFO: Record<
   streak: { title: 'Longest active streak', emoji: '🔥', unit: 'days' },
   consistent: { title: 'Most consistent', emoji: '📆', unit: 'active days' },
   badges: { title: 'Achievements', emoji: '🏅', unit: 'badges' },
-  games: { title: 'Games', emoji: '🎮', unit: 'points' },
-  publishing: { title: 'Publishing', emoji: '✍️', unit: 'points' },
-  learning: { title: 'Learning', emoji: '🧠', unit: 'points' },
-  community: { title: 'Community', emoji: '👥', unit: 'points' },
+  games: { title: 'Games', emoji: '🎮', unit: 'SC' },
+  publishing: { title: 'Publishing', emoji: '✍️', unit: 'SC' },
+  learning: { title: 'Learning', emoji: '🧠', unit: 'SC' },
+  community: { title: 'Community', emoji: '👥', unit: 'SC' },
 };
 export const StreakLeaderboardQuerySchema = z.object({
   board: z.enum(STREAK_BOARDS).default('xp'),
@@ -1398,7 +1425,7 @@ export function isUnlocked(
 
 /** How to unlock an item, in plain words. */
 export function unlockText(i: LockerItem): string {
-  if ('points' in i.unlock) return `Redeem for ${i.unlock.points} points`;
+  if ('points' in i.unlock) return `Redeem for ${i.unlock.points} SC`;
   if ('level' in i.unlock) return `Reach level ${i.unlock.level}`;
   const b = badgeInfo(i.unlock.badge);
   return b ? `Earn the “${b.title}” badge` : 'Keep your streaks going';
@@ -1554,7 +1581,7 @@ export function restoreText(
   if (pending) return 'You asked to have it back. SampConnect will decide soon.';
   switch (r.method) {
     case 'points':
-      return `Bring it back for ${r.cost} points, ${by}.`;
+      return `Bring it back for ${r.cost} SC, ${by}.`;
     case 'token':
       return `Bring it back with a recovery token, ${by}.`;
     case 'approval':
@@ -1623,7 +1650,7 @@ export function overallWords(data: Pick<StreaksOverview, 'overall' | 'ranks' | '
     case 'lost':
       return {
         title: `Your ${o.lost?.length ?? ''}-day streak has ended`,
-        body: 'Your badges, rank and points stay yours. Start again today, stronger.',
+        body: 'Your badges, rank and SampCoins stay yours. Start again today, stronger.',
       };
     case 'none':
       return {

@@ -5,7 +5,7 @@
 
 export const GAME_CONFIG_AREAS: Record<string, string> = {
   settings: 'Games',
-  competition: 'Win/loss points',
+  competition: 'Win/loss SampCoins',
   missions: 'Missions',
   teams: 'Teams',
   tournaments: 'Tournaments and seasons',

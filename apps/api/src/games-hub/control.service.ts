@@ -72,16 +72,16 @@ export class GamesControlService {
       },
       {
         id: 'competition',
-        label: 'Win/loss points',
+        label: 'Win/loss SampCoins',
         on: on && c.enabled,
-        detail: 'A loss lowers the rating, never points',
+        detail: 'A loss lowers the rating, never SampCoins',
         anchor: 'competition-admin',
       },
       {
         id: 'missions',
         label: 'Missions',
         on: on && m.enabled,
-        detail: `Budget ${m.monthlyBudget} points a month`,
+        detail: `Budget ${m.monthlyBudget} SC a month`,
         anchor: 'missions-admin',
       },
       {

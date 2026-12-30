@@ -17,10 +17,10 @@ const MEDALS = ['🥇', '🥈', '🥉'];
 
 export const prizeLine = (t: TournamentView) =>
   t.prizes.some(Boolean)
-    ? `${t.prizes.map((p, i) => `${MEDALS[i]} ${p}`).join('  ')} points${
+    ? `${t.prizes.map((p, i) => `${MEDALS[i]} ${p}`).join('  ')} SC${
         t.minPlayed ? ` when ${t.minPlayed} or more people play` : ''
       }`
-    : 'For fun, without points';
+    : 'For fun, without SampCoins';
 
 /** The game of a cup: its own page, to pick a level. */
 export const playForCup = (t: TournamentView) =>

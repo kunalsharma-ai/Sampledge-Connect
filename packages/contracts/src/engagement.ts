@@ -1,7 +1,11 @@
+import { DEFAULT_GAMING_NAME_RULES, GamingNameRulesSchema } from './gaming-identity.js';
 import { z } from 'zod';
 import { addDays } from './insights.js';
 import { FREEZE_COST, WEEKLY_BONUS_DAYS, WEEKLY_BONUS_POINTS, weekOf } from './rewards.js';
+import { AchievementRulesSchema, DEFAULT_ACHIEVEMENT_RULES } from './game-achievements.js';
+import { DEFAULT_RANK_RULES, RankRulesSchema } from './player-ranks.js';
 import { RANKING_SWITCHES, RankingSwitchSchema } from './rankings.js';
+import { sampCoinWords } from './sampcoin.js';
 import {
   ACTIVITY_IDS,
   DEFAULT_STREAK_RULES,
@@ -9,7 +13,10 @@ import {
   STREAK_KINDS,
   RECOGNITION_LEVELS,
   STREAK_RANKS,
+  streakRanksOf,
+  STREAK_MILESTONES,
   XP_DAILY_CAP,
+  milestoneBonus,
   XP_RULES,
   activityInfo,
   localDayHour,
@@ -320,7 +327,7 @@ export const ENGAGEMENT_TEXTS = {
     label: 'A challenge was completed',
     vars: ['challenge', 'points'],
     title: 'Challenge complete: {challenge}',
-    body: 'You earned {points} points.',
+    body: 'You earned {points} SC.',
   },
   climb: {
     label: 'Climbing the weekly leaderboard',
@@ -417,9 +424,16 @@ export const EngagementConfigSchema = z
       .strict(),
     points: z
       .object({
+        /** Most from activities in a day (games have a limit of their own, bonuses come on top). */
         dailyCap: z.number().int().min(10).max(10_000),
-        /** For each streak day kept. */
+        /** Most a person can earn in a week (from Monday) and in a month, with every bonus. */
+        weekCap: z.number().int().min(10).max(500_000),
+        monthCap: z.number().int().min(10).max(2_000_000),
+        /** For each day of the SampConnect streak, and of the streak of one activity. */
         streakDay: pts,
+        otherStreakDay: pts,
+        /** For so many days in a row of one activity (the SampConnect streak pays by its titles). */
+        milestones: z.array(z.object({ days: z.number().int(), points: pts }).strict()).max(20),
         weeklyDays: z.number().int().min(1).max(7),
         weeklyBonus: pts,
         monthlyDays: z.number().int().min(1).max(31),
@@ -430,6 +444,12 @@ export const EngagementConfigSchema = z
         redeem: z.boolean(),
       })
       .strict(),
+    /** Games and Brain Arena ranks (docs/player-ranks.md). */
+    players: RankRulesSchema,
+    /** Badges for games and Brain Arena (docs/player-ranks.md → Achievements). */
+    achievements: AchievementRulesSchema,
+    /** Player names (docs/gaming-profile.md → The name). */
+    gamingNames: GamingNameRulesSchema,
     ranks: z.array(
       z
         .object({
@@ -559,7 +579,11 @@ export const DEFAULT_ENGAGEMENT_CONFIG: EngagementConfig = {
   },
   points: {
     dailyCap: XP_DAILY_CAP,
+    weekCap: 2000,
+    monthCap: 6000,
     streakDay: XP_RULES.streakDay,
+    otherStreakDay: 0,
+    milestones: STREAK_MILESTONES.map((days) => ({ days, points: milestoneBonus(days) })),
     weeklyDays: WEEKLY_BONUS_DAYS,
     weeklyBonus: WEEKLY_BONUS_POINTS,
     monthlyDays: 20,
@@ -567,6 +591,9 @@ export const DEFAULT_ENGAGEMENT_CONFIG: EngagementConfig = {
     expireAfterDays: null,
     redeem: true,
   },
+  players: DEFAULT_RANK_RULES,
+  achievements: DEFAULT_ACHIEVEMENT_RULES,
+  gamingNames: DEFAULT_GAMING_NAME_RULES,
   ranks: STREAK_RANKS.map((r) => ({ ...r })),
   boards: { enabled: true, everyone: true, minScore: 1, off: [] },
   challenges: DEFAULT_CHALLENGES.map((c) => ({ ...c })),
@@ -579,6 +606,15 @@ export const DEFAULT_ENGAGEMENT_CONFIG: EngagementConfig = {
   social: DEFAULT_STREAK_SOCIAL,
 };
 export const MAX_RECOVERY_TOKENS = 3;
+
+/** Saved texts say SampCoin too, also when they were saved while it was called points. */
+const coinTexts = (saved: Partial<EngagementConfig['texts']> | undefined) =>
+  Object.fromEntries(
+    Object.entries(saved ?? {}).map(([k, t]) => [
+      k,
+      { ...t, title: sampCoinWords(t.title, 80), body: sampCoinWords(t.body, 140) },
+    ]),
+  );
 
 /**
  * A stored version read by a newer server: anything it doesn't know yet comes from the
@@ -593,15 +629,22 @@ export function fillEngagementConfig(saved: unknown): EngagementConfig {
     ...s,
     // Opening the app pays nothing, also where an earlier version of the rules says so.
     activities: { ...activities, login: { ...activities.login, points: 0, overall: false } },
-    challenges: (s.challenges ?? d.challenges).map((c) =>
-      c.metric === 'login' ? { ...c, points: 0 } : c,
-    ),
+    ranks: streakRanksOf(s.ranks),
+    players: { ...d.players, ...s.players },
+    achievements: { ...d.achievements, ...s.achievements },
+    gamingNames: { ...d.gamingNames, ...s.gamingNames },
+    challenges: (s.challenges ?? d.challenges).map((c) => ({
+      ...c,
+      title: sampCoinWords(c.title),
+      description: sampCoinWords(c.description),
+      ...(c.metric === 'login' && { points: 0 }),
+    })),
     day: { ...d.day, ...s.day },
     freeze: { ...d.freeze, ...s.freeze },
     recovery: { ...d.recovery, ...s.recovery },
     points: { ...d.points, ...s.points },
     boards: { ...d.boards, ...s.boards },
-    texts: { ...d.texts, ...s.texts },
+    texts: { ...d.texts, ...coinTexts(s.texts) },
     protection: { ...d.protection, ...s.protection },
     company: { ...d.company, ...s.company },
     social: { ...d.social, ...s.social },
