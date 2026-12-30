@@ -738,6 +738,25 @@ test('a live game can be practised against the computer first', async ({ browser
   await a.context().close();
 });
 
+test('game cards lean towards the mouse, and stay still with calm movement', async ({
+  browser,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'There is no mouse on a phone.');
+  const a = await person(browser, 'Hal', false);
+  await a.goto('/app?s=games');
+  const card = a.locator('[data-testid^="game-tile-"]').first();
+  const lean = () => card.evaluate((x: HTMLElement) => x.style.getPropertyValue('--lx'));
+  await card.hover({ position: { x: 20, y: 60 } });
+  await expect.poll(lean).toMatch(/^-0\.[34]/);
+  await a.evaluate(() => (document.documentElement.dataset.motion = 'reduced'));
+  await a.mouse.move(2, 2);
+  await expect.poll(lean).toBe('');
+  await card.hover({ position: { x: 40, y: 60 } });
+  expect(await lean()).toBe('');
+  await a.context().close();
+});
+
 test('Grid Rivals: three race, one leaves and the race goes on, the last one wins', async ({
   browser,
   isMobile,
@@ -764,6 +783,7 @@ test('Grid Rivals: three race, one leaves and the race goes on, the last one win
   await leave(c);
   await a.getByTestId('match-after').waitFor();
   await expect(a.getByText('You won!')).toBeVisible();
+  await expect(a.getByTestId('prize')).toHaveAttribute('data-outcome', 'win');
   await Promise.all(all.map((p) => p.context().close()));
 });
 

@@ -1124,9 +1124,18 @@ function motif(g: HubGame, seed: number): ArtShape[] {
 export function gameArt(game: HubGame | string): ArtShape[] {
   const g = typeof game === 'string' ? HUB_GAMES.find((x) => x.id === game) : game;
   if (!g) return [];
+  const { back, front } = gameArtSplit(g);
+  return [...back, ...front];
+}
+
+/** The same in two parts: the wall, and what stands in front of it (games-art-3d.ts). */
+export function gameArtSplit(g: HubGame): { back: ArtShape[]; front: ArtShape[] } {
   const seed = [...g.id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
   const look = CATEGORY_LOOKS[g.category];
-  return [...patternShapes(look, seed), C(80, 50, 46, look.accent, 0.18), ...motif(g, seed)];
+  return {
+    back: [...patternShapes(look, seed), C(80, 50, 46, look.accent, 0.18)],
+    front: motif(g, seed),
+  };
 }
 
 /** "Beginner – Impossible" style label for a card. */

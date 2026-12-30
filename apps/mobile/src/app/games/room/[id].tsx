@@ -45,6 +45,7 @@ import Svg, { Polyline, Rect } from 'react-native-svg';
 import { PersonAvatar } from '../../../components/Avatar';
 import { Button } from '../../../components/Button';
 import { Board } from '../../../components/games/GameCard';
+import { Prize } from '../../../components/games/Prize';
 import { BrainBattlePanel } from '../../../components/brain/BattlePanel';
 import { ArenaRunPanel } from '../../../components/games/ArenaRun';
 import { ChessTable, LiveBoard } from '../../../components/games/CanvasBoard';
@@ -449,9 +450,11 @@ function RoomScreen() {
             style={[styles.card, { backgroundColor: c.surfaceRaised, alignItems: 'center' }]}
             testID="game-result"
           >
-            <Text style={{ fontSize: 48, lineHeight: 62 }}>
-              {room.result.winners.includes(selfId) ? '🏆' : g.emoji}
-            </Text>
+            <Prize
+              outcome={
+                room.result.winners.includes(selfId) ? 'win' : room.result.draw ? 'draw' : 'loss'
+              }
+            />
             <Text variant="heading">
               {room.result.draw
                 ? 'It’s a draw'
