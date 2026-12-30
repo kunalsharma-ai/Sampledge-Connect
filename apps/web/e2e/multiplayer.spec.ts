@@ -72,14 +72,13 @@ async function meet(pages: Page[], section: 'games' | 'brain', game: string) {
 /** Answers the sums as long as the run is on the screen. */
 async function answer(p: Page, run: Locator) {
   const input = p.getByTestId('math-input');
-  let last = '';
   while (await run.count()) {
     const text = await p
       .getByTestId('math-prompt')
       .innerText({ timeout: 500 })
       .catch(() => '');
     const m = /(\d+)\s*([+−×÷-])\s*(\d+)/.exec(text);
-    if (!m || text === last || !(await input.isEnabled().catch(() => false))) {
+    if (!m || !(await input.isEnabled().catch(() => false))) {
       await p.waitForTimeout(100);
       continue;
     }
@@ -89,7 +88,12 @@ async function answer(p: Page, run: Locator) {
     await p.waitForTimeout(400);
     await input.fill(String(value), { timeout: 2000 }).catch(() => undefined);
     await input.press('Enter', { timeout: 2000 }).catch(() => undefined);
-    last = text;
+    // Not taken (too quick, or the field was not ready): the same question is answered again.
+    await p
+      .getByTestId('math-prompt')
+      .filter({ hasNotText: text })
+      .waitFor({ timeout: 2500 })
+      .catch(() => undefined);
   }
 }
 
@@ -386,6 +390,29 @@ test('Brain Arena: two against two, teams, ready, the result and again together'
   await Promise.all(all.map((p) => p.context().close()));
 });
 
+test('a page loaded while Leave is on its way does not open the room again', async ({
+  browser,
+  isMobile,
+}) => {
+  const [a, b] = (await people(browser, ['Ana', 'Bo'], isMobile)) as [Page, Page];
+  await battle(a, 'games', '3', 'ludo');
+  await battle(b, 'games', '3', 'ludo');
+  await expect(b.getByTestId('battle-count')).toHaveText('2 of 3 here', { timeout: 25_000 });
+  // The answer to Leave never comes back to this page.
+  await b.route('**/games/rooms/*/actions', async (r) => {
+    await r.fetch();
+  });
+  const pressed = b.waitForRequest('**/games/rooms/*/actions');
+  await b.getByRole('button', { name: 'Leave', exact: true }).click();
+  await pressed;
+  expect(await b.evaluate(() => sessionStorage.getItem('sc.match.room'))).toBeNull();
+  await expect(a.getByTestId('battle-count')).toHaveText('1 of 3 here');
+  await b.goto('/app?s=games');
+  await b.getByTestId('tile-battle').waitFor();
+  await expect(b.getByTestId('game-room')).toHaveCount(0);
+  await Promise.all([a, b].map((p) => p.context().close()));
+});
+
 test('three play when three are in, and somebody who goes away gives the place back', async ({
   browser,
   isMobile,
@@ -462,7 +489,7 @@ test('a cup of one’s own: sign up, play, and both see the same standings', asy
     person(browser, 'Ana', isMobile),
     person(browser, 'Bo', isMobile),
   ]);
-  const name = `Sums ${randomUUID().slice(0, 4).replace(/\d/g, 'x')}`;
+  const name = `Sums ${randomUUID().replace(/\d/g, 'x').slice(0, 13)}`;
   await a.goto('/app?s=brain');
   await a.getByTestId('cup-score').getByRole('button', { name: 'Standings' }).click();
   await a.getByRole('button', { name: 'All tournaments' }).click();
@@ -709,4 +736,53 @@ test('a live game can be practised against the computer first', async ({ browser
   // Arrow keys reach the board, although it is in a dialog.
   await a.keyboard.press('ArrowUp');
   await a.context().close();
+});
+
+test('Grid Rivals: three race, one leaves and the race goes on, the last one wins', async ({
+  browser,
+  isMobile,
+}) => {
+  const all = await people(browser, ['Eli', 'Fay', 'Gus'], isMobile);
+  const [a, b, c] = all as [Page, Page, Page];
+  for (const p of all) await battle(p, 'games', '3', 'gridrivals');
+  const board = (p: Page) => p.getByTestId('live-board');
+  // Everybody drives in the same race.
+  for (const p of all) {
+    await expect(board(p).locator('.t')).toHaveText('Lap 1 of 3', { timeout: 30_000 });
+    await expect(board(p).locator('.gb-live-list li')).toHaveCount(3);
+    await fits(p);
+  }
+  if (isMobile) await expect(a.getByRole('button', { name: 'Boost' })).toBeVisible();
+  await a.waitForTimeout(3_000);
+  const leave = async (p: Page) => {
+    await p.getByRole('button', { name: 'Leave game' }).click();
+    await p.getByRole('dialog').getByRole('button', { name: /Leave/ }).click();
+  };
+  await leave(b);
+  await expect(board(a).locator('li.out')).toHaveCount(1, { timeout: 15_000 });
+  await expect(a.getByTestId('match-after')).toHaveCount(0);
+  await leave(c);
+  await a.getByTestId('match-after').waitFor();
+  await expect(a.getByText('You won!')).toBeVisible();
+  await Promise.all(all.map((p) => p.context().close()));
+});
+
+test('Last Bot Standing: who stays on the platform wins, and all see it', async ({
+  browser,
+  isMobile,
+}) => {
+  const all = await people(browser, ['Hal', 'Ivy', 'Jay'], isMobile);
+  const [a, b, c] = all as [Page, Page, Page];
+  for (const p of all) await battle(p, 'games', '3', 'lastbot');
+  await Promise.all(
+    all.map((p) => p.getByTestId('live-board').locator('canvas').waitFor({ timeout: 30_000 })),
+  );
+  await fits(a);
+  if (isMobile) await expect(a.getByRole('button', { name: 'Dash' })).toBeVisible();
+  // Two of them walk off the platform in every round.
+  await Promise.all([b, c].map((p) => p.keyboard.down('ArrowUp')));
+  await Promise.all(all.map((p) => p.getByTestId('match-after').waitFor({ timeout: 90_000 })));
+  await expect(a.getByText('You won!')).toBeVisible();
+  for (const p of [b, c]) await expect(p.getByText('You won!')).toHaveCount(0);
+  await Promise.all(all.map((p) => p.context().close()));
 });

@@ -20,7 +20,8 @@ Every game shows the ways that fit it (`WaysToPlay`): **Find an opponent** first
 
 ## Live games
 
-Puck Clash and Robo Ring are played by both at the same moment: see [games-live.md](games-live.md).
+Puck Clash, Robo Ring, Grid Rivals and Last Bot Standing are played by everybody at the same moment:
+see [games-live.md](games-live.md).
 
 ## Finding an opponent
 

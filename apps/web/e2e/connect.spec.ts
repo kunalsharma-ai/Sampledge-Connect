@@ -107,6 +107,8 @@ test.beforeAll(async () => {
       adult('Uma'),
       adult('Ivo'),
       adult('Mira', ASKS),
+      { ...adult('Zoe'), noticeAt: null },
+      { ...adult('Yan', ASKS), noticeAt: null },
       {
         ...adult('Tim'),
         audience: 'teen',
@@ -913,6 +915,26 @@ test('a member of a panel that asks first joins, and can deactivate again', asyn
   await expect(page.getByRole('heading', { name: /Come back/ })).toBeVisible();
 });
 
+test('agreeing to the terms is joining, in one step', async ({ browser }) => {
+  for (const [who, panel] of [
+    ['Zoe', LISTS],
+    ['Yan', ASKS],
+  ] as const) {
+    const page = await enter(browser, who, panel, undefined, false);
+    await expect(page.getByTestId('terms-joins')).toContainText('name, photo and city');
+    await expect(page.getByTestId('terms-agree')).toHaveText(/Agree and join/);
+    await expect(page.getByTestId('terms-agree')).toBeInViewport({ ratio: 1 });
+    await page.getByTestId('terms-box').check();
+    if (process.env.SHOTS)
+      await page.screenshot({
+        path: `${process.env.SHOTS}/${test.info().project.name}-${who}.png`,
+      });
+    await page.getByTestId('terms-agree').click();
+    await expect(page.getByTestId('connect-home')).toBeVisible();
+    await expect(page.getByTestId('connect-join')).toHaveCount(0);
+  }
+});
+
 test('teens, where MADP has them on, get games and no other people', async ({ browser }) => {
   const page = await enter(browser, 'Tim');
   await expect(page.getByTestId('connect-teen')).toBeVisible();
@@ -1134,24 +1156,29 @@ test('members stay together in a gaming party, by player name only', async ({ br
   await Promise.all([a, b].map((p) => p.context().close()));
 });
 
-test('members play a live game against each other', async ({ browser }) => {
-  const [a, b] = await Promise.all([enter(browser, 'Ana'), enter(browser, 'Bo')]);
-  for (const p of [a, b]) {
-    const policy = p.getByTestId('rewards-policy-ok');
-    await p.addLocatorHandler(policy, () => policy.click(), { noWaitAfter: true });
-    await go(p, 'games');
-    await p.getByTestId('find-opponent-game').click();
-    await p.getByTestId('pick-puckclash').click();
-  }
-  await Promise.all([a, b].map((p) => p.getByTestId('match-accept').click()));
-  for (const p of [a, b]) {
-    // The clock runs: the server hears from both.
-    await expect(p.getByTestId('live-board').locator('.t')).toHaveText(/^1:5\d$/, {
-      timeout: 15_000,
-    });
-    await expect(p.getByText(nameOf(p === a ? 'Bo' : 'Ana'))).toHaveCount(0);
-  }
-  await a.getByTestId('match-countdown').waitFor({ state: 'detached' });
-  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/panel-puck.png` });
-  await Promise.all([a, b].map((p) => p.context().close()));
-});
+for (const [game, clock] of [
+  ['puckclash', /^1:5\d$/],
+  ['gridrivals', 'Lap 1 of 3'],
+  ['lastbot', /^0:\d\d$/],
+] as const)
+  test(`members play a live game against each other: ${game}`, async ({ browser }) => {
+    const [a, b] = await Promise.all([enter(browser, 'Ana'), enter(browser, 'Bo')]);
+    for (const p of [a, b]) {
+      const policy = p.getByTestId('rewards-policy-ok');
+      await p.addLocatorHandler(policy, () => policy.click(), { noWaitAfter: true });
+      await go(p, 'games');
+      await p.getByTestId('find-opponent-game').click();
+      await p.getByTestId(`pick-${game}`).click();
+    }
+    await Promise.all([a, b].map((p) => p.getByTestId('match-accept').click()));
+    for (const p of [a, b]) {
+      // The clock runs: the server hears from both.
+      await expect(p.getByTestId('live-board').locator('.t')).toHaveText(clock, {
+        timeout: 15_000,
+      });
+      await expect(p.getByText(nameOf(p === a ? 'Bo' : 'Ana'))).toHaveCount(0);
+    }
+    await a.getByTestId('match-countdown').waitFor({ state: 'detached' });
+    if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/panel-${game}.png` });
+    await Promise.all([a, b].map((p) => p.context().close()));
+  });

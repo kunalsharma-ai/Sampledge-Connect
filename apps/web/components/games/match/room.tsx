@@ -22,6 +22,7 @@ import {
 import {
   BATTLE_SIZES,
   HERE_MS,
+  isLiveGame,
   MATCH_CHAT_MAX,
   MATCH_REACTIONS,
   matchableGame,
@@ -148,8 +149,16 @@ export function MatchPlayers({ room, me, now }: { room: RoomView; me: string; no
       Number(b === me) - Number(a === me),
   );
   const left = m.turnAt && live ? Math.max(0, Math.ceil((m.turnAt - now()) / 1000)) : null;
+  // A live board names everybody itself: on a phone its buttons need the room more.
+  const onBoard = live && room.seats.length > 2 && isLiveGame(room.game);
   return (
-    <div className="flex flex-wrap items-stretch justify-center gap-2" data-testid="match-players">
+    <div
+      className={cn(
+        'flex flex-wrap items-stretch justify-center gap-2',
+        onBoard && 'max-sm:hidden',
+      )}
+      data-testid="match-players"
+    >
       {order.map((u, k) => {
         const i = room.seats.indexOf(u);
         const x = room.members.find((y) => y.userId === u);

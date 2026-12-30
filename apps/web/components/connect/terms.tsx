@@ -33,12 +33,14 @@ export function TermsText({ className }: { className?: string }) {
 export function TermsGate({ onSupport, support }: { onSupport: () => void; support: number }) {
   const connect = useConnect()!;
   const { toast } = useToast();
+  // Not in the Network yet: agreeing is joining, in one step. Who left is asked on its own page.
+  const joins = connect.state === 'waiting';
   const [ticked, setTicked] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const agree = async () => {
     setBusy(true);
     try {
-      await connect.acceptTerms();
+      await connect.acceptTerms(joins);
     } catch (e) {
       toast({ title: 'That didn’t work', description: (e as Error).message, tone: 'danger' });
       setBusy(false);
@@ -78,13 +80,20 @@ export function TermsGate({ onSupport, support }: { onSupport: () => void; suppo
             />
             {SAM_CONSENT_LABEL}
           </label>
+          {joins ? (
+            <p data-testid="terms-joins" className="mt-3 text-meta text-text-muted">
+              When you join, everyone on SampConnect can find you by your name, photo and city.
+              Nobody sees which site you use, your surveys or your health details. You can
+              deactivate your account at any time in Settings.
+            </p>
+          ) : null}
           <Button
             className="mt-4 h-12 w-full"
             disabled={!ticked || busy}
             onClick={() => void agree()}
             data-testid="terms-agree"
           >
-            <ShieldCheck /> {busy ? 'One moment…' : 'Agree and continue'}
+            <ShieldCheck /> {busy ? 'One moment…' : joins ? 'Agree and join' : 'Agree and continue'}
           </Button>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-meta text-text-muted">
             <span>Not now? Your dashboard works as always.</span>

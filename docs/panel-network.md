@@ -93,6 +93,15 @@ as closed accounts (`accountOff`), and a moderator of SampConnect can't lift it.
 Before anything opens, the member agrees to the **SampConnect Terms** (`packages/contracts/src/sam-terms.ts`): at sign-up on the
 panel, or the next time they open SampConnect. The box is never ticked for them, every route of the network refuses
 until then, and a new version of the text asks everybody again.
+
+Agreeing is joining (Kunal, 30 December 2026), so there is one step and no second page:
+
+- In SampConnect the button of somebody who waits is **Agree and join** (`POST …/me/terms` with `join: true`), on every panel.
+- Who ticked the box at sign-up on a `notice` panel joins by opening SampConnect from there the first time. On a `join`
+  panel (MHO) they still press Join once.
+- Who left, and who opened SampConnect before without joining, is asked with Join. Teens are not touched by any of this.
+- Who never opens it is listed only by the notice and its days.
+
 When a feature changes what others can see or do, change the text with it. The same words stand on `/terms`.
 
 ## What the server enforces
@@ -158,7 +167,7 @@ SampConnect has no admin of its own here. MADP reads `reports` and acts on them,
 
 `apps/web/components/connect/`, opened by `/launch#code=…&connect=1[&s=<section>]` in a frame of the dashboard or a tab.
 
-- `connect-app.tsx` decides from the server's answer: the full app, **Join**, the teen side, or closed. There is no sign-in
+- `connect-app.tsx` decides from the server's answer: the full app, the terms, **Join**, the teen side, or closed. There is no sign-in
   page; when the session ends the frame tells the dashboard (`connect:expired`), which opens it again.
 - The dashboard hears `connect:unread` with a number for its badge. Never a name or a text.
 - `nav.tsx`: side panel with groups on a computer, icons on a tablet, and a bar with More on a phone.
