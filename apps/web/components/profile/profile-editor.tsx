@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { isConnect } from '@/lib/connect-mode';
-import { Camera, ImagePlus, Move, Trash2, Users, Globe, UserCheck } from 'lucide-react';
+import { Camera, ImagePlus, Move, Sparkles, Trash2, Users, Globe, UserCheck } from 'lucide-react';
 import {
   MOOD_SUGGESTIONS,
   type MyRichProfile,
@@ -21,6 +21,7 @@ import { useMyProfile } from '@/lib/profile';
 import { PeoplePick } from './people-pick';
 import { ProfileCover } from './profile-cover';
 import { useCoverFlow } from './cover-editor';
+import { useProfileViewer } from './profile-viewer';
 
 const MONTHS = Array.from({ length: 12 }, (_, i) =>
   new Date(Date.UTC(2000, i, 1)).toLocaleDateString(undefined, { month: 'long', timeZone: 'UTC' }),
@@ -132,8 +133,19 @@ export function PhotosTab({ me, online }: { me: Me; online: boolean }) {
   };
   const banner = avatarUrl(p.bannerUrl);
   const cover = useCoverFlow(me);
+  const { openLook, available } = useProfileViewer();
   return (
     <div className="flex flex-col gap-4">
+      {available ? (
+        <Button
+          variant="secondary"
+          disabled={!online}
+          onClick={() => openLook('photo')}
+          data-testid="editor-open-look"
+        >
+          <Sparkles /> Choose from ready photos, covers and frames
+        </Button>
+      ) : null}
       <div>
         <p className="text-label text-text">Cover photo</p>
         <p className="text-meta text-text-muted">
