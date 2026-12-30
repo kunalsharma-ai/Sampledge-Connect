@@ -30,8 +30,11 @@ export interface TenantContext {
   app?: 'mobile' | 'desktop';
   /** SampConnect's read-only preview of what this person sees (docs/console-control.md). */
   preview?: { id: string };
-  /** A workplace session (opened from SampCrew's workplace view): organization routes only. */
-  context?: 'workplace';
+  /**
+   * A workplace session (opened from SampCrew's workplace view): organization routes only. `panel`:
+   * opened inside a panel, where the panel's rules decide (docs/panel-network.md).
+   */
+  context?: 'workplace' | 'panel';
   /** Opened inside this Samp app: only its own chats are in reach (docs/app-chats.md). */
   viaApp?: PartnerProduct;
 }

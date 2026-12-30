@@ -428,7 +428,7 @@ interface PendingLaunch {
   deviceName: string;
   module: string;
   /** A workplace session (docs/sampcrew-partner.md → Workplace mode). */
-  context?: 'workplace';
+  context?: 'workplace' | 'panel';
   /** Shown inside this Samp app (docs/app-chats.md). */
   viaApp?: PartnerProduct;
 }
