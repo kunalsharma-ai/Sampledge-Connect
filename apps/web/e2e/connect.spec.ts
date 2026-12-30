@@ -61,6 +61,20 @@ const go = async (page: Page, section: string) => {
   await page.goto(`/app?s=${section}`);
 };
 
+/** "Pick your look": beside the tabs on a computer, beside the search on a phone. */
+const pickLook = async (page: Page, look: string) => {
+  await page.locator('[data-testid^="look-button"]:visible').click();
+  await page.getByTestId(`look-${look}`).click();
+  await expect(page.getByTestId('look-chooser')).toHaveCount(0);
+  await expect(page.getByTestId('network-screen')).toHaveAttribute('data-look', look);
+};
+const openPreferences = async (page: Page) => {
+  const button = page.getByTestId('network-settings');
+  if (await button.isVisible()) return button.click();
+  await page.locator('[data-testid^="look-button"]:visible').click();
+  await page.getByTestId('look-more').click();
+};
+
 test.beforeAll(async () => {
   await call('PATCH', 'admin/settings', MADP, { enabled: true });
   for (const [panel, listing] of [
@@ -402,14 +416,15 @@ test('one list of names for everybody: by letter, in one tap, also outside the p
     clientActionId: randomUUID(),
   });
   await expect(row.getByRole('button', { name: 'Message' })).toBeVisible();
-  // As a list and as cards it is the same person, and the choice is still there after a reload.
-  for (const view of ['list', 'cards']) {
-    await ana.getByTestId(`view-${view}`).click();
+  // In every look it is the same person, and the choice is still there after a reload.
+  for (const look of ['gallery', 'split', 'classic', 'orbit', 'world', 'story', 'quick', 'deck']) {
+    await pickLook(ana, look);
+    // The deck shows one person: with these words it is the one that was asked for.
     await expect(rows.filter({ hasText: nameOf('Zoe') })).toHaveCount(1);
   }
   await ana.reload();
-  await expect(ana.getByTestId('view-cards')).toHaveAttribute('aria-pressed', 'true');
-  await ana.getByTestId('view-grid').click();
+  await expect(ana.getByTestId('network-screen')).toHaveAttribute('data-look', 'deck');
+  await pickLook(ana, 'spotlight');
 });
 
 test('Network: quick filters, more filters, sections and what somebody prefers', async ({
@@ -419,6 +434,8 @@ test('Network: quick filters, more filters, sections and what somebody prefers',
   const ana = await enter(browser, 'Ana', LISTS, 'network');
   // One plain page: no switch between two sides.
   await expect(ana.getByText(/Social S(pace|phere)|CareerSpace/)).toHaveCount(0);
+  // The sections are in Classic.
+  await pickLook(ana, 'classic');
   await expect(ana.getByTestId('shelf-new')).toBeVisible();
 
   // A chip finds, "All" clears.
@@ -448,18 +465,52 @@ test('Network: quick filters, more filters, sections and what somebody prefers',
   await expect(row.getByRole('article', { name, exact: true })).toHaveCount(0);
 
   // What somebody prefers is kept with the account.
-  await ana.getByTestId('network-settings').click();
+  await openPreferences(ana);
   await ana.getByRole('button', { name: 'Travel', exact: true }).click();
   await ana.getByTestId('come-up-popular').click();
   await expect(ana.getByTestId('come-up-popular')).toHaveAttribute('aria-pressed', 'false');
   await expect(ana.getByText('Saved', { exact: true }).first()).toBeVisible();
   await ana.reload();
-  await ana.getByTestId('network-settings').click();
+  await openPreferences(ana);
   await expect(ana.getByRole('button', { name: 'Travel', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
   await expect(ana.getByTestId('come-up-popular')).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('Network: each look shows people its own way', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const page = await enter(browser, 'Lea', LISTS, 'network');
+  // Nobody chose anything yet: Spotlight, and the next person with one tap.
+  await expect(page.getByTestId('network-screen')).toHaveAttribute('data-look', 'spotlight');
+  const name = page.getByTestId('spotlight').getByRole('button', { name: 'View profile' });
+  await expect(name).toBeVisible();
+  const said = await page.getByTestId('spotlight').innerText();
+  await page.getByTestId('spotlight-next').click();
+  await expect.poll(() => page.getByTestId('spotlight').innerText()).not.toBe(said);
+
+  await pickLook(page, 'deck');
+  const top = page.getByTestId('deck').getByTestId('connect-person');
+  const first = await top.getAttribute('aria-label');
+  await page.getByTestId('deck-next').click();
+  await expect(top).not.toHaveAttribute('aria-label', first!);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(top).toHaveAttribute('aria-label', first!);
+
+  await pickLook(page, 'orbit');
+  await expect(page.getByTestId('orbit-picked')).toBeVisible();
+  await pickLook(page, 'story');
+  await expect(page.getByRole('heading', { name: 'Your story so far' })).toBeVisible();
+  await pickLook(page, 'world');
+  await expect(page.getByTestId('world')).toBeVisible();
+
+  // Side by Side: who was tapped, with a way to the whole profile.
+  await pickLook(page, 'split');
+  const row = page.getByTestId('connect-person').nth(1);
+  const who = (await row.getAttribute('aria-label'))!;
+  await row.getByRole('button', { name: who }).first().click();
+  await expect(page.getByTestId('split-detail').getByRole('heading', { name: who })).toBeVisible();
 });
 
 test('Jobs: one posts, another writes and applies, and only the poster sees who', async ({
@@ -716,8 +767,8 @@ test('somebody new completes the profile step by step, with a draft and own priv
   await max.getByTestId('connect-search').fill(nameOf('Nia'));
   await max
     .getByTestId('connect-person')
-    .filter({ hasText: nameOf('Nia') })
-    .getByRole('button', { name: `${nameOf('Nia')} Demo baker` })
+    .filter({ hasText: `Demo baker ${RUN}` })
+    .getByRole('button', { name: nameOf('Nia'), exact: true })
     .click();
   await expect(max.getByTestId('connect-profile-page')).toContainText(`Demo baker ${RUN}`);
   await expect(max.getByTestId('connect-profile-page')).not.toContainText('Pune');
@@ -867,4 +918,35 @@ test('without the dashboard a member gets no sign-in', async ({ page }) => {
   await page.goto('/app?connect=1');
   await expect(page.getByRole('heading', { name: 'Open SampConnect again' })).toBeVisible();
   await expect(page.locator('input[type=password]')).toHaveCount(0);
+});
+
+test('two members who don’t know each other: seen online, challenged, in a game', async ({
+  browser,
+}) => {
+  const [a, b] = await Promise.all([enter(browser, 'Ana'), enter(browser, 'Bo')]);
+  for (const p of [a, b]) {
+    const policy = p.getByTestId('rewards-policy-ok');
+    await p.addLocatorHandler(policy, () => policy.click(), { noWaitAfter: true });
+  }
+  await b.goto('/app?s=brain');
+  await b.getByTestId('online-players').waitFor();
+  // Bo's own name in games, as others see it.
+  await b.getByTestId('open-arena').click();
+  const name = await b
+    .getByTestId('arena-prefs')
+    .getByText(/^\w+ \w+ \d{4}$/)
+    .innerText();
+  await go(a, 'games');
+  await a.getByTestId('player-search').fill(name);
+  const row = a.getByTestId('online-player').filter({ hasText: name });
+  await expect(row).toHaveAttribute('data-state', 'available');
+  await row.getByTestId('challenge-player').click();
+  await a.getByTestId('pick-tictactoe').first().click();
+  await b.getByTestId('challenge-card').waitFor();
+  await expect(b.getByText(nameOf('Ana'))).toHaveCount(0);
+  if (process.env.SHOTS) await b.screenshot({ path: `${process.env.SHOTS}/panel-challenge.png` });
+  await b.getByTestId('challenge-accept').click();
+  await Promise.all([a, b].map((p) => p.getByTestId('game-room').waitFor()));
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/panel-game.png` });
+  await Promise.all([a, b].map((p) => p.context().close()));
 });

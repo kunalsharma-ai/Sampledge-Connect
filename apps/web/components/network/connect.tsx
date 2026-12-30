@@ -9,13 +9,21 @@ import {
   type NetworkConfig,
   type NetworkPerson,
   type Relationship,
+  type RequestHistory,
 } from '@sampledge/contracts';
 import { Avatar, Button, Dialog, DialogContent, Textarea, cn, useToast } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
 import { trackProfileLink } from '@/lib/insights';
-import { newActionId, useNetwork, useNetworkConfig } from '@/lib/network';
+import { answeredToast } from '@/lib/request-answer';
+import {
+  newActionId,
+  useNet,
+  useNetwork,
+  useNetworkConfig,
+  useNetworkOptional,
+} from '@/lib/network';
 import { ConfirmDialog } from '../games/confirm-dialog';
 import { errorText } from './ui';
 
@@ -45,9 +53,49 @@ export function useAct() {
         scopes,
         ...(body ? { body: { ...body, clientActionId: newActionId() } } : {}),
       });
-      if (r === null)
-        toast({ title: 'Saved', description: 'It goes when you are back online.', tone: 'info' });
-      else if (done) toast({ title: done, tone: 'success' });
+      if (r === null) toast({ title: 'Saved', description: laterText(net.online), tone: 'info' });
+      else if (done) toast({ title: done, tone: 'success', durationMs: 2500 });
+      return true;
+    } catch (e) {
+      toast({ title: 'That didn’t work', description: errorText(e), tone: 'danger' });
+      return false;
+    }
+  };
+}
+
+/** An action that is kept and goes by itself: say why, and never "offline" to somebody online. */
+const laterText = (online: boolean) =>
+  online
+    ? 'SampConnect is slow at the moment. It goes by itself.'
+    : 'It goes when you are back online.';
+
+/**
+ * Accept or decline, the same from every place (Requests, a card, Alert, a pop-up). They may have
+ * taken the request back a moment ago: the server then answers with the request as it is.
+ */
+export function useAnswerRequest() {
+  const net = useNetworkOptional();
+  const { toast } = useToast();
+  return async (
+    request: { requestId: string; name: string; circle?: Circle },
+    accept: boolean,
+  ): Promise<boolean> => {
+    if (!net) return false;
+    const { requestId, name } = request;
+    try {
+      const r = await net.act<{ status?: string }>({
+        method: 'POST',
+        path: `/v1/network/requests/${requestId}/respond`,
+        body: {
+          clientActionId: newActionId(),
+          accept,
+          circle: request.circle ?? (isConnect() ? 'friends' : 'business'),
+        },
+        label: `${accept ? 'Accept' : 'Decline'} ${name}`,
+        scopes: ['requests', 'connections'],
+      });
+      if (r === null) toast({ title: 'Saved', description: laterText(net.online), tone: 'info' });
+      else toast({ durationMs: 2500, ...answeredToast(r, accept, name) });
       return true;
     } catch (e) {
       toast({ title: 'That didn’t work', description: errorText(e), tone: 'danger' });
@@ -124,8 +172,9 @@ export function useSendRequest(person: NetworkPerson) {
       });
       toast({
         title: r ? `Request sent to ${firstName(person.displayName)}` : 'Request queued',
-        description: r ? undefined : 'It will be sent when you’re back online.',
+        description: r ? undefined : laterText(net.online),
         tone: 'success',
+        durationMs: r ? 2500 : undefined,
       });
       return 'sent';
     } catch (e) {
@@ -191,7 +240,7 @@ export function ConnectDialog({
         title={step === 'write' ? `Connect with ${first}` : 'Review your request'}
         description={
           step === 'review'
-            ? `This is what ${first} will see.`
+            ? 'Read it once more before it goes.'
             : required
               ? `${first} asks for a short message with every request.`
               : 'Add a message if you like. People accept more often when they know why.'
@@ -336,6 +385,7 @@ export function MainAction({
   onChanged,
   ask = false,
   iconOnly = false,
+  iconClass,
   size: wanted = 'sm',
   className: given = 'w-full rounded-full',
 }: {
@@ -347,10 +397,13 @@ export function MainAction({
   ask?: boolean;
   /** A small round button: the words are read out and shown as a tooltip. */
   iconOnly?: boolean;
+  /** How that small button looks where it should be larger or quieter. */
+  iconClass?: string;
   size?: 'sm' | 'md';
   className?: string;
 }) {
-  const act = useAct();
+  const answerRequest = useAnswerRequest();
+  const { toast } = useToast();
   const send = useSendRequest(person);
   const config = useNetworkConfig();
   const [busy, setBusy] = React.useState(false);
@@ -364,7 +417,7 @@ export function MainAction({
     'min-w-0 active:scale-95',
     (sent || before.current !== r.connection) &&
       'animate-[sc-pop-in_220ms_ease-out] motion-reduce:animate-none',
-    iconOnly ? 'shrink-0 rounded-full' : given,
+    iconOnly ? cn('shrink-0 rounded-full', iconClass) : given,
   );
   const say = (text: string) =>
     iconOnly ? <span className="sr-only">{text}</span> : <span className="truncate">{text}</span>;
@@ -391,14 +444,7 @@ export function MainAction({
   if (r.connection === 'incoming' && r.requestId) {
     const answer = async (accept: boolean) => {
       setBusy(true);
-      await act(
-        'POST',
-        `requests/${r.requestId}/respond`,
-        `${accept ? 'Accept' : 'Decline'} ${person.displayName}`,
-        ['requests', 'connections'],
-        { accept, circle: isConnect() ? 'friends' : 'business' },
-        accept ? `You and ${person.displayName} are connected` : 'Request declined',
-      );
+      await answerRequest({ requestId: r.requestId!, name: person.displayName }, accept);
       setBusy(false);
       onChanged?.();
     };
@@ -435,7 +481,8 @@ export function MainAction({
           onClick={() => setWithdraw(true)}
           data-testid="connect-pending"
         >
-          <Clock /> {say('Pending')}
+          <Clock className={iconOnly || wanted === 'md' ? undefined : 'max-sm:hidden'} />{' '}
+          {say('Pending')}
         </Button>
         {withdraw && r.requestId ? (
           <WithdrawDialog
@@ -449,9 +496,15 @@ export function MainAction({
     );
   const blocked = connectBlockedText(r, config);
   if (!r.canRequest && !blocked) return null;
+  // Too early to ask again: the button says from when, instead of a grey "Connect".
+  const from =
+    r.askAgainAt && new Date(r.askAgainAt).getTime() > Date.now()
+      ? new Date(r.askAgainAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+      : null;
   const connect = async () => {
     if (r.needsMessage) return setWriting('required');
-    if (ask) return setWriting('optional');
+    // A member of a panel never sends words before they are connected: the server drops them.
+    if (ask && !isConnect()) return setWriting('optional');
     setBusy(true);
     const x = await send('', isConnect() ? 'friends' : 'business');
     setBusy(false);
@@ -471,12 +524,25 @@ export function MainAction({
         <Button
           size={size}
           className={className}
-          disabled={busy || !!blocked}
+          disabled={busy}
+          variant={blocked ? 'secondary' : 'primary'}
+          // Still answers a press: on a phone there is no tooltip to say why.
+          aria-disabled={!!blocked}
           aria-label={blocked ? `Connect with ${person.displayName}. ${blocked}` : undefined}
-          onClick={() => void connect()}
+          onClick={() =>
+            blocked
+              ? toast({ title: 'You can’t ask right now', description: blocked, tone: 'info' })
+              : void connect()
+          }
           data-testid="connect"
         >
-          {r.needsMessage ? <PenLine /> : <UserPlus />} {say('Connect')}
+          {from && !iconOnly ? (
+            say(`From ${from}`)
+          ) : (
+            <>
+              {blocked ? <Clock /> : r.needsMessage ? <PenLine /> : <UserPlus />} {say('Connect')}
+            </>
+          )}
         </Button>
       </span>
       {writing ? (
@@ -507,11 +573,24 @@ export function WithdrawDialog({
   onDone?: () => void;
 }) {
   const act = useAct();
+  const limit = useNetworkConfig()?.withdrawals;
+  const history = useNet<RequestHistory>(limit ? '/v1/network/requests/history' : null, [
+    'requests',
+  ]);
+  const since = Date.now() - (limit?.days ?? 0) * 86_400_000;
+  const before = (history.data?.cancelled ?? []).filter(
+    (x) => x.person.userId === person.userId && Date.parse(x.respondedAt ?? '') > since,
+  ).length;
+  const last = !!limit && before + 1 >= limit.max;
   return (
     <ConfirmDialog
       open
       title="Withdraw your request?"
-      description={`${person.displayName} is told that you took it back. It still counts towards your requests this week.`}
+      description={
+        last
+          ? `You took back a request to ${person.displayName} before. If you do it again, you can only ask again after ${limit.days} days.`
+          : `${person.displayName} is told that you took it back. It still counts towards your requests this week.`
+      }
       confirm="Withdraw"
       cancel="Keep it"
       tone="danger"

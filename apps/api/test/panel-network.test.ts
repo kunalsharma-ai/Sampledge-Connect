@@ -1348,10 +1348,13 @@ describe('Discover: sections, quick filters and how it looks', () => {
   it('remembers how somebody likes to look at people', async () => {
     const look = async () =>
       (await as<MyNetworkProfile>(all.dd!, 'GET', '/v1/network/me')).body.look;
-    expect(await look()).toEqual({ view: 'grid', topics: [] });
-    await mine(all.dd!, { look: { view: 'list' } });
+    expect(await look()).toEqual({ view: 'spotlight', topics: [] });
+    await mine(all.dd!, { look: { view: 'orbit' } });
     await mine(all.dd!, { look: { topics: ['Travel'] } });
-    expect(await look()).toEqual({ view: 'list', topics: ['Travel'] });
+    expect(await look()).toEqual({ view: 'orbit', topics: ['Travel'] });
+    // What an app from before the nine looks still sends.
+    await mine(all.dd!, { look: { view: 'cards' } });
+    expect((await look()).view).toBe('split');
     expect((await mine(all.dd!, { look: { view: 'wall' } })).status).toBe(400);
   });
 });

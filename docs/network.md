@@ -82,7 +82,9 @@ people under 18.
 A tap on Connect sends the request. When the other person switched on **Ask for a message**, a window opens to write one,
 then to read it again before it goes. The server refuses a request without it (`message_required`), so no other way in
 exists. Profiles always offer the window, with the message optional. The other person gets a notification with the
-message and Accept, Decline and View profile. Declining tells nobody.
+message and Accept, Decline and View profile. Declining tells nobody. The pop-up of a request (not on
+the Requests page, whose list shows it) has Accept and Decline too, and goes when the request is answered or taken back anywhere. Somebody who accepts a request that
+was just taken back is told that.
 
 ### Weekly limit
 
@@ -92,7 +94,9 @@ give it back. `GET /v1/network/config` has what is left (`allowance`). At the li
 
 ### Asking again
 
-After a decline, or a second withdrawal, the same person can be asked again after 21 days. The same message to more than 5
+After a decline, or a second withdrawal, the same person can be asked again after 21 days.
+The button then says from which date ("From 20 Jan"), a press says why, and the second withdrawal warns first
+(`withdrawals` in `GET /v1/network/config`). The same message to more than 5
 people, more than 15 requests an hour or more than 10 declines pauses sending or shows up in Console →
 Network settings → Suspicious activity (`GET /v1/platform/network/alerts`), where one person can be paused.
 

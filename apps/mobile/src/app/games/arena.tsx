@@ -33,6 +33,7 @@ import { PersonAvatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { FindOpponentHero } from '../../components/games/match/Hero';
 import { GamePicker } from '../../components/games/match/MatchLayer';
+import { OnlinePlayersCard } from '../../components/games/match/Online';
 import { PlayerFace, recordLine } from '../../components/games/match/PlayerFace';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -56,7 +57,6 @@ import { withSection } from '../../ui/section';
 function GamingArenaScreen() {
   const p = useLocalSearchParams<{ section?: string }>();
   const section: MatchSection = p.section === 'brain' ? 'brain' : 'games';
-  const f = useMatchFinder();
   const api = useGamesApi();
   const { arena, refused, failed, reload } = useGamingArena(section);
   const [code, setCode] = useState('');
@@ -114,37 +114,8 @@ function GamingArenaScreen() {
           ) : (
             <>
               <FindOpponentHero section={section} arenaLink={false} />
+              <OnlinePlayersCard section={section} />
               {error ? <Text tone="danger">{error}</Text> : null}
-              <Card icon="eye" title="Looking for a match">
-                {arena.seekers.length ? (
-                  arena.seekers.map((s) => (
-                    <Row
-                      key={s.key}
-                      left={<PlayerFace avatar={s.avatar} name={s.name} size={42} />}
-                      title={s.name}
-                      sub={`${s.game ? `${anyGameById(s.game)?.emoji} ${hubGameTitle(s.game)}` : '🎲 Any game'} · ${s.tier}`}
-                      right={
-                        <Small
-                          title="Play"
-                          disabled={!f || f.looking}
-                          onPress={() =>
-                            void f?.find({
-                              game: s.game,
-                              wants: s.key,
-                              ...(s.game ? {} : { section }),
-                            })
-                          }
-                        />
-                      }
-                    />
-                  ))
-                ) : (
-                  <Text tone="muted">
-                    Nobody is waiting at this moment. Press Find an opponent and be the first: the
-                    next player gets you.
-                  </Text>
-                )}
-              </Card>
               <Card icon="enter" title="Open rooms">
                 {arena.rooms.length ? (
                   arena.rooms.map((r) => (
@@ -659,7 +630,7 @@ function Top({ section, last }: { section: MatchSection; last: string | null }) 
 }
 
 const INVITES: [GamePrefs['invites'], string][] = [
-  ['everyone', 'Everyone I know here'],
+  ['everyone', 'Everyone'],
   ['connections', 'Only my connections'],
   ['nobody', 'Nobody'],
 ];
@@ -693,7 +664,11 @@ function PlayPrefs({ me, onSaved }: { me: PlayerCard; onSaved: () => void }) {
       setError((e as Error).message);
     }
   };
-  const row = (key: 'available' | 'showPhoto' | 'matchNudges', title: string, sub: string) => (
+  const row = (
+    key: 'available' | 'hidden' | 'showPhoto' | 'matchNudges',
+    title: string,
+    sub: string,
+  ) => (
     <View style={styles.head}>
       <View style={{ flex: 1 }}>
         <Text variant="bodyStrong">{title}</Text>
@@ -724,11 +699,16 @@ function PlayPrefs({ me, onSaved }: { me: PlayerCard; onSaved: () => void }) {
       {row(
         'available',
         'Available to play',
-        'Your connections see that you are ready, and we ask you when somebody waits for your game.',
+        'Players can challenge you, and we tell you when somebody waits for an opponent.',
+      )}
+      {row(
+        'hidden',
+        'Appear offline in games',
+        'You are not on the list of online players and nobody can challenge you. You can still look for an opponent.',
       )}
       {row('showPhoto', 'Show my photo', 'Players you don’t know see your photo, not your avatar.')}
       {row('matchNudges', 'Tell me when players are waiting', 'At most once a day.')}
-      <Text variant="bodyStrong">Who may invite me to a game</Text>
+      <Text variant="bodyStrong">Who may challenge or invite me</Text>
       <View style={styles.wrap}>
         {INVITES.map(([id, label]) => (
           <Choice

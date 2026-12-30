@@ -1387,6 +1387,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
         setGameRoomId('leaderboard');
       else if (n.kind === 'game_waiting') {
         // Players are waiting: look for one in that game (docs/multiplayer.md).
+        // A challenge shows by itself wherever you are; here it stands with the online players.
+        if (n.messageId.startsWith('challenge:')) return setModule('games');
         const id = n.messageId.replace(/^find:/, '');
         if (id && sectionOfGame(id) === 'brain') {
           setBrainRoomId(`find:${id}`);
@@ -2481,6 +2483,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
     sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ?? mod?.label ?? 'MySpace';
   /** A match was found or a room opened, from anywhere in the app (docs/multiplayer.md). */
   const openMatch = (roomId: string, game: string) => {
+    if (!view.visible) {
+      // A challenge accepted while the other account was on screen.
+      if (network) void enterNetwork().catch(() => undefined);
+      else enterWork();
+    }
     const brain = sectionOfGame(game) === 'brain';
     if (brain) setBrainRoomId(roomId);
     else setGameRoomId(roomId);
@@ -2522,6 +2529,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       <MatchProvider
         section={view.visible && (module === 'games' || module === 'brain') ? module : null}
         onRoom={openMatch}
+        visible={view.visible}
       >
         <RankingsNavContext.Provider value={rankings}>{page}</RankingsNavContext.Provider>
       </MatchProvider>

@@ -2,6 +2,7 @@
 import * as React from 'react';
 import {
   Ban,
+  ChevronRight,
   Compass,
   Inbox,
   Send,
@@ -18,7 +19,7 @@ import {
   type NetworkProfile,
   type PeopleGroup,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Button, StateView, cn } from '@sampledge/ui';
+import { Avatar, Badge, Button, Skeleton, StateView, cn } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
 import { isConnect } from '@/lib/connect-mode';
 import { useNet, useNetworkConfig } from '@/lib/network';
@@ -41,6 +42,8 @@ import { DiscoverPeople, InviteHub, ToInviteList } from './discover';
 import { Everyone } from './everyone';
 import { NO_QUERY, PeopleToolbar, isAsked, useNetworkLook, type PeopleQuery } from './filters';
 import { Invite } from './invite';
+import { LookButton, LookChooser, useLookStyle } from './look';
+import { OrbitHome, SpotlightHome, StoryHome } from './look-homes';
 import {
   Blocked,
   ConnectionsView,
@@ -53,6 +56,9 @@ import { PeopleSearchBar } from './people-search';
 import { NetworkPreferences, useSetPrivacy } from './preferences';
 import { ProfilePrivacy } from './profile-privacy';
 import { DiscoverSections, PeopleYouMayKnow, RecentlyActive, SuggestedPage } from './suggestions';
+
+/** The globe brings the land with it: only who picks World loads it. */
+const WorldHome = React.lazy(() => import('./world'));
 
 /** The older names of the tabs stay valid: links and notifications use them. */
 export type PeopleTab =
@@ -106,6 +112,10 @@ export function PeopleScreen({
   const { editProfile } = useProfileViewer();
   const config = useNetworkConfig();
   const [page, setPage] = React.useState<Page>(PAGE_OF[initialTab]);
+  const look = useNetworkLook();
+  const [picking, setPicking] = React.useState(false);
+  const [settings, setSettings] = React.useState(false);
+  const discover = page === 'discover';
   const requests = useNet<Requests>('/v1/network/requests', ['requests']);
   const me = useNet<NetworkProfile>('/v1/network/me', ['profile', 'connections', 'follows']);
   const parts = config?.parts;
@@ -153,13 +163,18 @@ export function PeopleScreen({
       </main>
     );
   return (
-    <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="network-screen">
-      <header className="shrink-0 border-b border-border px-2 sm:px-4">
+    <main
+      className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0"
+      style={useLookStyle(look.view)}
+      data-look={look.view}
+      data-testid="network-screen"
+    >
+      <header className="flex shrink-0 items-center gap-3 border-b border-border px-2 sm:px-4">
         <h1 className="sr-only">{name}</h1>
         <div
           role="tablist"
           aria-label={name}
-          className="mx-auto flex max-w-[1240px] gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {nav.map((n) => {
             const on = page === n.id || (n.id === 'discover' && page === 'suggested');
@@ -191,17 +206,39 @@ export function PeopleScreen({
             );
           })}
         </div>
+        {discover && parts?.discovery !== false ? (
+          <LookButton
+            view={look.view}
+            onClick={() => setPicking(true)}
+            className="hidden sm:inline-flex"
+          />
+        ) : null}
       </header>
-      <div ref={top} className="min-h-0 flex-1 overflow-y-auto bg-surface-sunken/40">
-        <div className="mx-auto max-w-[1240px] px-3 py-4 sm:p-5">
+      <div
+        ref={top}
+        className={cn(
+          'min-h-0 flex-1 overflow-y-auto',
+          discover && look.view !== 'classic' ? 'bg-surface/70' : 'bg-surface-sunken/40',
+        )}
+      >
+        <div
+          className={cn(
+            'px-3 py-4 sm:p-5',
+            // The looks use the whole width; lists of lines read better when they end somewhere.
+            page !== 'discover' && page !== 'suggested' && 'mx-auto max-w-[1240px]',
+          )}
+        >
           <div className="flex min-w-0 flex-1 flex-col gap-5" key={page}>
             {page === 'discover' ? (
               <Discover
                 onMessage={onMessage}
                 panel={panel}
                 requests={requests.data}
-                onRequests={() => open('requests')}
-                onSuggested={() => open('suggested')}
+                onPage={open}
+                counts={counts}
+                look={look}
+                onLook={() => setPicking(true)}
+                onSettings={() => setSettings(true)}
               />
             ) : page === 'suggested' ? (
               <SuggestedPage
@@ -237,7 +274,84 @@ export function PeopleScreen({
           </div>
         </div>
       </div>
+      {picking ? (
+        <LookChooser
+          view={look.view}
+          onPick={(v) => {
+            look.setView(v);
+            top.current?.scrollTo({ top: 0 });
+          }}
+          onClose={() => setPicking(false)}
+          onMore={() => setSettings(true)}
+        />
+      ) : null}
+      {settings ? (
+        <NetworkPreferences
+          look={look}
+          onLook={() => {
+            setSettings(false);
+            setPicking(true);
+          }}
+          onClose={() => setSettings(false)}
+        />
+      ) : null}
     </main>
+  );
+}
+
+/** Your numbers and the ways to look around, beside the sections of Classic. */
+function ClassicSide({
+  counts,
+  waiting,
+  onPage,
+  onGroup,
+}: {
+  counts: NetworkProfile['counts'] | undefined;
+  waiting: number;
+  onPage: (p: Page) => void;
+  onGroup: (g: PeopleGroup) => void;
+}) {
+  const parts = useNetworkConfig()?.parts;
+  const line =
+    'flex h-11 w-full items-center justify-between gap-2 rounded-lg px-2 text-start text-label font-normal text-text-muted transition-colors hover:bg-surface-sunken hover:text-text';
+  const box = 'rounded-2xl border border-border bg-surface p-3';
+  const title = 'px-2 pb-1 pt-1 font-display text-body font-extrabold text-text';
+  const numbers: [string, number | null | undefined, Page][] = [
+    ['Connections', counts?.connections, 'connections'],
+    ['Requests', waiting, 'requests'],
+    ...(parts?.follow
+      ? ([
+          ['Followers', counts?.followers, 'follows'],
+          ['Following', counts?.following, 'follows'],
+        ] as [string, number | null | undefined, Page][])
+      : []),
+  ];
+  const browse: [string, PeopleGroup][] = [
+    ['New members', 'new'],
+    ['Your interests', 'interests'],
+    ['Professionals', 'professionals'],
+    ['Mutual connections', 'mutual'],
+    ['Education', 'education'],
+  ];
+  return (
+    <aside className="hidden w-60 shrink-0 flex-col gap-4 @4xl:flex" aria-label="Your network">
+      <div className={box}>
+        <h2 className={title}>Your network</h2>
+        {numbers.map(([label, n, page]) => (
+          <button key={label} type="button" className={line} onClick={() => onPage(page)}>
+            {label} <b className="tabular-nums text-text">{(n ?? 0).toLocaleString()}</b>
+          </button>
+        ))}
+      </div>
+      <div className={box}>
+        <h2 className={title}>Browse</h2>
+        {browse.map(([label, g]) => (
+          <button key={g} type="button" className={line} onClick={() => onGroup(g)}>
+            {label} <ChevronRight className="size-4 rtl:-scale-x-100" aria-hidden />
+          </button>
+        ))}
+      </div>
+    </aside>
   );
 }
 
@@ -251,7 +365,7 @@ function Waiting({ requests, onOpen }: { requests: Requests | undefined; onOpen:
       type="button"
       onClick={onOpen}
       data-testid="requests-waiting"
-      className="flex w-full items-center gap-3 rounded-2xl border border-accent/40 bg-accent-soft p-2.5 pe-4 text-start shadow-sm transition-transform hover:-translate-y-0.5 motion-reduce:hover:translate-y-0"
+      className="flex w-full items-center gap-3 rounded-2xl bg-accent-soft p-3 pe-4 text-start transition-shadow hover:shadow-md"
     >
       <span className="flex shrink-0 -space-x-3 rtl:space-x-reverse">
         {list.slice(0, 3).map((r) => (
@@ -265,15 +379,17 @@ function Waiting({ requests, onOpen }: { requests: Requests | undefined; onOpen:
         ))}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-label font-semibold text-text">
+        <span className="block truncate font-display text-label font-extrabold text-text">
           {names.join(', ')}
           {list.length > 2 ? ` +${list.length - 2}` : ''}
         </span>
         <span className="block text-meta text-text-muted">
-          {list.length === 1 ? 'Wants to connect with you' : 'Want to connect with you'}
+          {list.length === 1 ? 'Wants to connect' : 'Want to connect'}
         </span>
       </span>
-      <span className="shrink-0 text-meta font-semibold text-accent">Answer</span>
+      <span className="flex h-9 shrink-0 items-center rounded-xl bg-accent px-4 text-meta font-bold text-accent-fg">
+        Review
+      </span>
     </button>
   );
 }
@@ -362,20 +478,25 @@ function Discover({
   onMessage,
   panel,
   requests,
-  onRequests,
-  onSuggested,
+  onPage,
+  counts,
+  look: { me, view },
+  onLook,
+  onSettings,
 }: {
   onMessage: ((id: string) => void) | null;
   panel: boolean;
   requests: Requests | undefined;
-  onRequests: () => void;
-  onSuggested: () => void;
+  onPage: (p: Page) => void;
+  counts: NetworkProfile['counts'] | undefined;
+  look: ReturnType<typeof useNetworkLook>;
+  /** Opens "Pick your look". */
+  onLook: () => void;
+  onSettings: () => void;
 }) {
   const parts = useNetworkConfig()?.parts;
-  const { me, view, setView } = useNetworkLook();
   const setPrivacy = useSetPrivacy();
   const [query, setQuery] = React.useState<PeopleQuery>(NO_QUERY);
-  const [settings, setSettings] = React.useState(false);
   /** The search with degrees, open to work and saved leads (SampConnect's own app). */
   const [full, setFull] = React.useState(false);
   const group = (g: PeopleGroup) => setQuery({ ...NO_QUERY, sort: query.sort, groups: [g] });
@@ -395,7 +516,7 @@ function Discover({
   const status = results === 'hiring' ? 'hiring' : results === 'freelance' ? 'freelance' : null;
   const asked: PeopleQuery =
     words && status ? { ...query, picks: { ...query.picks, status: [status] } } : query;
-  const look: JobSearch = { ...jobQuery, text: query.text };
+  const jobLook: JobSearch = { ...jobQuery, text: query.text };
   if (parts && !parts.discovery)
     return parts.suggestions ? (
       <PeopleYouMayKnow onMessage={onMessage} />
@@ -406,15 +527,20 @@ function Discover({
         description="Your connections and requests are still here."
       />
     );
+  const home = !isAsked(query);
+  const onRequests = () => onPage('requests');
+  const onConnections = () => onPage('connections');
+  const strip = <Waiting requests={requests} onOpen={onRequests} />;
+  const everyone = <Everyone onMessage={onMessage} query={asked} onQuery={setQuery} view={view} />;
   return (
-    <>
+    <div className="@container flex min-w-0 flex-col gap-5">
       <PeopleToolbar
         value={query}
         onChange={(q) => {
           setFull(false);
           setQuery(q);
         }}
-        onNearby={me && !me.privacy.nearby ? () => setSettings(true) : undefined}
+        onNearby={me && !me.privacy.nearby ? onSettings : undefined}
         search={
           panel ? undefined : <PeopleSearchBar value={query.text} onChange={text} onSubmit={text} />
         }
@@ -422,22 +548,26 @@ function Discover({
         other={
           showJobs
             ? {
-                filters: <JobFilterButton value={look} onChange={setJobQuery} />,
-                chips: <JobChips value={look} onChange={setJobQuery} />,
+                filters: <JobFilterButton value={jobLook} onChange={setJobQuery} />,
+                chips: <JobChips value={jobLook} onChange={setJobQuery} />,
               }
             : undefined
         }
         end={
-          <Button
-            variant="secondary"
-            aria-label="Your Network, your way"
-            title="Your Network, your way"
-            className="h-11 w-11 shrink-0 rounded-full p-0"
-            onClick={() => setSettings(true)}
-            data-testid="network-settings"
-          >
-            <UserRoundCog />
-          </Button>
+          <>
+            <Button
+              variant="secondary"
+              aria-label="Your Network, your way"
+              title="Your Network, your way"
+              className="hidden h-11 w-11 shrink-0 rounded-full p-0 sm:inline-flex"
+              onClick={onSettings}
+              data-testid="network-settings"
+            >
+              <UserRoundCog />
+            </Button>
+            {/* On a phone the same settings are at the foot of "Pick your look". */}
+            <LookButton small view={view} onClick={onLook} className="sm:hidden" />
+          </>
         }
       >
         {panel
@@ -459,7 +589,7 @@ function Discover({
       </PeopleToolbar>
       {showJobs ? (
         <JobResults
-          query={look}
+          query={jobLook}
           onQuery={(q) => {
             setJobQuery(q);
             if (!jobAsked(q)) text('');
@@ -475,37 +605,76 @@ function Discover({
         />
       ) : (
         <>
-          {isAsked(query) ? null : (
-            <>
-              <Waiting requests={requests} onOpen={onRequests} />
-              {parts?.recentlyActive ? <RecentlyActive /> : null}
-              {parts?.suggestions ? (
-                <PeopleYouMayKnow onMessage={onMessage} onMore={onSuggested} />
-              ) : null}
-              <DiscoverSections
-                onMessage={onMessage}
-                onGroup={group}
-                onTopic={(t) =>
-                  setQuery({ ...NO_QUERY, sort: query.sort, fields: { interest: t } })
-                }
-                onNearby={() => void setPrivacy({ nearby: !me?.privacy.nearby })}
-              />
-            </>
-          )}
           {words && jobs && results === 'all' ? (
             <JobsForWords text={words} onAll={() => setChosen('jobs')} />
           ) : null}
-          <Everyone
-            onMessage={onMessage}
-            query={asked}
-            onQuery={setQuery}
-            view={view}
-            onView={setView}
-          />
+          {!home ? (
+            everyone
+          ) : view === 'classic' ? (
+            <div className="flex items-start gap-5">
+              <ClassicSide
+                counts={counts}
+                waiting={requests?.incoming.length ?? 0}
+                onPage={onPage}
+                onGroup={group}
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-4">
+                {strip}
+                {parts?.recentlyActive ? <RecentlyActive /> : null}
+                {parts?.suggestions ? (
+                  <PeopleYouMayKnow onMessage={onMessage} onMore={() => onPage('suggested')} />
+                ) : null}
+                <DiscoverSections
+                  onMessage={onMessage}
+                  onGroup={group}
+                  onTopic={(t) =>
+                    setQuery({ ...NO_QUERY, sort: query.sort, fields: { interest: t } })
+                  }
+                  onNearby={() => void setPrivacy({ nearby: !me?.privacy.nearby })}
+                />
+                {everyone}
+              </div>
+            </div>
+          ) : (
+            <>
+              {view === 'spotlight' ? (
+                <SpotlightHome onMessage={onMessage} requests={requests} onRequests={onRequests} />
+              ) : view === 'orbit' ? (
+                <OrbitHome
+                  onMessage={onMessage}
+                  requests={requests}
+                  onRequests={onRequests}
+                  onConnections={onConnections}
+                />
+              ) : view === 'story' ? (
+                <StoryHome
+                  onMessage={onMessage}
+                  requests={requests}
+                  onRequests={onRequests}
+                  onConnections={onConnections}
+                  onGroup={group}
+                />
+              ) : (
+                strip
+              )}
+              {view === 'world' ? (
+                <React.Suspense
+                  fallback={<Skeleton className="h-[34rem] w-full rounded-3xl opacity-60" />}
+                >
+                  <WorldHome
+                    onMessage={onMessage}
+                    onCountries={(countries) =>
+                      setQuery({ ...NO_QUERY, sort: query.sort, picks: { countries } })
+                    }
+                  />
+                </React.Suspense>
+              ) : null}
+              {everyone}
+            </>
+          )}
         </>
       )}
-      {settings ? <NetworkPreferences onClose={() => setSettings(false)} /> : null}
-    </>
+    </div>
   );
 }
 

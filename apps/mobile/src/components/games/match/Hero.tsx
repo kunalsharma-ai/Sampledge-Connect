@@ -112,7 +112,7 @@ export function FindOpponentHero({
       </Pressable>
       {arena ? (
         <View style={styles.row} testID="arena-numbers">
-          <Num dot text={`${arena.online} player${arena.online === 1 ? '' : 's'} online`} />
+          <Num dot text={`${arena.online} other player${arena.online === 1 ? '' : 's'} online`} />
           <Num text={`${arena.searching} looking for a match`} />
           <Num text={`${arena.playing} playing now`} />
         </View>
@@ -182,10 +182,7 @@ export function FloatingFind({ section, show }: { section: MatchSection; show: b
         end={{ x: 1, y: 0 }}
         style={styles.floatIn}
       >
-        <Text style={{ fontSize: 18, lineHeight: 24 }}>⚔️</Text>
-        <Text variant="label" style={styles.white}>
-          Find an opponent
-        </Text>
+        <Text style={{ fontSize: 20, lineHeight: 26 }}>⚔️</Text>
       </LinearGradient>
     </Pressable>
   );
@@ -373,12 +370,11 @@ const styles = StyleSheet.create({
   link: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   float: { position: 'absolute', right: 16, borderRadius: 999, elevation: 8 },
   floatIn: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'center',
     borderRadius: 999,
-    paddingHorizontal: 18,
-    minHeight: 48,
+    width: 52,
+    height: 52,
   },
   main: {
     flexDirection: 'row',
