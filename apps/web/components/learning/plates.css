@@ -97,7 +97,7 @@
 /* Line drawings are printed on the page itself, so their paper takes its colour. */
 .pl[data-kind='drawing'] .pl-frame,
 .pl[data-kind='diagram'] .pl-frame {
-  background: #fffdf8;
+  background: #fff;
 }
 .pl[data-kind='drawing'] .pl-frame {
   padding: 0.75rem;
