@@ -109,7 +109,7 @@ const CSS = `
 .gb-live-pad{display:none;width:100%;justify-content:space-between;gap:10px}
 .gb-live-pad>div{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
 .gb-live-pad button{min-width:62px;height:54px;border-radius:16px!important;font-size:14px!important;font-weight:800;background:#e2e8f0;color:#0f172a;box-shadow:0 4px 0 #94a3b8;touch-action:none;-webkit-user-select:none;user-select:none}
-.gb-live-pad .go{height:117px;font-size:24px!important}
+.gb-live-pad .go{height:104px;font-size:24px!important}
 .gb-live-pad .txt{font-size:15px!important}
 .gb-live-pad button.on{transform:translateY(3px);box-shadow:0 1px 0 #94a3b8}
 .gb-live-pad .main{background:#4f46e5;color:#fff;box-shadow:0 4px 0 #312e81}

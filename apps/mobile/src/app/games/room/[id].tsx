@@ -97,7 +97,12 @@ function RoomScreen() {
   // the buttons of the ring.
   const liveGame =
     room?.kind === 'live' && room.status === 'active' ? (room.board as LiveRoomState).game : null;
-  const tableH = Math.round(Math.min(screenH * 0.58, Math.max(300, (screenW - 130) / 0.655)));
+  const tableH = Math.round(
+    liveGame === 'gridrivals' || liveGame === 'lastbot'
+      ? // On a short screen the board gives way, so that the buttons under it are in sight.
+        Math.max(240, Math.min(screenH * 0.58, screenH - 380))
+      : Math.min(screenH * 0.58, Math.max(300, (screenW - 130) / 0.655)),
+  );
   const chatPlace = liveGame
     ? { width: 46, height: 46, right: liveGame === 'puckclash' ? 8 : (screenW - 46) / 2 }
     : null;
