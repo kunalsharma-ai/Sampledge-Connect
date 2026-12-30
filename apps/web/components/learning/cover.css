@@ -504,62 +504,150 @@
 }
 
 .cv-opening {
+  --bk-s: 1;
+  --bk-ms: 1.55s;
   position: absolute;
   inset: 0;
   z-index: 40;
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 45%, #2a2320, #0c0a09);
-  perspective: 1500px;
-  animation: cv-away 0.3s ease-in 0.78s forwards;
+  background: radial-gradient(
+    ellipse at 50% 42%,
+    color-mix(in srgb, var(--cv-d) 78%, #fff),
+    color-mix(in srgb, var(--cv-d) 55%, #000) 78%
+  );
+  perspective: 1700px;
+  animation: bk-away var(--bk-ms) linear both;
+}
+/* A book that is read from right to left has its spine on the other side. */
+.cv-opening[data-rtl='yes'] {
+  --bk-s: -1;
+}
+/* Closing is opening backwards, a little faster. */
+.cv-opening[data-way='close'] {
+  --bk-ms: 0.95s;
+}
+.cv-opening[data-way='close'],
+.cv-opening[data-way='close'] * {
+  animation-direction: reverse !important;
 }
 .cv-open-book {
   position: relative;
   display: block;
-  width: min(15rem, 52vw);
+  width: min(17rem, 44vw, 42vh);
   aspect-ratio: 2 / 3;
   transform-style: preserve-3d;
-  animation: cv-come 1.05s cubic-bezier(0.5, 0, 0.3, 1) both;
+  animation: bk-come var(--bk-ms) cubic-bezier(0.45, 0, 0.25, 1) both;
 }
 .cv-open-book > * {
   position: absolute;
   inset: 0;
+  transform-origin: calc(50% - 50% * var(--bk-s)) 50%;
 }
-.cv-open-book > .cv {
-  perspective: none;
-  transform-origin: 0 50%;
-  animation: cv-turn 0.85s cubic-bezier(0.5, 0, 0.3, 1) 0.1s both;
+/* The back cover with the block of pages on it, and the shadow of the whole book. */
+.bk-back {
+  inset: -0.35rem !important;
+  border-radius: 0.4rem;
+  background: var(--cv-d);
+  box-shadow: 0 2.6rem 3.4rem -0.8rem rgb(0 0 0 / 0.7);
+  transform: translateZ(-0.7rem);
 }
-.cv-page {
-  border-radius: 1px 6px 6px 1px;
-  background: linear-gradient(90deg, #d8ccb4, #fbf6ea 9%, #fffdf6);
-  transform-origin: 0 50%;
+.bk-block {
+  border-radius: 0.2rem;
+  background: linear-gradient(calc(90deg * var(--bk-s)), #cdbf9f, #fbf6ea 10%, #fffdf6);
+  box-shadow:
+    calc(0.18rem * var(--bk-s)) 0.1rem 0 #e8dcc4,
+    calc(0.36rem * var(--bk-s)) 0.2rem 0 #fbf3e2,
+    calc(0.54rem * var(--bk-s)) 0.3rem 0 #d9caa9;
 }
-.cv-page-2 {
-  animation: cv-turn 0.8s cubic-bezier(0.5, 0, 0.3, 1) 0.2s both;
+.bk-page {
+  border-radius: 0.2rem;
+  background: linear-gradient(calc(90deg * var(--bk-s)), #d8ccb4, #fbf6ea 9%, #fffdf6);
+  animation: bk-turn var(--bk-ms) cubic-bezier(0.45, 0, 0.25, 1) both;
 }
-.cv-page-3 {
-  animation: cv-turn 0.8s cubic-bezier(0.5, 0, 0.3, 1) 0.28s both;
+.bk-page-2 {
+  animation-name: bk-turn-2;
 }
-@keyframes cv-come {
-  from {
-    transform: rotateX(14deg) scale(0.86);
+.bk-page-3 {
+  animation-name: bk-turn-3;
+}
+.bk-front {
+  transform-style: preserve-3d;
+  animation: bk-turn-0 var(--bk-ms) cubic-bezier(0.45, 0, 0.25, 1) both;
+}
+.bk-front > * {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+}
+/* Behind the front cover while it turns: paper, not the letters the wrong way round. */
+.bk-in {
+  border: 0.35rem solid var(--cv-d);
+  border-radius: 0.4rem;
+  background: linear-gradient(calc(270deg * var(--bk-s)), #cbbd9f, #f3ead8 14%);
+  transform: rotateY(180deg);
+}
+@keyframes bk-come {
+  0% {
+    transform: rotateX(16deg) scale(0.86);
   }
-  60% {
-    transform: translateX(38%) scale(1.05);
+  14% {
+    transform: rotateX(16deg) scale(0.9);
   }
-  to {
-    transform: translateX(38%) scale(1.7);
+  68% {
+    transform: rotateX(8deg) translateX(calc(50% * var(--bk-s))) scale(1);
   }
-}
-@keyframes cv-turn {
-  to {
-    transform: rotateY(-168deg);
+  100% {
+    transform: rotateX(0) translateX(0) scale(2.4);
   }
 }
-@keyframes cv-away {
-  to {
+@keyframes bk-turn-0 {
+  0%,
+  10% {
+    transform: rotateY(0);
+  }
+  64%,
+  100% {
+    transform: rotateY(calc(-180deg * var(--bk-s)));
+  }
+}
+@keyframes bk-turn {
+  0%,
+  20% {
+    transform: rotateY(0);
+  }
+  72%,
+  100% {
+    transform: rotateY(calc(-179deg * var(--bk-s)));
+  }
+}
+@keyframes bk-turn-2 {
+  0%,
+  27% {
+    transform: rotateY(0);
+  }
+  80%,
+  100% {
+    transform: rotateY(calc(-178deg * var(--bk-s)));
+  }
+}
+@keyframes bk-turn-3 {
+  0%,
+  35% {
+    transform: rotateY(0);
+  }
+  90%,
+  100% {
+    transform: rotateY(calc(-177deg * var(--bk-s)));
+  }
+}
+@keyframes bk-away {
+  0%,
+  78% {
+    opacity: 1;
+  }
+  100% {
     opacity: 0;
   }
 }
@@ -572,28 +660,6 @@
   [data-lh-motion='full'] :is(.group\/story, .cv-tilt):hover .cv-slow > * {
     scale: 1.045;
   }
-}
-
-/* Behind the front cover while it turns: paper, not the letters the wrong way round. */
-.cv-open-book .cv {
-  container-type: normal;
-}
-.cv-open-book .cv-board {
-  container-type: inline-size;
-  backface-visibility: hidden;
-}
-.cv-open-book > .cv,
-.cv-open-book > .cv::before {
-  transform-style: preserve-3d;
-}
-.cv-open-book > .cv::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 4px;
-  background: linear-gradient(90deg, #cbbd9f, #efe6d2 12%);
-  transform: rotateY(180deg);
-  backface-visibility: hidden;
 }
 
 /* ── the looks of the home rows (docs/learning-hub.md → Digital library) ── */

@@ -172,23 +172,38 @@ export const Scene = React.memo(function Scene({
   );
 }); // prettier-ignore
 
-/** The book opens before the reader comes: a second of paper, or nothing at all with less movement. */
-export function Opening({ book, onDone }: { book: Covered; onDone: () => void }) {
+/** The cover turns and the pages follow before the reader comes; leaving closes the book again. */
+export function Opening({
+  book,
+  way = 'open',
+  onDone,
+}: {
+  book: Covered;
+  way?: 'open' | 'close';
+  onDone: () => void;
+}) {
   const done = React.useRef(onDone);
   done.current = onDone;
   React.useEffect(() => {
-    const t = setTimeout(() => done.current(), 1050);
+    const t = setTimeout(() => done.current(), way === 'open' ? 1550 : 950);
     return () => clearTimeout(t);
-  }, []);
+  }, [way]);
+  const c = React.useMemo(() => learnCover(book), [book]);
+  // Nobody has to wait for it: a press goes straight on.
   return (
-    <div className="cv-opening" role="status" data-testid="book-opening">
-      <span className="sr-only">Opening {book.title}</span>
+    <div className="cv-opening" role="status" data-way={way} data-rtl={(book.rtl ?? learnRtl(book.lang)) ? 'yes' : 'no'} style={toneVars(c.tone, c.scene)} onPointerDown={() => done.current()} data-testid={`book-${way === 'open' ? 'opening' : 'closing'}`}>
+      <span className="sr-only">{way === 'open' ? 'Opening' : 'Closing'} {book.title}</span>
       <span aria-hidden className="cv-open-book">
-        <span className="cv-page" />
-        <span className="cv-page cv-page-2" />
-        <span className="cv-page cv-page-3" />
-        <Cover book={book} eager sizes="260px" />
+        <span className="bk-back" />
+        <span className="bk-block" />
+        <span className="bk-page bk-page-3" />
+        <span className="bk-page bk-page-2" />
+        <span className="bk-page" />
+        <span className="bk-front">
+          <span className="bk-in" />
+          <Cover book={book} eager sizes="300px" />
+        </span>
       </span>
     </div>
-  );
+  ); // prettier-ignore
 }

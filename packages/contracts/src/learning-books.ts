@@ -302,7 +302,41 @@ export interface LearnBookPart {
   blocks: LearnBlock[];
   /** What the library's admins wrote for the end of this chapter; it is never in the text itself. */
   aid?: LearnAid | null;
+  /** Pictures that belong between its paragraphs. Never in the text, so no note loses its place. */
+  art?: LearnPicture[];
+  /** Quotation and date cards may stand in this book. */
+  cards?: boolean;
 }
+
+// ─── pictures between the paragraphs ────────────────────────────────────────
+
+/** drawing: from the printed book itself. photo: a place, person or thing the paragraph names. */
+export const LEARN_PICTURE_KINDS = {
+  drawing: 'Drawing from the book',
+  photo: 'Picture of what is named here',
+  picture: 'Picture added by the team',
+  diagram: 'Diagram added by the team',
+} as const;
+export type LearnPictureKind = keyof typeof LEARN_PICTURE_KINDS;
+export interface LearnPicture {
+  id: string;
+  /** Id for /v1/learning/books/pictures. */
+  pic: string;
+  kind: LearnPictureKind;
+  /** It stands after the paragraph with this number; -1: before the first one. */
+  after: number;
+  w: number;
+  h: number;
+  /** For people who can't see it. */
+  alt: string;
+  caption: string;
+  /** Who made it and under which licence. */
+  credit: string;
+  licence: string;
+  /** Page of the source. */
+  link: string;
+}
+export const LEARN_PICTURES_MOST = 24;
 
 // ─── after a chapter ────────────────────────────────────────────────────────
 

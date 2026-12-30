@@ -135,18 +135,3 @@ export function ChapterEnd({
     </section>
   ); // prettier-ignore
 }
-
-/** A leaf goes over the page while the next one is already underneath. */
-export function useLeaf(on: boolean) {
-  const [leaf, setLeaf] = React.useState<{ d: 1 | -1; key: number } | null>(null);
-  const turn = React.useCallback(
-    (d: 1 | -1) => on && setLeaf((l) => ({ d, key: (l?.key ?? 0) + 1 })),
-    [on],
-  );
-  const view = leaf ? (
-    <div key={leaf.key} aria-hidden className="rd-turn" data-to={leaf.d > 0 ? 'right' : 'left'}>
-      <div className="rd-leaf" onAnimationEnd={() => setLeaf(null)} />
-    </div>
-  ) : null;
-  return { turn, view };
-}

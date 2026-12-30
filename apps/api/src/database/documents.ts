@@ -3904,6 +3904,11 @@ export interface LearnBookDoc
   pages?: import('@sampledge/contracts').LearnBookPic[];
   /** Fingerprint of the file, so nobody adds it twice. */
   hash?: string;
+  /** Pictures in the text: version of the list it was looked through for; its own drawings are in. */
+  art?: number;
+  drawn?: boolean;
+  /** False: no quotation or date cards between its paragraphs. */
+  cards?: boolean;
 }
 /** A page of a comic or a cover. `data` is there once somebody has looked at it. */
 export interface LearnBookPicDoc {
@@ -3921,6 +3926,8 @@ export interface LearnBookPicDoc {
   tries: number;
   triedAt: Date | null;
   createdAt: Date;
+  /** A drawing readers wait for: it is fetched before anybody turns to it. */
+  want?: boolean;
 }
 /** What the admins did in the library (docs/learning-hub.md → Digital library). */
 export interface LearnLibraryLogDoc {
@@ -3940,6 +3947,8 @@ export interface LearnBookPartDoc {
   blocks: import('@sampledge/contracts').LearnBlock[];
   /** Key points and more, written by the library's admins. */
   aid?: import('@sampledge/contracts').LearnAid;
+  /** Pictures between its paragraphs (docs/learning-hub.md → Books → Pictures). */
+  art?: import('../learning/book-art.js').PartArt[];
 }
 /** One person and one book. Only that person can read it. */
 export interface LearnReadingDoc {
