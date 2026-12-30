@@ -451,6 +451,8 @@ export class ConnectEngine {
     gameWaiting: { game: string | null; name?: string; key?: string; roomId?: string };
     gameLobby: { at: number };
     gameChallenges: import('@sampledge/contracts').MyChallenges;
+    gameParty: import('@sampledge/contracts').MyParty;
+    gameWatch: import('@sampledge/contracts').WatchNews;
     streaks: { scope: 'me' | 'friends' | null };
     /** Your avatar, looks or avatar privacy changed on some device. */
     avatar: { scope: 'me' };
@@ -789,6 +791,8 @@ export class ConnectEngine {
         this.realtime.events.on('gameWaiting', (e) => this.events.emit('gameWaiting', e)),
         this.realtime.events.on('gameLobby', (e) => this.events.emit('gameLobby', e)),
         this.realtime.events.on('gameChallenges', (e) => this.events.emit('gameChallenges', e)),
+        this.realtime.events.on('gameParty', (e) => this.events.emit('gameParty', e)),
+        this.realtime.events.on('gameWatch', (e) => this.events.emit('gameWatch', e)),
         this.realtime.events.on('gameRanks', (e) => this.events.emit('gameRanks', e)),
         this.realtime.events.on('streaks', (e) => this.events.emit('streaks', e)),
         this.realtime.events.on('avatar', (e) => this.events.emit('avatar', e)),

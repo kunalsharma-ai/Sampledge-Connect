@@ -121,6 +121,8 @@ import { newsInMemoryMigration } from './203-news-in-memory.js';
 import { greatBooksMigration } from './203-great-books.js';
 import { gameChallengesMigration } from './202-game-challenges.js';
 import { gameBattlesMigration } from './203-game-battles.js';
+import { openCupsMigration } from './204-open-cups.js';
+import { gamePartiesMigration } from './205-game-parties.js';
 import { gameMatchingMigration } from './192-game-matching.js';
 import { networkRedesignMigration } from './173-network-redesign.js';
 import { liveSocialMigration } from './172-live-social.js';
@@ -344,6 +346,8 @@ export const MIGRATIONS: Migration[] = [
   greatBooksMigration,
   gameChallengesMigration,
   gameBattlesMigration,
+  openCupsMigration,
+  gamePartiesMigration,
 ];
 
 /**

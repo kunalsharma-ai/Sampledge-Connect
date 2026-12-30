@@ -103,6 +103,17 @@ export class MatchPeople {
     return this.people.mayMeet(a, b);
   }
 
+  /** May these two be together at all, whatever they play? */
+  async mayMeet(tenantId: string, a: string, b: string): Promise<boolean> {
+    const [x, y, blocked] = await Promise.all([
+      this.sections(tenantId, a),
+      this.sections(tenantId, b),
+      this.blocked(tenantId, a),
+    ]);
+    if (!x.some((s) => y.includes(s)) || blocked.includes(b)) return false;
+    return !(await this.network.isNetwork(tenantId)) || this.people.mayMeet(a, b);
+  }
+
   /** Is this game there for everybody of these people (Console, workspace settings)? */
   async mayPlay(tenantId: string, users: string[], game: string): Promise<HubGame | null> {
     const g = HUB_GAME_BY_ID[game] ?? (brainGame(game) as HubGame | null) ?? null;

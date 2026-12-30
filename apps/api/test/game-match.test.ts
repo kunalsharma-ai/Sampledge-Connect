@@ -4,11 +4,13 @@ import {
   uuidv7,
   type GamerNames,
   type GamingArena,
+  type GamingProfile,
   type LeaderboardRow,
   type MatchFinder,
   type MyChallenges,
   type MyGames,
   type MyMatches,
+  type MyParty,
   type NotificationPage,
   type OnlinePlayers,
   type PanelLaunchTicket,
@@ -16,6 +18,8 @@ import {
   type RoomView,
   type Session,
   type SoloSession,
+  type WatchRow,
+  type WatchView,
 } from '@sampledge/contracts';
 import { GameChallengeService } from '../src/games-hub/game-challenge.service.js';
 import { GameMatchService } from '../src/games-hub/game-match.service.js';
@@ -1132,6 +1136,233 @@ describe('Battle Rooms', () => {
     expect(f.offer!.game).toBeTruthy();
     expect(f.offer!.yourGame).toBeNull();
     await clear();
+  });
+});
+
+describe('Gaming Party', () => {
+  type P = MyParty & Err;
+  const mine = async (s: Session) => (await get<P>(s, 'party')).body;
+  const find1 = async (s: Session, name: string) =>
+    (await get<OnlinePlayers>(s, `players?q=${name}`)).body.players[0]!;
+  const names = new Map<Session, string>();
+  const ask = async (s: Session, whom: Session) =>
+    post<P>(s, 'party/invite', { key: (await find1(s, names.get(whom)!)).key });
+  const yes = async (s: Session) =>
+    post<P>(s, 'party/answer', { id: (await mine(s)).invites[0]!.id, action: 'accept' });
+  let socks: Awaited<ReturnType<typeof connect>>[] = [];
+  beforeAll(async () => {
+    names.set(ana, 'Partyana').set(ben, 'Partyben').set(cai, 'Partycai').set(gus, 'Partygus');
+    for (const [s, name] of names)
+      expect((await as(s, 'PUT', '/v1/games/me/name', { name })).status).toBe(200);
+  });
+  beforeEach(async () => {
+    await db.for(net).game_parties.deleteMany({});
+    await db.for(net).game_rooms.deleteMany({ status: { $in: ['lobby', 'active'] } });
+    for (const s of [ana, ben, gus]) socks.push(await connect(h, s.accessToken));
+    await until(async () => (await get<OnlinePlayers>(cai, 'players')).body.online === 3);
+  });
+  afterEach(async () => {
+    socks.forEach((x) => x.close());
+    socks = [];
+    await until(async () => (await get<OnlinePlayers>(cai, 'players')).body.online === 0);
+  });
+
+  it('strangers get together, play one game after another, and stay together', async () => {
+    const heard = nextEvent(socks[1]!, 'game-match:party');
+    const r = await ask(ana, ben);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.party!.members).toMatchObject([{ me: true, leader: true, name: 'Partyana' }]);
+    expect(r.body.party!.invited).toMatchObject([{ name: 'Partyben' }]);
+    expect((await heard).invites[0]).toMatchObject({ from: { name: 'Partyana' }, size: 1 });
+    // One who is alone has nobody to play with yet.
+    const play = (s: Session, body: object) =>
+      post<RoomView & Err>(s, 'party/play', { clientId: uuidv7(), ...body });
+    expect((await play(ana, { game: 'chess', size: 2 })).status).toBe(409);
+    expect((await yes(ben)).body.party!.members).toHaveLength(2);
+
+    // Two: a game for two starts as soon as the other one comes.
+    expect((await play(ben, { game: 'chess', size: 2 })).status).toBe(403);
+    const one = await play(ana, { game: 'tictactoe', size: 2 });
+    expect(one.status, JSON.stringify(one.body)).toBe(200);
+    expect((await mine(ben)).party!.room).toMatchObject({ game: 'tictactoe', joined: false });
+    const came = await post<RoomView & Err>(ben, 'party/enter');
+    expect(came.status, JSON.stringify(came.body)).toBe(200);
+    expect(came.body).toMatchObject({ roomId: one.body.roomId, status: 'active' });
+    expect(JSON.stringify(came.body)).not.toContain(ana.user.userId);
+    expect((await play(ana, { game: 'dots', size: 2 })).status).toBe(409);
+    await playOut(one.body.roomId, ana, ben);
+    expect((await mine(ben)).party).toMatchObject({ room: null });
+
+    // A third one with the code; then a game from Brain Arena for all three.
+    const code = (await mine(ana)).party!.code;
+    expect((await post(gus, 'party/join', { code: 'ZZZZZZZ' })).status).toBe(404);
+    expect((await post<P>(gus, 'party/join', { code })).body.party!.members).toHaveLength(3);
+    expect((await play(ana, { game: 'chess', size: 2 })).status).toBe(400);
+    const two = await play(ana, { game: 'brain-quickcalc', size: 3 });
+    expect(two.status, JSON.stringify(two.body)).toBe(200);
+    for (const s of [ben, gus]) await post(s, 'party/enter');
+    for (const s of [ana, ben, gus]) await act(s, two.body.roomId, { action: 'ready' });
+    expect(await room(gus, two.body.roomId)).toMatchObject({ status: 'active', max: 3 });
+    const all = await mine(gus);
+    expect(all.party!.members).toHaveLength(3);
+    for (const s of [ana, ben]) expect(JSON.stringify(all)).not.toContain(s.user.userId);
+    expect(JSON.stringify(all)).not.toContain('Secret');
+  });
+
+  it('others are only let into the free places when the host says so', async () => {
+    await ask(ana, ben);
+    await yes(ben);
+    const r = await post<RoomView & Err>(ana, 'party/play', {
+      clientId: uuidv7(),
+      game: 'ludo',
+      size: 4,
+    });
+    const id = r.body.roomId;
+    const quick = () =>
+      post<RoomView>(gus, 'battle', { clientId: uuidv7(), game: 'ludo', size: 4 });
+    const own = (await quick()).body.roomId;
+    expect(own).not.toBe(id);
+    await act(gus, own, { action: 'leave' });
+    await post(ben, 'party/enter');
+    expect((await post(ben, `rooms/${id}/fill`)).status).toBe(409);
+    // Not past the service, which knows what strangers may play.
+    expect((await act(ana, id, { action: 'fill' })).status).toBe(409);
+    expect((await post<RoomView>(ana, `rooms/${id}/fill`)).body.battle!.fill).toBe(true);
+    expect((await quick()).body.roomId).toBe(id);
+  });
+
+  it('leaving, leading and taking out', async () => {
+    await ask(ana, ben);
+    await ask(ana, gus);
+    for (const s of [ben, gus]) await yes(s);
+    const key = async (s: Session, whom: Session) =>
+      (await mine(s)).party!.members.find((m) => m.name === names.get(whom))!.key;
+    expect(
+      (await post(ben, 'party/member', { key: await key(ben, gus), action: 'remove' })).status,
+    ).toBe(403);
+    await post(ana, 'party/member', { key: await key(ana, ben), action: 'lead' });
+    expect((await mine(gus)).party!.members[0]).toMatchObject({ name: 'Partyben', leader: true });
+    await post(ben, 'party/member', { key: await key(ben, gus), action: 'remove' });
+    expect((await mine(gus)).party).toBeNull();
+    // The leader goes: the next one leads. The last one closes it.
+    await post(ben, 'party/leave');
+    expect((await mine(ana)).party!.members).toMatchObject([{ me: true, leader: true }]);
+    await post(ana, 'party/leave');
+    expect(await db.for(net).game_parties.countDocuments({})).toBe(0);
+  });
+
+  it('never two parties, never a teen, never blocked people', async () => {
+    await ask(ana, gus);
+    await ask(ben, gus);
+    const { invites } = await mine(gus);
+    expect(invites).toHaveLength(2);
+    await Promise.all(
+      invites.map((i) => post(gus, 'party/answer', { id: i.id, action: 'accept' })),
+    );
+    expect(
+      await db.for(net).game_parties.countDocuments({ members: gus.user.userId } as never),
+    ).toBe(1);
+    expect((await get(kid, 'party')).status).toBe(403);
+    expect((await post(kid, 'party')).status).toBe(403);
+    expect((await post(ana, 'party/invite', { userId: ben.user.userId })).status).toBe(404);
+
+    // A no is a no for a while; blocking keeps them apart from then on.
+    await db.for(net).game_parties.deleteMany({});
+    await ask(ana, ben);
+    const id = (await mine(ben)).invites[0]!.id;
+    await post(ben, 'party/answer', { id, action: 'decline' });
+    expect((await ask(ana, ben)).status).toBe(409);
+    await db.for(net).game_parties.deleteMany({});
+    await ask(ana, ben);
+    await yes(ben);
+    await db.for(net).network_blocks.insertOne({
+      userId: ana.user.userId,
+      blockedUserId: ben.user.userId,
+      createdAt: new Date(),
+    } as never);
+    expect((await mine(ben)).party).toBeNull();
+    expect((await mine(ana)).party!.members).toHaveLength(1);
+    const code = (await mine(ana)).party!.code;
+    expect((await post(ben, 'party/join', { code })).status).toBe(404);
+    await db.for(net).network_blocks.deleteMany({ userId: ana.user.userId });
+  });
+
+  it('a gaming profile shows results, never who somebody is or who they played', async () => {
+    const m = await meet(ana, gus, 'tictactoe');
+    const { winner, loser } = await playOut(m.id, ana, gus);
+    const own = await until(async () => {
+      const p = (await get<GamingProfile>(winner, 'profile')).body;
+      return p.games.some((g) => g.game === 'tictactoe') ? p : null;
+    });
+    expect(own).toMatchObject({ me: true, key: null, hidden: false });
+    expect(own.recent[0]).toMatchObject({ game: 'tictactoe', result: 'win', players: 2 });
+    expect(own.games[0]).toMatchObject({ game: 'tictactoe', rank: 1, wins: 1 });
+    expect(own.record.winRate).toBeGreaterThan(0);
+
+    const k = (await find1(loser, names.get(winner)!)).key;
+    const seen = (await get<GamingProfile>(loser, `profile/${k}`)).body;
+    expect(seen).toMatchObject({ me: false, key: k, name: names.get(winner), open: true });
+    expect(seen.record).toEqual(own.record);
+    const text = JSON.stringify(seen);
+    for (const x of [winner.user.userId, loser.user.userId, names.get(loser)!, 'Secret'])
+      expect(text).not.toContain(x);
+    // Somebody else's key opens nothing, and who keeps off the boards shows no results.
+    expect((await get(cai, `profile/${k}`)).status).toBe(404);
+    await as(winner, 'PUT', '/v1/games/me/prefs', { leaderboards: false });
+    expect((await get<GamingProfile>(loser, `profile/${k}`)).body).toMatchObject({
+      hidden: true,
+      games: [],
+      recent: [],
+      record: { played: 0 },
+    });
+    await as(winner, 'PUT', '/v1/games/me/prefs', {});
+  });
+
+  it('a match is watched only when both allow it, without anything that is hidden', async () => {
+    const m = await meet(ana, gus, 'tictactoe');
+    const list = async (s: Session) =>
+      (await get<{ matches: WatchRow[] }>(s, 'watch?section=games')).body.matches;
+    const prefs = (s: Session, p: object) => as(s, 'PUT', '/v1/games/me/prefs', p);
+    expect(await list(ben)).toEqual([]);
+    expect((await get(ben, `watch/${m.id}`)).status).toBe(404);
+    await prefs(ana, { watchable: true });
+    expect(await list(ben)).toEqual([]);
+    await prefs(gus, { watchable: true });
+    expect(await list(ben)).toMatchObject([{ roomId: m.id, game: 'tictactoe', watching: 0 }]);
+    expect(await list(ana)).toEqual([]); // plays in it
+    expect((await get(kid, 'watch')).status).toBe(403);
+
+    const heard = nextEvent(socks[0]!, 'game-match:watch');
+    const v = (await get<WatchView>(ben, `watch/${m.id}`)).body;
+    expect(v).toMatchObject({ status: 'active', watching: 1, winners: null });
+    expect(v.board).toBeTruthy();
+    expect(v.seats.map((s) => s.name).sort()).toEqual(['Partyana', 'Partygus']);
+    for (const s of [ana, gus]) expect(JSON.stringify(v)).not.toContain(s.user.userId);
+    expect(await heard).toMatchObject({ roomId: m.id, watching: 1, cheer: null });
+    const cheer = nextEvent(socks[0]!, 'game-match:watch', (e) => e.cheer !== null);
+    const c = await post<WatchView>(ben, `watch/${m.id}/cheer`, { emoji: '👏' });
+    expect(c.body.cheers).toEqual({ '👏': 1 });
+    expect((await cheer).cheer).toBe('👏');
+    expect((await post(ben, `watch/${m.id}/cheer`, { emoji: 'x' })).status).toBe(400);
+    // Watching is not playing.
+    expect((await act(ben, m.id, { action: 'move', move: { cell: 8 } })).status).toBe(404);
+
+    const { winner } = await playOut(m.id, ana, gus);
+    const end = (await get<WatchView>(ben, `watch/${m.id}`)).body;
+    expect(end.status).toBe('finished');
+    expect(end.seats[end.winners![0]!]!.name).toBe(names.get(winner));
+
+    // A race: only the scores, as its board would give the questions away.
+    const race = await meet(ana, gus, 'brain-quickcalc');
+    expect((await get<WatchView>(ben, `watch/${race.id}`)).body).toMatchObject({ board: null });
+    // Hidden ships are never shown; a match is over for viewers when one player says stop.
+    const fleet = await meet(ana, gus, 'fleet').catch(() => null);
+    if (fleet) expect((await get(ben, `watch/${fleet.id}`)).status).toBe(404);
+    const again = await meet(ana, gus, 'dots');
+    expect((await get(ben, `watch/${again.id}`)).status).toBe(200);
+    await prefs(gus, {});
+    expect((await get(ben, `watch/${again.id}`)).status).toBe(404);
+    await prefs(ana, {});
   });
 });
 

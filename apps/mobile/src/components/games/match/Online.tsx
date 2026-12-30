@@ -29,14 +29,14 @@ import { PlayerFace, recordLine } from './PlayerFace';
 
 const EVERY_MS = 8_000;
 const SHOW = 5;
-const DOT: Record<PlayerState, string> = {
+export const DOT: Record<PlayerState, string> = {
   available: '#10B981',
   searching: '#10B981',
   playing: '#FBBF24',
   busy: '#0EA5E9',
   offline: '#94A3B8',
 };
-const LABEL: Record<PlayerState, string> = {
+export const LABEL: Record<PlayerState, string> = {
   available: 'Free to play',
   searching: 'Looking for a match',
   playing: 'In a match',
@@ -127,14 +127,23 @@ export function OnlinePlayersCard({ section }: { section: MatchSection }) {
           style={[styles.row, { borderColor: c.border, backgroundColor: c.background }]}
           testID="online-player"
         >
-          <View>
+          <Pressable
+            onPress={() => f.setProfile({ key: p.key, section })}
+            accessibilityRole="button"
+            accessibilityLabel={`Gaming profile of ${p.name}`}
+            testID="player-profile"
+          >
             <PlayerFace avatar={p.avatar} name={p.name} size={42} />
             <View
               style={[styles.state, { backgroundColor: DOT[p.state], borderColor: c.background }]}
             />
-          </View>
+          </Pressable>
           <View style={{ flex: 1 }}>
-            <Text variant="bodyStrong" numberOfLines={1}>
+            <Text
+              variant="bodyStrong"
+              numberOfLines={1}
+              onPress={() => f.setProfile({ key: p.key, section })}
+            >
               {p.name}
             </Text>
             <Text variant="meta" tone="muted" numberOfLines={1}>

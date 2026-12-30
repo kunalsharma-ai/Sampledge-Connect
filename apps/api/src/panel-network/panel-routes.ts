@@ -341,6 +341,11 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/games/match' },
   { methods: READ, path: '/v1/games/match/**' },
   { methods: 'POST', path: '/v1/games/match/**' },
+  // Cups for everybody (docs/game-tournaments.md → Open cups): also checked for themselves.
+  { methods: 'GET POST', path: '/v1/games/tournaments' },
+  { methods: READ, path: '/v1/games/tournaments/:id' },
+  { methods: 'POST', path: '/v1/games/tournaments/:id/:action' },
+  { methods: READ, path: '/v1/games/seasons/current' },
   { methods: READ, path: '/v1/games/**', section: 'games' },
   { methods: 'POST', path: '/v1/games/challenges', section: 'games' },
   { methods: 'POST', path: '/v1/games/quick', section: 'games' },
@@ -356,7 +361,6 @@ const ROUTES: PanelRoute[] = [
   { methods: 'POST', path: '/v1/games/feed/:id/cheer', section: 'games' },
   { methods: 'POST', path: '/v1/games/matches/:id/dispute', section: 'games' },
   { methods: 'PUT', path: '/v1/games/trophies/showcase', section: 'games' },
-  { methods: 'POST', path: '/v1/games/tournaments/:id/:action', section: 'games' },
 
   // Rankings (docs/rankings.md). Strangers stay players to each other; nothing here carries a text.
   { methods: READ, path: '/v1/rankings', section: 'rankings' },

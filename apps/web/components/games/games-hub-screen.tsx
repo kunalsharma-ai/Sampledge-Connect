@@ -80,7 +80,7 @@ import { ContinuePlaying } from './continue-playing';
 import { ChallengesTab, CompetitionAdmin } from './challenges';
 import { GamingDashboardPanel, MissionsAdmin, MissionsTab } from './missions';
 import { TeamsAdmin, TeamsTab } from './teams';
-import { TournamentsAdmin, TournamentsTab } from './tournaments';
+import { TournamentsAdmin, TournamentsTab, WeeklyCups } from './tournaments';
 import { FameAdmin, HallOfFameTab, TrophiesTab } from './fame';
 import { GamesControlCentre } from './control-centre';
 import { CompanyBoard, RewardTableCard } from './company-board';
@@ -234,6 +234,15 @@ export function GamesHubScreen({
       })
       .catch((e) => toast({ title: (e as Error).message, tone: 'danger' }));
   }, [openSessionId, onSessionOpened, gamesApi, toast]);
+  const openCup = (id: string) => {
+    setTournamentFocus(id);
+    setTab('tournaments');
+  };
+  /** The game of a cup: its own page, to pick a level. */
+  const playFor = (id: string) => {
+    const g = hub?.games.find((x) => x.id === id);
+    if (g) setDetail(g);
+  };
   /** Open an unfinished game exactly where it was left. */
   const resume = (x: UnfinishedGame) => {
     const game = HUB_GAME_BY_ID[x.game];
@@ -298,6 +307,7 @@ export function GamesHubScreen({
                   other={otherAccount}
                 />
                 <OnlinePlayersCard section="games" />
+                <WeeklyCups section="games" onOpen={openCup} onPlay={playFor} />
                 <FloatingFind section="games" />
               </>
             ) : null}
@@ -364,6 +374,8 @@ export function GamesHubScreen({
                 section="games"
                 other={otherAccount}
                 onRoom={(roomId) => setView({ kind: 'room', roomId })}
+                onCup={openCup}
+                onPlay={playFor}
               />
             ) : null}
             {hub && hub.settings.enabled && tab === 'rooms' ? (
@@ -378,7 +390,11 @@ export function GamesHubScreen({
               <TeamsTab onOpenChat={onOpenChat} focus={teamFocus} />
             ) : null}
             {hub && hub.settings.enabled && tab === 'tournaments' ? (
-              <TournamentsTab focus={tournamentFocus} />
+              <TournamentsTab
+                key={tournamentFocus ?? ''}
+                focus={tournamentFocus}
+                onPlay={playFor}
+              />
             ) : null}
             {hub && hub.settings.enabled && tab === 'trophies' ? <TrophiesTab /> : null}
             {hub && hub.settings.enabled && tab === 'fame' ? <HallOfFameTab /> : null}

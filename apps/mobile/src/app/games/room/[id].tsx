@@ -10,6 +10,7 @@ import {
   useMatchHere,
   useMatchStart,
 } from '../../../components/games/match/MatchRoom';
+import { WatchedBy } from '../../../components/games/match/Watch';
 import { BattleLobby } from '../../../components/games/match/Battle';
 import { PlayerFace } from '../../../components/games/match/PlayerFace';
 import { confirmThen } from '../../../lib/confirm';
@@ -365,7 +366,10 @@ function RoomScreen() {
     body = (
       <View style={{ gap: space.md }}>
         {match ? (
-          <MatchPlayers room={room} me={selfId} now={now} />
+          <>
+            <MatchPlayers room={room} me={selfId} now={now} />
+            {live ? <WatchedBy roomId={room.roomId} /> : null}
+          </>
         ) : (
           <ScrollView
             horizontal

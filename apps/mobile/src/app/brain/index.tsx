@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../../components/rewards/Policy';
 import { OnlinePlayersCard } from '../../components/games/match/Online';
+import { WeeklyCups } from '../../components/games/WeeklyCups';
 import { FindOpponentHero, FloatingFind } from '../../components/games/match/Hero';
 import {
   BRAIN_CATEGORIES,
@@ -106,6 +107,7 @@ function BrainArena() {
           <>
             <FindOpponentHero section="brain" />
             <OnlinePlayersCard section="brain" />
+            <WeeklyCups section="brain" />
             <RankCard board="brain" />
             <Landing data={data} />
             <RewardsPolicyFirst about="games" />

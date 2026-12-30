@@ -11,6 +11,8 @@ import {
   type HubGame,
   type MatchFinder,
   type MyChallenges,
+  type MyParty,
+  type PartyPlayRequest,
   type JoinRoomRequest,
   type OnlinePlayer,
   type QuickBattleRequest,
@@ -73,6 +75,23 @@ export interface MatchFinderValue {
   join: (r: JoinRoomRequest) => Promise<boolean>;
   /** Asks the server again where you are: a game you are still in. */
   reload: () => Promise<void>;
+  /** Your Gaming Party and invitations; null: not known yet, or not open for you. */
+  party: MyParty | null;
+  setParty: (p: MyParty) => void;
+  /** Opens a room for the party, and the way into the one it plays in. */
+  partyPlay: (r: Omit<PartyPlayRequest, 'clientId'>) => Promise<boolean>;
+  partyEnter: () => Promise<boolean>;
+  /** Party cards put away: an invitation, or the call into a room. */
+  later: string[];
+  putAway: (id: string) => void;
+  /** The gaming profile that is open: somebody from a list, or (key null) you. */
+  profile: { key: string | null; section: MatchSection } | null;
+  setProfile: (p: { key: string | null; section: MatchSection } | null) => void;
+  /** The match being watched. */
+  watching: string | null;
+  setWatching: (roomId: string | null) => void;
+  /** Says it once, below, for a moment. */
+  say: (problem: string) => void;
   error: string | null;
 }
 // Kept outside React's tree: the host stands beside the screens (it needs an open account, the
@@ -118,6 +137,10 @@ export function MatchFinderHost() {
   const [challenges, setChallenges] = useState<MyChallenges | null>(null);
   const [asked, setAsked] = useState<{ key: string; id: string } | null>(null);
   const [asking, setAsking] = useState<MatchFinderValue['asking']>(null);
+  const [party, setParty] = useState<MyParty | null>(null);
+  const [later, setLater] = useState<string[]>([]);
+  const [profile, setProfile] = useState<MatchFinderValue['profile']>(null);
+  const [watching, setWatching] = useState<string | null>(null);
   /** Challenges this phone asked or accepted: their game opens here by itself. */
   const duel = useRef(new Set<string>());
   const said = useRef(new Set<string>());
@@ -195,6 +218,22 @@ export function MatchFinderHost() {
     });
     return () => sub.remove();
   }, [selfId, loadDuels]);
+  useEffect(() => {
+    setParty(null);
+    setProfile(null);
+    setWatching(null);
+    const load = () =>
+      void api.match
+        .party()
+        .then(setParty)
+        .catch(() => undefined);
+    load();
+    // An invitation can have come while the app was in the background.
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') load();
+    });
+    return () => sub.remove();
+  }, [selfId, api]);
   const openDuels = useMemo(
     () => (challenges?.challenges ?? []).filter((c) => c.status === 'open'),
     [challenges],
@@ -249,6 +288,7 @@ export function MatchFinderHost() {
           setWaitingFor({ game: e.game, name: e.name, key: e.key, roomId: e.roomId });
       }),
       engine.events.on('gameChallenges', (e) => takeDuels(e)),
+      engine.events.on('gameParty', (e) => setParty(e)),
     ];
     return () => offs.forEach((off) => off());
   }, [engine, take, takeDuels]);
@@ -361,6 +401,12 @@ export function MatchFinderHost() {
     (r) => into(() => api.match.join(r)),
     [api, into],
   );
+  const partyPlay = useCallback<MatchFinderValue['partyPlay']>(
+    (r) => into(() => api.match.partyPlay(r)),
+    [api, into],
+  );
+  const partyEnter = useCallback(() => into(() => api.match.partyEnter()), [api, into]);
+  const putAway = useCallback((id: string) => setLater((x) => [...x.slice(-30), id]), []);
   const reload = useCallback(
     () =>
       api.match
@@ -405,6 +451,17 @@ export function MatchFinderHost() {
       battle,
       join,
       reload,
+      party,
+      setParty,
+      partyPlay,
+      partyEnter,
+      later,
+      putAway,
+      profile,
+      setProfile,
+      watching,
+      setWatching,
+      say: setError,
       duels: challenges ? { open: openDuels, serverNow: challenges.serverNow } : null,
       asked: asked?.key ?? null,
       asking,
@@ -434,6 +491,13 @@ export function MatchFinderHost() {
       battle,
       join,
       reload,
+      party,
+      partyPlay,
+      partyEnter,
+      later,
+      putAway,
+      profile,
+      watching,
     ],
   );
   useEffect(() => publish(value), [value]);

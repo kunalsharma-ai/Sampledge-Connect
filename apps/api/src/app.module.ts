@@ -234,6 +234,9 @@ import { GameMatchController } from './games-hub/game-match.controller.js';
 import { GameBattleService } from './games-hub/game-battle.service.js';
 import { GameMatchService } from './games-hub/game-match.service.js';
 import { GameChallengeService } from './games-hub/game-challenge.service.js';
+import { GamePartyService } from './games-hub/game-party.service.js';
+import { GameWatchService } from './games-hub/game-watch.service.js';
+import { GamingProfileService } from './games-hub/gaming-profile.service.js';
 import { MatchOnline } from './games-hub/match-online.js';
 import { MatchPeople } from './games-hub/match-people.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
@@ -244,6 +247,7 @@ import { CompetitionService } from './games-hub/competition.service.js';
 import { MissionsService } from './games-hub/missions.service.js';
 import { TeamsService } from './games-hub/teams.service.js';
 import { TournamentsService } from './games-hub/tournaments.service.js';
+import { OpenCupsService } from './games-hub/open-cups.service.js';
 import { FameService } from './games-hub/fame.service.js';
 import { GamesControlService } from './games-hub/control.service.js';
 import { GameRewardsController, GameRewardsService } from './games-hub/game-rewards.service.js';
@@ -980,6 +984,9 @@ export class AppModule {
         MatchPeople,
         MatchOnline,
         GameChallengeService,
+        GamePartyService,
+        GameWatchService,
+        GamingProfileService,
         GameBattleService,
         GameMatchService,
         GameGuestsService,
@@ -988,6 +995,7 @@ export class AppModule {
         MissionsService,
         TeamsService,
         TournamentsService,
+        OpenCupsService,
         FameService,
         GamesControlService,
         GameRewardsService,

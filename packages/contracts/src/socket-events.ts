@@ -194,6 +194,10 @@ export interface ServerToClientEvents {
   'game-match:lobby': (e: { at: number }) => void;
   /** Your open challenges and the ones answered just now. */
   'game-match:challenges': (e: import('./games-match.js').MyChallenges) => void;
+  /** Your Gaming Party: who is in it, what it plays, and invitations to you. */
+  'game-match:party': (e: import('./gaming-party.js').MyParty) => void;
+  /** People watch your match, and one of them cheered. */
+  'game-match:watch': (e: import('./gaming-party.js').WatchNews) => void;
   /** Sketch and guess: new strokes (or a cleared canvas) from the drawer. */
   'game-room:draw': (e: {
     roomId: string;

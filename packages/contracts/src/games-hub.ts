@@ -2468,6 +2468,7 @@ export const ROOM_ACTIONS = [
   'rematch',
   'ready',
   'unready',
+  'fill',
 ] as const;
 export type RoomAction = (typeof ROOM_ACTIONS)[number];
 
@@ -2994,6 +2995,16 @@ export function applyRoomAction(
         : n.battle!.ready.filter((u) => u !== actorId);
       armBattle(n, ms);
       if (allReady()) start();
+      break;
+    }
+    case 'fill': {
+      // Only through the match service, which knows whether strangers may play this game.
+      if (!extra.open) err('That isn’t possible in this game');
+      if (n.status !== 'lobby' || !n.battle) err('This game has already started');
+      if (!host) err('Only the host can do that');
+      if (n.battle!.fill) return { room: r, events, touched };
+      n.battle!.fill = true;
+      armBattle(n, ms);
       break;
     }
     case 'cancel': {
@@ -3614,6 +3625,11 @@ export const GamePrefsSchema = z.object({
   competitionAlerts: z.boolean().default(true),
   /** When someone cheers one of my moments (docs/game-fame.md). */
   cheerAlerts: z.boolean().default(true),
+  /**
+   * Others may watch my public matches (docs/multiplayer.md → Watching). Only when everybody in
+   * the match said yes.
+   */
+  watchable: z.boolean().default(false),
 });
 export type GamePrefs = z.infer<typeof GamePrefsSchema>;
 

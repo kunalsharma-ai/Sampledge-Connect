@@ -675,6 +675,7 @@ export class TenantDb {
       rank_cheers: c('rank_cheers'),
       game_offers: c('game_offers'),
       game_challenges: c('game_challenges'),
+      game_parties: c('game_parties'),
       game_meets: c('game_meets'),
       game_scores: c('game_scores'),
       game_matches: c('game_matches'),

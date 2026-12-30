@@ -21,6 +21,8 @@ import {
 import {
   anyGameById,
   battleGame,
+  BATTLE_SIZES,
+  roomGame,
   DIFFICULTY_LABELS,
   hubGameTitle,
   sectionOfGame,
@@ -560,6 +562,30 @@ export function BattleLobby({
           {Array.from({ length: free }, (_, x) => empty(`free-${x}`))}
         </ul>
       )}
+      {host &&
+      !b.fill &&
+      free &&
+      room.match?.source === 'code' &&
+      roomGame(game, true) &&
+      BATTLE_SIZES.some((x) => x === room.max) ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface-raised px-4 py-3">
+          <p className="min-w-0 flex-1 basis-48 text-label text-text-muted">
+            {free} place{free === 1 ? '' : 's'} still free. Real players who look for a battle can
+            take {free === 1 ? 'it' : 'them'}.
+          </p>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              void api.match
+                .fill(room.roomId)
+                .catch((e) => toast({ title: (e as Error).message, tone: 'danger' }))
+            }
+            data-testid="battle-fill"
+          >
+            <Users /> Let others in
+          </Button>
+        </div>
+      ) : null}
       {code}
     </div>
   );

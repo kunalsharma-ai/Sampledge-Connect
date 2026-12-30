@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
 import {
+  BATTLE_SIZES,
   BRAIN_GAMES,
   HUB_GAMES,
   MatchVoteRequestSchema,
@@ -8,6 +9,7 @@ import {
   ROOM_CODE_CHARS,
   ROOM_CODE_LENGTH,
   battleGame,
+  roomGame,
   sectionOfGame,
   teamGame,
   type HubGame,
@@ -118,6 +120,27 @@ export class GameBattleService {
       view.battle.ready.includes(ctx.userId),
     );
     return moved ? this.games.view(moved, ctx.userId) : view;
+  }
+
+  /** The host of a private room lets others in: free places go to whoever presses Quick battle. */
+  async fill(ctx: TenantContext, roomId: string): Promise<RoomView> {
+    await this.rateLimit.consume('game_match', `${ctx.tenantId}:${ctx.userId}`);
+    const doc = await this.match.mine(ctx, roomId);
+    const { game } = await this.games.assertGame(ctx, doc.game);
+    if (!roomGame(game, true))
+      throw new AppError('VALIDATION_FAILED', `${game.title} is played with people you know`);
+    if (!BATTLE_SIZES.some((n) => n === doc.max))
+      throw new AppError('VALIDATION_FAILED', 'Other players join rooms for 3, 4, 6 or 8');
+    const out = await this.games.apply(
+      ctx.tenantId,
+      roomId,
+      ctx.userId,
+      { action: 'fill' },
+      false,
+      { open: true },
+      { 'match.listed': true, 'match.source': 'open' },
+    );
+    return this.games.view(out ?? doc, ctx.userId);
   }
 
   /** Play again with more than two: the first one opens the next room, everybody else joins it. */
