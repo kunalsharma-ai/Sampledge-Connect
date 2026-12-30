@@ -5,7 +5,8 @@ import {
   DIFFICULTY_COLORS,
   DIFFICULTY_EMOJI,
   levelName,
-  gameArt,
+  cardLabel,
+  gameArt3d,
   type ArtShape,
   type Difficulty,
   type HubGame,
@@ -36,7 +37,7 @@ export const GameArt = memo(function GameArt({
   style?: StyleProp<ViewStyle>;
 }) {
   const look = CATEGORY_LOOKS[game.category];
-  const shapes = useMemo(() => gameArt(game), [game]);
+  const art = useMemo(() => gameArt3d(game), [game]);
   const id = `ga-${game.id}`;
   return (
     <View style={[{ overflow: 'hidden' }, style]}>
@@ -48,13 +49,31 @@ export const GameArt = memo(function GameArt({
           </SvgGradient>
         </Defs>
         <Rect width="160" height="100" fill={`url(#${id})`} />
-        <G>{shapes.map(draw)}</G>
+        <G>{art.back.map(draw)}</G>
+        <Sides shapes={art.side} depth={art.depth} />
+        <G>{art.front.map(draw)}</G>
       </Svg>
     </View>
   );
 });
 
-function draw(s: ArtShape, key: number) {
+/** The shadow and the thickness of a picture: its own shapes, darker and a little lower. */
+export function Sides({ shapes, depth }: { shapes: ArtShape[]; depth: readonly number[] }) {
+  return (
+    <>
+      <G opacity={0.22} x={depth[0]! * 0.9} y={depth[0]! * 2}>
+        {shapes.map(draw)}
+      </G>
+      {depth.map((d) => (
+        <G key={d} y={d}>
+          {shapes.map(draw)}
+        </G>
+      ))}
+    </>
+  );
+}
+
+export function draw(s: ArtShape, key: number) {
   switch (s.k) {
     case 'rect':
       return (
@@ -116,8 +135,6 @@ function draw(s: ArtShape, key: number) {
   }
 }
 
-const multiOf = (g: HubGame) => g.modes.some((m) => m === 'two' || m === 'group' || m === 'teams');
-
 /** A game card in a dashboard row: picture, title, blurb, favourite star and level strip. */
 export function GameCard({
   game: g,
@@ -149,7 +166,10 @@ export function GameCard({
           width,
           backgroundColor: c.surfaceRaised,
           borderColor: c.border,
-          transform: [{ scale: pressed ? 0.97 : 1 }],
+          // Pressed, the card tips back like a real one.
+          transform: pressed
+            ? [{ perspective: 700 }, { rotateX: '9deg' }, { scale: 0.96 }]
+            : [{ perspective: 700 }, { rotateX: '0deg' }, { scale: 1 }],
         },
       ]}
       testID={`game-tile-${g.id}`}
@@ -157,10 +177,7 @@ export function GameCard({
       <View>
         <GameArt game={g} style={styles.art} />
         <View style={[styles.pill, { left: 6, top: 6 }]}>
-          <Text style={styles.pillText}>
-            {multiOf(g) ? 'Multiplayer' : 'Solo'}
-            {' · 3D + 2D'}
-          </Text>
+          <Text style={styles.pillText}>{cardLabel(g)}</Text>
         </View>
         <View style={[styles.pill, { right: 6, bottom: 6 }]}>
           <Text style={styles.pillText}>⏱ {g.minutes}</Text>

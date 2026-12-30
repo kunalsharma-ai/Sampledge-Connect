@@ -10,6 +10,7 @@ import {
 import { Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
 import { useCompetitionApi } from '@/lib/game-competition';
 import { useRanking, useRankingsApi, useRankingsNav } from '@/lib/rankings';
+import { Medal } from '../games/game-art';
 import { PointsNote } from '../rewards/policy';
 import { BOARD_LOOK, Face, scoreText } from './kit';
 
@@ -160,9 +161,9 @@ export function GrowthDialog({
                   {p.badges.map((b) => (
                     <li
                       key={b.title}
-                      className="rounded-full border border-border bg-surface-raised px-2.5 py-1 text-meta font-semibold text-text"
+                      className="flex items-center gap-2 rounded-full border border-border bg-surface-raised py-1.5 pl-1.5 pr-3 text-meta font-semibold text-text"
                     >
-                      <span aria-hidden>{b.emoji}</span> {b.title}
+                      <Medal id={b.title} emoji={b.emoji} size={28} /> {b.title}
                     </li>
                   ))}
                 </ul>

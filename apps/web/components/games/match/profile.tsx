@@ -11,6 +11,7 @@ import {
 import { Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
 import { lastPlayed, useGamesApi } from '@/lib/games-hub';
 import { useFinder, type Section } from './finder';
+import { Medal } from '../game-art';
 import { PLAYER_LOOK } from './online';
 import { PlayerFace, recordLine } from './player-face';
 import './match.css';
@@ -214,9 +215,9 @@ function Profile({
                     <li
                       key={b.id}
                       title={b.description}
-                      className="flex items-center gap-1.5 rounded-full bg-surface-raised px-3 py-1.5 text-label font-semibold"
+                      className="flex w-24 flex-col items-center gap-2.5 rounded-2xl bg-surface-raised px-2 py-3 text-center text-meta font-semibold leading-tight"
                     >
-                      <span aria-hidden>{b.emoji}</span> {b.title}
+                      <Medal id={b.id} emoji={b.emoji} /> {b.title}
                     </li>
                   ))}
                 </ul>

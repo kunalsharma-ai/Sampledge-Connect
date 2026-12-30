@@ -1156,24 +1156,29 @@ test('members stay together in a gaming party, by player name only', async ({ br
   await Promise.all([a, b].map((p) => p.context().close()));
 });
 
-test('members play a live game against each other', async ({ browser }) => {
-  const [a, b] = await Promise.all([enter(browser, 'Ana'), enter(browser, 'Bo')]);
-  for (const p of [a, b]) {
-    const policy = p.getByTestId('rewards-policy-ok');
-    await p.addLocatorHandler(policy, () => policy.click(), { noWaitAfter: true });
-    await go(p, 'games');
-    await p.getByTestId('find-opponent-game').click();
-    await p.getByTestId('pick-puckclash').click();
-  }
-  await Promise.all([a, b].map((p) => p.getByTestId('match-accept').click()));
-  for (const p of [a, b]) {
-    // The clock runs: the server hears from both.
-    await expect(p.getByTestId('live-board').locator('.t')).toHaveText(/^1:5\d$/, {
-      timeout: 15_000,
-    });
-    await expect(p.getByText(nameOf(p === a ? 'Bo' : 'Ana'))).toHaveCount(0);
-  }
-  await a.getByTestId('match-countdown').waitFor({ state: 'detached' });
-  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/panel-puck.png` });
-  await Promise.all([a, b].map((p) => p.context().close()));
-});
+for (const [game, clock] of [
+  ['puckclash', /^1:5\d$/],
+  ['gridrivals', 'Lap 1 of 3'],
+  ['lastbot', /^0:\d\d$/],
+] as const)
+  test(`members play a live game against each other: ${game}`, async ({ browser }) => {
+    const [a, b] = await Promise.all([enter(browser, 'Ana'), enter(browser, 'Bo')]);
+    for (const p of [a, b]) {
+      const policy = p.getByTestId('rewards-policy-ok');
+      await p.addLocatorHandler(policy, () => policy.click(), { noWaitAfter: true });
+      await go(p, 'games');
+      await p.getByTestId('find-opponent-game').click();
+      await p.getByTestId(`pick-${game}`).click();
+    }
+    await Promise.all([a, b].map((p) => p.getByTestId('match-accept').click()));
+    for (const p of [a, b]) {
+      // The clock runs: the server hears from both.
+      await expect(p.getByTestId('live-board').locator('.t')).toHaveText(clock, {
+        timeout: 15_000,
+      });
+      await expect(p.getByText(nameOf(p === a ? 'Bo' : 'Ana'))).toHaveCount(0);
+    }
+    await a.getByTestId('match-countdown').waitFor({ state: 'detached' });
+    if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/panel-${game}.png` });
+    await Promise.all([a, b].map((p) => p.context().close()));
+  });
