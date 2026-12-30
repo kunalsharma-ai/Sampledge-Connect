@@ -313,7 +313,13 @@ const ConfigContext = React.createContext<NetworkConfig | undefined>(undefined);
 function ConfigProvider({ children }: { children: React.ReactNode }) {
   const { data } = useNet<NetworkConfig>('/v1/network/config', ['config', 'requests']);
   React.useEffect(() => {
-    if (data) setNetworkSection({ enabled: data.enabled, name: data.name, parts: data.parts });
+    if (data)
+      setNetworkSection({
+        enabled: data.enabled,
+        name: data.name,
+        parts: data.parts,
+        benefits: data.benefits,
+      });
   }, [data]);
   return <ConfigContext.Provider value={data}>{children}</ConfigContext.Provider>;
 }

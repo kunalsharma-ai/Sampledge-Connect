@@ -108,7 +108,7 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/connect/people/options', section: 'network' },
   { methods: 'GET POST', path: '/v1/network/saved-searches' },
   { methods: 'DELETE', path: '/v1/network/saved-searches/:id' },
-  { methods: READ, path: '/v1/network/config', section: 'network' },
+  { methods: READ, path: '/v1/network/config', section: ['network', 'rewards-benefits'] },
 
   // Jobs: open to every member, text and two kinds of file (docs/jobs.md).
   { methods: 'GET POST', path: '/v1/jobs', section: 'jobs' },
@@ -268,6 +268,12 @@ const ROUTES: PanelRoute[] = [
   { methods: 'POST', path: '/v1/streaks/celebrations/seen', section: 'streaks-rewards' },
   { methods: 'PUT', path: '/v1/streaks/locker', section: 'streaks-rewards' },
   { methods: 'PUT', path: '/v1/streaks/prefs', section: 'streaks-rewards' },
+  // The wallet of Rewards & Benefits shows the same history.
+  {
+    methods: READ,
+    path: '/v1/rewards/transactions',
+    section: ['streaks-rewards', 'rewards-benefits'],
+  },
   { methods: READ, path: '/v1/rewards/**', section: 'streaks-rewards' },
   { methods: 'POST', path: '/v1/rewards/unlock', section: 'streaks-rewards' },
 

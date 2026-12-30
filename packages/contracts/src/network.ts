@@ -243,7 +243,7 @@ export interface NetworkLinkStatus {
   /** Your organization lists members in SampConnect Network, and whether you opted out. */
   listing?: import('./discovery.js').NetworkListing;
   /** What the Console calls the section, and whether this person has it. */
-  section?: { enabled: boolean; name: string };
+  section?: { enabled: boolean; name: string; benefits?: boolean };
 }
 
 export const LinkNetworkRequestSchema = z.object({

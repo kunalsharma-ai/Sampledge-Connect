@@ -55,6 +55,7 @@ import {
   Link2,
   type LucideIcon,
   Gamepad2,
+  Gift,
   Send,
   Flame,
   Handshake,
@@ -114,6 +115,7 @@ export type ModuleId =
   | 'games'
   | 'streaks'
   | 'rankings'
+  | 'benefits'
   // SampConnect in a panel only (components/connect/menu.ts).
   | 'avatar'
   | 'publishing'
@@ -619,6 +621,8 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'streaks', label: 'Streaks & Rewards', icon: Flame, built: true },
   // Rankings of every section (docs/rankings.md): on the Social side.
   { id: 'rankings', label: 'Rankings', icon: Trophy, built: true },
+  // What points can be used for (docs/rewards-benefits.md), run from MADP.
+  { id: 'benefits', label: 'Rewards & Benefits', icon: Gift, built: true },
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
   { id: 'avatar', label: '3D Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
@@ -663,20 +667,32 @@ export function tabsOf(
  * Communities, which open with your SampConnect Network identity. The same list shows whichever
  * account is on screen; `ACCOUNT_OF` says which account renders an entry.
  */
-const NETWORK_ENTRIES: ModuleId[] = ['people', 'community-posts', 'jobs', 'communities'];
+const NETWORK_ENTRIES: ModuleId[] = [
+  'people',
+  'community-posts',
+  'jobs',
+  'benefits',
+  'communities',
+];
 /**
  * The Network section as the Console set it (docs/network.md → Console settings): its name, and
  * out of the menu when it is switched off. A name the workspace chose itself stays.
  */
 export function withNetworkSection(
   list: ModuleDef[],
-  section: { enabled: boolean; name: string },
+  section: { enabled: boolean; name: string; benefits?: boolean },
 ): ModuleDef[] {
-  return list
-    .filter((m) => !['people', 'community-posts', 'jobs'].includes(m.id) || section.enabled)
-    .map((m) =>
-      m.id === 'people' && m.label === NETWORK_LABEL ? { ...m, label: section.name } : m,
-    );
+  return (
+    list
+      .filter(
+        (m) => !['people', 'community-posts', 'jobs', 'benefits'].includes(m.id) || section.enabled,
+      )
+      // Switched on in MADP (docs/rewards-benefits.md); until then nobody sees it.
+      .filter((m) => m.id !== 'benefits' || !!section.benefits)
+      .map((m) =>
+        m.id === 'people' && m.label === NETWORK_LABEL ? { ...m, label: section.name } : m,
+      )
+  );
 }
 
 export function unifiedMenu(org: ModuleDef[], networkAllowed: boolean): ModuleDef[] {
@@ -705,6 +721,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'people',
       'community-posts',
       'jobs',
+      'benefits',
       'communities',
       'network-home',
       'settings-profile-privacy',
@@ -789,6 +806,8 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'streaks',
   // Rankings of every section (docs/rankings.md).
   'rankings',
+  // Rewards & Benefits (docs/rewards-benefits.md).
+  'benefits',
   // Avatar Studio (docs/avatar-studio.md).
   'avatar',
   // Social publishing (docs/social-publishing.md).

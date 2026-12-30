@@ -371,7 +371,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
         waiting: orders.filter((x) => x.state === 'waiting' || x.state === 'pending').length,
       },
       next: s.redeem ? nextBenefit(u.usable, rewards) : null,
-      closedPlaces: this.closedPlaces(s, who),
+      closedPlaces: who.doc?.notClosedPlace ? [] : this.closedPlaces(s, who),
     };
   }
 

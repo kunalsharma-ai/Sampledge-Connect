@@ -151,7 +151,7 @@ function PolicyDialog({
           <Fact icon={<Sparkles />}>Unlock looks and streak freezes in the app</Fact>
           <Fact icon={<Trophy />}>Climb levels and leaderboards</Fact>
           <Fact icon={<Ban />}>No cash, no withdrawal, no transfer</Fact>
-          <Fact icon={<Gift />}>No gift cards, no survey rewards</Fact>
+          <Fact icon={<Gift />}>Survey rewards stay separate</Fact>
         </ul>
         <Button className="mt-5 w-full" onClick={onClose} data-testid="rewards-policy-ok">
           I understand

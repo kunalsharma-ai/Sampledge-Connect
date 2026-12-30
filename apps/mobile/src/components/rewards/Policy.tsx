@@ -165,7 +165,7 @@ function PolicySheet({
             <Fact icon="sparkles">Unlock looks and streak freezes in the app</Fact>
             <Fact icon="trophy">Climb levels and leaderboards</Fact>
             <Fact icon="ban">No cash, no withdrawal, no transfer</Fact>
-            <Fact icon="gift">No gift cards, no survey rewards</Fact>
+            <Fact icon="gift">Survey rewards stay separate</Fact>
           </ScrollView>
           <Button title="I understand" onPress={onClose} />
         </View>
