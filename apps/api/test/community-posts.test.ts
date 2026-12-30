@@ -562,7 +562,7 @@ describe('telling members', () => {
     await remove(p.postId);
     expect(await has(asha, p)).toBe(false);
   });
-  it('follows the groups MADP chose and what each member chose', async () => {
+  it('tells every adult, except who stopped following, and of health only who follows', async () => {
     const c = all.find((x) => x.name === 'Consumer')!;
     ok(
       await admin('PUT', `${P}/communities/${c.communityId}`, {
@@ -578,7 +578,7 @@ describe('telling members', () => {
     await follow(chen, c.communityId, true);
     const p = await tell({ title: 'Offer', everyone: false, communityIds: [c.communityId] });
     expect([await has(asha, p), await has(bela, p), await has(chen, p), await has(app, p)]).toEqual(
-      [true, false, true, false],
+      [true, false, true, true],
     );
     // Health: only who follows it, and the line in the bell doesn't say which community.
     await follow(chen, id('Patient'), true);

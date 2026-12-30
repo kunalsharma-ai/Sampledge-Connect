@@ -314,14 +314,14 @@ describe('a message to connect', () => {
 describe('requests', () => {
   it('accept, decline, withdraw and remove, with the right people told', async () => {
     const [nia, oli] = [await person('Nia Shah'), await person('Oli Fox')];
-    // Scenario 8. Withdrawn: they hear it, and the request is gone from what waits for them.
+    // Scenario 8. Withdrawn: the request is gone from what waits for them, and nobody is told.
     const first = await ask(nia, oli);
     // Twice in a row stays one request.
     expect((await ask(nia, oli)).body.requestId).toBe(first.body.requestId);
     expect((await as(nia, 'DELETE', `/v1/network/requests/${first.body.requestId}`)).status).toBe(
       204,
     );
-    expect((await notes(oli)).map((x) => x.kind)).toContain('request_cancelled');
+    expect((await notes(oli)).map((x) => x.kind)).not.toContain('request_cancelled');
     expect(
       (await as<RequestHistory>(nia, 'GET', '/v1/network/requests/history')).body.cancelled,
     ).toHaveLength(1);
@@ -331,12 +331,12 @@ describe('requests', () => {
     await answer(oli, again.body.requestId, true);
     expect((await notes(nia)).map((x) => x.kind)).toContain('connected');
     expect((await see(nia, oli)).body.relationship.connection).toBe('connected');
-    // Removed: both sides, and the other is told.
+    // Removed: both sides. Nobody is told, the lists change.
     expect((await as(nia, 'DELETE', `/v1/network/connections/${oli.user.userId}`)).status).toBe(
       204,
     );
     expect((await see(oli, nia)).body.relationship.connection).toBe('none');
-    expect((await notes(oli)).map((x) => x.kind)).toContain('connection_removed');
+    expect((await notes(oli)).map((x) => x.kind)).not.toContain('connection_removed');
     // Declined: only whoever declined has it in their list, nobody is told, and there's a wait.
     const third = await ask(nia, oli);
     await answer(oli, third.body.requestId, false);

@@ -42,7 +42,7 @@ when the app or browser tab is closed. This covers both accounts (work and perso
 | VibeLive: live now, invitations, requests to join or watch, let in, moderator, mentions, plans, reminders, replays                        | live                               | `LiveService` (docs/vibelive.md)                                      |
 | Your Voice: answers, status, new submissions (team), news about ideas                                                                     | work                               | `VoiceService`, `VoiceIdeasService` (docs/your-voice.md)              |
 | Community Hub: posts, comments, replies, reactions, mentions, shares, announcements, reports, company posts to approve, badges, campaigns | work                               | `Hub…Service` (docs/community-hub.md)                                 |
-| Colleague online now (off by default)                                                                                                     | online                             | team status                                                           |
+| Colleague online now (off by default, Work only)                                                                                          | online                             | team status                                                           |
 
 Everything except posts and "online now" is sent **high priority** (Expo `priority: high`, FCM
 `HIGH` / APNs 10, Web Push `Urgency: high`), so a phone in battery saving or a sleeping laptop
@@ -51,6 +51,33 @@ gets it at once.
 Phones: a phone whose app reports `presence:activity` = `background` no longer counts as "open",
 so pushes go to it even before its socket closes. The app asks for notification permission once
 after sign-in (before, only from Settings), which Android 13+ and iOS need.
+
+## What makes a sound (Connect side)
+
+Only what matters makes itself heard in SampConnect, in the full app and inside a panel. Work is not touched by any of this.
+`packages/contracts/src/notification-rules.ts` gives each kind a level, and `NotificationsService.tell()` is the one place that
+applies it; every feature that writes to `notifications` calls it.
+
+| Level   | What happens                                                            | Kinds                                                                                                                                                               |
+| ------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loud`  | Pop-up with sound, bell, and a push when SampConnect is not in front    | Support Team, messages, requests and accepted requests, opponent found, challenge, party, your move, cup round, own reminders, a wish to you, safety of the account |
+| `soft`  | The same, but few a day and not from 22:00 to 08:00 where the member is | New Community Post (3 a day), surveys and profiles of the panel (3 a day), jobs, reward orders, a streak that ends tonight                                          |
+| `bell`  | Only in the bell (`quiet: true` on the notification)                    | Likes, followers, shares, birthdays of others, game results, points, ranks, badges, offers, matching jobs, somebody looks for any opponent                          |
+| `never` | Nothing is kept or sent                                                 | Request taken back, connection removed, game declined                                                                                                               |
+
+- All `soft` kinds together: 6 a day, counted in Redis (`nsoft:<user>:<day>`). What the member switched off is not counted. The rest
+  waits in the bell.
+- "X is online now" is never told on the Connect side. The lists show who is online.
+- One chat rings once a minute; the messages in between arrive without a sound. Several requests become one: "Asha and 3 more".
+- A pop-up of anything else waits until a live match is over. The found opponent has a sound of its own.
+- The safety of the account cannot be switched off and is told in quiet hours too.
+- Teens are told only about the Support Team and safety, with one switch for the team.
+- MADP sets each kind on or off, with or without sound, and the daily limits: `notifications` in
+  `PATCH /v1/panel-network/admin/settings`. Support Team, safety and messages stay on whatever is saved.
+- Surveys are known only to the panel and the member's browser, so their limit is counted there (`lib/soft-sounds.ts`).
+- Outside SampConnect the words come from `notificationSays`: what happened, never what somebody wrote, a panel or a health word.
+
+A new kind is `loud` unless it is added to one of the lists.
 
 ## Alert, the list
 

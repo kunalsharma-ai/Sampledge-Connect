@@ -1,3 +1,4 @@
+import { useMatchRing } from './useMatchRing';
 import { Ionicons } from '@expo/vector-icons';
 import {
   anyGameById,
@@ -203,9 +204,7 @@ export function ChallengeCard({
   const now = useServerClock(serverNow, 500);
   const [busy, setBusy] = useState(false);
   const left = Math.max(0, Math.ceil((ch.expiresAt - now) / 1000));
-  useEffect(() => {
-    if (!ch.mine && Platform.OS !== 'web') Vibration.vibrate([0, 80, 60, 80]);
-  }, [ch.mine]);
+  useMatchRing(`challenge:${ch.id}`, !ch.mine);
   const go = async (a: 'accept' | 'decline' | 'cancel' | 'block') => {
     setBusy(true);
     try {

@@ -37,8 +37,16 @@ import {
   type NotificationPreviewMode,
   NOTIFICATION_FREQUENCY_MS,
   isMutedNow,
+  isNight,
+  memberClock,
   muteCovers,
+  notificationLevelOf,
+  notificationRule,
+  notificationRuleIdOf,
+  teenIsTold,
+  type NotificationRuleId,
   previewModeFor,
+  supportSays,
   shapePreview,
   reactionLabel,
 } from '@sampledge/contracts';
@@ -101,6 +109,7 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   doneAt: n.doneAt?.toISOString() ?? null,
   ...(n.doneLabel ? { doneLabel: n.doneLabel } : {}),
   ...(n.archivedAt ? { archivedAt: n.archivedAt.toISOString() } : {}),
+  ...(n.quiet ? { quiet: true } : {}),
 });
 
 /** What a work notification opens. */
@@ -165,6 +174,10 @@ export interface DeliverResult {
   byUser?: Map<string, { web: number; phone: number }>;
 }
 
+const SUPPORT_KEY = 'support';
+/** One chat rings at most this often. */
+const CHAT_SOUND_GAP_MS = 60_000;
+
 /** How one person wants a push of this kind, worked out once per fan-out. */
 export interface PushContext {
   category: NotificationCategory;
@@ -205,6 +218,99 @@ export class NotificationsService {
   ) {}
 
   /**
+   * The one place a saved notification becomes news. On the Connect side the rules decide here
+   * (contracts notification-rules.ts, limits from MADP): it is heard, it stays in the bell, or it is
+   * not kept at all. False: no push either. What was decided is kept on the notification, so the
+   * open app, the dashboards of the panels and the push all do the same.
+   */
+  async tell(tenantId: string, d: NotificationDoc): Promise<boolean> {
+    const how = await this.howToTell(tenantId, d).catch((e) => {
+      this.log.warn(`rules: ${String(e)}`);
+      return 'heard' as const;
+    });
+    if (how === 'never') {
+      await this.db.for(tenantId).notifications.deleteMany({ _id: d._id });
+      return false;
+    }
+    if (how === 'bell') {
+      d.quiet = true;
+      await this.db
+        .for(tenantId)
+        .notifications.updateOne({ _id: d._id }, { $set: { quiet: true } });
+    }
+    this.realtime.toUser(tenantId, d.userId, 'notification:new', toNotification(d));
+    return how === 'heard';
+  }
+
+  private async howToTell(
+    tenantId: string,
+    d: Pick<NotificationDoc, 'userId' | 'kind' | 'messageId'>,
+  ): Promise<'heard' | 'bell' | 'never'> {
+    if (!(await this.network.isNetwork(tenantId))) return 'heard';
+    const subject = { kind: d.kind };
+    const [settings, member] = await Promise.all([
+      this.panel.settings(),
+      this.panel.member(d.userId),
+    ]);
+    if (member?.audience === 'teen' && !teenIsTold(subject)) return 'never';
+    const id = notificationRuleIdOf(subject);
+    const rule = id && notificationRule(settings.notifications, id);
+    if (rule && !rule.on) return 'never';
+    const level = notificationLevelOf(d.kind, d.messageId);
+    if (level === 'never') return 'never';
+    if (level === 'bell' || (rule && !rule.sound)) return 'bell';
+    if (level === 'loud' || !id) return 'heard';
+    return (await this.softSound(tenantId, d.userId, id)) ? 'heard' : 'bell';
+  }
+
+  /**
+   * May something less urgent be heard now? Not at night where the member is, and only so many a
+   * day, of one kind and of all together. Who switched the kind off uses none of them up.
+   */
+  async softSound(tenantId: string, userId: string, id: NotificationRuleId): Promise<boolean> {
+    const rules = (await this.panel.settings()).notifications;
+    const rule = notificationRule(rules, id);
+    if (!rule.on || !rule.sound) return false;
+    const u = await this.db.for(tenantId).users.findOne(
+      { _id: userId },
+      {
+        projection: {
+          timeZone: 1,
+          detectedTimeZone: 1,
+          notificationPrefs: 1,
+          userStatus: 1,
+          dndSchedule: 1,
+        },
+      },
+    );
+    const now = new Date();
+    const clock =
+      memberClock(u?.detectedTimeZone, now) ??
+      memberClock(u?.timeZone, now) ??
+      memberClock(u?.dndSchedule?.timeZone, now);
+    if (clock && isNight(clock.hour)) return false;
+    const prefs = readNotificationPrefs(u?.notificationPrefs);
+    const cat = prefs.categories[SOFT_CATEGORY[id] ?? 'announcements'];
+    // Their own settings keep it silent already.
+    if ((!cat.push && !cat.inApp) || isMutedNow(prefs, now) || (u && isDnd(u, now))) return true;
+    const key = `nsoft:${tenantId}:${userId}:${clock?.day ?? now.toISOString().slice(0, 10)}`;
+    try {
+      return (
+        (await this.redis.eval(
+          TAKE_SOFT,
+          1,
+          key,
+          id,
+          String(rule.perDay ?? rules.softPerDay),
+          String(rules.softPerDay),
+        )) === 1
+      );
+    } catch {
+      return true;
+    }
+  }
+
+  /**
    * Notification studio → Timing → Frequency: at most one push per person, kind and chat (or
    * person) in the chosen window. The rest stay in the bell. True when this one may go.
    */
@@ -220,6 +326,23 @@ export class NotificationsService {
     try {
       const key = `nfreq:${tenantId}:${userId}:${category}:${groupKey}`;
       return (await this.redis.set(key, '1', 'PX', ms, 'NX')) === 'OK';
+    } catch {
+      return true;
+    }
+  }
+
+  /** One sound a minute for one chat: five short messages in a row ring once. */
+  private async firstOfChat(tenantId: string, userId: string, chat: string): Promise<boolean> {
+    try {
+      return (
+        (await this.redis.set(
+          `nchat:${tenantId}:${userId}:${chat}`,
+          '1',
+          'PX',
+          CHAT_SOUND_GAP_MS,
+          'NX',
+        )) === 'OK'
+      );
     } catch {
       return true;
     }
@@ -354,8 +477,7 @@ export class NotificationsService {
         }
         throw e;
       }
-      for (const d of created)
-        this.realtime.toUser(tenantId, d.userId, 'notification:new', toNotification(d));
+      for (const d of created) await this.tell(tenantId, d);
     }
 
     void this.push(tenantId, message, conversation, targets, created, preview).catch((e) =>
@@ -468,6 +590,8 @@ export class NotificationsService {
     userIds: string[],
     subject: NotificationSubject & {
       actorId?: string | null;
+      /** What it is about, where one kind means several things (contracts notificationLevelOf). */
+      key?: string | null;
       /** Frequency limits count per this key (a chat); default the actor. */
       groupKey?: string | null;
       /** A "remind me again" repeat: not limited by frequency. */
@@ -482,6 +606,23 @@ export class NotificationsService {
     const provider = await this.pushProviders.forTenant(tenantId);
     if (provider.name === null) return { sent: 0, devices: 0, error: 'no-provider' };
     const category = notificationCategoryOf(subject);
+    const onNetwork = !opts.force && (await this.network.isNetwork(tenantId));
+    if (onNetwork) {
+      // What came through `tell` was decided there; this is for a push without a row in the bell.
+      if (['bell', 'never'].includes(notificationLevelOf(subject.kind, subject.key)))
+        return { sent: 0, devices: 0 };
+      const rule = notificationRuleIdOf(subject);
+      const { notifications: rules } = await this.panel.settings();
+      const r = rule && notificationRule(rules, rule);
+      if (r && (!r.on || !r.sound)) return { sent: 0, devices: 0 };
+      if (!teenIsTold(subject)) {
+        const members = await Promise.all(userIds.map((id) => this.panel.member(id)));
+        userIds = userIds.filter((_, i) => members[i]?.audience !== 'teen');
+        if (!userIds.length) return { sent: 0, devices: 0 };
+      }
+    }
+    /** The safety of the account: nothing switches it off. */
+    const always = onNetwork && category === 'security';
     // Calls only ring closed apps for people who have Call notifications.
     if (category === 'calls' || category === 'missed_calls') {
       const have = await this.entitlements.withFeature(tenantId, userIds, 'calls.notifications');
@@ -495,12 +636,13 @@ export class NotificationsService {
       const a = people.get(userId);
       if (!a) continue;
       const priorityPerson =
+        always ||
         !!subject.urgent ||
         (!!subject.actorId && a.prefs.priorityUserIds.includes(subject.actorId));
       const priority = priorityPerson || (category === 'calls' && a.prefs.callsBypassDnd);
       const cat = a.prefs.categories[category];
       if (!opts.force) {
-        if (!cat.push) continue;
+        if (!cat.push && !always) continue;
         if (a.dnd && !priority) continue;
         // Notification studio: people you hid, temporary mute and your quiet periods.
         if (
@@ -524,7 +666,14 @@ export class NotificationsService {
         )
           continue;
       }
-      const quiet = cat.priority === 'low' && !priority && !opts.force;
+      const quiet =
+        !opts.force &&
+        ((cat.priority === 'low' && !priority) ||
+          (onNetwork &&
+            !subject.repeat &&
+            !!subject.groupKey &&
+            (category === 'messages' || category === 'groups') &&
+            !(await this.firstOfChat(tenantId, userId, subject.groupKey))));
       ctxFor.set(userId, {
         category,
         tone: quiet ? null : toneFor(a.prefs, category),
@@ -759,6 +908,7 @@ export class NotificationsService {
         category: opts.category ?? null,
         type: typeof data.type === 'string' ? data.type : null,
         kind: typeof data.kind === 'string' ? (data.kind as NotificationSubject['kind']) : null,
+        key: typeof data.roomId === 'string' ? data.roomId : null,
         actorId: opts.actorId ?? (typeof data.actorId === 'string' ? data.actorId : null),
         urgent: opts.urgent,
       },
@@ -882,8 +1032,7 @@ export class NotificationsService {
         throw e;
       }
     }
-    for (const d of created)
-      this.realtime.toUser(tenantId, d.userId, 'notification:new', toNotification(d));
+    for (const d of created) await this.tell(tenantId, d);
     void (async () => {
       for (const d of created) {
         const unreadCount = await t.notifications.countDocuments({
@@ -943,7 +1092,7 @@ export class NotificationsService {
       { upsert: true, returnDocument: 'after' },
     );
     if (!doc) return;
-    this.realtime.toUser(tenantId, input.userId, 'notification:new', toNotification(doc));
+    await this.tell(tenantId, doc);
     const unreadCount = await t.notifications.countDocuments({
       userId: input.userId,
       readAt: null,
@@ -1018,7 +1167,7 @@ export class NotificationsService {
         { upsert: true, returnDocument: 'after' },
       );
       if (!doc) continue;
-      this.realtime.toUser(tenantId, m.userId, 'notification:new', toNotification(doc));
+      if (!(await this.tell(tenantId, doc))) continue;
       const unreadCount = await t.notifications.countDocuments({ userId: m.userId, readAt: null });
       // Opens like a message notification (the chat, at the component).
       const data: PushData = {
@@ -1099,7 +1248,7 @@ export class NotificationsService {
         createdAt: now,
         readAt: null,
       });
-      this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+      if (!(await this.tell(tenantId, d))) continue;
       void this.pushToUsers(
         tenantId,
         [userId],
@@ -1147,7 +1296,7 @@ export class NotificationsService {
       createdAt: new Date(),
       readAt: null,
     });
-    this.realtime.toUser(tenantId, input.userId, 'notification:new', toNotification(d));
+    await this.tell(tenantId, d);
     void this.pushToUsers(tenantId, [input.userId], input.title, preview, {
       type: 'work',
       kind: 'reminder',
@@ -1190,7 +1339,7 @@ export class NotificationsService {
       createdAt: new Date(),
       readAt: null,
     });
-    this.realtime.toUser(tenantId, input.userId, 'notification:new', toNotification(d));
+    await this.tell(tenantId, d);
     void this.pushToUsers(tenantId, [input.userId], input.title, preview, {
       type: 'vault',
       kind: input.kind,
@@ -1230,7 +1379,7 @@ export class NotificationsService {
         createdAt: now,
         readAt: null,
       });
-      this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+      if (!(await this.tell(tenantId, d))) continue;
       void this.pushToUsers(tenantId, [userId], input.title, preview, {
         type: 'business',
         kind: 'business_alert',
@@ -1274,8 +1423,7 @@ export class NotificationsService {
         createdAt: new Date(),
         readAt: null,
       });
-      this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
-      told.push(userId);
+      if (await this.tell(tenantId, d)) told.push(userId);
     }
     if (told.length)
       await this.pushToUsers(tenantId, told, title, text.slice(0, NOTIFICATION_PREVIEW_LENGTH), {
@@ -1306,7 +1454,7 @@ export class NotificationsService {
       createdAt: new Date(),
       readAt: null,
     });
-    this.realtime.toUser(tenantId, input.userId, 'notification:new', toNotification(d));
+    await this.tell(tenantId, d);
     await this.pushToUsers(tenantId, [input.userId], 'New sign-in to your account', preview, {
       type: 'security',
       kind: 'security_sign_in',
@@ -1342,7 +1490,7 @@ export class NotificationsService {
         createdAt: new Date(),
         readAt: null,
       });
-      this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+      if (!(await this.tell(tenantId, d))) continue;
       await this.pushToUsers(tenantId, [userId], input.headline, preview, {
         type: 'security',
         kind,
@@ -1382,7 +1530,7 @@ export class NotificationsService {
       if (e instanceof MongoServerError && e.code === 11000) return;
       throw e;
     }
-    this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+    if (!(await this.tell(tenantId, d))) return;
     const unreadCount = await t.notifications.countDocuments({ userId, readAt: null });
     const data: PushData = {
       type: 'message',
@@ -1446,10 +1594,17 @@ export class NotificationsService {
       if (e instanceof MongoServerError && e.code === 11000) return;
       throw e;
     }
-    this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
-    void this.pushToUsers(tenantId, [userId], actor.displayName, pushBody, {
+    if (!(await this.tell(tenantId, d))) return;
+    // Several people ask: one notification says so, instead of one for each.
+    const more =
+      kind === 'request'
+        ? (await t.notifications.countDocuments({ userId, kind, readAt: null, doneAt: null })) - 1
+        : 0;
+    const title = more > 0 ? `${actor.displayName} and ${more} more` : actor.displayName;
+    void this.pushToUsers(tenantId, [userId], title, more > 0 ? 'Want to connect' : pushBody, {
       type: 'network',
       kind,
+      ...(kind === 'request' ? { tag: 'network-requests' } : {}),
       notificationId: d._id,
       messageId: targetId,
       actorId,
@@ -1498,7 +1653,7 @@ export class NotificationsService {
         if (e instanceof MongoServerError && e.code === 11000) continue;
         throw e;
       }
-      this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+      if (!(await this.tell(tenantId, d))) continue;
       void this.pushToUsers(tenantId, [userId], actor.displayName, pushBody, {
         type: 'network',
         kind,
@@ -1550,7 +1705,7 @@ export class NotificationsService {
       if (e instanceof MongoServerError && e.code === 11000) return;
       throw e;
     }
-    this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+    if (!(await this.tell(tenantId, d))) return;
     void this.pushToUsers(tenantId, [userId], title, preview, {
       type: 'network',
       kind,
@@ -1686,6 +1841,8 @@ export class NotificationsService {
       hubCommentId?: string;
       hubChannelId?: string;
       actorAvatarUrl?: string | null;
+      /** Said after the name, instead of the kind's own words. */
+      headline?: string;
       preview: string;
       /** The company's urgent announcements: through do not disturb and quiet times. */
       urgent?: boolean;
@@ -1702,6 +1859,8 @@ export class NotificationsService {
     const t = this.db.for(tenantId);
     const now = new Date();
     const idOf = new Map<string, string>();
+    /** Only in their bell. */
+    const still = new Set<string>();
     try {
       await t.notifications.deleteMany({ userId: { $in: targets }, messageId: e.key } as never);
       for (const userId of targets) {
@@ -1721,12 +1880,13 @@ export class NotificationsService {
             ...(e.hubCommentId ? { hubCommentId: e.hubCommentId } : {}),
             ...(e.hubChannelId ? { hubChannelId: e.hubChannelId } : {}),
             ...(e.actorAvatarUrl ? { actorAvatarUrl: e.actorAvatarUrl } : {}),
+            ...(e.headline ? { headline: e.headline } : {}),
             preview: e.preview.slice(0, NOTIFICATION_PREVIEW_LENGTH),
             createdAt: now,
             readAt: null,
           });
-          idOf.set(userId, d._id);
-          this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+          if (await this.tell(tenantId, d)) idOf.set(userId, d._id);
+          else still.add(userId);
         } catch (err) {
           // The same event from another replica got there first.
           if (!(err instanceof MongoServerError && err.code === 11000)) throw err;
@@ -1737,7 +1897,8 @@ export class NotificationsService {
       this.log.warn(`${e.kind} not saved for ${e.key}: ${String(err)}`);
     }
     if (!e.push) return;
-    await this.pushToUsers(tenantId, targets, e.push.title, e.push.body, e.push.data, {
+    const heard = targets.filter((id) => !still.has(id));
+    await this.pushToUsers(tenantId, heard, e.push.title, e.push.body, e.push.data, {
       actorId: e.actorId,
       urgent: e.urgent,
       dataFor: (userId) => {
@@ -1745,6 +1906,49 @@ export class NotificationsService {
         return notificationId ? { notificationId } : {};
       },
     });
+  }
+
+  /**
+   * The Support Team wrote (docs/panel-network.md): one row in the bell, replaced by the next, and it
+   * never says what. `once`: a message to everybody reaches somebody with two panels one time.
+   */
+  async notifySupport(
+    tenantId: string,
+    userIds: string[],
+    e: { news: boolean; once?: string },
+  ): Promise<void> {
+    const once = e.once;
+    const headline = supportSays(e.news);
+    const told = once
+      ? await Promise.all(
+          userIds.map((id) =>
+            this.redis.set(`nsup:${once}:${id}`, '1', 'EX', 7 * 86_400, 'NX').catch(() => 'OK'),
+          ),
+        )
+      : null;
+    await this.notifyEvent(tenantId, told ? userIds.filter((_, i) => told[i]) : userIds, {
+      kind: 'support_message',
+      key: SUPPORT_KEY,
+      actorId: 'support',
+      actorName: 'Support Team',
+      headline,
+      preview: '',
+      push: {
+        title: 'Support Team',
+        body: headline[0]!.toUpperCase() + headline.slice(1),
+        data: {
+          type: 'panel-support',
+          tag: 'panel-support',
+          space: 'network',
+          kind: 'support_message',
+          messageId: SUPPORT_KEY,
+        },
+      },
+    });
+  }
+  /** Opened the chat with the team. */
+  async supportRead(tenantId: string, userId: string): Promise<void> {
+    await this.complete(tenantId, { userId, messageId: SUPPORT_KEY, kind: 'support_message' });
   }
 
   /** Someone added people to a group or channel (or created one with them). */
@@ -1830,6 +2034,7 @@ export class NotificationsService {
       if (!targets.length) return;
     }
     const now = new Date();
+    const heard: string[] = [];
     for (const userId of targets) {
       await t.notifications.deleteMany({ userId, messageId: e.roomId });
       let d: NotificationDoc;
@@ -1851,16 +2056,16 @@ export class NotificationsService {
         if (err instanceof MongoServerError && err.code === 11000) continue;
         throw err;
       }
-      this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+      if (await this.tell(tenantId, d)) heard.push(userId);
       if (e.done) {
         const unreadCount = await this.unreadCount({ tenantId, userId } as TenantContext);
         this.realtime.toUser(tenantId, userId, 'notification:read', { unreadCount });
       }
     }
-    if (e.push === false) return;
+    if (e.push === false || !heard.length) return;
     void this.pushToUsers(
       tenantId,
-      targets,
+      heard,
       e.title,
       e.preview,
       { type: 'game', kind: e.kind, roomId: e.roomId, actorId: e.actorId },
@@ -1900,7 +2105,7 @@ export class NotificationsService {
       doneAt: e.done ? now : null,
       doneLabel: e.done ?? null,
     });
-    this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+    if (!(await this.tell(tenantId, d))) return;
     void this.pushToUsers(
       tenantId,
       [userId],
@@ -2160,6 +2365,7 @@ function genericBody(category: NotificationCategory, body: string): string {
     case 'calls':
     case 'missed_calls':
     case 'reminders':
+    case 'support':
     case 'security':
       return body;
     case 'messages':
@@ -2204,6 +2410,7 @@ const TEST_TEXT: Record<NotificationCategory, string> = {
   achievements: 'you unlocked a new badge',
   communities: 'a new event in your community',
   announcements: 'news from SampConnect',
+  support: 'the Support Team answered you',
   security: 'your account signed in on a new device',
 };
 const TEST_TITLE: Record<NotificationCategory, string> = {
@@ -2238,10 +2445,26 @@ const TEST_TITLE: Record<NotificationCategory, string> = {
   achievements: 'Achievement unlocked',
   communities: 'Community event',
   announcements: 'Announcement',
+  support: 'Support Team',
   security: 'New sign-in',
 };
 /** Pushes that can wait for a phone to wake up (everything else is sent high priority). */
 const TEST_GAP_MS = 1500;
+/** The settings of the member that go with a switch of MADP. */
+const SOFT_CATEGORY: Partial<Record<NotificationRuleId, NotificationCategory>> = {
+  community_posts: 'community_posts',
+  jobs: 'jobs',
+  rewards: 'benefits',
+  streaks: 'streaks',
+};
+/** Takes one of today's less urgent sounds, unless this kind or all of them are used up. */
+const TAKE_SOFT = `
+if tonumber(redis.call('HGET', KEYS[1], ARGV[1]) or '0') >= tonumber(ARGV[2]) then return 0 end
+if tonumber(redis.call('HGET', KEYS[1], 'all') or '0') >= tonumber(ARGV[3]) then return 0 end
+redis.call('HINCRBY', KEYS[1], ARGV[1], 1)
+redis.call('HINCRBY', KEYS[1], 'all', 1)
+redis.call('EXPIRE', KEYS[1], 172800)
+return 1`;
 const LOW_URGENCY = new Set<NotificationCategory>(['online', 'posts', 'stories', 'announcements']);
 /** Kinds whose push text stays as written whatever the preview setting. */
 const KEEPS_TEXT = new Set<NotificationCategory>([
@@ -2249,5 +2472,7 @@ const KEEPS_TEXT = new Set<NotificationCategory>([
   'missed_calls',
   'meetings',
   'reminders',
+  // Never says what the team wrote.
+  'support',
   'security',
 ]);

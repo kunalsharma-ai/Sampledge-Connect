@@ -40,7 +40,8 @@ the same queue as other reports ([network](network.md)).
 
 ## Notifications
 
-Category **Jobs** in the settings: `job_match`, `job_application`, `job_answer`, `job_comment`.
+Category **Jobs** in the settings: `job_match`, `job_application`, `job_answer`, `job_comment`. An application and an answer are heard; a
+matching job waits in the bell ([notifications](notifications.md)).
 
 `job_match` goes to members whose status badge says that they look for work ([profiles](profiles.md) → Status badge) when the kind of
 work, the country (or remote) and a word of what they do fit. Three a day at most; MADP can change the number or switch it off.

@@ -7,6 +7,7 @@ import { PanelNewsRows } from '../connect/panel-news';
 import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Headset,
   Timer,
   AlarmClock,
   Flame,
@@ -131,6 +132,7 @@ export const NOTIFICATION_KIND: Record<
   job_comment: { icon: BriefcaseBusiness, verb: 'wrote about a job' },
   // Community Posts (docs/community-posts.md).
   cpost_new: { icon: Megaphone, verb: 'has a new post' },
+  support_message: { icon: Headset, verb: 'sent you a message' },
   cpost_share: { icon: Megaphone, verb: 'shared a post with you' },
   // Rewards & Benefits (docs/rewards-benefits.md): the preview says it all.
   benefit_order: { icon: Gift, verb: '· news about your reward' },

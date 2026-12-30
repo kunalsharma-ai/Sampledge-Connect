@@ -51,7 +51,7 @@ goes back into the match.
 
 People who are online and free see a small banner when a real player waits: first those playing that
 game alone, then everybody in Games and Brain Arena (at most one a minute each), then everybody else
-in the app (at most one in 30 minutes). After 20 seconds without an answer, people who like the game get one notification, at most one a day each.
+in the app (at most one in 30 minutes). After 20 seconds without an answer, people who like the game get one notification, at most one a day each, without a sound.
 Both can be switched off.
 
 ## Battle Rooms

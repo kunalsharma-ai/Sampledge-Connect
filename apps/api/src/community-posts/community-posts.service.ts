@@ -280,6 +280,18 @@ export class CommunityPostsService implements OnModuleInit, OnModuleDestroy {
     return c.groups.some((g) => groups.includes(g));
   }
 
+  /**
+   * Hears of a new post: every adult, except who stopped following the community. Of a careful one (Patient,
+   * Caregiver) only who follows it (Kunal, 30 December 2026).
+   */
+  private hears(
+    c: Pick<CpCommunityDoc, '_id' | 'careful' | 'groups'>,
+    m: Pick<CpMemberDoc, 'yes' | 'no'> | null | undefined,
+    groups: string[],
+  ): boolean {
+    return c.careful ? this.follows(c, m, groups) : !m?.no?.includes(c._id);
+  }
+
   async setup(ctx: TenantContext): Promise<CpSetup> {
     const net = await this.network.assertNetwork(ctx);
     const s = await this.settings();
@@ -1251,6 +1263,12 @@ export class CommunityPostsService implements OnModuleInit, OnModuleDestroy {
       const { tenantId } = await this.network.ids();
       const key = `cpost:${p._id}`;
       const said = this.said(p);
+      // Its own words could say more about somebody than they want on a screen.
+      const careful = !inThem.some((c) => c.careful)
+        ? null
+        : inThem.every((c) => c.careful)
+          ? 'New post in a community you follow'
+          : 'There is a new post for you';
       if (s.enabled && s.alerts && (p.everyone || inThem.length))
         for await (const lot of this.recipients(net, p.everyone, inThem, p.tell!.after)) {
           const still = await net.cp_posts.updateOne(
@@ -1270,10 +1288,10 @@ export class CommunityPostsService implements OnModuleInit, OnModuleDestroy {
               // Which community it is stays inside: a lock screen is seen by others.
               actorName: from && !from.careful ? from.name : 'Community Posts',
               actorAvatarUrl: null,
-              preview: from?.careful ? 'New post in a community you follow' : said,
+              preview: careful ?? said,
               push: {
-                title: 'Community Posts',
-                body: from?.careful ? 'New post in a community you follow' : said,
+                title: 'New Community Post',
+                body: careful ?? said,
                 data: { type: 'network', space: 'network', kind: 'cpost_new', messageId: key },
               },
             })
@@ -1285,7 +1303,7 @@ export class CommunityPostsService implements OnModuleInit, OnModuleDestroy {
       );
     }
   }
-  /** Adults who can open the section: everybody, or who follows one of these communities. */
+  /** Adults who can open the section and hear of a post in one of these communities, or for everyone. */
   private async *recipients(
     net: ScopedDb,
     everyone: boolean,
@@ -1327,7 +1345,7 @@ export class CommunityPostsService implements OnModuleInit, OnModuleDestroy {
         );
         ids = rows
           .filter((r) =>
-            inThem.some((c) => this.follows(c, own.get(r.userId), r.panel?.groups ?? [])),
+            inThem.some((c) => this.hears(c, own.get(r.userId), r.panel?.groups ?? [])),
           )
           .map((r) => r.userId);
       }

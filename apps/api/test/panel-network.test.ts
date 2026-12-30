@@ -758,8 +758,14 @@ describe('complaints', () => {
         kind: 'support',
         count: 1,
         at: expect.any(String),
-        // The team has no name or photo, and the link is the panel's own.
-        alert: expect.objectContaining({ name: null, photo: null, open: null }),
+        // The team has no photo, and the link is the panel's own. Never what it wrote.
+        alert: expect.objectContaining({
+          name: 'Support Team',
+          photo: null,
+          open: null,
+          text: 'sent you a message',
+        }),
+        alerts: [expect.anything()],
       },
     ]);
     expect((await as<MyConnect>(uma, 'GET', '/v1/panel-network/me')).body.complaintNews).toBe(1);

@@ -1339,7 +1339,21 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setVaultOpen(kind === 'vault_expiry' && fileId ? { fileId } : { pane: 'storage' });
     setModule('vault');
   };
+  /** The chat with the team: the one with something new. */
+  const openSupport = () => {
+    if (!support.chats.length) return setModule('notifications');
+    setModule('messages');
+    setSupportPanel((support.chats.find((c) => c.unread) ?? support.chats[0]!).panel);
+  };
+  React.useEffect(
+    () =>
+      engine.onNotification((e) => {
+        if (e.type === 'new' && e.notification.kind === 'support_message') support.reload();
+      }),
+    [engine, support.reload],
+  );
   const openNetworkNotification = (n: Notification) => {
+    if (n.kind === 'support_message') return openSupport();
     // Taken off a project or a board: nothing left to open, the news itself is on Alert.
     if (n.kind === 'work_update' || n.kind === 'work_shared') return setModule('notifications');
     // A sign-in on a new device: your devices and sign-in history.
@@ -1388,7 +1402,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       else if (n.kind === 'game_waiting') {
         // Players are waiting: look for one in that game (docs/multiplayer.md).
         // A challenge shows by itself wherever you are; here it stands with the online players.
-        if (/^(challenge|party):/.test(n.messageId)) return setModule('games');
+        if (/^(match|challenge|party):/.test(n.messageId)) return setModule('games');
         const id = n.messageId.replace(/^find:/, '');
         if (id && sectionOfGame(id) === 'brain') {
           setBrainRoomId(`find:${id}`);
@@ -1504,6 +1518,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setSocialPostId(str('postId'));
       return setModule('publishing');
     }
+    if (str('kind') === 'support_message') return openSupport();
     if (str('kind')?.startsWith('cpost_')) return openPostAt(cpFocusOf(str('messageId')));
     if (str('kind')?.startsWith('benefit_')) return openBenefitsAt(str('messageId'));
     if (str('kind')?.startsWith('job_'))
@@ -1512,7 +1527,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (t.type === 'vault') return openVault(str('kind') ?? '', str('messageId'));
     // Games hub (a chat game has its chat instead): the room, or the hub (daily challenges).
     if (t.type === 'game' && (str('roomId') || !str('conversationId'))) {
-      if (str('roomId')) setGameRoomId(str('roomId'));
+      // A match, a challenge or a party shows its own card wherever you are.
+      if (str('roomId') && !/^(match|challenge|party):/.test(str('roomId')!))
+        setGameRoomId(str('roomId'));
       return setModule('games');
     }
     // A People tab of the personal space (work Home's connections/followers/requests cards).
@@ -4311,7 +4328,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   onOpen={(t) => openTargetRef.current(t)}
                 />
                 {connect ? null : <PushPrompt />}
-                <OnlineAlerts onMessage={(id) => void messagePerson(id)} />
+                {/* On the Connect side nobody is told that a friend came online (docs/notifications.md). */}
+                {network ? null : <OnlineAlerts onMessage={(id) => void messagePerson(id)} />}
                 <CallStage
                   conversations={conversations ?? []}
                   me={me}
