@@ -939,6 +939,53 @@ function motif(g: HubGame, seed: number): ArtShape[] {
       T(80, 44, '⚡', 12),
     ];
   }
+  if (id === 'gridrivals') {
+    // Three cars side by side out of a chequered start.
+    const car = (x: number, y: number, body: string, light: string): ArtShape[] => [
+      R(x - 15, y - 9, 8, 4, '#0F172A', 1.5),
+      R(x + 6, y - 9, 8, 4, '#0F172A', 1.5),
+      R(x - 15, y + 5, 8, 4, '#0F172A', 1.5),
+      R(x + 6, y + 5, 8, 4, '#0F172A', 1.5),
+      R(x - 18, y - 6, 36, 12, body, 6),
+      R(x - 5, y - 4, 11, 8, light, 3),
+      R(x - 20, y - 7, 4, 14, light, 1.5),
+    ];
+    return [
+      R(8, 20, 144, 62, '#334155', 10),
+      ...[0, 1, 2, 3, 4, 5].flatMap((k) => [
+        R(24, 21 + k * 10, 5, 10, k % 2 ? '#F8FAFC' : '#0F172A'),
+        R(29, 21 + k * 10, 5, 10, k % 2 ? '#0F172A' : '#F8FAFC'),
+      ]),
+      R(44, 40, 14, 2, '#F8FAFC', 1, 0.6),
+      R(44, 61, 14, 2, '#F8FAFC', 1, 0.6),
+      ...car(118, 32, '#F59E0B', '#FEF3C7'),
+      ...car(94, 51, '#0EA5E9', '#E0F2FE'),
+      ...car(72, 70, '#E11D48', '#FFE4E6'),
+      C(136, 62, 5, '#5EEAD4'),
+      C(136, 62, 2.4, '#F0FDFA'),
+    ];
+  }
+  if (id === 'lastbot') {
+    // Three hover bots on a glowing disc in space.
+    const bot = (x: number, y: number, body: string, light: string): ArtShape[] => [
+      C(x, y + 5, 12, '#020617', 0.35),
+      C(x, y, 12, body),
+      C(x, y - 2, 8, light),
+      R(x - 6, y - 5, 12, 5, '#0F172A', 2.5),
+      C(x - 2.6, y - 2.5, 1.2, '#FDE68A'),
+      C(x + 2.6, y - 2.5, 1.2, '#FDE68A'),
+    ];
+    return [
+      C(80, 56, 44, '#22D3EE', 0.3),
+      C(80, 56, 39, '#4C1D95'),
+      C(80, 54, 36, '#8B5CF6'),
+      C(80, 54, 21, '#C4B5FD', 0.35),
+      ...bot(63, 48, '#0891B2', '#A5F3FC'),
+      ...bot(92, 66, '#EA580C', '#FED7AA'),
+      ...bot(127, 34, '#BE185D', '#FBCFE8'),
+      T(82, 42, '💥', 13),
+    ];
+  }
   if (id === 'penalty')
     return [
       {

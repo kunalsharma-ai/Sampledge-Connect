@@ -5,73 +5,38 @@
  * mallet or robot answers at once, but only the server's result counts. No randomness in here:
  * the same start and the same input always give the same game.
  */
+import {
+  LIVE_BTN,
+  LIVE_HZ,
+  LIVE_MAX_MS,
+  NO_PAD,
+  chance,
+  clamp,
+  fx,
+  isLiveGame,
+  liveDuel,
+  sec,
+  type LiveBase,
+  type LiveGameId,
+  type LiveInput,
+  type LivePad,
+} from './games-live-base.js';
+import {
+  gridBot,
+  gridCreate,
+  gridOut,
+  gridStep,
+  GRID_TRACKS,
+  type GridState,
+} from './games-live-grid.js';
+import { botsBot, botsCreate, botsOut, botsStep, type BotsState } from './games-live-bots.js';
 import { GameMoveError, topSeats, type GameOutcome } from './games-rules.js';
 import type { RoomRules } from './games-party.js';
 import type { Difficulty } from './games-solo.js';
 
-/** Steps a second. */
-export const LIVE_HZ = 60;
-export const LIVE_STEP_MS = 1000 / LIVE_HZ;
-/** Pictures of the game a second, from the server. */
-export const LIVE_SNAP_HZ = 20;
-/** A device that has nothing new says so this often. */
-export const LIVE_BEAT_MS = 100;
-/** Nothing heard from a player for this long: the game stops and waits for them. */
-export const LIVE_SILENT_MS = 2_500;
-/** As long as it waits for one player in a whole match, all breaks together. */
-export const LIVE_WAIT_MS = 20_000;
-/** A match is over by then, whatever happens. */
-export const LIVE_MAX_MS = 6 * 60_000;
-
-export type LiveGameId = 'puckclash' | 'roboring';
-export const LIVE_GAMES: readonly LiveGameId[] = ['puckclash', 'roboring'];
-export const isLiveGame = (id: string): id is LiveGameId =>
-  (LIVE_GAMES as readonly string[]).includes(id);
-
-/** What a player does now. Puck Clash: where the mallet should go. Robo Ring: x -1…1 and buttons. */
-export interface LiveInput {
-  x: number;
-  y: number;
-  /** Buttons held down (LIVE_BTN added up). */
-  b: number;
-}
-export const LIVE_BTN = { jump: 1, punch: 2, bolt: 4, guard: 8 } as const;
-/** What a step gets for each seat: `hit` = buttons pressed since the step before. */
-export interface LivePad extends LiveInput {
-  hit: number;
-}
-export const NO_PAD: LivePad = { x: 0, y: 0, b: 0, hit: 0 };
-
-/** A sound and some sparks, once: [number, what, x, y]. */
-export type LiveFx = [number, 'hit' | 'wall' | 'goal' | 'punch' | 'block' | 'bolt' | 'break' | 'ko' | 'jump' | 'go', number, number]; // prettier-ignore
-
-interface LiveBase {
-  /** Steps so far. */
-  t: number;
-  phase: 'ready' | 'play' | 'point' | 'over';
-  /** Steps until the next phase (ready, point). */
-  wait: number;
-  /** Goals, or rounds won. */
-  score: [number, number];
-  /** Steps left on the clock. */
-  left: number;
-  fx: LiveFx[];
-  fn: number;
-  /** Set once it is over: the seat that won, or null for a draw. */
-  won: 0 | 1 | null;
-}
-const sec = (n: number) => Math.round(n * LIVE_HZ);
-const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
-const fx = (s: LiveBase, what: LiveFx[1], x: number, y: number) => {
-  s.fn += 1;
-  s.fx.push([s.fn, what, Math.round(x), Math.round(y)]);
-  if (s.fx.length > 6) s.fx.shift();
-};
-/** The same "chance" for the same step, for the computer player only. */
-const chance = (t: number, salt: number) => {
-  const v = Math.sin(t * 12.9898 + salt * 78.233) * 43758.5453;
-  return v - Math.floor(v);
-};
+export * from './games-live-base.js';
+export * from './games-live-grid.js';
+export * from './games-live-bots.js';
 
 // ---------------------------------------------------------------- Puck Clash
 
@@ -102,7 +67,7 @@ export const puckTurn = <T extends { x: number; y: number }>(p: T): T => ({
   x: PUCK.w - p.x,
   y: PUCK.h - p.y,
 });
-const puckCreate = (score: [number, number] = [0, 0], left: number = PUCK.time): PuckState => ({
+const puckCreate = (score: number[] = [0, 0], left: number = PUCK.time): PuckState => ({
   t: 0,
   phase: 'ready',
   wait: sec(1.5),
@@ -206,7 +171,7 @@ function puckStep(s: PuckState, pads: LivePad[]) {
   }
   if (p.y < -rp || p.y > h + rp) {
     const by = p.y < 0 ? 0 : 1;
-    s.score[by] += 1;
+    s.score[by]! += 1;
     fx(s, 'goal', p.x, clamp(p.y, 0, h));
     p.vx = 0;
     p.vy = 0;
@@ -236,7 +201,7 @@ function puckStep(s: PuckState, pads: LivePad[]) {
 }
 function puckEnd(s: PuckState) {
   s.phase = 'over';
-  s.won = s.score[0] === s.score[1] ? null : s.score[0] > s.score[1] ? 0 : 1;
+  s.won = s.score[0] === s.score[1] ? null : s.score[0]! > s.score[1]! ? 0 : 1;
 }
 
 // ---------------------------------------------------------------- Robo Ring
@@ -301,7 +266,7 @@ const robo = (i: number): Robo => ({
   link: 0,
   safe: 0,
 });
-const roboCreate = (score: [number, number] = [0, 0]): RoboState => ({
+const roboCreate = (score: number[] = [0, 0]): RoboState => ({
   t: 0,
   phase: 'ready',
   wait: sec(1.5),
@@ -312,7 +277,7 @@ const roboCreate = (score: [number, number] = [0, 0]): RoboState => ({
   won: null,
   r: [robo(0), robo(1)],
   bolts: [],
-  round: score[0] + score[1] + 1,
+  round: score[0]! + score[1]! + 1,
   last: null,
 });
 const act = (r: Robo, a: RoboAct) => {
@@ -353,7 +318,7 @@ function roboStep(s: RoboState, pads: LivePad[]) {
     if (s.phase === 'point') {
       if (Math.max(...s.score) >= RING.toWin || s.round >= RING.rounds) {
         s.phase = 'over';
-        s.won = s.score[0] === s.score[1] ? null : s.score[0] > s.score[1] ? 0 : 1;
+        s.won = s.score[0] === s.score[1] ? null : s.score[0]! > s.score[1]! ? 0 : 1;
         return;
       }
       s.round += 1;
@@ -463,7 +428,7 @@ function roboStep(s: RoboState, pads: LivePad[]) {
   const ha = Math.round(a.hp);
   const hb = Math.round(b.hp);
   s.last = ha === hb ? null : ha > hb ? 0 : 1;
-  if (s.last !== null) s.score[s.last] += 1;
+  if (s.last !== null) s.score[s.last]! += 1;
   if (ko) fx(s, 'ko', a.hp <= 0 ? a.x : b.x, 20);
   s.bolts = [];
   for (const r of s.r) r.guard = false;
@@ -488,32 +453,57 @@ function fall(r: Robo) {
 
 // ---------------------------------------------------------------- both
 
-export type LiveSim = PuckState | RoboState;
+export type LiveSim = PuckState | RoboState | GridState | BotsState;
 export function liveCreate(
   game: LiveGameId,
   /** To go on after the server that ran it went away: points and steps left. */
-  from: { score?: [number, number]; left?: number | null } = {},
+  from: {
+    score?: number[];
+    left?: number | null;
+    seats?: number;
+    track?: number;
+    out?: number[];
+  } = {},
 ): LiveSim {
-  const score: [number, number] = [from.score?.[0] ?? 0, from.score?.[1] ?? 0];
-  return game === 'puckclash' ? puckCreate(score, from.left ?? undefined) : roboCreate(score);
+  const seats = liveDuel(game) ? 2 : (from.seats ?? 2);
+  const score = Array.from({ length: seats }, (_, i) => from.score?.[i] ?? 0);
+  if (game === 'puckclash') return puckCreate(score, from.left ?? undefined);
+  if (game === 'roboring') return roboCreate(score);
+  const s = game === 'gridrivals' ? gridCreate(score, from.track) : botsCreate(score);
+  for (const seat of from.out ?? []) liveOut(game, s, seat);
+  return s;
 }
 /** One step on. Changes `s`. */
 export function liveStep(game: LiveGameId, s: LiveSim, pads: LivePad[]) {
   if (game === 'puckclash') puckStep(s as PuckState, pads);
-  else roboStep(s as RoboState, pads);
+  else if (game === 'roboring') roboStep(s as RoboState, pads);
+  else if (game === 'gridrivals') gridStep(s as GridState, pads);
+  else botsStep(s as BotsState, pads);
 }
-export const liveReason = (game: LiveGameId, s: LiveSim): string =>
-  game === 'puckclash'
-    ? s.won === null
-      ? 'level after the golden goal time'
-      : (s as PuckState).gold
-        ? 'golden goal'
-        : Math.max(...s.score) >= PUCK.toWin
-          ? `first to ${PUCK.toWin} goals`
-          : 'more goals when time ran out'
-    : s.won === null
-      ? 'both won the same number of rounds'
-      : 'more rounds won';
+/** A player is gone for good; the others play on. Only in games for more than two. */
+export function liveOut(game: LiveGameId, s: LiveSim, seat: number) {
+  if (game === 'gridrivals') gridOut(s as GridState, seat);
+  else if (game === 'lastbot') botsOut(s as BotsState, seat);
+}
+/** Who won it; nobody when all are level. */
+export const liveWinners = (s: LiveSim): number[] => {
+  if (s.won !== null) return [s.won];
+  if (!('b' in s)) return [];
+  const inIt = s.b.map((_, i) => i).filter((i) => !s.b[i]!.out);
+  return s.score.length > 2 ? topSeats(s.score, inIt) : [];
+};
+export const liveReason = (game: LiveGameId, s: LiveSim): string => {
+  if (game === 'gridrivals') return s.won === null ? 'time ran out' : 'first over the line';
+  if (game === 'lastbot')
+    return s.won === null ? 'the same number of rounds' : 'last one standing most often';
+  if (game === 'roboring')
+    return s.won === null ? 'both won the same number of rounds' : 'more rounds won';
+  if (s.won === null) return 'level after the golden goal time';
+  if ((s as PuckState).gold) return 'golden goal';
+  return Math.max(...s.score) >= PUCK.toWin
+    ? `first to ${PUCK.toWin} goals`
+    : 'more goals when time ran out';
+};
 
 /** Only numbers a player can really send. */
 export function cleanLiveInput(game: LiveGameId, v: unknown): LiveInput | null {
@@ -521,7 +511,11 @@ export function cleanLiveInput(game: LiveGameId, v: unknown): LiveInput | null {
   if (!o || ![o.x, o.y, o.b].every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
   return game === 'puckclash'
     ? { x: clamp(o.x!, 0, PUCK.w), y: clamp(o.y!, 0, PUCK.h), b: 0 }
-    : { x: clamp(o.x!, -1, 1), y: 0, b: Math.trunc(o.b!) & 15 };
+    : {
+        x: clamp(o.x!, -1, 1),
+        y: game === 'lastbot' ? clamp(o.y!, -1, 1) : 0,
+        b: Math.trunc(o.b!) & 15,
+      };
 }
 
 /** Smaller on the way: two decimals are plenty. */
@@ -544,14 +538,16 @@ const LEVEL: Record<Difficulty, number> = {
 export function liveBot(
   game: LiveGameId,
   s: LiveSim,
-  seat: 0 | 1,
+  seat: number,
   level: Difficulty,
   prev: LiveInput,
 ): LiveInput {
   const k = LEVEL[level];
+  if (game === 'gridrivals') return gridBot(s as GridState, seat, k);
+  if (game === 'lastbot') return botsBot(s as BotsState, seat, k, prev);
   return game === 'puckclash'
-    ? puckBot(s as PuckState, seat, k, prev)
-    : roboBot(s as RoboState, seat, k, prev);
+    ? puckBot(s as PuckState, seat as 0 | 1, k, prev)
+    : roboBot(s as RoboState, seat as 0 | 1, k, prev);
 }
 function puckBot(s: PuckState, seat: 0 | 1, k: number, prev: LiveInput): LiveInput {
   // As seat 0 sees it: own goal at the bottom.
@@ -634,29 +630,38 @@ export interface LiveRoomState {
   over: boolean;
   winners: number[];
   reason: string;
+  /** Grid Rivals: which circuit. */
+  track: number;
+  /** Seats that are gone for good while the others play on. */
+  drop: number[];
 }
 /** From the server that runs the game, never from a player. */
-export type LiveSimReport = Pick<LiveRoomState, 'scores' | 'left' | 'over' | 'winners' | 'reason'>;
+export type LiveSimReport = Pick<
+  LiveRoomState,
+  'scores' | 'left' | 'over' | 'winners' | 'reason'
+> & { drop?: number[] };
 const byScore = (scores: number[]) => {
   const w = topSeats(scores);
   return w.length === scores.length ? [] : w;
 };
 const live: RoomRules<LiveRoomState> = {
-  setup: (_, __, o) => {
+  setup: (seats, rand, o) => {
     const game = String(o?.settings?.game ?? '');
     const now = o?.now ?? Date.now();
     return {
       game: isLiveGame(game) ? game : 'puckclash',
       startedAt: now,
       ends: now + LIVE_MAX_MS,
-      scores: [0, 0],
+      scores: Array.from({ length: seats }, () => 0),
       left: null,
       over: false,
       winners: [],
       reason: '',
+      track: Math.floor(rand() * GRID_TRACKS),
+      drop: [],
     };
   },
-  toMove: (s) => (s.over ? [] : [0, 1]),
+  toMove: (s) => (s.over ? [] : s.scores.map((_, i) => i).filter((i) => !s.drop.includes(i))),
   play: () => {
     throw new GameMoveError('This game is played live on the board');
   },
@@ -666,6 +671,8 @@ const live: RoomRules<LiveRoomState> = {
       ? { winners: s.winners, draw: !s.winners.length, scores: s.scores, reason: s.reason }
       : null,
   scores: (s) => s.scores,
+  /** The server that runs it hears of this and takes them off the board. */
+  drop: (s, seat) => ({ ...s, drop: [...new Set([...s.drop, seat])] }),
   deadline: (s) => (s.over ? null : s.ends),
   tick: (s, now) =>
     s.over || now < s.ends
@@ -680,7 +687,11 @@ const live: RoomRules<LiveRoomState> = {
   }),
 };
 export const LIVE_RULES = { live } satisfies Record<string, RoomRules>;
-export const liveReport = (s: LiveRoomState, r: LiveSimReport): LiveRoomState => ({ ...s, ...r });
+export const liveReport = (s: LiveRoomState, r: LiveSimReport): LiveRoomState => ({
+  ...s,
+  ...r,
+  drop: [...new Set([...s.drop, ...(r.drop ?? [])])],
+});
 
 // ---------------------------------------------------------------- over the wire
 
@@ -690,12 +701,12 @@ export interface LiveInputMessage extends LiveInput {
   /** Counts up. */
   n: number;
 }
-/** Server → both players, LIVE_SNAP_HZ times a second. Seats, never people. */
+/** Server → the players, LIVE_SNAP_HZ times a second. Seats, never people. */
 export interface LiveSnap {
   roomId: string;
   s: LiveSim;
   /** The last input used, by seat: how long the way there and back takes. */
-  n: [number, number];
+  n: number[];
   /** Waiting for this seat, and the time left for them. */
   wait: { seat: number; ms: number } | null;
 }

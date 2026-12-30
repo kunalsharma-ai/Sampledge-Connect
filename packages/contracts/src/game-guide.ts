@@ -970,6 +970,36 @@ const GUIDE: Record<string, Entry> = {
       'Watch your energy: without it neither bolts nor blocks work.',
     ],
   },
+  gridrivals: {
+    goal: 'Be the first over the line after three laps.',
+    controls: [
+      'Steer: ← → or A D. Boost: Space, J or ↑. Brake: ↓ or S. The car drives by itself.',
+      'On a phone: the buttons under the track.',
+    ],
+    scoring: ['The place at the finish counts: with four cars 3, 2, 1 and 0 points.'],
+    win: 'Finish first. When the time is up, the car that got furthest wins.',
+    time: 'Two and a half minutes at most. After the first car the others have 15 seconds.',
+    tips: [
+      'A boost costs 34 energy. Use it on a straight, not in a corner.',
+      'Close behind another car you are faster: that is the slipstream.',
+      'An orb is back five seconds after somebody took it.',
+    ],
+  },
+  lastbot: {
+    goal: 'Stay on the platform longer than everybody else.',
+    controls: [
+      'Glide: the arrow keys or W A S D. Dash: Space or J.',
+      'On a phone: the stick on the left and the Dash button.',
+    ],
+    scoring: ['Every round won counts 1.'],
+    win: 'Win two rounds. After five rounds the most rounds win.',
+    time: 'After 44 seconds nothing is left of the platform.',
+    tips: [
+      'Get between the middle and the others, then push outwards.',
+      'A dash that misses carries you a long way: not towards the edge.',
+      'Let others fight at the edge and stay near the middle.',
+    ],
+  },
   penalty: {
     goal: 'Win the shootout: score more than you let in.',
     controls: ['Tap a part of the goal (or keys 1 to 6), then tap to stop the meter or to dive.'],
