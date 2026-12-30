@@ -35,7 +35,7 @@ export async function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /** The SVG with a size, which canvases need. */
-const sized = (svg: string, w: number, h: number) =>
+export const sized = (svg: string, w: number, h: number) =>
   svg
     .replace(/(<svg[^>]*?)\swidth="[^"]*"/, '$1')
     .replace(/(<svg[^>]*?)\sheight="[^"]*"/, '$1')
@@ -46,7 +46,7 @@ export const paletteCss = (id: LookPaletteId) => {
   return `radial-gradient(80% 80% at 25% 12%, ${light}, transparent 62%), linear-gradient(150deg, ${mid}, ${deep})`;
 };
 
-function paintPalette(g: CanvasRenderingContext2D, id: LookPaletteId, size: number) {
+export function paintPalette(g: CanvasRenderingContext2D, id: LookPaletteId, size: number) {
   const [deep, mid, light] = LOOK_PALETTES[id];
   const a = g.createLinearGradient(size * 0.25, 0, size * 0.75, size);
   a.addColorStop(0, mid);
@@ -93,7 +93,7 @@ export async function drawPhoto(look: PhotoLook, x: PhotoExtras): Promise<HTMLCa
 
 async function paintArt(g: CanvasRenderingContext2D, look: PhotoLook, x: PhotoExtras, s: number) {
   paintPalette(g, look.palette, s);
-  if (look.design === 'upload') {
+  if (look.design === 'upload' || look.design === 'character') {
     if (!x.upload) throw new Error('Choose your photo again.');
     g.drawImage(await loadImage(x.upload), 0, 0, s, s);
     return;

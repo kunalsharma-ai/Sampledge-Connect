@@ -207,6 +207,101 @@ async function journey(page: Page, phone: boolean, tag: string) {
   await expect(studio).toHaveCount(0);
 }
 
+/** A 2D character: made, dressed, undone, saved in two versions, on the photo and on the cover. */
+async function character(page: Page, tag: string) {
+  const shot = async (n: string) => {
+    if (!SHOTS) return;
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: `${SHOTS}/${tag}-${n}.png` });
+  };
+  const studio = page.getByTestId('character-studio');
+  const look = page.getByTestId('look-studio');
+  const camera = page.getByRole('button', { name: 'Change your photo', exact: true }).last();
+  const tab = (id: string) => studio.getByTestId(`character-tab-${id}`).click();
+  const drawn = () => studio.getByTestId('character-preview').locator('img').getAttribute('src');
+  const pick = async (id: string) => {
+    const before = await drawn();
+    await studio.getByTestId(`character-${id}`).click();
+    await expect.poll(drawn).not.toBe(before);
+  };
+
+  await camera.click();
+  await look.getByTestId('look-open-2d').click();
+  await expect(studio.getByTestId('character-start')).toBeVisible();
+  await shot('c1-start');
+  await studio.getByTestId('character-ready-arjun').click();
+  await tab('face');
+  await pick('skin-9c6238');
+  await tab('hair');
+  await pick('hair-dreads');
+  await shot('c2-hair');
+  await tab('outfits');
+  await pick('set-sherwani');
+  await shot('c3-outfits');
+  await tab('low');
+  await pick('shoe-boots');
+  await tab('extras');
+  await pick('hat-crown');
+  await tab('pose');
+  await pick('pose-victory');
+  await shot('c4-pose');
+  await studio.getByTestId('character-undo').click();
+  await expect(studio.getByTestId('character-preview')).toHaveAttribute('data-pose', 'wave');
+  await studio.getByTestId('character-redo').click();
+  await expect(studio.getByTestId('character-preview')).toHaveAttribute('data-pose', 'victory');
+  await tab('scene');
+  await studio.getByTestId('character-scene-diwali').click();
+  await shot('c5-scene');
+
+  await studio.getByTestId('character-save').click();
+  await studio.getByTestId('character-name').fill('My party avatar');
+  await studio.getByTestId('character-save-now').click();
+  await expect(studio.getByTestId('character-save')).toBeVisible();
+  await tab('outfits');
+  await pick('set-gamer');
+  await studio.getByTestId('character-save').click();
+  await studio.getByTestId('character-name').fill('My gaming avatar');
+  await studio.getByTestId('character-save-new').click();
+  await expect(studio.getByTestId('character-save')).toBeVisible();
+
+  // Closed by mistake: the work is still there, and so are both versions.
+  await page.keyboard.press('Escape');
+  await expect(studio).toHaveCount(0);
+  await page.reload();
+  await camera.click();
+  await look.getByTestId('look-open-2d').click();
+  await expect(studio.getByTestId('my-characters').getByRole('listitem')).toHaveCount(2);
+  await studio.getByTestId('character-continue').click();
+  await studio.getByTestId('character-use').click();
+  const file = page.waitForEvent('download');
+  await studio.getByTestId('character-download').click();
+  expect((await file).suggestedFilename()).toBe('My-gaming-avatar.png');
+  await studio.getByTestId('character-photo-half').click();
+  await expect(look.getByTestId('look-apply')).toBeEnabled();
+  await shot('c6-photo');
+  await look.getByTestId('look-apply').click();
+  await expect(look).toHaveCount(0);
+
+  await camera.click();
+  await look.getByTestId('look-open-2d').click();
+  await studio.getByRole('button', { name: 'Edit My party avatar' }).click();
+  await studio.getByTestId('character-use').click();
+  await studio.getByTestId('character-cover').click();
+  await look.getByTestId('look-apply').click();
+  await expect(look).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('profile-photo').first().locator('img')).toHaveAttribute(
+    'src',
+    /avatar/,
+  );
+  await shot('c7-profile');
+
+  // The Avatar Studio leads to it as well.
+  await page.goto('/app?s=avatar');
+  await page.getByTestId('avatar-studio').getByRole('button', { name: '2D character' }).click();
+  await expect(studio.getByTestId('my-characters').getByRole('listitem')).toHaveCount(2);
+}
+
 test('the full app: photo and cover from the studio', async ({ page }, info) => {
   test.skip(!!KEY, 'this server is for panel members');
   await enterFull(page, info.project.name);
@@ -218,4 +313,17 @@ for (const panel of ['t2o', 'mfr', 'mho'])
     test.skip(!KEY, 'needs an installation for panel members (PANEL_NETWORK_KEY)');
     await enterPanel(page, `demo-look-${panel}-${info.project.name}`, info.project.name);
     await journey(page, info.project.name === 'phone', `${panel}-${info.project.name}`);
+  });
+
+test('the full app: a 2D character', async ({ page }, info) => {
+  test.skip(!!KEY, 'this server is for panel members');
+  await enterFull(page, `c-${info.project.name}`);
+  await character(page, `full-${info.project.name}`);
+});
+
+for (const panel of ['t2o', 'mfr', 'mho'])
+  test(`a ${panel} member: a 2D character`, async ({ page }, info) => {
+    test.skip(!KEY, 'needs an installation for panel members (PANEL_NETWORK_KEY)');
+    await enterPanel(page, `demo-char-${panel}-${info.project.name}`, info.project.name);
+    await character(page, `${panel}-${info.project.name}`);
   });

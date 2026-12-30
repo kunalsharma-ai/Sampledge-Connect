@@ -46,6 +46,7 @@ export const NETWORK_PARTS = [
   'suggestions',
   'recentlyJoined',
   'recentlyActive',
+  'liveNow',
   'mutual',
   'follow',
   'requiredMessages',
@@ -61,6 +62,10 @@ export const NETWORK_PART_INFO: Record<NetworkPart, { label: string; hint: strin
   },
   recentlyJoined: { label: 'Recently joined', hint: 'A row with people who are new' },
   recentlyActive: { label: 'Recently active', hint: 'Only people who show when they are active' },
+  liveNow: {
+    label: 'LIVE NOW',
+    hint: 'Who is online at this moment. Off: nobody of them is listed there either',
+  },
   mutual: { label: 'Mutual connections', hint: 'The number on a profile and the list behind it' },
   follow: { label: 'Follow', hint: 'Follow and unfollow people' },
   requiredMessages: {

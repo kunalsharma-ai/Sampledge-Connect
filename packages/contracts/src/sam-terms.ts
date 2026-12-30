@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LIVE_RECENT_MINUTES } from './live-now.js';
 import { REWARDS_POLICY_TEXT } from './rewards-policy.js';
 
 /**
@@ -68,6 +69,7 @@ export const SAM_TERMS: readonly TextSection[] = [
       'You may share links, phone numbers, email addresses and social media accounts. We check links before they are delivered. A link that is known to be dangerous is taken out of the message, the rest of the message is still sent, and both sides see that a link was removed. For websites we don’t know, we show the real address and ask before it opens.',
       'No check finds every bad link, so never share a password or a one-time code with anybody. You can report a link you don’t trust, and tell us if a link was removed by mistake.',
       'You can post a status for 24 hours: words, a photo or a short video. A private status is shown to your accepted connections only, a public one to everyone who uses SampConnect. Private is chosen unless you change it. Photos and videos are checked automatically, and a status that is reported can be hidden or removed.',
+      `LIVE NOW shows who is online. While you use SampConnect, and for up to ${LIVE_RECENT_MINUTES} minutes after you leave, every adult member can see your name, photo and what your profile shows to everyone there, whether you are connected or not, and the name of the game you are in. Where you are, who you write to and what you write is never shown. In LIVE NOW you can hide yourself, choose to be seen by your connections only, or appear offline, at any time. Being there opens no chat: people you don’t know can only send you a connection request.`,
       'You can decline a request, remove a connection, block a person or report them at any time.',
     ],
   },
@@ -233,6 +235,11 @@ export const SAM_FAQ: readonly Faq[] = [
     question: 'Who can see my status?',
     answer:
       'You decide each time you post one. Private: only your accepted connections. Public: everyone on SampConnect, also people you are not connected with. Private is chosen for you unless you change it. A status disappears after 24 hours, and you can delete it before that. You see who looked at it; in Settings, Privacy you can hide that you looked at the status of others.',
+  },
+  {
+    id: 'live-now',
+    question: 'What is LIVE NOW, and who sees me there?',
+    answer: `It shows the members who are online at this moment, and who left in the last ${LIVE_RECENT_MINUTES} minutes. Every adult member can see you there unless you change it: press Who sees me here to hide yourself, to be seen by your connections only, to hide which game you are in, or to stop connection requests. Nobody gets a notification because you came online. Your connections can write to you; everybody else can only send a request, which you accept or decline.`,
   },
   {
     id: 'tick',

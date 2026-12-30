@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { inConnect } from '@/lib/connect-mode';
 import { isConnect } from '@/lib/connect-mode';
+import { useProfileViewer } from '../profile/profile-viewer';
 import {
   Camera,
   Check,
@@ -23,6 +24,7 @@ import {
   Undo2,
   UserRound,
   WandSparkles,
+  PersonStanding,
   PartyPopper,
   Play,
   Search,
@@ -629,6 +631,12 @@ function Hero({
   const motion = useAvatarMotion();
   const festival = upcomingFestivalPacks()[0] ?? null;
   const t = useT();
+  const { openCharacter } = useProfileViewer();
+  const make2d = (
+    <HeroButton onClick={openCharacter} icon={PersonStanding}>
+      {t('2D character')}
+    </HeroButton>
+  );
   const slim = (
     <header
       className={cn(
@@ -652,6 +660,7 @@ function Hero({
             {t('Download')}
           </HeroButton>
         ) : null}
+        {make2d}
       </div>
     </header>
   );
@@ -738,6 +747,7 @@ function Hero({
                     Download
                   </HeroButton>
                 ) : null}
+                {make2d}
               </div>
             ) : null}
           </div>
