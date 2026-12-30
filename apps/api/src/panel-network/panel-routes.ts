@@ -171,6 +171,8 @@ const ROUTES: PanelRoute[] = [
   { methods: 'POST', path: '/v1/benefits/plays/:id/scratch' },
   { methods: READ, path: '/v1/benefits/mine' },
   { methods: 'POST', path: '/v1/benefits/mine/:id/open' },
+  { methods: 'POST', path: '/v1/benefits/mine/:id/copied' },
+  { methods: 'POST', path: '/v1/benefits/mine/:id/help' },
   { methods: 'PUT', path: '/v1/benefits/mine/:id/used' },
 
   { methods: READ, path: '/v1/network/active', section: 'network' },
