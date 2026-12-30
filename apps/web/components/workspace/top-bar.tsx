@@ -863,7 +863,7 @@ export function TopBar({
   if (!shown)
     return (
       <div className="relative z-30 flex h-6 w-full shrink-0 items-start">
-        <SeasonGarland />
+        {connect ? null : <SeasonGarland />}
         <ShowHeaderTab count={count} onShow={() => setShown(true)} />
         {/* Its own place at the end of the strip, so it covers nothing. */}
         <div className="absolute end-2 top-0 z-40 flex items-center gap-2">
@@ -878,7 +878,7 @@ export function TopBar({
       data-testid="top-bar"
       className="relative z-30 flex h-[52px] shrink-0 items-center gap-2 border-b border-border bg-surface-glass px-3 backdrop-blur-xl sm:px-4"
     >
-      <SeasonGarland />
+      {connect ? null : <SeasonGarland />}
       {sectionId ? <SectionAmbientArt section={sectionKeyFor(sectionId)} inBar /> : null}
       <span className="flex items-center gap-2 md:hidden">
         {connect ? (

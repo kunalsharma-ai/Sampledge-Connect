@@ -83,7 +83,8 @@ function Garland({
 
 /**
  * The garland on the header's top edge. It is drawn inside the header, behind its words and
- * buttons: over the whole app it covered "Feedback", the search box and the bell's count.
+ * buttons: over the whole app it covered "Feedback", the search box and the bell's count. A panel's
+ * dashboard has the panel's own occasion theme, so none is drawn there (see SeasonLayer).
  */
 export function SeasonGarland() {
   const active = useActiveSeason();
