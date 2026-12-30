@@ -165,6 +165,8 @@ SampConnect has no admin of its own here. MADP reads `reports` and acts on them,
 - It opens fitted inside the dashboard; full screen is a button of the dashboard.
 - My Space, Network, Profile and Settings are Connect's own screens; the other sections are SampConnect's, without what does
   not exist here (calls, groups, public posts, comments, going live, sharing outside).
+- My Space has the same Social Activity Radar as the full app ([home](home.md) → MySpace), without colleagues
+  (the server gives members none) and with friends named Connections.
 - Insights counts only what exists here (`components/insights/here.ts`): no calls or posts.
 - `lib/connect-mode.ts` says whether a page is Connect.
 - The page says `connect:ready` once it is drawn; until then the dashboard shows its opening animation.

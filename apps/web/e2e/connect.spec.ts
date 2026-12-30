@@ -272,6 +272,45 @@ test('people connect first and write then; no calls and no files', async ({ brow
   await expect(ana.getByText(/Files, pictures and recordings can’t be sent here/)).toBeVisible();
 });
 
+test('My Space has the activity radar: people around you live, no colleagues', async ({
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const page = await enter(browser, 'Ana', LISTS, 'my-space');
+  const card = page.getByTestId('myspace-radar');
+  await expect(card).toBeVisible();
+  // Eva asks Ana while the card is open: a yes brings Eva in without a reload.
+  const eva = await enter(browser, 'Eva', LISTS, 'network');
+  await eva.getByTestId('connect-search').fill(nameOf('Ana'));
+  const ana = eva.getByTestId('connect-person').filter({ hasText: nameOf('Ana') });
+  await ana.getByRole('button', { name: 'Connect' }).click();
+  await expect(ana.getByTestId('connect-pending')).toBeVisible();
+  const other = await enter(browser, 'Ana', LISTS, 'network');
+  await other.getByTestId('network-nav-requests').click();
+  await other.getByRole('button', { name: 'Accept' }).first().click();
+  const face = card.getByRole('button', { name: new RegExp(nameOf('Eva')) }).first();
+  await expect(face).toBeVisible();
+  await expect(card.getByTestId('radar-focus')).toContainText('connected with you');
+  await expect(card.getByRole('button', { name: /^Connections/ })).toBeVisible();
+  await expect(card.getByText(/colleague/i)).toHaveCount(0);
+  await expect(
+    card.getByTestId('radar-focus').getByRole('button', { name: 'Message' }),
+  ).toBeVisible();
+  const fits = await page.evaluate(
+    () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+  );
+  expect(fits).toBe(true);
+  // Reduced motion: the picture stands still.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await expect(face).toBeVisible();
+  expect(
+    await page
+      .getByTestId('myspace-radar-map')
+      .evaluate((el) => el.getAnimations({ subtree: true }).length),
+  ).toBe(0);
+});
+
 test('the support team is asked without a connection and answers from MADP', async ({
   browser,
 }) => {

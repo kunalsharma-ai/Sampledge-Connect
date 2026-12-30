@@ -359,6 +359,13 @@ export const RADAR_REL_COLORS: Record<RadarRelation, string> = {
   following: '#06B6D4',
   follower: '#A855F7',
 };
+/** The same colours, lighter: round the faces on the radar's dark green disc. */
+export const RADAR_GLOW_COLORS: Record<RadarRelation, string> = {
+  friend: '#6EE7B7',
+  colleague: '#FBBF24',
+  following: '#22D3EE',
+  follower: '#C084FC',
+};
 export const RADAR_REL_LABELS: Record<RadarRelation, string> = {
   friend: 'Friends',
   colleague: 'Colleagues',
@@ -376,8 +383,31 @@ export function radarPrimaryRel(rels: RadarRelation[]): RadarRelation {
   return 'follower';
 }
 
-/** Dots each ring holds before the rest go to "+N more" (inner ring is smallest). */
-export const RADAR_RING_CAPS = [8, 13, 18] as const;
+/** Dots each ring holds before the rest go to "+N more", so faces never touch (inner ring is smallest). */
+export const RADAR_RING_CAPS = [7, 13, 18] as const;
+
+/**
+ * The radar's picture, in shares of its width, the same on web and phone: how far each ring is from
+ * the middle, how big its faces are and how many seconds one round takes (minus: the other way round).
+ */
+export const RADAR_RINGS: Record<1 | 2 | 3, { radius: number; size: number; orbit: number }> = {
+  1: { radius: 0.19, size: 0.12, orbit: 95 },
+  2: { radius: 0.32, size: 0.096, orbit: -130 },
+  3: { radius: 0.436, size: 0.08, orbit: 170 },
+};
+/** Your own photo in the middle, and the seconds the light needs for one round. */
+export const RADAR_ME_SIZE = 0.18;
+export const RADAR_SWEEP_S = 7;
+
+/**
+ * When the light passes a face that starts at `angle` (0 = right, clockwise) while its ring turns too:
+ * every `every` seconds, the first time `first` seconds after both start (light at the top).
+ */
+export function radarPing(ring: 1 | 2 | 3, angle: number): { every: number; first: number } {
+  const every = 1 / (1 / RADAR_SWEEP_S - 1 / RADAR_RINGS[ring].orbit);
+  const turn = angle / (2 * Math.PI) + 0.25;
+  return { every, first: (turn - Math.floor(turn)) * every };
+}
 
 /**
  * Where each person sits on the radar (web and phone draw the same picture): per ring, in

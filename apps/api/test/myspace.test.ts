@@ -146,6 +146,24 @@ describe('MySpace summary', () => {
     });
   });
 
+  it('counts nobody whose account is closed or suspended', async () => {
+    const c = await MongoClient.connect(h.mongoUrl);
+    const profiles = c.db(h.dbName).collection('network_profiles');
+    const set = (at: Date | null) =>
+      profiles.updateOne({ userId: eve.user.userId }, { $set: { suspendedAt: at } });
+    try {
+      await set(new Date());
+      const s = await myspace(ana);
+      expect(s.radar.people.some((p) => p.person.userId === eve.user.userId)).toBe(false);
+      expect(s.radar.totals).toMatchObject({ all: 3, active: 2, follower: 0 });
+      await set(null);
+      expect((await myspace(ana)).radar.totals.all).toBe(4);
+    } finally {
+      await set(null);
+      await c.close();
+    }
+  });
+
   it('lists upcoming events and trending tags', async () => {
     const s = await myspace(ana);
     expect(s.events.map((e) => e.title)).toEqual(['Game night']);

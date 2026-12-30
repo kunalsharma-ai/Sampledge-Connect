@@ -20,11 +20,20 @@ import { useConnect } from '@/lib/connect';
 import type { useNotifications } from '@/lib/notifications';
 import { useMyProfile } from '@/lib/profile';
 import { AVAILABILITY_LABEL, useMyStatus } from '@/lib/status';
+import { useMySpaceSummary } from '@/lib/myspace';
 import { useStreaks } from '@/lib/streaks';
 import type { useEngine } from '@/lib/engine';
-import { StatusComposer, StatusRail, StatusViewer, onOpenStatus } from '../network/status';
+import { ActivityRadar } from '../myspace/radar';
+import {
+  StatusComposer,
+  StatusRail,
+  StatusViewer,
+  onOpenStatus,
+  openStatus,
+} from '../network/status';
 import { BlueTick } from '../profile/blue-tick';
 import { CompletionCard } from '../profile/completion';
+import { useProfileViewer } from '../profile/profile-viewer';
 import { PeopleYouMayKnow } from '../network/suggestions';
 import { SectionIcon, useSectionStyles } from '../section/section-identity';
 import type { ModuleDef, ModuleId } from '../workspace/modules';
@@ -80,6 +89,8 @@ export function ConnectHome({
   const streaks = connect.has('streaks-rewards');
   const profile = useMyProfile().data;
   const streak = useStreaks(streaks);
+  const around = useMySpaceSummary(network);
+  const { openProfile } = useProfileViewer();
   const [saying, setSaying] = React.useState(false);
   return (
     <main
@@ -135,13 +146,27 @@ export function ConnectHome({
         <RankCard board="overall" />
         {network ? <Statuses onMessage={onMessage} /> : null}
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-          <Activity
-            me={me}
-            directory={directory}
-            items={notifications.items}
-            onOpen={onOpenNotification}
-            onAll={() => onOpen('notifications')}
-          />
+          <div className="flex min-w-0 flex-col gap-4">
+            {network ? (
+              <ActivityRadar
+                panel
+                name={name}
+                avatar={avatar}
+                radar={around.data?.radar}
+                loading={around.loading}
+                onOpenProfile={openProfile}
+                onOpenStatus={(authorId) => openStatus({ authorId })}
+                onMessage={onMessage}
+              />
+            ) : null}
+            <Activity
+              me={me}
+              directory={directory}
+              items={notifications.items}
+              onOpen={onOpenNotification}
+              onAll={() => onOpen('notifications')}
+            />
+          </div>
           <div className="flex min-w-0 flex-col gap-4">
             <CompletionCard />
             {streaks && !(streak.error && !streak.data) ? (
