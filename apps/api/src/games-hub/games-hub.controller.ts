@@ -505,6 +505,11 @@ export class GamesHubController {
     return this.games.getRoom(ctx, id);
   }
 
+  @Get('rooms/:id/reward')
+  roomReward(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.games.roomReward(ctx, id);
+  }
+
   @Post('rooms/:id/actions')
   @HttpCode(200)
   act(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {

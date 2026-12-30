@@ -157,7 +157,7 @@ export function JourneyTab({ online }: { online: boolean }) {
           )}
         </label>
         <label className="flex flex-col gap-1 text-label text-text">
-          SampConnect SampCoins for a complete day
+          SampCoins for a complete day
           <span className="text-meta font-normal text-text-muted">
             Once a day, when everything planned is done. 0 gives none.
           </span>

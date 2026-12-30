@@ -46,7 +46,7 @@ import { RoomCompetitionPanel } from './challenges';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { ApiFailure } from '@/lib/api';
-import { useGamesApi, useRoom, useServerNow, usePlayerName } from '@/lib/games-hub';
+import { useGamesApi, useRoomReward, useRoom, useServerNow, usePlayerName } from '@/lib/games-hub';
 import { RewardBreakdownView } from './company-board';
 import { ConfirmDialog } from './confirm-dialog';
 import { GameTable, isClassic, playerEntry, roomDirectory, useRoomNews } from './game-table';
@@ -988,7 +988,7 @@ function ResultCard({
         ) : null}
         {rank ? <Stat label="Today’s rank" value={`#${rank}`} /> : null}
       </div>
-      {points !== undefined ? <PointsNote /> : null}
+      {points !== undefined && !after ? <PointsNote /> : null}
       {extra}
       {after ?? (
         <div className="flex flex-wrap justify-center gap-2">
@@ -1041,6 +1041,7 @@ export function RoomScreen({
   const directory = React.useMemo(() => roomDirectory(people, room), [people, room]);
   useRoomNews(room, me);
   const now = useServerNow(room?.serverNow);
+  const reward = useRoomReward(roomId, room?.status === 'finished' && room.seats.includes(me));
   const starting = useMatchStart(room, now);
   // No pop-up of the dashboard may cover a running match (lib/panel-news.ts).
   const playing = room?.status === 'active';
@@ -1253,6 +1254,12 @@ export function RoomScreen({
                   : `${room.result.winners.map((u) => (u === me ? 'You' : short(u))).join(' & ') || 'Nobody'} won`
             }
             summary={room.result.reason}
+            points={reward?.points}
+            extra={
+              reward && !reward.points && reward.why ? (
+                <p className="text-meta text-text-muted">{reward.why}</p>
+              ) : undefined
+            }
             shareRef={
               !strangers && mine?.status === 'joined' && room.seats.includes(me)
                 ? room.roomId

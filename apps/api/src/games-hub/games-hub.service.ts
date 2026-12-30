@@ -98,6 +98,7 @@ import {
   type MyGames,
   type RoomEvent,
   type RoomRecord,
+  type RoomReward,
   type RoomView,
   type SoloSession,
   type Stroke,
@@ -1149,6 +1150,17 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       .game_rooms.updateOne({ _id: doc._id }, { $set: { 'members.$[m].seenAt': at } } as never, {
         arrayFilters: [{ 'm.userId': userId }],
       });
+  }
+
+  /** What a finished match gave this person; `reward` is null until the result is counted. */
+  async roomReward(ctx: TenantContext, roomId: string): Promise<{ reward: RoomReward | null }> {
+    const doc = await this.load(ctx, roomId);
+    const row = await this.db
+      .for(ctx.tenantId)
+      .game_scores.findOne({ userId: ctx.userId, sourceId: doc._id });
+    return {
+      reward: row ? { points: row.points, why: row.reward?.lines[0] ?? null } : null,
+    };
   }
 
   async getRoom(ctx: TenantContext, roomId: string): Promise<RoomView> {

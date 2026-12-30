@@ -2544,6 +2544,12 @@ export interface RoomView {
   battle?: RoomBattle | null;
 }
 
+/** What a finished match gave the person who asks, and why. */
+export interface RoomReward {
+  points: number;
+  why: string | null;
+}
+
 export const ROOM_ACTIONS = [
   'join',
   'decline',

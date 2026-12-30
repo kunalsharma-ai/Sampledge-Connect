@@ -79,7 +79,7 @@ test('strangers share a league as players: follow, cheer, and leave the boards',
     .first();
   await other.click();
   const growth = bo.getByTestId('rank-growth');
-  await growth.getByText('Points per week').first().waitFor();
+  await growth.getByText('SampCoins per week').first().waitFor();
   await expect(growth.getByRole('button', { name: 'Profile' })).toHaveCount(0);
   await growth.getByRole('button', { name: 'Follow growth' }).click();
   await growth.getByRole('button', { name: 'Following growth' }).waitFor();

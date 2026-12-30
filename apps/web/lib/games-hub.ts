@@ -21,6 +21,7 @@ import {
   type LeaderboardRow,
   type MyGames,
   type RoomActionRequest,
+  type RoomReward,
   type RoomView,
   type ArenaTopRow,
   type FindOpponentRequest,
@@ -88,6 +89,8 @@ export function useGamesApi() {
           `/v1/games/invitable${q ? `?q=${encodeURIComponent(q)}` : ''}`,
         ),
       rooms: () => call<{ rooms: RoomView[]; open: RoomView[] }>('GET', '/v1/games/rooms'),
+      roomReward: (id: string) =>
+        call<{ reward: RoomReward | null }>('GET', `/v1/games/rooms/${id}/reward`),
       room: (id: string) => call<RoomView>('GET', `/v1/games/rooms/${id}`),
       /** Join someone waiting for this two-player game, or open one and wait. */
       quickMatch: (game: string) =>
@@ -407,4 +410,32 @@ export function usePlayerName() {
     (userId: string | null | undefined, fallback: string) => (userId && names[userId]) || fallback,
     [names],
   );
+}
+
+/**
+ * What this match gave, asked for once it is over. The server counts the result a moment after it
+ * shows it, so a few tries are normal; without an answer the card simply says nothing about it.
+ */
+export function useRoomReward(roomId: string, over: boolean): RoomReward | null {
+  const api = useGamesApi();
+  const [reward, setReward] = React.useState<RoomReward | null>(null);
+  React.useEffect(() => {
+    setReward(null);
+    if (!over) return;
+    let live = true;
+    void (async () => {
+      for (let i = 0; live && i < 6; i++) {
+        if (i) await new Promise((done) => setTimeout(done, 500 * i));
+        const r = await api.roomReward(roomId).catch(() => null);
+        if (r?.reward) {
+          if (live) setReward(r.reward);
+          return;
+        }
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [api, roomId, over]);
+  return reward;
 }
