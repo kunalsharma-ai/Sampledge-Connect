@@ -22,6 +22,8 @@ export interface NamedPhoto {
   hi?: string[];
   /** One of these words must stand in the same paragraph: "Homer" may also be a neighbour's son. */
   with?: string;
+  /** None of these may: "old Plato, the Colonel's spaniel". */
+  without?: string;
   in?: string[];
   not?: string[];
   /** Gods, sacred places and names that often mean something else: the team looks first. */
@@ -69,6 +71,7 @@ export class PhotoPlacer {
   private readonly byName = new Map<string, NamedPhoto>();
   private readonly names: Record<string, RegExp | null>;
   private readonly tests = new Map<string, RegExp>();
+  private readonly bars = new Map<string, RegExp>();
   constructor(list: readonly NamedPhoto[]) {
     const of = (lang: 'en' | 'hi') => {
       const all = list.flatMap((p) => (p[lang] ?? []).map((n) => [n, p] as const));
@@ -78,7 +81,11 @@ export class PhotoPlacer {
       return words.length ? new RegExp(`(?<![\\p{L}\\p{M}\\p{N}-])(?:${words.join('|')})(?![\\p{L}\\p{M}-])`, 'gu') : null; // prettier-ignore
     };
     this.names = { en: of('en'), hi: of('hi') };
-    for (const p of list) if (p.with) this.tests.set(p.key, new RegExp(`(?<![\\p{L}])(?:${p.with})(?![\\p{L}])`, 'u')); // prettier-ignore
+    const word = (w: string) => new RegExp(`(?<![\\p{L}])(?:${w})(?![\\p{L}])`, 'u');
+    for (const p of list) {
+      if (p.with) this.tests.set(p.key, word(p.with));
+      if (p.without) this.bars.set(p.key, word(p.without));
+    }
   }
   /**
    * The pictures one book should have, chapter by chapter. A picture comes once in a book, after
@@ -124,7 +131,10 @@ export class PhotoPlacer {
           .sort((a, b) => b[1] - a[1])[0]?.[0];
         if (!best) return;
         used.add(best.key);
-        const { key, w, h, alt, caption, credit, licence, link, wait } = best;
+        const { key, w, h, credit, licence, link, wait } = best;
+        // A Hindi book gets Hindi words below its pictures: the name itself.
+        const own = book.lang === 'hi' ? best.hi?.[0] : undefined;
+        const [alt, caption] = [own ?? best.alt, own ?? best.caption];
         mine.push({ id: `photo-${key}`, pic: `photo-${key}`, kind: 'photo', after: i, w, h, alt, caption, credit, licence, link, state: wait ? 'wait' : 'on', why: wait ?? `“${(best[book.lang as 'en' | 'hi'] ?? [key])[0]}” is named in this paragraph` }); // prettier-ignore
       });
       if (mine.length) out.set(part.n, mine);
@@ -132,9 +142,11 @@ export class PhotoPlacer {
     return out;
   }
   private about(p: NamedPhoto, text: string, here: number, all: number, lang: string): boolean {
-    if (p.kind === 'thing' ? here < 2 || all < 3 : all < 2) return false;
+    // Named in passing is not what a paragraph is about.
+    if (p.kind === 'thing' ? here < 2 || all < 3 : here < 2 && all < 3) return false;
     if (lang !== 'en') return true;
     if (p.with && !this.tests.get(p.key)!.test(text)) return false;
+    if (this.bars.get(p.key)?.test(text)) return false;
     // "Paris smiled": a person. "He went to Paris": the city.
     return p.kind !== 'place' || new RegExp(`(?:${WHERE})(?:${p.en.map(escape).join('|')})`, 'iu').test(text); // prettier-ignore
   }

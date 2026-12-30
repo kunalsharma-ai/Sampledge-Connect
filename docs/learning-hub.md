@@ -175,13 +175,52 @@ than 80 years (`LEARN_PD_YEARS`), not only that it is free in the United States.
 - **The text is never touched.** The opening of a chapter, the small pictures between paragraphs and the end of a chapter
   are drawn around the blocks and are hidden from screen readers where they only decorate.
 - A reader chooses the design (as the book, garden, ocean, sunset, royal, old paper, starry or plain) and the colour of
-  the page (light, warm, sepia, dark). `page-look.test.ts` holds every pair to a contrast of 4.5.
+  the page (light, warm, classic, sepia, dark). `page-look.test.ts` holds every pair to a contrast of 4.5.
 - **Page numbers** are counted from the words (`learnPages`, 250 to a page), so they are the same on every screen.
 - Pages turn only where movement is set to full. A chapter read to its end gets a tick (`learn_reading.read`).
 - **Key points, words and a question** below a chapter are written by admins in MADP (`parts.aid`). A chapter without
   them shows nothing; nothing is made up by a machine.
 - Books that open on their own site can't be designed here. Comics keep their own pages; the room around them has the
   book's colours.
+
+#### The book in the hand (`leaf.ts`, `cover.tsx`, `feel.tsx`)
+
+- **Opening and closing**: the book's own cover turns on its hinge, a few pages follow, and the text is there. A press goes
+  straight on; nobody has to wait for it.
+- **Turning a page** (`leaf.ts`): a copy of what is on the screen bends over a moving fold while the next page already lies
+  below it, so words are never waited for. The copy is hidden from screen readers and gone after the turn.
+- **Sounds** (`apps/web/public/sounds/book`): made by `scripts/make-book-sounds.py` from noise, so they belong to nobody
+  else. Off at first; the switch and the volume are kept on the device. They come only after a press, and one that would be
+  late is left out.
+- **Without movement**: "Pages turn like paper" can be switched off, and it is off where the device or the organisation asks
+  for less movement. Pages then change at once.
+
+#### Pictures (`book-art.ts`, `book-art.service.ts`, `plates.tsx`)
+
+A picture stands between two paragraphs. Highlights and places are counted in letters of the text, so no picture moves them.
+
+1. **The book's own drawings.** The import used to drop them. They are kept where the source has them and the artist is
+   known to be dead long enough (`OLD_HANDS`). Ornaments, initials and covers are left out by name and size.
+2. **Photographs and paintings of what a paragraph names** (`apps/api/assets/learning/photos.json`), from Wikimedia
+   Commons: public domain, CC0, CC BY and CC BY-SA only, each looked at by a person before it came into the list, with its
+   maker and licence below it. `PhotoPlacer` puts one only after a paragraph with that very name, where the chapter is about
+   it (twice in the paragraph or three times in the chapter; an animal or a thing both), once in a book, at
+   most three in a chapter and never near another picture. A place needs a word like "in" or "to" before it. Names that may
+   mean something else need one of the words in `with`. No name, no picture: empty space is never filled.
+3. **Waiting**: gods, sacred figures and doubtful names (`wait`) are shown to nobody until the team says yes in MADP.
+4. **The team's own** pictures and diagrams, from MADP.
+
+A new book gets all of this by itself with the import. A list with a higher `version` is laid over every book again; what the
+team hid, moved or put in (`hand`) stays.
+
+#### Cards (`learning-cards.ts`)
+
+- **A line printed large**: a sentence of the chapter that says something general, at most one in 6,500 letters. English and
+  Hindi only.
+- **Names and dates of this chapter**, at its end; a name opens the search for it.
+
+Every word is copied from the book by rules. Nothing is written or shortened. MADP can switch the cards off for a book.
+Comics have neither pictures nor cards, only turning and sound; books that open on their own site can't be changed.
 
 #### The notepad (`notepad.tsx`)
 
@@ -362,6 +401,9 @@ collection, so nobody's bookmarks, highlights, notes or progress moved.
   nearest one. Everything is in MongoDB; nothing is written to the server's disk.
 - **Key points** of a chapter: `PUT books/:id/parts/:n/aid`, books made of chapters only. A replaced file keeps them, the
   chapters read and the page of every note with the chapter of the same name.
+- **Pictures** of a chapter: `POST books/:id/art` (the file), `POST books/:id/parts/:n/art` (add, or `instead` of another),
+  `PATCH` and `DELETE books/:id/parts/:n/art/:pic` (hide, show, words, place, remove). `PUT books/:id/cards` for the cards.
+  A drawing or photograph is only ever hidden, so it can come back.
 - **States**: draft, review, scheduled, published, hidden, archived, removed. `publishable` names what is missing.
 - **What comes with the app** (`apps/api/data`): complete Wikisource books whose authors died more than 80 years ago,
   the Pepper&Carrot comics (CC BY) and links to StoryWeaver (CC BY). A removed book does not come back with the next

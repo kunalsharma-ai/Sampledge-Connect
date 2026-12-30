@@ -24,6 +24,7 @@ import {
   type LearnNewsStart,
   type LearnNote,
   type LearnNoteInput,
+  type LearnPicture,
   type LearnReadingRow,
   type LearnShelves,
 } from '@sampledge/contracts';
@@ -134,10 +135,18 @@ const NEWS: LearnNewsItem[] = [
 
 const chapter = (n: number): LearnBlock[] =>
   Array.from({ length: 40 }, (_, i) => ({ t: 'p', s: [`Line ${i + 1} of chapter ${n + 1}. ${'The lamp turned slowly over the water. '.repeat(6)}`] })); // prettier-ignore
+/** The second chapter, when it has pictures and words for the cards. */
+const LINE = 'A good friend is always worth more than any fortune in the world.';
+const plates: LearnPicture[] = [
+  { id: 'd1', pic: 'plate7', kind: 'drawing', after: 1, w: 700, h: 990, alt: 'A drawing of a lamp', caption: 'The lamp', credit: 'Ada Old', licence: 'Public domain', link: 'https://example.org/book' },
+  { id: 'photo-corfu', pic: 'plate8', kind: 'photo', after: 5, w: 700, h: 990, alt: 'The harbour of Corfu', caption: 'Corfu', credit: 'Jo Li', licence: 'CC BY-SA 4.0', link: '' },
+]; // prettier-ignore
+const plated = (): LearnBlock[] =>
+  chapter(1).map((b, i) => (i === 12 ? { t: 'p', s: [LINE] } : i % 6 === 3 ? { t: 'p', s: [`The keeper wrote to Arthur Finch in 18${40 + i}, and then Clara Dove came with Henry Reed by boat.`] } : b)); // prettier-ignore
 const story: LearnBlock[] = Array.from({ length: 14 }, (_, i) => ({ t: 'p', s: [`Paragraph ${i + 1}. ${'The comet left a long and quiet tail over the sea. '.repeat(6)}`] })); // prettier-ignore
 
 /** Answers as the server does, and keeps what the person does. */
-async function serve(page: Page) {
+async function serve(page: Page, pictures = false) {
   const asked: string[] = [];
   let chosen: LearnNewsStart['chosen'] = null;
   let notes: LearnNote[] = [];
@@ -279,7 +288,8 @@ async function serve(page: Page) {
       if (/\/parts\/\d$/.test(path)) {
         const n = Number(path.at(-1));
         return json({
-        n, title: `Chapter ${n + 1}`, blocks: chapter(n),
+        n, title: `Chapter ${n + 1}`, blocks: n && pictures ? plated() : chapter(n),
+        ...(n && pictures ? { art: plates, cards: true } : {}),
         aid: n ? null : { points: ['The lamp never stops'], words: [{ word: 'Keeper', means: 'Who looks after the light' }], question: 'Would you stay?' },
       }); // prettier-ignore
       }
@@ -608,7 +618,7 @@ test('books: find, read, keep a place, and go on from there', async ({ page }, i
   await page.getByTestId('note-save').click();
   await expect(page.getByTestId('note-sheet')).toHaveCount(0);
 
-  for (const look of ['Light', 'Warm', 'Sepia', 'Dark']) {
+  for (const look of ['Light', 'Warm', 'Classic', 'Sepia', 'Dark']) {
     await page.getByTestId('reader-look').click();
     await page.getByRole('button', { name: look, exact: true }).click();
     await sound(page, `reader-${look}`);
@@ -677,6 +687,89 @@ test('books: find, read, keep a place, and go on from there', async ({ page }, i
   await page.getByTestId('notepad-all').click();
   await page.getByTestId('notepad-everything').click();
   await calm(page.getByTestId('my-notes')).toBeVisible();
+});
+
+test('books: a book opens and closes, its pages turn with a sound, pictures and cards stand in the text', async ({
+  page,
+}, info) => {
+  const played: string[] = [];
+  page.on('request', (q) => {
+    if (q.url().includes('/sounds/book/')) played.push(q.url());
+  });
+  await serve(page, true);
+  await openHub(page, 'reading');
+  await page.getByTestId('hub-go-books').click();
+  await page.getByTestId('book-search').fill('lighthouse');
+  await page.getByTestId('book-list').getByTestId('book-card').filter({ hasText: 'Lighthouse' }).click(); // prettier-ignore
+  await page.getByTestId('book-read').click();
+  await expect(page.getByTestId('book-opening')).toBeVisible();
+  await expect(page.getByTestId('book-opening')).toHaveCount(0);
+  const text = page.getByTestId('reader-text');
+  await calm(text).toContainText('Line 1 of chapter 1');
+  await expect(page.getByTestId('book-picture')).toHaveCount(0);
+
+  // Silent until somebody asks for it, and it is kept for the next book.
+  expect(played).toEqual([]);
+  await page.getByTestId('reader-look').click();
+  await expect(page.getByTestId('feel-sound')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.getByTestId('feel-volume')).toBeDisabled();
+  await page.getByTestId('feel-sound').click();
+  await expect(page.getByTestId('feel-sound')).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(() => played.length).toBeGreaterThan(3);
+  await page.getByTestId('feel-volume').fill('30');
+  await expect(page.getByTestId('feel-volume')).toHaveAttribute('aria-valuetext', '30 percent');
+  await page.getByTestId('feel-turn').scrollIntoViewIfNeeded();
+  await sound(page, 'feel');
+  expect(await page.evaluate(() => localStorage.getItem('sc.learn.book-feel'))).toBe('{"sound":true,"volume":0.3,"turn":true}'); // prettier-ignore
+
+  await page.getByTestId('reader-contents').click();
+  await page
+    .getByTestId('reader-side')
+    .getByRole('button', { name: /^Chapter 2/ })
+    .click();
+  await expect(text).toContainText('Line 1 of chapter 2');
+  const pictures = page.getByTestId('book-picture');
+  await expect(pictures).toHaveCount(2);
+  await expect(pictures.first()).toContainText('Ada Old. Public domain');
+  // Each one stands after its paragraph, and nothing of the text is lost or moved.
+  const order = await text.evaluate((e) => [...e.querySelectorAll('[data-from],[data-testid=book-picture]')].map((x) => (x.matches('figure') ? 'picture' : 'text')).slice(0, 8).join(' ')); // prettier-ignore
+  expect(order).toBe('text text picture text text text text picture');
+  await pictures.first().scrollIntoViewIfNeeded();
+  await sound(page, 'picture');
+  await pictures.first().getByRole('button', { name: 'A drawing of a lamp. Look closer' }).click();
+  await expect(page.getByTestId('picture-closer')).toBeVisible();
+  await sound(page, 'picture-closer');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('picture-closer')).toHaveCount(0);
+  await expect(page.getByTestId('quote-card')).toContainText(LINE);
+  await page.getByTestId('quote-card').scrollIntoViewIfNeeded();
+  await sound(page, 'quote');
+  await page.getByTestId('who-when').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('who-when')).toContainText('1843');
+  await sound(page, 'who-when');
+  await page.getByTestId('who-when').getByRole('button', { name: 'Arthur Finch' }).click();
+  await expect(page.getByLabel('Words to find')).toHaveValue('Arthur Finch');
+  // Words after a picture are still marked at their own letters.
+  if (info.project.name === 'phone') await page.getByTestId('reader-side').getByRole('button', { name: 'Close', exact: true }).click(); // prettier-ignore
+  await pick(page, 'reader-text', 'Line 7 of chapter 2');
+  await page.getByTestId('ink-pink').click();
+  await expect(text.locator('mark')).toHaveText('Line 7 of chapter 2');
+
+  await page.getByRole('button', { name: 'Close the book' }).click();
+  await expect(page.getByTestId('book-closing')).toBeVisible();
+  await expect(page.getByTestId('book-read')).toContainText('Continue reading');
+
+  // Somebody who asked for less movement gets none of it.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/app?s=reading');
+  await page.getByTestId('hub-go-books').click();
+  await page.getByTestId('book-search').fill('lighthouse');
+  await page.getByTestId('book-list').getByTestId('book-card').filter({ hasText: 'Lighthouse' }).click(); // prettier-ignore
+  await page.getByTestId('book-read').click();
+  await calm(text).toContainText('of chapter 2');
+  await expect(page.getByTestId('book-opening')).toHaveCount(0);
+  await page.getByTestId('reader-look').click();
+  await expect(page.getByTestId('feel-turn')).toBeDisabled();
 });
 
 test('my notes: before anything is kept it says how it works', async ({ page }) => {

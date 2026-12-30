@@ -8,19 +8,23 @@ const FILL = p('The road went on between green fields and low walls, and nobody 
 const photo = (key: string, more: Partial<NamedPhoto>): NamedPhoto => ({ key, kind: 'place', en: [], w: 900, h: 600, alt: key, caption: key, credit: 'Somebody', licence: 'Public domain', link: '', ...more }); // prettier-ignore
 const list = [
   photo('paris', { en: ['Paris'], hi: ['पेरिस'], not: ['mythology'] }),
-  photo('homer', { kind: 'person', en: ['Homer'], with: 'Iliad|poet' }),
+  photo('homer', { kind: 'person', en: ['Homer'], with: 'Iliad|poet', without: 'dog' }),
   photo('lion', { kind: 'thing', en: ['lion', 'lions'] }),
   photo('krishna', { kind: 'person', en: ['Krishna'], wait: 'A god' }),
 ];
-const at = (blocks: LearnBlock[], book = { lang: 'en', genres: ['fiction'] }, art: PartArt[] = []) =>
-  [...new PhotoPlacer(list).place(book, [{ n: 0, blocks, art }], new Set()).values()].flat().map((a) => `${a.pic}@${a.after}${a.state === 'on' ? '' : '?'}`); // prettier-ignore
+const at = (blocks: LearnBlock[], book = { lang: 'en', genres: ['fiction'] }, art: PartArt[] = [], what?: 'caption') =>
+  [...new PhotoPlacer(list).place(book, [{ n: 0, blocks, art }], new Set()).values()].flat().map((a) => what ? a[what] : `${a.pic}@${a.after}${a.state === 'on' ? '' : '?'}`); // prettier-ignore
 const long = (s: string) =>
   p(`${s} ${'It was late in the year and the days were short. '.repeat(4)}`);
 
 describe('pictures of what a paragraph names', () => {
   it('stand after the paragraph that is about it, once in a book', () => {
-    const text = [FILL, long('They came to Paris at night.'), FILL, FILL, FILL, FILL, long('He was in Paris again.'), FILL]; // prettier-ignore
+    const text = [FILL, long('They came to Paris at night.'), FILL, FILL, FILL, FILL, long('He was in Paris again.'), long('Paris slept.'), FILL]; // prettier-ignore
     expect(at(text)).toEqual(['photo-paris@1']);
+    // Said twice in passing, it is not what the chapter is about; twice in one paragraph, it is.
+    expect(at(text.filter((_, i) => i !== 7))).toEqual([]);
+    expect(at([FILL, long('To Paris! To Paris!'), FILL])).toEqual(['photo-paris@1']);
+    expect(at([FILL, long('पेरिस, हाँ पेरिस।'), FILL], { lang: 'hi', genres: [] }, [], 'caption')).toEqual(['पेरिस']); // prettier-ignore
   });
   it('are left out where the name is somebody else', () => {
     const man = [FILL, long('Paris smiled.'), FILL, long('Paris wept.'), FILL];
@@ -28,7 +32,8 @@ describe('pictures of what a paragraph names', () => {
     const city = [FILL, long('They went to Paris.'), long('Paris!'), FILL, FILL];
     expect(at(city, { lang: 'en', genres: ['mythology'] })).toEqual([]);
     expect(at([FILL, long('Homer, the farmer.'), long('Homer again.'), FILL])).toEqual([]);
-    expect(at([FILL, long('Homer the poet.'), long('Homer again.'), FILL])).toEqual(['photo-homer@1']); // prettier-ignore
+    expect(at([FILL, long('Homer the poet, Homer!'), FILL])).toEqual(['photo-homer@1']); // prettier-ignore
+    expect(at([FILL, long('Homer the poet, and Homer the dog.'), FILL])).toEqual([]);
     // Words that only contain it.
     expect(at([FILL, long('In Parisian streets.'), long('to Paris-Plage'), FILL])).toEqual([]);
   });
@@ -37,13 +42,18 @@ describe('pictures of what a paragraph names', () => {
     expect(at([FILL, long('The lion saw the other lions.'), long('The lion slept.'), FILL])).toEqual(['photo-lion@1']); // prettier-ignore
   });
   it('wait for the team where somebody could be hurt by a wrong one', () => {
-    expect(at([FILL, long('Krishna spoke.'), long('Krishna smiled.'), FILL])).toEqual(['photo-krishna@1?']); // prettier-ignore
+    expect(at([FILL, long('Krishna spoke and Krishna smiled.'), FILL])).toEqual(['photo-krishna@1?']); // prettier-ignore
   });
   it('keep away from other pictures, from the opening and from the end', () => {
-    const text = [FILL, long('They came to Paris at night.'), long('In Paris it rained.'), FILL];
+    const text = [
+      FILL,
+      long('They came to Paris; Paris at night.'),
+      long('In Paris it rained.'),
+      FILL,
+    ];
     const near = { after: 2, state: 'on' } as PartArt;
     expect(at(text, undefined, [near])).toEqual([]);
-    expect(at([long('To Paris.'), FILL, long('To Paris.')])).toEqual([]);
+    expect(at([long('To Paris, Paris.'), FILL, long('To Paris, Paris.')])).toEqual([]);
   });
   it('reach a reader only when they are shown and their size is known', () => {
     const a = { ...list[0]!, id: 'x', pic: 'x', kind: 'photo', after: 3, state: 'on', why: 'y', hand: true } as unknown as PartArt; // prettier-ignore
