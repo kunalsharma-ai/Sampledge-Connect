@@ -115,7 +115,11 @@ export function SamePerson({ onSupport }: { onSupport?: () => void }) {
         Not now? Just go back to your dashboard. Nothing changes there.
       </p>
       {onSupport ? (
-        <Button variant="secondary" className="mt-4 w-full" onClick={onSupport}>
+        <Button
+          variant="secondary"
+          className="mt-4 h-auto min-h-10 w-full whitespace-normal px-4 py-2"
+          onClick={onSupport}
+        >
           <Headset /> Can’t read that e-mail? Ask the support team
         </Button>
       ) : null}
