@@ -573,6 +573,7 @@ export class TenantDb {
       live_creators: c('live_creators'),
       search_history: c('search_history'),
       user_avatars: c('user_avatars'),
+      user_characters: c('user_characters'),
       profile_endorsements: c('profile_endorsements'),
       social_spheres: c('social_spheres'),
       social_highlights: c('social_highlights'),
