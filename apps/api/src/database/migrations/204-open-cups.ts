@@ -8,7 +8,7 @@ export const openCupsMigration: Migration = {
       .collection('game_tournaments')
       .createIndex(
         { tenantId: 1, series: 1 },
-        { name: 'series', unique: true, partialFilterExpression: { series: { $type: 'string' } } },
+        { name: 'series', unique: true, partialFilterExpression: { series: { $gt: '' } } },
       );
   },
 };
