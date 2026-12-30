@@ -2,6 +2,7 @@ import { Body, Controller, Get, Header, Injectable, Put, Req, UseGuards } from '
 import type { Request } from 'express';
 import {
   DEFAULT_GAME_REWARD_CONFIG,
+  readGameRewardConfig,
   SetGameRewardConfigSchema,
   uuidv7,
   type GameRewardConfig,
@@ -43,7 +44,7 @@ export class GameRewardsService {
     if (this.cache && Date.now() - this.cache.at < TTL_MS) return this.cache.versions;
     const s = await this.db.platformSettings.findOne({ _id: 'game-rewards' });
     const versions = (s?.gameRewards ?? [])
-      .slice()
+      .map((v) => ({ ...v, config: readGameRewardConfig(v.config) }))
       .sort((a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime());
     this.cache = { at: Date.now(), versions };
     return versions;
@@ -90,19 +91,22 @@ export class GameRewardsService {
     };
   }
 
-  /** MADP's one number here: most game points a day, from now on (docs/rewards-benefits.md). */
-  async setDailyCap(dailyCap: number, by: string): Promise<void> {
+  /** Versions as saved, newest first. */
+  async history(): Promise<Version[]> {
     this.cache = null;
+    return (await this.versions()).slice().reverse();
+  }
+
+  /** What MADP saves, from now on (docs/sampcoin.md → Earning rules). */
+  async save(config: GameRewardConfig, by: string, note: string): Promise<void> {
     const now = new Date();
-    const config = await this.config(now);
-    if (config.dailyCap === dailyCap) return;
     const v: Version = {
       id: uuidv7(),
-      config: { ...config, dailyCap },
+      config,
       effectiveFrom: now,
       createdAt: now,
       createdBy: by,
-      note: 'Most game points a day, set in MADP',
+      note,
     };
     await this.db.platformSettings.updateOne(
       { _id: 'game-rewards' },
@@ -123,7 +127,7 @@ export class GameRewardsService {
     if (effectiveFrom.getTime() < now.getTime() - 60_000)
       throw new AppError(
         'VALIDATION_FAILED',
-        'New rules can’t start in the past: points already earned never change',
+        'New rules can’t start in the past: SampCoins already earned never change',
       );
     if (effectiveFrom.getTime() > now.getTime() + YEAR_MS)
       throw new AppError('VALIDATION_FAILED', 'Pick a start date within a year');

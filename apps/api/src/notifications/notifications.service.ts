@@ -2199,7 +2199,7 @@ const TEST_TEXT: Record<NotificationCategory, string> = {
   live_stage: 'you are invited to a broadcast',
   live_events: 'a planned broadcast',
   benefits: 'your reward is ready',
-  benefit_offers: 'a new reward you can get with your points',
+  benefit_offers: 'a new reward you can get with your SampCoins',
   streaks: 'your 7-day streak is waiting for today’s activity',
   achievements: 'you unlocked a new badge',
   communities: 'a new event in your community',

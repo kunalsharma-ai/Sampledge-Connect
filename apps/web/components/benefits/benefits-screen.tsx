@@ -2,8 +2,7 @@
 import * as React from 'react';
 import { ArrowLeft, Gift, Ticket, Wallet } from 'lucide-react';
 import {
-  BENEFIT_SOURCE_LABELS,
-  txnSigned,
+  walletOfBenefits,
   type BenefitArt,
   type BenefitCampaign,
   type BenefitGame,
@@ -11,7 +10,6 @@ import {
   type BenefitPlay,
   type BenefitReward,
   type BenefitsHome,
-  type RewardTxn,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
 import {
@@ -22,7 +20,8 @@ import {
   type BenefitsApi,
   type OrdersView,
 } from '@/lib/benefits';
-import { useStreaksApi } from '@/lib/streaks';
+import { SampCoin } from '../coin/coin';
+import { MyWallet, WalletBody } from '../coin/wallet';
 import { Counting } from '../rankings/kit';
 import { PointsNote } from '../rewards/policy';
 import { MyRewards, OrderDialog, OrderList, Pills, TakeDialog } from './orders';
@@ -38,7 +37,7 @@ type Tab = 'shop' | 'mine' | 'wallet';
 const TABS = [
   { id: 'shop', label: 'Rewards', icon: Gift },
   { id: 'mine', label: 'My Rewards', icon: Ticket },
-  { id: 'wallet', label: 'Points Wallet', icon: Wallet },
+  { id: 'wallet', label: 'SampCoins Wallet', icon: Wallet },
 ] as const;
 
 export function BenefitsScreen({
@@ -94,22 +93,28 @@ export function BenefitsScreen({
 
   if (error && !home) {
     const why = benefitReason(error);
+    if (why === 'benefits_off')
+      return (
+        <main className="min-w-0 flex-1 overflow-y-auto bg-bg pb-24 md:pb-6" data-testid="benefits">
+          <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-3 sm:p-6">
+            <div className="rounded-2xl border border-border bg-surface p-4">
+              <h1 className="font-display text-h3 font-black text-text">
+                Rewards &amp; Benefits opens soon
+              </h1>
+              <p className="text-label text-text-muted">
+                Your SampCoins are safe and keep adding up.
+              </p>
+            </div>
+            <MyWallet />
+          </div>
+        </main>
+      );
     return (
       <main className="flex min-w-0 flex-1 items-center justify-center p-6" data-testid="benefits">
         <StateView
           state={why ? 'empty' : 'error'}
-          title={
-            why === 'benefits_off'
-              ? 'Rewards & Benefits opens soon'
-              : why
-                ? 'For adult members'
-                : 'Rewards & Benefits didn’t load'
-          }
-          description={
-            why === 'benefits_off'
-              ? 'Your points are safe and keep adding up.'
-              : (error as Error).message
-          }
+          title={why ? 'For adult members' : 'Rewards & Benefits didn’t load'}
+          description={(error as Error).message}
           action={why ? undefined : <Button onClick={() => void reload()}>Try again</Button>}
         />
       </main>
@@ -129,17 +134,20 @@ export function BenefitsScreen({
           </div>
         ) : (
           <>
-            <Head
-              home={home}
-              onMine={(v) => {
-                setView(v);
-                show('mine');
-              }}
-              onNext={() => {
-                const r = home.rewards.find((x) => x.rewardId === home.next?.rewardId);
-                if (r) setReward(r);
-              }}
-            />
+            {/* The wallet has a header of its own, with the same balance. */}
+            {tab === 'wallet' ? null : (
+              <Head
+                home={home}
+                onMine={(v) => {
+                  setView(v);
+                  show('mine');
+                }}
+                onNext={() => {
+                  const r = home.rewards.find((x) => x.rewardId === home.next?.rewardId);
+                  if (r) setReward(r);
+                }}
+              />
+            )}
             <div role="tablist" aria-label="Rewards & Benefits" className="flex gap-2">
               {TABS.map((t) => (
                 <button
@@ -188,7 +196,7 @@ export function BenefitsScreen({
                 onShop={() => show('shop')}
               />
             ) : (
-              <WalletTab home={home} />
+              <WalletBody wallet={walletOfBenefits(home.wallet)} />
             )}
           </>
         )}
@@ -278,13 +286,13 @@ function Head({
       </div>
       <div className="mt-2 grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
         <p className="flex items-center gap-3">
-          <Art art="coin" className="w-14 shrink-0 sm:w-16" />
+          <SampCoin turn className="text-[3.5rem] sm:text-[4rem]" />
           <span
             className="font-display text-[2.75rem] font-black leading-none tabular-nums sm:text-[3.4rem]"
             data-testid="benefit-usable"
           >
             <Counting n={w.usable} />
-            <span className="mt-1 block font-sans text-label font-bold">points to use</span>
+            <span className="mt-1 block font-sans text-label font-bold">SampCoins to use</span>
           </span>
         </p>
         <ul className="grid grid-cols-3 gap-2 md:w-[380px]">
@@ -315,7 +323,7 @@ function Head({
             <b>Next: {next.title}</b>
             <span className="font-bold tabular-nums">Remaining: {pts(next.missing)}</span>
           </span>
-          <Bar onColour done={w.usable} goal={next.points} label={`Points for ${next.title}`} />
+          <Bar onColour done={w.usable} goal={next.points} label={`SampCoins for ${next.title}`} />
         </button>
       ) : null}
     </header>
@@ -372,7 +380,7 @@ function Shop({
         title="New rewards are on their way"
         description={
           home.country
-            ? 'There is nothing for your country yet. Your points keep adding up.'
+            ? 'There is nothing for your country yet. Your SampCoins keep adding up.'
             : 'Add your country in your profile: some rewards are only for some countries.'
         }
       />
@@ -431,7 +439,7 @@ function Shop({
     <>
       {!home.redeem ? (
         <p role="note" className="rounded-2xl bg-surface-raised p-3 text-label text-text">
-          Look around: points can be used soon.
+          Look around: SampCoins can be used soon.
         </p>
       ) : null}
       {home.campaigns.length ? (
@@ -774,153 +782,6 @@ function TurnCard({
           <span className="sr-only">: {title}</span>
         </button>
       </div>
-    </div>
-  );
-}
-
-function WalletTab({ home }: { home: BenefitsHome }) {
-  const w = home.wallet;
-  const boxes: [string, number, string?][] = [
-    ['Earned in all', w.earned],
-    ['Available', w.available],
-    ['Used', w.redeemed],
-    ['Pending', w.pending],
-    ['Expired', w.expired],
-    ...(w.locked
-      ? ([['Only for looks and freezes', w.locked, 'From before Rewards & Benefits opened']] as [
-          string,
-          number,
-          string,
-        ][])
-      : []),
-  ];
-  const most = Math.max(1, ...w.sources.map((s) => s.points));
-  return (
-    <section aria-label="Points Wallet" className="grid gap-4" data-testid="benefit-wallet">
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {boxes.map(([label, n, hint]) => (
-          <div key={label} className="rounded-2xl border border-border bg-surface p-3">
-            <dt className="text-meta text-text-muted">{label}</dt>
-            <dd className="font-display text-h3 font-black tabular-nums text-text">
-              {num(n)}
-              {hint ? (
-                <span className="block font-sans text-[11px] font-normal text-text-muted">
-                  {hint}
-                </span>
-              ) : null}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      <p className="text-meta text-text-muted">{w.expiry}</p>
-      {w.sources.length ? (
-        <div className="grid gap-2 rounded-2xl border border-border bg-surface p-4">
-          <h2 className="text-label font-black text-text">Where your points come from</h2>
-          <ul className="grid gap-2">
-            {w.sources.map((s) => (
-              <li key={s.id} className="grid gap-1 text-label text-text">
-                <span className="flex justify-between">
-                  <span className="font-normal">{BENEFIT_SOURCE_LABELS[s.id]}</span>
-                  <b className="tabular-nums">{num(s.points)}</b>
-                </span>
-                <Bar
-                  done={s.points}
-                  goal={most}
-                  label={`${BENEFIT_SOURCE_LABELS[s.id]}, beside the best one`}
-                />
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      <History />
-    </section>
-  );
-}
-
-const WHICH = [
-  { id: 'all', label: 'All' },
-  { id: 'earned', label: 'Earned' },
-  { id: 'redeemed', label: 'Used' },
-  { id: 'pending', label: 'Pending' },
-  { id: 'expired', label: 'Expired' },
-] as const;
-type Which = (typeof WHICH)[number]['id'];
-function History() {
-  const api = useStreaksApi();
-  const [type, setType] = React.useState<Which>('all');
-  const [list, setList] = React.useState<{ items: RewardTxn[]; next: string | null } | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [more, setMore] = React.useState(false);
-  React.useEffect(() => {
-    let live = true;
-    setError(null);
-    api.transactions({ type }).then(
-      (r) => live && setList(r),
-      (e) => live && setError((e as Error).message),
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, type]);
-  const next = async () => {
-    if (!list?.next) return;
-    setMore(true);
-    try {
-      const r = await api.transactions({ type, before: list.next });
-      setList({ items: [...list.items, ...r.items], next: r.next });
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setMore(false);
-    }
-  };
-  return (
-    <div className="grid gap-3 rounded-2xl border border-border bg-surface p-4">
-      <h2 className="text-label font-black text-text">History</h2>
-      <Pills
-        label="Which points"
-        value={type}
-        options={[...WHICH]}
-        onChange={(t) => {
-          setList(null);
-          setType(t);
-        }}
-      />
-      {error ? (
-        <p role="alert" className="text-label text-danger">
-          {error}
-        </p>
-      ) : !list ? (
-        <div className="h-24 animate-pulse rounded-xl bg-surface-raised" />
-      ) : !list.items.length ? (
-        <p className="text-label font-normal text-text-muted">Nothing here yet.</p>
-      ) : (
-        <ul className="divide-y divide-border">
-          {list.items.map((t) => {
-            // The sign is the ledger's; the number is written like every other one here.
-            const s = txnSigned(t).replace(/\d+/, num(t.amount));
-            return (
-              <li key={t.id} className="flex items-baseline gap-3 py-2" data-testid="wallet-row">
-                <span className="min-w-0 flex-1">
-                  <b className="block truncate text-label text-text">{t.title}</b>
-                  <span className="text-meta text-text-muted">
-                    {day(t.at)}
-                    {t.status !== 'completed' ? ` · ${t.status}` : ''}
-                    {t.type === 'over_cap' ? ' · over the limit of the day, not added' : ''}
-                  </span>
-                </span>
-                <b className="text-label tabular-nums text-text">{s}</b>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {list?.next ? (
-        <Button variant="secondary" size="sm" loading={more} onClick={() => void next()}>
-          Show more
-        </Button>
-      ) : null}
     </div>
   );
 }

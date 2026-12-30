@@ -43,6 +43,7 @@ import {
   useTimeLeft,
   type FlameMood,
 } from './flame';
+import { Emblem } from '../ranks/emblem';
 import { StatePill } from './moment';
 
 // ─── the SampConnect streak ───────────────────────────────────────────────────
@@ -78,6 +79,7 @@ export function OverallCard({
   const kept = o.status === 'done';
   const { recovery } = data.rules;
   const words = overallWords(data);
+  const place = (days: number) => data.ranks.filter((r) => r.days <= days).length;
   const restore = async () => {
     setBusy(true);
     try {
@@ -136,7 +138,7 @@ export function OverallCard({
               ) : null}
               {data.rules.event ? (
                 <StatePill className="bg-[#f59e0b]/20 text-text">
-                  ⚡ {data.rules.event.title}: {data.rules.event.multiplierPct / 100}× points
+                  ⚡ {data.rules.event.title}: {data.rules.event.multiplierPct / 100}× SampCoins
                 </StatePill>
               ) : null}
             </div>
@@ -192,12 +194,14 @@ export function OverallCard({
       </div>
       <div className="border-t border-border px-5 py-3">
         <div className="flex items-center justify-between gap-3 text-meta">
-          <span className="font-semibold text-text">
-            {data.rank ? `${data.rank.emoji} ${data.rank.title}` : 'No rank yet'}
+          <span className="flex items-center gap-2 text-label font-bold text-text">
+            {data.rank ? <Emblem system="streak" art={place(data.rank.days)} size={34} /> : null}
+            {data.rank?.title ?? 'No title yet'}
           </span>
           {next ? (
-            <span className="text-text-muted">
-              {next.emoji} {next.title} at {next.days} days
+            <span className="flex items-center gap-2 text-right text-text-muted">
+              {next.title} at {next.days} days
+              <Emblem system="streak" art={place(next.days)} size={28} className="opacity-70" />
             </span>
           ) : null}
         </div>
@@ -293,12 +297,12 @@ export function RankLadder({ data }: { data: StreaksOverview }) {
   return (
     <section data-testid="ranks">
       <h2 className="mb-2 flex items-center gap-1.5 text-title font-bold text-text">
-        <Medal className="size-5 text-[#f97316]" /> Ranks
+        <Medal className="size-5 text-[#f97316]" /> Streak titles
         <span className="text-meta font-normal text-text-muted">
           Yours for good once you reach them
         </span>
       </h2>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
         {data.ranks.map((r, i) => {
           const now = data.rank?.days === r.days;
           const pct = r.earnedAt ? 100 : Math.min(99, (cur / r.days) * 100);
@@ -317,15 +321,12 @@ export function RankLadder({ data }: { data: StreaksOverview }) {
                 ...(now ? ({ '--tw-ring-color': r.color } as React.CSSProperties) : {}),
               }}
             >
-              <span
-                className={cn(
-                  'flex size-12 items-center justify-center rounded-full text-2xl',
-                  r.earnedAt ? 'sc-badge-shine' : 'opacity-50 grayscale',
-                )}
-                style={{ background: `${r.color}26` }}
-              >
-                {r.emoji}
-              </span>
+              <Emblem
+                system="streak"
+                art={i + 1}
+                size={64}
+                className={r.earnedAt ? undefined : 'opacity-45 grayscale'}
+              />
               <span className="mt-1.5 text-[11px] font-bold leading-tight text-text">
                 {r.title}
               </span>
@@ -422,7 +423,7 @@ function ChallengeGrid({
                   <StatePill className="bg-accent/15 text-text">Your company</StatePill>
                 ) : null}
                 {c.points ? (
-                  <StatePill className="bg-warning/15 text-text">+{c.points} points</StatePill>
+                  <StatePill className="bg-warning/15 text-text">+{c.points} SC</StatePill>
                 ) : null}
                 {c.badge ? (
                   <StatePill className="bg-warning/15 text-text">🏅 Badge</StatePill>
@@ -468,7 +469,7 @@ function ChallengeGrid({
 
 const EVENT: Record<StreakEvent['type'], { icon: string; words: string }> = {
   milestone: { icon: '🔥', words: 'reached' },
-  rank: { icon: '🏅', words: 'earned a rank at' },
+  rank: { icon: '🏅', words: 'earned a title at' },
   broken: { icon: '💔', words: 'ended at' },
   frozen: { icon: '❄️', words: 'saved by a freeze at' },
   recovered: { icon: '🦅', words: 'brought back at' },
@@ -476,7 +477,7 @@ const EVENT: Record<StreakEvent['type'], { icon: string; words: string }> = {
 };
 const METHOD = {
   activity: 'by activity',
-  points: 'with points',
+  points: 'with SampCoins',
   token: 'with a recovery token',
   approval: 'approved by SampConnect',
 };

@@ -175,7 +175,7 @@ export function GameChatPanel({ game, onClose }: { game: HubGame; onClose: () =>
         return;
       }
       await send(
-        `🏆 I’m #${mine.rank} in ${game.emoji} ${game.title} this month: ${mine.points} points, ${mine.wins} wins, best score ${mine.bestScore}. Who can beat me?`,
+        `🏆 I’m #${mine.rank} in ${game.emoji} ${game.title} this month: ${mine.points} SC, ${mine.wins} wins, best score ${mine.bestScore}. Who can beat me?`,
       );
     } catch (e) {
       toast({ title: (e as Error).message, tone: 'danger' });

@@ -241,12 +241,15 @@ import { GamePartyService } from './games-hub/game-party.service.js';
 import { GameLiveService } from './games-hub/game-live.service.js';
 import { GameWatchService } from './games-hub/game-watch.service.js';
 import { GamingProfileService } from './games-hub/gaming-profile.service.js';
+import { GamingIdentityService } from './games-hub/gaming-identity.service.js';
+import { PlayerBoardsService } from './games-hub/player-boards.service.js';
 import { MatchOnline } from './games-hub/match-online.js';
 import { MatchPeople } from './games-hub/match-people.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
 import { BrainArenaController, BrainArenaService } from './brain-arena/brain-arena.service.js';
 import { BrainPacksController, BrainPacksService } from './brain-arena/brain-packs.service.js';
 import { GamesHubService } from './games-hub/games-hub.service.js';
+import { PlayerRanksService } from './games-hub/player-ranks.service.js';
 import { CompetitionService } from './games-hub/competition.service.js';
 import { MissionsService } from './games-hub/missions.service.js';
 import { TeamsService } from './games-hub/teams.service.js';
@@ -330,6 +333,12 @@ import {
 } from './learning/library.controller.js';
 import { LearnReadService } from './learning/read.service.js';
 import { LearnNewsService } from './learning/news.service.js';
+import {
+  ReadyLinesAdminController,
+  ReadyLinesController,
+} from './ready-lines/ready-lines.controller.js';
+import { ReadyLinesService } from './ready-lines/ready-lines.service.js';
+import { RequestGreetingsService } from './ready-lines/request-greetings.service.js';
 import { OwnNewsController } from './learning/own-news.controller.js';
 import { OwnNewsService } from './learning/own-news.service.js';
 import { CalendyController, SeasonsAdminController } from './calendy/calendy.controller.js';
@@ -785,6 +794,8 @@ export class AppModule {
         LearnBookPicturesController,
         DigitalLibraryController,
         OwnNewsController,
+        ReadyLinesController,
+        ReadyLinesAdminController,
         LearnLibraryController,
         LearnLibraryAdminController,
         PublicWorldEventController,
@@ -1005,11 +1016,14 @@ export class AppModule {
         GameWatchService,
         GameLiveService,
         GamingProfileService,
+        GamingIdentityService,
+        PlayerBoardsService,
         GameBattleService,
         GameMatchService,
         GameGuestsService,
         GameSharesService,
         CompetitionService,
+        PlayerRanksService,
         MissionsService,
         TeamsService,
         TournamentsService,
@@ -1054,6 +1068,8 @@ export class AppModule {
         LearningConsoleService,
         LearnNewsService,
         OwnNewsService,
+        ReadyLinesService,
+        RequestGreetingsService,
         LearnReadService,
         LearnBooksService,
         LearnBookArtService,

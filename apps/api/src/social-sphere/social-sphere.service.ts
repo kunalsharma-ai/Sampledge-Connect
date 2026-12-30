@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import {
-  ACHIEVEMENTS,
   DEFAULT_SOCIAL_PRIVACY,
   HighlightInputSchema,
   HighlightOrderSchema,
@@ -30,6 +29,7 @@ import type { SocialHighlightDoc, SocialSphereDoc } from '../database/documents.
 import { TenantDb, newId, type ScopedDb } from '../database/tenant-db.js';
 import { toPerson } from '../network/discovery-index.js';
 import { NetworkTenant } from '../network/network-tenant.js';
+import { EngagementService } from '../streaks/engagement.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 
 /** A person as SocialSphere sees them: their home account and their Network identity. */
@@ -55,6 +55,7 @@ export class SocialSphereService {
     private readonly network: NetworkTenant,
     private readonly attachments: AttachmentsService,
     private readonly realtime: RealtimePublisher,
+    private readonly engagement: EngagementService,
   ) {}
 
   /** Your other devices reload your profile (full sync rule). */
@@ -439,7 +440,7 @@ export class SocialSphereService {
     for (const r of rows.sort((a, b) => +b.at - +a.at)) {
       if (seen.has(r.achievementId)) continue;
       seen.add(r.achievementId);
-      const a = ACHIEVEMENTS.find((x) => x.id === r.achievementId);
+      const a = this.engagement.achievement(r.achievementId);
       if (a)
         out.push({
           id: `game:${a.id}`,

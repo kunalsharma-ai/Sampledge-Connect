@@ -344,7 +344,7 @@ export function PostCard({
           <View style={[styles.wrap, { gap: 5 }]}>
             {[
               p.days ? `🔥 ${p.days} days` : null,
-              p.points ? `+${p.points.toLocaleString()} points` : null,
+              p.points ? `+${p.points.toLocaleString()} SC` : null,
               p.badge ? `🏅 ${p.badge.title}` : null,
             ].map((t) =>
               t ? (

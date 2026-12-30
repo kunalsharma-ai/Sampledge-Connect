@@ -27,13 +27,13 @@ import {
   MATCH_REACTIONS,
   matchableGame,
   matchTextProblem,
-  QUICK_MESSAGES,
   sectionOfGame,
   type HubGame,
   type RoomMatchView,
   type RoomView,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
+import { ReadyQuick } from '@/components/ready-lines/ready-lines';
 import { EXTENSION_OPT_OUT } from '@/lib/extension-optout';
 import { useGamesApi } from '@/lib/games-hub';
 import { ConfirmDialog } from '../confirm-dialog';
@@ -622,19 +622,7 @@ export function MatchChat({
                   </button>
                 ))}
               </div>
-              <div className="sc-scroll-fade-x flex gap-1.5 overflow-x-auto pb-1">
-                {QUICK_MESSAGES.map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    disabled={sending}
-                    onClick={() => void send(q)}
-                    className="shrink-0 rounded-full border border-border bg-surface-raised px-3 py-1 text-meta font-semibold hover:border-accent"
-                  >
-                    {q}
-                  </button>
-                ))}
-              </div>
+              <ReadyQuick onSend={send} disabled={sending} />
               {problem ? (
                 <div className="px-1 text-meta font-semibold text-danger" role="alert">
                   {problem}

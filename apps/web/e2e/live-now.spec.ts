@@ -50,6 +50,16 @@ async function enter(browser: Browser, who: string, section = 'live-now') {
 }
 const person = (page: Page, who: string) =>
   page.getByTestId('live-person').filter({ hasText: nameOf(who) });
+/** How far each face in the circles leans, in degrees. */
+const tilts = (page: Page) =>
+  page.locator('[data-testid="live-seat"]').evaluateAll((seats) =>
+    seats.map((seat) => {
+      let m = new DOMMatrix();
+      for (let e: Element | null = seat.firstElementChild; e; e = e.parentElement)
+        m = new DOMMatrix(getComputedStyle(e).transform).multiply(m);
+      return Math.abs((Math.atan2(m.b, m.a) * 180) / Math.PI);
+    }),
+  );
 /** Only the people of this run, whoever else is online. */
 const search = async (page: Page, words: string) => {
   await page.getByTestId('live-search').fill(words);
@@ -86,14 +96,16 @@ test('a stranger who comes online appears by themselves, is asked, accepts and g
   if (!(await person(ada, 'Ben').isVisible())) await ada.getByText('People came and went').click();
   await expect(person(ada, 'Ben')).toBeVisible();
   await expect(ada.getByText(/is online now/)).toHaveCount(0);
+  // The faces at the top stand upright, also that of somebody who came after the page opened.
+  await expect.poll(() => tilts(ada).then((t) => t.length)).toBeGreaterThan(0);
+  await expect.poll(async () => Math.max(...(await tilts(ada)))).toBeLessThan(0.5);
 
   // Not connected: no message, only Connect. The request is then waiting.
   await expect(person(ada, 'Ben').getByRole('button', { name: /^Message/ })).toHaveCount(0);
   await person(ada, 'Ben')
     .getByRole('button', { name: /^Connect/ })
     .click();
-  const send = ada.getByRole('dialog').getByRole('button', { name: /send/i });
-  if (await send.isVisible().catch(() => false)) await send.click();
+  await ada.getByTestId('connect-send').click();
   await expect(person(ada, 'Ben').getByText('Pending')).toBeVisible();
 
   await person(ben, 'Ada')

@@ -2829,6 +2829,14 @@ html[data-call-screen] [data-testid='notification-banners'][data-position='botto
   bottom: auto;
 }
 
+/* Ready-made messages (docs/ready-messages.md): the strip and its lines slide in. */
+@keyframes sc-ready-in {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+
 /* A profile photo that moves (docs/avatar-cover-studio.md → Movement). Only on profile pages. */
 @media (prefers-reduced-motion: no-preference) {
   .sc-look-float {

@@ -65,7 +65,7 @@ const VERB: Record<NotificationKind, string> = {
   game_waiting: 'has players waiting for an opponent',
   game_daily: 'has new daily challenges for you',
   game_achievement: 'gave you a new badge',
-  game_points: 'added your game points',
+  game_points: 'added your SampCoins',
   game_rank: 'moved you up the leaderboard',
   game_overtaken: 'passed you on the leaderboard',
   // Knowledge Hub (docs/knowledge-hub.md)
@@ -103,7 +103,7 @@ const VERB: Record<NotificationKind, string> = {
   reward_challenge: '· you finished a challenge',
   reward_climb: '· you climbed the leaderboard',
   level_up: '· you reached a new level',
-  reward_redeemed: '· you unlocked something with your points',
+  reward_redeemed: '· you unlocked something with your SampCoins',
   benefit_order: '· news about your reward',
   benefit_news: '· something new for you',
   reward_expiring: '· last day to restore a streak',

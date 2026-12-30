@@ -532,6 +532,30 @@ const catalog: Catalog = {
     'अपना OTP या PIN कभी किसी को न दें। SampConnect और आपका बैंक चैट में इसे कभी नहीं माँगते।',
   'The words say {host}, but the link opens another website.':
     'लिखा हुआ {host} है, लेकिन लिंक दूसरी वेबसाइट खोलता है।',
+  '{count} more characters needed': '{count} अक्षर और चाहिए',
+  'Add to': 'इसमें जोड़ें',
+  'Break the ice: start a conversation': 'बातचीत शुरू करें: पहला मैसेज चुनें',
+  'Close ready-made messages': 'तैयार मैसेज बंद करें',
+  'Connect with {name}': '{name} से जुड़ें',
+  Friends: 'दोस्त',
+  'Kinds of messages': 'मैसेज के प्रकार',
+  'Message to {name}': '{name} के लिए मैसेज',
+  'Pick a greeting': 'एक लाइन चुनें',
+  'Pick a greeting. It goes with your request when you press send.':
+    'एक लाइन चुनें। भेजें दबाने पर यह आपके अनुरोध के साथ जाएगी।',
+  'Put it in the box': 'बॉक्स में डालें',
+  'Ready greetings': 'तैयार लाइनें',
+  'Ready-made messages': 'तैयार मैसेज',
+  'Request not sent': 'अनुरोध नहीं भेजा गया',
+  'Request sent to {name}': '{name} को अनुरोध भेजा गया',
+  'Send now': 'अभी भेजें',
+  'Send now: {message}': 'अभी भेजें: {message}',
+  'Send request': 'अनुरोध भेजें',
+  'Send without greeting': 'बिना लाइन के भेजें',
+  'Show in English': 'अंग्रेज़ी में दिखाएँ',
+  'Show in Hindi': 'हिंदी में दिखाएँ',
+  'Show others': 'और दिखाएँ',
+  'Write a short message to go with your request.': 'अनुरोध के साथ जाने के लिए छोटा मैसेज लिखें।',
 };
 
 export default catalog;

@@ -1,7 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import {
-  ACHIEVEMENTS,
   GamesSettingsSchema,
   HUB_GAME_BY_ID,
   PLAYER_TITLE_INFO,
@@ -27,6 +26,7 @@ import { notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { GameScoreDoc } from '../database/documents.js';
 import { OUTCOME_EXPR, isOutcome } from './stats.js';
+import { EngagementService } from '../streaks/engagement.service.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -120,6 +120,7 @@ export class GameRanksService {
     private readonly realtime: RealtimePublisher,
     private readonly notifications: NotificationsService,
     private readonly network: NetworkTenant,
+    private readonly engagement: EngagementService,
     @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
@@ -367,13 +368,13 @@ export class GameRanksService {
     const top = (rows: (RankRow & { lastAt: number })[], sort: RankSort) =>
       this.ranked(rows, sort)[0];
     const champ = top(allTime, 'points');
-    if (champ?.points) give(champ.userId, 'company-champion', `${champ.points} points all time`);
+    if (champ?.points) give(champ.userId, 'company-champion', `${champ.points} SC all time`);
     const wk = top(week, 'points');
-    if (wk?.points) give(wk.userId, 'top-performer', `${wk.points} points this week`);
+    if (wk?.points) give(wk.userId, 'top-performer', `${wk.points} SC this week`);
     const lm = top(lastMonth, 'points');
-    if (lm?.points) give(lm.userId, 'monthly-winner', `${lm.points} points last month`);
+    if (lm?.points) give(lm.userId, 'monthly-winner', `${lm.points} SC last month`);
     const earner = top(month, 'points');
-    if (earner?.points) give(earner.userId, 'highest-earner', `${earner.points} points this month`);
+    if (earner?.points) give(earner.userId, 'highest-earner', `${earner.points} SC this month`);
     const wins = top(month, 'wins');
     if (wins?.wins) give(wins.userId, 'most-wins', `${wins.wins} wins this month`);
     const hard = top(monthHard, 'wins');
@@ -390,7 +391,7 @@ export class GameRanksService {
       .map((r) => ({ r, up: r.points - (before.get(r.userId) ?? 0) }))
       .filter((x) => x.up > 0)
       .sort((a, b) => b.up - a.up || a.r.lastAt - b.r.lastAt)[0];
-    if (rise) give(rise.r.userId, 'rising-star', `+${rise.up} points on last week`);
+    if (rise) give(rise.r.userId, 'rising-star', `+${rise.up} SC on last week`);
     const t = this.db.for(tenantId);
     const masters = await t.game_scores
       .aggregate<{ _id: string; n: number }>([
@@ -463,7 +464,7 @@ export class GameRanksService {
       t.game_scores.find({ userId }, { sort: { at: -1 }, limit: 15 }).toArray(),
       own ? Promise.resolve(null) : this.ownTotals(ctx.tenantId, userId),
     ]);
-    const achById = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
+    const achById = new Map(this.engagement.achievements(true).map((a) => [a.id, a]));
     const strip = ({ lastAt: _l, ...r }: RankRow & { lastAt: number }): RankRow => r;
     const totals = own ? strip(own) : allOwn;
     return {
@@ -588,8 +589,8 @@ export class GameRanksService {
       roomId: `pts-${row.userId}-${day}`,
       actorId: 'sampconnect',
       actorName: 'Games',
-      title: `+${row.points} reward points`,
-      preview: `You earned ${row.points} reward points for ${how} ${title}${diff}. ${today[0]?.n ?? row.points} today.`,
+      title: `+${row.points} SC`,
+      preview: `You earned ${row.points} SC for ${how} ${title}${diff}. ${today[0]?.n ?? row.points} today.`,
       push: false,
       done: 'Earned',
     });
@@ -664,7 +665,7 @@ export class GameRanksService {
           actorId: network ? 'sampconnect' : above.userId,
           actorName: network ? 'Rankings' : above.name,
           title: `${who} overtook you`,
-          preview: `${who} passed you on this week's games leaderboard. You're #${r.rank} with ${r.points} points.`,
+          preview: `${who} passed you on this week's games leaderboard. You're #${r.rank} with ${r.points} SC.`,
           push: false,
         });
       } else if (last === null || r.rank < last) {
@@ -680,8 +681,8 @@ export class GameRanksService {
               : '👑 You lead the company!'
             : `🏅 You're #${r.rank} this week`,
           preview: first
-            ? `You're #1 on this week's games leaderboard with ${r.points} points.`
-            : `You're in this week's top 10: #${r.rank} with ${r.points} points.`,
+            ? `You're #1 on this week's games leaderboard with ${r.points} SC.`
+            : `You're in this week's top 10: #${r.rank} with ${r.points} SC.`,
           push: first,
         });
       }

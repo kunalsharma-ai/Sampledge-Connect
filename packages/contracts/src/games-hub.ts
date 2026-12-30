@@ -5,6 +5,7 @@
  * games run on the device and the server only replays the compact action log once at the end;
  * multiplayer rooms keep one small document per game and move on with the shared rules.
  */
+import type { GameAchievement } from './game-achievements.js';
 import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { CHESS_LEVELS } from './games-chess.js';
@@ -2544,6 +2545,12 @@ export interface RoomView {
   battle?: RoomBattle | null;
 }
 
+/** What a finished match gave the person who asks, and why. */
+export interface RoomReward {
+  points: number;
+  why: string | null;
+}
+
 export const ROOM_ACTIONS = [
   'join',
   'decline',
@@ -3565,139 +3572,13 @@ export interface GameStats {
   perGame: (GameTally & { game: string; best: number })[];
 }
 
-export interface GameAchievement {
-  id: string;
-  title: string;
-  emoji: string;
-  description: string;
-}
-export interface AchievementFacts {
-  played: number;
-  wins: number;
-  soloWins: number;
-  hardComputerWins: number;
-  multiWins: number;
-  multiPlayed: number;
-  teamWins: number;
-  opponents: number;
-  games: number;
-  dailyDone: number;
-  bestStreak: number;
-  perfectQuiz: boolean;
-  puzzleWins: number;
-  weekTop: boolean;
-}
-export const ACHIEVEMENTS: (GameAchievement & { test: (f: AchievementFacts) => boolean })[] = [
-  {
-    id: 'first-game',
-    title: 'Game on',
-    emoji: '🎮',
-    description: 'Play your first game.',
-    test: (f) => f.played >= 1,
-  },
-  {
-    id: 'first-win',
-    title: 'First win',
-    emoji: '🥇',
-    description: 'Win a game.',
-    test: (f) => f.wins >= 1,
-  },
-  {
-    id: 'ten-wins',
-    title: 'On a roll',
-    emoji: '🔥',
-    description: 'Win 10 games.',
-    test: (f) => f.wins >= 10,
-  },
-  {
-    id: 'fifty-wins',
-    title: 'Champion',
-    emoji: '🏆',
-    description: 'Win 50 games.',
-    test: (f) => f.wins >= 50,
-  },
-  {
-    id: 'explorer',
-    title: 'Explorer',
-    emoji: '🧭',
-    description: 'Try 10 different games.',
-    test: (f) => f.games >= 10,
-  },
-  {
-    id: 'puzzle-pro',
-    title: 'Puzzle pro',
-    emoji: '🧩',
-    description: 'Solve 10 puzzles.',
-    test: (f) => f.puzzleWins >= 10,
-  },
-  {
-    id: 'beat-hard',
-    title: 'Machine tamer',
-    emoji: '🤖',
-    description: 'Beat the computer on Hard.',
-    test: (f) => f.hardComputerWins >= 1,
-  },
-  {
-    id: 'social',
-    title: 'Social player',
-    emoji: '🤝',
-    description: 'Play with 5 different people.',
-    test: (f) => f.opponents >= 5,
-  },
-  {
-    id: 'multi-ten',
-    title: 'Crowd pleaser',
-    emoji: '🎉',
-    description: 'Play 10 multiplayer games.',
-    test: (f) => f.multiPlayed >= 10,
-  },
-  {
-    id: 'team-win',
-    title: 'Team spirit',
-    emoji: '🛡️',
-    description: 'Win a team game.',
-    test: (f) => f.teamWins >= 1,
-  },
-  {
-    id: 'quiz-perfect',
-    title: 'Quiz whiz',
-    emoji: '🧠',
-    description: 'Get every question right in a quiz.',
-    test: (f) => f.perfectQuiz,
-  },
-  {
-    id: 'daily-first',
-    title: 'Daily habit',
-    emoji: '📅',
-    description: 'Finish a daily challenge.',
-    test: (f) => f.dailyDone >= 1,
-  },
-  {
-    id: 'streak-3',
-    title: 'Three in a row',
-    emoji: '📆',
-    description: 'Play daily challenges 3 days running.',
-    test: (f) => f.bestStreak >= 3,
-  },
-  {
-    id: 'streak-7',
-    title: 'Week streak',
-    emoji: '🌟',
-    description: 'Play daily challenges 7 days running.',
-    test: (f) => f.bestStreak >= 7,
-  },
-  {
-    id: 'week-top',
-    title: 'Top of the week',
-    emoji: '👑',
-    description: 'Finish a week at the top of the leaderboard.',
-    test: (f) => f.weekTop,
-  },
-];
-
 export interface MyGames {
   stats: GameStats;
-  achievements: (GameAchievement & { earnedAt: string | null })[];
+  achievements: (GameAchievement & {
+    earnedAt: string | null;
+    /** How far you are towards the target. */
+    have: number;
+  })[];
   history: {
     id: string;
     game: string;
@@ -3837,7 +3718,7 @@ export function gamerNameProblem(raw: string): string | null {
   const name = raw.trim().replace(/\s+/g, ' ');
   if (name.length < GAMER_NAME_MIN) return `Use at least ${GAMER_NAME_MIN} characters`;
   if (name.length > GAMER_NAME_MAX) return `Use at most ${GAMER_NAME_MAX} characters`;
-  if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u.test(name))
+  if (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._-]*$/u.test(name))
     return 'Use letters, numbers, spaces, dots, dashes or underscores, starting with a letter or number';
   const key = gamerNameKey(name);
   const words = name.split(/[\s._-]+/).map(gamerNameKey);

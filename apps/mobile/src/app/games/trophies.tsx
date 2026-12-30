@@ -59,7 +59,7 @@ function TrophiesScreen() {
             </Text>
             {m.status === 'opened' && m.reward ? (
               <Text variant="bodyStrong">
-                {m.reward.label}! +{m.reward.points} points
+                {m.reward.label}! +{m.reward.points} SC
               </Text>
             ) : m.status === 'ready' ? (
               <Button
@@ -79,7 +79,7 @@ function TrophiesScreen() {
             )}
             <Text variant="meta" tone="muted">
               Free, one per week, prize fixed for the week. Chances:{' '}
-              {m.odds.map((o) => `${o.emoji} ${o.points} pts ${o.chance}%`).join(' · ')}
+              {m.odds.map((o) => `${o.emoji} ${o.points} SC ${o.chance}%`).join(' · ')}
             </Text>
           </View>
         ) : null}
@@ -124,7 +124,7 @@ function TrophiesScreen() {
                 <Text variant="title">Personal bests</Text>
                 {r.records.map((x) => (
                   <Text key={x.game}>
-                    {hubGameTitle(x.game)} · {x.best} pts
+                    {hubGameTitle(x.game)} · {x.best} SC
                   </Text>
                 ))}
               </View>

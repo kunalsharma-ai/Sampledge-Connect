@@ -52,6 +52,12 @@ export function Stage3d({
   onFail,
   className,
   children,
+  own,
+  blur,
+  clear,
+  effect,
+  frame,
+  onLive,
 }: {
   spec: AvatarSpec;
   act: Act;
@@ -61,6 +67,15 @@ export function Stage3d({
   onFail: () => void;
   className?: string;
   children?: React.ReactNode;
+  /** For photos: an own picture behind the person, a soft background, a colour effect. */
+  own?: HTMLImageElement | null;
+  blur?: boolean;
+  /** No background: a chequered card shows what will be see-through. */
+  clear?: boolean;
+  effect?: string;
+  /** The shape of the photo; the rest of the stage goes dark. */
+  frame?: { aspect: number; round: boolean };
+  onLive?: (l: LiveAvatar | null) => void;
 }) {
   const t = useT();
   const { toast } = useToast();
@@ -94,6 +109,7 @@ export function Stage3d({
             still,
           );
           setReady(true);
+          onLive?.(live.current);
         } catch {
           fail.current();
         }
@@ -104,6 +120,7 @@ export function Stage3d({
       on = false;
       live.current?.dispose();
       live.current = null;
+      onLive?.(null);
     };
     // One stage for as long as the screen is open; changes go in below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -111,7 +128,7 @@ export function Stage3d({
 
   const b = spec.body3d!;
   // The place and light are not part of the person: changing only them must not rebuild anyone.
-  const who = JSON.stringify([b.body, b.skin, b.face, b.hair, b.outfit, b.light]);
+  const who = JSON.stringify([b.body, b.skin, b.face, b.hair, b.outfit, b.light, b.gear]);
   React.useEffect(() => {
     if (!ready) return;
     // Sliders and colour pickers send many changes a second; build the last one.
@@ -120,11 +137,13 @@ export function Stage3d({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, who]);
   React.useEffect(() => {
-    live.current?.setScene({ stage: b.stage, background: [spec.bg1, spec.bg2] });
-  }, [ready, b.stage, spec.bg1, spec.bg2]);
+    live.current?.setScene({ stage: b.stage, background: [spec.bg1, spec.bg2], own, blur });
+  }, [ready, b.stage, spec.bg1, spec.bg2, own, blur]);
   React.useEffect(() => {
-    live.current?.setAct({ pose: act.pose, expression: act.expression, motion: act.motion });
-  }, [ready, act.pose, act.expression, act.motion]);
+    const { pose, expression, motion, move } = act;
+    live.current?.setAct({ pose, expression, motion, move });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, act.pose, act.expression, act.motion, act.move]);
   React.useEffect(() => live.current?.focus(focus), [ready, focus]);
   React.useEffect(() => live.current?.setStill(still), [ready, still]);
   React.useEffect(() => {
@@ -198,15 +217,42 @@ export function Stage3d({
       data-testid="avatar-stage"
       data-ready={ready && !first ? 'true' : 'false'}
     >
-      <div className="absolute inset-0">
-        <canvas
-          ref={canvas}
-          role="img"
-          aria-label={describeAvatar(spec)}
-          tabIndex={0}
-          onKeyDown={keys}
-          className="block size-full cursor-grab touch-pan-y select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent active:cursor-grabbing"
-        />
+      <div
+        className={cn(
+          'absolute inset-0 flex items-center justify-center [container-type:size]',
+          frame && 'bg-[#14181f]',
+        )}
+      >
+        <div
+          className="relative size-full"
+          style={
+            frame && {
+              width: `min(100cqw, calc(100cqh * ${frame.aspect}))`,
+              height: 'auto',
+              aspectRatio: frame.aspect,
+              background: clear
+                ? 'repeating-conic-gradient(#d5dbe4 0 25%, #fff 0 50%) 0 0/24px 24px'
+                : undefined,
+            }
+          }
+        >
+          <canvas
+            ref={canvas}
+            role="img"
+            aria-label={describeAvatar(spec)}
+            tabIndex={0}
+            onKeyDown={keys}
+            style={{ filter: effect }}
+            className="block size-full cursor-grab touch-pan-y select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent active:cursor-grabbing"
+          />
+          {/* A profile photo is shown in a circle: keep the face inside it. */}
+          {frame?.round ? (
+            <span
+              className="pointer-events-none absolute inset-0 rounded-full shadow-[0_0_0_100vmax_rgba(20,24,31,.45)] [clip-path:inset(0)]"
+              aria-hidden
+            />
+          ) : null}
+        </div>
       </div>
       {first ? (
         <div

@@ -1,12 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
+import { WalletButton } from '../../components/coin/Wallet';
 import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../../components/rewards/Policy';
 import { OnlinePlayersCard } from '../../components/games/match/Online';
 import { WeeklyCups } from '../../components/games/WeeklyCups';
 import { FindOpponentHero, FloatingFind } from '../../components/games/match/Hero';
 import {
   CATEGORY_LOOKS,
-  OUTCOME_LABELS,
-  anyGameById,
   HUB_CATEGORIES,
   HUB_GAME_BY_ID,
   filterHubGames,
@@ -16,14 +15,12 @@ import {
   hubGameTitle,
   type HubCategory,
   type HubGame,
-  type LeaderboardRow,
-  type MyGames,
   type RoomView,
 } from '@sampledge/contracts';
 import { WORLDS_3D } from '@sampledge/game-boards/look';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Dimensions,
   Pressable,
@@ -33,14 +30,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { PersonAvatar } from '../../components/Avatar';
 import { CompanyBoard } from '../../components/games/CompanyBoard';
 import { GameArt, GameCard } from '../../components/games/GameArt';
 import { ContinuePlaying } from '../../components/games/ContinuePlaying';
-import { ShareResult } from '../../components/games/ShareResult';
-import { PerGameRecords, RecordCard } from '../../components/games/MyRecord';
-import { PlayerNameCard } from '../../components/games/PlayerName';
-import { PerformanceDashboard } from '../../components/brain/performance/PerformanceDashboard';
+import { PlayerRankCard } from '../../components/ranks/PlayerRankCard';
 import { RankCard } from '../../components/rankings/RankCard';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -68,8 +61,6 @@ type Tab =
 
 /** Games (docs/games-hub.md): daily challenges, solo, vs computer and multiplayer, leaderboards. */
 function GamesHome() {
-  const { theme } = useTheme();
-  const c = theme.colors;
   const { hub, error, reload } = useGamesHub();
   const [tab, setTab] = useState<Tab>('play');
   const [refreshing, setRefreshing] = useState(false);
@@ -101,6 +92,7 @@ function GamesHome() {
             <WeeklyCups section="games" />
           </>
         ) : null}
+        {tab === 'play' && hub?.settings.enabled ? <PlayerRankCard system="games" /> : null}
         {hub?.settings.enabled && (tab === 'play' || tab === 'board') ? (
           <RankCard board="games" />
         ) : null}
@@ -118,12 +110,13 @@ function GamesHome() {
           </Text>
           {me ? (
             <View style={styles.heroStats}>
-              <HeroStat label="This week" value={`${me.pointsThisWeek} pts`} />
+              <HeroStat label="This week" value={`${me.pointsThisWeek} SC`} />
               <HeroStat label="Rank" value={me.rankThisWeek ? `#${me.rankThisWeek}` : '–'} />
               <HeroStat label="Streak" value={`🔥 ${me.streak}`} />
               <HeroStat label="Wins" value={String(me.wins)} />
             </View>
           ) : null}
+          <WalletButton />
           <PointsNote onColour />
           <View style={styles.tabs}>
             {(
@@ -138,7 +131,7 @@ function GamesHome() {
                 ['fame', 'Hall of Fame'],
                 ['challenges', 'Challenges'],
                 ['board', 'Leaderboard'],
-                ['me', 'My dashboard'],
+                ['me', 'My Gaming Profile'],
                 ['guide', 'Game guide'],
               ] as [Tab, string][]
             ).map(([id, label]) => (
@@ -147,21 +140,23 @@ function GamesHome() {
                 onPress={() =>
                   id === 'arena'
                     ? router.push('/games/arena')
-                    : id === 'challenges'
-                      ? router.push('/games/challenges')
-                      : id === 'missions'
-                        ? router.push('/games/missions')
-                        : id === 'teams'
-                          ? router.push('/games/teams')
-                          : id === 'tournaments'
-                            ? router.push('/games/tournaments')
-                            : id === 'trophies'
-                              ? router.push('/games/trophies')
-                              : id === 'fame'
-                                ? router.push('/games/fame')
-                                : id === 'guide'
-                                  ? router.push('/games/guide')
-                                  : setTab(id)
+                    : id === 'me'
+                      ? router.push('/games/profile')
+                      : id === 'challenges'
+                        ? router.push('/games/challenges')
+                        : id === 'missions'
+                          ? router.push('/games/missions')
+                          : id === 'teams'
+                            ? router.push('/games/teams')
+                            : id === 'tournaments'
+                              ? router.push('/games/tournaments')
+                              : id === 'trophies'
+                                ? router.push('/games/trophies')
+                                : id === 'fame'
+                                  ? router.push('/games/fame')
+                                  : id === 'guide'
+                                    ? router.push('/games/guide')
+                                    : setTab(id)
                 }
                 style={[
                   styles.tab,
@@ -188,14 +183,6 @@ function GamesHome() {
         ) : null}
         {hub && tab === 'rooms' ? <Rooms rooms={[...hub.rooms, ...hub.openRooms]} /> : null}
         {hub && tab === 'board' ? <Board /> : null}
-        {hub && tab === 'me' ? (
-          <>
-            <PerformanceDashboard
-              onGame={(id) => router.push({ pathname: '/brain/game', params: { id } } as never)}
-            />
-            <Me />
-          </>
-        ) : null}
       </ScrollView>
       <RewardsPolicyFirst about="games" />
       <FloatingFind section="games" show={tab === 'play' && away && !!hub?.settings.enabled} />
@@ -706,166 +693,6 @@ function Board() {
   return <CompanyBoard />;
 }
 
-function Me() {
-  const api = useGamesApi();
-  const { theme } = useTheme();
-  const { engine } = useWorkspace();
-  const [me, setMe] = useState<MyGames | null>(null);
-  const load = useCallback(() => void api.me().then(setMe), [api]);
-  useEffect(() => {
-    load();
-    return engine.events.on('games', load);
-  }, [load, engine]);
-  if (!me) return <Text tone="muted">Loading…</Text>;
-  const s = me.stats;
-  return (
-    <View style={{ gap: space.lg }}>
-      <PlayerNameCard />
-      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-        {[
-          ['Points', s.points, '#6366F1'],
-          ['Wins', s.wins, '#16A34A'],
-          ['Played', s.played, '#0EA5E9'],
-          ['Best daily streak', s.bestStreak, '#F59E0B'],
-        ].map(([l, v, col]) => (
-          <View
-            key={l as string}
-            style={[
-              styles.big,
-              {
-                backgroundColor: theme.colors.surfaceRaised,
-                borderColor: theme.colors.border,
-                borderTopColor: col as string,
-              },
-            ]}
-          >
-            <Text variant="overline" tone="subtle">
-              {l as string}
-            </Text>
-            <Text variant="display" style={{ color: col as string }}>
-              {v as number}
-            </Text>
-          </View>
-        ))}
-      </View>
-      <Section title="My record">
-        <RecordCard stats={s} />
-        <Text variant="label">Share outside SampConnect</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <ShareResult kind="record" label="My record" disabled={!s.record.completed} />
-          <ShareResult
-            kind="streak"
-            label="My streak"
-            disabled={s.streak < 2 && s.record.winStreak < 2}
-          />
-          <ShareResult kind="rank" label="My place this week" disabled={!s.rankThisWeek} />
-        </View>
-      </Section>
-      {s.perGame.length ? (
-        <Section title="By game">
-          <PerGameRecords stats={s} />
-        </Section>
-      ) : null}
-      <ContinuePlaying />
-      <Section
-        title="Badges"
-        sub={`${me.achievements.filter((a) => a.earnedAt).length} of ${me.achievements.length}`}
-      >
-        <View style={styles.grid}>
-          {me.achievements.map((a) => (
-            <View
-              key={a.id}
-              style={[
-                styles.badge,
-                {
-                  backgroundColor: a.earnedAt ? alpha('#F59E0B', 0.14) : theme.colors.surfaceRaised,
-                  borderColor: a.earnedAt ? alpha('#F59E0B', 0.5) : theme.colors.border,
-                  opacity: a.earnedAt ? 1 : 0.5,
-                },
-              ]}
-            >
-              <Text style={{ fontSize: 26 }}>{a.emoji}</Text>
-              <Text variant="label" style={{ textAlign: 'center' }}>
-                {a.title}
-              </Text>
-              {a.earnedAt ? <ShareResult kind="achievement" refId={a.id} what={a.title} /> : null}
-            </View>
-          ))}
-        </View>
-      </Section>
-      <Section title="Recent games">
-        {me.history.slice(0, 12).map((h) => (
-          <View
-            key={h.id}
-            style={[
-              styles.room,
-              { backgroundColor: theme.colors.surfaceRaised, borderColor: theme.colors.border },
-            ]}
-          >
-            <Text style={{ fontSize: 20 }}>{anyGameById(h.game)?.emoji}</Text>
-            <View style={{ flex: 1 }}>
-              <Text variant="bodyStrong">{hubGameTitle(h.game)}</Text>
-              <Text variant="meta" tone="muted" numberOfLines={1}>
-                {h.summary}
-              </Text>
-            </View>
-            <Text variant="label" tone={h.won ? 'accent' : 'muted'}>
-              {OUTCOME_LABELS[h.outcome]} · +{h.points}
-            </Text>
-            {h.outcome === 'left' ? null : (
-              <ShareResult kind="result" refId={h.id} what={hubGameTitle(h.game)} />
-            )}
-          </View>
-        ))}
-      </Section>
-      <Section title="Game privacy">
-        <Pressable
-          onPress={() =>
-            void api
-              .setPrefs({ ...me.prefs, leaderboards: !me.prefs.leaderboards })
-              .then((prefs) => setMe({ ...me, prefs }))
-          }
-        >
-          <Text>{me.prefs.leaderboards ? '☑' : '☐'} Show me on leaderboards</Text>
-        </Pressable>
-        {(
-          [
-            ['pointAlerts', 'Tell me what each game earned'],
-            ['rankAlerts', 'Tell me about top 10, #1 and being overtaken'],
-            ['competitionAlerts', 'Tell me about tournaments, team invites and battles'],
-            ['cheerAlerts', 'Tell me when someone cheers for me'],
-          ] as const
-        ).map(([k, label]) => (
-          <Pressable
-            key={k}
-            onPress={() =>
-              void api
-                .setPrefs({ ...me.prefs, [k]: !me.prefs[k] })
-                .then((prefs) => setMe({ ...me, prefs }))
-            }
-          >
-            <Text>
-              {me.prefs[k] ? '☑' : '☐'} {label}
-            </Text>
-          </Pressable>
-        ))}
-        <Pressable
-          onPress={() =>
-            void api
-              .setPrefs({
-                ...me.prefs,
-                invites: me.prefs.invites === 'everyone' ? 'nobody' : 'everyone',
-              })
-              .then((prefs) => setMe({ ...me, prefs }))
-          }
-        >
-          <Text>{me.prefs.invites === 'everyone' ? '☑' : '☐'} Let people invite me to games</Text>
-        </Pressable>
-      </Section>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   hero: { borderRadius: 24, padding: space.lg, gap: space.sm },
   heroStats: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
@@ -941,13 +768,5 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderTopWidth: 3,
     padding: 12,
-  },
-  badge: {
-    width: '30%',
-    alignItems: 'center',
-    gap: 4,
-    padding: 10,
-    borderRadius: radius.lg,
-    borderWidth: 1,
   },
 });

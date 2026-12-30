@@ -106,7 +106,6 @@ export default function NetworkPerson() {
       <MainAction
         person={p}
         relation={{ ...r, requestId: r.requestId ?? incoming?.requestId ?? null }}
-        ask
         wide
       />
       {r.connection === 'incoming' && (r.requestId ?? incoming?.requestId) ? (

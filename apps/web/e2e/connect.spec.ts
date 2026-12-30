@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { SAM_TERMS_VERSION } from '@sampledge/contracts';
 
+/** The greeting window of every Connect: the request goes with the picked line. */
+const sendRequest = (page: Page) => page.getByTestId('connect-send').click();
+
 /**
  * SampConnect as a panel member sees it (docs/panel-network.md → The screen). Needs MADP's key: from a
  * connection code of the Console, or PANEL_NETWORK=true with PANEL_NETWORK_KEY on the API. Makes its own
@@ -260,6 +263,7 @@ test('people connect first and write then; no calls and no files', async ({ brow
   await expect(card).toHaveCount(1);
   await expect(card.getByRole('button', { name: 'Message' })).toHaveCount(0);
   await card.getByRole('button', { name: 'Connect' }).click();
+  await sendRequest(card.page());
   await expect(card.getByTestId('connect-pending')).toBeVisible();
 
   const bo = await enter(browser, 'Bo', LISTS, 'network');
@@ -303,6 +307,7 @@ test('My Space has the activity radar: people around you live, no colleagues', a
   await eva.getByTestId('connect-search').fill(nameOf('Ana'));
   const ana = eva.getByTestId('connect-person').filter({ hasText: nameOf('Ana') });
   await ana.getByRole('button', { name: 'Connect' }).click();
+  await sendRequest(ana.page());
   await expect(ana.getByTestId('connect-pending')).toBeVisible();
   const other = await enter(browser, 'Ana', LISTS, 'network');
   await other.getByTestId('network-nav-requests').click();
@@ -413,6 +418,7 @@ test('one list of names for everybody: by letter, in one tap, also outside the p
   await ana.getByTestId('connect-search').fill(nameOf('Zoe'));
   const row = rows.filter({ hasText: nameOf('Zoe') });
   await row.getByRole('button', { name: 'Connect' }).click();
+  await sendRequest(row.page());
   await expect(row.getByTestId('connect-pending')).toBeVisible();
   const { incoming } = await zoe.ask<{ incoming: { requestId: string }[] }>('GET', 'requests');
   await zoe.ask('POST', `requests/${incoming[0]!.requestId}/respond`, {
@@ -673,6 +679,7 @@ test('SampConnect lists the members too, and connecting works from there', async
   await page.getByTestId('letter-bar').getByRole('button', { name: 'B', exact: true }).click();
   const row = page.getByTestId('connect-person').filter({ hasText: nameOf('Bo') });
   await row.getByRole('button', { name: 'Connect' }).click();
+  await sendRequest(row.page());
   await expect(row.getByTestId('connect-pending')).toBeVisible();
   // Neither the panel nor what Connect is stands anywhere.
   await expect(row).not.toContainText(/panel|madp/i);

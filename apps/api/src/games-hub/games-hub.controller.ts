@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { PlayerRanksService } from './player-ranks.service.js';
 import { CompetitionService } from './competition.service.js';
 import { GameRanksService } from './game-ranks.service.js';
 import { MissionsService } from './missions.service.js';
@@ -43,6 +44,7 @@ export class GamesHubController {
     private readonly cups: OpenCupsService,
     private readonly fame: FameService,
     private readonly control: GamesControlService,
+    private readonly playerRanks: PlayerRanksService,
   ) {}
 
   // ---- Teams and team battles (docs/game-teams.md)
@@ -277,6 +279,12 @@ export class GamesHubController {
     return this.missions.gameOfTheDay(ctx);
   }
 
+  /** Your Games and Brain Arena rank, and the two ladders (docs/player-ranks.md). */
+  @Get('my-ranks')
+  myRanks(@Ctx() ctx: TenantContext) {
+    return this.playerRanks.mine(ctx.tenantId, ctx.userId);
+  }
+
   @Get('dashboard')
   dashboard(@Ctx() ctx: TenantContext) {
     return this.missions.dashboard(ctx);
@@ -503,6 +511,11 @@ export class GamesHubController {
   @Get('rooms/:id')
   room(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.games.getRoom(ctx, id);
+  }
+
+  @Get('rooms/:id/reward')
+  roomReward(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.games.roomReward(ctx, id);
   }
 
   @Post('rooms/:id/actions')

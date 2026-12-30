@@ -14,16 +14,27 @@ import { useStreakMoments, useStreaksApi } from '../../lib/streaks';
 import { useWelcome } from '../../lib/welcome';
 import { useAppLock } from '../../ui/AppLock';
 import { Text } from '../Text';
+import { Emblem } from '../ranks/Emblem';
 import { Flame, useStill } from './Flame';
 
 type Kind = StreakCelebration['kind'];
 /** Moments worth a full screen; the rest is a small card that leaves by itself. */
-const BIG: readonly Kind[] = ['broken', 'restored', 'rank', 'milestone'];
+const BIG: readonly Kind[] = [
+  'broken',
+  'restored',
+  'rank_games',
+  'rank_brain',
+  'rank',
+  'milestone',
+];
 const ORDER: readonly Kind[] = [
   'broken',
   'restored',
+  'rank_games',
+  'rank_brain',
   'rank',
   'milestone',
+  'achievement',
   'frozen',
   'challenge',
   'level',
@@ -40,8 +51,18 @@ const EYEBROW: Record<Kind, string> = {
   daily: 'Streak kept',
   broken: 'Streak ended',
   frozen: 'Freeze used',
-  rank: 'New rank',
+  rank: 'New streak title',
+  rank_games: 'New Games rank',
+  rank_brain: 'New Brain Arena rank',
+  achievement: 'Achievement',
   challenge: 'Challenge complete',
+};
+
+/** The emblem family of each rank moment. */
+const RANK_ART: Partial<Record<Kind, 'games' | 'brain' | 'streak'>> = {
+  rank: 'streak',
+  rank_games: 'games',
+  rank_brain: 'brain',
 };
 
 function Art({ item, size }: { item: StreakCelebration; size: number }) {
@@ -58,6 +79,8 @@ function Art({ item, size }: { item: StreakCelebration; size: number }) {
     <Animated.View style={{ transform: [{ scale: pop }] }}>
       {item.kind === 'daily' || item.kind === 'milestone' || item.kind === 'friend' ? (
         <Flame days={days} size={size} from={Math.max(0, days - 1)} />
+      ) : item.art && RANK_ART[item.kind] ? (
+        <Emblem system={RANK_ART[item.kind]!} art={item.art} size={size * 1.15} />
       ) : (
         <Text style={{ fontSize: size * 0.62, lineHeight: size * 0.8 }}>{item.emoji}</Text>
       )}
@@ -141,7 +164,11 @@ function Big({
               style={[styles.btn, { backgroundColor: '#fff' }]}
             >
               <Text variant="label" style={{ color: ended ? '#0f172a' : '#7c3aed' }}>
-                {ended ? 'Start again' : 'Keep it going 🔥'}
+                {ended
+                  ? 'Start again'
+                  : item.kind === 'rank_games' || item.kind === 'rank_brain'
+                    ? 'Great'
+                    : 'Keep it going 🔥'}
               </Text>
             </Pressable>
           </View>
@@ -207,6 +234,7 @@ function Small({
           </Text>
           <Text variant="meta" style={{ color: '#fff' }} numberOfLines={2}>
             {item.body}
+            {item.kind === 'achievement' && item.value ? ` +${item.value} SC.` : ''}
             {more ? ` And ${more} more.` : ''}
           </Text>
         </Pressable>

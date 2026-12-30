@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { MongoServerError } from 'mongodb';
 import {
-  ACHIEVEMENTS,
   ClaimMissionSchema,
   DEFAULT_MISSION_SETTINGS,
   GOTD_GAME_IDS,
@@ -39,6 +38,7 @@ import type { GameScoreDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { StreaksService } from '../streaks/streaks.service.js';
+import { PlayerRanksService } from './player-ranks.service.js';
 import { CompetitionService } from './competition.service.js';
 import { GameRanksService } from './game-ranks.service.js';
 import { GameRewardsService } from './game-rewards.service.js';
@@ -93,6 +93,7 @@ export class MissionsService {
     private readonly competition: CompetitionService,
     private readonly realtime: RealtimePublisher,
     private readonly audit: AuditService,
+    private readonly playerRanks: PlayerRanksService,
   ) {}
 
   // ---------------------------------------------------------------- settings
@@ -441,7 +442,7 @@ export class MissionsService {
     if (left <= 0)
       throw new AppError(
         'VALIDATION_FAILED',
-        'You’ve claimed this month’s mission points. New ones open on the 1st.',
+        'You’ve claimed this month’s mission SampCoins. New ones open on the 1st.',
       );
     const amount = Math.min(m.points, left);
     const owner = await this.streaks.ownerOf(ctx.tenantId, ctx.userId);
@@ -455,7 +456,7 @@ export class MissionsService {
         title: `Mission: ${m.title}`,
         detail:
           amount < m.points
-            ? `${amount} of ${m.points} points: the rest is over this month’s mission budget.`
+            ? `${amount} of ${m.points} SC: the rest is over this month’s mission budget.`
             : `${m.description} Checked by the server from your finished games.`,
         ref: { kind: 'mission', id: key },
       },
@@ -635,7 +636,7 @@ export class MissionsService {
           userId: o.userId,
           name: o.name,
           game: twoPlayer,
-          tier: skillTierFor(o.rating),
+          tier: skillTierFor(o.rating, this.playerRanks.rules().games),
         }));
     }
     const lifetime = profile.xp + (profile.comp?.earned ?? 0);
@@ -664,7 +665,7 @@ export class MissionsService {
         updatedAt: u.updatedAt,
       })),
       achievements: achievements.map((a) => {
-        const info = ACHIEVEMENTS.find((x) => x.id === a.achievementId);
+        const info = this.playerRanks.achievement(a.achievementId);
         return {
           id: a.achievementId,
           title: info?.title ?? a.achievementId,

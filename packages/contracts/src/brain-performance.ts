@@ -532,7 +532,7 @@ export function perfLevelFor(
   const parts: [number, number, string][] = [
     [input.index ?? 0, r.minIndex, `index ${r.minIndex}`],
     [input.runs, r.minRuns, `${r.minRuns} games in the last window`],
-    [input.points, r.minPoints, `${r.minPoints.toLocaleString('en')} points`],
+    [input.points, r.minPoints, `${r.minPoints.toLocaleString('en')} SC`],
     [input.categories, r.minCategories, `${r.minCategories} categories played`],
   ];
   const ratios = parts.map(([v, need]) => (need <= 0 ? 1 : Math.min(1, v / need)));
@@ -945,7 +945,7 @@ export interface PerfBoardEntry {
   team: string | null;
   score: number;
   level: PerfLevel;
-  /** Challenge level 1-10 (BRAIN_LEVELS). */
+  /** Brain Arena rank 1-10 (docs/player-ranks.md). */
   brainLevel: number;
   points: number;
   games: number;

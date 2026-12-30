@@ -10,6 +10,13 @@ import {
   type OnlinePlayers,
   type GamingProfile,
   type MyMatches,
+  type GamingNameCheck,
+  type MatchLog,
+  type MyGamingProfile,
+  type PlayerBoard,
+  type PlayerBoardId,
+  type PlayerCardPrefs,
+  type ProfileSection,
   type MyParty,
   type PartyInviteRequest,
   type PartyPlayRequest,
@@ -38,6 +45,7 @@ import {
   type LeaderboardRow,
   type MyGames,
   type RoomActionRequest,
+  type RoomReward,
   type RoomView,
   type SoloProgress,
   type SoloSession,
@@ -104,6 +112,8 @@ export function useGamesApi() {
           `/v1/games/leaderboard?period=${period}&scope=${scope}`,
         ),
       invitable: () => call<InvitablePeople>('GET', '/v1/games/invitable'),
+      roomReward: (id: string) =>
+        call<{ reward: RoomReward | null }>('GET', `/v1/games/rooms/${id}/reward`),
       room: (id: string) => call<RoomView>('GET', `/v1/games/rooms/${id}`),
       /** Join someone waiting for this two-player game, or open one and wait. */
       quickMatch: (game: string) =>
@@ -199,6 +209,22 @@ export function useGamesApi() {
         report: (id: string, b: { reason: string; details?: string; userId?: string }) =>
           call<{ ok: true }>('POST', `/v1/games/match/rooms/${id}/report`, b),
         /** Gaming Party (docs/multiplayer.md → Gaming Party). */
+        /** My Gaming Profile (docs/gaming-profile.md). */
+        me: () => call<MyGamingProfile>('GET', '/v1/games/match/me'),
+        checkName: (name: string) =>
+          call<GamingNameCheck>('GET', `/v1/games/match/me/name?${new URLSearchParams({ name })}`),
+        saveCard: (p: PlayerCardPrefs) =>
+          call<PlayerCardPrefs>('POST', '/v1/games/match/me/card', p),
+        log: (section: ProfileSection, before?: string | null) =>
+          call<MatchLog>(
+            'GET',
+            `/v1/games/match/me/log?${new URLSearchParams({ section, ...(before ? { before } : {}) })}`,
+          ),
+        board: (board: PlayerBoardId, game?: string) =>
+          call<PlayerBoard>(
+            'GET',
+            `/v1/games/match/boards?${new URLSearchParams({ board, ...(game ? { game } : {}) })}`,
+          ),
         party: () => call<MyParty>('GET', '/v1/games/match/party'),
         partyCreate: () => call<MyParty>('POST', '/v1/games/match/party', {}),
         partyInvite: (r: PartyInviteRequest) =>
@@ -395,4 +421,32 @@ export function lastPlayed(iso: string): string {
   if (day === today) return `Today ${time}`;
   if (day === localDay(new Date(Date.now() - 86_400_000))) return `Yesterday ${time}`;
   return `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`;
+}
+
+/**
+ * What this match gave, asked for once it is over. The server counts the result a moment after it
+ * shows it, so a few tries are normal; without an answer the card simply says nothing about it.
+ */
+export function useRoomReward(roomId: string, over: boolean): RoomReward | null {
+  const api = useGamesApi();
+  const [reward, setReward] = useState<RoomReward | null>(null);
+  useEffect(() => {
+    setReward(null);
+    if (!over) return;
+    let live = true;
+    void (async () => {
+      for (let i = 0; live && i < 6; i++) {
+        if (i) await new Promise((done) => setTimeout(done, 500 * i));
+        const r = await api.roomReward(roomId).catch(() => null);
+        if (r?.reward) {
+          if (live) setReward(r.reward);
+          return;
+        }
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [api, roomId, over]);
+  return reward;
 }

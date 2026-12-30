@@ -61,7 +61,8 @@ export function LookPicker() {
         </button>
       </div>
       <p className="mt-1 text-meta text-text-muted">
-        Same game and points in both. Choose 2D on a slower device. You can switch while you play.
+        Same game and SampCoins in both. Choose 2D on a slower device. You can switch while you
+        play.
       </p>
     </div>
   );

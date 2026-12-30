@@ -332,7 +332,7 @@ export function LevelsPane({ draft, change }: P) {
   return (
     <div className={box}>
       <div className="flex items-start justify-between gap-3">
-        <Title hint="The title people carry, by points level (1 to 50). One must start at level 1. Spending points never lowers a level.">
+        <Title hint="The title people carry, by SampCoins level (1 to 50). One must start at level 1. Spending SampCoins never lowers a level.">
           Recognition levels
         </Title>
         <Button
@@ -442,7 +442,7 @@ export function ReportsPane({
   };
   return (
     <div className={box} data-testid="achievement-reports">
-      <Title hint="Achievements and comments people reported. Hiding one never takes away the streak or points behind it.">
+      <Title hint="Achievements and comments people reported. Hiding one never takes away the streak or SampCoins behind it.">
         Reported posts
       </Title>
       {error ? <p className="text-meta text-danger">{error}</p> : null}

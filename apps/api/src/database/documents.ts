@@ -31,6 +31,7 @@ import type {
   LearnBookInput,
 } from '@sampledge/contracts';
 import type { CreativeMessage } from '@sampledge/contracts';
+import type { ReadyGroupId } from '@sampledge/contracts';
 import type { AvatarStickerMessage } from '@sampledge/contracts';
 import type { RecordingEndReason, RecordingRequestStatus } from '@sampledge/contracts';
 import type { StreakState } from '@sampledge/contracts';
@@ -1609,6 +1610,47 @@ export interface GameRatingDoc extends TenantOwned {
   draws: number;
   /** Last matches applied (so a retry never applies one twice). */
   recent: string[];
+  updatedAt: Date;
+}
+/** Games or Brain Arena rank of one person (docs/player-ranks.md), from checked results only. */
+export interface PlayerRankDoc extends TenantOwned {
+  userId: string;
+  system: import('@sampledge/contracts').RankSystem;
+  rating: number;
+  /** 1-10, after every condition. */
+  rank: number;
+  /** The highest rank reached. Each is celebrated once. */
+  best: number;
+  bestAt: Date | null;
+  /** Rated matches, or Brain Arena runs. */
+  runs: number;
+  /** Different rivals, or different Brain Arena games. */
+  variety: number;
+  /** Games: the game the rating comes from. */
+  game?: string | null;
+  /** Brain Arena: the games played, and the time of the last run counted (ms). */
+  games?: string[];
+  upTo?: number;
+  v: number;
+  updatedAt: Date;
+}
+/**
+ * Who somebody is in games (docs/gaming-profile.md): a Player ID for good, and the gaming name,
+ * which nobody else in SampConnect has (`key` is unique over all workspaces).
+ */
+export interface GamingIdentityDoc extends TenantOwned {
+  userId: string;
+  playerId: string;
+  name?: string;
+  /** gamerNameKey(name) */
+  key?: string;
+  /** First name chosen: from then on a change counts. */
+  namedAt?: Date;
+  changedAt: Date[];
+  /** Names given up lately: kept for this person a while. */
+  held: { key: string; until: Date }[];
+  card: import('@sampledge/contracts').PlayerCardPrefs | null;
+  createdAt: Date;
   updatedAt: Date;
 }
 /** Every saved version of a gamification configuration (history and audit). */
@@ -3380,6 +3422,8 @@ export interface RewardProfileDoc extends TenantOwned {
   /** Game reward points credited today (own daily cap). */
   gameDay?: string | null;
   gameToday?: number;
+  /** SampCoins credited this week and month, for the limits (docs/sampcoin.md → Limits). */
+  coinUse?: import('@sampledge/contracts').CoinUse;
   bestCompletionRun?: number;
   /** Lost streaks already warned about (kind:lostDay), latest 20. */
   expiryWarned?: string[];
@@ -3545,6 +3589,7 @@ export interface RewardLedgerDoc extends TenantOwned {
   balance?: { before: number; after: number };
   /** Game rewards: capped by this daily game cap instead of the XP cap (docs/games-hub.md). */
   gameCap?: number | null;
+  gameWeekCap?: number | null;
   day: string;
   at: Date;
 }
@@ -3889,6 +3934,17 @@ export interface LearnFeedDoc {
   lastTryAt: Date;
   fails: number;
   error: string;
+}
+/** A ready-made message MADP added, changed or switched off (docs/ready-messages.md). */
+export interface ReadyLineDoc {
+  _id: string;
+  group: ReadyGroupId;
+  en: string;
+  hi: string;
+  on: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+  updatedBy: string;
 }
 export interface LearnSettingsDoc {
   _id: 'news' | 'books' | 'knowledge' | 'library';
@@ -4691,6 +4747,8 @@ export interface TenantCollections {
   game_seasons: GameSeasonDoc;
   game_cheers: GameCheerDoc;
   game_ratings: GameRatingDoc;
+  player_ranks: PlayerRankDoc;
+  gaming_identities: GamingIdentityDoc;
   game_config_versions: GameConfigVersionDoc;
   game_achievements: GameAchievementDoc;
   game_shares: GameShareDoc;
@@ -5015,6 +5073,8 @@ export interface NetworkRequestDoc extends TenantOwned {
   pairKey: string;
   circle: 'business' | 'friends';
   message: string;
+  /** Own words to a member of a panel: they reach the chat after the yes (docs/ready-messages.md). */
+  held?: string;
   status: 'pending' | 'accepted' | 'declined' | 'cancelled';
   createdAt: Date;
   respondedAt: Date | null;

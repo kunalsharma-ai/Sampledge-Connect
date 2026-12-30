@@ -275,6 +275,27 @@ describe('joining two that are both in use', () => {
         },
         { upsert: true },
       );
+    // Each has a Brain Arena rank, a Player ID and a gaming name.
+    for (const [userId, rating, rank, best, name] of [
+      [a, 640, 7, 8, 'Demo Panda'],
+      [b, 310, 4, 5, 'Demo Tiger'],
+    ] as const) {
+      const row = { tenantId: panel.tenant.tenantId, userId };
+      await db.collection('player_ranks').insertOne({
+        _id: randomUUID() as never,
+        ...row,
+        ...{ system: 'brain', rating, rank, best, bestAt: new Date(rating), runs: rank, v: 1 },
+        ...{ games: ['brain-digits', `brain-${rank}`], variety: 2, upTo: rating },
+      });
+      await db.collection('gaming_identities').insertOne({
+        _id: randomUUID() as never,
+        ...row,
+        ...{ playerId: `SC-DEMO-${rank}`, name, key: name.toLowerCase().replace(' ', '') },
+      });
+    }
+    const brain = (userId: string) =>
+      db.collection('player_ranks').findOne({ userId, system: 'brain' });
+    const player = (userId: string) => db.collection('gaming_identities').findOne({ userId });
 
     // The panel checked the e-mail later: both stay open, and MADP sees the pair, masked.
     await provision('dev', { emailKeys: [await keyOf('demo-dev@example.test')] });
@@ -315,6 +336,9 @@ describe('joining two that are both in use', () => {
     expect(await texts(friend, c2)).toEqual([[b, 'from my own']]);
     expect((await xp(b))!.xp).toBe(140);
     expect(await xp(a)).toBe(null);
+    expect(await brain(b)).toMatchObject({ rating: 640, rank: 7, best: 8, runs: 11, variety: 3 });
+    expect(await player(b)).toMatchObject({ playerId: 'SC-DEMO-4', name: 'Demo Tiger' });
+    expect([await brain(a), await player(a)]).toEqual([null, null]);
     const net = await h.app.get(NetworkTenant).scoped();
     const circle = async (userId: string) =>
       (await net.network_connections.find({ userId }).toArray()).map((x) => x.otherUserId).sort();
@@ -347,6 +371,9 @@ describe('joining two that are both in use', () => {
     expect(await texts(friend, c1)).toEqual([[a, 'from the panel']]);
     expect(await texts(friend, c2)).toEqual([[b, 'from my own']]);
     expect((await xp(a))!.xp).toBe(40);
+    expect(await brain(a)).toMatchObject({ rating: 640, rank: 7, best: 8 });
+    expect(await brain(b)).toMatchObject({ rating: 310, rank: 4, best: 5, runs: 4, variety: 2 });
+    expect(await player(a)).toMatchObject({ playerId: 'SC-DEMO-7', name: 'Demo Panda' });
     expect((await xp(b))!.xp).toBe(before - 40);
     // Again: the same undo changes nothing more, and the pair can be joined another time.
     expect(

@@ -320,6 +320,40 @@ async function paint(id: string, bg: readonly [string, string]): Promise<Painted
   g.fillRect(0, HORIZON, W, H);
   return { picture, floor };
 }
+/** Somebody's own picture as a place: it fills the wall, and the floor takes its lowest colours. */
+function ownPlace(img: HTMLImageElement): Painted {
+  const picture = document.createElement('canvas');
+  [picture.width, picture.height] = [W, H];
+  const g = picture.getContext('2d', { willReadFrequently: true })!;
+  const k = Math.max(W / img.naturalWidth, GROUND / img.naturalHeight);
+  const [w, h] = [img.naturalWidth * k, img.naturalHeight * k];
+  g.drawImage(img, (W - w) / 2, (GROUND - h) / 2, w, h);
+  const d = g.getImageData(0, Math.floor(GROUND) - 10, W, 8).data;
+  const sum = [0, 0, 0];
+  for (let i = 0; i < d.length; i += 4) for (let c = 0; c < 3; c++) sum[c]! += d[i + c]!;
+  const floor = `#${sum.map((v) => Math.round(v / (d.length / 4)).toString(16).padStart(2, '0')).join('')}`; // prettier-ignore
+  const f = g.createLinearGradient(0, GROUND - 60, 0, GROUND);
+  f.addColorStop(0, `${floor}00`);
+  f.addColorStop(1, floor);
+  g.fillStyle = f;
+  g.fillRect(0, GROUND - 60, W, H);
+  return { picture, floor: [floor, floor] };
+}
+function blurred(from: HTMLCanvasElement) {
+  const c = document.createElement('canvas');
+  [c.width, c.height] = [W, H];
+  // Down in halves and up again: soft in every browser, also those without canvas filters.
+  const small = document.createElement('canvas');
+  [small.width, small.height] = [W / 4, H / 4];
+  small.getContext('2d')!.drawImage(from, 0, 0, W / 4, H / 4);
+  const tiny = document.createElement('canvas');
+  [tiny.width, tiny.height] = [W / 20, H / 20];
+  tiny.getContext('2d')!.drawImage(small, 0, 0, W / 20, H / 20);
+  const g = c.getContext('2d')!;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(tiny, 0, 0, W, H);
+  return c;
+}
 /** The part of the picture behind a head-and-shoulders portrait. */
 export async function drawPlace(g: G, id: string, size: number) {
   const { picture } = await paintPlace(id, ['#ffffff', '#ffffff']);
@@ -327,8 +361,14 @@ export async function drawPlace(g: G, id: string, size: number) {
 }
 
 /** The place around the live avatar: the painting far behind, and a floor that takes shadows. */
-export async function buildPlace(id: string, bg: readonly [string, string]) {
-  const { picture, floor: [far, near] } = await paintPlace(id, bg); // prettier-ignore
+export async function buildPlace(
+  id: string,
+  bg: readonly [string, string],
+  o: { own?: HTMLImageElement | null; blur?: boolean } = {},
+) {
+  const made = o.own ? ownPlace(o.own) : await paintPlace(id, bg);
+  const picture = o.blur ? blurred(made.picture) : made.picture;
+  const [far, near] = made.floor;
   const group = new THREE.Group();
   const back = new THREE.CanvasTexture(picture);
   back.colorSpace = THREE.SRGBColorSpace;

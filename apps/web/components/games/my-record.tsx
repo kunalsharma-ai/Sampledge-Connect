@@ -81,7 +81,7 @@ export function RecordCard({ stats }: { stats: GameStats }) {
               onClick={() => setView(id)}
               className={cn(
                 'rounded-full px-3 py-1 text-meta font-semibold',
-                view === id ? 'bg-accent text-accent-text' : 'bg-surface-raised text-text-muted',
+                view === id ? 'bg-accent text-accent-fg' : 'bg-surface-raised text-text-muted',
               )}
             >
               {label}

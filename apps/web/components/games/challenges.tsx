@@ -9,7 +9,6 @@ import {
   COMPETITION_TYPES,
   COMPETITIVE_TIE_BREAKS,
   HUB_GAMES,
-  SKILL_TIERS,
   STAKES,
   STAKES_LABELS,
   hubGameTitle,
@@ -32,6 +31,7 @@ import {
   cn,
   useToast,
 } from '@sampledge/ui';
+import { rankStep } from '@/lib/player-ranks';
 import { useAuth } from '@/lib/auth';
 import { useEngine } from '@/lib/engine';
 import { useGamesApi, usePlayerName } from '@/lib/games-hub';
@@ -46,7 +46,7 @@ const DEADLINES = [
   { h: 72, label: '3 days' },
   { h: 168, label: '7 days' },
 ];
-const tierTitle = (id: string) => SKILL_TIERS.find((t) => t.id === id)?.title ?? id;
+const tierTitle = (rank: number) => rankStep('games', rank).title;
 const when = (iso: string) =>
   new Date(iso).toLocaleString([], {
     day: 'numeric',
@@ -77,7 +77,7 @@ function Section({
 
 /** What a match is played for, in words (shown before anyone accepts). */
 export function StakesLine({ p }: { p: ChallengeView['preview'] }) {
-  if (!p.win) return <span>Just for fun: no points</span>;
+  if (!p.win) return <span>Just for fun: no SampCoins</span>;
   return (
     <span>
       Win <b className="text-success">+{p.win}</b>
@@ -140,7 +140,7 @@ export function ChallengesTab({ onOpenRoom }: { onOpenRoom: (roomId: string) => 
         ? c.result.state === 'under_review'
           ? 'Under review'
           : c.result.state === 'voided' || c.result.state === 'reversed'
-            ? 'Points undone'
+            ? 'SampCoins undone'
             : 'Finished'
         : c.status[0]!.toUpperCase() + c.status.slice(1);
     return (
@@ -234,7 +234,7 @@ export function ChallengesTab({ onOpenRoom }: { onOpenRoom: (roomId: string) => 
             <div className="text-title font-bold">Challenge Friends</div>
             <p className="text-meta text-text-muted">
               Pick a one-on-one game, the stakes and a deadline. Results are checked on the server
-              and points are settled once.
+              and SampCoins are settled once.
             </p>
           </div>
           <Button onClick={() => setCreating({})} data-testid="new-challenge">
@@ -510,8 +510,8 @@ export function MatchResult({
     settled: 'Verified result',
     under_review: 'Under review: deductions are on hold',
     upheld: 'Reviewed: the result stands',
-    voided: 'Reviewed: the result was cancelled and its points undone',
-    reversed: 'Reversed by an admin: its points were undone',
+    voided: 'Reviewed: the result was cancelled and its SampCoins undone',
+    reversed: 'Reversed by an admin: its SampCoins were undone',
   };
   const dispute = async () => {
     try {
@@ -544,7 +544,7 @@ export function MatchResult({
             <th className="py-1 font-medium">Player</th>
             <th className="py-1 font-medium">Result</th>
             <th className="py-1 text-right font-medium">Score</th>
-            <th className="py-1 text-right font-medium">Points</th>
+            <th className="py-1 text-right font-medium">SampCoins</th>
             <th className="py-1 text-right font-medium">Balance</th>
             <th className="py-1 text-right font-medium">Rating</th>
           </tr>
@@ -854,9 +854,11 @@ function StandingsCard() {
 
 function RulesCard({ config }: { config: CompetitiveConfig }) {
   return (
-    <Section title="How points work">
+    <Section title="How SampCoins work">
       <ul className="flex list-disc flex-col gap-1 pl-5 text-meta text-text-muted">
-        <li>Points come only from results the server verified, and each match is settled once.</li>
+        <li>
+          SampCoins come only from results the server verified, and each match is settled once.
+        </li>
         <li>
           Losing never takes points from your wallet. In rated matches it lowers your rating
           instead.
@@ -866,7 +868,7 @@ function RulesCard({ config }: { config: CompetitiveConfig }) {
         </li>
         <li>
           Leaving a game early{' '}
-          {config.leave === 'loss' ? 'counts as a loss' : 'gives nobody points'}.
+          {config.leave === 'loss' ? 'counts as a loss' : 'gives nobody SampCoins'}.
         </li>
         <li>
           After {config.pairDailyLimit} counted matches with the same person in a day, more matches
@@ -919,26 +921,22 @@ export function CompetitionAdmin() {
   return (
     <div className="flex flex-col gap-4" data-testid="competition-admin">
       <Section
-        title="Win/loss points"
+        title="Win/loss SampCoins"
         aside={<span className="text-meta text-text-muted">Version {version}</span>}
       >
         <div className="flex flex-col gap-3">
           <label className="flex items-center justify-between gap-3">
             <span>
-              <span className="block text-label font-semibold">Competitive points</span>
+              <span className="block text-label font-semibold">SampCoins</span>
               <span className="block text-meta text-text-muted">
-                Wins in challenges and team battles earn points.
+                Wins in challenges and team battles earn SampCoins.
               </span>
             </span>
-            <Switch
-              label="Competitive points"
-              checked={c.enabled}
-              onChange={(v) => set({ enabled: v })}
-            />
+            <Switch label="SampCoins" checked={c.enabled} onChange={(v) => set({ enabled: v })} />
           </label>
           <p className="rounded-lg bg-surface-raised p-3 text-meta text-text-muted">
             A loss lowers the rating, never the wallet. You can make a win pay less than the amounts
-            SampConnect set, not more: points can be used for vouchers.
+            SampConnect set, not more: SampCoins can be used for vouchers.
           </p>
           <table className="w-full text-label">
             <thead className="text-meta text-text-muted">
@@ -953,7 +951,7 @@ export function CompetitionAdmin() {
                   <td className="py-1">{STAKES_LABELS[s]}</td>
                   <td className="py-1 text-right">
                     <input
-                      aria-label={`${STAKES_LABELS[s]} winner points`}
+                      aria-label={`${STAKES_LABELS[s]} winner SampCoins`}
                       className={inputCls}
                       type="number"
                       value={c.table[s].win}
@@ -1028,7 +1026,7 @@ export function CompetitionAdmin() {
               [
                 [
                   'drawPercent',
-                  'Draw points (% of a win)',
+                  'Draw SampCoins (% of a win)',
                   0,
                   DEFAULT_COMPETITIVE_CONFIG.drawPercent,
                 ],
@@ -1061,7 +1059,7 @@ export function CompetitionAdmin() {
               onChange={(v) => set({ leave: v })}
               options={[
                 { id: 'loss', label: 'Counts as a loss' },
-                { id: 'no_points', label: 'Nobody gets points' },
+                { id: 'no_points', label: 'Nobody gets SampCoins' },
               ]}
             />
           </div>
@@ -1138,7 +1136,7 @@ function ReviewQueue() {
     >
       {data ? (
         <div className="mb-2 text-meta text-text-muted">
-          Settled points: +{data.totals.earned} earned, −{data.totals.deducted} deducted over{' '}
+          Settled SampCoins: +{data.totals.earned} earned, −{data.totals.deducted} deducted over{' '}
           {data.totals.matches} matches.
         </div>
       ) : null}

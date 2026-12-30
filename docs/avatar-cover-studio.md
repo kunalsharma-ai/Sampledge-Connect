@@ -51,6 +51,13 @@ A character is saved as the list of its parts (`packages/contracts/src/character
 contract and its drawing; ids that people have saved stay. Colours are checked to be plain `#rrggbb`, because they are
 written into the drawing.
 
+## 3D avatar in the same window
+
+**3D avatar** in the Photo tab, or **Make a 3D avatar instead** in the 2D studio, opens the
+[3D Avatar Studio](avatar-studio.md) as a window over the profile (`components/avatar/studio-3d-dialog.tsx`), with the
+same editor as its own screen. Unsaved work stays on the device. **Photo** in it makes a profile photo or a cover, which
+comes back here to be seen and applied. A device without 3D goes to the studio's own screen, which has the drawn avatar.
+
 ## Safety
 
 An uploaded photo or cover goes through `MediaScreener` first: words in the picture, and copies of pictures that were

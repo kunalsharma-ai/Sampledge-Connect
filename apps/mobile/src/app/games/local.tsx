@@ -155,7 +155,7 @@ function Local() {
         />
         <Button title="Back to games" kind="quiet" onPress={() => router.back()} />
         <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
-          Games on one device earn no points.
+          Games on one device earn no SampCoins.
         </Text>
       </ScrollView>
     </Screen>

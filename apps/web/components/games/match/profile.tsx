@@ -9,11 +9,14 @@ import {
   type OnlinePlayer,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
+import { rankStep } from '@/lib/player-ranks';
 import { lastPlayed, useGamesApi } from '@/lib/games-hub';
+import { Emblem } from '../../ranks/emblem';
 import { useFinder, type Section } from './finder';
 import { Medal } from '../game-art';
 import { PLAYER_LOOK } from './online';
 import { PlayerFace, recordLine } from './player-face';
+import { PlayerCard } from '../../gaming-profile/card';
 import './match.css';
 
 const RESULT = {
@@ -97,51 +100,75 @@ function Profile({
       <span className="text-center text-meta text-text-muted">{label}</span>
     </div>
   );
+  const actions =
+    !p.me && finder ? (
+      <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-col">
+        {p.open ? (
+          <Button
+            className="flex-1 bg-white text-[#4F46E5] hover:bg-white/90"
+            onClick={() => {
+              onClose();
+              finder.challenge(asPlayer(p), section);
+            }}
+          >
+            <Swords /> Challenge
+          </Button>
+        ) : null}
+        {!inParty ? (
+          <Button
+            variant="ghost"
+            className="flex-1 border border-white/40 text-white hover:bg-white/15 hover:text-white"
+            disabled={busy}
+            onClick={() => void invite()}
+            data-testid="profile-party"
+          >
+            <UserPlus /> Invite to party
+          </Button>
+        ) : null}
+      </div>
+    ) : null;
   return (
     <div className="flex flex-col" data-testid="gaming-profile">
-      <div className="sc-match-stage flex flex-wrap items-center gap-4 rounded-t-2xl px-5 py-6 text-white">
-        <PlayerFace avatar={p.avatar} name={p.name} size={84} />
-        <div className="min-w-0 flex-1 basis-40">
-          <div className="break-words text-heading font-black">{p.name}</div>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-label font-semibold">
-            {p.tier ? (
-              <span className="rounded-full bg-black/25 px-3 py-1 capitalize">{p.tier}</span>
-            ) : null}
-            {p.state ? (
-              <span className="flex items-center gap-1.5 rounded-full bg-black/25 px-3 py-1">
+      {p.card ? (
+        <PlayerCard
+          card={p.card}
+          className="rounded-b-none rounded-t-2xl"
+          actions={actions}
+          status={
+            p.state ? (
+              <span className="flex min-h-8 items-center gap-1.5 rounded-full bg-black/25 px-3">
                 <span className={cn('size-2 rounded-full', PLAYER_LOOK[p.state].dot)} aria-hidden />
                 {PLAYER_LOOK[p.state].label}
               </span>
-            ) : null}
+            ) : null
+          }
+        />
+      ) : (
+        <div className="sc-match-stage flex flex-wrap items-center gap-4 rounded-t-2xl px-5 py-6 text-white">
+          <PlayerFace avatar={p.avatar} name={p.name} size={84} />
+          <div className="min-w-0 flex-1 basis-40">
+            <div className="break-words text-heading font-black">{p.name}</div>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-label font-semibold">
+              {p.tier ? (
+                <span className="flex items-center gap-1.5 rounded-full bg-black/25 py-1 pl-1.5 pr-3">
+                  <Emblem system="games" art={rankStep('games', p.tier).art} size={24} />
+                  {rankStep('games', p.tier).title}
+                </span>
+              ) : null}
+              {p.state ? (
+                <span className="flex items-center gap-1.5 rounded-full bg-black/25 px-3 py-1">
+                  <span
+                    className={cn('size-2 rounded-full', PLAYER_LOOK[p.state].dot)}
+                    aria-hidden
+                  />
+                  {PLAYER_LOOK[p.state].label}
+                </span>
+              ) : null}
+            </div>
           </div>
+          {actions}
         </div>
-        {!p.me && finder ? (
-          <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-col">
-            {p.open ? (
-              <Button
-                className="flex-1 bg-white text-[#4F46E5] hover:bg-white/90"
-                onClick={() => {
-                  onClose();
-                  finder.challenge(asPlayer(p), section);
-                }}
-              >
-                <Swords /> Challenge
-              </Button>
-            ) : null}
-            {!inParty ? (
-              <Button
-                variant="ghost"
-                className="flex-1 border border-white/40 text-white hover:bg-white/15 hover:text-white"
-                disabled={busy}
-                onClick={() => void invite()}
-                data-testid="profile-party"
-              >
-                <UserPlus /> Invite to party
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+      )}
       <div className="flex flex-col gap-5 p-5">
         {p.hidden ? (
           <p className="rounded-xl bg-bg px-3 py-4 text-center text-body text-text-muted">
@@ -171,7 +198,7 @@ function Profile({
                           {hubGameTitle(g.game)}
                         </span>
                         <span className="block truncate text-meta text-text-muted">
-                          <span className="capitalize">{g.tier}</span> · {recordLine(g)}
+                          {rankStep('games', g.tier).title} · {recordLine(g)}
                         </span>
                       </span>
                       <span className="text-right">

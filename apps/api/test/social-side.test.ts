@@ -41,7 +41,8 @@ async function connect(a: Session, b: Session) {
     clientActionId: uuidv7(),
     toUserId: b.user.userId,
     circle: 'business',
-    message: 'Hi',
+    // No words: a greeting would open the chat when it is accepted (docs/ready-messages.md).
+    message: '',
   });
   const ok = await as(b, 'POST', `/v1/network/requests/${req.body.requestId}/respond`, {
     clientActionId: uuidv7(),

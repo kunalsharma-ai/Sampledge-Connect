@@ -151,7 +151,7 @@ describe('win/loss points', () => {
         '/v1/notifications?limit=10',
       );
       const invite = list.body.items.find((n) => n.kind === 'game_invite');
-      expect(invite?.preview).toMatch(/Ranked · Hard: win 50 points/);
+      expect(invite?.preview).toMatch(/Ranked · Hard: win 50 SC/);
     });
 
     const r = await play(c, ravi, mia, ravi);
@@ -233,7 +233,7 @@ describe('win/loss points', () => {
       const note = list.body.items.find(
         (n) => n.kind === 'game_result' && n.messageId === r.roomId,
       );
-      expect(note?.preview).toMatch(/10 points were deducted.*balance is \d+ points/);
+      expect(note?.preview).toMatch(/10 SC were deducted.*balance is \d+ SC/);
     });
     // One ledger row per person and match, whatever retries happen.
     const rows = await db

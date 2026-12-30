@@ -8,16 +8,27 @@ import { useStreakMoments, useStreaksApi } from '@/lib/streaks';
 import { Confetti } from '../celebrations/effects';
 import { CountUp, FlameBadge, canRestore, restoreText } from './flame';
 import { effectColors } from './locker';
+import { Emblem } from '../ranks/emblem';
 
 const CONFETTI = ['#f97316', '#ec4899', '#a855f7', '#fbbf24', '#10b981', '#38bdf8'];
 
 /** Moments worth a full screen; the rest is a small card that leaves by itself. */
-const BIG: readonly StreakCelebration['kind'][] = ['broken', 'restored', 'rank', 'milestone'];
+const BIG: readonly StreakCelebration['kind'][] = [
+  'broken',
+  'restored',
+  'rank_games',
+  'rank_brain',
+  'rank',
+  'milestone',
+];
 const ORDER: readonly StreakCelebration['kind'][] = [
   'broken',
   'restored',
+  'rank_games',
+  'rank_brain',
   'rank',
   'milestone',
+  'achievement',
   'frozen',
   'challenge',
   'level',
@@ -37,7 +48,10 @@ const EYEBROW: Record<StreakCelebration['kind'], string> = {
   daily: 'Streak kept',
   broken: 'Streak ended',
   frozen: 'Freeze used',
-  rank: 'New rank',
+  rank: 'New streak title',
+  rank_games: 'New Games rank',
+  rank_brain: 'New Brain Arena rank',
+  achievement: 'Achievement',
   challenge: 'Challenge complete',
 };
 
@@ -67,6 +81,22 @@ function MomentArt({ item, size }: { item: StreakCelebration; size: number }) {
           <CountUp from={Math.max(0, days - 1)} to={days} />
         </FlameBadge>
       );
+    case 'rank_games':
+    case 'rank_brain':
+    case 'rank':
+      if (item.art)
+        return (
+          <span className="sc-rank-reveal">
+            <Emblem
+              system={
+                item.kind === 'rank' ? 'streak' : item.kind === 'rank_games' ? 'games' : 'brain'
+              }
+              art={item.art}
+              size={size * 1.15}
+            />
+          </span>
+        );
+    // falls through
     default:
       return (
         <span className="relative inline-flex items-center justify-center" aria-hidden>
@@ -187,7 +217,9 @@ export function MomentDialog({
             </>
           ) : (
             <Button className="mt-5 bg-white text-[#7c3aed] hover:bg-white/90" onClick={close}>
-              Keep it going 🔥
+              {item.kind === 'rank_games' || item.kind === 'rank_brain'
+                ? 'Great'
+                : 'Keep it going 🔥'}
             </Button>
           )}
         </div>
@@ -240,6 +272,7 @@ function MomentCard({
         <span className="line-clamp-2 text-label font-bold leading-snug">{item.title}</span>
         <span className="line-clamp-2 text-meta opacity-95">
           {item.body}
+          {item.kind === 'achievement' && item.value ? ` +${item.value} SC.` : ''}
           {more ? ` And ${more} more.` : ''}
         </span>
       </button>

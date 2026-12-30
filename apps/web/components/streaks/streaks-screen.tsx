@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { WalletButton } from '../coin/wallet';
 import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
 import { inConnect, isConnect } from '@/lib/connect-mode';
 import {
@@ -433,7 +434,10 @@ function Hero({
                   : 'Share a status, play a game or chat with a friend today to start a streak.'
                 : 'Loading…'}
             </p>
-            <PointsNote about="all" onColour className="mt-3" />
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <WalletButton />
+              <PointsNote about="all" onColour />
+            </div>
             {data?.breakMode ? (
               <span className="ms-2 mt-2 inline-flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-meta font-semibold">
                 <PauseCircle className="size-4" /> On a break until {fmtDay(data.breakMode.until)}
@@ -456,7 +460,7 @@ function Hero({
             <button
               type="button"
               onClick={() => open({ kind: 'level' })}
-              title="Level and points details"
+              title="Level and SampCoins details"
               className="rounded-2xl p-1 text-left transition hover:bg-white/10"
             >
               <LevelRing data={data} />
@@ -956,7 +960,7 @@ function HowItWorks({ data }: { data: StreaksOverview }) {
           {r.freeze.enabled ? (
             <li>
               ❄️ Every {r.freeze.every} days kept earns a freeze (hold up to {r.freeze.max}). A
-              missed day uses one automatically. You can also get one for {r.freeze.cost} points.
+              missed day uses one automatically. You can also get one for {r.freeze.cost} SC.
             </li>
           ) : null}
           {r.recovery.enabled ? (
@@ -965,7 +969,7 @@ function HowItWorks({ data }: { data: StreaksOverview }) {
               {r.recovery.method === 'activity'
                 ? `by finishing ${r.recovery.needs} in one day`
                 : r.recovery.method === 'points'
-                  ? `for ${r.recovery.cost} points`
+                  ? `for ${r.recovery.cost} SC`
                   : r.recovery.method === 'token'
                     ? `with a recovery token (one every ${r.recovery.tokenEvery} days in a row)`
                     : 'by asking SampConnect'}

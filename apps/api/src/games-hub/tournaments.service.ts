@@ -451,7 +451,7 @@ export class TournamentsService {
     } else if (!HUB_GAME_BY_ID[req.game])
       throw new AppError('VALIDATION_FAILED', 'Pick a game from Games');
     if (req.prizes.some((p) => p > s.maxPrize))
-      throw new AppError('VALIDATION_FAILED', `Prizes can be at most ${s.maxPrize} points each`);
+      throw new AppError('VALIDATION_FAILED', `Prizes can be at most ${s.maxPrize} SC each`);
     if (req.maxPlayers > s.maxPlayers)
       throw new AppError('VALIDATION_FAILED', `At most ${s.maxPlayers} players per tournament`);
     const startsAt = new Date(req.startsAt);
@@ -633,7 +633,7 @@ export class TournamentsService {
         roomId: cupRef(x),
         actorId: ctx.userId,
         title: `🏟️ ${x.name} was cancelled`,
-        preview: 'Points already won in played matches stay yours.',
+        preview: 'SampCoins already won in played matches stay yours.',
         push: false,
         done: 'Cancelled',
       },
@@ -1126,7 +1126,7 @@ export class TournamentsService {
         { earned: r.prize, deducted: 0 },
         {
           title: `${['🥇', '🥈', '🥉'][r.place - 1]} ${seasonLabel(key)}: place ${r.place}`,
-          detail: `Season prize · ${r.points} season points`,
+          detail: `Season prize · ${r.points} SC`,
           matchId: key,
           refKind: 'season',
         },
@@ -1144,7 +1144,7 @@ export class TournamentsService {
         roomId: `season:${key}`,
         ...SYSTEM,
         title: `${['🥇', '🥈', '🥉'][r.place - 1]} You finished #${r.place} in ${seasonLabel(key)}`,
-        preview: r.prize ? `+${r.prize} points added to your wallet.` : 'Well played!',
+        preview: r.prize ? `+${r.prize} SC added to your wallet.` : 'Well played!',
         push: true,
       });
     void this.redis.del(`gsn:${tenantId}`).catch(() => undefined);

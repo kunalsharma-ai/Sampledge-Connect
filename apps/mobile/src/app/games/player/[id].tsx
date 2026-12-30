@@ -102,7 +102,7 @@ function Player() {
                   <View style={styles.wrap}>
                     {(
                       [
-                        ['Points', t.points],
+                        ['SampCoins', t.points],
                         ['Played', t.played],
                         ['Wins', t.wins],
                         ['Win %', fmtPct(t.winRate)],
@@ -126,7 +126,7 @@ function Player() {
                     {(['easy', 'medium', 'hard'] as const).map((d) => (
                       <Text key={d} tone="muted">
                         {DIFF_LABEL[d]}: {t.byDifficulty[d].played} played ·{' '}
-                        {t.byDifficulty[d].wins} wins · {t.byDifficulty[d].points} pts
+                        {t.byDifficulty[d].wins} wins · {t.byDifficulty[d].points} SC
                       </Text>
                     ))}
                   </View>
@@ -136,7 +136,7 @@ function Player() {
                     <Text variant="label">Best games</Text>
                     {p.byGame.slice(0, 6).map((g) => (
                       <Text key={g.game} tone="muted">
-                        {hubGameTitle(g.game)}: {g.points} pts · {g.wins}/{g.played} won
+                        {hubGameTitle(g.game)}: {g.points} SC · {g.wins}/{g.played} won
                       </Text>
                     ))}
                   </View>

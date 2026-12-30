@@ -9,7 +9,8 @@ import {
   type NetworkPerson,
   type Relationship,
 } from '@sampledge/contracts';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useT } from '@sampledge/i18n/react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -24,6 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { confirmThen } from '../../lib/confirm';
 import { trackProfileLink } from '../../lib/insights';
 import { useWorkspace } from '../../state/AppProvider';
+import { useReadyPicker } from '../../state/useReadyLines';
 import { useInNetwork, useNet } from '../../state/useNetwork';
 import { TransportError } from '../../sync/transport';
 import { alpha, weights, radius, space } from '../../theme/themes';
@@ -31,6 +33,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { PersonAvatar } from '../Avatar';
 import { Button } from '../Button';
 import { SmallButton, netErrorText, useMessagePerson } from '../NetworkBits';
+import { ReadyGroups, ReadyLangSwitch } from '../ReadyLines';
 import { Text } from '../Text';
 
 /**
@@ -200,16 +203,13 @@ export function useSendRequest(person: NetworkPerson) {
   };
 }
 
-const STARTERS = [
-  'We have a few connections in common and I’d like to stay in touch.',
-  'Your profile caught my eye. I’d like to hear more about what you do.',
-  'We share an interest and I thought it would be good to connect.',
-];
-
-/** Write to somebody with your request: compose, look at it the way they will, send. */
+/**
+ * Every Connect opens this (docs/ready-messages.md): pick a greeting, change it if you like, and
+ * send once, or send without one.
+ */
 export function ConnectSheet({
   person,
-  required,
+  required: wanted,
   onClose,
   onSent,
 }: {
@@ -219,29 +219,39 @@ export function ConnectSheet({
   onClose: () => void;
   onSent: () => void;
 }) {
+  const t = useT();
   const { theme } = useTheme();
   const c = theme.colors;
   const config = useNetworkConfig();
-  const me = useNet<NetworkPerson>('/v1/network/me').data;
   const send = useSendRequest(person);
-  const [message, setMessage] = useState('');
-  const [step, setStep] = useState<'write' | 'review'>('write');
+  const p = useReadyPicker('request', 4, 'req-professional');
+  const [lineId, setLineId] = useState<string | null>(null);
+  /** Somebody's own words, or null while a ready line is picked. */
+  const [own, setOwn] = useState<string | null>(null);
   const [circle, setCircle] = useState<Circle>('business');
   const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const [asked, setAsked] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const required = wanted || asked;
   const first = firstName(person.displayName);
   const max = config?.message.max ?? 300;
-  const min = required ? (config?.message.min ?? 1) : 0;
-  const text = message.trim();
-  const short = text.length > 0 || required ? Math.max(0, min - text.length) : 0;
+  const min = required ? (config?.message.min ?? 1) : 1;
+  const line = p.shown.find((l) => l.id === lineId) ?? p.shown[0];
+  const writing = own !== null || !line;
+  const text = (own ?? line?.[p.lang] ?? '').trim();
+  const short = own === null ? 0 : Math.max(0, min - text.length);
   const out = config ? allowanceUsedUpText(config.allowance) : null;
-  const go = async () => {
+  const go = async (message: string) => {
+    if (lock.current) return;
+    lock.current = true;
     setBusy(true);
     setError(null);
-    const r = await send(text, circle);
+    const r = await send(message, circle);
+    lock.current = false;
     setBusy(false);
     if (!r.ok) {
-      setStep('write');
+      if (r.reason === 'message_required') setAsked(true);
       return setError(r.text ?? 'That didn’t work.');
     }
     onSent();
@@ -249,13 +259,11 @@ export function ConnectSheet({
   };
   return (
     <BottomSheet
-      title={step === 'write' ? `Connect with ${first}` : 'Review your request'}
+      title={t('Connect with {name}', { name: first })}
       hint={
-        step === 'review'
-          ? `This is what ${first} will see.`
-          : required
-            ? `${first} asks for a short message with every request.`
-            : 'Add a message if you like. People accept more often when they know why.'
+        writing
+          ? t('Write a short message to go with your request.')
+          : t('Pick a greeting. It goes with your request when you press send.')
       }
       onClose={() => !busy && onClose()}
     >
@@ -263,120 +271,133 @@ export function ConnectSheet({
         style={{ flexGrow: 0 }}
         contentContainerStyle={{ gap: space.md }}
         keyboardShouldPersistTaps="handled"
+        testID="connect-message"
       >
-        {step === 'write' ? (
-          <View style={{ gap: space.md }} testID="connect-message">
-            <View
-              style={[
-                styles.compose,
-                { backgroundColor: c.surfaceSunken, borderColor: text ? c.accent : c.border },
-              ]}
-            >
-              <TextInput
-                value={message}
-                onChangeText={setMessage}
-                maxLength={max}
-                multiline
-                placeholder={`Hi ${first}, …`}
-                placeholderTextColor={c.textSubtle}
-                accessibilityLabel={`Message to ${person.displayName}`}
-                testID="connect-message-text"
-                style={[styles.input, { color: c.text }]}
-              />
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text variant="meta" tone="subtle">
-                  {short ? `${short} more character${short === 1 ? '' : 's'} needed` : ''}
-                </Text>
-                <Text variant="meta" tone="subtle">
-                  {message.length}/{max}
-                </Text>
-              </View>
-            </View>
-            {!text
-              ? STARTERS.map((s) => (
-                  <Pressable
-                    key={s}
-                    accessibilityRole="button"
-                    onPress={() => setMessage(`Hi ${first}, ${s[0]!.toLowerCase()}${s.slice(1)}`)}
-                    style={[styles.starter, { borderColor: c.border }]}
-                  >
-                    <Text variant="meta" tone="muted">
-                      {s}
-                    </Text>
-                  </Pressable>
-                ))
-              : null}
-            <AllowanceMeter config={config} />
-            {error ? (
-              <Text variant="label" tone="danger" accessibilityLiveRegion="polite">
-                {error}
+        {writing ? (
+          <View
+            style={[
+              styles.compose,
+              { backgroundColor: c.surfaceSunken, borderColor: text ? c.accent : c.border },
+            ]}
+          >
+            <TextInput
+              value={own ?? ''}
+              onChangeText={setOwn}
+              maxLength={max}
+              multiline
+              autoFocus
+              accessibilityLabel={t('Message to {name}', { name: person.displayName })}
+              testID="connect-message-text"
+              style={[styles.input, { color: c.text }]}
+            />
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Text variant="meta" tone="subtle">
+                {short && required ? t('{count} more characters needed', { count: short }) : ''}
               </Text>
-            ) : null}
-            {text || required ? (
-              <Button
-                title="Review"
-                disabled={!!short || !text || !!out}
-                onPress={() => setStep('review')}
-              />
-            ) : (
-              <Button
-                title="Send without a message"
-                icon="paper-plane-outline"
-                busy={busy}
-                disabled={!!out}
-                onPress={() => void go()}
-              />
-            )}
+              <Text variant="meta" tone="subtle">
+                {(own ?? '').length}/{max}
+              </Text>
+            </View>
           </View>
         ) : (
-          <View style={{ gap: space.md }} testID="connect-review">
-            <View style={[styles.card, { borderColor: c.border, backgroundColor: c.surface }]}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-                <PersonAvatar
-                  userId={me?.userId ?? ''}
-                  name={me?.displayName ?? ''}
-                  uri={me?.avatarUrl}
-                  size={40}
-                  presence={false}
-                />
-                <Text tone="muted" style={{ flex: 1 }}>
-                  <Text variant="bodyStrong">{me?.displayName ?? 'You'}</Text> wants to connect
-                </Text>
-              </View>
-              <View style={[styles.bubble, { backgroundColor: alpha(c.accent, 0.12) }]}>
-                <Text>{text}</Text>
-              </View>
+          <>
+            <ReadyGroups
+              groups={p.groups}
+              active={p.group?.id}
+              lang={p.lang}
+              onPick={(id) => {
+                p.open(id);
+                setLineId(null);
+              }}
+            />
+            <View accessibilityRole="radiogroup" style={{ gap: space.sm }}>
+              {p.shown.map((l) => {
+                const on = l.id === line?.id;
+                return (
+                  <Pressable
+                    key={l.id}
+                    onPress={() => setLineId(l.id)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: on }}
+                    testID="connect-greeting"
+                    style={[
+                      styles.greeting,
+                      on
+                        ? { borderColor: c.accent, backgroundColor: c.surface }
+                        : { borderColor: 'transparent', backgroundColor: alpha(c.accent, 0.1) },
+                    ]}
+                  >
+                    <Ionicons
+                      name={on ? 'radio-button-on' : 'radio-button-off'}
+                      size={20}
+                      color={c.accent}
+                    />
+                    <Text style={{ flex: 1 }}>{l[p.lang]}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-              <Text variant="meta" tone="muted">
-                Add to
-              </Text>
-              {(['business', 'friends'] as const).map((x) => (
+          </>
+        )}
+        <View style={styles.row}>
+          {writing ? (
+            line ? (
+              <SmallButton title={t('Ready greetings')} kind="quiet" onPress={() => setOwn(null)} />
+            ) : null
+          ) : (
+            <>
+              {p.more ? (
                 <SmallButton
-                  key={x}
-                  title={x === 'business' ? 'Business' : 'Friends'}
-                  kind={circle === x ? 'primary' : 'quiet'}
-                  onPress={() => setCircle(x)}
+                  title={t('Show others')}
+                  kind="quiet"
+                  onPress={() => {
+                    p.others();
+                    setLineId(null);
+                  }}
                 />
-              ))}
-            </View>
-            <View style={{ flexDirection: 'row', gap: space.sm }}>
-              <Button
-                title="Edit"
+              ) : null}
+              <SmallButton
+                title={t('Edit')}
                 kind="quiet"
-                disabled={busy}
-                onPress={() => setStep('write')}
-                style={{ flex: 1 }}
+                onPress={() => setOwn(line?.[p.lang] ?? '')}
               />
-              <Button
-                title="Send request"
-                icon="paper-plane-outline"
-                busy={busy}
-                onPress={() => void go()}
-                style={{ flex: 2 }}
-              />
-            </View>
-          </View>
+              <ReadyLangSwitch lang={p.lang} onChange={p.setLang} />
+            </>
+          )}
+        </View>
+        <View style={styles.row}>
+          <Text variant="meta" tone="muted">
+            {t('Add to')}
+          </Text>
+          {(['business', 'friends'] as const).map((x) => (
+            <SmallButton
+              key={x}
+              title={x === 'business' ? t('Business') : t('Friends')}
+              kind={circle === x ? 'primary' : 'quiet'}
+              onPress={() => setCircle(x)}
+            />
+          ))}
+        </View>
+        <AllowanceMeter config={config} />
+        {error ? (
+          <Text variant="label" tone="danger" accessibilityLiveRegion="polite">
+            {error}
+          </Text>
+        ) : null}
+        <Button
+          title={t('Send request')}
+          icon="paper-plane-outline"
+          busy={busy}
+          disabled={!!out || !text || short > 0}
+          onPress={() => void go(text)}
+        />
+        {required ? null : (
+          <Button
+            title={t('Send without greeting')}
+            kind="quiet"
+            disabled={busy || !!out}
+            onPress={() => void go('')}
+          />
         )}
       </ScrollView>
     </BottomSheet>
@@ -387,13 +408,10 @@ export function ConnectSheet({
 export function MainAction({
   person,
   relation: r,
-  ask = false,
   wide = false,
 }: {
   person: NetworkPerson;
   relation: Relationship;
-  /** Offer to write something although it isn't asked for (on a profile). */
-  ask?: boolean;
   /** The full-size button of a profile. */
   wide?: boolean;
 }) {
@@ -401,12 +419,9 @@ export function MainAction({
   const { theme } = useTheme();
   const c = theme.colors;
   const config = useNetworkConfig();
-  const send = useSendRequest(person);
   const { message, error: chatError } = useMessagePerson();
-  const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [writing, setWriting] = useState<'required' | 'optional' | null>(null);
+  const [writing, setWriting] = useState(false);
   // The list caught up (accepted, withdrawn): what it says counts again.
   useEffect(() => setSent(false), [r.connection, r.requestId]);
   const pill = (
@@ -419,10 +434,10 @@ export function MainAction({
   ) => (
     <Pressable
       onPress={onPress}
-      disabled={off || busy}
+      disabled={off}
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${person.displayName}`}
-      accessibilityState={{ disabled: off || busy }}
+      accessibilityState={{ disabled: off }}
       testID={testID}
       style={({ pressed }) => [
         styles.pill,
@@ -430,7 +445,7 @@ export function MainAction({
         primary
           ? { backgroundColor: c.accent, borderColor: c.accent }
           : { backgroundColor: 'transparent', borderColor: c.border },
-        { opacity: off || busy ? 0.5 : pressed ? 0.8 : 1 },
+        { opacity: off ? 0.5 : pressed ? 0.8 : 1 },
       ]}
     >
       <Ionicons name={icon} size={wide ? 18 : 15} color={primary ? c.onAccent : c.text} />
@@ -485,23 +500,12 @@ export function MainAction({
     );
   const blocked = connectBlockedText(r, config);
   if (!r.canRequest && !blocked) return null;
-  const connect = async () => {
-    setError(null);
-    if (r.needsMessage) return setWriting('required');
-    if (ask) return setWriting('optional');
-    setBusy(true);
-    const x = await send('', 'business');
-    setBusy(false);
-    if (x.ok) return setSent(true);
-    if (x.reason === 'message_required') return setWriting('required');
-    setError(x.text ?? null);
-  };
   return (
     <>
       {pill(
         'Connect',
         r.needsMessage ? 'create-outline' : 'person-add-outline',
-        () => void connect(),
+        () => setWriting(true),
         true,
         !!blocked,
         'connect',
@@ -511,12 +515,11 @@ export function MainAction({
           {blocked}
         </Text>
       ) : null}
-      {note(error)}
       {writing ? (
         <ConnectSheet
           person={person}
-          required={writing === 'required'}
-          onClose={() => setWriting(null)}
+          required={!!r.needsMessage}
+          onClose={() => setWriting(false)}
           onSent={() => setSent(true)}
         />
       ) : null}
@@ -566,15 +569,16 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
     padding: 0,
   },
-  starter: {
-    borderWidth: StyleSheet.hairlineWidth,
+  greeting: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 2,
     borderRadius: 16,
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    alignSelf: 'flex-start',
+    paddingVertical: 10,
   },
-  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 20, padding: space.lg, gap: 12 },
-  bubble: { borderRadius: 18, borderTopLeftRadius: 6, padding: 12 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',

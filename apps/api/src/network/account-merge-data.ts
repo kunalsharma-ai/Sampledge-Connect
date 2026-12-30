@@ -394,6 +394,19 @@ export const MERGE_TOGETHER: Readonly<
     days: sums(a.days, b.days),
   }),
   game_ratings: (a, b) => most(a, b, ['rating']),
+  // The higher rank stays, and the best one ever reached. The Player ID and the gaming name
+  // (gaming_identities) are the kept account's own.
+  player_ranks: (a, b) => {
+    const games = both(a.games, b.games);
+    return {
+      ...most(a, b, ['rating', 'rank', 'variety', 'upTo']),
+      ...(num(b.best) > num(a.best) ? { best: b.best, bestAt: b.bestAt ?? null } : {}),
+      ...(num(b.rating) > num(a.rating) && 'game' in b ? { game: b.game } : {}),
+      ...(a.games || b.games ? { games, variety: games.length } : {}),
+      ...add(a, b, ['runs']),
+      v: num(a.v) + 1,
+    };
+  },
   conversation_members: (a, b) => {
     const order = ['member', 'admin', 'owner'];
     return {

@@ -66,9 +66,9 @@ function Loading() {
 type View = 'global' | 'week' | 'month' | 'legends' | 'category' | 'organization' | 'more';
 const VIEWS: Record<View, { label: string; hint: string }> = {
   global: { label: '🌍 Global top 10', hint: 'The longest streaks running right now' },
-  week: { label: '⚡ Weekly top performers', hint: 'Points earned since Monday' },
-  month: { label: '🏆 Monthly champions', hint: 'Points earned this month' },
-  legends: { label: '👑 All-time legends', hint: 'Lifetime points, never reset' },
+  week: { label: '⚡ Weekly top performers', hint: 'SampCoins earned since Monday' },
+  month: { label: '🏆 Monthly champions', hint: 'SampCoins earned this month' },
+  legends: { label: '👑 All-time legends', hint: 'Lifetime SampCoins, never reset' },
   category: { label: '🎯 Category champions', hint: 'Days each activity was finished' },
   organization: { label: '🏢 My organization', hint: 'You and your colleagues' },
   more: { label: 'All boards', hint: 'Pick the board, period and circle yourself' },
@@ -353,7 +353,7 @@ export function CommunityTab({ data: me }: { data: StreaksOverview }) {
                 [
                   ['Now', r.streak],
                   ['Longest', r.longest],
-                  ['Points', r.points],
+                  ['SampCoins', r.points],
                 ] as const
               ).map(([l, n]) => (
                 <div key={l}>

@@ -123,6 +123,7 @@ const PUBLIC = new Set([
   'GET /v1/call-backgrounds/:tenantId/:key', // call background image, 128-bit random key
   'GET /v1/chat-theme-images/:tenantId/:key', // chat theme picture, unguessable random key
   'GET /v1/notification-tones/:tenantId/:key', // uploaded notification tone, unguessable random key
+  'GET /v1/jobs/logos/:key', // company logo on a job, unguessable random key
   'GET /v1/console/setup', // first console admin: open only until one exists (PR #250)
   'POST /v1/console/setup', // needs the one-time setup code from the API log (rate limited)
   'POST /v1/push/renew', // service worker renews a browser push subscription while the app is closed: signed renew ticket + old endpoint must match (docs/notifications.md)

@@ -659,7 +659,6 @@ function ConnectFollow({ person, r }: { person: NetworkProfile; r: Relationship 
           person={person}
           relation={{ ...r, colleague: false }}
           onMessage={null}
-          ask
           size="md"
           className="flex-1 rounded-full"
         />

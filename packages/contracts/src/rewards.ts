@@ -67,7 +67,7 @@ export const REWARD_CATEGORIES = [
     title: 'Achievements',
     emoji: '🏅',
     color: '#a855f7',
-    blurb: 'Points for each badge you earn: more for rarer badges.',
+    blurb: 'SampCoins for each badge you earn: more for rarer badges.',
   },
   {
     id: 'bonus',
@@ -213,6 +213,11 @@ export const RewardTxnQuerySchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
+  /** Rows that count for this local day or a later one. */
+  from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   /** Id of the last row of the previous page. */
   before: z.string().max(40).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
@@ -339,9 +344,9 @@ export interface RewardsSummary extends EngagementLedger {
 /** How points expire, in plain words. */
 export function expiryNote(afterDays: number | null, restoreDays = RESTORE_WINDOW_DAYS): string {
   const points = afterDays
-    ? `Points you don’t use run out ${afterDays} days after you earned them, oldest first. Your level never drops.`
-    : 'Points never expire.';
-  return `${points} Points over the daily cap are not credited, and a lost streak can be restored only within ${restoreDays} days.`;
+    ? `SampCoins you don’t use run out ${afterDays} days after you earned them, oldest first. Your level never drops.`
+    : 'SampCoins never expire.';
+  return `${points} SampCoins over the daily cap are not credited, and a lost streak can be restored only within ${restoreDays} days.`;
 }
 
 // ─── streak details ──────────────────────────────────────────────────────────
@@ -542,7 +547,11 @@ export function milestonesFor(
   earned: ReadonlyMap<string, string>,
   lostDay: string | null,
   today: string,
-  opts: { restoreDays?: number; ranks?: readonly StreakRank[] } = {},
+  opts: {
+    restoreDays?: number;
+    ranks?: readonly StreakRank[];
+    milestones?: readonly { days: number; points: number }[];
+  } = {},
 ): MilestoneView[] {
   const info = streakInfo(s.kind);
   const restoreDays = opts.restoreDays ?? RESTORE_WINDOW_DAYS;
@@ -567,7 +576,10 @@ export function milestonesFor(
       points:
         s.kind === 'login'
           ? 0
-          : (rank ? rank.points : milestoneBonus(m)) + (badge ? BADGE_POINTS[badge.rarity] : 0),
+          : // A title's own number is all it pays; the badge that comes with it adds nothing.
+            rank
+            ? rank.points
+            : milestoneBonus(m, opts.milestones) + (badge ? BADGE_POINTS[badge.rarity] : 0),
       unlocks,
       earnedAt,
     };
