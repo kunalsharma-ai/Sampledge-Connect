@@ -15,7 +15,8 @@ import { toApiUrl } from './config';
 import { useEngineChange } from './engine';
 
 /** Rewards & Benefits client (docs/rewards-benefits.md). */
-export type OrdersView = 'all' | 'ready' | 'waiting' | 'used' | 'expired' | 'failed';
+export type OrdersView =
+  'all' | 'ready' | 'gift_cards' | 'vouchers' | 'waiting' | 'used' | 'expired' | 'failed';
 export function useBenefitsApi() {
   const { getAccessToken } = useAuth();
   return React.useMemo(() => {
@@ -34,6 +35,10 @@ export function useBenefitsApi() {
       open: (orderId: string) => call<BenefitSecret>('POST', `/mine/${orderId}/open`),
       used: (orderId: string, used: boolean) =>
         call<BenefitOrder>('PUT', `/mine/${orderId}/used`, { used }),
+      /** Only noted; nobody waits for it. */
+      copied: (orderId: string) => call<unknown>('POST', `/mine/${orderId}/copied`),
+      help: (orderId: string, text: string) =>
+        call<BenefitOrder>('POST', `/mine/${orderId}/help`, { text }),
     };
   }, [getAccessToken]);
 }

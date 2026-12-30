@@ -383,6 +383,15 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     return o;
   }
 
+  /** Finished activities on one of their days: what a turn for being active asks for. */
+  async finishedOn(o: Owner, day: string): Promise<number> {
+    const [row, cfg] = await Promise.all([
+      this.db.for(o.tenantId).activity_days.findOne({ userId: o.userId, day }),
+      this.engagement.config(),
+    ]);
+    return finishedActivities(cfg, row?.counts);
+  }
+
   /** Days in a row of the SampConnect streak, as it stands now. */
   async overallDays(o: Owner): Promise<number> {
     const d = await this.db.for(o.tenantId).streaks.findOne({ userId: o.userId, kind: OVERALL });

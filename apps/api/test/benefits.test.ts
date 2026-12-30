@@ -65,6 +65,7 @@ async function reward(over: Partial<SaveBenefitReward> = {}): Promise<string> {
       delivery: 'shared',
       code: 'DEMO-SHARED-10',
       points: 100,
+      perPerson: 0,
       on: true,
       ...over,
       ...(over.delivery && over.delivery !== 'shared' ? { code: undefined } : {}),
@@ -403,7 +404,7 @@ describe('taking a reward', () => {
     });
     expect(JSON.stringify(await net.rb_codes.find({}).toArray())).not.toContain('SECRET');
     const list = ok(await rb<{ items: BenefitCodeRow[] }>('GET', `/rewards/${a}/codes`));
-    expect(list.items[0]).toMatchObject({ end: '…7788', state: 'free' });
+    expect(list.items[0]).toMatchObject({ end: '…7788', state: 'available' });
     expect(
       ok(await rb<{ removed: number }>('DELETE', `/rewards/${a}/codes?batch=demo%20batch`)).removed,
     ).toBe(1);
@@ -865,5 +866,252 @@ describe('numbers for MADP', () => {
     ])
       expect(actions).toContain(a);
     expect(JSON.stringify(rows)).not.toContain('DEMO-SHARED');
+  });
+});
+
+describe('offers from MADP', () => {
+  const part = (over: object = {}) => ({
+    id: uuidv7().slice(-8),
+    label: 'Part',
+    weight: 1,
+    ...over,
+  });
+  const YES = { notClosedPlace: true };
+  beforeAll(async () => {
+    await settings({ chance: true, chanceNote: 'Demo lawyer', chanceCountries: ['IN'] });
+  });
+
+  it('one person takes an offer once, and pays its price and no more', async () => {
+    const id = await reward({
+      perPerson: undefined,
+      points: 200,
+      offer: 'gift_card',
+      worth: { amount: 500, currency: 'INR' },
+    });
+    const s = await ready(500);
+    const got = await Promise.all([1, 2, 3].map(() => take(s, id, 200)));
+    expect(got.filter((r) => r.status === 200)).toHaveLength(1);
+    expect((await home(s)).wallet.usable).toBe(300);
+    expect((await take(s, id, 200)).status).toBeGreaterThanOrEqual(400);
+    const row = await net.reward_ledger.findOne({ userId: s.user.userId, type: 'redeemed' });
+    expect(row!.balance).toEqual({ before: 500, after: 300 });
+    const b = await home(s);
+    expect(b.mine).toMatchObject({ ready: 1, giftCards: 1, vouchers: 0 });
+    expect(b.rewards.find((r) => r.rewardId === id)!.blocked?.why).toBe('limit');
+  });
+
+  it('is only for whom MADP chose, and takes only neutral codes of groups', async () => {
+    const pro = await ready(1000, { groups: ['g1'] });
+    const other = await ready(1000, { groups: ['g2'] });
+    const id = await reward({ audience: { groups: ['g1'], others: false, people: [] } });
+    const has = async (s: Session, r: string) =>
+      (await home(s)).rewards.some((x) => x.rewardId === r);
+    expect([await has(pro, id), await has(other, id)]).toEqual([true, false]);
+    expect((await take(other, id)).status).toBeGreaterThanOrEqual(400);
+    const ext = `demo-t2o-p${people}`;
+    const one = await reward({
+      audience: { groups: [], others: false, people: [{ panel: 't2o', externalUserId: ext }] },
+    });
+    expect([await has(pro, one), await has(other, one)]).toEqual([false, true]);
+    for (const g of ['patient', 'caregiver'])
+      expect(
+        (
+          await rb('POST', '/rewards', {
+            categoryId: category,
+            title: 'Bad',
+            points: 1,
+            delivery: 'shared',
+            code: 'DEMO-X-1',
+            audience: { groups: [g], others: false, people: [] },
+          })
+        ).status,
+      ).toBe(400);
+  });
+
+  it('is a draft, comes soon, and shows what kind it is', async () => {
+    const d = await reward({ on: false });
+    const at = (n: string) => async () =>
+      ok(await rb('GET')).rewards.find((r) => r.rewardId === n)!;
+    expect(await at(d)()).toMatchObject({ state: 'draft', publishedAt: null });
+    const id = await reward({
+      teaser: true,
+      offer: 'percent',
+      percent: 30,
+      maxOff: 200,
+      from: new Date(Date.now() + 3 * DAY).toISOString(),
+    });
+    const s = await ready(1000);
+    const seen = (await home(s)).rewards.find((r) => r.rewardId === id)!;
+    expect(seen).toMatchObject({ offer: 'percent', percent: 30, blocked: { why: 'soon' } });
+    expect(seen.opensAt).not.toBeNull();
+    expect((await take(s, id)).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it('counts issued, viewed, copied and used at the shop on their own', async () => {
+    const id = await reward();
+    const s = await ready(1000);
+    const o = ok(await take(s, id)).order;
+    expect(o.events).toMatchObject({
+      viewedAt: null,
+      copiedAt: null,
+      usedAt: null,
+      confirmedAt: null,
+    });
+    expect(o.events.issuedAt).not.toBeNull();
+    ok(await secret(s, o.orderId));
+    ok(await as(s, 'POST', `/v1/benefits/mine/${o.orderId}/copied`));
+    const step = async () => ok(await rb('GET')).rewards.find((r) => r.rewardId === id)!.stockNow;
+    expect(await step()).toMatchObject({ issued: 1, viewed: 1, used: 0, confirmed: 0 });
+    expect(
+      ok(await rb<{ counted: number }>('POST', '/confirm', { refs: [o.ref, o.ref] })).counted,
+    ).toBe(1);
+    expect(ok(await rb<{ counted: number }>('POST', '/confirm', { refs: [o.ref] })).counted).toBe(
+      0,
+    );
+    expect(await step()).toMatchObject({ issued: 1, viewed: 1, used: 1, confirmed: 1 });
+    // The shop said so: the member can't take it back.
+    await as(s, 'PUT', `/v1/benefits/mine/${o.orderId}/used`, { used: false });
+    expect(await step()).toMatchObject({ used: 1, confirmed: 1 });
+  });
+
+  it('takes one question at a time, and the answer comes back', async () => {
+    const s = await ready(1000);
+    const o = ok(await take(s, await reward())).order;
+    const ask = () =>
+      as(s, 'POST', `/v1/benefits/mine/${o.orderId}/help`, { text: 'The code did not work' });
+    ok(await ask());
+    expect((await ask()).status).toBe(409);
+    expect(
+      (await as(chen, 'POST', `/v1/benefits/mine/${o.orderId}/help`, { text: 'Not mine at all' }))
+        .status,
+    ).toBe(404);
+    expect(ok(await rb('GET')).helpOpen).toBe(1);
+    const q = ok(await rb<BenefitAdminOrders>('GET', '/orders?help=open'));
+    expect(q.items.map((x) => x.orderId)).toEqual([o.orderId]);
+    ok(await rb('POST', `/orders/${o.orderId}/help`, { answer: 'We sent a new one' }));
+    const mine = ok(await as<BenefitOrders>(s, 'GET', '/v1/benefits/mine'));
+    expect(mine.items[0]!.help).toMatchObject({ answer: 'We sent a new one' });
+    expect(ok(await rb('GET')).helpOpen).toBe(0);
+  });
+
+  it('a campaign takes its offers with it; what was given stays', async () => {
+    const save = (on: boolean) => ({ title: 'Demo new year', on });
+    const d = ok(await rb('POST', '/campaigns', save(true)));
+    const c = d.campaigns.find((x) => x.title === 'Demo new year')!;
+    const id = await reward({ campaignId: c.campaignId });
+    const s = await ready(1000);
+    expect((await home(s)).campaigns.map((x) => x.campaignId)).toEqual([c.campaignId]);
+    const o = ok(await take(s, id)).order;
+    ok(await rb('PUT', `/campaigns/${c.campaignId}`, save(false)));
+    const b = await home(s);
+    expect(b.campaigns).toEqual([]);
+    expect(b.rewards.some((r) => r.rewardId === id)).toBe(false);
+    expect(ok(await secret(s, o.orderId)).code).toBe('DEMO-SHARED-10');
+    expect((await rb('DELETE', `/campaigns/${c.campaignId}`)).status).toBe(400);
+  });
+
+  it('wins points: once in the wallet, never as XP', async () => {
+    const id = await game({
+      turn: 'free',
+      every: 'day',
+      parts: [part({ points: 250 }), part({ weight: 0 })],
+    });
+    const s = await ready(0);
+    const xp = async () => (await net.reward_profiles.findOne({ userId: s.user.userId }))?.xp ?? 0;
+    const before = await xp();
+    const clientId = uuidv7();
+    const [a, b] = await Promise.all([play(s, id, clientId, YES), play(s, id, clientId, YES)]);
+    const r = [a, b].find((x) => x.status === 200)!.body;
+    expect(r).toMatchObject({ won: true, points: 250 });
+    expect((await home(s)).wallet).toMatchObject({ available: 250 + before, usable: 250 + before });
+    expect(await xp()).toBe(before);
+    // One free turn a day.
+    expect((await play(s, id, uuidv7(), YES)).status).toBeGreaterThanOrEqual(400);
+    const g = (await home(s)).games.find((x) => x.gameId === id)!;
+    expect(g).toMatchObject({ turns: 0, blocked: { why: 'limit' } });
+    expect(g.nextAt).not.toBeNull();
+    await off(id);
+  });
+
+  it('keeps points won on a scratch card secret until it is scratched', async () => {
+    const id = await game({
+      kind: 'scratch',
+      turn: 'free',
+      every: 'week',
+      parts: [part({ points: 90 }), part({ weight: 0 })],
+    });
+    const s = await ready(0);
+    const p = ok(await play(s, id, uuidv7(), YES));
+    expect(p).toMatchObject({ won: null, points: 0 });
+    expect((await home(s)).wallet.available).toBe(0);
+    ok(await as(s, 'POST', `/v1/benefits/plays/${p.playId}/scratch`));
+    ok(await as(s, 'POST', `/v1/benefits/plays/${p.playId}/scratch`));
+    expect((await home(s)).wallet.available).toBe(90);
+    await off(id);
+  });
+
+  it('points won do not open more turns of a points-mark wheel', async () => {
+    const id = await game({
+      turn: 'milestone',
+      points: 1000,
+      parts: [part({ points: 1000 }), part({ weight: 0 })],
+    });
+    const s = await ready(1000);
+    ok(await play(s, id, uuidv7(), YES));
+    expect((await home(s)).wallet.usable).toBe(2000);
+    expect((await home(s)).games.find((g) => g.gameId === id)!.turns).toBe(0);
+    await off(id);
+  });
+
+  it('opens a turn for being active, and extra turns of a campaign once', async () => {
+    const id = await game({
+      turn: 'activity',
+      needs: 1,
+      bonus: 1,
+      parts: [part({ points: 5 }), part({ weight: 0 })],
+    });
+    const s = await ready(0);
+    const g = async () => (await home(s)).games.find((x) => x.gameId === id)!;
+    expect(await g()).toMatchObject({ turns: 1, progress: { done: 0, goal: 1 } });
+    ok(await play(s, id, uuidv7(), YES));
+    expect(await g()).toMatchObject({ turns: 0, blocked: { why: 'activity' } });
+    // What a finished daily activity writes down.
+    await net.activity_days.updateOne(
+      { userId: s.user.userId, day: day(0) },
+      { $set: { 'counts.words': 99, 'counts.games': 99 }, $setOnInsert: { xp: 0 } } as never,
+      { upsert: true },
+    );
+    await expect.poll(async () => (await g()).turns).toBe(1);
+    ok(await play(s, id, uuidv7(), YES));
+    expect((await g()).turns).toBe(0);
+    await off(id);
+  });
+
+  it('tells the people it is for when it opens, once', async () => {
+    const yes = await ready(0, { groups: ['g7'] });
+    const no = await ready(0, { groups: ['g2'] });
+    await reward({
+      audience: { groups: ['g7'], others: false, people: [] },
+      notify: { on: true, title: 'Demo gift', text: 'A new demo voucher is here' },
+    });
+    for (let i = 0; i < 3; i++) await svc().tick();
+    const about = async (s: Session) =>
+      (await news(s)).filter((n) => JSON.stringify(n).includes('A new demo voucher'));
+    expect(await about(yes)).toHaveLength(1);
+    expect(await about(no)).toHaveLength(0);
+  });
+
+  it('shows the steps, points won and codes by state', async () => {
+    const st = ok(await rb<BenefitStats>('GET', `/stats?from=${day(-1)}&to=${day(0)}`));
+    expect(st.steps.issued).toBeGreaterThan(0);
+    expect(st.steps.confirmed).toBe(1);
+    expect(st.won).toBeGreaterThanOrEqual(1340);
+    const id = await reward({ delivery: 'codes' });
+    await codes(id, ['DEMO-A1', 'DEMO-A2']);
+    ok(await take(await ready(500), id));
+    const list = ok(await rb<{ items: BenefitCodeRow[] }>('GET', `/rewards/${id}/codes`));
+    const rows = Array.isArray(list) ? (list as BenefitCodeRow[]) : list.items;
+    expect(rows.map((c) => c.state).sort()).toEqual(['available', 'issued']);
+    expect(rows.find((c) => c.state === 'issued')!.ref).toMatch(/^RB-/);
   });
 });
