@@ -114,7 +114,8 @@ four-colour Google G and Microsoft squares).
   that was minted.
 - `returnTo` is limited to this site's `/login`, `/signup` and `/app…`, or the app scheme.
 - **Identity = issuer + subject** (`social_identities`, unique per space). Email is never used to
-  match or merge accounts: an unlinked sign-in whose email belongs to an existing account is
+  match or merge accounts (a second account with the same mailbox is refused, see
+  [One e-mail, one account](network.md#one-e-mail-one-account)): an unlinked sign-in whose email belongs to an existing account is
   told to sign in once to link it.
 - New accounts need a verified email: when the provider didn't verify one (or sent none, like X
   often does) the person confirms an address with a 6-digit code (needs platform SMTP).
