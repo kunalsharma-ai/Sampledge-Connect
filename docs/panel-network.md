@@ -20,7 +20,7 @@ whoever deals with one. Between two people of SampConnect nothing changes.
 | Messages                                        | Only connected; not by following and not by a waiting request              |
 | Files                                           | MADP's limit (1 MB) both ways, also for a forwarded file                   |
 | Calls                                           | None, whoever starts                                                       |
-| Following                                       | Not across; "Connect with this person instead"                             |
+| Following                                       | Yes, both ways (Kunal, 29 December 2026). It opens no chat                 |
 | Statuses                                        | A private one to connections, a public one to everybody signed in          |
 | Posts, broadcasts, world events, games in rooms | Stay on their own side                                                     |
 | Seeing that somebody is from a panel            | Never, neither in a list nor in an answer of the API                       |

@@ -2,7 +2,7 @@
 import { vibrate } from '@/lib/vibrate';
 import * as React from 'react';
 import { AnimatePresence } from 'motion/react';
-import { BellOff, ExternalLink } from 'lucide-react';
+import { BellOff, Check, ExternalLink, X } from 'lucide-react';
 import {
   notificationCategoryOf,
   planInAppNotification,
@@ -45,6 +45,8 @@ import { useCalls } from '@/lib/calls';
 
 /** Where a banner or a system notification leads (same fields as a push's data). */
 import { notificationTargetOf, targetUrl, type PushTarget } from '@/lib/notification-links';
+import { useNetworkOptional } from '@/lib/network';
+import { useAnswerRequest } from '../network/connect';
 import { useOnScreenEvent } from '@/lib/account-events';
 export type { PushTarget } from '@/lib/notification-links';
 export { targetFromQuery } from '@/lib/notification-links';
@@ -55,6 +57,8 @@ interface Banner extends PopupData {
   groupKey?: string;
   /** Close after this long; null = stays until closed. */
   durationMs?: number | null;
+  /** A connection request: answered in the pop-up itself. */
+  request?: { requestId: string; name: string };
   /** Somebody is live: shown as its own card, with Join. */
   live?: LiveAlertData;
 }
@@ -113,6 +117,25 @@ export function NotificationCenter({
   const [banners, setBanners] = React.useState<Banner[]>([]);
 
   const blocked = useMyBlockedIds();
+  const net = useNetworkOptional();
+  const answerRequest = useAnswerRequest();
+
+  // Answered in the list or on another device, or taken back: its pop-up has nothing left to ask.
+  const asking = banners.some((b) => b.request);
+  React.useEffect(() => {
+    if (!asking || !net) return;
+    const path = '/v1/network/requests';
+    return net.subscribe(['requests', 'connections', 'blocks'], () => {
+      void (async () => {
+        await net.refresh(path);
+        const row = await net.db.cache.get(path);
+        const list = (row?.value as { incoming?: { requestId: string }[] } | undefined)?.incoming;
+        if (!list) return;
+        const open = new Set(list.map((r) => r.requestId));
+        setBanners((bs) => bs.filter((b) => !b.request || open.has(b.request.requestId)));
+      })();
+    });
+  }, [asking, net]);
 
   // Latest values for the long-lived listeners below.
   const live = React.useRef({
@@ -146,6 +169,9 @@ export function NotificationCenter({
     (id: string) => setBanners((bs) => bs.filter((b) => b.id !== id)),
     [],
   );
+
+  // The Requests page opened: what the pop-up asked is on it.
+  useOnScreenEvent('samp:requests-open', () => setBanners((bs) => bs.filter((b) => !b.request)));
 
   /** Missed calls use the missed-call sound from Call sounds. */
   const missedTone = React.useCallback((priority: boolean) => {
@@ -362,6 +388,11 @@ export function NotificationCenter({
         // An open app shows its own meeting reminder (with Join): the list is enough here.
         // The same for "Your Safety Matters", which opens over the workspace.
         if ((n.kind === 'meeting_reminder' || n.kind === 'safety_notice') && visible()) return;
+        // On the Requests page the list itself shows it; a pop-up would only cover its buttons.
+        if ((n.kind === 'request' || n.kind === 'request_cancelled') && visible()) {
+          const list = document.querySelector<HTMLElement>('[data-testid=requests-view]');
+          if (list?.offsetParent) return;
+        }
         const category = notificationCategoryOf({ kind: n.kind });
         const actor = actorOf(n, live.current.directory);
         const conv = n.conversationId
@@ -389,6 +420,9 @@ export function NotificationCenter({
                         body: n.preview ? `${verb}${where}: ${n.preview}` : `${verb}${where}`,
                       }),
               avatar: actor.avatar,
+              ...(n.kind === 'request' && n.messageId
+                ? { request: { requestId: n.messageId, name: actor.name } }
+                : {}),
               ...tintOf(n),
               // Every field it needs to open the exact item (contracts notification-links.ts).
               target: {
@@ -619,6 +653,15 @@ export function NotificationCenter({
   const look = prefs.look;
   const [hoverPile, setHoverPile] = React.useState(false);
   const pile = look.stacking === 'pile' && !hoverPile;
+  // On a phone the pop-up is as wide as the screen: it goes under the tabs of the section.
+  const [under, setUnder] = React.useState<number | null>(null);
+  React.useLayoutEffect(() => {
+    if (!banners.length) return;
+    const phone = window.matchMedia('(max-width: 639px)').matches && look.position === 'top';
+    const tabs = phone ? document.querySelector('main [role=tablist]') : null;
+    const box = tabs?.getBoundingClientRect();
+    setUnder(box && box.height && box.bottom > 40 && box.bottom < 160 ? box.bottom + 8 : null);
+  }, [banners.length, look.position]);
   return (
     <div
       aria-live="polite"
@@ -626,7 +669,10 @@ export function NotificationCenter({
         'pointer-events-none fixed z-[80] flex flex-col gap-2',
         popupContainerClass(look),
       )}
-      style={{ width: `min(${Math.round(3.8 * lookScale(look))}px, calc(100vw - 2rem))` }}
+      style={{
+        width: `min(${Math.round(3.8 * lookScale(look))}px, calc(100vw - 2rem))`,
+        ...(under === null ? {} : { top: under }),
+      }}
       onMouseEnter={() => setHoverPile(true)}
       onMouseLeave={() => setHoverPile(false)}
       data-testid="notification-banners"
@@ -649,6 +695,14 @@ export function NotificationCenter({
                     filter: `brightness(${1 - i * 0.06})`,
                   }
                 : { zIndex: banners.length - i }
+            }
+            onAnswer={
+              b.request && net
+                ? (accept) => {
+                    dismiss(b.id);
+                    void answerRequest(b.request!, accept);
+                  }
+                : undefined
             }
             onClose={() => dismiss(b.id)}
             onOpen={() => {
@@ -673,6 +727,7 @@ function LivePopup({
   onClose,
   onOpen,
   onMute,
+  onAnswer,
   extraStyle,
 }: {
   banner: Banner;
@@ -681,6 +736,8 @@ function LivePopup({
   onClose: () => void;
   onOpen: () => void;
   onMute: () => void;
+  /** Accept (true) or decline a connection request. */
+  onAnswer?: (accept: boolean) => void;
 }) {
   const { prefs } = useNotificationPrefs();
   const { space } = useAuth();
@@ -732,10 +789,15 @@ function LivePopup({
       actions={
         banner.category === 'calls'
           ? []
-          : [
-              { label: isChat ? 'Reply' : 'Open', onClick: onOpen, icon: ExternalLink },
-              { label: 'Mute 1 h', onClick: onMute, icon: BellOff },
-            ]
+          : onAnswer
+            ? [
+                { label: 'Accept', onClick: () => onAnswer(true), icon: Check },
+                { label: 'Decline', onClick: () => onAnswer(false), icon: X },
+              ]
+            : [
+                { label: isChat ? 'Reply' : 'Open', onClick: onOpen, icon: ExternalLink },
+                { label: 'Mute 1 h', onClick: onMute, icon: BellOff },
+              ]
       }
     />
   );

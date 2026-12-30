@@ -261,7 +261,12 @@ export interface NetworkConfig {
   message: { min: number; max: number };
   audiences: ProfileAudience[];
   allowance: RequestAllowance;
+  /** Taking back this many requests to one person means waiting this long; null = no waiting time. */
+  withdrawals?: { max: number; days: number } | null;
 }
+
+/** Withdrawing and asking again this often starts the same waiting time as a decline. */
+export const MAX_WITHDRAWALS = 2;
 
 /** "You have sent 8 of your 20 weekly connection requests. You have 12 requests remaining." */
 export function allowanceText(a: RequestAllowance): string | null {

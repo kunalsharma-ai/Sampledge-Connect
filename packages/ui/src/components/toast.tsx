@@ -53,7 +53,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       <div
         aria-live="polite"
         data-toasts
-        className="pointer-events-none fixed bottom-4 right-4 z-[80] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2"
+        className="pointer-events-none fixed bottom-4 right-4 z-[80] flex max-md:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] w-[min(380px,calc(100vw-2rem))] flex-col gap-2"
       >
         <AnimatePresence initial={false}>
           {items.map((t) => {
