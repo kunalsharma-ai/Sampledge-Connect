@@ -5,6 +5,8 @@ import {
   seededRandom,
   type ChessState,
   type Difficulty,
+  type LiveGameId,
+  type LiveSnap,
   type Scene,
   type SoloRules,
   type WebglGameId,
@@ -13,6 +15,7 @@ import {
   mountBoard,
   mountChess,
   mountExhibit,
+  mountLive,
   mountLudo,
   mountTable,
   type BoardView,
@@ -20,6 +23,7 @@ import {
   type Exhibit,
   type ExhibitView,
   type GlobeMap,
+  type LiveBoardView,
   type LudoBoardState,
   type TableView,
 } from './index.js';
@@ -35,7 +39,7 @@ import type { BoardOptions } from './kit.js';
  * App → board: `look` (3D or 2D, quality… as kept in the app), `init` (rules, position, play time,
  * locked), `clock` (paused, counting down, resumed), `ludo` (a new Ludo position), `chess` (a new
  * chess position), `think` (work out a chess move), `table` (a scene to show in 3D), `map` (the
- * countries, once) and `exhibit` (a question's picture in 3D), `zoom`. Board → app: `ready`, `act`,
+ * countries, once), `live` and `snap` (a live game, and where everything is in it) and `exhibit` (a question's picture in 3D), `zoom`. Board → app: `ready`, `act`,
  * `size`, `thought`, `look` (changed on the board), `shows` (what the 3D table shows), `failed` (no
  * 3D here), `pick`, `drop`, `hold` (a finger drags in the picture).
  */
@@ -48,6 +52,8 @@ type In =
   | { type: 'table'; game: string; scene: Scene; disabled: boolean }
   | { type: 'map'; map: GlobeMap }
   | { type: 'exhibit'; show: Exhibit; ratio?: number; maxHeight?: number }
+  | { type: 'live'; game: LiveGameId; seat: 0 | 1; names: [string, string]; practice?: Difficulty; maxHeight?: number } // prettier-ignore
+  | { type: 'snap'; snap: LiveSnap }
   | { type: 'zoom'; k: number }
   | { type: 'think'; key: string; g: ChessState; level: Difficulty; seed: number; ms: number };
 interface Bridge {
@@ -64,6 +70,7 @@ export function runBoards(load3d?: BoardOptions['load3d']) {
   let chess: BoardView<ChessBoardState> | null = null;
   let table: TableView | null = null;
   let exhibit: ExhibitView | null = null;
+  let live: LiveBoardView | null = null;
   let map: GlobeMap | null = null;
   let rules: SoloRules | null = null;
   let state: unknown = null;
@@ -111,7 +118,20 @@ export function runBoards(load3d?: BoardOptions['load3d']) {
       } else if (m.type === 'table') {
         table ??= mountTable({ host, game: m.game, load3d: load3d!, act: (action) => send({ type: 'act', action }), shows: (parts) => send({ type: 'shows', parts }), failed: () => send({ type: 'failed' }) }); // prettier-ignore
         table.set(m.scene, m.disabled);
-      } else if (m.type === 'map') map = m.map;
+      } else if (m.type === 'live') {
+        live?.dispose();
+        live = mountLive({
+          host,
+          game: m.game,
+          seat: m.seat,
+          names: m.names,
+          maxHeight: m.maxHeight,
+          ...(m.practice
+            ? { practice: { level: m.practice, over: (won) => send({ type: 'over', won }) } }
+            : { send: (action) => send({ type: 'act', action }) }),
+        });
+      } else if (m.type === 'snap') live?.snap(m.snap);
+      else if (m.type === 'map') map = m.map;
       else if (m.type === 'zoom') {
         if (m.k) exhibit?.zoom(m.k);
         else exhibit?.home();
