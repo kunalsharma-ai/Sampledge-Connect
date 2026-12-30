@@ -45,6 +45,8 @@ import {
   usePicked,
   type Draft,
 } from './marking';
+import { FeelChoices, SoundButton, useFeel } from './feel';
+import { useLeaf } from './leaf';
 import { flyToNotes, middleOf, type Spot } from './fly';
 import { useMine } from './me';
 import { useReading } from './reading';
@@ -52,7 +54,7 @@ import { useKit } from './kit';
 import { keepPad, keptPad, Notepad, PadPill, usePadRoom, useSheets, type PadScope, type PadSize } from './notepad'; // prettier-ignore
 import { DESIGNS, dropsCap, LOOKS, mix, pageDesign, pageVars, pictureSpots, toneOf, type Design, type Look } from './page-look'; // prettier-ignore
 import { PageReader } from './page-reader';
-import { ChapterEnd, ChapterOpening, Room, SmallPicture, useLeaf } from './pages';
+import { ChapterEnd, ChapterOpening, Room, SmallPicture } from './pages';
 
 /**
  * The reader (docs/learning-hub.md → Books → Reader). A place in a book is a chapter and how far
@@ -152,7 +154,12 @@ function Open({
     letter: start.letter,
   }));
   const { motion } = useKit();
-  const [opening, setOpening] = React.useState(motion === 'full' && start.letter === undefined);
+  const book_ = useFeel();
+  const { sound, moves } = book_;
+  const [opening, setOpening] = React.useState<'open' | 'close' | null>(moves && start.letter === undefined ? 'open' : null); // prettier-ignore
+  React.useEffect(() => {
+    if (start.letter === undefined) sound('open');
+  }, [sound, start.letter]);
   const [part, setPart] = React.useState<LearnBookPart | null>(null);
   const [error, setError] = React.useState('');
   const [panel, setPanel] = React.useState<Panel | null>(null);
@@ -171,7 +178,8 @@ function Open({
   const plain = set.design === 'plain';
   const look_ = React.useMemo(() => pageVars(b, set.design, set.look), [b, set.design, set.look]);
   const arts = React.useMemo(() => learnChapterArt(b, place.part), [b, place.part]);
-  const leaf = useLeaf(motion === 'full');
+  const leaf = useLeaf(moves, page);
+  const shownPart = React.useRef(-1);
   const [read, setRead] = React.useState(() => new Set(ended));
   /** Where somebody is, up to date before the page is drawn. */
   const here = React.useRef<Place>(place);
@@ -206,6 +214,7 @@ function Open({
     };
   }, [place, load, again]);
   const shown = part?.n === place.part ? part : null;
+  shownPart.current = shown ? place.part : -1;
   const starts = React.useMemo(() => startsOf(shown?.blocks ?? []), [shown]);
   const spots = React.useMemo(() => new Set(plain ? [] : pictureSpots(shown?.blocks ?? [])), [shown, plain]); // prettier-ignore
   React.useEffect(() => {
@@ -366,16 +375,23 @@ function Open({
     if (room === 'full') setPadSize('min');
     setPlace({ part: n, at: x, hit, letter });
   };
+  /** To another chapter over the edge of this one. */
+  const flip = (d: 1 | -1, n: number, x: number) => {
+    sound('page');
+    leaf.turn({ d, rtl }, () => toPart(n, x), () => shownPart.current === n);
+  }; // prettier-ignore
   const turn = (d: 1 | -1) => {
     const box = page.current;
     if (!box || !shown) return;
     const end = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
     if (d > 0 && end && place.part + 1 === b.parts) return;
     if (d < 0 && box.scrollTop <= 4 && !place.part) return;
-    leaf.turn(rtl ? (d > 0 ? -1 : 1) : d);
-    if (d > 0 && end) return toPart(place.part + 1);
-    if (d < 0 && box.scrollTop <= 4) return toPart(place.part - 1, 1);
-    box.scrollBy({ top: d * (box.clientHeight - SIZES[set.size]! * 3) });
+    if (d > 0 && end) return flip(1, place.part + 1, 0);
+    if (d < 0 && box.scrollTop <= 4) return flip(-1, place.part - 1, 1);
+    sound('page');
+    leaf.turn({ d, rtl }, () =>
+      box.scrollBy({ top: d * (box.clientHeight - SIZES[set.size]! * 3), behavior: 'instant' }),
+    );
     if (d > 0) void (place.part + 1 < b.parts && look() > 0.6 && load(place.part + 1).catch(() => undefined)); // prettier-ignore
   };
   const turning = React.useRef(turn);
@@ -406,8 +422,13 @@ function Open({
   }, [said]);
 
   /** The place is kept first, so the page behind already shows it; a slow line doesn't hold it up. */
-  const leave = () =>
-    void Promise.race([save(), new Promise((ok) => setTimeout(ok, 800))]).then(onBack);
+  const saved = React.useRef<Promise<unknown>>(Promise.resolve());
+  const leave = () => {
+    saved.current = Promise.race([save(), new Promise((ok) => setTimeout(ok, 800))]);
+    sound('close');
+    if (moves) setOpening('close');
+    else void saved.current.then(onBack);
+  };
   /** The paragraph at the top of the page. */
   const topPara = (at: number) => {
     let i = starts.list.length - 1;
@@ -478,7 +499,7 @@ function Open({
       style={{ ...look_, background: 'var(--rd-paper)', color: 'var(--rd-ink)' } as React.CSSProperties} // prettier-ignore
     >
       <header className="flex items-center gap-1 border-b border-[var(--rd-edge)] px-2 py-1">
-        <button type="button" className={tool} onClick={leave} aria-label="Close the book" title="Close the book">
+        <button type="button" className={tool} onClick={leave} disabled={opening === 'close'} aria-label="Close the book" title="Close the book">
           <ArrowLeft aria-hidden />
         </button>
         <div className="min-w-0 flex-1 px-1">
@@ -489,7 +510,8 @@ function Open({
         {Tool('search', 'Search in this book', <Search aria-hidden />)}
         <span className="max-sm:hidden">{Tool('marks', 'Bookmarks', <BookMarked aria-hidden />)}</span>
         <button type="button" className={tool} aria-label="My notepad" title="My notepad" aria-expanded={pad !== 'min'} data-testid="reader-notes" onClick={() => setPad(pad === 'min' ? 'side' : 'min')}><NotebookPen aria-hidden /></button>
-        {Tool('look', 'Letters and colours', <Type aria-hidden />)}
+        <SoundButton book={book_} className={cn(tool, 'max-sm:hidden')} />
+        {Tool('look', 'Letters, colours and sound', <Type aria-hidden />)}
         <button type="button" className={tool} onClick={mark} disabled={!shown} aria-label="Bookmark this place" title="Bookmark this place" data-testid="reader-mark">
           <Bookmark aria-hidden />
         </button>
@@ -531,6 +553,7 @@ function Open({
               onCut={no}
               onContextMenu={no}
               onDragStart={no}
+              data-leaf
               data-plain={plain ? 'yes' : 'no'}
               className={cn('rd-sheet lh-book-text', set.serif ? 'font-serif' : 'font-sans')}
               style={{ fontSize: SIZES[set.size], lineHeight: SPACES[set.space], maxWidth: `calc(${MARGINS[set.margin]![1]} + 8rem)`, '--rd-side': MARGINS[set.margin]![2] } as React.CSSProperties}
@@ -543,8 +566,8 @@ function Open({
                 </div>
               ) : null}
               {plain ? <h2 className="break-words px-5 pt-8 text-center text-[1.35em] font-bold leading-snug">{shown.title}</h2> : <ChapterOpening title={shown.title} lang={b.lang} n={place.part} of={b.parts} words={b.contents[place.part]?.words ?? 0} arts={arts} />}
-              <div className="rd-text">
-              <div ref={text} data-testid="reader-text" className="break-words">
+              <div data-leaf-in className="rd-text">
+              <div data-leaf-in ref={text} data-testid="reader-text" className="break-words">
                 {shown.blocks.map((x, i) => {
                   const found = place.letter ?? (place.hit ? place.at * starts.all : -1);
                   const from = starts.list[i]!;
@@ -554,7 +577,7 @@ function Open({
                   return <div key={i} data-from={from} data-card={card ? x.t : undefined} data-first={card && shown.blocks[i - 1]?.t !== x.t ? '' : undefined} data-last={card && shown.blocks[i + 1]?.t !== x.t ? '' : undefined} data-cap={drop ? 'yes' : undefined} data-lead={words.length > 80 && !drop && !LATIN.test(words) ? 'yes' : undefined} className={cn('flow-root', from <= found && found < from + learnLetters(x) && 'lh-found')}>{spots.has(i) ? <SmallPicture art={arts[(2 + i) % arts.length]!} /> : null}<Block b={x} from={from} notes={ofPart} onNote={openNote} /></div>;
                 })}
               </div>
-              <ChapterEnd aid={shown.aid ?? null} lang={b.lang} n={place.part} of={b.parts} next={b.contents[place.part + 1]?.title ?? null} plain={plain} arts={arts.slice(1)} onNext={() => { leaf.turn(rtl ? -1 : 1); toPart(place.part + 1); }} onWrite={(q) => begin('part', `${q}\n`)} />
+              <ChapterEnd aid={shown.aid ?? null} lang={b.lang} n={place.part} of={b.parts} next={b.contents[place.part + 1]?.title ?? null} plain={plain} arts={arts.slice(1)} onNext={() => flip(1, place.part + 1, 0)} onWrite={(q) => begin('part', `${q}\n`)} />
               {place.part + 1 === b.parts ? (
                 <p className="mt-[3em] border-t border-[var(--rd-edge)] pt-[1em] text-center text-[0.8em] text-[var(--rd-soft)]">
                   The end. {b.rules.copy ? `${LEARN_LICENCES[b.licence].name}. ${b.credit}` : 'Public domain text; our own edition for reading here.'}
@@ -564,10 +587,10 @@ function Open({
             </article>
           )}
         </div>
-        {leaf.view}
+        <div ref={leaf.host} aria-hidden className="rd-turn" />
         </div>
         {panel ? (
-          <Side title={{ contents: 'Contents', search: 'Search in this book', marks: 'Bookmarks', look: 'Letters and colours' }[panel]} onClose={() => setPanel(null)}>
+          <Side title={{ contents: 'Contents', search: 'Search in this book', marks: 'Bookmarks', look: 'Letters, colours and sound' }[panel]} onClose={() => setPanel(null)}>
             {panel === 'contents' ? (
               <>
                 <Button size="sm" variant="ghost" className="mb-2 text-inherit hover:bg-[var(--rd-edge)] hover:text-inherit sm:hidden" onClick={() => setPanel('marks')}><Bookmark aria-hidden /> Bookmarks ({marks.length})</Button>
@@ -607,7 +630,7 @@ function Open({
               <div className="space-y-5 p-2 text-label">
                 <Choice label="Colours">
                   {(Object.keys(LOOKS) as Settings['look'][]).map((l) => (
-                    <button key={l} type="button" aria-pressed={set.look === l} onClick={() => change({ look: l })} style={{ background: LOOKS[l][1], color: LOOKS[l][2] }} className={cn('h-12 flex-1 rounded-xl border-2', set.look === l ? 'border-current' : 'border-[var(--rd-edge)]')}>
+                    <button key={l} type="button" aria-pressed={set.look === l} onClick={() => change({ look: l })} style={{ background: LOOKS[l][1], color: LOOKS[l][2] }} className={cn('h-12 min-w-16 flex-1 rounded-xl border-2', set.look === l ? 'border-current' : 'border-[var(--rd-edge)]')}>
                       {LOOKS[l][0]}
                     </button>
                   ))}
@@ -632,6 +655,7 @@ function Open({
                     <button key={l} type="button" aria-pressed={set.serif === v} onClick={() => change({ serif: v })} className={cn('h-12 flex-1 rounded-xl border-2', f, set.serif === v ? 'border-current' : 'border-[var(--rd-edge)]')}>{l}</button>
                   ))}
                 </Choice>
+                <FeelChoices book={book_} />
                 <p className="text-meta font-normal text-[var(--rd-soft)]">Now: {LOOKS[set.look][0]}, {DESIGNS[set.design].name}. Arrow keys turn the page.{b.rules.copy ? '' : ' Copying, printing and downloading are switched off here.'}</p>
               </div>
             )}
@@ -644,7 +668,7 @@ function Open({
 
       {picked && !draft ? <PickedTools picked={picked} onInk={highlight} onNote={write} onClose={drop} /> : null}
       {draft ? <NoteSheet draft={draft} notes={notes} onClose={() => setDraft(null)} onSaid={setSaid} /> : null}
-      {opening ? <Opening book={b} onDone={() => setOpening(false)} /> : null}
+      {opening ? <Opening key={opening} book={b} way={opening} onDone={() => (opening === 'open' ? setOpening(null) : void saved.current.then(onBack))} /> : null}
 
       <footer className="border-t border-[var(--rd-edge)]">
         <div role="progressbar" aria-label="How far you are in the book" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="h-1 bg-[var(--rd-edge)]">
@@ -694,7 +718,7 @@ export const Line = ({ on, onClick, children }: { on?: boolean; onClick: () => v
 const Choice = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div role="group" aria-label={label}>
     <p className="mb-1.5">{label}</p>
-    <div className="flex gap-2">{children}</div>
+    <div className="flex flex-wrap gap-2">{children}</div>
   </div>
 );
 const Step = ({ label, value, down, up }: { label: string; value: string; down: (() => void) | null; up: (() => void) | null }) => (
