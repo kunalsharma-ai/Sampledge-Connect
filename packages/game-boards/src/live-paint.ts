@@ -12,15 +12,25 @@ export interface LivePaint {
   fx(f: LiveFx): void;
 }
 export interface PaintOptions {
-  seat: 0 | 1;
-  names: [string, string];
+  seat: number;
+  names: string[];
   /** Less movement. */
   calm: () => boolean;
+  /** A narrow screen: the picture is higher, and shows less around you. */
+  narrow?: boolean;
 }
-export const SIDES = [
+/** The colour of every seat; the first two are the sides of a duel. */
+export const SEATS = [
   { body: '#4f46e5', light: '#a5b4fc', dark: '#312e81', glow: '129,140,248' },
   { body: '#ea580c', light: '#fdba74', dark: '#7c2d12', glow: '251,146,60' },
+  { body: '#0d9488', light: '#99f6e4', dark: '#134e4a', glow: '45,212,191' },
+  { body: '#db2777', light: '#fbcfe8', dark: '#831843', glow: '244,114,182' },
+  { body: '#ca8a04', light: '#fef08a', dark: '#713f12', glow: '250,204,21' },
+  { body: '#0284c7', light: '#bae6fd', dark: '#0c4a6e', glow: '56,189,248' },
+  { body: '#dc2626', light: '#fecaca', dark: '#7f1d1d', glow: '248,113,113' },
+  { body: '#64748b', light: '#f1f5f9', dark: '#1e293b', glow: '203,213,225' },
 ] as const;
+export const SIDES = [SEATS[0], SEATS[1]] as const;
 
 interface Spark {
   x: number;
@@ -40,7 +50,7 @@ interface Ripple {
   size: number;
   color: string;
 }
-class Glitter {
+export class Glitter {
   sparks: Spark[] = [];
   rings: Ripple[] = [];
   burst(x: number, y: number, n: number, speed: number, colors: string[], r = 1) {
@@ -83,11 +93,11 @@ class Glitter {
     this.rings = this.rings.filter((q) => q.life > 0);
   }
 }
-const round = (c: Ctx, x: number, y: number, w: number, h: number, r: number) => {
+export const round = (c: Ctx, x: number, y: number, w: number, h: number, r: number) => {
   c.beginPath();
   c.roundRect(x, y, w, h, r);
 };
-const ball = (c: Ctx, x: number, y: number, r: number, inner: string, outer: string) => {
+export const ball = (c: Ctx, x: number, y: number, r: number, inner: string, outer: string) => {
   const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
   g.addColorStop(0, inner);
   g.addColorStop(1, outer);
@@ -170,7 +180,7 @@ export function puckPaint(o: PaintOptions): LivePaint {
       for (let y = 8; y < H; y += 8)
         for (let x = 6; x < W; x += 8) c.fillRect(x - 0.35, y - 0.35, 0.7, 0.7);
       c.restore();
-      const mine = SIDES[o.seat];
+      const mine = SIDES[o.seat]!;
       const theirs = SIDES[1 - o.seat]!;
       // Lines.
       c.lineWidth = 0.9;

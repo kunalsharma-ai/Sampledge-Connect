@@ -737,3 +737,52 @@ test('a live game can be practised against the computer first', async ({ browser
   await a.keyboard.press('ArrowUp');
   await a.context().close();
 });
+
+test('Grid Rivals: three race, one leaves and the race goes on, the last one wins', async ({
+  browser,
+  isMobile,
+}) => {
+  const all = await people(browser, ['Eli', 'Fay', 'Gus'], isMobile);
+  const [a, b, c] = all as [Page, Page, Page];
+  for (const p of all) await battle(p, 'games', '3', 'gridrivals');
+  const board = (p: Page) => p.getByTestId('live-board');
+  // Everybody drives in the same race.
+  for (const p of all) {
+    await expect(board(p).locator('.t')).toHaveText('Lap 1 of 3', { timeout: 30_000 });
+    await expect(board(p).locator('.gb-live-list li')).toHaveCount(3);
+    await fits(p);
+  }
+  if (isMobile) await expect(a.getByRole('button', { name: 'Boost' })).toBeVisible();
+  await a.waitForTimeout(3_000);
+  const leave = async (p: Page) => {
+    await p.getByRole('button', { name: 'Leave game' }).click();
+    await p.getByRole('dialog').getByRole('button', { name: /Leave/ }).click();
+  };
+  await leave(b);
+  await expect(board(a).locator('li.out')).toHaveCount(1, { timeout: 15_000 });
+  await expect(a.getByTestId('match-after')).toHaveCount(0);
+  await leave(c);
+  await a.getByTestId('match-after').waitFor();
+  await expect(a.getByText('You won!')).toBeVisible();
+  await Promise.all(all.map((p) => p.context().close()));
+});
+
+test('Last Bot Standing: who stays on the platform wins, and all see it', async ({
+  browser,
+  isMobile,
+}) => {
+  const all = await people(browser, ['Hal', 'Ivy', 'Jay'], isMobile);
+  const [a, b, c] = all as [Page, Page, Page];
+  for (const p of all) await battle(p, 'games', '3', 'lastbot');
+  await Promise.all(
+    all.map((p) => p.getByTestId('live-board').locator('canvas').waitFor({ timeout: 30_000 })),
+  );
+  await fits(a);
+  if (isMobile) await expect(a.getByRole('button', { name: 'Dash' })).toBeVisible();
+  // Two of them walk off the platform in every round.
+  await Promise.all([b, c].map((p) => p.keyboard.down('ArrowUp')));
+  await Promise.all(all.map((p) => p.getByTestId('match-after').waitFor({ timeout: 90_000 })));
+  await expect(a.getByText('You won!')).toBeVisible();
+  for (const p of [b, c]) await expect(p.getByText('You won!')).toHaveCount(0);
+  await Promise.all(all.map((p) => p.context().close()));
+});
