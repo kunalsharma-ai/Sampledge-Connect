@@ -124,6 +124,17 @@ and sending fewer ticks cannot slow a game down.
 Twenty games added 2026-12-27: [games-racing.md](games-racing.md), [games-action.md](games-action.md),
 [games-sports.md](games-sports.md). Racing has its own category; drag race moved there.
 
+## Look
+
+Card pictures are shapes, not files: `gameArt` in `packages/contracts/src/games-art.ts`. `gameArt3d`
+(`games-art-3d.ts`) gives the same shapes a side and a shadow, and the web (`game-art.tsx`) and the phone
+(`GameArt.tsx`, `Prize.tsx`) draw them, without a 3D engine, so a list of 80 cards stays light.
+
+- On a computer a card leans towards the mouse (`lean`); not on touch screens and not with calm movement.
+- `cardLabel` says how many can play. Live games say _Live_: their boards are flat.
+- `Prize` is the cup, medal or two coins of a finished game; `Medal` is a badge; `Coin` stands before points.
+- Brain Arena's games stand on a block (`.sc-brain-block`, phone `Block`).
+
 ## 3D and 2D
 
 Every game of the hub, every Brain Arena exercise and the games in chats can be played in 3D or in 2D,

@@ -39,6 +39,7 @@ import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { Button } from '../../components/Button';
 import { RewardBreakdownView } from '../../components/games/CompanyBoard';
 import { Board } from '../../components/games/GameCard';
+import { Prize } from '../../components/games/Prize';
 import { CanvasBoard, ChessTable } from '../../components/games/CanvasBoard';
 import { LudoTable } from '../../components/games/LudoTable';
 import type { ChessThought } from '../../components/games/canvasBoardTypes';
@@ -565,10 +566,15 @@ function Play() {
             style={[styles.result, { backgroundColor: theme.colors.surfaceRaised }]}
             testID="game-result"
           >
-            <Text style={{ fontSize: 56 }}>{result.result.won ? '🏆' : game.emoji}</Text>
-            {result.result.won ? (
-              <Text style={{ fontSize: 22, letterSpacing: 6 }}>🎉✨🎊✨🎉</Text>
-            ) : null}
+            <Prize
+              outcome={
+                result.result.won
+                  ? 'win'
+                  : versus && result.status !== 'abandoned' && result.result.score > 0
+                    ? 'draw'
+                    : 'loss'
+              }
+            />
             <Text variant="heading">
               {result.status === 'abandoned'
                 ? 'Game ended'

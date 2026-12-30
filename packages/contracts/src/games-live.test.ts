@@ -8,6 +8,7 @@ import {
 } from './games-hub.js';
 import { matchableGame } from './games-match.js';
 import {
+  GRID,
   LIVE_BTN,
   LIVE_GAMES,
   LIVE_HZ,
@@ -15,10 +16,16 @@ import {
   PUCK,
   RING,
   cleanLiveInput,
+  gridStep,
+  gridTrack,
   liveBot,
   liveCreate,
+  liveOut,
   livePack,
   liveStep,
+  liveWinners,
+  type BotsState,
+  type GridState,
   type LiveGameId,
   type LiveInput,
   type LivePad,
@@ -34,9 +41,29 @@ function match(game: LiveGameId, levels: [Difficulty, Difficulty], from?: [numbe
   let was: [LiveInput, LiveInput] = [NONE, NONE];
   let steps = 0;
   while (s.phase !== 'over' && steps < (LIVE_MAX_MS / 1000) * LIVE_HZ) {
-    const now = ([0, 1] as const).map((i) => liveBot(game, s, i, levels[i], was[i]));
+    const now = ([0, 1] as const).map((i) => liveBot(game, s, i, levels[i]!, was[i]!));
     const pads = now.map((p, i): LivePad => ({ ...p, hit: p.b & ~was[i]!.b }));
     was = now as [LiveInput, LiveInput];
+    liveStep(game, s, pads);
+    steps += 1;
+    check(game, s);
+  }
+  return { s, steps };
+}
+/** A match for more than two, all played by the computer. */
+function party(
+  game: LiveGameId,
+  seats: number,
+  each: (s: LiveSim, n: number) => unknown = () => 0,
+) {
+  const s = liveCreate(game, { seats, track: seats });
+  let was: LiveInput[] = Array.from({ length: seats }, () => NONE);
+  let steps = 0;
+  while (s.phase !== 'over' && steps < (LIVE_MAX_MS / 1000) * LIVE_HZ) {
+    each(s, steps);
+    const now = was.map((p, i) => liveBot(game, s, i, i % 2 ? 'hard' : 'medium', p));
+    const pads = now.map((p, i): LivePad => ({ ...p, hit: p.b & ~was[i]!.b }));
+    was = now;
     liveStep(game, s, pads);
     steps += 1;
     check(game, s);
@@ -51,6 +78,14 @@ function check(game: LiveGameId, s: LiveSim) {
     if (!all.every(Number.isFinite)) throw new Error('not a number');
     if (p.puck.x < 0 || p.puck.x > PUCK.w) throw new Error(`puck out at ${p.puck.x}`);
     if (p.m[0]!.y < PUCK.h / 2 || p.m[1]!.y > PUCK.h / 2) throw new Error('over the middle');
+  } else if (game === 'gridrivals') {
+    for (const c of (s as GridState).c) {
+      if (![c.x, c.y, c.a, c.v, c.en].every(Number.isFinite)) throw new Error('not a number');
+      if (c.x < 0 || c.x > GRID.w || c.y < 0 || c.y > GRID.h) throw new Error('off the map');
+    }
+  } else if (game === 'lastbot') {
+    for (const b of (s as BotsState).b)
+      if (![b.x, b.y, b.vx, b.vy].every(Number.isFinite)) throw new Error('not a number');
   } else
     for (const r of (s as RoboState).r) {
       if (![r.x, r.y, r.hp, r.en].every(Number.isFinite)) throw new Error('not a number');
@@ -75,7 +110,50 @@ describe('live games', () => {
     let n = 0;
     while (s.phase !== 'over' && n++ < 400 * LIVE_HZ) liveStep(g, s, []);
     expect(s.phase).toBe('over');
-    expect(s.won).toBeNull();
+    // Cars roll on by themselves, so one of them is always further.
+    if (g !== 'gridrivals') expect(s.won).toBeNull();
+  });
+  it.each(['gridrivals', 'lastbot'] as const)('%s: works for any number of players', (g) => {
+    for (const seats of [3, 4, 6, 8]) {
+      const { s } = party(g, seats);
+      expect(s.phase).toBe('over');
+      expect(s.score).toHaveLength(seats);
+      expect(liveWinners(s).length).toBeGreaterThan(0);
+      expect(JSON.stringify(livePack(s)).length).toBeLessThan(1_900);
+    }
+  });
+  it.each(['gridrivals', 'lastbot'] as const)('%s: who goes never wins, the last one does', (g) => {
+    const { s } = party(g, 4, (s, n) => n === 600 && liveOut(g, s, 2));
+    expect(liveWinners(s)).not.toContain(2);
+    const all = liveCreate(g, { seats: 3 });
+    liveOut(g, all, 0);
+    expect(all.phase).not.toBe('over');
+    liveOut(g, all, 2);
+    expect(all).toMatchObject({ phase: 'over', won: 1 });
+  });
+  it('grid rivals: places give the points, and a short cut is no lap', () => {
+    const { s } = party('gridrivals', 4);
+    expect([...s.score].sort()).toEqual([0, 1, 2, 3]);
+    expect(s.score[s.won!]).toBe(3);
+    const t = liveCreate('gridrivals', { seats: 2 }) as GridState;
+    t.phase = 'play';
+    // Backwards over the line and forwards again.
+    const dots = gridTrack(0);
+    for (const i of [2, 316, 2, 316, 2]) {
+      Object.assign(t.c[0]!, { x: dots[i]!.x, y: dots[i]!.y, v: 0 });
+      gridStep(t, []);
+      gridStep(t, []);
+    }
+    expect(t.score[0]).toBe(0);
+  });
+  it('last bot: a dash sends the other one flying', () => {
+    const s = liveCreate('lastbot', { seats: 2 }) as BotsState;
+    s.phase = 'play';
+    Object.assign(s.b[0]!, { x: 60, y: 0, cool: 0 });
+    Object.assign(s.b[1]!, { x: 80, y: 0 });
+    for (let i = 0; i < 60 && s.phase === 'play'; i++)
+      liveStep('lastbot', s, [{ x: i < 12 ? 1 : 0, y: 0, b: LIVE_BTN.punch, hit: i ? 0 : LIVE_BTN.punch }]); // prettier-ignore
+    expect(s.score).toEqual([1, 0]);
   });
   it('is small on the way', () => {
     for (const g of LIVE_GAMES)

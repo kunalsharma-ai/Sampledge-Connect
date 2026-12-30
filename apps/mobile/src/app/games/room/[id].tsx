@@ -20,6 +20,7 @@ import {
   roomComputersOk,
   GAME_KINDS,
   HUB_GAME_BY_ID,
+  isLiveGame,
   roomScene,
   type GameKind,
   type ChessState,
@@ -44,6 +45,7 @@ import Svg, { Polyline, Rect } from 'react-native-svg';
 import { PersonAvatar } from '../../../components/Avatar';
 import { Button } from '../../../components/Button';
 import { Board } from '../../../components/games/GameCard';
+import { Prize } from '../../../components/games/Prize';
 import { BrainBattlePanel } from '../../../components/brain/BattlePanel';
 import { ArenaRunPanel } from '../../../components/games/ArenaRun';
 import { ChessTable, LiveBoard } from '../../../components/games/CanvasBoard';
@@ -96,7 +98,12 @@ function RoomScreen() {
   // the buttons of the ring.
   const liveGame =
     room?.kind === 'live' && room.status === 'active' ? (room.board as LiveRoomState).game : null;
-  const tableH = Math.round(Math.min(screenH * 0.58, Math.max(300, (screenW - 130) / 0.655)));
+  const tableH = Math.round(
+    liveGame === 'gridrivals' || liveGame === 'lastbot'
+      ? // On a short screen the board gives way, so that the buttons under it are in sight.
+        Math.max(240, Math.min(screenH * 0.58, screenH - 380))
+      : Math.min(screenH * 0.58, Math.max(300, (screenW - 130) / 0.655)),
+  );
   const chatPlace = liveGame
     ? { width: 46, height: 46, right: liveGame === 'puckclash' ? 8 : (screenW - 46) / 2 }
     : null;
@@ -350,13 +357,12 @@ function RoomScreen() {
         />
       );
     else if (room.kind === 'live' && live && room.mySeat !== null) {
-      const names = room.seats.map(first);
       board = (
         <LiveBoard
           key={room.roomId}
           game={(room.board as LiveRoomState).game}
-          seat={room.mySeat as 0 | 1}
-          names={[names[0]!, names[1]!]}
+          seat={room.mySeat}
+          names={room.seats.map(first)}
           maxHeight={tableH}
           onInput={(m) => engine.playLive({ roomId: room.roomId, ...m })}
           listen={(fn) => engine.events.on('gameLive', (s) => s.roomId === room.roomId && fn(s))}
@@ -398,7 +404,10 @@ function RoomScreen() {
       <View style={{ gap: space.md }}>
         {match ? (
           <>
-            <MatchPlayers room={room} me={selfId} now={now} />
+            {/* A live board names everybody itself, and its buttons need the room. */}
+            {live && room.seats.length > 2 && isLiveGame(room.game) ? null : (
+              <MatchPlayers room={room} me={selfId} now={now} />
+            )}
             {live ? <WatchedBy roomId={room.roomId} /> : null}
           </>
         ) : (
@@ -441,9 +450,11 @@ function RoomScreen() {
             style={[styles.card, { backgroundColor: c.surfaceRaised, alignItems: 'center' }]}
             testID="game-result"
           >
-            <Text style={{ fontSize: 48, lineHeight: 62 }}>
-              {room.result.winners.includes(selfId) ? '🏆' : g.emoji}
-            </Text>
+            <Prize
+              outcome={
+                room.result.winners.includes(selfId) ? 'win' : room.result.draw ? 'draw' : 'loss'
+              }
+            />
             <Text variant="heading">
               {room.result.draw
                 ? 'It’s a draw'

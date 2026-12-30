@@ -160,6 +160,7 @@ export * from './games-sports.js';
 export * from './games-strategy.js';
 export * from './games-words.js';
 export * from './games-art.js';
+export * from './games-art-3d.js';
 export * from './games-party.js';
 export * from './games-ai.js';
 export * from './games-chess-engine.js';
