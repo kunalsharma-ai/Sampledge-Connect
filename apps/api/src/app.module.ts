@@ -68,6 +68,8 @@ import { ConsoleSetupService } from './platform/console-setup.service.js';
 import { OrgPurgeWorker } from './platform/org-purge.worker.js';
 import { DirectoryController } from './directory/directory.controller.js';
 import { AvatarsController, ProfileController } from './directory/profile.controller.js';
+import { LookController } from './directory/look.controller.js';
+import { LookService } from './directory/look.service.js';
 import { RichProfileController } from './directory/rich-profile.controller.js';
 import {
   ProfileIdentityController,
@@ -670,6 +672,7 @@ export class AppModule {
         DirectoryController,
         ProfileController,
         RichProfileController,
+        LookController,
         ProfileIdentityController,
         JobsController,
         RankingsController,
@@ -1027,6 +1030,7 @@ export class AppModule {
         AvatarStudioService,
         ProfileCompletionService,
         ProfileIdentityService,
+        LookService,
         IconsService,
         TextStudioService,
         KnowledgeService,

@@ -44,7 +44,7 @@ import { AttributeTags, StatusBadge, badgeRing } from './status-badge';
 import { ClosedNote, ConnectProfile, MyPortrait } from '../connect/profile';
 import { AboutCards } from './about-cards';
 import { CoverButton, IdentityCard, Portrait, ProfileLayout, Shortcuts } from './identity-card';
-import type { EditProfile } from './profile-viewer';
+import { useProfileViewer, type EditProfile } from './profile-viewer';
 import { ProfilePostsSection } from '@/components/posts/feed-screen';
 import { birthdayText } from '@/lib/profile';
 import { BioText, StatsRow } from './profile-header';
@@ -215,6 +215,7 @@ function ProfileBody({
 }) {
   const choices = useCallChoices();
   const { toast } = useToast();
+  const { openLook } = useProfileViewer();
   const [celebrating, setCelebrating] = React.useState(false);
   const [viewing, setViewing] = React.useState<'cover' | 'photo' | null>(null);
   const qr = p.isSelf && !!scanProfile;
@@ -337,6 +338,7 @@ function ProfileBody({
         : ('seen' as const)
       : ('none' as const),
     frame: badgeRing(p.badge) ?? frameGradient(streaks?.frame),
+    motion: p.photoMotion,
     onOpen:
       statuses.length && onOpenStatus
         ? onOpenStatus
@@ -361,7 +363,8 @@ function ProfileBody({
             url: banner,
             framing: bannerFraming,
             seed: p.userId,
-            onOpen: banner ? () => setViewing('cover') : undefined,
+            onOpen:
+              mine && onEditCover ? onEditCover : banner ? () => setViewing('cover') : undefined,
           }}
           coverActions={
             mine && onEditCover ? (
@@ -376,7 +379,13 @@ function ProfileBody({
           }
           portrait={
             mine && onEdit ? (
-              <MyPortrait {...face} onChange={() => onEdit('photos')} />
+              <MyPortrait
+                {...face}
+                {...(statuses.length && onOpenStatus
+                  ? {}
+                  : { onOpen: () => openLook('photo'), openLabel: 'Change your photo' })}
+                onChange={() => openLook('photo')}
+              />
             ) : (
               <Portrait {...face} mood={p.mood} />
             )

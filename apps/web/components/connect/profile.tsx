@@ -36,7 +36,7 @@ import {
 import { ImageLightbox } from '../profile/profile-cover';
 import { BioText, StatsRow } from '../profile/profile-header';
 import type { NetworkInfo } from '../profile/profile-network';
-import type { EditProfile } from '../profile/profile-viewer';
+import { useProfileViewer, type EditProfile } from '../profile/profile-viewer';
 import { ShareProfileDialog } from '../profile/share-profile';
 import { AttributeTags, StatusBadge, badgeRing } from '../profile/status-badge';
 
@@ -81,6 +81,7 @@ export function ConnectProfile({
 }) {
   const [viewing, setViewing] = React.useState<'cover' | 'photo' | null>(null);
   const [sharing, setSharing] = React.useState(false);
+  const { openLook } = useProfileViewer();
   const mine = p.isSelf && !preview;
   const edit = mine && onEdit ? onEdit : undefined;
   const s = p.sections;
@@ -99,6 +100,7 @@ export function ConnectProfile({
     src: photo,
     seed: p.userId,
     frame: badgeRing(p.badge),
+    motion: p.photoMotion,
     onOpen: photo ? () => setViewing('photo') : undefined,
     openLabel: 'View profile photo',
   };
@@ -112,8 +114,9 @@ export function ConnectProfile({
           cover={{
             url: cover,
             framing: oldCover?.framing ?? p.bannerFraming,
-            seed: p.displayName + p.userId,
-            onOpen: cover ? () => setViewing('cover') : undefined,
+            seed: p.userId,
+            onOpen:
+              mine && onEditCover ? onEditCover : cover ? () => setViewing('cover') : undefined,
           }}
           coverActions={
             mine && onEditCover ? (
@@ -128,7 +131,12 @@ export function ConnectProfile({
           }
           portrait={
             edit ? (
-              <MyPortrait {...face} onChange={() => edit('photos')} />
+              <MyPortrait
+                {...face}
+                onOpen={() => openLook('photo')}
+                openLabel="Change your photo"
+                onChange={() => openLook('photo')}
+              />
             ) : (
               <Portrait {...face} mood={p.mood} />
             )

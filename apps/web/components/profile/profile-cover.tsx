@@ -142,6 +142,8 @@ export function ProfileCover({
       >
         {url ? (
           <motion.div
+            // Its own key: without it, it took over the drifting light's position.
+            key="picture"
             className="absolute inset-0"
             initial={reduce ? false : { scale: 1.06, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
