@@ -111,6 +111,10 @@ a profile follows the same choice, and the one for the list of connections.
 Requests (received, sent, declined, withdrawn: `GET /v1/network/requests/history`), connections (search, circles, remove),
 followers and following, invitations, blocked people.
 
+### LIVE NOW
+
+Who is online right now has a section of its own: [LIVE NOW](live-now.md). It is the part `liveNow` in the Console.
+
 ### Privacy
 
 Settings → **Profile privacy & visibility**: photo, cover, full name, headline and bio, profession, company, location, contact details,

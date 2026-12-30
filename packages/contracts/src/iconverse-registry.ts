@@ -68,6 +68,7 @@ const CONNECT: Nav[] = [
   ['my-notes', 'My Notes', 'notebook-pen', 'book-spark', 'bookmarks'],
   ['learning', 'Discovery Hub', 'earth', 'globe-spin', 'earth'],
   ['people', 'Network', 'user-round-plus', 'people-wave', 'person-add'],
+  ['live-now', 'LIVE NOW', 'mic-signal', 'network-nodes', 'radio'],
   ['community-posts', 'Community Posts', 'megaphone', 'megaphone-live', 'megaphone'],
   ['jobs', 'Jobs', 'briefcase-business', 'briefcase-shine', 'briefcase'],
 ];

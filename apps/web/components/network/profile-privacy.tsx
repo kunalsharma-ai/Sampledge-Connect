@@ -37,6 +37,7 @@ import { AudienceSelect } from '../profile/audience-select';
 import { DeviceSwitch } from '../profile/device-switch';
 import { PeoplePick } from '../profile/people-pick';
 import { ProfilePage } from '../profile/profile-page';
+import { LiveNowPrivacy } from '../live-now/live-now-privacy';
 import { errorText } from './ui';
 
 /**
@@ -276,6 +277,12 @@ export function ProfilePrivacy() {
           ))}
         </Box>
       )}
+
+      {!isConnect() && parts?.liveNow ? (
+        <Box title="LIVE NOW">
+          <LiveNowPrivacy />
+        </Box>
+      ) : null}
 
       <Box title="How people find you">
         <HandleLine me={mine} onSave={(handle) => setNet('handle', { handle })} />

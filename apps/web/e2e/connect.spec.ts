@@ -162,6 +162,7 @@ test('every section opens, without an error and without sideways scrolling', asy
     ...['network-home', 'my-calendy', 'journey', 'streaks', 'avatar'],
     ...['celebrations', 'insights', 'games', 'brain', 'reading', 'my-notes', 'learning', 'people'],
     'community-posts',
+    'live-now',
     ...['messages', 'settings', 'profile', 'notifications'],
   ]) {
     await go(page, s);

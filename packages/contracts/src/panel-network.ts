@@ -1,6 +1,7 @@
 import { PeopleFilterShape } from './people-search.js';
 import { z } from 'zod';
 import { nameWithoutInternalRole } from './internal-roles.js';
+import { LIVE_AWAY_MINUTES_DEFAULT, LIVE_NOW_LABEL } from './live-now.js';
 import { RANKING_SWITCHES, RankingSwitchSchema } from './rankings.js';
 import type { DiscoverCard } from './discovery.js';
 import type { ModerationQueue, ModerationReport, PersonWithRelationship } from './network.js';
@@ -19,6 +20,7 @@ import type { ModerationQueue, ModerationReport, PersonWithRelationship } from '
 export const CONNECT_SECTIONS = [
   { id: 'messages', label: 'Messages', group: 'communication' },
   { id: 'network', label: 'Network', group: 'communication' },
+  { id: 'live-now', label: LIVE_NOW_LABEL, group: 'communication' },
   { id: 'community-posts', label: 'Community Posts', group: 'communication' },
   { id: 'jobs', label: 'Jobs', group: 'communication' },
   { id: 'my-space', label: 'My Space', group: 'personal' },
@@ -293,6 +295,10 @@ export interface PanelNetworkCounts {
   accountsByPanel: Record<string, number>;
 }
 
+const LiveDefault = z.enum(['everyone', 'connections']);
+const LiveAway = z.number().int().min(5).max(240);
+const RequestsPerHour = z.number().int().min(1).max(40);
+
 /** Everything MADP decides for the whole of Connect. */
 export const PanelNetworkSettingsSchema = z.object({
   /** The main switch. Off: nobody can open Connect; nothing is deleted. */
@@ -318,6 +324,12 @@ export const PanelNetworkSettingsSchema = z.object({
     .default(PANEL_MAX_FILE_BYTES),
   /** Days between the notice and being listed, so people have time to opt out. */
   noticeDays: z.number().int().min(1).max(90).default(14),
+  /** LIVE NOW: who finds a member there who has not chosen it (docs/live-now.md → MADP). */
+  liveVisibility: LiveDefault.default('everyone'),
+  /** Members whose SampConnect is open but untouched for so long leave LIVE NOW. */
+  liveAwayMinutes: LiveAway.default(LIVE_AWAY_MINUTES_DEFAULT),
+  /** Connection requests one member may send in an hour. The Console's own limit holds as well. */
+  requestsPerHour: RequestsPerHour.default(15),
 });
 export type PanelNetworkSettings = z.output<typeof PanelNetworkSettingsSchema>;
 export const UpdatePanelNetworkSettingsSchema = z
@@ -336,6 +348,9 @@ export const UpdatePanelNetworkSettingsSchema = z
       .min(10 * 1024)
       .max(PANEL_MAX_FILE_BYTES),
     noticeDays: z.number().int().min(1).max(90),
+    liveVisibility: LiveDefault,
+    liveAwayMinutes: LiveAway,
+    requestsPerHour: RequestsPerHour,
   })
   .partial()
   .strict();

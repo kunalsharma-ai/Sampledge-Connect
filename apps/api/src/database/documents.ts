@@ -606,6 +606,9 @@ export interface UserDoc extends TenantOwned {
     /** Read receipts off: others see delivered, not seen (docs/presence.md). Absent = on. */
     readReceipts?: boolean;
     awayAfterMinutes: number;
+    /** LIVE NOW (docs/live-now.md). Absent = what holds for everybody. */
+    liveNow?: 'everyone' | 'connections' | 'nobody';
+    liveActivity?: boolean;
   } | null;
   /** People who don't see this person online, typing or reading (docs/network.md → Restrict). */
   restrictedIds?: string[];
