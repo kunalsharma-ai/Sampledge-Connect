@@ -44,6 +44,8 @@ import {
   PROFILE_FIELDS,
   SECTION_FIELD,
   SetBannerRequestSchema,
+  CoverLookSchema,
+  type CoverLook,
   ProfileDraftSchema,
   UpdateRichProfileSchema,
   sortExperience,
@@ -73,6 +75,7 @@ import { NetworkSettingsService } from '../network/network-settings.service.js';
 import { NetworkService } from '../network/network.service.js';
 import { DiscoveryIndexer, photoAudience, toPerson, withPick } from '../network/discovery-index.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
+import { LookService } from './look.service.js';
 import { ProfileCompletionService } from './profile-completion.service.js';
 import { ProfileIdentityService, shownAttributes, shownBadge } from './profile-identity.service.js';
 
@@ -112,6 +115,16 @@ export function modesOf(user: Pick<UserDoc, 'profileModes'>): ProfileModes {
     link: { ...DEFAULT_PROFILE_MODES.link, ...(m?.link ?? {}) },
     look: { ...DEFAULT_PROFILE_MODES.look, ...(m?.look ?? {}) },
   };
+}
+
+/** `look` in the query: the studio design as JSON. Anything else is an ordinary upload. */
+function coverLook(v: unknown): CoverLook | null {
+  if (typeof v !== 'string' || v.length > 400) return null;
+  try {
+    return CoverLookSchema.safeParse(JSON.parse(v)).data ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function modeParam(mode: string): ProfileMode {
@@ -168,6 +181,7 @@ export class RichProfileController {
     private readonly completion: ProfileCompletionService,
     private readonly identity: ProfileIdentityService,
     private readonly emails: EmailKeys,
+    private readonly look: LookService,
   ) {}
 
   private async inNetwork(ctx: TenantContext) {
@@ -269,6 +283,10 @@ export class RichProfileController {
           : (net?.displayName ?? user.displayName),
       handle: net?.handle ?? null,
       avatarUrl: canPhoto ? avatarUrl : null,
+      photoMotion:
+        canPhoto && user.avatarKey && user.photoLook && user.photoLook.motion !== 'none'
+          ? user.photoLook.motion
+          : null,
       bannerUrl:
         can('banner') && user.bannerKey ? `/v1/avatars/${user.tenantId}/${user.bannerKey}` : null,
       bannerFraming: can('banner') ? coverInfo(user) : null,
@@ -854,6 +872,7 @@ export class RichProfileController {
     const size = imageDimensions(data);
     if (size && (size.width < 200 || size.height < 60))
       throw new AppError('VALIDATION_FAILED', 'That picture is too small for a cover photo');
+    await this.look.check(ctx, mimeType, data);
     const t = this.db.for(ctx.tenantId);
     const key = randomBytes(16).toString('hex');
     await t.user_avatars.insertOne({
@@ -970,7 +989,7 @@ export class RichProfileController {
     const data = Buffer.from(image.slice(image.indexOf(',') + 1), 'base64');
     if (data.length > MAX_BANNER_BYTES)
       throw new AppError('VALIDATION_FAILED', 'The cover photo must be 600 KB or smaller');
-    return this.storeBanner(ctx, data, null);
+    return this.storeBanner(ctx, data, null, null);
   }
 
   /**
@@ -985,41 +1004,22 @@ export class RichProfileController {
     @Query() query: Record<string, unknown>,
   ): Promise<MyRichProfile> {
     const data = await readRawBody(req, COVER_UPLOAD_MAX_BYTES);
-    return this.storeBanner(ctx, data, parseCoverFraming(query));
+    return this.storeBanner(ctx, data, parseCoverFraming(query), coverLook(query.look));
   }
 
   private async storeBanner(
     ctx: TenantContext,
     data: Buffer,
     framing: import('@sampledge/contracts').CoverFraming | null,
+    look: CoverLook | null,
   ): Promise<MyRichProfile> {
     const mimeType = sniffImage(data);
     if (!mimeType) throw new AppError('VALIDATION_FAILED', 'Use a PNG, JPEG or WebP image');
     const size = imageDimensions(data);
     if (size && (size.width < 200 || size.height < 60))
       throw new AppError('VALIDATION_FAILED', 'That picture is too small for a cover photo');
-    const t = this.db.for(ctx.tenantId);
-    const key = randomBytes(16).toString('hex');
-    await t.user_avatars.insertOne({
-      _id: key,
-      userId: ctx.userId,
-      mimeType,
-      data,
-      size: data.length,
-      createdAt: new Date(),
-    });
-    const prev = await t.users.findOne({ _id: ctx.userId }, { projection: { bannerKey: 1 } });
-    await t.users.updateOne(
-      { _id: ctx.userId },
-      {
-        $set: {
-          bannerKey: key,
-          bannerFraming: framing ?? DEFAULT_COVER_FRAMING,
-          bannerSize: size,
-        },
-      },
-    );
-    if (prev?.bannerKey) await t.user_avatars.deleteMany({ _id: prev.bannerKey });
+    await this.look.check(ctx, mimeType, data);
+    await this.look.setCover(ctx, { mimeType, data }, size, framing, look);
     await this.identity.changed(ctx, await this.inNetwork(ctx), ['banner']);
     return this.mine(ctx);
   }
@@ -1031,7 +1031,7 @@ export class RichProfileController {
     if (prev?.bannerKey) {
       await t.users.updateOne(
         { _id: ctx.userId },
-        { $set: { bannerKey: null, bannerFraming: null, bannerSize: null } },
+        { $set: { bannerKey: null, bannerFraming: null, bannerSize: null, coverLook: null } },
       );
       await t.user_avatars.deleteMany({ _id: prev.bannerKey });
       await this.identity.changed(ctx, await this.inNetwork(ctx), ['banner']);
