@@ -1128,7 +1128,8 @@ export const FEATURE_HELP = [
     title: 'My Notes',
     category: 'discover',
     audience: 'everyone',
-    summary: 'Every note, highlight and bookmark from all your books in one place.',
+    summary:
+      'Your own notes, and every note, highlight and bookmark from all your books, in one place.',
     what: 'A wall of cards with what you kept while you read: notes, highlights in five colours and bookmarks, from every book. Search all of them, or look by book, colour or kind, and sort notes into collections. Each day it shows you a line you marked earlier.',
     why: 'A good line is easy to lose in a long book. Here you find it again, and one press opens the book on that very page.',
     where: {
@@ -1137,6 +1138,7 @@ export const FEATURE_HELP = [
     },
     how: [
       'In a book, choose words and pick a colour, write in the notepad, or press the bookmark.',
+      'Press New note to write anything, with or without a book. It saves by itself.',
       'Open My Notes. Press a cover to see one book only, or search all your notes.',
       'Press a card to open the book at that place.',
     ],

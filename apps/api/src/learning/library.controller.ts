@@ -143,6 +143,10 @@ export class LearnLibraryController {
   addNote(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.reads.addNote(ctx, body);
   }
+  @Post('notes/own')
+  addOwn(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.reads.addOwn(ctx, body);
+  }
   @Patch('notes/:id')
   editNote(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
     return this.reads.editNote(ctx, id, body);

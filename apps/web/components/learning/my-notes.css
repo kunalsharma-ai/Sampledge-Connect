@@ -25,6 +25,37 @@
 .mn-lead {
   padding-inline-end: 5rem;
 }
+/* The one thing to press at the top. */
+.mn-new {
+  display: inline-flex;
+  height: 3rem;
+  align-items: center;
+  gap: 0.4rem;
+  padding-inline: 1.1rem 1.4rem;
+  border-radius: 999px;
+  color: #2a1450;
+  background: #ffe08a;
+}
+.mn-new:hover {
+  background: #ffeab0;
+}
+.mn-new:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+/* The paper of a general note, in its colour. */
+.mn-paper {
+  border-radius: 0;
+  box-shadow: none;
+}
+.mn-lines {
+  line-height: 2.25rem;
+  background: repeating-linear-gradient(
+    transparent 0 calc(2.25rem - 1px),
+    rgb(var(--ink) / 0.4) calc(2.25rem - 1px) 2.25rem
+  );
+  background-attachment: local;
+}
 .mn-stat {
   display: flex;
   min-width: 0;
