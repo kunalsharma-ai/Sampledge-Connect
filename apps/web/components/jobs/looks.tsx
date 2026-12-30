@@ -195,18 +195,18 @@ export function Steps({
 }) {
   const edge = `${50 / steps.length}%`;
   return (
-    <div>
+    <div className="relative">
+      <span
+        aria-hidden
+        className="absolute top-[18px] h-1 overflow-hidden rounded-full bg-border @min-[700px]/jb:top-5"
+        style={{ insetInline: edge }}
+      >
+        <span
+          className="jb-main block h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none"
+          style={{ width: `${(at / Math.max(1, steps.length - 1)) * 100}%` }}
+        />
+      </span>
       <ol aria-label={label} className="relative grid auto-cols-fr grid-flow-col">
-        <li
-          role="presentation"
-          className="absolute top-[18px] h-1 overflow-hidden rounded-full bg-border @min-[700px]/jb:top-5"
-          style={{ insetInline: edge }}
-        >
-          <span
-            className="jb-main block h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none"
-            style={{ width: `${(at / Math.max(1, steps.length - 1)) * 100}%` }}
-          />
-        </li>
         {steps.map((s, i) => (
           <li key={s.id} className="relative min-w-0">
             <button

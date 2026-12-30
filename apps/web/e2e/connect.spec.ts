@@ -526,49 +526,75 @@ test('Network: each look shows people its own way', async ({ browser }) => {
   await expect(page.getByTestId('split-detail').getByRole('heading', { name: who })).toBeVisible();
 });
 
-test('Jobs: one posts, another writes and applies, and only the poster sees who', async ({
+test('Jobs: one posts in seven steps, another asks and applies, and only the poster sees who', async ({
   browser,
 }) => {
+  test.setTimeout(120_000);
   const title = `Garden helper ${RUN}`;
   const boss = await enter(browser, 'Nia', LISTS, 'jobs');
+  await boss.getByTestId('jobs-side-hire').click();
   await boss.getByTestId('jobs-tab-post').click();
-  await boss.getByTestId('job-submit').click();
-  await expect(boss.getByRole('alert').first()).toBeVisible();
+  const next = boss.getByTestId('post-next');
+  await boss.getByTestId('company-me').click();
+  await next.click();
+  // Nothing goes on while something needed is missing.
+  await next.click();
+  await expect(boss.locator('[data-field="title"][data-bad]')).toBeVisible();
   await boss.locator('#job-title').fill(title);
+  await boss.locator('#job-category').selectOption('other');
   await boss.locator('#job-type').selectOption('part_time');
-  await boss.locator('#job-mode').selectOption('onsite');
-  await boss.locator('#job-experience').selectOption('any');
-  await boss.locator('#job-description').fill('Two mornings a week: water, cut and plant.');
+  await boss.getByRole('button', { name: 'Work from office', exact: true }).click();
   await boss.locator('#job-country').selectOption('IN');
   await boss.locator('#job-state').fill('Maharashtra');
   await boss.locator('#job-city').fill('Pune');
+  await next.click();
+  await boss.locator('.ProseMirror').first().fill('Two mornings a week: water, cut and plant.');
+  await next.click();
+  await next.click();
+  // Nobody can hand in a file, on either side.
+  await expect(boss.locator('input[type=file]')).toHaveCount(0);
+  await next.click();
+  await next.click();
   await boss.getByTestId('job-submit').click();
-  await expect(boss.getByTestId('job-applications')).toBeVisible();
+  await expect(boss.getByTestId('post-done')).toBeVisible();
 
   const page = await enter(browser, 'Max', LISTS, 'jobs');
   await page.getByTestId('job-search').fill(title);
-  await expect(page.getByTestId('job-results')).toContainText('1 job found');
-  await page.getByTestId('job-card').first().click();
-  await page.getByTestId('job-interested').click();
+  await expect(page.getByTestId('job-results')).toContainText('1 job');
+  await page.getByRole('button', { name: title, exact: true }).click();
+  await page.getByTestId('job-comment-text').fill('Are the tools there?');
   await page.getByTestId('job-comment-send').click();
-  await expect(page.getByTestId('job-comment').first()).toContainText('interested');
+  await expect(page.getByTestId('job-comment').first()).toContainText('Are the tools there?');
   await expect(page.getByTestId('job-applications')).toHaveCount(0);
-  await page.getByTestId('job-apply').click();
-  await page.getByTestId('apply-note').fill('I grew up on a farm and live close by.');
+  await page.getByTestId('job-apply-open').first().click();
+  await page.locator('#job-email').fill('max@example.invalid');
+  await page.locator('#job-mobile').fill('+91 98000 00000');
+  await page.locator('#job-place').fill('Pune, India');
+  await page.getByTestId('apply-next').click();
+  const form = page.getByTestId('apply-form');
+  await expect(form.locator('input[type=file]')).toHaveCount(0);
+  for (let i = 0; i < 5 && !(await page.getByTestId('apply-send').isVisible()); i++) {
+    for (const input of await form.locator('input[type=text], textarea').all())
+      if (!(await input.inputValue())) await input.fill('I grew up on a farm');
+    await page.getByTestId('apply-next').click();
+  }
+  await page.getByTestId('apply-sure').check();
   await page.getByTestId('apply-send').click();
-  await expect(page.getByTestId('job-applied')).toBeVisible();
+  await expect(page.getByTestId('apply-ref')).toContainText('SC-');
 
-  await boss.getByTestId('jobs-tab-mine').click();
+  await boss.getByTestId('jobs-tab-my-jobs').click();
   await boss
     .getByTestId('my-posted')
-    .first()
-    .getByRole('button', { name: /applied/ })
+    .filter({ hasText: title })
+    .getByTestId('job-applicants')
     .click();
-  await boss.getByTestId('applicant').first().click();
-  await expect(boss.getByTestId('application')).toContainText('I grew up on a farm');
-  await boss.getByTestId('answer-shortlisted').click();
-  await page.getByTestId('jobs-tab-mine').click();
-  await expect(page.getByText('Shortlisted')).toBeVisible();
+  await boss.getByTestId('applicant').first().getByRole('button').first().click();
+  await expect(boss.getByTestId('applicant-detail')).toContainText('I grew up on a farm');
+  await boss.getByTestId('applicant-shortlist').click();
+  await page.getByTestId('jobs-tab-applications').click();
+  await expect(page.getByTestId('my-application').filter({ hasText: title })).toContainText(
+    'Shortlisted',
+  );
 });
 
 test('Community Posts: MADP writes, members react and comment, and a deleted post is gone', async ({

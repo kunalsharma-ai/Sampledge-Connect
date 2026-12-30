@@ -175,7 +175,7 @@ export function JobFilterButton({
       <button
         type="button"
         aria-haspopup="dialog"
-        aria-label={n ? `Job filters, ${n} in use` : 'Job filters'}
+        aria-label={n ? `Filters ${n} in use` : 'Filters'}
         onClick={() => setOpen(true)}
         data-testid="job-filters"
         className={cn(sideBtn, 'shrink-0 border-border', className)}

@@ -168,12 +168,16 @@ export function JobsScreen({
       <div className="jb-room flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="shrink-0 border-b border-border bg-surface/80 px-3 sm:px-5">
           <div className="mx-auto flex max-w-[1280px] flex-col @min-[760px]/jb:flex-row @min-[760px]/jb:items-center @min-[760px]/jb:gap-4">
-            <TabRow tabs={tabs} at={tab} onShow={(t) => {
+            <TabRow
+              tabs={tabs}
+              at={tab}
+              onShow={(t) => {
                 // Pressed again, it is the front page again.
                 if (t === 'discover' && tab === t && !page) setQuery(NO_JOB_SEARCH);
                 if (t === 'post') post();
                 else show(t);
-              }} />
+              }}
+            />
             <div
               role="group"
               aria-label="What are you here for?"

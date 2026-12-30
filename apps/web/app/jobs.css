@@ -75,7 +75,7 @@
     pointer-events: none;
   }
   .jb-ink {
-    color: color-mix(in srgb, var(--c) 62%, var(--sc-color-text));
+    color: color-mix(in srgb, var(--c) 58%, var(--sc-color-text));
   }
   .jb-soft {
     background: color-mix(in srgb, var(--c2) 11%, transparent);
