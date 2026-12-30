@@ -88,8 +88,7 @@ const CSS = `
 .gb-live-say span{font-size:14px;font-weight:700}
 .gb-live-say button{pointer-events:auto;margin-top:6px}
 .gb-live-stage{container-type:inline-size}
-.gb-live-hint{font-size:12.5px;font-weight:600;color:#475569;text-align:center}
-.dark .gb-live-hint,[data-theme=dark] .gb-live-hint{color:#cbd5e1}
+.gb-live-hint{font-size:12.5px;font-weight:600;color:#fff;background:rgba(15,23,42,.78);border-radius:999px;padding:5px 14px;text-align:center}
 .gb-live-pad{display:none;width:100%;justify-content:space-between;gap:10px}
 .gb-live-pad>div{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
 .gb-live-pad button{min-width:62px;height:54px;border-radius:16px!important;font-size:14px!important;font-weight:800;background:#e2e8f0;color:#0f172a;box-shadow:0 4px 0 #94a3b8;touch-action:none;-webkit-user-select:none;user-select:none}
@@ -102,11 +101,11 @@ const CSS = `
 `;
 
 /** Keys that are on their way to a chat box or a field are not for the game. */
-const typing = (t: EventTarget | null) =>
+const typing = (t: EventTarget | null, board: HTMLElement) =>
   t instanceof HTMLElement &&
   (t.isContentEditable ||
     /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) ||
-    !!t.closest('[role=dialog]'));
+    t.closest('[role=dialog]')?.contains(board) === false);
 
 export function mountLive(o: LiveBoardOptions): LiveBoardView {
   const { game, seat } = o;
@@ -141,8 +140,8 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
   const stage = el('div', 'gb-live-stage');
   stage.dataset.game = game;
   stage.style.aspectRatio = String(paint.ratio);
-  const tall = o.maxHeight ? `${o.maxHeight}px` : '68dvh';
-  stage.style.width = `min(100%, calc(${tall} * ${paint.ratio.toFixed(4)}))`;
+  const tall = o.maxHeight ? `${o.maxHeight}px` : 'min(68dvh, 100dvh - 370px)';
+  stage.style.width = `min(100%, calc(max(240px, ${tall}) * ${paint.ratio.toFixed(4)}))`;
   const canvas = el('canvas');
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', puck ? 'The table, seen from above' : 'The ring');
@@ -178,7 +177,7 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
     const k = KEYS[e.key.toLowerCase()];
     if (!k) return;
     const down = e.type === 'keydown';
-    if (down && (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey)) return;
+    if (down && (typing(e.target, box) || e.ctrlKey || e.metaKey || e.altKey)) return;
     // A focused button keeps its space bar.
     if (down && e.key === ' ' && e.target instanceof HTMLButtonElement) return;
     if (down) {

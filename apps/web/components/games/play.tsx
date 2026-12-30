@@ -62,6 +62,7 @@ import { useGameKeys } from './game-keys';
 import { JigdiBoard, forgetJigdiPhoto, keepJigdiPhoto, readJigdiPhoto } from './jigdi-board';
 import { Confetti, CountUp, Countdown } from './celebrate';
 import { ArenaRunPanel } from './arena-run';
+import { LiveRoomBoard } from './live-board';
 import { useSoloPresence } from './match/finder';
 import { PlayerFace } from './match/player-face';
 import {
@@ -1194,6 +1195,9 @@ export function RoomScreen({
           {board}
         </>
       );
+    // Both play at the same moment: the board follows the server (docs/games-live.md).
+    if (room.kind === 'live' && live && room.mySeat !== null)
+      board = <LiveRoomBoard room={room} names={room.seats.map(short)} />;
     // Brain battles (docs/brain-arena.md): your run on the arena game's own board.
     if (room.kind === 'brainbattle' && live)
       board = (

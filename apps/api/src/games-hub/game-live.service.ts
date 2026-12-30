@@ -35,6 +35,8 @@ const LOCK_EVERY_MS = 1_000;
 const AWAY_MS = 1_500;
 /** The clock is written down this often, so another process can go on from there. */
 const SAVE_MS = 8_000;
+/** A match has really begun after this long. */
+const BEGUN_MS = 3_000;
 /** The end stays on the screens for a moment. */
 const LINGER_MS = 1_500;
 const SNAP_EVERY = LIVE_HZ / LIVE_SNAP_HZ;
@@ -188,7 +190,8 @@ export class GameLiveService implements OnModuleInit, BeforeApplicationShutdown 
       steps: 0,
       last: performance.now(),
       carry: 0,
-      savedAt: at,
+      // Written down soon after the start: from then on leaving is losing.
+      savedAt: at - SAVE_MS + BEGUN_MS,
       saved: room.scores.join(),
       lockAt: at,
       saving: false,

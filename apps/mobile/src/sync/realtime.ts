@@ -15,7 +15,9 @@ import {
   type SupportChangedEvent,
   type VoiceChangedEvent,
   type LiveChange,
+  type LiveInputMessage,
   type LiveReaction,
+  type LiveSnap,
   type LiveView,
   type RoomView,
   type Stroke,
@@ -195,6 +197,8 @@ type RealtimeEvents = {
   live: LiveChange;
   /** Games hub (docs/games-hub.md): a room you're in, sketch strokes, your games or the rules. */
   gameRoom: RoomView;
+  /** Where everything is in the live game that is open (docs/games-live.md). */
+  gameLive: LiveSnap;
   gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
   games: { scope: 'me' | 'settings' | 'competition' | 'names' | 'brain' | 'teams' | 'tournaments' };
   gameRanks: { at: number };
@@ -385,6 +389,7 @@ export class RealtimeClient {
     socket.on('safety:changed', (e) => this.events.emit('safety', e));
     socket.on('entitlements:changed', (e) => this.events.emit('entitlements', e));
     socket.on('game-room:updated', (r) => this.events.emit('gameRoom', r));
+    socket.on('game-live:state', (s) => this.events.emit('gameLive', s));
     socket.on('game-room:draw', (e) => this.events.emit('gameDraw', e));
     socket.on('games:changed', (e) => this.events.emit('games', e));
     socket.on('game-match:updated', (e) => this.events.emit('gameMatch', e));
@@ -529,6 +534,9 @@ export class RealtimeClient {
   }
   reactLive(liveId: string, kind: LiveReaction, n: number): void {
     if (this.socket?.connected) this.socket.emit('live:react', { liveId, kind, n });
+  }
+  playLive(m: LiveInputMessage): void {
+    if (this.socket?.connected) this.socket.volatile.emit('game-live:input', m);
   }
 
   private async emitWithAck<T>(

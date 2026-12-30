@@ -30,7 +30,9 @@ import {
   publicLoop,
   type LoopDraft,
   type LoopView,
+  type LiveInputMessage,
   type LiveReaction,
+  type LiveSnap,
   type TypingActivity,
   type TypingEvent,
 } from '@sampledge/contracts';
@@ -161,6 +163,7 @@ export class SyncEngine {
   private scheduledListeners = new Set<(s: ScheduledMessage) => void>();
   private workListeners = new Set<(e: WorkEvent) => void>();
   private networkListeners = new Set<(e: NetworkChangedEvent) => void>();
+  private readonly liveGameListeners = new Set<(s: LiveSnap) => void>();
   private changeListeners = new Set<(e: ChangeEvent) => void>();
   private wasConnected = false;
   private networkAvailable = false;
@@ -236,6 +239,14 @@ export class SyncEngine {
   onWork(fn: (e: WorkEvent) => void): () => void {
     this.workListeners.add(fn);
     return () => this.workListeners.delete(fn);
+  }
+  /** Pictures of the live game this device has open (docs/games-live.md). */
+  onLiveGame(fn: (s: LiveSnap) => void): () => void {
+    this.liveGameListeners.add(fn);
+    return () => this.liveGameListeners.delete(fn);
+  }
+  playLive(m: LiveInputMessage) {
+    this.transport.playLive?.(m);
   }
   /** Live SampConnect Network changes; the app refetches the named scope. */
   onNetwork(fn: (e: NetworkChangedEvent) => void): () => void {
@@ -481,6 +492,9 @@ export class SyncEngine {
       },
       onNetwork: (e) => {
         for (const l of this.networkListeners) l(e);
+      },
+      onLiveGame: (x) => {
+        for (const l of this.liveGameListeners) l(x);
       },
       onChange: (e) => this.emitChange(e),
     });

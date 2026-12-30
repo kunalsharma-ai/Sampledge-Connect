@@ -27,18 +27,26 @@ import {
   type RoomActionRequest,
   type RoomView,
   type Stroke,
+  type LiveRoomState,
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import Svg, { Polyline, Rect } from 'react-native-svg';
 import { PersonAvatar } from '../../../components/Avatar';
 import { Button } from '../../../components/Button';
 import { Board } from '../../../components/games/GameCard';
 import { BrainBattlePanel } from '../../../components/brain/BattlePanel';
 import { ArenaRunPanel } from '../../../components/games/ArenaRun';
-import { ChessTable } from '../../../components/games/CanvasBoard';
+import { ChessTable, LiveBoard } from '../../../components/games/CanvasBoard';
 import { LudoTable } from '../../../components/games/LudoTable';
 import { ShareResult } from '../../../components/games/ShareResult';
 import { ClassicTable } from '../../../components/games/ClassicTable';
@@ -60,7 +68,8 @@ const isClassic = (k: string): k is GameKind => (GAME_KINDS as readonly string[]
 function RoomScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const api = useGamesApi();
-  const { selfId } = useWorkspace();
+  const { selfId, engine } = useWorkspace();
+  const { height: screenH } = useWindowDimensions();
   const peopleName = useGamePeople();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -332,7 +341,21 @@ function RoomScreen() {
           }
         />
       );
-    else if (room.kind === 'ludo')
+    else if (room.kind === 'live' && live && room.mySeat !== null) {
+      const names = room.seats.map(first);
+      board = (
+        <LiveBoard
+          key={room.roomId}
+          game={(room.board as LiveRoomState).game}
+          seat={room.mySeat as 0 | 1}
+          names={[names[0]!, names[1]!]}
+          maxHeight={Math.round(screenH * 0.58)}
+          onInput={(m) => engine.playLive({ roomId: room.roomId, ...m })}
+          listen={(fn) => engine.events.on('gameLive', (s) => s.roomId === room.roomId && fn(s))}
+          onHold={(on) => setScrollOn(!on)}
+        />
+      );
+    } else if (room.kind === 'ludo')
       board = (
         <LudoTable
           view={room.board as LudoState}
@@ -486,7 +509,7 @@ function RoomScreen() {
       <Stack.Screen options={{ title: g.title }} />
       <ScrollView
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}
-        scrollEnabled={scrollOn}
+        scrollEnabled={scrollOn || room.status !== 'active'}
         testID="game-room"
       >
         <LinearGradient

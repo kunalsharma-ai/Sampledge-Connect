@@ -1,4 +1,10 @@
-import type { LiveChange, LiveReaction, LiveView } from '@sampledge/contracts';
+import type {
+  LiveChange,
+  LiveInputMessage,
+  LiveReaction,
+  LiveSnap,
+  LiveView,
+} from '@sampledge/contracts';
 import type {
   CalendyFile,
   JourneyFile,
@@ -440,6 +446,7 @@ export class ConnectEngine {
     entitlements: { reason: string | null };
     /** Games hub (docs/games-hub.md). `games` null = re-read after a reconnect. */
     gameRoom: RoomView;
+    gameLive: LiveSnap;
     gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
     games: {
       scope: 'me' | 'settings' | 'competition' | 'names' | 'brain' | 'teams' | 'tournaments' | null;
@@ -785,6 +792,7 @@ export class ConnectEngine {
         this.realtime.events.on('security', (e) => this.events.emit('security', e)),
         this.realtime.events.on('entitlements', (e) => this.events.emit('entitlements', e)),
         this.realtime.events.on('gameRoom', (r) => this.events.emit('gameRoom', r)),
+        this.realtime.events.on('gameLive', (s) => this.events.emit('gameLive', s)),
         this.realtime.events.on('gameDraw', (e) => this.events.emit('gameDraw', e)),
         this.realtime.events.on('games', (e) => this.events.emit('games', e)),
         this.realtime.events.on('gameMatch', (e) => this.events.emit('gameMatch', e)),
@@ -3578,6 +3586,9 @@ export class ConnectEngine {
   }
   reactLive(liveId: string, kind: LiveReaction, n: number): void {
     this.realtime?.reactLive(liveId, kind, n);
+  }
+  playLive(m: LiveInputMessage): void {
+    this.realtime?.playLive(m);
   }
 
   // ------------------------------------------------------------ Contacts (docs/contacts.md)

@@ -7,6 +7,7 @@ import type {
   CanvasBoardProps,
   ChessTableProps,
   ExhibitFrameProps,
+  LiveBoardProps,
   LudoBoardProps,
   SceneParts,
   SceneTableProps,
@@ -46,6 +47,7 @@ function BoardFrame({
   onAction,
   label,
   also,
+  feed,
   onNote,
   testID = 'canvas-board',
   drags,
@@ -58,6 +60,8 @@ function BoardFrame({
   label: string;
   /** A second message, sent on its own when it changes. */
   also?: object | null;
+  /** Messages that come many times a second, past React; gives back how to stop. */
+  feed?: (send: (m: object) => void) => (() => void) | void;
   /** Anything else the board says. */
   onNote?: (m: Note) => void;
   testID?: string;
@@ -90,6 +94,9 @@ function BoardFrame({
   useEffect(() => {
     if (ready && also) send(also);
   }, [ready, also]);
+  const feeds = useRef(feed);
+  feeds.current = feed;
+  useEffect(() => (ready ? feeds.current?.(send) : undefined), [ready]);
   const onMessage = (e: WebViewMessageEvent) => {
     let m: Note;
     try {
@@ -266,5 +273,32 @@ export function ExhibitFrame({
       />
       {zoom ? <ZoomKeys zoom={(k) => setStep({ type: 'zoom', k })} /> : null}
     </View>
+  );
+}
+
+/** Both play at the same moment (docs/games-live.md). */
+export function LiveBoard({
+  game,
+  seat,
+  names,
+  practice,
+  maxHeight,
+  onInput,
+  listen,
+  onHold,
+}: LiveBoardProps) {
+  const [open] = useState(() => ({ type: 'live', game, seat, names, practice, maxHeight }));
+  const [none] = useState<object>({});
+  return (
+    <BoardFrame
+      label={game === 'puckclash' ? 'Puck Clash table' : 'Robo Ring'}
+      testID="live-board"
+      first={() => open}
+      updates={none}
+      feed={(send) => listen?.((snap) => send({ type: 'snap', snap }))}
+      onAction={(m) => onInput?.(m as Parameters<NonNullable<typeof onInput>>[0])}
+      onNote={(m) => m.type === 'hold' && onHold?.(!!m.on)}
+      drags
+    />
   );
 }

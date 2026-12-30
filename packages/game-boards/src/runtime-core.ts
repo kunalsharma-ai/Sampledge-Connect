@@ -120,6 +120,9 @@ export function runBoards(load3d?: BoardOptions['load3d']) {
         table.set(m.scene, m.disabled);
       } else if (m.type === 'live') {
         live?.dispose();
+        // A finger on the board plays; it doesn't move the page.
+        host.onpointerdown = () => send({ type: 'hold', on: true });
+        host.onpointerup = host.onpointercancel = () => send({ type: 'hold', on: false });
         live = mountLive({
           host,
           game: m.game,

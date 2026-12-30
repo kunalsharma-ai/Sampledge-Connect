@@ -672,10 +672,12 @@ const live: RoomRules<LiveRoomState> = {
       ? s
       : { ...s, over: true, winners: byScore(s.scores), reason: 'time ran out' },
   // The live board draws it; this is for the result and for screens without the board.
-  scene: (v) => {
-    const s = v as LiveRoomState;
-    return { stats: s.scores.map((n, i) => ({ label: `Player ${i + 1}`, value: String(n) })) };
-  },
+  scene: (v, _seat, ctx) => ({
+    stats: (v as LiveRoomState).scores.map((n, i) => ({
+      label: ctx.names[i] ?? `Player ${i + 1}`,
+      value: String(n),
+    })),
+  }),
 };
 export const LIVE_RULES = { live } satisfies Record<string, RoomRules>;
 export const liveReport = (s: LiveRoomState, r: LiveSimReport): LiveRoomState => ({ ...s, ...r });

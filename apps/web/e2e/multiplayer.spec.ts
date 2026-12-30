@@ -629,3 +629,83 @@ test('a third one watches when both players allow it, and sees their gaming prof
   await expect(c.getByTestId('gaming-profile')).not.toContainText('Demo');
   await Promise.all(all.map((p) => p.context().close()));
 });
+
+test('live games: both play at the same moment, and both see the same end', async ({
+  browser,
+  isMobile,
+}) => {
+  const [a, b] = await Promise.all([
+    person(browser, 'Ira', isMobile),
+    person(browser, 'Raj', isMobile),
+  ]);
+  await meet([a, b], 'games', 'roboring');
+  await Promise.all([a, b].map((p) => p.getByTestId('live-board').locator('canvas').waitFor()));
+  // On a phone there are buttons; they are as good as the keys.
+  const punch = a.getByRole('button', { name: 'Punch' });
+  if (isMobile) await expect(punch).toBeVisible();
+  // Nothing sticks out at the side.
+  for (const p of [a, b])
+    expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThan(
+      2,
+    );
+  // One attacks, the other only stands there.
+  const won = a.getByTestId('match-after');
+  const left = (await a.locator('.gb-live-bar .who').first().innerText()).includes('You');
+  await a.keyboard.down(left ? 'd' : 'a');
+  for (let i = 0; i < 400 && !(await won.count()); i++) {
+    if (isMobile && i % 2) {
+      await punch.dispatchEvent('pointerdown').catch(() => undefined);
+      await punch.dispatchEvent('pointerup').catch(() => undefined);
+    } else await a.keyboard.press('j');
+    await a.waitForTimeout(150);
+  }
+  await Promise.all([a, b].map((p) => p.getByTestId('match-after').waitFor()));
+  await expect(a.getByText('You won!')).toBeVisible();
+  await expect(b.getByText('You won!')).toHaveCount(0);
+  await Promise.all([a, b].map((p) => p.context().close()));
+});
+
+test('Puck Clash: the table works for both, and who leaves loses', async ({
+  browser,
+  isMobile,
+}) => {
+  const [a, b] = await Promise.all([
+    person(browser, 'Uma', isMobile),
+    person(browser, 'Jon', isMobile),
+  ]);
+  await meet([a, b], 'games', 'puckclash');
+  const board = (p: Page) => p.getByTestId('live-board');
+  await Promise.all([a, b].map((p) => board(p).locator('canvas').waitFor()));
+  // The clock runs on both: the server has heard from both.
+  for (const p of [a, b]) await expect(board(p).locator('.t')).toHaveText(/^1:5\d$/);
+  await a.waitForTimeout(3_500);
+  await a.getByRole('button', { name: 'Leave game' }).click();
+  await a.getByRole('dialog').getByRole('button', { name: /Leave/ }).click();
+  await b.getByTestId('match-after').waitFor();
+  await expect(b.getByText('You won!')).toBeVisible();
+  await Promise.all([a, b].map((p) => p.context().close()));
+});
+
+test('a live game can be practised against the computer first', async ({ browser, isMobile }) => {
+  const a = await person(browser, 'Mia', isMobile);
+  const later = a.getByTestId('push-prompt').getByRole('button', { name: 'Not now' });
+  await a.addLocatorHandler(later, () => later.click({ timeout: 3000 }).catch(() => undefined), {
+    noWaitAfter: true,
+  });
+  await a.goto('/app?s=games');
+  const way = a.getByTestId('way-practice');
+  await a
+    .getByPlaceholder(/search/i)
+    .first()
+    .fill('Puck Clash');
+  await a
+    .getByRole('button', { name: /Puck Clash/ })
+    .first()
+    .click();
+  await way.click();
+  const board = a.getByTestId('live-practice');
+  await expect(board.locator('.t')).toHaveText(/^1:5\d$/);
+  // Arrow keys reach the board, although it is in a dialog.
+  await a.keyboard.press('ArrowUp');
+  await a.context().close();
+});

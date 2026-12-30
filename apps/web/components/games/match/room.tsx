@@ -43,7 +43,7 @@ import { roomLink } from '@/lib/room-link';
 import './match.css';
 
 type SetRoom = React.Dispatch<React.SetStateAction<RoomView | null>>;
-const RACES = ['race', 'arena', 'brainbattle'];
+const RACES = ['race', 'arena', 'brainbattle', 'live'];
 export const isRaceRoom = (room: RoomView) => RACES.includes(room.kind);
 /** Players who may not know each other: this room has its own chat, clock and result. */
 export const matchOf = (room: RoomView | null): RoomMatchView | null => room?.match ?? null;

@@ -42,7 +42,8 @@ import { PlayerFace } from './PlayerFace';
 type SetRoom = (f: (cur: RoomView | null) => RoomView | null) => void;
 
 /** Rooms where everybody plays the same round alone. */
-export const isRaceRoom = (r: RoomView) => ['race', 'arena', 'brainbattle'].includes(r.kind);
+export const isRaceRoom = (r: RoomView) =>
+  ['race', 'arena', 'brainbattle', 'live'].includes(r.kind);
 const face = (room: RoomView, u: string) =>
   room.match!.players[u] ?? {
     name: 'Player',
