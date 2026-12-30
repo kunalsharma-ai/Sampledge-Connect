@@ -1,6 +1,17 @@
 'use client';
 import * as React from 'react';
-import { Check, Monitor, Moon, Pause, Play, RotateCcw, Sparkles, Sun } from 'lucide-react';
+import {
+  Check,
+  MessagesSquare,
+  Monitor,
+  Moon,
+  Palette,
+  Pause,
+  Play,
+  RotateCcw,
+  Sparkles,
+  Sun,
+} from 'lucide-react';
 import {
   APPEARANCE_DEFAULTS,
   APPEARANCE_FONT_SIZES,
@@ -23,6 +34,7 @@ import { useNotificationPrefs } from '@/lib/notification-prefs';
 import { useMyStatus } from '@/lib/status';
 import { LanguagePicker } from '../language-picker';
 import { LogoColours } from './look-logo';
+import { openAppearanceStudio } from '../workspace/appearance-studio';
 import { AppMock } from '../workspace/appearance/app-section';
 import { Segmented } from '../workspace/appearance/controls';
 
@@ -400,6 +412,33 @@ export function LookPage({ menu, onIcons }: { menu?: string[]; onIcons?: () => v
       </section>
       {menu ? (
         <>
+          <section className={cn(box, 'flex flex-wrap items-center gap-4')} aria-label="Chats">
+            <span className="min-w-0 flex-1 basis-60">
+              <span className="block text-label font-semibold text-text">
+                Chats and the whole app
+              </span>
+              <span className="block text-meta text-text-muted">
+                Backgrounds, colours and your own themes, for all chats or for one, and a look of
+                its own for every part of the screen.
+              </span>
+            </span>
+            <span className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => openAppearanceStudio({ section: 'chat' })}
+                data-testid="open-chat-themes"
+              >
+                <MessagesSquare /> Chat themes
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => openAppearanceStudio({ section: 'zones' })}
+                data-testid="open-app-look"
+              >
+                <Palette /> Theme Studio
+              </Button>
+            </span>
+          </section>
           <LogoColours />
           {onIcons ? (
             <section className={cn(box, 'flex flex-wrap items-center gap-4')} aria-label="Icons">

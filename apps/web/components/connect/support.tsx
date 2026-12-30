@@ -3,31 +3,52 @@ import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowLeft,
+  BarChart3,
+  Check,
   CheckCheck,
   ChevronRight,
   Download,
+  ExternalLink,
   FileText,
+  Gift,
   Headset,
-  ImagePlus,
+  Paintbrush,
   Paperclip,
+  Plus,
+  Reply,
   SendHorizontal,
+  SmilePlus,
+  Sticker,
   X,
 } from 'lucide-react';
 import {
   PANEL_MAX_FILE_BYTES,
   PANEL_SUPPORT_TEXT_MAX,
   SUPPORT_FILE_TYPES,
+  greetingOf,
+  stickerById,
   supportFileType,
+  supportLine,
+  type SendSupportPoll,
   type SupportChat,
+  type SupportExtra,
   type SupportFile,
   type SupportMessage,
+  type SupportPoll,
   type SupportThread,
 } from '@sampledge/contracts';
-import { Button, StateView, cn } from '@sampledge/ui';
+import { Button, Dialog, DialogContent, Input, StateView, Switch, cn } from '@sampledge/ui';
 import { apiUpload } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
+import { useChatLook } from '@/lib/chat-theme';
 import { useConnectApi } from '@/lib/connect';
+import { AvatarStickerView, StickerDialog, StickerView } from '../avatar/stickers';
+import { openAppearanceStudio } from '../workspace/appearance-studio';
+import { ChatBackdrop } from '../workspace/chat-background';
+import { EmojiButton } from '../workspace/emoji-picker';
+import { GreetingCardView, GreetingComposerDialog } from '../workspace/greetings';
+import { QUICK_REACTIONS } from '../workspace/message-parts';
 
 /**
  * The chat with the panel's own team (docs/panel-network.md → Support chat). It is there for
@@ -36,6 +57,8 @@ import { useConnectApi } from '@/lib/connect';
 const LIST_MS = 45_000;
 const OPEN_MS = 8_000;
 const visible = () => document.visibilityState === 'visible';
+/** What the look of this chat is kept under, beside the looks of the member's other chats. */
+export const supportLookId = (panel: string) => `support-${panel}`;
 const sizeText = (n: number) =>
   n < 1024 * 1024
     ? `${Math.max(1, Math.round(n / 1024))} KB`
@@ -217,19 +240,219 @@ function FileInChat({ panel, file, mine }: { panel: string; file: SupportFile; m
   );
 }
 
+interface Draft {
+  text: string;
+  file?: File | null;
+  extra?: SupportExtra;
+  poll?: SendSupportPoll;
+}
 interface Sending extends SupportMessage {
   failed?: string;
-  retry: { clientId: string; text: string; file: File | null; fileId: string | null };
+  retry: Draft & { clientId: string; fileId: string | null; replyTo: string | null };
 }
 const TOPICS = ['My points', 'A survey', 'My profile', 'Something does not work'];
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
+/** Words with their web addresses as links. */
+function Words({ text }: { text: string }) {
+  return text.split(/(https:\/\/[^\s<>"]+[^\s<>".,;:!?)])/).map((part, i) =>
+    i % 2 ? (
+      <a
+        key={i}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        className="break-all underline underline-offset-2"
+      >
+        {part}
+      </a>
+    ) : (
+      part
+    ),
+  );
+}
+
+/** The chat in the look the member chose for it: a theme, colours or their own photo. */
+function OwnLook({ panel, children }: { panel: string; children: React.ReactNode }) {
+  const look = useChatLook(supportLookId(panel));
+  return (
+    <div
+      data-testid="support-look"
+      data-chat-theme={look.choice}
+      data-chat-picture={look.picture || look.style.rich ? 'on' : undefined}
+      data-chat-animated={look.style.animated}
+      className={cn(
+        'relative flex min-h-0 flex-1 flex-col overflow-hidden',
+        // Their own colours for the messages too, once they chose a theme.
+        look.choice !== 'app' &&
+          '[&_[data-mine]]:bg-bubble-own [&_[data-mine]]:bg-none [&_[data-mine]]:text-bubble-own-fg [&_[data-theirs]]:bg-bubble-other [&_[data-theirs]]:text-bubble-other-fg [&_[data-note]]:rounded-full [&_[data-note]]:bg-surface/85 [&_[data-note]]:px-2',
+      )}
+      style={look.css}
+    >
+      {look.picture ? <ChatBackdrop url={look.picture.url} adjust={look.picture.adjust} /> : null}
+      {children}
+    </div>
+  );
+}
+const PlainLook = ({ children }: { panel: string; children: React.ReactNode }) => children;
+
+function PollInChat({
+  poll,
+  asked,
+  mine,
+  onVote,
+}: {
+  poll: SupportPoll;
+  /** The member is the one to answer. */
+  asked: boolean;
+  mine: boolean;
+  onVote: (options: number[]) => void;
+}) {
+  const pick = (n: number) => {
+    const on = poll.chosen.includes(n);
+    onVote(
+      poll.multiple
+        ? on
+          ? poll.chosen.filter((x) => x !== n)
+          : [...poll.chosen, n]
+        : on
+          ? []
+          : [n],
+    );
+  };
+  return (
+    <div className="min-w-56" data-testid="support-poll">
+      <p className="flex items-start gap-2 font-semibold">
+        <BarChart3 className="mt-1 size-4 shrink-0" aria-hidden />
+        <span className="min-w-0 break-words">{poll.question}</span>
+      </p>
+      <ul
+        role={poll.multiple ? 'group' : 'radiogroup'}
+        aria-label={poll.question}
+        className="mt-2 flex flex-col gap-1.5"
+      >
+        {poll.options.map((o, n) => {
+          const on = poll.chosen.includes(n);
+          return (
+            <li key={o}>
+              <button
+                type="button"
+                role={poll.multiple ? 'checkbox' : 'radio'}
+                aria-checked={on}
+                disabled={!asked}
+                onClick={() => pick(n)}
+                className={cn(
+                  'flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 text-start text-label font-normal',
+                  mine ? 'border-white/40' : 'border-border bg-surface',
+                  on && (mine ? 'bg-white/25' : 'border-accent bg-accent-soft'),
+                  asked && 'hover:border-accent',
+                )}
+              >
+                <span
+                  className={cn(
+                    'grid size-4 shrink-0 place-items-center border border-current',
+                    poll.multiple ? 'rounded-sm' : 'rounded-full',
+                  )}
+                >
+                  {on ? <Check className="size-3" aria-hidden /> : null}
+                </span>
+                <span className="min-w-0 break-words">{o}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {asked || poll.chosen.length ? null : (
+        <p className="mt-1.5 text-meta opacity-80">The team has not answered yet.</p>
+      )}
+    </div>
+  );
+}
+
+function PollDialog({
+  open,
+  onOpenChange,
+  onSend,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  onSend: (p: SendSupportPoll) => void;
+}) {
+  const [question, setQuestion] = React.useState('');
+  const [options, setOptions] = React.useState(['', '']);
+  const [multiple, setMultiple] = React.useState(false);
+  const filled = options.map((o) => o.trim()).filter(Boolean);
+  const twice = new Set(filled.map((o) => o.toLowerCase())).size !== filled.length;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent title="Ask with answers to choose" description="The team picks one of them.">
+        <form
+          className="mt-4 flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSend({ question: question.trim(), options: filled, multiple });
+            setQuestion('');
+            setOptions(['', '']);
+            onOpenChange(false);
+          }}
+        >
+          <Input
+            aria-label="Question"
+            placeholder="Your question"
+            value={question}
+            maxLength={300}
+            onChange={(e) => setQuestion(e.target.value)}
+          />
+          {options.map((o, i) => (
+            <Input
+              key={i}
+              aria-label={`Answer ${i + 1}`}
+              placeholder={`Answer ${i + 1}`}
+              value={o}
+              maxLength={200}
+              onChange={(e) => setOptions(options.map((x, k) => (k === i ? e.target.value : x)))}
+            />
+          ))}
+          {options.length < 6 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="self-start"
+              onClick={() => setOptions([...options, ''])}
+            >
+              <Plus /> Another answer
+            </Button>
+          ) : null}
+          <span className="flex items-center gap-3 text-label font-normal text-text">
+            <Switch label="More than one answer" checked={multiple} onChange={setMultiple} />
+            More than one answer
+          </span>
+          {twice ? <p className="text-meta text-danger">Each answer can be there once.</p> : null}
+          <Button type="submit" disabled={!question.trim() || filled.length < 2 || twice}>
+            Send
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const TOOL =
+  'grid size-10 shrink-0 place-items-center rounded-full text-text-muted hover:bg-accent-soft hover:text-accent';
+
 export function SupportChatView({
   chat,
   onBack,
   onChanged,
+  member,
 }: {
+  /**
+   * Inside the whole app, for somebody who joined: also stickers, greeting cards and a look of the
+   * chat's own. Their name signs the cards.
+   */
+  member?: { name: string; onCreateAvatar?: () => void };
   chat: SupportChat;
   /** Always there on a phone; on a computer the list stays beside the chat. */
   onBack?: () => void;
@@ -239,6 +462,7 @@ export function SupportChatView({
   const { getAccessToken } = useAuth();
   const reduce = useReducedMotion();
   const { panel } = chat;
+  const Look = member ? OwnLook : PlainLook;
   const [thread, setThread] = React.useState<SupportThread | null>(null);
   const [older, setOlder] = React.useState<SupportMessage[]>([]);
   const [before, setBefore] = React.useState<string | null | undefined>(undefined);
@@ -248,6 +472,9 @@ export function SupportChatView({
   const [file, setFile] = React.useState<File | null>(null);
   const [note, setNote] = React.useState<string | null>(null);
   const [dragging, setDragging] = React.useState(false);
+  const [dialog, setDialog] = React.useState<'sticker' | 'greeting' | 'poll' | null>(null);
+  const [reacting, setReacting] = React.useState<string | null>(null);
+  const [answering, setAnswering] = React.useState<SupportMessage | null>(null);
   const end = React.useRef<HTMLDivElement>(null);
   const box = React.useRef<HTMLTextAreaElement>(null);
   const pick = React.useRef<HTMLInputElement>(null);
@@ -307,6 +534,9 @@ export function SupportChatView({
         clientId: retry.clientId,
         text: retry.text,
         fileId: retry.fileId,
+        extra: retry.extra,
+        poll: retry.poll,
+        replyTo: retry.replyTo,
       });
       setSending((all) =>
         all.map((x) => (x.retry === retry ? { ...x, ...m, failed: undefined } : x)),
@@ -319,23 +549,57 @@ export function SupportChatView({
       );
     }
   };
-  const send = () => {
-    const words = text.trim();
-    if (!words && !file) return;
+  const put = (d: Draft) => {
     const clientId = crypto.randomUUID();
     const s: Sending = {
       messageId: clientId,
       from: 'member',
-      text: words,
+      text: d.text,
       file: null,
       at: new Date().toISOString(),
-      retry: { clientId, text: words, file, fileId: null },
+      extra: d.extra,
+      poll: d.poll ? { multiple: false, ...d.poll, chosen: [] } : undefined,
+      retry: { ...d, clientId, fileId: null, replyTo: answering?.messageId ?? null },
     };
     setSending((all) => [...all, s]);
-    setText('');
-    setFile(null);
+    setAnswering(null);
     setNote(null);
     void deliver(s);
+  };
+  const send = () => {
+    const words = text.trim();
+    if (!words && !file) return;
+    put({ text: words, file });
+    setText('');
+    setFile(null);
+  };
+  /** A reaction or an answer to a poll: shown at once, and as the server has it a moment later. */
+  const mark = async (
+    m: SupportMessage,
+    what: 'reaction' | 'vote',
+    body: object,
+    now: Partial<SupportMessage>,
+  ) => {
+    const show = (list: SupportMessage[]) =>
+      list.map((x) => (x.messageId === m.messageId ? { ...x, ...now } : x));
+    setThread((t) => t && { ...t, messages: show(t.messages) });
+    setOlder(show);
+    try {
+      await api('PUT', `support/${panel}/messages/${m.messageId}/${what}`, body);
+    } catch (e) {
+      setNote((e as Error).message);
+      void load();
+    }
+  };
+  const react = (m: SupportMessage, emoji: string) => {
+    setReacting(null);
+    const next = m.reactions?.member === emoji ? null : emoji;
+    void mark(
+      m,
+      'reaction',
+      { emoji: next },
+      { reactions: { ...m.reactions, member: next ?? undefined } },
+    );
   };
   const again = (s: Sending) => {
     setSending((all) => all.map((x) => (x.retry === s.retry ? { ...x, failed: undefined } : x)));
@@ -357,6 +621,21 @@ export function SupportChatView({
   const bubble = (m: SupportMessage, s?: Sending) => {
     const mine = m.from === 'member';
     const pending = s && s.messageId === s.retry.clientId;
+    // A sticker or a card is drawn on its own, without a bubble.
+    const art =
+      m.extra?.kind === 'sticker' ? (
+        <StickerView sticker={stickerById(m.extra.sticker.id)!} pending={pending} />
+      ) : m.extra?.kind === 'avatar' ? (
+        <AvatarStickerView sticker={m.extra.avatarSticker} pending={pending} />
+      ) : m.extra?.kind === 'greeting' ? (
+        <GreetingCardView
+          card={greetingOf({ metadata: { greeting: m.extra.card } }) ?? m.extra.card}
+          text={m.text}
+          from={member?.name}
+          pending={pending}
+        />
+      ) : null;
+    const marks = [m.reactions?.team, m.reactions?.member].filter((x) => !!x);
     return (
       <React.Fragment key={s?.retry.clientId ?? m.messageId}>
         {divider(m.at)}
@@ -366,29 +645,118 @@ export function SupportChatView({
           className={cn('flex w-full flex-col gap-1', mine ? 'items-end' : 'items-start')}
         >
           {mine ? null : (
-            <span className="px-1 text-meta font-semibold text-text-muted">{chat.name}</span>
+            <span data-note className="px-1 text-meta font-semibold text-text-muted">
+              {chat.name}
+            </span>
           )}
           <div
-            className={cn(
-              'max-w-[min(85%,34rem)] rounded-3xl px-4 py-2.5 text-body shadow-sm',
-              mine
-                ? 'rounded-ee-md bg-[linear-gradient(120deg,#0B5A43,#0B6B62)] text-white'
-                : 'rounded-es-md border border-border bg-surface-raised text-text',
-            )}
+            className={cn('group/msg flex w-full items-center gap-1', mine && 'flex-row-reverse')}
           >
-            {m.file ? <FileInChat panel={panel} file={m.file} mine={mine} /> : null}
-            {s?.retry.file && !m.file ? (
-              <span className="flex items-center gap-2 text-meta">
-                <Paperclip className="size-4" aria-hidden /> {s.retry.file.name}
+            {art ?? (
+              <div
+                {...(mine ? { 'data-mine': '' } : { 'data-theirs': '' })}
+                className={cn(
+                  'max-w-[min(85%,34rem)] rounded-3xl px-4 py-2.5 text-body shadow-sm',
+                  mine
+                    ? 'rounded-ee-md bg-[linear-gradient(120deg,#0B5A43,#0B6B62)] text-white'
+                    : 'rounded-es-md border border-border bg-surface-raised text-text',
+                )}
+              >
+                {m.replyTo ? (
+                  <span className="mb-1.5 block border-s-2 border-current ps-2 text-meta opacity-80">
+                    <span className="block font-semibold">
+                      {m.replyTo.from === 'member' ? 'You' : chat.name}
+                    </span>
+                    <span className="line-clamp-2 break-words">{m.replyTo.text}</span>
+                  </span>
+                ) : null}
+                {m.poll ? (
+                  <PollInChat
+                    poll={m.poll}
+                    asked={!mine}
+                    mine={mine}
+                    onVote={(options) =>
+                      void mark(m, 'vote', { options }, { poll: { ...m.poll!, chosen: options } })
+                    }
+                  />
+                ) : null}
+                {m.file ? <FileInChat panel={panel} file={m.file} mine={mine} /> : null}
+                {s?.retry.file && !m.file ? (
+                  <span className="flex items-center gap-2 text-meta">
+                    <Paperclip className="size-4" aria-hidden /> {s.retry.file.name}
+                  </span>
+                ) : null}
+                {m.text ? (
+                  <p dir="auto" className={cn('whitespace-pre-wrap break-words', m.file && 'mt-2')}>
+                    <Words text={m.text} />
+                  </p>
+                ) : null}
+                {m.link ? (
+                  <a
+                    href={m.link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-label font-semibold text-accent-fg"
+                  >
+                    {m.link.label} <ExternalLink className="size-4" aria-hidden />
+                  </a>
+                ) : null}
+              </div>
+            )}
+            {pending || s?.failed ? null : (
+              <span className="relative flex shrink-0 opacity-60 transition-opacity focus-within:opacity-100 group-hover/msg:opacity-100">
+                <button
+                  type="button"
+                  aria-label="React"
+                  aria-expanded={reacting === m.messageId}
+                  onClick={() => setReacting((r) => (r === m.messageId ? null : m.messageId))}
+                  className="grid size-8 place-items-center rounded-full bg-surface/70 text-text-muted hover:text-text"
+                >
+                  <SmilePlus className="size-4" aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Reply to this message"
+                  onClick={() => {
+                    setAnswering(m);
+                    box.current?.focus();
+                  }}
+                  className="ms-0.5 grid size-8 place-items-center rounded-full bg-surface/70 text-text-muted hover:text-text"
+                >
+                  <Reply className="size-4 rtl:-scale-x-100" aria-hidden />
+                </button>
               </span>
-            ) : null}
-            {m.text ? (
-              <p dir="auto" className={cn('whitespace-pre-wrap break-words', m.file && 'mt-2')}>
-                {m.text}
-              </p>
-            ) : null}
+            )}
           </div>
-          <span className="flex items-center gap-1 px-1 text-[11.5px] text-text-subtle">
+          {reacting === m.messageId ? (
+            <span
+              role="group"
+              aria-label="Choose a reaction"
+              className="flex gap-0.5 rounded-full border border-border bg-surface p-1 shadow-md"
+            >
+              {QUICK_REACTIONS.map((e) => (
+                <button
+                  key={e}
+                  type="button"
+                  aria-label={`React with ${e}`}
+                  aria-pressed={m.reactions?.member === e}
+                  onClick={() => react(m, e)}
+                  className="grid size-10 place-items-center rounded-full text-[20px] hover:bg-accent-soft aria-pressed:bg-accent-soft"
+                >
+                  {e}
+                </button>
+              ))}
+            </span>
+          ) : null}
+          {marks.length ? (
+            <span
+              data-testid="support-reactions"
+              className="-mt-1.5 rounded-full border border-border bg-surface px-2 py-0.5 text-label shadow-sm"
+            >
+              {marks.join(' ')}
+            </span>
+          ) : null}
+          <span data-note className="flex items-center gap-1 px-1 text-[11.5px] text-text-subtle">
             {s?.failed ? (
               <button
                 type="button"
@@ -448,87 +816,112 @@ export function SupportChatView({
           </button>
         ) : null}
         <TeamBadge />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h2 className="truncate font-display text-h3 text-text">{chat.name}</h2>
           <p className="truncate text-meta text-text-muted">
             Only you and the team can read this chat
           </p>
         </div>
+        {member ? (
+          <button
+            type="button"
+            data-testid="support-theme"
+            aria-label="Background and theme of this chat"
+            title="Background and theme of this chat"
+            onClick={() =>
+              openAppearanceStudio({ section: 'chat', conversationId: supportLookId(panel) })
+            }
+            className={TOOL}
+          >
+            <Paintbrush className="size-5" aria-hidden />
+          </button>
+        ) : null}
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 sm:px-6">
-        {error && !thread ? (
-          <StateView
-            state="error"
-            title="This chat could not load"
-            description={error}
-            action={<Button onClick={() => void load()}>Try again</Button>}
-          />
-        ) : !thread ? (
-          <StateView state="loading" title="Opening the chat" />
-        ) : (
-          <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-end gap-2" role="log">
-            {before ? (
-              <Button
-                size="sm"
-                variant="secondary"
-                className="mx-auto"
-                onClick={() =>
-                  void api<SupportThread>(
-                    'GET',
-                    `support/${panel}?before=${encodeURIComponent(before)}`,
-                  ).then(
-                    (t) => {
-                      setOlder((o) => [...t.messages, ...o]);
-                      setBefore(t.before);
-                    },
-                    (e: Error) => setNote(e.message),
-                  )
-                }
-              >
-                Show earlier messages
-              </Button>
-            ) : null}
-            {!messages.length && !waiting.length ? (
-              <motion.div
-                initial={reduce ? false : { opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="my-auto flex flex-col items-center gap-3 py-6 text-center"
-              >
-                <TeamBadge size="lg" />
-                <p className="font-display text-h2 text-text">Hello! How can we help?</p>
-                <p className="max-w-md text-body text-text-muted">
-                  Write your question and add a picture or file if it helps. The answer comes here,
-                  and the bell of your dashboard tells you.
+      <Look panel={panel}>
+        <div className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 sm:px-6">
+          {error && !thread ? (
+            <StateView
+              state="error"
+              title="This chat could not load"
+              description={error}
+              action={<Button onClick={() => void load()}>Try again</Button>}
+            />
+          ) : !thread ? (
+            <StateView state="loading" title="Opening the chat" />
+          ) : (
+            <div
+              className="mx-auto flex min-h-full max-w-3xl flex-col justify-end gap-2"
+              role="log"
+            >
+              {before ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="mx-auto"
+                  onClick={() =>
+                    void api<SupportThread>(
+                      'GET',
+                      `support/${panel}?before=${encodeURIComponent(before)}`,
+                    ).then(
+                      (t) => {
+                        setOlder((o) => [...t.messages, ...o]);
+                        setBefore(t.before);
+                      },
+                      (e: Error) => setNote(e.message),
+                    )
+                  }
+                >
+                  Show earlier messages
+                </Button>
+              ) : null}
+              {!messages.length && !waiting.length ? (
+                <motion.div
+                  initial={reduce ? false : { opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="my-auto flex flex-col items-center gap-3 py-6 text-center"
+                >
+                  <TeamBadge size="lg" />
+                  <p className="font-display text-h2 text-text">Hello! How can we help?</p>
+                  <p className="max-w-md text-body text-text-muted">
+                    Write your question and add a picture or file if it helps. The answer comes
+                    here, and the bell of your dashboard tells you.
+                  </p>
+                  <ul className="flex flex-wrap justify-center gap-2">
+                    {TOPICS.map((t) => (
+                      <li key={t}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setText(`${t}: `);
+                            box.current?.focus();
+                          }}
+                          className="min-h-11 rounded-full border border-border bg-surface px-4 text-label text-text transition-transform hover:scale-105 hover:border-accent motion-reduce:hover:scale-100"
+                        >
+                          {t}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </motion.div>
+              ) : null}
+              {messages.map((m) => bubble(m))}
+              {waiting.map((s) => bubble(s, s))}
+              {thread.state === 'closed' && !waiting.length ? (
+                <p
+                  className="my-2 text-center text-meta text-text-muted"
+                  data-testid="support-solved"
+                >
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-3 py-1">
+                    <CheckCheck className="size-4 text-success" aria-hidden /> Resolved. Write again
+                    to open it.
+                  </span>
                 </p>
-                <ul className="flex flex-wrap justify-center gap-2">
-                  {TOPICS.map((t) => (
-                    <li key={t}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setText(`${t}: `);
-                          box.current?.focus();
-                        }}
-                        className="min-h-11 rounded-full border border-border bg-surface px-4 text-label text-text transition-transform hover:scale-105 hover:border-accent motion-reduce:hover:scale-100"
-                      >
-                        {t}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </motion.div>
-            ) : null}
-            {messages.map((m) => bubble(m))}
-            {waiting.map((s) => bubble(s, s))}
-            {thread.state === 'closed' && !waiting.length ? (
-              <p className="my-2 text-center text-meta text-text-muted">
-                The team marked this as solved. Write again to open it.
-              </p>
-            ) : null}
-            <div ref={end} />
-          </div>
-        )}
-      </div>
+              ) : null}
+              <div ref={end} />
+            </div>
+          )}
+        </div>
+      </Look>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -567,6 +960,20 @@ export function SupportChatView({
               </motion.p>
             ) : null}
           </AnimatePresence>
+          {answering ? (
+            <p className="mb-2 flex items-center gap-2 rounded-xl border-s-4 border-accent bg-surface-raised ps-3 text-meta text-text">
+              <Reply className="size-4 shrink-0 text-accent rtl:-scale-x-100" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{supportLine(answering)}</span>
+              <button
+                type="button"
+                aria-label="Don’t reply to this message"
+                onClick={() => setAnswering(null)}
+                className="grid size-10 place-items-center rounded-xl hover:bg-surface-sunken"
+              >
+                <X className="size-4" aria-hidden />
+              </button>
+            </p>
+          ) : null}
           <div className="flex items-end gap-2">
             <input
               ref={pick}
@@ -581,15 +988,6 @@ export function SupportChatView({
                 e.target.value = '';
               }}
             />
-            <button
-              type="button"
-              aria-label="Add a picture or file (up to 1 MB)"
-              title="Add a picture or file (up to 1 MB)"
-              onClick={() => pick.current?.click()}
-              className="grid size-12 shrink-0 place-items-center rounded-full text-accent hover:bg-accent-soft"
-            >
-              <ImagePlus className="size-5" aria-hidden />
-            </button>
             <textarea
               ref={box}
               dir="auto"
@@ -624,15 +1022,83 @@ export function SupportChatView({
               <SendHorizontal className="size-5 rtl:-scale-x-100" aria-hidden />
             </button>
           </div>
-          <p className="mt-1 text-center text-[11.5px] text-text-subtle">
-            Files up to 1 MB. Never send passwords or card numbers.
-          </p>
+          <div className="mt-1 flex items-center gap-0.5">
+            <EmojiButton
+              inputRef={box}
+              value={text}
+              onChange={setText}
+              maxLength={PANEL_SUPPORT_TEXT_MAX}
+              className={TOOL}
+            />
+            {(
+              [
+                ...(member
+                  ? [
+                      ['Stickers', Sticker, () => setDialog('sticker')],
+                      ['Greeting card', Gift, () => setDialog('greeting')],
+                    ]
+                  : []),
+                ['Poll', BarChart3, () => setDialog('poll')],
+                ['Add a picture or file (up to 1 MB)', Paperclip, () => pick.current?.click()],
+              ] as [string, typeof Gift, () => void][]
+            ).map(([label, Icon, run]) => (
+              <button
+                key={label}
+                type="button"
+                aria-label={label}
+                title={label}
+                onClick={run}
+                className={TOOL}
+              >
+                <Icon className="size-5" aria-hidden />
+              </button>
+            ))}
+            <p className="ms-auto min-w-0 ps-2 text-end text-[11.5px] leading-tight text-text-subtle">
+              Files up to 1 MB. No passwords or card numbers.
+            </p>
+          </div>
         </div>
       </form>
       {dragging ? (
         <div className="pointer-events-none absolute inset-3 z-10 grid place-items-center rounded-3xl border-2 border-dashed border-accent bg-surface/90 text-label text-text">
           Drop your picture or file here (up to 1 MB)
         </div>
+      ) : null}
+      <PollDialog
+        open={dialog === 'poll'}
+        onOpenChange={(o) => setDialog(o ? 'poll' : null)}
+        onSend={(poll) => put({ text: '', poll })}
+      />
+      {member ? (
+        <>
+          <StickerDialog
+            open={dialog === 'sticker'}
+            onOpenChange={(o) => setDialog(o ? 'sticker' : null)}
+            onCreateAvatar={member.onCreateAvatar}
+            onSend={(_words, x) =>
+              put({
+                text: '',
+                extra:
+                  'sticker' in x
+                    ? { kind: 'sticker', sticker: x.sticker }
+                    : { kind: 'avatar', avatarSticker: x.avatarSticker },
+              })
+            }
+          />
+          <GreetingComposerDialog
+            open={dialog === 'greeting'}
+            onOpenChange={(o) => setDialog(o ? 'greeting' : null)}
+            recipientName={chat.name}
+            senderName={member.name}
+            offline={false}
+            onSend={(card, words) =>
+              put({
+                text: words.slice(0, PANEL_SUPPORT_TEXT_MAX),
+                extra: { kind: 'greeting', card },
+              })
+            }
+          />
+        </>
       ) : null}
     </section>
   );
