@@ -96,7 +96,7 @@ test('switching between work and External chats keeps the chat you picked', asyn
   await expect(chatList(page).locator('button', { hasText: 'Chris Zeta' })).toBeVisible();
 
   await pick(page, 'Chris Zeta');
-  await expect(chatHeader(page)).toContainText('CZ');
+  await expect(chatHeader(page)).toContainText('Chris Zeta');
   await pick(page, 'general');
   await expect(chatHeader(page)).toContainText('general');
   expect(section(page)).toBe('messages');
