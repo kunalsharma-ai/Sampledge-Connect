@@ -150,7 +150,7 @@ describe('noise reducer (High noise cancellation)', () => {
     const ms = speedOf(() => run(second)) * 10;
     console.log(`10 s of audio processed in ${ms.toFixed(0)} ms`);
     expect(ms).toBeLessThan(1500);
-  });
+  }, 20_000); // several timed runs take over 5 s on a slow build machine
 
   it('learns the room even when the microphone starts with silence (real microphones do)', () => {
     const lead = RATE / 2;
