@@ -127,6 +127,7 @@ const PUBLIC = new Set([
   'POST /v1/console/setup', // needs the one-time setup code from the API log (rate limited)
   'POST /v1/push/renew', // service worker renews a browser push subscription while the app is closed: signed renew ticket + old endpoint must match (docs/notifications.md)
   'GET /v1/recordings/export/:tenantId', // signed, expiring URL
+  'GET /v1/community-posts/media/:id', // Community Posts picture or video: signed, expiring URL of one member (docs/community-posts.md)
   'GET /v1/call-records/download/:tenantId/:id', // signed, expiring URL (call recordings)
   'POST /v1/network/public/signup', // free personal account (rate limited)
   'GET /v1/network/public/profiles/:handle', // public profile page, only what the owner made public

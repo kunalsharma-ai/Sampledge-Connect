@@ -8,7 +8,7 @@ import { REWARDS_POLICY_TEXT } from './rewards-policy.js';
  *
  * A new version asks every member again the next time they open SampConnect.
  */
-export const SAM_TERMS_VERSION = '2026-12-30';
+export const SAM_TERMS_VERSION = '2026-12-31';
 export const SAM_TERMS_TITLE = 'SAM Network Terms and Conditions';
 /** Beside the box. The box is never ticked for the person. */
 export const SAM_CONSENT_LABEL = 'I have read and agree to the SAM Network Terms and Conditions.';
@@ -82,6 +82,18 @@ export const SAM_TERMS: readonly TextSection[] = [
       'Comments under a job are text only and seen by everybody who sees the job. A phone number or email address in a comment is shown only to the person who posted the job.',
       'If your status says that you are looking for work, we may tell you about new jobs that fit your profile. You can switch this off in Settings.',
       'You can report a job or a comment. We may take it down and tell the person who posted it why.',
+    ],
+  },
+  {
+    id: 'community-posts',
+    title: 'Community Posts',
+    points: [
+      'Community Posts are written by us: news, pictures, videos and links for our communities, such as consumers, professionals, caregivers and patients. Members cannot post there or add files.',
+      'Every adult member can read the posts of every community. Members under 18 do not see this section.',
+      'You choose which communities you follow. We never show other members which ones you follow or were told about. In the communities about health and care you hear about new posts only if you follow them yourself.',
+      'Reactions are shown as numbers only. Comments are text only, show your name and photo, and can be read by everybody in this section. Do not write about your own or anybody else’s health if you want to keep it private.',
+      'You can share a post with your connections inside SampConnect. We may remove a comment, close the comments or delete a post at any time.',
+      'Posts are information, not medical, legal or financial advice. Links in a post lead to other websites, which have their own terms.',
     ],
   },
   {
@@ -189,6 +201,12 @@ export const SAM_FAQ: readonly Faq[] = [
     question: 'Are the jobs checked?',
     answer:
       'Not every one. Jobs are posted by members. Never pay to get a job, and never send bank details, passwords or identity papers. If something looks wrong, press Report on the job and we will look at it.',
+  },
+  {
+    id: 'community-posts',
+    question: 'What are Community Posts?',
+    answer:
+      'News, pictures, videos and reels from our team, sorted by community. You can read all of them, react, comment, save them, pin them to the top of your own list and share them with your connections. Press Follow to hear about new posts of a community; nobody else sees which ones you follow. Only our team can post there.',
   },
   {
     id: 'basics',

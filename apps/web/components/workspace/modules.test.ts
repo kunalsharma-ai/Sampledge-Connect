@@ -54,6 +54,7 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'games',
       'brain',
       'people',
+      'community-posts',
       'jobs',
       'voice',
       'reading',

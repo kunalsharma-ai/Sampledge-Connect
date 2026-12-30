@@ -858,6 +858,29 @@ export const FEATURE_HELP = [
     related: ['network', 'communities'],
   },
   {
+    id: 'community-posts',
+    title: 'Community Posts',
+    category: 'network',
+    audience: 'everyone',
+    summary: 'News, videos and reels from our team, sorted by community.',
+    what: 'Posts from us for consumers, professionals, caregivers, patients and more. You read all of them, react, comment, save, pin and share them with your connections.',
+    why: 'Hear about launches and news first, in one place.',
+    where: {
+      web: 'Community Posts in the navigation.',
+      mobile: 'On the web for now. News about posts shows in Activity.',
+    },
+    how: [
+      'Select a community at the top, or stay on All.',
+      'React with one tap, or open the comments and write.',
+      'Select Follow to hear about new posts of a community.',
+    ],
+    tips: [
+      'Which communities you follow is seen by nobody but you.',
+      'Pin up to five posts to the top of your own list.',
+    ],
+    related: ['network-people', 'jobs'],
+  },
+  {
     id: 'jobs',
     title: 'Jobs',
     category: 'network',

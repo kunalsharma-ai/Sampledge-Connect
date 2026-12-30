@@ -22,6 +22,7 @@ export const KIND_META: Record<
   calls: { icon: 'call', from: '#22C55E', to: '#059669' },
   missed_calls: { icon: 'call-outline', from: '#F43F5E', to: '#EF4444' },
   connections: { icon: 'person-add', from: '#0EA5E9', to: '#2563EB' },
+  community_posts: { icon: 'megaphone', from: '#E11D48', to: '#7C3AED' },
   jobs: { icon: 'briefcase', from: '#2563EB', to: '#14B8A6' },
   followers: { icon: 'person-add-outline', from: '#6366F1', to: '#0EA5E9' },
   reactions: { icon: 'heart', from: '#EC4899', to: '#F43F5E' },

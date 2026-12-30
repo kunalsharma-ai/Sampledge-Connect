@@ -37,6 +37,7 @@ export type SectionKey =
   | 'platform'
   | 'people'
   | 'jobs'
+  | 'community-posts'
   | 'communities'
   | 'notifications'
   | 'profile'
@@ -282,6 +283,12 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     vibe: 'Sunset pink to amber, sparks of discovery',
     work: { from: '#BE123C', via: '#FB7185', to: '#F59E0B' },
     motion: 'sparkle',
+    scene: 'spark',
+  },
+  'community-posts': {
+    vibe: 'Warm coral to violet, news that is carried on',
+    work: { from: '#E11D48', via: '#C026D3', to: '#7C3AED' },
+    motion: 'float',
     scene: 'spark',
   },
   jobs: {

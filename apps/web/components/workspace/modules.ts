@@ -108,6 +108,7 @@ export type ModuleId =
   | 'network'
   | 'network-home'
   | 'people'
+  | 'community-posts'
   | 'jobs'
   | 'communities'
   | 'games'
@@ -607,6 +608,8 @@ export const NETWORK_MODULES: ModuleDef[] = [
   // Each account has its own Vault (docs/vault.md).
   { id: 'vault', label: 'Vault', icon: Vault, built: true },
   { id: 'people', label: NETWORK_LABEL, icon: UserRoundPlus, built: true },
+  // News from MADP, which members read and answer (docs/community-posts.md).
+  { id: 'community-posts', label: 'Community Posts', icon: Megaphone, built: true },
   // Post a job, find one, apply (docs/jobs.md).
   { id: 'jobs', label: 'Jobs', icon: BriefcaseBusiness, built: true },
   { id: 'communities', label: 'Communities', icon: UsersRound, built: true },
@@ -660,7 +663,7 @@ export function tabsOf(
  * Communities, which open with your SampConnect Network identity. The same list shows whichever
  * account is on screen; `ACCOUNT_OF` says which account renders an entry.
  */
-const NETWORK_ENTRIES: ModuleId[] = ['people', 'jobs', 'communities'];
+const NETWORK_ENTRIES: ModuleId[] = ['people', 'community-posts', 'jobs', 'communities'];
 /**
  * The Network section as the Console set it (docs/network.md → Console settings): its name, and
  * out of the menu when it is switched off. A name the workspace chose itself stays.
@@ -670,7 +673,7 @@ export function withNetworkSection(
   section: { enabled: boolean; name: string },
 ): ModuleDef[] {
   return list
-    .filter((m) => (m.id !== 'people' && m.id !== 'jobs') || section.enabled)
+    .filter((m) => !['people', 'community-posts', 'jobs'].includes(m.id) || section.enabled)
     .map((m) =>
       m.id === 'people' && m.label === NETWORK_LABEL ? { ...m, label: section.name } : m,
     );
@@ -697,7 +700,16 @@ export function unifiedMenu(org: ModuleDef[], networkAllowed: boolean): ModuleDe
  * only; the network account was refused with a 403).
  */
 export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
-  if (['people', 'jobs', 'communities', 'network-home', 'settings-profile-privacy'].includes(id))
+  if (
+    [
+      'people',
+      'community-posts',
+      'jobs',
+      'communities',
+      'network-home',
+      'settings-profile-privacy',
+    ].includes(id)
+  )
     return 'network';
   if (
     [
@@ -789,6 +801,7 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   // Brain & Skills Arena (docs/brain-arena.md; Kunal 2026-12-18: on the Connect side).
   'brain',
   'people',
+  'community-posts',
   'jobs',
   // Your Voice (docs/your-voice.md).
   'voice',

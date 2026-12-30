@@ -197,6 +197,8 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   if (n.kind === 'work_update' || n.kind === 'work_shared') return '/(tabs)/activity';
   // Jobs have no screen in the phone app yet (docs/jobs.md): the news itself is in Activity.
   if (n.kind.startsWith('job_')) return '/(tabs)/activity';
+  // Community Posts neither (docs/community-posts.md).
+  if (n.kind.startsWith('cpost_')) return '/(tabs)/activity';
   // Network requests, accepts and follows have no conversation: open People instead.
   return {
     pathname: '/(tabs)/people',
