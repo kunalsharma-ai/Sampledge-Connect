@@ -753,7 +753,7 @@ test('Grid Rivals: three race, one leaves and the race goes on, the last one win
     await fits(p);
   }
   if (isMobile) await expect(a.getByRole('button', { name: 'Boost' })).toBeVisible();
-  await a.waitForTimeout(5_000);
+  await a.waitForTimeout(3_000);
   const leave = async (p: Page) => {
     await p.getByRole('button', { name: 'Leave game' }).click();
     await p.getByRole('dialog').getByRole('button', { name: /Leave/ }).click();

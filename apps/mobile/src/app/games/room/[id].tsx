@@ -20,6 +20,7 @@ import {
   roomComputersOk,
   GAME_KINDS,
   HUB_GAME_BY_ID,
+  isLiveGame,
   roomScene,
   type GameKind,
   type ChessState,
@@ -397,7 +398,10 @@ function RoomScreen() {
       <View style={{ gap: space.md }}>
         {match ? (
           <>
-            <MatchPlayers room={room} me={selfId} now={now} />
+            {/* A live board names everybody itself, and its buttons need the room. */}
+            {live && room.seats.length > 2 && isLiveGame(room.game) ? null : (
+              <MatchPlayers room={room} me={selfId} now={now} />
+            )}
             {live ? <WatchedBy roomId={room.roomId} /> : null}
           </>
         ) : (
