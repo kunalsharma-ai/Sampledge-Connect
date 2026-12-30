@@ -4,7 +4,7 @@ import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { Placeholder } from '@tiptap/extensions';
 import type { JSONContent } from '@tiptap/core';
-import { Bold, Heading, Link2, List, ListOrdered, Unlink } from 'lucide-react';
+import { Bold, Link2, List, ListOrdered, Type, Unlink } from 'lucide-react';
 import { jobLink, type JobText, type JobTextSpan } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
 import { field, mainBtn, sideBtn } from './looks';
@@ -187,7 +187,7 @@ export function JobWordsEditor({
     }),
   });
   const tools = [
-    { k: 'h', label: 'Heading', icon: Heading, run: () => editor?.chain().focus().toggleHeading({ level: 3 }).run() }, // prettier-ignore
+    { k: 'h', label: 'Heading', icon: Type, run: () => editor?.chain().focus().toggleHeading({ level: 3 }).run() }, // prettier-ignore
     { k: 'b', label: 'Bold', icon: Bold, run: () => editor?.chain().focus().toggleBold().run() },
     { k: 'ul', label: 'Bullet list', icon: List, run: () => editor?.chain().focus().toggleBulletList().run() }, // prettier-ignore
     { k: 'ol', label: 'Numbered list', icon: ListOrdered, run: () => editor?.chain().focus().toggleOrderedList().run() }, // prettier-ignore

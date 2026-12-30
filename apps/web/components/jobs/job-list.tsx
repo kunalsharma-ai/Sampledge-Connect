@@ -8,7 +8,6 @@ import {
   House,
   MapPin,
   Search,
-  SearchX,
   SlidersHorizontal,
   Trash2,
   X,
@@ -820,7 +819,7 @@ export function JobResults({
         />
       ) : (
         <Nothing
-          icon={jobAsked(asked) ? SearchX : Banknote}
+          icon={jobAsked(asked) ? Search : Banknote}
           title={jobAsked(asked) ? 'No job found' : 'No jobs yet'}
           text={
             jobAsked(asked)
