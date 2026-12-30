@@ -18,7 +18,7 @@ export const avatarGalleryMigration: Migration = {
     );
     await shown.createIndex(
       { code: 1 },
-      { name: 'by_code', unique: true, partialFilterExpression: { code: { $type: 'string' } } },
+      { name: 'by_code', unique: true, partialFilterExpression: { code: { $gt: '' } } },
     );
     const likes = db.collection('shown_avatar_likes');
     await likes.createIndex(
