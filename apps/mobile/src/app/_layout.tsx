@@ -369,7 +369,7 @@ function RootStack() {
                 <Stack.Screen name="removed-contacts" options={{ title: 'Removed contacts' }} />
                 <Stack.Screen name="chat-management" options={{ title: 'Chat management' }} />
                 <Stack.Screen name="help/index" options={{ title: 'Help' }} />
-                <Stack.Screen name="learning/index" options={{ title: 'My Learning Hub' }} />
+                <Stack.Screen name="learning/index" options={{ title: 'My Library' }} />
                 <Stack.Screen name="live/index" options={{ title: 'Vibe Live' }} />
                 <Stack.Screen name="live/new" options={{ title: 'Go live' }} />
                 <Stack.Screen name="live/plan" options={{ title: 'Plan a broadcast' }} />

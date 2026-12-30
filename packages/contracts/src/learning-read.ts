@@ -1,0 +1,349 @@
+import { z } from 'zod';
+import { LEARN_GENRE_IDS, type LearnBlock, type LearnBook, type LearnGenre, type LearnReadingRow } from './learning-books.js'; // prettier-ignore
+import {
+  LEARN_NEWS_CAT_IDS,
+  type LearnNewsCat,
+  type LearnNewsItem,
+  type LearnNewsStart,
+} from './learning-news.js';
+
+/**
+ * Knowledge Hub (docs/learning-hub.md → Knowledge Hub): what a person does while reading. Highlights,
+ * notes, reading lists and history belong to one person; no other account and no console route can
+ * read them.
+ */
+
+// ─── highlights and notes ───────────────────────────────────────────────────
+
+export const LEARN_INKS = {
+  yellow: 'Yellow',
+  green: 'Green',
+  blue: 'Blue',
+  pink: 'Pink',
+  violet: 'Violet',
+} as const;
+export type LearnInk = keyof typeof LEARN_INKS;
+const INK_IDS = Object.keys(LEARN_INKS) as [LearnInk, ...LearnInk[]];
+
+export const LEARN_READ_KINDS = ['news', 'book'] as const;
+export type LearnReadKind = (typeof LEARN_READ_KINDS)[number];
+const Kind = z.enum(LEARN_READ_KINDS);
+const Id = z.string().trim().min(1).max(80);
+const Letters = z.number().int().min(0).max(5_000_000);
+
+/** What a note is about: marked words, the page one is on, the whole chapter, or all of it. */
+export const LEARN_SCOPES = {
+  words: 'Marked words',
+  page: 'This page',
+  part: 'This chapter',
+  all: 'The whole text',
+} as const;
+export type LearnScope = keyof typeof LEARN_SCOPES;
+export const LEARN_QUOTE_MOST = 2000;
+export const LEARN_NOTE_MOST = 5000;
+export const LEARN_NOTES_MOST = 5000;
+
+export const LearnNoteInputSchema = z
+  .object({
+    kind: Kind,
+    item: Id,
+    part: z.number().int().min(0).max(5000).default(0),
+    scope: z.enum(['words', 'page', 'part', 'all']),
+    /** Letters of the chapter, as `learnLetters` counts them. */
+    from: Letters.default(0),
+    to: Letters.default(0),
+    ink: z.enum(INK_IDS).nullable().default(null),
+    text: z.string().trim().max(LEARN_NOTE_MOST).default(''),
+    book: Id.nullable().default(null),
+  })
+  .strict()
+  .refine((n) => n.scope !== 'words' || (n.to > n.from && n.to - n.from <= LEARN_QUOTE_MOST), {
+    message: `Mark between 1 and ${LEARN_QUOTE_MOST} letters`,
+  })
+  .refine((n) => n.scope === 'words' || n.text, { message: 'Write something first' });
+export type LearnNoteInput = z.input<typeof LearnNoteInputSchema>;
+export const LearnNoteEditSchema = z
+  .object({
+    ink: z.enum(INK_IDS).nullable(),
+    text: z.string().trim().max(LEARN_NOTE_MOST),
+    /** The notebook it is in; null = none. */
+    book: Id.nullable(),
+  })
+  .partial()
+  .strict();
+export type LearnNoteEdit = z.infer<typeof LearnNoteEditSchema>;
+
+export interface LearnNote {
+  id: string;
+  kind: LearnReadKind;
+  item: string;
+  /** The article's headline or the book's title, kept so a note still says what it was about. */
+  title: string;
+  part: number;
+  partTitle: string;
+  scope: LearnScope;
+  from: number;
+  to: number;
+  /** The marked words, or the first words of the page. */
+  quote: string;
+  ink: LearnInk | null;
+  text: string;
+  book: string | null;
+  at: string;
+  changedAt: string;
+}
+export const LearnNoteQuerySchema = z
+  .object({
+    kind: Kind.optional(),
+    item: Id.optional(),
+    ink: z.enum(INK_IDS).optional(),
+    /** Only highlights, or only what has words of one's own. */
+    only: z.enum(['marks', 'notes']).optional(),
+    book: Id.optional(),
+    q: z.string().trim().max(80).optional(),
+    page: z.coerce.number().int().min(0).max(1000).default(0),
+  })
+  .strict();
+export const LEARN_NOTE_PAGE = 40;
+export interface LearnNotePage {
+  items: LearnNote[];
+  total: number;
+}
+
+/** Letters of a paragraph; one more between two of them, so places are the same for everybody. */
+export const learnBlockText = (b: LearnBlock) => b.s.join('');
+export const learnLetters = (b: LearnBlock) => learnBlockText(b).length + 1;
+/** The words from one letter to another, paragraphs apart by a line end. */
+export const learnSlice = (blocks: readonly LearnBlock[], from: number, to: number) =>
+  blocks.map(learnBlockText).join('\n').slice(from, to).trim();
+
+// ─── notebooks and reading lists ────────────────────────────────────────────
+
+export const LEARN_LISTS_MOST = 60;
+export const LEARN_LIST_ITEMS_MOST = 500;
+export const LearnListInputSchema = z
+  .object({
+    /** A notebook holds notes, a reading list holds articles and books. */
+    kind: z.enum(['notebook', 'list']),
+    name: z.string().trim().min(1).max(60),
+    ink: z.enum(INK_IDS).default('blue'),
+  })
+  .strict();
+export const LearnListEditSchema = LearnListInputSchema.pick({ name: true, ink: true })
+  .partial()
+  .strict();
+export const LearnListItemSchema = z.object({ kind: Kind, item: Id, on: z.boolean() }).strict();
+export interface LearnList {
+  id: string;
+  kind: 'notebook' | 'list';
+  name: string;
+  ink: LearnInk;
+  /** What a reading list holds; empty for a notebook. */
+  items: { kind: LearnReadKind; item: string }[];
+  /** Notes in the notebook, or things in the list. */
+  n: number;
+}
+export interface LearnListPage extends LearnList {
+  news: LearnNewsItem[];
+  books: LearnBook[];
+}
+
+// ─── what somebody follows ──────────────────────────────────────────────────
+
+export const LearnFollowSchema = z
+  .object({
+    cats: z.array(z.enum(LEARN_NEWS_CAT_IDS)).max(LEARN_NEWS_CAT_IDS.length),
+    countries: z.array(z.string().regex(/^[A-Z]{2}$/)).max(20),
+    /** Words of their own: "solar power". */
+    topics: z.array(z.string().trim().min(2).max(40)).max(30),
+    genres: z.array(z.enum(LEARN_GENRE_IDS)).max(LEARN_GENRE_IDS.length),
+  })
+  .partial()
+  .strict();
+export type LearnFollow = Required<z.infer<typeof LearnFollowSchema>>;
+export const LEARN_FOLLOW_NONE: LearnFollow = { cats: [], countries: [], topics: [], genres: [] };
+
+// ─── news ───────────────────────────────────────────────────────────────────
+
+/** An article as one person has it. */
+export interface LearnNewsMine {
+  saved: boolean;
+  /** 0 to 1 of the text. */
+  at: number;
+  percent: number;
+  done: boolean;
+  openedAt: string | null;
+}
+export interface LearnNewsRow extends LearnNewsMine {
+  item: LearnNewsItem;
+}
+export const LearnNewsMineSchema = z
+  .object({ saved: z.boolean(), at: z.number().min(0).max(1) })
+  .partial()
+  .strict();
+
+export interface LearnArticlePicture {
+  id: string;
+  w: number;
+  h: number;
+  alt: string;
+  /** Who made it and under which licence, as the publisher wrote it. */
+  credit: string;
+  /** The page it comes from, when there is one. */
+  from: string | null;
+}
+/** GET /v1/learning/news/:id */
+export interface LearnNewsArticle {
+  item: LearnNewsItem;
+  /** The whole text where its licence allows that, else the first lines. */
+  blocks: LearnBlock[];
+  /** False: only the first lines are here; the rest is on the publisher's page. */
+  whole: boolean;
+  /** Pictures of the text, each after the paragraph with this number. */
+  pictures: { after: number; picture: LearnArticlePicture }[];
+  related: LearnNewsItem[];
+  prev: LearnNewsItem | null;
+  next: LearnNewsItem | null;
+  mine: LearnNewsMine | null;
+}
+
+/** GET /v1/learning/news/home: the front page. Nothing in `top` stands in `forYou` again. */
+export interface LearnNewsHome {
+  top: LearnNewsItem[];
+  /** The newest of the last day. */
+  breaking: LearnNewsItem[];
+  /** Really opened by enough people this week; empty until then. */
+  trending: LearnNewsItem[];
+  forYou: LearnNewsItem[];
+  /** Why: what they follow, or the kinds they open. Null when neither is known. */
+  why: 'follow' | 'read' | null;
+  /** `guess`: from the country of the connection, until somebody follows a country. */
+  near: { country: string; guess: boolean; items: LearnNewsItem[] }[];
+  cats: { id: LearnNewsCat; items: LearnNewsItem[] }[];
+  start: LearnNewsStart;
+  instead?: string;
+}
+
+// ─── my reading dashboard ───────────────────────────────────────────────────
+
+/** GET /v1/learning/desk */
+export interface LearnDesk {
+  going: LearnReadingRow[];
+  goingNews: LearnNewsRow[];
+  savedNews: LearnNewsRow[];
+  savedBooks: LearnReadingRow[];
+  /** Newest first, at most a year of them. */
+  history: { kind: LearnReadKind; id: string; title: string; percent: number; at: string }[];
+  marks: LearnNote[];
+  notes: LearnNote[];
+  lists: LearnList[];
+  follow: LearnFollow;
+  tally: {
+    booksDone: number;
+    booksGoing: number;
+    articles: number;
+    marks: number;
+    notes: number;
+    saved: number;
+    /** Words read so far, from how far each text was read. */
+    words: number;
+  };
+}
+
+// ─── the landing page and what the console decides about it ─────────────────
+
+/** Rows of the landing page, in their standard order. */
+export const LEARN_LANDING = {
+  going: 'Continue reading',
+  top: 'Today’s top stories',
+  picks: 'Editor’s picks',
+  forYou: 'Recommended for you',
+  cats: 'News by category',
+  breaking: 'Just in',
+  trending: 'Trending now',
+  collections: 'Book collections',
+  fresh: 'Recently added books',
+  read: 'Most read books',
+  genres: 'Books by genre',
+} as const;
+export type LearnLandingId = keyof typeof LEARN_LANDING;
+const LANDING_IDS = Object.keys(LEARN_LANDING) as [LearnLandingId, ...LearnLandingId[]];
+
+const Day = z.string().regex(/^\d{4}-\d\d-\d\d$/);
+const Art = z.string().regex(/^[a-z0-9]{2,20}$/);
+export const LearnHubBannerSchema = z
+  .object({
+    id: z.string().regex(/^[a-z0-9-]{2,40}$/),
+    title: z.string().trim().min(2).max(80),
+    text: z.string().trim().max(200).default(''),
+    /** One of our own 3D pictures (learning-covers.ts). */
+    art: Art.default('books'),
+    /** Where its button goes. */
+    to: z.enum(['news', 'books', 'cat', 'genre', 'collection', 'book', 'article', 'none']),
+    target: z.string().trim().max(80).default(''),
+    from: Day.nullable().default(null),
+    until: Day.nullable().default(null),
+    on: z.boolean().default(true),
+  })
+  .strict();
+export type LearnHubBanner = z.infer<typeof LearnHubBannerSchema>;
+export const learnHubBannerShown = (b: LearnHubBanner, today: string) =>
+  b.on && (!b.from || today >= b.from) && (!b.until || today <= b.until);
+
+export const LearnCollectionSchema = z
+  .object({
+    id: z.string().regex(/^[a-z0-9-]{2,40}$/),
+    name: z.string().trim().min(2).max(60),
+    text: z.string().trim().max(160).default(''),
+    art: Art.default('books'),
+    /** Chosen one by one, in this order; or, when empty, by genre and words. */
+    books: z.array(Id).max(60).default([]),
+    genre: z.enum(LEARN_GENRE_IDS).nullable().default(null),
+    words: z.string().trim().max(80).default(''),
+    on: z.boolean().default(true),
+  })
+  .strict();
+export type LearnCollection = z.infer<typeof LearnCollectionSchema>;
+const col = (id: string, name: string, text: string, art: string, genre: LearnGenre | null, words = ''): LearnCollection => ({ id, name, text, art, books: [], genre, words, on: true }); // prettier-ignore
+const LEARN_COLLECTIONS: readonly LearnCollection[] = [
+  col('great-novels', 'Great novels of the world', 'Stories that never went out of print', 'rose', 'classics'),
+  col('detectives', 'Detectives and secrets', 'Clues, foggy streets and clever minds', 'magnifier', null, 'detective'),
+  col('voyages', 'Voyages and adventures', 'Across seas, deserts and ice', 'ship', 'adventure'),
+  col('for-children', 'For young readers', 'Fairy tales and friends to grow up with', 'carousel', 'children'),
+  col('great-lives', 'Great lives', 'Biographies and memoirs', 'crown', 'biography'),
+  col('wisdom', 'Wisdom of the ages', 'Philosophy from East and West', 'column', 'philosophy'),
+  col('india', 'India in books', 'Its stories, thought and history', 'tajdome', null, 'india'),
+  col('climate', 'Our planet', 'Climate, nature and what we can do', 'turbine', 'environment'),
+]; // prettier-ignore
+
+export const LearnKnowledgePolicySchema = z
+  .object({
+    banners: z.array(LearnHubBannerSchema).max(12).default([]),
+    /** Rows of the landing page that are switched off, and their order. */
+    rows: z.array(z.object({ id: z.enum(LANDING_IDS), on: z.boolean() }).strict()).max(LANDING_IDS.length).default([]),
+    collections: z.array(LearnCollectionSchema).max(40).default(() => [...LEARN_COLLECTIONS]),
+  })
+  .strict(); // prettier-ignore
+export type LearnKnowledgePolicy = z.infer<typeof LearnKnowledgePolicySchema>;
+export const DEFAULT_LEARN_KNOWLEDGE_POLICY = LearnKnowledgePolicySchema.parse({});
+/** Every row, a newer one after the row it normally follows. */
+export function learnLanding(p: Pick<LearnKnowledgePolicy, 'rows'>) {
+  const list = p.rows.filter((r, i) => p.rows.findIndex((x) => x.id === r.id) === i);
+  for (const [i, id] of LANDING_IDS.entries())
+    if (!list.some((r) => r.id === id))
+      list.splice(list.findIndex((r) => r.id === LANDING_IDS[i - 1]) + 1, 0, { id, on: true });
+  return list;
+}
+
+/** GET /v1/learning/books/shelves: the shop window of the library. */
+export interface LearnShelves {
+  rows: LearnLandingId[];
+  banners: LearnHubBanner[];
+  collections: (Pick<LearnCollection, 'id' | 'name' | 'text' | 'art'> & {
+    n: number;
+    /** The first few. */
+    books: LearnBook[];
+  })[];
+  forYou: LearnBook[];
+  why: 'follow' | 'read' | null;
+}

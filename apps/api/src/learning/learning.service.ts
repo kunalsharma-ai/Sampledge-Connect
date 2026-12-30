@@ -84,11 +84,11 @@ export class LearningService {
     return this.db.learning;
   }
 
-  private async owner(ctx: TenantContext): Promise<string> {
+  async owner(ctx: TenantContext): Promise<string> {
     return (await this.streaks.ownerOf(ctx.tenantId, ctx.userId)).userId;
   }
   /** The record, made at the first look. */
-  private async mine(ctx: TenantContext): Promise<LearnMeDoc> {
+  async mine(ctx: TenantContext): Promise<LearnMeDoc> {
     const owner = await this.streaks.ownerOf(ctx.tenantId, ctx.userId);
     const id = owner.userId;
     const have = await this.c.me.findOne({ _id: id });
@@ -117,7 +117,10 @@ export class LearningService {
       updatedAt: now,
     };
     await this.c.me.updateOne({ _id: id }, { $setOnInsert: doc }, { upsert: true });
-    if (old) await this.c.me.deleteOne({ _id: ctx.userId });
+    if (old) {
+      await this.c.reading.updateMany({ owner: ctx.userId }, { $set: { owner: id } });
+      await this.c.me.deleteOne({ _id: ctx.userId });
+    }
     return (await this.c.me.findOne({ _id: id })) ?? doc;
   }
 

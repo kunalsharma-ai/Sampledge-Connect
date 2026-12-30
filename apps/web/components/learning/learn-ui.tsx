@@ -1,6 +1,5 @@
 'use client';
 import * as React from 'react';
-import { inConnect } from '@/lib/connect-mode';
 import {
   Atom,
   BookOpen,
@@ -18,12 +17,14 @@ import {
   HandCoins,
   HeartPulse,
   Landmark,
+  LibraryBig,
   Languages,
   Leaf,
   Lightbulb,
   Map as MapIcon,
   MessagesSquare,
   Mountain,
+  Newspaper,
   PawPrint,
   Palette,
   PartyPopper,
@@ -95,6 +96,8 @@ export const MODULE_ICON: Record<LearnModuleId, LucideIcon> = {
   'sub-future': Rocket,
   'sub-environment': Sprout,
   'sub-growth': MessagesSquare,
+  news: Newspaper,
+  books: LibraryBig,
   globe: Globe,
   countries: BookOpen,
   flags: FlagIcon,
@@ -209,7 +212,7 @@ export function LearnSearch({
       ...(loaded ?? []),
     ];
   }, [categories, solar, loaded, taught]);
-  const hits = React.useMemo<(LearnHit | ThingHit)[]>(() => {
+  const hits = React.useMemo<Hit[]>(() => {
     const places = found?.hits ?? [];
     const things = onThing ? findThings(rows, slow) : [];
     // Both kinds get room; what starts with the words comes first.
@@ -224,7 +227,7 @@ export function LearnSearch({
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
   }, [open]);
-  const pick = (h: LearnHit | ThingHit) => {
+  const pick = (h: Hit) => {
     setOpen(false);
     setQ('');
     field.current?.blur();
@@ -246,7 +249,7 @@ export function LearnSearch({
         aria-expanded={open}
         aria-controls={`${id}-list`}
         aria-activedescendant={open && hits.length ? `${id}-${at}` : undefined}
-        aria-label={inConnect('Search My Learning Hub')}
+        aria-label={'Search the Discovery Hub'}
         autoComplete="off"
         value={q}
         placeholder={placeholder}
@@ -367,6 +370,7 @@ export function LearnSearch({
     </div>
   );
 }
+type Hit = LearnHit | ThingHit;
 interface ThingHit {
   kind: 'thing';
   row: SearchRow;
@@ -393,7 +397,7 @@ function findThings(rows: SearchRow[], text: string): ThingHit[] {
   }
   return [...first, ...later].slice(0, 6).map((i) => ({ kind: 'thing', row: rows[i]! }));
 }
-function HitRow({ hit }: { hit: LearnHit | ThingHit }) {
+function HitRow({ hit }: { hit: Hit }) {
   if (hit.kind === 'thing') {
     const [q, name, shelf, kind] = hit.row;
     return (

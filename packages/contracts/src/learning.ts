@@ -427,8 +427,19 @@ export function learnOfDay<T>(list: readonly T[], date: string, salt = 0): T | u
 
 // ─── modules ────────────────────────────────────────────────────────────────
 
-export type LearnGroup = 'subjects' | 'explore' | 'cultures' | 'knowledge' | 'practice';
+export type LearnGroup = 'reading' | 'subjects' | 'explore' | 'cultures' | 'knowledge' | 'practice';
+/**
+ * My Library has two sections (docs/learning-hub.md → Two hubs): one to read and stay informed, one
+ * to explore. They share a person's own list, so nothing saved is lost by moving a category.
+ */
+export const LEARN_HUBS = {
+  knowledge: { label: 'Knowledge Hub', text: 'Daily news and free e-books' },
+  discovery: { label: 'Discovery Hub', text: 'The world, space and amazing facts' },
+} as const;
+export type LearnHubId = keyof typeof LEARN_HUBS;
+export const LEARN_HUB_IDS = Object.keys(LEARN_HUBS) as [LearnHubId, ...LearnHubId[]];
 export const LEARN_GROUPS: Record<LearnGroup, string> = {
+  reading: 'Read and stay informed',
   subjects: 'The 18 subjects',
   explore: 'Explore the world',
   cultures: 'People and cultures',
@@ -441,7 +452,7 @@ export interface LearnModule {
   text: string;
   group: LearnGroup;
 }
-/** What My Learning Hub teaches (docs/learning-hub.md → Subjects), in the order it is shown. */
+/** What the Discovery Hub teaches (docs/learning-hub.md → Subjects), in the order it is shown. */
 export const LEARN_SUBJECTS = [
   { id: 'sub-science', label: 'Science and Technology', text: 'Light, atoms, chips and the machines built on them', group: 'subjects' },
   { id: 'sub-space', label: 'Space and Astronomy', text: 'Dark matter, distant worlds and dust from an asteroid', group: 'subjects' },
@@ -506,6 +517,8 @@ export interface LearnSubjectIndex {
 
 export const LEARN_MODULES = [
   ...LEARN_SUBJECTS,
+  { id: 'news', label: 'Daily Global News', text: 'New headlines every day, in your language', group: 'reading' },
+  { id: 'books', label: 'Free E-Book Library', text: 'Classics to read here and open textbooks', group: 'reading' },
   { id: 'globe', label: 'World Explorer', text: 'Turn the whole world in 3D and open any country', group: 'explore' },
   { id: 'countries', label: 'Countries', text: 'Every country and territory, with sources', group: 'explore' },
   { id: 'flags', label: 'Flags of the World', text: 'All flags, by continent', group: 'explore' },
