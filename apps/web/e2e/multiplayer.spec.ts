@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 
 /**
  * Find an Opponent (docs/multiplayer.md): two people who are not connected, from the search to the
@@ -69,6 +69,30 @@ async function meet(pages: Page[], section: 'games' | 'brain', game: string) {
   await Promise.all(pages.map((p) => p.getByTestId('match-accept').click()));
 }
 
+/** Answers the sums as long as the run is on the screen. */
+async function answer(p: Page, run: Locator) {
+  const input = p.getByTestId('math-input');
+  let last = '';
+  while (await run.count()) {
+    const text = await p
+      .getByTestId('math-prompt')
+      .innerText({ timeout: 500 })
+      .catch(() => '');
+    const m = /(\d+)\s*([+−×÷-])\s*(\d+)/.exec(text);
+    if (!m || text === last || !(await input.isEnabled().catch(() => false))) {
+      await p.waitForTimeout(100);
+      continue;
+    }
+    const [x, y] = [Number(m[1]), Number(m[3])];
+    const value = { '+': x + y, '×': x * y, '÷': x / y }[m[2]!] ?? x - y;
+    // Answers quicker than a person could give are refused.
+    await p.waitForTimeout(400);
+    await input.fill(String(value), { timeout: 2000 }).catch(() => undefined);
+    await input.press('Enter', { timeout: 2000 }).catch(() => undefined);
+    last = text;
+  }
+}
+
 test('Games: strangers meet, play to the result and play again', async ({ browser, isMobile }) => {
   const [a, b] = await Promise.all([
     person(browser, 'Ana', isMobile),
@@ -123,30 +147,10 @@ test('Brain Arena: the same round for both, and the better score wins', async ({
     await b.getByTestId('math-prompt').innerText(),
   );
 
-  const answer = async (p: Page) => {
-    const run = p.getByTestId('battle-run');
-    const input = p.getByTestId('math-input');
-    let last = '';
-    while (await run.count()) {
-      const text = await p
-        .getByTestId('math-prompt')
-        .innerText({ timeout: 500 })
-        .catch(() => '');
-      const m = /(\d+)\s*([+−×÷-])\s*(\d+)/.exec(text);
-      if (!m || text === last || !(await input.isEnabled().catch(() => false))) {
-        await p.waitForTimeout(100);
-        continue;
-      }
-      const [x, y] = [Number(m[1]), Number(m[3])];
-      const value = { '+': x + y, '×': x * y, '÷': x / y }[m[2]!] ?? x - y;
-      // Answers quicker than a person could give are refused.
-      await p.waitForTimeout(400);
-      await input.fill(String(value), { timeout: 2000 }).catch(() => undefined);
-      await input.press('Enter', { timeout: 2000 }).catch(() => undefined);
-      last = text;
-    }
-  };
-  await Promise.all([answer(a), b.getByRole('button', { name: /^Leave \(counts/ }).click()]);
+  await Promise.all([
+    answer(a, a.getByTestId('battle-run')),
+    b.getByRole('button', { name: /^Leave \(counts/ }).click(),
+  ]);
   await Promise.all([a, b].map((p) => p.getByTestId('match-after').waitFor()));
   await expect(a.getByText('You won!')).toBeVisible();
   await expect(a.getByText(/1[0-5] of 15 right/)).toBeVisible();
@@ -418,5 +422,78 @@ test('roulette: a free player and a game by chance', async ({ browser, isMobile 
         .waitFor({ timeout: 30_000 }),
     ),
   );
+  await Promise.all([a, b].map((p) => p.context().close()));
+});
+
+for (const section of ['games', 'brain'] as const)
+  test(`${section}: the weekly cup takes strangers and opens its game`, async ({
+    browser,
+    isMobile,
+  }) => {
+    const [a, b] = await Promise.all([
+      person(browser, 'Ana', isMobile),
+      person(browser, 'Bo', isMobile),
+    ]);
+    await Promise.all([a, b].map((p) => p.goto(`/app?s=${section}`)));
+    const cup = (p: Page) => p.getByTestId('cup-score');
+    const count = async () => Number(/(\d+) players?/.exec(await cup(a).innerText())?.[1]);
+    await cup(a).getByRole('button', { name: 'Sign up' }).click();
+    await cup(a).getByRole('button', { name: 'Play now' }).waitFor();
+    const before = await count();
+    await cup(b).getByRole('button', { name: 'Sign up' }).click();
+    // The other one's sign-up arrives by itself, under a player name.
+    await expect.poll(count, { timeout: 15_000 }).toBe(before + 1);
+    await cup(a).getByRole('button', { name: 'Standings' }).click();
+    const page = a.getByTestId('tournament-page');
+    await expect(page.getByText(/\w+ \w+ \d{4}/).first()).toBeVisible();
+    await expect(page.getByText('Bo Demo')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Play now' }).click();
+    await expect(
+      section === 'brain' ? a.getByTestId('brain-play') : a.getByRole('dialog'),
+    ).toBeVisible();
+    await Promise.all([a, b].map((p) => p.context().close()));
+  });
+
+test('a cup of one’s own: sign up, play, and both see the same standings', async ({
+  browser,
+  isMobile,
+}) => {
+  const [a, b] = await Promise.all([
+    person(browser, 'Ana', isMobile),
+    person(browser, 'Bo', isMobile),
+  ]);
+  const name = `Sums ${randomUUID().slice(0, 4).replace(/\d/g, 'x')}`;
+  await a.goto('/app?s=brain');
+  await a.getByTestId('cup-score').getByRole('button', { name: 'Standings' }).click();
+  await a.getByRole('button', { name: 'All tournaments' }).click();
+  await a.getByRole('button', { name: 'New tournament' }).click();
+  const form = a.getByTestId('tournament-form');
+  await form.getByLabel('Name').fill(name);
+  await form.getByLabel('Game').selectOption('brain-quickcalc');
+  await form.getByLabel('Format').selectOption('score');
+  await expect(form.getByText(/no points are won or lost/)).toBeVisible();
+  await a.getByRole('button', { name: 'Create tournament' }).click();
+  await a.getByRole('button', { name: 'Sign up' }).click();
+
+  await b.goto('/app?s=brain');
+  await b.getByTestId('cup-score').getByRole('button', { name: 'Standings' }).click();
+  await b.getByRole('button', { name: 'All tournaments' }).click();
+  await b.getByRole('button', { name: new RegExp(name) }).click();
+  await b.getByRole('button', { name: 'Sign up' }).click();
+  await a.getByRole('button', { name: 'Start now' }).click();
+
+  // It started on the other device: the button to play is there by itself.
+  await b.getByRole('button', { name: 'Play now' }).click();
+  await b.getByTestId('brain-level-easy').click();
+  await b.getByTestId('brain-play').click();
+  await b.getByTestId('math-prompt').waitFor({ timeout: 30_000 });
+  await answer(b, b.getByTestId('math-prompt'));
+  await b.getByTestId('brain-result').waitFor();
+
+  // The result is on the other one's screen by itself.
+  const row = a.getByTestId('standings').getByRole('listitem');
+  await expect(row).toHaveCount(1, { timeout: 15_000 });
+  await expect(row).toContainText(/\w+ \w+ \d{4}/);
+  await expect(row).toContainText('1 played');
   await Promise.all([a, b].map((p) => p.context().close()));
 });

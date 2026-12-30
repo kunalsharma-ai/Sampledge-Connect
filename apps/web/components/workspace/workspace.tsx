@@ -1395,6 +1395,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
           return setModule('brain');
         }
         setGameRoomId(`find:${id}`);
+      } else if (/^tournament:.+:brain$/.test(n.messageId)) {
+        setBrainRoomId(n.messageId);
+        return setModule('brain');
       } else if (
         n.kind !== 'game_daily' &&
         (n.kind !== 'game_achievement' || /^(season|cheer):/.test(n.messageId))

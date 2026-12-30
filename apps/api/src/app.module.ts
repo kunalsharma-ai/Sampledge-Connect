@@ -244,6 +244,7 @@ import { CompetitionService } from './games-hub/competition.service.js';
 import { MissionsService } from './games-hub/missions.service.js';
 import { TeamsService } from './games-hub/teams.service.js';
 import { TournamentsService } from './games-hub/tournaments.service.js';
+import { OpenCupsService } from './games-hub/open-cups.service.js';
 import { FameService } from './games-hub/fame.service.js';
 import { GamesControlService } from './games-hub/control.service.js';
 import { GameRewardsController, GameRewardsService } from './games-hub/game-rewards.service.js';
@@ -988,6 +989,7 @@ export class AppModule {
         MissionsService,
         TeamsService,
         TournamentsService,
+        OpenCupsService,
         FameService,
         GamesControlService,
         GameRewardsService,

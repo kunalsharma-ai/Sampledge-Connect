@@ -12,6 +12,20 @@ Stage 4 of the gamification brief (2026-12-17). Builds on the Games hub (`docs/g
 - The sweep (every 10 s under the Games hub lock) starts tournaments, decides rounds, opens the next round and finishes. Each step is guarded by a revision number, so it never runs twice.
 - Notifications: started, next round, knocked out, final result. They open Games → Tournaments.
 
+## Open cups (SampConnect Network)
+
+For everybody on the Network and in the panels, in Games and in Brain Arena. Service `open-cups.service.ts`, migration `204-open-cups`.
+
+- **Weekly cups** are made by the server, once per section and week (`series`, unique): a **weekly cup** (Monday 00:00 UTC to Sunday, the best checked result of the week ranks, sign up at any time) and a **Friday knockout** (sign up until Friday 12:00 UTC, then one round a day, up to 64 players). `weeklyCups()` picks the games in turn from those strangers may play; games switched off in the settings are left out. A server that starts late in the week makes what can still be played.
+- **Prizes** 300 / 150 / 75 points (`WEEKLY_PRIZES`), only when at least four people really played (`WEEKLY_MIN_PLAYED`), and only for places of people who played.
+- **A cup of one's own**: any member may set one up, two at a time. It is for fun: no prizes, no match points, no description, and the name is checked like the chat of a match.
+- **Who may take part** is decided by the rules of Find an Opponent (`MatchPeople`, docs/multiplayer.md): no teens, only sections that are on, closed accounts are taken out when it starts and when places are given. The same holds for the season board and its prizes.
+- **Names**: players see each other's player names. Texts that several people read (results in the bell, the moments feed) never hold a real name.
+- **Live**: whoever looked at the cups in the last 15 minutes is told when something changes, at most once in 1.5 seconds.
+- Nobody gets a message about new cups; they stand on the first page of both sections and in the Gaming Arena.
+
+Tournaments inside a company stay as described above.
+
 ## Seasons
 
 - A season is a calendar quarter (default) or month, in UTC. Season points are all verified game points in the season (people who hid themselves from leaderboards are left out).

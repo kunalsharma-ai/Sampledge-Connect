@@ -175,7 +175,10 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
           ? ({
               pathname: '/games/tournaments',
               params: n.messageId.startsWith('tournament:')
-                ? { id: n.messageId.split(':')[1] }
+                ? {
+                    id: n.messageId.split(':')[1],
+                    ...(n.messageId.endsWith(':brain') ? { section: 'brain' } : {}),
+                  }
                 : {},
             } as Href)
           : n.kind === 'game_daily' || n.kind === 'game_achievement'

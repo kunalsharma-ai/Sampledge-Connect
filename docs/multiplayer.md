@@ -174,6 +174,10 @@ six-character code; `/app?s=games&room=CODE` is a link straight into one, also a
 tried 10 times a minute. A room nobody joins closes after 30 minutes. History and the best players
 per game are on the same screen.
 
+## Weekly cups
+
+Both sections have cups for everybody: docs/game-tournaments.md → Open cups.
+
 ## Points
 
 Matches use the points Games already gives; there is no stake and nothing moves from one player to

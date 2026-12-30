@@ -1505,6 +1505,10 @@ export interface GameTournamentDoc extends TenantOwned {
   rev: number;
   finishedAt: Date | null;
   reason: string | null;
+  /** Weekly cups of SampConnect: made once per section and week. */
+  series?: string;
+  /** Made by a member of the Network: for fun, no points at all. */
+  noPoints?: boolean;
 }
 /** A settled season (one per workspace and season key). */
 export interface GameSeasonDoc extends TenantOwned {

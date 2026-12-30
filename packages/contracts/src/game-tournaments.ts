@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { ClientIdSchema } from './ids.js';
 import { STAKES, type Stakes } from './game-competition.js';
+import { DAILY_GAMES, HUB_GAME_BY_ID, hubGameTitle } from './games-hub.js';
+import { BRAIN_GAMES } from './brain-registry.js';
+import { matchableGame } from './games-match.js';
 
 /**
  * Tournaments and seasons (docs/game-tournaments.md).
@@ -205,6 +208,80 @@ export function seasonLabel(key: string): string {
   return mm ? `${MONTHS[Number(mm[2]) - 1]} ${mm[1]} season` : key;
 }
 
+// ---------------------------------------------------------------- weekly cups (pure)
+
+export type CupSection = 'games' | 'brain';
+/** Points of the official weekly cups for places 1 to 3. */
+export const WEEKLY_PRIZES = [300, 150, 75];
+/** Prizes are paid only when at least this many people really played. */
+export const WEEKLY_MIN_PLAYED = 4;
+export const WEEKLY_MAX_PLAYERS = 1000;
+/** Cups of their own that one member of the Network may have open at a time. */
+export const OWN_CUPS_MAX = 2;
+
+export interface WeeklyCup {
+  /** Unique for ever: a cup is made once, on any number of servers. */
+  series: string;
+  section: CupSection;
+  name: string;
+  game: string;
+  format: TournamentFormat;
+  startsAt: Date;
+  hours: number;
+  maxPlayers: number;
+}
+
+/** Monday 00:00 UTC of the week `d` is in. */
+export function cupWeekStart(d: Date): Date {
+  const day = (d.getUTCDay() + 6) % 7;
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day));
+}
+
+/** Games everybody can play alone at any time, with a result the server has checked. */
+export const CUP_GAMES: Record<CupSection, string[]> = {
+  games: DAILY_GAMES.filter((g) => matchableGame(HUB_GAME_BY_ID[g])),
+  brain: BRAIN_GAMES.filter((g) => matchableGame(g)).map((g) => g.id),
+};
+
+/**
+ * The cups of this week, the same for everybody: per section one for the best result of the week
+ * (come in at any time) and one knockout that starts on Friday at 12:00 UTC.
+ */
+export function weeklyCups(now: Date, off: readonly string[] = []): WeeklyCup[] {
+  const start = cupWeekStart(now);
+  const n = Math.round(start.getTime() / 604_800_000);
+  const key = start.toISOString().slice(0, 10);
+  return (['games', 'brain'] as const).flatMap((section): WeeklyCup[] => {
+    const pool = CUP_GAMES[section].filter((g) => !off.includes(g));
+    if (!pool.length) return [];
+    const week = pool[n % pool.length]!;
+    const duel = pool[(n + Math.floor(pool.length / 2)) % pool.length]!;
+    const label = section === 'brain' ? 'Brain ' : '';
+    return [
+      {
+        series: `weekly:${section}:${key}`,
+        section,
+        name: `Weekly ${label}Cup: ${hubGameTitle(week)}`.slice(0, 60),
+        game: week,
+        format: 'score',
+        startsAt: start,
+        hours: 168,
+        maxPlayers: WEEKLY_MAX_PLAYERS,
+      },
+      {
+        series: `knockout:${section}:${key}`,
+        section,
+        name: `Friday ${label}Knockout: ${hubGameTitle(duel)}`.slice(0, 60),
+        game: duel,
+        format: 'knockout',
+        startsAt: new Date(start.getTime() + 4.5 * 86_400_000),
+        hours: 24,
+        maxPlayers: 64,
+      },
+    ];
+  });
+}
+
 // ---------------------------------------------------------------- views
 
 export interface TournamentPlayerView {
@@ -261,6 +338,13 @@ export interface TournamentView {
   playerCount: number;
   joined: boolean;
   canManage: boolean;
+  section: CupSection;
+  /** One of the weekly cups made by SampConnect. */
+  official: boolean;
+  /** Prizes need this many people who really played; null without such a rule. */
+  minPlayed: number | null;
+  /** Sign-up is open for you now (a weekly best-score cup takes people while it runs). */
+  canJoin: boolean;
   /** Knockout: points per match from the competitive rules (kind `tournament`). */
   preview: { win: number; loss: number; deducts: boolean } | null;
   podium: { place: number; userId: string; name: string; prize: number }[];

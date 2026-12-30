@@ -29,6 +29,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
 import { StreaksService } from '../streaks/streaks.service.js';
+import type { OpenRules } from './tournaments.service.js';
 import { CompetitionService } from './competition.service.js';
 import { startOfWeek } from './periods.js';
 
@@ -45,6 +46,9 @@ const ACH = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
  */
 @Injectable()
 export class FameService {
+  /** Set by OpenCupsService. */
+  open: Pick<OpenRules, 'names'> | null = null;
+
   constructor(
     private readonly db: TenantDb,
     private readonly streaks: StreaksService,
@@ -451,7 +455,9 @@ export class FameService {
       ...seasons.flatMap((x) => x.results.map((r) => r.userId)),
       ...achievements.map((a) => a.userId),
     ];
-    const names = await this.names(ctx.tenantId, people);
+    // The names stand inside sentences here, so nothing can hide them later on.
+    const names =
+      (await this.open?.names(ctx.tenantId, people)) ?? (await this.names(ctx.tenantId, people));
     const nm = (u: string) => (u === ctx.userId ? 'You' : (names.get(u) ?? 'Someone'));
     const ok = (u: string) => u === ctx.userId || !hidden.has(u);
     const raw: Omit<GamesFeedItem, 'cheers' | 'cheered' | 'canCheer'>[] = [];

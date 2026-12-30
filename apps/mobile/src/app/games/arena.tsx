@@ -40,6 +40,7 @@ import {
 } from '../../components/games/match/Battle';
 import { GamePicker } from '../../components/games/match/MatchLayer';
 import { OnlinePlayersCard } from '../../components/games/match/Online';
+import { WeeklyCups } from '../../components/games/WeeklyCups';
 import { PlayerFace, recordLine } from '../../components/games/match/PlayerFace';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -122,6 +123,7 @@ function GamingArenaScreen() {
             <>
               <FindOpponentHero section={section} arenaLink={false} />
               <OnlinePlayersCard section={section} />
+              <WeeklyCups section={section} />
               {error ? <Text tone="danger">{error}</Text> : null}
               <Card icon="enter" title="Open rooms">
                 {arena.rooms.length ? (

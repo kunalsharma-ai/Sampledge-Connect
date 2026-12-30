@@ -54,6 +54,7 @@ import {
   roomModeLabel,
 } from './battle';
 import { PlayerFace, recordLine } from './player-face';
+import { WeeklyCups } from '../tournaments';
 import './match.css';
 
 /** The arena's numbers, fresh while the screen is open. `refused`: not open for this account. */
@@ -559,10 +560,15 @@ const Nothing = ({ children }: { children: React.ReactNode }) => (
 export function GamingArenaPage({
   section,
   onRoom,
+  onCup,
+  onPlay,
   other,
 }: {
   section: Section;
   onRoom: (roomId: string) => void;
+  /** Opens a cup, and a game to play it for a cup. */
+  onCup: (id: string) => void;
+  onPlay: (game: string) => void;
   other?: { to: 'work' | 'network'; go: () => void } | null;
 }) {
   const finder = useFinder();
@@ -608,6 +614,7 @@ export function GamingArenaPage({
     <div className="flex flex-col gap-5" data-testid="gaming-arena">
       <FindOpponentHero section={section} other={other} />
       <OnlinePlayersCard section={section} />
+      <WeeklyCups section={section} onOpen={onCup} onPlay={onPlay} />
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <Card icon={<DoorOpen />} title="Open rooms" id="arena-rooms" sub="Anyone can join">
           {arena.rooms.length ? (
