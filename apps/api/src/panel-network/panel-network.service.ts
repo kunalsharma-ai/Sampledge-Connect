@@ -1145,7 +1145,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     if (!['listed', 'waiting', 'left'].includes(doc.state))
       throw forbidden('SampConnect is not open for this account');
     if (what === 'join' && doc.terms?.version !== SAM_TERMS_VERSION)
-      throw new AppError('FORBIDDEN', 'Read and accept the SAM Network Terms first', {
+      throw new AppError('FORBIDDEN', 'Read and accept the SampConnect Terms first', {
         reason: 'terms',
       });
     const now = new Date();
