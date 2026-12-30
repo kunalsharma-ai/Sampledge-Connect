@@ -69,7 +69,7 @@ function RoomScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const api = useGamesApi();
   const { selfId, engine } = useWorkspace();
-  const { height: screenH } = useWindowDimensions();
+  const { height: screenH, width: screenW } = useWindowDimensions();
   const peopleName = useGamePeople();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -92,6 +92,14 @@ function RoomScreen() {
   );
   const starting = useMatchStart(room, now);
   const [scrollOn, setScrollOn] = useState(true);
+  // Live games need the corner under the thumb: the chat button goes beside the table, or between
+  // the buttons of the ring.
+  const liveGame =
+    room?.kind === 'live' && room.status === 'active' ? (room.board as LiveRoomState).game : null;
+  const tableH = Math.round(Math.min(screenH * 0.58, Math.max(300, (screenW - 130) / 0.655)));
+  const chatPlace = liveGame
+    ? { width: 46, height: 46, right: liveGame === 'puckclash' ? 8 : (screenW - 46) / 2 }
+    : null;
   // Both pressed Play again: on to the next match.
   const next = room?.match?.nextRoomId;
   // With more than two only those who pressed Play again go on.
@@ -349,7 +357,7 @@ function RoomScreen() {
           game={(room.board as LiveRoomState).game}
           seat={room.mySeat as 0 | 1}
           names={[names[0]!, names[1]!]}
-          maxHeight={Math.round(screenH * 0.58)}
+          maxHeight={tableH}
           onInput={(m) => engine.playLive({ roomId: room.roomId, ...m })}
           listen={(fn) => engine.events.on('gameLive', (s) => s.roomId === room.roomId && fn(s))}
           onHold={(on) => setScrollOn(!on)}
@@ -575,10 +583,10 @@ function RoomScreen() {
       {/* Guests can't see the members' chat: a room with guests has one chat for everyone. */}
       {match ? (
         room.status === 'lobby' || room.status === 'active' || room.status === 'finished' ? (
-          <MatchChat room={room} me={selfId} setRoom={setRoom} onBlocked={exit} />
+          <MatchChat room={room} me={selfId} setRoom={setRoom} onBlocked={exit} place={chatPlace} />
         ) : null
       ) : withGuests ? null : (
-        <RoomChatButton room={room} />
+        <RoomChatButton room={room} place={chatPlace} />
       )}
     </Screen>
   );

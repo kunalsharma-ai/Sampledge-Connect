@@ -14,6 +14,7 @@ import {
   StyleSheet,
   TextInput,
   View,
+  type ViewStyle,
 } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
 import type { LocalMessage } from '../../db/store';
@@ -35,7 +36,7 @@ const TYPING_TTL_MS = 6000;
  * floating button with an unread count opens a bottom sheet over the lower half, so the board
  * stays visible above it. Messages go through the phone's offline outbox like any chat.
  */
-export function RoomChatButton({ room }: { room: RoomView }) {
+export function RoomChatButton({ room, place }: { room: RoomView; place?: ViewStyle | null }) {
   const api = useGamesApi();
   const { selfId } = useWorkspace();
   const nameOf = usePeople();
@@ -73,7 +74,7 @@ export function RoomChatButton({ room }: { room: RoomView }) {
         accessibilityRole="button"
         accessibilityLabel={unread ? `Open game chat, ${unread} unread` : 'Open game chat'}
         testID="room-chat-button"
-        style={[styles.fab, { backgroundColor: c.accent, shadowColor: '#000' }]}
+        style={[styles.fab, { backgroundColor: c.accent, shadowColor: '#000' }, place]}
       >
         <Ionicons name="chatbubbles" size={26} color={c.onAccent} />
         {unread ? (
