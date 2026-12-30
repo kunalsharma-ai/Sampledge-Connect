@@ -8,6 +8,7 @@ import {
   Ban,
   Check,
   Copy,
+  Link2,
   Crown,
   Flag,
   MessageCircle,
@@ -37,6 +38,7 @@ import { ConfirmDialog } from '../confirm-dialog';
 import { openMatchRoom, useFinder } from './finder';
 import { PointsNote } from '../../rewards/policy';
 import { PlayerFace } from './player-face';
+import { roomLink } from '@/lib/room-link';
 import './match.css';
 
 type SetRoom = React.Dispatch<React.SetStateAction<RoomView | null>>;
@@ -200,7 +202,7 @@ export function RoomCode({ room, game }: { room: RoomView; game: HubGame }) {
   const { toast } = useToast();
   const code = room.match?.code;
   if (!code || room.status !== 'lobby') return null;
-  const text = `Play ${game.title} with me on SampConnect. Open Games, go to the Gaming Arena and enter the room code ${code}`;
+  const text = `Play ${game.title} with me on SampConnect. Open Games, go to the Gaming Arena and enter the room code ${code}, or use this link: ${roomLink(code)}`;
   const copy = async (t: string, done: string) => {
     try {
       await navigator.clipboard.writeText(t);
@@ -230,6 +232,14 @@ export function RoomCode({ room, game }: { room: RoomView; game: HubGame }) {
         onClick={() => void copy(code, 'Code copied')}
       >
         <Copy /> Copy code
+      </Button>
+      <Button
+        variant="ghost"
+        className="border border-white/40 text-white hover:bg-white/15 hover:text-white"
+        onClick={() => void copy(roomLink(code), 'Link copied')}
+        data-testid="room-link"
+      >
+        <Link2 /> Copy link
       </Button>
       <Button
         variant="ghost"

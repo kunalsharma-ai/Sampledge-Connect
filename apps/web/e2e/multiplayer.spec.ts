@@ -152,3 +152,125 @@ test('Brain Arena: the same round for both, and the better score wins', async ({
   await expect(a.getByText(/1[0-5] of 15 right/)).toBeVisible();
   await Promise.all([a, b].map((p) => p.context().close()));
 });
+
+for (const [section, one, two] of [
+  ['games', 'chess', 'fourinrow'],
+  ['brain', 'brain-quickcalc', 'brain-sequence'],
+] as const)
+  test(`${section}: two people who look for different games still meet`, async ({
+    browser,
+    isMobile,
+  }) => {
+    const [a, b] = await Promise.all([
+      person(browser, 'Ana', isMobile),
+      person(browser, 'Bo', isMobile),
+    ]);
+    await Promise.all(
+      [a, b].map(async (p, i) => {
+        await p.goto(`/app?s=${section}`);
+        await p.getByTestId('find-opponent-game').click();
+        await p.getByTestId(`pick-${i ? two : one}`).click();
+      }),
+    );
+    await Promise.all([a, b].map((p) => p.getByTestId('match-offer').waitFor({ timeout: 25_000 })));
+    // One of them sees that the other game is on the table and asks for their own.
+    const swap = (p: Page) => p.getByTestId('match-swap');
+    const x = (await swap(a).count()) ? a : b;
+    const y = x === a ? b : a;
+    await swap(x).click();
+    await expect(y.getByTestId('match-swap')).toBeVisible();
+    await y.getByTestId('match-accept').click();
+    await Promise.all(
+      [a, b].map((p) =>
+        p
+          .getByTestId('game-room')
+          .or(p.getByTestId('battle-run'))
+          .first()
+          .waitFor({ timeout: 30_000 }),
+      ),
+    );
+    await Promise.all([a, b].map((p) => p.context().close()));
+  });
+
+for (const [section, game] of [
+  ['games', 'tictactoe'],
+  ['brain', 'brain-quickcalc'],
+] as const)
+  test(`${section}: challenge a player from the online list`, async ({ browser, isMobile }) => {
+    const [a, b] = await Promise.all([
+      person(browser, 'Ana', isMobile),
+      person(browser, 'Bo', isMobile),
+    ]);
+    // Bo gets a player name, then does something else in the app: being online is enough.
+    const name = `Comet ${randomUUID().slice(0, 6)}`;
+    await b.goto('/app?s=games');
+    await b.getByTestId('find-opponent').waitFor();
+    const put = await b.evaluate(
+      async ([url, name]) => {
+        const token = await new Promise<string>((done) => {
+          const real = window.fetch;
+          window.fetch = (...x) => {
+            const h = new Headers((x[1]?.headers ?? {}) as HeadersInit);
+            const t = h.get('authorization');
+            if (t) {
+              window.fetch = real;
+              done(t);
+            }
+            return real(...x);
+          };
+        });
+        const r = await fetch(`${url}/v1/games/me/name`, {
+          method: 'PUT',
+          headers: { authorization: token, 'content-type': 'application/json' },
+          body: JSON.stringify({ name }),
+        });
+        return r.status;
+      },
+      [API, name],
+    );
+    expect(put).toBe(200);
+    await b.goto('/app?s=network-home');
+
+    await a.goto(`/app?s=${section}`);
+    const ask = async () => {
+      await a.getByTestId('player-search').fill(name);
+      const row = a.getByTestId('online-player').filter({ hasText: name });
+      await row.getByTestId('challenge-player').click();
+      await a.getByTestId(`pick-${game}`).first().click();
+      await expect(a.getByTestId('challenge-asked')).toBeVisible();
+      await b.getByTestId('challenge-card').waitFor();
+    };
+    await ask();
+    await b.getByTestId('challenge-decline').click();
+    await expect(a.getByText(/can’t play now/)).toBeVisible();
+    await ask();
+    await a.getByTestId('challenge-cancel').click();
+    await expect(b.getByTestId('challenge-card')).toHaveCount(0);
+    await ask();
+    await b.getByTestId('challenge-accept').click();
+    await Promise.all(
+      [a, b].map((p) =>
+        p
+          .getByTestId('game-room')
+          .or(p.getByTestId('battle-run'))
+          .first()
+          .waitFor({ timeout: 30_000 }),
+      ),
+    );
+    await Promise.all([a, b].map((p) => p.context().close()));
+  });
+
+test('a link opens a private room', async ({ browser, isMobile }) => {
+  const [a, b] = await Promise.all([
+    person(browser, 'Ana', isMobile),
+    person(browser, 'Bo', isMobile),
+  ]);
+  await a.goto('/app?s=games');
+  await a.getByTestId('open-arena').click();
+  await a.getByTestId('room-private').click();
+  await a.getByTestId('room-create').click();
+  const code = (await a.getByTestId('room-code-text').innerText()).trim();
+  await b.goto(`/app?s=games&room=${code}`);
+  await Promise.all([a, b].map((p) => p.getByTestId('match-countdown').waitFor()));
+  await Promise.all([a, b].map((p) => p.context().close()));
+});

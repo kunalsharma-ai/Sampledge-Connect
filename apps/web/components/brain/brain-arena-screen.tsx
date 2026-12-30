@@ -63,6 +63,7 @@ import {
 } from './stages';
 import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from '../games/match/arena';
 import { useFinder, useSoloPresence } from '../games/match/finder';
+import { OnlinePlayersCard } from '../games/match/online';
 import './brain.css';
 import { avatarUrl } from '../workspace/helpers';
 import { RankCard } from '../rankings/rank-card';
@@ -233,6 +234,7 @@ export function BrainArenaScreen({
               onArena={() => setView({ kind: 'arena' })}
               other={otherAccount}
             />
+            <OnlinePlayersCard section="brain" />
             <FloatingFind section="brain" />
           </>
         }

@@ -5,6 +5,7 @@
  * always there in both sections. The server decides who plays whom; this only shows it.
  */
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { Check, Search, SkipForward, Swords, X } from 'lucide-react';
 import {
   anyGameById,
@@ -13,14 +14,21 @@ import {
   matchableGame,
   SEEK_BEAT_MS,
   sectionOfGame,
+  hubGameTitle,
   type FindOpponentRequest,
+  type GameChallenge,
   type HubGame,
   type MatchFinder,
+  type MyChallenges,
+  type OnlinePlayer,
   type PlayerCard,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
 import { useEngineChange } from '@/lib/engine';
 import { useGamesApi } from '@/lib/games-hub';
+import { takeRoomCode } from '@/lib/room-link';
+import { useClock } from './clock';
+import { AskedCard, ChallengeCard, FreePlayers } from './online';
 import { PlayerFace, recordLine } from './player-face';
 import './match.css';
 
@@ -44,6 +52,10 @@ interface Finder {
   /** The game being played alone now, so somebody waiting for it can be offered. */
   setSolo: (game: string | null) => void;
   openRoom: (roomId: string, game: string) => void;
+  /** Asks this player for a game; the game is picked first. */
+  challenge: (p: OnlinePlayer, s: Section) => void;
+  /** The player you asked and who hasn't answered yet. */
+  asked: { key: string } | null;
 }
 const FinderContext = React.createContext<Finder | null>(null);
 /** null where nobody can be matched (a guest's page, a preview). */
@@ -112,11 +124,14 @@ export const openMatchRoom = {
 export function MatchProvider({
   section,
   onRoom,
+  visible = true,
   children,
 }: {
   /** The section on the screen; null anywhere else in the app. */
   section: Section | null;
   onRoom: (roomId: string, game: string) => void;
+  /** This account is on the screen (a person can have two). */
+  visible?: boolean;
   children: React.ReactNode;
 }) {
   const api = useGamesApi();
@@ -125,7 +140,10 @@ export function MatchProvider({
   const [looking, setLookingState] = React.useState(false);
   const [small, setSmall] = React.useState(false);
   const [picking, setPicking] = React.useState<Section | null>(null);
-  const [offer, setOffer] = React.useState<string | null>(null);
+  const [offer, setOffer] = React.useState<Waiting | null>(null);
+  const [asking, setAsking] = React.useState<{ p: OnlinePlayer; s: Section } | null>(null);
+  const [duels, setDuels] = React.useState<MyChallenges | null>(null);
+  const [asked, setAsked] = React.useState<{ key: string; id: string } | null>(null);
   const [solo, setSolo] = React.useState<string | null>(null);
   const opened = React.useRef<string | null>(null);
   const mine = React.useRef(false);
@@ -155,6 +173,87 @@ export function MatchProvider({
     const was = openMatchRoom.get();
     if (was) roomRef.current(was.roomId, was.game);
   }, []);
+  React.useEffect(() => {
+    if (!visible) return;
+    // Came with a link to a private room.
+    const code = takeRoomCode();
+    if (code)
+      void api.match
+        .join({ code })
+        .then((r) => roomRef.current(r.roomId, r.game))
+        .catch((e) => toast({ title: (e as Error).message, tone: 'danger' }));
+  }, [visible, api, toast]);
+  /** Challenges this tab asked or accepted: only here their game opens by itself. */
+  const duel = React.useRef(new Set<string>());
+  const said = React.useRef(new Set<string>());
+  const takeDuels = React.useCallback(
+    (m: MyChallenges) => {
+      setDuels(m);
+      for (const c of m.challenges) {
+        if (c.status === 'open' || said.current.has(c.id) || !duel.current.has(c.id)) continue;
+        said.current.add(c.id);
+        setAsked((a) => (a?.id === c.id ? null : a));
+        if (c.status === 'accepted' && c.roomId) {
+          setLooking(false);
+          roomRef.current(c.roomId, c.game);
+        } else if (c.mine && c.status === 'declined')
+          toast({ title: `${c.them.name} can’t play now. Ask somebody else`, tone: 'info' });
+        else if (c.mine && c.status === 'expired')
+          toast({ title: `${c.them.name} didn’t answer in time`, tone: 'info' });
+      }
+    },
+    [setLooking, toast],
+  );
+  const loadDuels = React.useCallback(
+    () =>
+      void api.match
+        .challenges()
+        .then((m) => {
+          // After a reload your own open question still belongs to this tab.
+          for (const c of m.challenges)
+            if (c.mine && c.status === 'open' && document.visibilityState === 'visible')
+              duel.current.add(c.id);
+          takeDuels(m);
+        })
+        .catch(() => {}),
+    [api, takeDuels],
+  );
+  React.useEffect(loadDuels, [loadDuels]);
+  const openDuels = (duels?.challenges ?? []).filter((c) => c.status === 'open');
+  const busyAsking = openDuels.some((c) => c.mine);
+  // The news normally comes by itself; this is for a connection that was away for a moment.
+  React.useEffect(() => {
+    if (!busyAsking) return;
+    const id = setInterval(loadDuels, 5_000);
+    return () => clearInterval(id);
+  }, [busyAsking, loadDuels]);
+  const ask = async (p: OnlinePlayer, game: string) => {
+    setAsking(null);
+    try {
+      const m = await api.match.challenge({ key: p.key, game });
+      const c = m.challenges.find((x) => x.game === game && (x.mine || x.status === 'accepted'));
+      if (c) {
+        duel.current.add(c.id);
+        if (c.status === 'open') setAsked({ key: p.key, id: c.id });
+      }
+      takeDuels(m);
+    } catch (e) {
+      toast({ title: (e as Error).message, tone: 'info' });
+    }
+  };
+  const answerDuel = async (
+    c: GameChallenge,
+    action: 'accept' | 'decline' | 'cancel' | 'block',
+  ) => {
+    if (action === 'accept') duel.current.add(c.id);
+    if (c.mine) setAsked(null);
+    try {
+      takeDuels(await api.match.answerChallenge(c.id, action));
+    } catch (e) {
+      toast({ title: (e as Error).message, tone: 'info' });
+      loadDuels();
+    }
+  };
   // A reload in the middle of a search carries on with it.
   React.useEffect(() => {
     if (!session.get()) return;
@@ -166,11 +265,12 @@ export function MatchProvider({
       .then(take)
       .catch(() => setLooking(false));
   }, [api, take, setLooking]);
-  useEngineChange(['gameMatch', 'gameWaiting'], (e) => {
+  useEngineChange(['gameMatch', 'gameWaiting', 'gameChallenges'], (e) => {
     if (e.type === 'gameMatch') take(e.finder);
     else if (e.type === 'gameWaiting') {
-      if (!mine.current) setOffer(e.game);
-    } else if (mine.current)
+      if (!mine.current) setOffer({ game: e.game, name: e.name, key: e.key });
+    } else if (e.type === 'gameChallenges') takeDuels(e.mine);
+    else if (mine.current)
       void api.match
         .state()
         .then(take)
@@ -236,10 +336,10 @@ export function MatchProvider({
       // the server drops the search by itself when the beats stop
     }
   }, [api, setLooking]);
-  const answer = async (accept: boolean) => {
+  const answer = async (accept: boolean, swap = false) => {
     if (!state?.offer) return;
     try {
-      take(await api.match.answer(state.offer.offerId, accept));
+      take(await api.match.answer(state.offer.offerId, accept, state.offer.game, swap));
     } catch (e) {
       toast({ title: (e as Error).message, tone: 'info' });
       void api.match
@@ -261,8 +361,10 @@ export function MatchProvider({
       choose: setPicking,
       setSolo,
       openRoom: (roomId, game) => roomRef.current(roomId, game),
+      challenge: (p, s) => setAsking({ p, s }),
+      asked,
     }),
-    [state, looking, find, cancel],
+    [state, looking, find, cancel, asked],
   );
   const big = looking && !small && !!state && state.status !== 'matched';
   return (
@@ -286,11 +388,58 @@ export function MatchProvider({
           onCancel={() => void cancel()}
         />
       ) : null}
-      {offer && !looking && solo === offer ? (
-        <WaitingBanner
-          game={offer}
-          onPlay={() => void find({ game: offer })}
-          onClose={() => setOffer(null)}
+      {/* One column at the top: these never lie on each other. */}
+      {openDuels.length || (offer && !looking)
+        ? createPortal(
+            <div className="pointer-events-none fixed inset-x-3 top-16 z-[70] mx-auto flex max-w-md flex-col gap-2">
+              {duels
+                ? openDuels
+                    .filter((c) => !c.mine)
+                    .slice(0, 2)
+                    .map((c) => (
+                      <ChallengeCard
+                        key={c.id}
+                        challenge={c}
+                        serverNow={duels.serverNow}
+                        onAnswer={(a) => answerDuel(c, a)}
+                      />
+                    ))
+                : null}
+              {duels
+                ? openDuels
+                    .filter((c) => c.mine)
+                    .slice(0, 1)
+                    .map((c) => (
+                      <AskedCard
+                        key={c.id}
+                        challenge={c}
+                        serverNow={duels.serverNow}
+                        onCancel={() => void answerDuel(c, 'cancel')}
+                      />
+                    ))
+                : null}
+              {offer && !looking && !openDuels.length ? (
+                <WaitingBanner
+                  waiting={offer}
+                  solo={!!solo}
+                  onPlay={() =>
+                    void find({ game: offer.game, ...(offer.key ? { wants: offer.key } : {}) })
+                  }
+                  onClose={() => setOffer(null)}
+                />
+              ) : null}
+            </div>,
+            document.body,
+          )
+        : null}
+      {asking ? (
+        <GamePicker
+          section={asking.s}
+          title={`Challenge ${asking.p.name}`}
+          any={false}
+          first={[asking.p.game, ...asking.p.likes].filter((g): g is string => !!g)}
+          onClose={() => setAsking(null)}
+          onPick={(g) => g && void ask(asking.p, g)}
         />
       ) : null}
       {picking ? (
@@ -311,15 +460,36 @@ const waited = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
-/** The server's clock, counted on by this device. */
-function useClock(serverNow: number, every = 250) {
-  const off = React.useMemo(() => serverNow - Date.now(), [serverNow]);
-  const [, tick] = React.useReducer((x: number) => x + 1, 0);
-  React.useEffect(() => {
-    const id = setInterval(tick, every);
-    return () => clearInterval(id);
-  }, [every]);
-  return Date.now() + off;
+/** Somebody real who waits for an opponent. */
+type Waiting = { game: string | null; name?: string; key?: string };
+
+const STEPS = ['Searching', 'Opponent found', 'Accepted', 'Starting'];
+/** Where you are on the way into the game. */
+function Steps({ at }: { at: number }) {
+  return (
+    <ol
+      className="flex flex-wrap justify-center gap-1.5 text-meta font-semibold"
+      aria-label="Status"
+    >
+      {STEPS.map((s, i) => (
+        <li
+          key={s}
+          aria-current={i === at ? 'step' : undefined}
+          className={cn(
+            'flex items-center gap-1 rounded-full px-2.5 py-1',
+            i === at
+              ? 'bg-white text-[#4338CA]'
+              : i < at
+                ? 'bg-white/30'
+                : 'bg-black/20 opacity-80',
+          )}
+        >
+          {i < at ? <Check className="size-3" /> : null}
+          {s}
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 function FinderOverlay({
@@ -332,7 +502,7 @@ function FinderOverlay({
   state: MatchFinder;
   onCancel: () => void;
   onSmall: () => void;
-  onAnswer: (accept: boolean) => Promise<void>;
+  onAnswer: (accept: boolean, swap?: boolean) => Promise<void>;
   onAnyGame: (() => void) | null;
 }) {
   const now = useClock(state.serverNow);
@@ -355,12 +525,18 @@ function FinderOverlay({
         bodyClassName="p-0"
       >
         {offered ? (
-          <OfferCard key={state.offer!.offerId} state={state} now={now} onAnswer={onAnswer} />
+          <OfferCard
+            key={`${state.offer!.offerId}:${state.offer!.game}`}
+            state={state}
+            now={now}
+            onAnswer={onAnswer}
+          />
         ) : (
           <div
             className="sc-match-stage flex flex-col items-center rounded-2xl gap-4 px-5 pb-6 pt-7 text-center text-white"
             data-testid="match-searching"
           >
+            <Steps at={0} />
             <div className="sc-match-radar" aria-hidden>
               <span />
               <span />
@@ -382,18 +558,23 @@ function FinderOverlay({
                 ⏱ {waited(time)}
               </span>
               <span className="rounded-full bg-white/15 px-3 py-1" data-testid="match-waiting">
-                {state.waiting === 0
-                  ? 'Nobody else is waiting right now'
-                  : `${state.waiting} other player${state.waiting === 1 ? '' : 's'} waiting`}
+                {state.waiting
+                  ? `${state.waiting} other player${state.waiting === 1 ? '' : 's'} waiting`
+                  : state.others
+                    ? `${state.others} waiting for another game: you meet in a moment`
+                    : 'Nobody else is waiting right now'}
               </span>
             </div>
+            {!state.waiting && !state.others ? (
+              <FreePlayers section={state.game ? sectionOfGame(state.game) : 'games'} />
+            ) : null}
             {time > 15_000 && !state.waiting ? (
               <p className="max-w-sm text-meta opacity-90">
                 Look around or play the computer meanwhile. We keep looking and tell you the moment
                 somebody is there.
               </p>
             ) : null}
-            <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
+            <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
               <Button
                 className="bg-white text-[#4F46E5] hover:bg-white/90"
                 onClick={onSmall}
@@ -433,7 +614,7 @@ function OfferCard({
 }: {
   state: MatchFinder;
   now: number;
-  onAnswer: (accept: boolean) => Promise<void>;
+  onAnswer: (accept: boolean, swap?: boolean) => Promise<void>;
 }) {
   const offer = state.offer!;
   const [busy, setBusy] = React.useState(false);
@@ -443,10 +624,10 @@ function OfferCard({
   React.useEffect(() => {
     navigator.vibrate?.([80, 60, 80]);
   }, []);
-  const go = async (accept: boolean) => {
+  const go = async (accept: boolean, swap = false) => {
     setBusy(true);
     try {
-      await onAnswer(accept);
+      await onAnswer(accept, swap);
     } finally {
       setBusy(false);
     }
@@ -456,8 +637,20 @@ function OfferCard({
       className="sc-match-stage flex flex-col items-center rounded-2xl gap-5 px-5 pb-6 pt-7 text-center text-white"
       data-testid="match-offer"
     >
-      <div className="text-title font-bold">
-        {g?.emoji} {g?.title}
+      <Steps at={offer.accepted ? (offer.theyAccepted ? 3 : 2) : 1} />
+      <div>
+        <div className="text-title font-bold" data-testid="match-offer-game">
+          {g?.emoji} {g?.title}
+        </div>
+        {offer.yourGame ? (
+          <p className="mt-1 text-meta opacity-90">
+            They want {g?.title}. You asked for {hubGameTitle(offer.yourGame)}.
+          </p>
+        ) : offer.theirGame ? (
+          <p className="mt-1 text-meta opacity-90">
+            They asked for {hubGameTitle(offer.theirGame)}, your game is on the table.
+          </p>
+        ) : null}
       </div>
       <div className="grid w-full grid-cols-[1fr_auto_1fr] items-start gap-2">
         <Side card={offer.me} label="You" ready={offer.accepted} from="left" />
@@ -481,7 +674,7 @@ function OfferCard({
           You’re ready! Waiting for {offer.them.name}… {left}s
         </div>
       ) : (
-        <div className="flex w-full flex-col items-center justify-center gap-2 sm:flex-row">
+        <div className="flex w-full flex-col items-center justify-center gap-2 sm:flex-row sm:flex-wrap">
           <Button
             size="lg"
             className="sc-match-go w-full bg-white text-[#4F46E5] hover:bg-white/90 sm:w-auto"
@@ -491,6 +684,18 @@ function OfferCard({
           >
             <Check /> Accept · {left}s
           </Button>
+          {offer.yourGame ? (
+            <Button
+              size="lg"
+              variant="ghost"
+              className="w-full border border-white/40 text-white hover:bg-white/15 hover:text-white sm:w-auto"
+              disabled={busy}
+              onClick={() => void go(true, true)}
+              data-testid="match-swap"
+            >
+              {anyGameById(offer.yourGame)?.emoji} Ask for {hubGameTitle(offer.yourGame)}
+            </Button>
+          ) : null}
           <Button
             size="lg"
             variant="ghost"
@@ -578,13 +783,16 @@ function SearchingPill({
   );
 }
 
-/** While you play the computer: somebody real is waiting for this game. */
+/** Somebody real is waiting for an opponent, and you are free. */
 function WaitingBanner({
-  game,
+  waiting,
+  solo,
   onPlay,
   onClose,
 }: {
-  game: string;
+  waiting: Waiting;
+  /** Playing the computer now. */
+  solo: boolean;
   onPlay: () => void;
   onClose: () => void;
 }) {
@@ -592,18 +800,22 @@ function WaitingBanner({
     const id = setTimeout(onClose, 20_000);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game]);
-  const g = anyGameById(game);
+  }, [waiting]);
+  const g = waiting.game ? anyGameById(waiting.game) : null;
   return (
     <div
-      className="sc-game-row fixed inset-x-3 top-16 z-[55] mx-auto flex max-w-md flex-wrap items-center gap-3 rounded-2xl border border-accent/40 bg-surface-raised p-3 shadow-2xl"
+      className="sc-game-row pointer-events-auto flex flex-wrap items-center gap-3 rounded-2xl border border-accent/40 bg-surface-raised p-3 shadow-2xl"
       role="status"
       data-testid="match-waiting-banner"
     >
-      <span className="text-3xl">{g?.emoji}</span>
+      <span className="text-3xl">{g?.emoji ?? '🎲'}</span>
       <div className="min-w-0 flex-1">
-        <div className="text-label font-bold">A player is ready for {g?.title}</div>
-        <div className="text-meta text-text-muted">Your game is saved. Play them now?</div>
+        <div className="text-label font-bold">
+          {waiting.name ?? 'A player'} is looking for an opponent
+        </div>
+        <div className="text-meta text-text-muted">
+          {g?.title ?? 'Any game'}. {solo ? 'Your game is saved. ' : ''}Play them now?
+        </div>
       </div>
       <div className="flex gap-2">
         <Button size="sm" onClick={onPlay} data-testid="match-waiting-play">
@@ -630,12 +842,15 @@ export function GamePicker({
   onPick,
   onClose,
   games = MATCH_GAMES[section],
+  first = [],
 }: {
   section: Section;
   title?: string;
   /** Offer "Any game". */
   any?: boolean;
   games?: HubGame[];
+  /** Shown on top: what the other one likes. */
+  first?: string[];
   onPick: (game: string | null) => void;
   onClose: () => void;
 }) {
@@ -645,6 +860,7 @@ export function GamePicker({
   const rank = (g: HubGame) => (FIRST.includes(g.id) ? FIRST.indexOf(g.id) : FIRST.length);
   const turns = list.filter((g) => !isRace(g)).sort((a, b) => rank(a) - rank(b));
   const races = list.filter(isRace);
+  const liked = q ? [] : [...new Set(first)].flatMap((id) => games.find((g) => g.id === id) ?? []);
   const tile = (g: HubGame) => (
     <button
       key={g.id}
@@ -683,6 +899,12 @@ export function GamePicker({
             className="h-10 rounded-full border border-border bg-surface px-4 text-body outline-none focus:border-accent"
           />
           <div className="flex max-h-[50dvh] flex-col gap-4 overflow-y-auto">
+            {liked.length ? (
+              <section>
+                <h3 className="mb-2 text-label font-bold">They like</h3>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{liked.map(tile)}</div>
+              </section>
+            ) : null}
             {turns.length ? (
               <section>
                 <h3 className="mb-2 text-label font-bold">Move by move</h3>

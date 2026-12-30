@@ -88,6 +88,7 @@ import { GameChatPanel } from './game-chat';
 import { DiscoverTab } from './discover';
 import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from './match/arena';
 import { useFinder } from './match/finder';
+import { OnlinePlayersCard } from './match/online';
 import { PlayerNameCard, PlayerNamesAdmin } from './player-name';
 import { GameArt, LevelPicker } from './game-art';
 import { GuideButton, GuideTab } from './game-guide';
@@ -296,6 +297,7 @@ export function GamesHubScreen({
                   onArena={() => setTab('arena')}
                   other={otherAccount}
                 />
+                <OnlinePlayersCard section="games" />
                 <FloatingFind section="games" />
               </>
             ) : null}
@@ -1844,6 +1846,22 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
           'Sharing outside',
           'People can share their own scores and badges by link. Switching this off closes every shared link.',
         )}
+        <label className="flex flex-wrap items-center gap-2 py-2 text-label font-semibold">
+          Time to answer a challenge
+          <select
+            value={s.challengeSeconds}
+            onChange={(e) => void save({ ...s, challengeSeconds: Number(e.target.value) })}
+            className="h-9 rounded-lg border border-border bg-bg px-2 font-normal"
+          >
+            {[...new Set([15, 30, 45, 60, 120, 300, s.challengeSeconds])]
+              .sort((a, b) => a - b)
+              .map((x) => (
+                <option key={x} value={x}>
+                  {x < 120 ? `${x} seconds` : `${x / 60} minutes`}
+                </option>
+              ))}
+          </select>
+        </label>
         <div className="mt-3 text-label font-semibold">Categories</div>
         <div className="mt-1 flex flex-wrap gap-2">
           {HUB_CATEGORIES.map((c) => {
