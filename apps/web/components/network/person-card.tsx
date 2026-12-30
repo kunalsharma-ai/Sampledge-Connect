@@ -30,7 +30,7 @@ import {
 import { Avatar, Button, Dialog, DialogContent, Skeleton, cn } from '@sampledge/ui';
 import { Flag as CountryFlag } from '../auth/country';
 import { BlueTick } from '../profile/blue-tick';
-import { AttributeTags, StatusBadge } from '../profile/status-badge';
+import { StatusBadge } from '../profile/status-badge';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
@@ -39,7 +39,6 @@ import { useConnect } from '@/lib/connect';
 import { openJobs } from '@/lib/jobs';
 import { ConfirmDialog } from '../games/confirm-dialog';
 import { ShareProfileDialog } from '../profile/share-profile';
-import { bannerGradient } from '../profile/profile-cover';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { MainAction, useAct } from './connect';
 import { ReportDialog } from './report-dialog';
@@ -362,14 +361,16 @@ const followAction = (
 };
 
 /** Follow as a small round button beside Connect; nothing where following is off. */
-function FollowIcon({
+export function FollowIcon({
   person,
   relation: r,
   onChanged,
+  className,
 }: {
   person: NetworkPerson;
   relation: Relationship;
   onChanged?: () => void;
+  className?: string;
 }) {
   const act = useAct();
   const [busy, setBusy] = React.useState(false);
@@ -379,7 +380,7 @@ function FollowIcon({
     <Button
       size="icon-sm"
       variant="secondary"
-      className={cn('shrink-0 rounded-full', on && 'text-accent')}
+      className={cn('shrink-0 rounded-full', on && 'text-accent', className)}
       aria-pressed={!!on}
       aria-label={`${r.following ? 'Following' : r.followRequested ? 'Asked to follow' : 'Follow'} ${person.displayName}`}
       title={r.following ? 'Following' : r.followRequested ? 'Asked to follow' : 'Follow'}
@@ -396,7 +397,7 @@ function FollowIcon({
   );
 }
 
-const openRing =
+export const openRing =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface';
 
 /** What brings two people together, short: who both know, else why they are suggested. */
@@ -437,7 +438,7 @@ export function DismissButton({ name, onClick }: { name: string; onClick: () => 
   );
 }
 
-interface CardProps {
+export interface CardProps {
   person: NetworkPerson;
   relation: Relationship;
   card?: DiscoverCard;
@@ -449,7 +450,7 @@ interface CardProps {
   onDismiss?: () => void;
 }
 
-/** Grid view: a small tile with the photo, the name, one line and one button. */
+/** A small tile with the photo, the name, one line and one button. */
 export function PersonTile({
   person,
   relation,
@@ -468,11 +469,6 @@ export function PersonTile({
       data-testid={onDismiss ? 'suggestion' : 'connect-person'}
       className="group relative flex h-full min-w-0 flex-col items-center rounded-2xl border border-border bg-surface p-3 pt-4 text-center shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-1 hover:border-border-strong hover:shadow-lg motion-reduce:hover:translate-y-0"
     >
-      <span
-        aria-hidden
-        className="absolute inset-x-0 top-0 h-11 rounded-t-[inherit] opacity-30 [mask-image:linear-gradient(#000,transparent)]"
-        style={{ background: bannerGradient(person.displayName + person.userId) }}
-      />
       <div className="absolute end-1 top-1 z-10">
         {onDismiss ? (
           <DismissButton name={person.displayName} onClick={onDismiss} />
@@ -530,111 +526,6 @@ export function PersonTile({
           relation={relation}
           onMessage={onMessage}
           onChanged={onChanged}
-        />
-        {relation.connection !== 'connected' ? (
-          <FollowIcon person={person} relation={relation} onChanged={onChanged} />
-        ) : null}
-      </div>
-    </article>
-  );
-}
-
-/** Card view: the same person with room for what they do, where they are and what they like. */
-export function PersonCard({
-  person,
-  relation,
-  card,
-  reason,
-  onMessage,
-  onChanged,
-  onDismiss,
-}: CardProps) {
-  const { openProfile } = useProfileViewer();
-  const tags = [...(card?.interests ?? []), ...(card?.skills ?? [])].slice(0, 4);
-  return (
-    <article
-      aria-label={person.displayName}
-      data-testid={onDismiss ? 'suggestion' : 'connect-person'}
-      className="group relative flex h-full min-w-0 flex-col gap-3 overflow-hidden rounded-2xl border border-border bg-surface p-4 shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-lg motion-reduce:hover:translate-y-0"
-    >
-      <span
-        aria-hidden
-        className="absolute inset-y-0 start-0 w-1"
-        style={{ background: bannerGradient(person.displayName + person.userId) }}
-      />
-      <div className="flex min-w-0 items-start gap-3">
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-hidden
-          onClick={() => openProfile(person.userId)}
-          className="shrink-0 rounded-full"
-        >
-          <Avatar
-            name={person.displayName}
-            src={person.avatarUrl ? toApiUrl(person.avatarUrl) : null}
-            userId={person.userId}
-            profile={false}
-            size="lg"
-            className="[&>span:first-child]:size-14 [&>span:first-child]:text-body"
-          />
-        </button>
-        <div className="min-w-0 flex-1">
-          <button
-            type="button"
-            onClick={() => openProfile(person.userId)}
-            className={cn(
-              'block max-w-full truncate rounded text-start text-label font-semibold text-text hover:underline',
-              openRing,
-            )}
-          >
-            {person.displayName}
-            <BlueTick userId={person.userId} />
-          </button>
-          <p className="line-clamp-2 break-words text-meta text-text-muted">
-            {headlineOf(person, card) || `@${person.handle}`}
-          </p>
-          <Place card={card} className="mt-1" />
-        </div>
-        <div className="-me-1.5 -mt-1.5 shrink-0">
-          {onDismiss ? (
-            <DismissButton name={person.displayName} onClick={onDismiss} />
-          ) : (
-            <MoreActions person={person} relation={relation} onChanged={onChanged} />
-          )}
-        </div>
-      </div>
-      {card?.badge ? (
-        <div>
-          <StatusBadge badge={card.badge} small />
-        </div>
-      ) : null}
-      {card?.openJobs ? (
-        <div>
-          <JobsLink person={person} card={card} />
-        </div>
-      ) : null}
-      {card?.attributes?.length ? <AttributeTags items={card.attributes} max={3} /> : null}
-      {tags.length ? (
-        <p className="flex flex-wrap gap-1">
-          {tags.map((s) => (
-            <span
-              key={s}
-              className="max-w-full truncate rounded-full bg-surface-sunken px-2 py-0.5 text-[11.5px] text-text-muted"
-            >
-              {s}
-            </span>
-          ))}
-        </p>
-      ) : null}
-      <div className="mt-auto flex items-center gap-2">
-        <Common person={person} relation={relation} reason={reason} className="min-w-0 flex-1" />
-        <MainAction
-          person={person}
-          relation={relation}
-          onMessage={onMessage}
-          onChanged={onChanged}
-          className="rounded-full"
         />
         {relation.connection !== 'connected' ? (
           <FollowIcon person={person} relation={relation} onChanged={onChanged} />
@@ -734,7 +625,7 @@ export function PeopleBox({ children, label }: { children: React.ReactNode; labe
 }
 
 /** The shape of what is coming, so nothing jumps when it arrives. */
-export function PeopleSkeleton({ view = 'list' }: { view?: 'grid' | 'list' | 'cards' }) {
+export function PeopleSkeleton({ view = 'list' }: { view?: 'grid' | 'list' }) {
   if (view === 'list')
     return (
       <div
@@ -755,19 +646,14 @@ export function PeopleSkeleton({ view = 'list' }: { view?: 'grid' | 'list' | 'ca
       </div>
     );
   return (
-    <div role="status" aria-label="Loading people" className={view === 'grid' ? TILES : CARDS}>
-      {Array.from({ length: view === 'grid' ? 12 : 6 }, (_, i) => (
+    <div role="status" aria-label="Loading people" className={TILES}>
+      {Array.from({ length: 12 }, (_, i) => (
         <div
           key={i}
-          className={cn(
-            'flex gap-3 rounded-2xl border border-border bg-surface p-4',
-            view === 'grid' && 'flex-col items-center',
-          )}
+          className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-surface p-4"
         >
           <Skeleton className="size-14 shrink-0 rounded-full" />
-          <div
-            className={cn('flex w-full min-w-0 flex-col gap-2', view === 'grid' && 'items-center')}
-          >
+          <div className="flex w-full min-w-0 flex-col items-center gap-2">
             <Skeleton className="h-3.5 w-24 max-w-full rounded-full" />
             <Skeleton className="h-3 w-32 max-w-full rounded-full" />
             <Skeleton className="mt-2 h-8 w-full rounded-full" />
@@ -779,7 +665,6 @@ export function PeopleSkeleton({ view = 'list' }: { view?: 'grid' | 'list' | 'ca
 }
 export const TILES =
   'grid grid-cols-[repeat(auto-fill,minmax(9.25rem,1fr))] gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] sm:gap-3';
-export const CARDS = 'grid grid-cols-[repeat(auto-fill,minmax(min(17.5rem,100%),1fr))] gap-3';
 
 // ─── connections in common ───────────────────────────────────────────────────
 

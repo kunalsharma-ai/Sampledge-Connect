@@ -41,12 +41,37 @@ export type Circle = z.infer<typeof CircleSchema>;
 export const DISCOVER_SECTIONS = ['new', 'interests', 'professionals', 'popular'] as const;
 export type DiscoverSection = (typeof DISCOVER_SECTIONS)[number];
 
-/** How somebody likes to look through people. Follows them to every device. */
-export const NETWORK_VIEWS = ['grid', 'list', 'cards'] as const;
+/** How somebody likes to look at their Network ("Pick your look"). Follows them to every device. */
+export const NETWORK_VIEWS = [
+  'spotlight',
+  'gallery',
+  'split',
+  'classic',
+  'orbit',
+  'deck',
+  'world',
+  'story',
+  'quick',
+] as const;
 export type NetworkView = (typeof NETWORK_VIEWS)[number];
+/**
+ * What was saved before the nine looks. `grid` was the default, so it counts as nothing chosen.
+ * Kept for good: older apps still send these and older profiles still hold them.
+ */
+const OLD_VIEWS = {
+  grid: 'spotlight',
+  list: 'quick',
+  cards: 'split',
+} as const satisfies Record<string, NetworkView>;
+const ViewSchema = z
+  .enum([...NETWORK_VIEWS, 'grid', 'list', 'cards'])
+  .transform((v): NetworkView => OLD_VIEWS[v as keyof typeof OLD_VIEWS] ?? (v as NetworkView));
+/** The look a saved word stands for; the first one for anything unknown. */
+export const networkViewOf = (v: unknown): NetworkView =>
+  ViewSchema.safeParse(v).data ?? 'spotlight';
 const LookTopics = z.array(z.string().trim().min(1).max(60)).max(12);
 export const NetworkLookSchema = z.object({
-  view: z.enum(NETWORK_VIEWS).default('grid'),
+  view: ViewSchema.default('spotlight'),
   /** Interests to see people of first; empty: the ones on the profile. */
   topics: LookTopics.default([]),
 });
@@ -226,10 +251,7 @@ export const UpdateNetworkProfileSchema = z.object({
   phone: PhoneSchema.nullable().optional(),
   privacy: NetworkPrivacySchema.partial().optional(),
   // Without defaults: choosing topics must not put the view back.
-  look: z
-    .object({ view: z.enum(NETWORK_VIEWS), topics: LookTopics })
-    .partial()
-    .optional(),
+  look: z.object({ view: ViewSchema, topics: LookTopics }).partial().optional(),
 });
 export type UpdateNetworkProfile = z.input<typeof UpdateNetworkProfileSchema>;
 

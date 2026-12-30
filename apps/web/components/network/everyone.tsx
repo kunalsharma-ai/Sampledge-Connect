@@ -10,22 +10,14 @@ import { useConnectPages } from '@/lib/connect';
 import { useNetwork } from '@/lib/network';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { LoadMore } from '../connect/load-more';
-import { MainAction } from './connect';
-import { NO_QUERY, ViewSwitch, isAsked, queryString, type PeopleQuery } from './filters';
-import {
-  CARDS,
-  MoreActions,
-  PeopleBox,
-  PeopleSkeleton,
-  PersonCard,
-  PersonItem,
-  PersonTile,
-  TILES,
-} from './person-card';
+import { NO_QUERY, isAsked, queryString, type PeopleQuery } from './filters';
+import { ClassicTiles, Deck, PhotoCards, QuickRows, RowCards, SplitList } from './look-lists';
+import { metOf } from './look-homes';
+import { PeopleSkeleton } from './person-card';
 
 /**
- * Everyone in the Network (docs/discovery.md → Everyone) as small tiles, a list or cards, page after
- * page as you scroll. The same in SampConnect's own app and in the panels.
+ * Everyone in the Network (docs/discovery.md → Everyone) in the look somebody picked, page after page
+ * as you scroll. The same in SampConnect's own app and in the panels.
  */
 
 const LETTERS = ['', ...'abcdefghijklmnopqrstuvwxyz', '#'];
@@ -87,14 +79,12 @@ export function Everyone({
   query: asked,
   onQuery,
   view,
-  onView,
 }: {
   /** Null while messages are switched off. */
   onMessage: ((id: string) => void) | null;
   query: PeopleQuery;
   onQuery: (q: PeopleQuery) => void;
   view: NetworkView;
-  onView: (v: NetworkView) => void;
 }) {
   const [letter, setLetter] = React.useState('');
   // One question when the typing pauses, not one per letter.
@@ -125,19 +115,15 @@ export function Everyone({
   const { editProfile } = useProfileViewer();
   const sensitive = asked.segment === 'caregiver' || asked.segment === 'patient';
   const filtered = isAsked(asked);
-  const cell = (p: ConnectPeoplePage['items'][number]) => ({
-    person: p.person,
-    relation: { ...p.relationship, mutualConnections: p.mutual },
-    card: p.card,
-    onMessage,
-  });
+  const met = React.useMemo(() => (items ?? []).map(metOf), [items]);
+  const foot = <LoadMore more={more} busy={busy} error={error} />;
   return (
     <section aria-label="People" data-testid="everyone">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-1">
         <h2
           aria-live="polite"
           className={cn(
-            'min-w-0 truncate text-label font-semibold text-text',
+            'min-w-0 truncate font-display text-h3 font-extrabold text-text',
             // A phone gives the words a line of their own.
             (asked.text.trim() || asked.segment) && 'max-sm:basis-full',
           )}
@@ -170,7 +156,6 @@ export function Everyone({
             <option value="newest">Recently joined</option>
             <option value="name">A to Z</option>
           </select>
-          <ViewSwitch value={view} onChange={onView} />
         </div>
       </div>
       {sensitive ? (
@@ -198,50 +183,32 @@ export function Everyone({
           action={<Button onClick={() => void reload()}>Try again</Button>}
         />
       ) : !items ? (
-        <PeopleSkeleton view={view} />
+        <PeopleSkeleton view={view === 'quick' || view === 'split' ? 'list' : 'grid'} />
       ) : items.length ? (
         <div
           key={view}
           className="animate-[sc-fade-in_180ms_ease-out] motion-reduce:animate-none"
           data-view={view}
         >
-          {view === 'list' ? (
-            <PeopleBox label="People">
-              {items.map((p, i) => {
-                const head = byName ? letterOf(p.person.displayName) : '';
-                const before = items[i - 1];
-                const starts = head && (!before || letterOf(before.person.displayName) !== head);
-                const { onMessage: _, ...props } = cell(p);
-                return (
-                  <React.Fragment key={p.person.userId}>
-                    {starts ? (
-                      <li className="bg-surface-sunken px-4 py-1 text-[12px] font-semibold text-text-subtle first:rounded-t-2xl">
-                        {head}
-                      </li>
-                    ) : null}
-                    <PersonItem {...props} tight testId="connect-person">
-                      <MainAction
-                        person={p.person}
-                        relation={p.relationship}
-                        onMessage={onMessage}
-                        className="rounded-full max-sm:size-9 max-sm:px-0 max-sm:[&>span]:sr-only"
-                      />
-                      <MoreActions person={p.person} relation={p.relationship} />
-                    </PersonItem>
-                  </React.Fragment>
-                );
-              })}
-            </PeopleBox>
+          {view === 'split' ? (
+            <SplitList items={met} onMessage={onMessage} foot={foot} />
+          ) : view === 'deck' ? (
+            // Its own pages: the next people are fetched before they are on top.
+            <Deck key={query + letter} items={met} onMessage={onMessage} more={more} busy={busy} />
           ) : (
-            <ul className={view === 'grid' ? TILES : CARDS}>
-              {items.map((p) => (
-                <li key={p.person.userId} className="min-w-0">
-                  {view === 'grid' ? <PersonTile {...cell(p)} /> : <PersonCard {...cell(p)} />}
-                </li>
-              ))}
-            </ul>
+            <>
+              {view === 'gallery' ? (
+                <PhotoCards items={met} onMessage={onMessage} />
+              ) : view === 'classic' ? (
+                <ClassicTiles items={met} onMessage={onMessage} />
+              ) : view === 'quick' ? (
+                <QuickRows items={met} onMessage={onMessage} letterOf={byName ? letterOf : null} />
+              ) : (
+                <RowCards items={met} onMessage={onMessage} />
+              )}
+              {foot}
+            </>
           )}
-          <LoadMore more={more} busy={busy} error={error} />
         </div>
       ) : (
         <StateView
