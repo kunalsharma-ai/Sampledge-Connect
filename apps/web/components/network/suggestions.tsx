@@ -75,7 +75,7 @@ function Shelf({
         <Icon className="size-5 shrink-0 text-accent" aria-hidden />
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-display text-body font-extrabold text-text">{title}</h2>
-          {hint ? <p className="truncate text-[12px] text-text-muted">{hint}</p> : null}
+          {hint ? <p className="truncate text-meta text-text-muted">{hint}</p> : null}
         </div>
         {end}
         {onMore ? (
@@ -443,7 +443,7 @@ export function RecentlyActive() {
             className="flex w-full flex-col items-center gap-1.5 rounded-xl text-center"
           >
             <Face person={person} className="size-14 text-body" />
-            <span className="line-clamp-1 w-full break-all text-[12px] text-text">
+            <span className="line-clamp-1 w-full break-all text-meta text-text">
               {person.displayName.split(' ')[0]}
             </span>
           </button>

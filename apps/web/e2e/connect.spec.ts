@@ -489,7 +489,16 @@ test('Network: each look shows people its own way', async ({ browser }) => {
   const name = page.getByTestId('spotlight').getByRole('button', { name: 'View profile' });
   await expect(name).toBeVisible();
   const said = await page.getByTestId('spotlight').innerText();
-  await page.getByTestId('spotlight-next').click();
+  // The button says who is next, and brings exactly them.
+  const next = page.getByTestId('spotlight-next');
+  // Read and pressed in one go: suggestions that arrive in between may change who is next.
+  const coming = await next.evaluate((b: HTMLElement) => {
+    const label = b.getAttribute('aria-label')!;
+    b.click();
+    return label.replace('Next person: ', '');
+  });
+  await expect(page.getByTestId('spotlight').locator('[aria-live]')).toContainText(coming);
+  await expect(next).not.toHaveAttribute('aria-label', `Next person: ${coming}`);
   await expect.poll(() => page.getByTestId('spotlight').innerText()).not.toBe(said);
 
   await pickLook(page, 'deck');
