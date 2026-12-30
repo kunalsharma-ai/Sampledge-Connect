@@ -211,7 +211,7 @@ export function usePicked(ref: React.RefObject<HTMLElement | null>, key: unknown
 
 // ─── the tools ──────────────────────────────────────────────────────────────
 
-const Dot = ({
+export const Dot = ({
   ink,
   on,
   label,
@@ -306,29 +306,9 @@ export type Draft =
   | { note: LearnNote }
   | { note?: undefined; new: Omit<LearnNoteInput, 'kind' | 'item' | 'text'>; quote: string };
 
-/** A sheet over the text, inside the page so that it is there in full screen too. */
-export function NoteSheet({
-  draft,
-  notes,
-  onClose,
-  onSaid,
-}: {
-  draft: Draft;
-  notes: Notes;
-  onClose: () => void;
-  onSaid: (s: string) => void;
-}) {
-  const { notes: toNotes } = useReading();
-  const had = draft.note;
-  const scope = had?.scope ?? (draft.note ? 'words' : draft.new.scope);
-  const [text, setText] = React.useState(had?.text ?? '');
-  const [ink, setInk] = React.useState<LearnInk | null>(had?.ink ?? (scope === 'words' ? 'yellow' : null)); // prettier-ignore
-  const [book, setBook] = React.useState<string | null>(had?.book ?? null);
-  const [name, setName] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
-  const [oops, setOops] = React.useState('');
+/** Keys and focus of a sheet: it starts in `field`, stays inside, and Escape closes. */
+export function useSheet(onClose: () => void, field: React.RefObject<HTMLElement | null>) {
   const box = React.useRef<HTMLDivElement>(null);
-  const field = React.useRef<HTMLTextAreaElement>(null);
   const close = React.useRef(onClose);
   close.current = onClose;
   React.useEffect(() => {
@@ -353,14 +333,83 @@ export function NoteSheet({
       el?.removeEventListener('keydown', key);
       if (before?.isConnected) before.focus({ preventScroll: true });
     };
-  }, []);
+  }, [field]);
+  return box;
+}
+
+/** Which notebook a note is in, and a new one where it is missing. */
+export function NotebookPicker({
+  notes,
+  book,
+  onBook,
+  onOops,
+  label = 'Notebook',
+}: {
+  notes: Notes;
+  book: string | null;
+  onBook: (id: string | null) => void;
+  onOops: (s: string) => void;
+  label?: string;
+}) {
+  const [name, setName] = React.useState<string | null>(null);
+  return name === null ? (
+          <div className="mt-2 flex items-end gap-2">
+            <label className="min-w-0 flex-1 text-label">
+              {label}
+              <select value={book ?? ''} onChange={(e) => onBook(e.target.value || null)} className="mt-1 h-11 w-full rounded-xl border border-input-border bg-input px-3 text-label font-normal text-text">
+                <option value="">None</option>
+                {notes.notebooks.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+              </select>
+            </label>
+            <button type="button" onClick={() => setName('')} className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-label hover:bg-surface-raised"><Plus aria-hidden className="size-4" /> New</button>
+          </div>
+        ) : (
+          <form
+            className="mt-2 flex items-end gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!name.trim()) return setName(null);
+              notes.addNotebook(name.trim()).then((n) => { onBook(n.id); setName(null); }, (x: Error) => onOops(x.message));
+            }}
+          >
+            <label className="min-w-0 flex-1 text-label">
+              Name of the new {label.toLowerCase()}
+              <input autoFocus value={name} maxLength={60} onChange={(e) => setName(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-input-border bg-input px-3 text-body font-normal text-text" />
+            </label>
+            <button type="submit" className="h-11 rounded-xl px-3 text-label hover:bg-surface-raised">Add</button>
+          </form>
+        ); // prettier-ignore
+}
+
+/** A sheet over the text, inside the page so that it is there in full screen too. */
+export function NoteSheet({
+  draft,
+  notes,
+  onClose,
+  onSaid,
+}: {
+  draft: Draft;
+  notes: Notes;
+  onClose: () => void;
+  onSaid: (s: string) => void;
+}) {
+  const { notes: toNotes } = useReading();
+  const had = draft.note;
+  const scope = had?.scope ?? (draft.note ? 'words' : draft.new.scope);
+  const [text, setText] = React.useState(had?.text ?? '');
+  const [ink, setInk] = React.useState<LearnInk | null>(had?.ink ?? (scope === 'words' ? 'yellow' : null)); // prettier-ignore
+  const [book, setBook] = React.useState<string | null>(had?.book ?? null);
+  const [busy, setBusy] = React.useState(false);
+  const [oops, setOops] = React.useState('');
+  const field = React.useRef<HTMLTextAreaElement>(null);
+  const box = useSheet(onClose, field);
   const run = (work: () => Promise<unknown>, said: string) => {
     setBusy(true);
     setOops('');
     work().then(
       () => {
         onSaid(said);
-        close.current();
+        onClose();
       },
       (e: Error) => {
         setOops(e.message);
@@ -413,33 +462,7 @@ export function NoteSheet({
             className="mt-1 w-full resize-y rounded-xl border border-input-border bg-input p-3 text-body font-normal text-text placeholder:text-text-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </label>
-        {name === null ? (
-          <div className="mt-2 flex items-end gap-2">
-            <label className="min-w-0 flex-1 text-label">
-              Notebook
-              <select value={book ?? ''} onChange={(e) => setBook(e.target.value || null)} className="mt-1 h-11 w-full rounded-xl border border-input-border bg-input px-3 text-label font-normal text-text">
-                <option value="">None</option>
-                {notes.notebooks.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
-              </select>
-            </label>
-            <button type="button" onClick={() => setName('')} className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-label hover:bg-surface-raised"><Plus aria-hidden className="size-4" /> New</button>
-          </div>
-        ) : (
-          <form
-            className="mt-2 flex items-end gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!name.trim()) return setName(null);
-              notes.addNotebook(name.trim()).then((n) => { setBook(n.id); setName(null); }, (x: Error) => setOops(x.message));
-            }}
-          >
-            <label className="min-w-0 flex-1 text-label">
-              Name of the new notebook
-              <input autoFocus value={name} maxLength={60} onChange={(e) => setName(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-input-border bg-input px-3 text-body font-normal text-text" />
-            </label>
-            <button type="submit" className="h-11 rounded-xl px-3 text-label hover:bg-surface-raised">Add</button>
-          </form>
-        )}
+        <NotebookPicker notes={notes} book={book} onBook={setBook} onOops={setOops} />
         {oops ? <p role="alert" className="mt-3 text-label text-danger">{oops}</p> : null}
         <div className="mt-5 flex items-center justify-between gap-2">
           {had ? (
@@ -454,7 +477,10 @@ export function NoteSheet({
 
 /** The colour of a card: its own ink, else one for what the note is about. */
 export const cardInk = (n: Pick<LearnNote, 'ink' | 'scope'>): LearnInk =>
-  n.ink ?? ({ words: 'yellow', page: 'blue', part: 'violet', all: 'green' } as const)[n.scope];
+  n.ink ??
+  ({ words: 'yellow', page: 'blue', part: 'violet', all: 'green', own: 'yellow' } as const)[
+    n.scope
+  ];
 
 /** All marks and notes of one text; a press goes to the words. */
 export function NoteList({

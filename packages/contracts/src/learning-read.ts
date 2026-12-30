@@ -48,6 +48,7 @@ export const LEARN_SCOPES = {
   page: 'This page',
   part: 'This chapter',
   all: 'The whole text',
+  own: 'General note',
 } as const;
 export type LearnScope = keyof typeof LEARN_SCOPES;
 export const LEARN_QUOTE_MOST = 2000;
@@ -73,10 +74,25 @@ export const LearnNoteInputSchema = z
   })
   .refine((n) => n.scope === 'words' || n.text, { message: 'Write something first' });
 export type LearnNoteInput = z.input<typeof LearnNoteInputSchema>;
+/** A general note, written in My Notes: it is about no book. */
+export const LEARN_NOTE_TITLE_MOST = 120;
+const Title = z.string().trim().max(LEARN_NOTE_TITLE_MOST);
+export const LearnOwnNoteSchema = z
+  .object({
+    title: Title.default(''),
+    text: z.string().trim().max(LEARN_NOTE_MOST).default(''),
+    ink: z.enum(INK_IDS).default('yellow'),
+    book: Id.nullable().default(null),
+  })
+  .strict()
+  .refine((n) => n.title || n.text, { message: 'Write something first' });
+export type LearnOwnNote = z.input<typeof LearnOwnNoteSchema>;
 export const LearnNoteEditSchema = z
   .object({
     ink: z.enum(INK_IDS).nullable(),
     text: z.string().trim().max(LEARN_NOTE_MOST),
+    /** Of a general note; the others are called like their book. */
+    title: Title,
     /** The notebook it is in; null = none. */
     book: Id.nullable(),
   })
@@ -86,7 +102,8 @@ export type LearnNoteEdit = z.infer<typeof LearnNoteEditSchema>;
 
 export interface LearnNote {
   id: string;
-  kind: LearnReadKind;
+  /** 'own': a general note; its item is 'own' too. */
+  kind: LearnReadKind | 'own';
   item: string;
   /** The book's title, kept so a note still says what it was about. */
   title: string;
@@ -127,7 +144,8 @@ export interface LearnNotePage {
 
 /** What My Notes holds. A highlight with a note written on it is a highlight. */
 export const LEARN_KEPT = {
-  notes: 'Notes',
+  own: 'General notes',
+  notes: 'Book notes',
   marks: 'Highlights',
   bookmarks: 'Bookmarks',
 } as const;
@@ -161,8 +179,9 @@ export interface LearnKeptMark {
   on: string;
 }
 export type LearnKeptItem =
-  { is: 'notes' | 'marks'; note: LearnNote } | { is: 'bookmarks'; mark: LearnKeptMark };
-/** GET /v1/learning/kept: everything somebody kept from all their books, in one order. */
+  | { is: Exclude<LearnKeptKind, 'bookmarks'>; note: LearnNote }
+  | { is: 'bookmarks'; mark: LearnKeptMark };
+/** GET /v1/learning/kept: everything somebody kept or wrote, in one order. */
 export interface LearnKept {
   items: LearnKeptItem[];
   total: number;

@@ -3790,7 +3790,7 @@ export interface LearnNewsMark {
 export interface LearnNoteDoc {
   _id: string;
   owner: string;
-  kind: import('@sampledge/contracts').LearnReadKind;
+  kind: import('@sampledge/contracts').LearnNote['kind'];
   item: string;
   title: string;
   part: number;

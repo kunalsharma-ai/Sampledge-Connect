@@ -4,7 +4,7 @@ Three sections of SampConnect, side by side under **My Library** in the menu, th
 on the phone and inside the panels:
 
 - **Knowledge Hub** (`reading`): Daily News, E-Books and My Reading. See [Knowledge Hub](#knowledge-hub).
-- **My Notes** (`my-notes`): everything somebody kept from their books. See [My Notes](#my-notes).
+- **My Notes** (`my-notes`): general notes, and everything somebody kept from their books. See [My Notes](#my-notes).
 - **Discovery Hub** (`learning`): Explore World, Explore Solar System, Amazing Facts and Interactive
   Exploration. The rest of this page is about it, unless it says otherwise.
 
@@ -319,10 +319,14 @@ the derived file stays open under the same licence.
 
 ### My Notes
 
-`my-notes.tsx`, `GET /v1/learning/kept`. Notes, highlights and bookmarks of all books as cards in one order, with search,
+`my-notes.tsx`, `GET /v1/learning/kept`. General notes, and the notes, highlights and bookmarks of all books as cards in one order, with search,
 one book, one colour, one kind, collections (the notebooks) and a page of 24 at a time. The server reads only places and
 dates of everything and the words only of the page that is shown. "A line from your past" is a highlight of an earlier
 day; the day chooses it, so it is the same until midnight UTC. A card opens the book at its place.
+
+A general note is about no book: a title, words and a colour, written with "New note" (`own-note.tsx`,
+`POST /v1/learning/notes/own`, `kind` and `item` are `own`). It saves itself like the notepad, one save at a time, and is
+shown only here: My Reading and the reader ask for notes on books.
 
 What is kept in a book flies to the menu entry of My Notes (`fly.ts`), or to the notepad's button where the menu is not
 on screen; not with less movement. A panel switches the section off alone (`my-notes`), and it closes together with

@@ -385,6 +385,7 @@ const ROUTES: PanelRoute[] = [
   { methods: ANY, path: '/v1/learning/books/**', section: 'knowledge-hub' },
   { methods: ANY, path: '/v1/learning/library', section: 'knowledge-hub' },
   { methods: ANY, path: '/v1/learning/library/**', section: 'knowledge-hub' },
+  { methods: 'POST', path: '/v1/learning/notes/own', section: 'my-notes' },
   ...['desk', 'follow', 'notes', 'notes/**', 'lists', 'lists/**'].map((p): PanelRoute => ({
     methods: ANY,
     path: `/v1/learning/${p}`,

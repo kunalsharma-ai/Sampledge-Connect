@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
-import { ArrowLeft, Bookmark, Highlighter, Lock, NotebookPen, Pencil, Search, Trash2, X } from 'lucide-react'; // prettier-ignore
+import { createPortal } from 'react-dom';
+import { ArrowLeft, Bookmark, Highlighter, Lock, NotebookPen, Pencil, Plus, Search, StickyNote, Trash2, X } from 'lucide-react'; // prettier-ignore
 import {
   LEARN_INKS,
   LEARN_KEPT,
@@ -23,23 +24,26 @@ import { INK_LIST, NoteSheet, cardInk } from './marking';
 import { useMine } from './me';
 import { useDeskNotes } from './my-reading';
 import { SignIn } from './news';
+import { useFree } from './notepad';
+import { OwnNoteSheet } from './own-note';
 import { useReading } from './reading';
 import { SELECT } from './shelves';
 import { newsTime } from './story';
 import './my-notes.css';
 
 /**
- * My Notes (docs/learning-hub.md → My Notes): every note, highlight and bookmark from every book on
- * one wall, for their owner alone. A press opens the book at that very place.
+ * My Notes (docs/learning-hub.md → My Notes): general notes, and every note, highlight and bookmark from
+ * every book on one wall, for their owner alone. A press opens the note, or the book at that place.
  */
 type Tab = 'all' | LearnKeptKind | 'notebooks';
-const ICON = { notes: NotebookPen, marks: Highlighter, bookmarks: Bookmark };
+const ICON = { own: StickyNote, notes: NotebookPen, marks: Highlighter, bookmarks: Bookmark };
 const ONE = { marks: 'Highlight', bookmarks: 'Bookmark' };
 const ABOUT = {
   words: 'Note',
   page: 'Note on a page',
   part: 'Note on a chapter',
   all: 'Note on the whole book',
+  own: 'General note',
 };
 
 export function MyNotesPage({ booksOpen }: { booksOpen: boolean }) {
@@ -59,6 +63,8 @@ function Wall({ booksOpen }: { booksOpen: boolean }) {
   const [folder, setFolder] = React.useState<LearnList | null>(null);
   const [page, setPage] = React.useState(0);
   const [edit, setEdit] = React.useState<LearnNote | null>(null);
+  /** A general note on the screen; 'new' before it has been kept. */
+  const [own, setOwn] = React.useState<LearnNote | 'new' | null>(null);
   const [said, setSaid] = React.useState('');
   const top = React.useRef<HTMLDivElement>(null);
   const q = useSettled(word.trim());
@@ -67,8 +73,8 @@ function Wall({ booksOpen }: { booksOpen: boolean }) {
   const { data: d, error, stale, again } = useAsk<LearnKept>(`kept${query({ only, item, ink, book: folder?.id, q, sort, page })}`); // prettier-ignore
   const notes = useDeskNotes(again);
   if (error) return <StateView state="error" title="Your notes could not be loaded" description={error} action={<Button onClick={again}>Try again</Button>} />; // prettier-ignore
-  const n = d?.counts ?? { notes: 0, marks: 0, bookmarks: 0 };
-  const all = n.notes + n.marks + n.bookmarks;
+  const n = d?.counts ?? { own: 0, notes: 0, marks: 0, bookmarks: 0 };
+  const all = n.own + n.notes + n.marks + n.bookmarks;
   const open = (x: LearnKeptItem) =>
     x.is === 'bookmarks'
       ? read(x.mark.item, x.mark.part, x.mark.at)
@@ -96,9 +102,10 @@ function Wall({ booksOpen }: { booksOpen: boolean }) {
       <header className="mn-hero">
         <span aria-hidden className="mn-art"><Art art="chest" sizes="260px" eager /><Art art="quill" sizes="140px" eager /></span>
         <h1 className="font-display text-[2.4rem] font-extrabold leading-none md:text-[3.25rem]">My Notes</h1>
-        <p className="mn-lead mt-2 max-w-md text-body text-white">Every line you loved and every thought you wrote, from all your books.</p>
-        <dl className="mt-6 flex flex-wrap gap-2 md:gap-3">
-          {([[n.notes, 'Notes'], [n.marks, 'Highlights'], [n.bookmarks, 'Bookmarks'], [d?.books.length ?? 0, 'Books']] as const).map(([v, l]) => (
+        <p className="mn-lead mt-2 max-w-md text-body text-white">Every line you loved in your books, and every thought of your own.</p>
+        <button type="button" onClick={() => setOwn('new')} data-testid="kept-new" className="mn-new mt-5 text-label"><Plus aria-hidden className="size-5" /> New note</button>
+        <dl className="mt-5 flex flex-wrap gap-2 md:gap-3">
+          {([[n.own + n.notes, 'Notes'], [n.marks, 'Highlights'], [n.bookmarks, 'Bookmarks'], [d?.books.length ?? 0, 'Books']] as const).map(([v, l]) => (
             <div key={l} className="mn-stat"><dt>{l}</dt><dd className="font-display"><Count value={v} show={(x) => learnNumber(Math.round(x))} /></dd></div>
           ))}
         </dl>
@@ -146,11 +153,11 @@ function Wall({ booksOpen }: { booksOpen: boolean }) {
             <ul aria-busy={stale} className={cn('mn-wall', stale && 'opacity-60')} data-testid="kept-list">
               {d.items.map((x, i) => (
                 <Reveal as="li" key={x.is === 'bookmarks' ? x.mark.id : x.note.id} i={i % 6}>
-                  <Card x={x} onOpen={booksOpen ? () => open(x) : undefined} onEdit={x.is === 'bookmarks' ? undefined : () => setEdit(x.note)} onRemove={x.is === 'bookmarks' ? () => unmark(x.mark.item, x.mark.id) : undefined} />
+                  <Card x={x} onOpen={x.is === 'own' ? () => setOwn(x.note) : booksOpen ? () => open(x) : undefined} onEdit={x.is === 'bookmarks' ? undefined : () => (x.is === 'own' ? setOwn : setEdit)(x.note)} onRemove={x.is === 'bookmarks' ? () => unmark(x.mark.item, x.mark.id) : undefined} />
                 </Reveal>
               ))}
             </ul>
-          ) : <p className="py-10 text-center text-body text-text-muted">{q || ink || item ? 'Nothing found. Try other words, or another book.' : folder ? 'Nothing in this collection yet. Open a note and choose it there.' : tab === 'bookmarks' ? 'No bookmarks yet. In a book, press the bookmark at the top.' : tab === 'marks' ? 'No highlights yet. In a book, choose words and pick a colour.' : 'No notes yet. In a book, open the notepad and write.'}</p>}
+          ) : <p className="py-10 text-center text-body text-text-muted">{q || ink || item ? 'Nothing found. Try other words, or another book.' : folder ? 'Nothing in this collection yet. Open a note and choose it there.' : tab === 'bookmarks' ? 'No bookmarks yet. In a book, press the bookmark at the top.' : tab === 'marks' ? 'No highlights yet. In a book, choose words and pick a colour.' : tab === 'own' ? 'No general notes yet. Press New note and write anything.' : 'No notes yet. In a book, open the notepad and write.'}</p>}
           {wall && pages > 1 ? (
             <nav aria-label="Pages of your notes" className="flex items-center justify-center gap-3">
               <Button variant="secondary" disabled={!page} onClick={() => turn(page - 1)}>Previous</Button>
@@ -161,9 +168,21 @@ function Wall({ booksOpen }: { booksOpen: boolean }) {
         </>
       )}
       <p className="flex items-center justify-center gap-1.5 text-center text-label font-normal text-text-muted"><Lock aria-hidden className="size-4 shrink-0" /> Only you can see this page. Administrators can’t.</p>
-      {edit ? <div className="fixed inset-0 z-50"><NoteSheet draft={{ note: edit }} notes={notes} onClose={() => setEdit(null)} onSaid={setSaid} /></div> : null}
+      {own ? <Over><OwnNoteSheet note={own === 'new' ? undefined : own} folder={folder?.id} notes={notes} onClose={() => { setOwn(null); again(); }} onSaid={setSaid} /></Over> : null}
+      {edit ? <Over><NoteSheet draft={{ note: edit }} notes={notes} onClose={() => setEdit(null)} onSaid={setSaid} /></Over> : null}
     </div>
   ); // prettier-ignore
+}
+
+/** Over the whole app, its bars too, and never under a phone's keyboard. */
+function Over({ children }: { children: React.ReactNode }) {
+  const free = useFree(true);
+  return createPortal(
+    <div className="fixed inset-0 z-50" style={free ? { ...free, bottom: 'auto' } : undefined}>
+      {children}
+    </div>,
+    document.body,
+  );
 }
 
 function Card({
@@ -180,21 +199,25 @@ function Card({
   const Icon = ICON[x.is];
   const mark = x.is === 'bookmarks';
   const about = mark ? x.mark : x.note;
-  const words = mark ? x.mark.text || x.mark.partTitle || 'Bookmark' : x.note.text || x.note.quote;
-  const where = [about.title, mark || x.note.scope !== 'all' ? about.page && `page ${about.page}` : ''].filter(Boolean).join(', '); // prettier-ignore
+  const words = mark
+    ? x.mark.text || x.mark.partTitle || 'Bookmark'
+    : x.note.text || x.note.quote || x.note.title;
+  const mine = x.is === 'own';
+  const where = mine ? '' : [about.title, mark || x.note.scope !== 'all' ? about.page && `page ${about.page}` : ''].filter(Boolean).join(', '); // prettier-ignore
   return (
     <article data-ink={mark ? 'green' : cardInk(x.note)} data-testid={`kept-${x.is}`} className="lh-inkcard mn-card">
       <div className="flex items-center gap-1.5 px-4 pt-3 text-label text-text">
         <Icon aria-hidden className="size-4 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">{x.is === 'notes' ? ABOUT[x.note.scope] : ONE[x.is]}</span>
+        <span className="min-w-0 flex-1 truncate">{x.is === 'notes' || x.is === 'own' ? ABOUT[x.note.scope] : ONE[x.is]}</span>
         {onEdit ? <button type="button" onClick={onEdit} aria-label={`Edit: ${words.slice(0, 40)}`} title="Edit" className="mn-tool"><Pencil aria-hidden /></button> : null}
         {onRemove ? <button type="button" onClick={onRemove} aria-label={`Remove bookmark: ${words.slice(0, 40)}`} title="Remove bookmark" className="mn-tool"><Trash2 aria-hidden /></button> : null}
       </div>
       <button type="button" disabled={!onOpen} onClick={onOpen} data-testid="kept-open" className="mn-open">
+        {mine && about.title ? <span className="mb-1.5 block break-words font-display text-h3 font-extrabold text-text">{about.title}</span> : null}
         {!mark && x.is === 'marks' ? <span className="mn-quote line-clamp-6">{x.note.quote}</span> : null}
         {mark ? <span className="line-clamp-4 block text-body text-text">{words}</span> : x.note.text ? <span className={cn('line-clamp-[8] block whitespace-pre-line break-words text-body text-text', x.is === 'marks' && 'mt-2.5')}>{x.note.text}</span> : null}
-        <span className="mt-3 block text-label font-normal text-text-muted">{where}</span>
-        <span className="block text-meta font-normal text-text-muted">{newsTime(mark ? x.mark.on : x.note.changedAt)}</span>
+        {where ? <span className="mt-3 block text-label font-normal text-text-muted">{where}</span> : null}
+        <span className={cn('block text-meta font-normal text-text-muted', mine && 'mt-3')}>{newsTime(mark ? x.mark.on : x.note.changedAt)}</span>
       </button>
     </article>
   ); // prettier-ignore

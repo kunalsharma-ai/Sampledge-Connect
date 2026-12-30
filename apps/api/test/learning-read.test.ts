@@ -141,7 +141,7 @@ describe('highlights and notes', () => {
     const note = await add('pg-10', { part: 0, scope: 'page', text: 'The harbour' });
     await call(noor, 'POST', 'library/pg-11/marks', { part: 2, at: 0, text: 'The little boat' });
     const all = await get<LearnKept>(noor, 'kept');
-    expect(all.counts).toEqual({ notes: 1, marks: 1, bookmarks: 1 });
+    expect(all.counts).toEqual({ own: 0, notes: 1, marks: 1, bookmarks: 1 });
     expect(all.items.map((x) => x.is)).toEqual(['bookmarks', 'notes', 'marks']);
     expect(all.books.map((b) => [b.book.id, b.n])).toEqual([['pg-10', 2], ['pg-11', 1]]); // prettier-ignore
     expect(all.items[0]).toMatchObject({ mark: { item: 'pg-11', title: 'The Clue', part: 2, partTitle: 'Chapter 3' } }); // prettier-ignore
@@ -163,9 +163,53 @@ describe('highlights and notes', () => {
     expect((await get<LearnKept>(noor, 'kept')).past).toMatchObject({ id: words.id });
     // A book that was taken out leaves its notes, not a way back to it.
     await db().books.updateOne({ _id: 'pg-11' }, { $set: { state: 'hidden' } });
-    expect((await get<LearnKept>(noor, 'kept')).counts).toEqual({ notes: 1, marks: 1, bookmarks: 0 }); // prettier-ignore
+    expect((await get<LearnKept>(noor, 'kept')).counts).toEqual({ own: 0, notes: 1, marks: 1, bookmarks: 0 }); // prettier-ignore
     await db().books.updateOne({ _id: 'pg-11' }, { $set: { state: 'published' } });
   });
+  it('general notes are about no book, and only in My Notes', async () => {
+    const add = (body: object, s = noor) => call<LearnNote>(s, 'POST', 'notes/own', body);
+    for (const bad of [{}, { title: ' ' }, { text: 'x', owner: 'y' }, { title: 'x'.repeat(121) }, { text: 'x', ink: 'red' }]) expect((await add(bad)).status, JSON.stringify(bad)).toBe(400); // prettier-ignore
+    expect((await add({ text: 'x', book: 'nobody’s' })).status).toBe(404);
+    const desk = await get<LearnDesk>(noor, 'desk');
+    const made = (await add({ title: 'Shopping', text: 'Milk\nTea', ink: 'blue' })).body;
+    expect(made).toMatchObject({
+      kind: 'own',
+      scope: 'own',
+      title: 'Shopping',
+      page: null,
+      quote: '',
+    });
+    const kept = await get<LearnKept>(noor, 'kept');
+    expect(kept.items[0]).toEqual({ is: 'own', note: made });
+    expect(kept.counts.own).toBe(1);
+    expect(kept.books.map((b) => b.book.id)).not.toContain('own');
+    const ids = async (q: string) => (await get<LearnKept>(noor, `kept?${q}`)).items.map((x) => (x.is === 'bookmarks' ? '' : x.note.id)); // prettier-ignore
+    expect(await ids('only=own')).toEqual([made.id]);
+    expect(await ids('only=notes')).not.toContain(made.id);
+    expect(await ids('q=shopping%20tea')).toEqual([made.id]);
+    // Not among the notes on books.
+    expect((await get<LearnNotePage>(noor, 'notes')).items.some((n) => n.id === made.id)).toBe(
+      false,
+    );
+    expect((await get<LearnDesk>(noor, 'desk')).tally.notes).toBe(desk.tally.notes);
+    // Found by its new name; a title alone is enough, nothing at all is not.
+    expect((await call<LearnNote>(noor, 'PATCH', `notes/${made.id}`, { title: 'Groceries', text: '' })).body).toMatchObject({ title: 'Groceries', text: '' }); // prettier-ignore
+    expect(await ids('q=groceries')).toEqual([made.id]);
+    expect(await ids('q=shopping')).toEqual([]);
+    expect((await call(noor, 'PATCH', `notes/${made.id}`, { title: '' })).status).toBe(400);
+    // A note on a book is called like the book.
+    const about = kept.items.find((x) => x.is === 'notes')!;
+    if (about.is === 'bookmarks') throw new Error('not a note');
+    expect((await call<LearnNote>(noor, 'PATCH', `notes/${about.note.id}`, { title: 'Mine' })).body.title).toBe(about.note.title); // prettier-ignore
+    // Nobody else's.
+    expect((await get<LearnKept>(mia, 'kept')).counts.own).toBe(0);
+    expect((await call(mia, 'PATCH', `notes/${made.id}`, { text: 'x' })).status).toBe(404);
+    await call(mia, 'DELETE', `notes/${made.id}`);
+    expect(await ids('only=own')).toEqual([made.id]);
+    await call(noor, 'DELETE', `notes/${made.id}`);
+    expect(await ids('only=own')).toEqual([]);
+  });
+
   it('forgets the history but nothing that was saved or marked', async () => {
     await call(mia, 'DELETE', 'library');
     const d = await get<LearnDesk>(mia, 'desk');
