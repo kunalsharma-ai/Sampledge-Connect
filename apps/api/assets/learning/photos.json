@@ -488,7 +488,7 @@
       "kind": "person",
       "en": ["Abraham Lincoln", "President Lincoln"],
       "hi": ["अब्राहम लिंकन"],
-      "without": "frigate|The Abraham Lincoln|on board|ship",
+      "without": "frigate|[Tt]he Abraham Lincoln|on board|ship",
       "w": 667,
       "h": 860,
       "alt": "Photograph of Lincoln’s face with his beard",
