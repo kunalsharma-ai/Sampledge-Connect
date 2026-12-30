@@ -47,6 +47,7 @@ import { avatarUrl } from '@/components/workspace/helpers';
 import { isConnect } from '@/lib/connect-mode';
 import { useEngine } from '@/lib/engine';
 import { useMyProfile } from '@/lib/profile';
+import { useMyBasics } from '@/lib/profile-identity';
 import { AUDIENCE_ICON, AboutCards, SIMPLE_AUDIENCES } from './about-cards';
 import { AudienceSelect } from './audience-select';
 import { AttributesEditor } from './attributes-editor';
@@ -315,7 +316,7 @@ function previewOf(me: MyRichProfile, d: Draft, eyes: Eyes): RichProfile {
       websites: shown.websites.filter((w) => w.url.trim()),
     },
     attributes: can('attributes') ? me.attributes : [],
-    // Every basic line has its own audience; the server knows it.
+    // Every basic line has its own audience; Review adds them.
     basics: [],
     hidden: [],
   };
@@ -1069,6 +1070,9 @@ function StepForm({
     case 'skills':
       return (
         <>
+          <Group title="Career">
+            <BasicsEditor groups={['career']} online={online} onSaved={taken} />
+          </Group>
           <FieldOfWork {...edit} />
           <SkillsEditor {...edit} />
           <AboutWriter {...edit} me={p} />
@@ -1375,7 +1379,20 @@ function PreviewCard({ p }: { p: RichProfile }) {
 function Review({ p, draft }: { p: MyRichProfile; draft: Draft }) {
   const [wide, setWide] = React.useState(false);
   const [eyes, setEyes] = React.useState<Eyes>('everyone');
-  const seen = previewOf(p, draft, eyes);
+  const lines = useMyBasics().data?.fields ?? [];
+  const seen: RichProfile = {
+    ...previewOf(p, draft, eyes),
+    // City, country and birthday stand in a place of their own.
+    basics: lines.flatMap((l) =>
+      l.value &&
+      !['country', 'city', 'dateOfBirth'].includes(l.id) &&
+      (eyes === 'nobody' ||
+        l.audience === 'everyone' ||
+        (eyes === 'connections' && l.audience === 'connections'))
+        ? [{ id: l.id, value: l.value }]
+        : [],
+    ),
+  };
   const pick = 'flex h-9 items-center gap-1.5 rounded-full px-3 text-[12.5px] transition-colors';
   return (
     <div className="flex flex-col gap-3" data-testid="studio-preview">

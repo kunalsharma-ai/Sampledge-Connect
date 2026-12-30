@@ -214,6 +214,65 @@ describe('filters', () => {
   });
 });
 
+describe('the career from the panels', () => {
+  const open = (value: string) => ({ value, verified: false, at: null, open: true });
+  const push = (id: string, fields: object) =>
+    admin('POST', 'basics', { people: [{ personId: `demo-${id}`, fields }] });
+  const options = async (field: string) =>
+    (await as<PeopleOption[]>(asha, 'GET', `/v1/connect/people/options?field=${field}`)).body;
+
+  beforeAll(async () => {
+    await admin('PATCH', 'profile-options', {
+      peopleFilters: [
+        'titles',
+        'departments',
+        'industries',
+        'sectors',
+        'professions',
+        'specialities',
+      ],
+    });
+    await push('emil', {
+      occupation: open('Purchase Manager'),
+      department: open('Procurement'),
+      industry: open('Manufacturing'),
+      sector: open('Automotive Sector'),
+      company: open('Demo Motors'),
+    });
+    await push('dina', {
+      occupation: { value: 'Shop Owner', verified: false, at: null },
+      department: { value: 'Procurement', verified: false, at: null },
+    });
+    await push('chen', {
+      occupation: open('Consultant'),
+      profession: open('Medical Doctors'),
+      specialisation: open('Cardiology'),
+    });
+  });
+
+  it('is found by filter, search and tab', async () => {
+    expect((await options('departments')).map((o) => [o.label, o.count])).toEqual([
+      ['Procurement', 1],
+    ]);
+    expect(await people(asha, 'departments=procurement')).toEqual(['emil']);
+    expect(await people(asha, 'titles=purchase manager&sectors=automotive sector')).toEqual([
+      'emil',
+    ]);
+    expect(await people(asha, 'professions=medical doctors&specialities=cardiology')).toEqual([
+      'chen',
+    ]);
+    expect(await people(asha, 'q=demo motors')).toEqual(['emil']);
+    expect(await people(asha, 'segment=professional')).toContain('emil');
+    expect(await people(asha, 'segment=healthcare')).toEqual(['chen']);
+  });
+
+  it('is found no longer once it is hidden', async () => {
+    await as(emil, 'PATCH', '/v1/me/basics', { audiences: { department: 'nobody' } });
+    expect(await people(asha, 'departments=procurement')).toEqual([]);
+    expect(await options('departments')).toEqual([]);
+  });
+});
+
 describe('saved searches', () => {
   it('are private, kept once and can be deleted', async () => {
     const save = (name: string) =>

@@ -4,17 +4,19 @@ import type { ProfileAudience } from './profile.js';
 /**
  * Basic information (docs/profiles.md → Basic information). The answers a member gave in their
  * panel's basic profile arrive here by themselves; somebody without a panel fills them in. Every
- * line starts as "Only me". What the person writes here wins over the panel until they take the
+ * line starts as "Only me", but for the career of business and healthcare professionals: MADP marks
+ * those lines `open` and everyone sees them until the person says otherwise. What the person writes here wins over the panel until they take the
  * panel's answer back.
  */
 
-export const BASIC_GROUPS = ['personal', 'contact', 'location', 'background'] as const;
+export const BASIC_GROUPS = ['personal', 'contact', 'location', 'background', 'career'] as const;
 export type BasicGroup = (typeof BASIC_GROUPS)[number];
 export const BASIC_GROUP_LABELS: Record<BasicGroup, string> = {
   personal: 'Personal',
   contact: 'Contact',
   location: 'Location',
-  background: 'Education and work',
+  background: 'Education and hobbies',
+  career: 'Career',
 };
 
 export const BASIC_AUDIENCES = ['everyone', 'connections', 'nobody'] as const;
@@ -23,7 +25,17 @@ export type BasicAudience = (typeof BASIC_AUDIENCES)[number] & ProfileAudience;
 interface BasicField {
   label: string;
   group: BasicGroup;
-  kind: 'text' | 'long' | 'date' | 'email' | 'phone' | 'country' | 'gender' | 'marital' | 'zone';
+  kind:
+    | 'text'
+    | 'long'
+    | 'date'
+    | 'email'
+    | 'phone'
+    | 'country'
+    | 'gender'
+    | 'marital'
+    | 'zone'
+    | 'site';
   max: number;
   /** The widest audience it can get. Ways to reach somebody never go to everyone. */
   widest: 'everyone' | 'connections';
@@ -57,18 +69,36 @@ export const BASIC_FIELDS = {
   preferredLanguage: f('Preferred language', 'location'),
   timeZone: f('Time zone', 'location', 'zone', 'everyone', 60),
   educationLevel: f('Education level', 'background', 'text', 'everyone', 120),
-  qualification: f('Qualification', 'background', 'text', 'everyone', 160),
-  employmentStatus: f('Employment status', 'background'),
-  occupation: f('Occupation', 'background', 'text', 'everyone', 120),
-  jobLevel: f('Job level', 'background', 'text', 'everyone', 120),
-  industry: f('Industry', 'background', 'text', 'everyone', 120),
-  department: f('Department', 'background', 'text', 'everyone', 120),
-  specialisation: f('Specialisation', 'background', 'text', 'everyone', 160),
-  experience: f('Experience', 'background', 'text', 'everyone', 120),
   hobbies: f('Hobbies', 'background', 'long', 'everyone', 400),
+  occupation: f('Job title', 'career', 'text', 'everyone', 120),
+  company: f('Company or employer', 'career', 'text', 'everyone', 120),
+  /** Kept without https:// and shown as text: a profile in a panel has no links to the outside. */
+  companyWebsite: f('Company website', 'career', 'site', 'everyone', 160),
+  /** What they do in healthcare: doctor, nurse, pharmacist. */
+  profession: f('Profession', 'career', 'text', 'everyone', 120),
+  specialisation: f('Speciality', 'career', 'text', 'everyone', 160),
+  department: f('Department', 'career', 'text', 'everyone', 120),
+  industry: f('Industry', 'career', 'text', 'everyone', 120),
+  sector: f('Sector', 'career', 'text', 'everyone', 120),
+  jobLevel: f('Job level', 'career', 'text', 'everyone', 120),
+  experience: f('Experience', 'career', 'text', 'everyone', 120),
+  qualification: f('Qualification', 'career', 'text', 'everyone', 160),
+  workplace: f('Place of work', 'career', 'text', 'everyone', 120),
+  workSector: f('Public or private', 'career', 'text', 'everyone', 40),
+  careType: f('Type of care', 'career', 'text', 'everyone', 120),
+  companySize: f('Company size', 'career', 'text', 'everyone', 40),
+  employmentStatus: f('Employment status', 'career'),
+  /** A way to reach somebody, like the other e-mail addresses. */
+  workEmail: f('Work email', 'career', 'email', 'connections', 254),
 } as const satisfies Record<string, BasicField>;
 export type BasicFieldId = keyof typeof BASIC_FIELDS;
 export const BASIC_FIELD_IDS = Object.keys(BASIC_FIELDS) as [BasicFieldId, ...BasicFieldId[]];
+
+/** The lines of the Career part, in the order they are shown. */
+export const isCareer = (id: BasicFieldId) => BASIC_FIELDS[id].group === 'career';
+/** Who sees a line until the person chooses: everyone only for a career line the panel says is open. */
+export const firstAudience = (id: BasicFieldId, panel: { open?: boolean } | null | undefined) =>
+  panel?.open && isCareer(id) && BASIC_FIELDS[id].widest === 'everyone' ? 'everyone' : 'nobody';
 
 /** Country and city have the audience of "Location" on the profile; these are its lines. */
 export const PLACE_FIELDS = ['country', 'city'] as const satisfies readonly BasicFieldId[];
@@ -104,6 +134,16 @@ export function cleanBasic(id: BasicFieldId, raw: string): string | null {
     }
     case 'country':
       return /^[a-z]{2}$/i.test(v) ? v.toUpperCase() : null;
+    case 'site':
+      try {
+        const u = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(v) ? v : `https://${v}`);
+        if (!/^https?:$/.test(u.protocol) || u.username || u.password) return null;
+        if (!/^([\p{L}\p{N}-]+\.)+\p{L}{2,}$/u.test(u.hostname) && !/\.xn--/.test(u.hostname))
+          return null;
+        return `${u.hostname}${u.pathname}`.replace(/\/+$/, '');
+      } catch {
+        return null;
+      }
     case 'zone':
       try {
         new Intl.DateTimeFormat('en', { timeZone: v });
@@ -122,6 +162,7 @@ export function basicProblem(id: BasicFieldId): string {
   if (d.kind === 'date') return `${d.label}: use a real date in the past.`;
   if (d.kind === 'email') return `${d.label}: this is not an email address.`;
   if (d.kind === 'phone') return `${d.label}: use a phone number of 6 to 15 digits.`;
+  if (d.kind === 'site') return `${d.label}: use an address like example.com.`;
   if (d.kind === 'country') return `${d.label}: pick a country.`;
   if (d.kind === 'zone') return `${d.label}: pick a time zone.`;
   return `${d.label}: use up to ${d.max} characters, without < or >.`;
@@ -178,6 +219,11 @@ export const PanelBasicSchema = z.object({
   verified: z.boolean(),
   /** When the panel got this answer, if it says so. */
   at: z.string().datetime().nullable(),
+  /**
+   * The career of a business or healthcare professional: shown to everyone until they hide it.
+   * Never said about consumers, patients and caregivers. Means nothing on other lines.
+   */
+  open: z.boolean().optional(),
 });
 export type PanelBasic = z.infer<typeof PanelBasicSchema>;
 export const PanelBasicsPushSchema = z.object({

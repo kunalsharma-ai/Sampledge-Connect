@@ -34,8 +34,11 @@ import {
   WORKPLACE_LABELS,
   countryByCode,
   experienceSpan,
+  isCareer,
   socialLink,
   sortExperience,
+  type BasicAudience,
+  type BasicFieldId,
   type MyRichProfile,
   type ProfileAudience,
   type ProfileField,
@@ -388,7 +391,7 @@ export function AboutCards({
     !onEdit && !isConnect() && p.phone ? (['Phone', p.phone] as [string, string]) : null,
     // Lines they opened to you. The state stands with the place already.
     ...(onEdit ? [] : (p.basics ?? []))
-      .filter((b) => !(b.id === 'state' && place.includes(b.value)))
+      .filter((b) => !isCareer(b.id) && !(b.id === 'state' && place.includes(b.value)))
       .map((b) => [BASIC_FIELDS[b.id].label, basicText(b.id, b.value)] as [string, string]),
   ];
   const av = s.availability;
@@ -438,7 +441,10 @@ export function AboutCards({
           timeZone: 'UTC',
         })
       : '';
+  // The server sends all of your own lines and only the open ones of somebody else.
+  const career = (p.basics ?? []).filter((b) => isCareer(b.id));
   const working = !!(
+    career.length ||
     jobs.length ||
     s.education.length ||
     skills.length ||
@@ -528,6 +534,15 @@ export function AboutCards({
               </li>
             ))}
           </ul>
+        ) : null}
+        {career.length ? (
+          <div
+            className="mb-4 rounded-2xl px-4 py-3.5"
+            style={{ background: `${tone}0d` }}
+            data-testid="career-lines"
+          >
+            {onEdit ? <OwnCareer /> : <LineGrid lines={career} className="@xl:grid-cols-3" />}
+          </div>
         ) : null}
         <div className="grid gap-x-8 gap-y-4 @2xl:grid-cols-2">
           <div className="min-w-0">
@@ -721,13 +736,58 @@ export function AboutCards({
   );
 }
 
+/** Lines of the basic information; on your own profile with who sees each. */
+function LineGrid({
+  lines,
+  className,
+}: {
+  lines: { id: BasicFieldId; value: string | null; audience?: BasicAudience }[];
+  className?: string;
+}) {
+  return (
+    <dl className={cn('grid gap-x-6 gap-y-3 @lg:grid-cols-2', className)}>
+      {lines.map((l) => {
+        const Icon = l.audience ? AUDIENCE_ICON[l.audience] : null;
+        return (
+          <div key={l.id} className="min-w-0">
+            <dt className="flex items-center gap-1 text-[12px] text-text-subtle">
+              {BASIC_FIELDS[l.id].label}
+              {Icon ? (
+                <Icon
+                  className="size-3"
+                  role="img"
+                  aria-label={PROFILE_AUDIENCE_LABELS[l.audience!].label}
+                />
+              ) : null}
+            </dt>
+            <dd className="break-words text-label font-normal text-text">
+              {basicText(l.id, l.value!)}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
+/** Your own career with who sees each line. */
+function OwnCareer() {
+  const { data } = useMyBasics();
+  return (
+    <LineGrid
+      lines={(data?.fields ?? []).filter((l) => l.value && isCareer(l.id))}
+      className="@xl:grid-cols-3"
+    />
+  );
+}
+
 /** Your own basic lines with who sees each. Others get only what you opened. */
 function OwnBasics() {
   const { data } = useMyBasics();
   const [all, setAll] = React.useState(false);
-  // The place and the birthday stand above.
+  // The place and the birthday stand above, the career with the work.
   const lines = (data?.fields ?? []).filter(
-    (l) => l.value && !['country', 'city', 'state'].includes(l.id),
+    (l) => l.value && !isCareer(l.id) && !['country', 'city', 'state'].includes(l.id),
   );
   if (!data) return null;
   if (!lines.length)
@@ -738,26 +798,9 @@ function OwnBasics() {
     ) : null;
   return (
     <>
-      <dl className="mt-3 grid gap-x-6 gap-y-3 @lg:grid-cols-2" data-testid="own-basics">
-        {(all ? lines : lines.slice(0, 6)).map((l) => {
-          const Icon = AUDIENCE_ICON[l.audience];
-          return (
-            <div key={l.id} className="min-w-0">
-              <dt className="flex items-center gap-1 text-[12px] text-text-subtle">
-                {BASIC_FIELDS[l.id].label}
-                <Icon
-                  className="size-3"
-                  role="img"
-                  aria-label={PROFILE_AUDIENCE_LABELS[l.audience].label}
-                />
-              </dt>
-              <dd className="break-words text-label font-normal text-text">
-                {basicText(l.id, l.value!)}
-              </dd>
-            </div>
-          );
-        })}
-      </dl>
+      <div className="mt-3" data-testid="own-basics">
+        <LineGrid lines={all ? lines : lines.slice(0, 6)} />
+      </div>
       {lines.length > 6 ? (
         <button
           type="button"

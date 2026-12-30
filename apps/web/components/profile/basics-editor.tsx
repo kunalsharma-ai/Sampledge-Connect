@@ -4,6 +4,7 @@ import { BadgeCheck, Pencil, Plus, RotateCcw } from 'lucide-react';
 import {
   BASIC_FIELDS,
   BASIC_GROUPS,
+  isCareer,
   BASIC_GROUP_LABELS,
   GENDER_OPTIONS,
   PROFILE_AUDIENCE_LABELS,
@@ -15,6 +16,7 @@ import {
   type BasicAudience,
   type BasicChange,
   type BasicFieldId,
+  type BasicGroup,
   type MyBasic,
   type MyRichProfile,
   type UpdateBasics,
@@ -159,9 +161,12 @@ function LineInput({
  * every line has its own correction and its own "who sees this". Each change is saved at once.
  */
 export function BasicsEditor({
+  groups = BASIC_GROUPS.filter((g) => g !== 'career'),
   online,
   onSaved,
 }: {
+  /** The career is edited with the rest of the work, everything else here. */
+  groups?: readonly BasicGroup[];
   online: boolean;
   /** The profile after a change: the place, the birthday and the headline follow. */
   onSaved: (p: MyRichProfile) => void;
@@ -198,26 +203,39 @@ export function BasicsEditor({
     void save(editing.id, { values: { [editing.id]: v || null } });
   };
   const lines = new Map(data.fields.map((l) => [l.id, l]));
+  const career = groups.includes('career');
+  const isOpen =
+    career && data.fields.some((l) => l.value && isCareer(l.id) && l.audience === 'everyone');
+  const intro = !data.fromPanel
+    ? 'Fill in what you like. Only you see a line until you open it to others.'
+    : !data.syncedAt
+      ? 'Your basic information is on its way from your panel. It appears here by itself in a few minutes.'
+      : isOpen
+        ? 'Your career came with you from your panel. Lines with a globe are shown to everyone, so people can find you. Hide or change any of them here.'
+        : 'This came with you from your panel, so there is nothing to type again. Only you see a line until you open it to others.';
   return (
-    <div className="@container flex flex-col gap-5" data-testid="basics-editor">
-      {data.fromPanel ? (
-        <p className="rounded-2xl bg-accent-soft px-3.5 py-3 text-meta text-text">
-          {data.syncedAt
-            ? 'Your basic information came with you from your panel, so there is nothing to type again. Only you see a line until you open it to others.'
-            : 'Your basic information is on its way from your panel. It appears here by itself in a few minutes.'}
-        </p>
-      ) : (
-        <p className="text-meta text-text-muted">
-          Fill in what you like. Only you see a line until you open it to others.
-        </p>
-      )}
-      {BASIC_GROUPS.map((g) => {
+    <div
+      className="@container flex flex-col gap-5"
+      data-testid={career ? 'career-editor' : 'basics-editor'}
+    >
+      <p
+        className={
+          data.fromPanel
+            ? 'rounded-2xl bg-accent-soft px-3.5 py-3 text-meta text-text'
+            : 'text-meta text-text-muted'
+        }
+      >
+        {intro}
+      </p>
+      {groups.map((g) => {
         const own = data.fields.filter((l) => BASIC_FIELDS[l.id].group === g);
         const shown = own.filter((l) => l.value || editing?.id === l.id);
         const empty = own.filter((l) => !shown.includes(l) && !l.fixed);
         return (
           <section key={g} aria-label={BASIC_GROUP_LABELS[g]}>
-            <h3 className="mb-1 text-label font-semibold text-text">{BASIC_GROUP_LABELS[g]}</h3>
+            {groups.length > 1 ? (
+              <h3 className="mb-1 text-label font-semibold text-text">{BASIC_GROUP_LABELS[g]}</h3>
+            ) : null}
             <ul className="flex flex-col">
               {shown.map((l) => {
                 const f = BASIC_FIELDS[l.id];
@@ -342,24 +360,26 @@ export function BasicsEditor({
       {log ? (
         <section aria-label="Changes" className="border-t border-border pt-4">
           <h3 className="mb-1.5 text-label font-semibold text-text">Changes</h3>
-          {log.length ? (
+          {log.some((c) => isCareer(c.id) === career) ? (
             <ul className="flex flex-col gap-1.5" data-testid="basic-history">
-              {log.map((c, i) => (
-                <li key={`${c.at}-${c.id}-${i}`} className="text-meta text-text-muted">
-                  <span className="text-text">
-                    {lines.has(c.id) ? BASIC_FIELDS[c.id].label : c.id}
-                  </span>
-                  {': '}
-                  {c.from ? basicText(c.id, c.from) : 'empty'} to{' '}
-                  {c.to ? basicText(c.id, c.to) : 'empty'},{' '}
-                  {c.by === 'you' ? 'by you' : 'from your panel'},{' '}
-                  {new Date(c.at).toLocaleDateString(undefined, {
-                    day: 'numeric',
-                    month: 'short',
-                    year: 'numeric',
-                  })}
-                </li>
-              ))}
+              {log
+                .filter((c) => isCareer(c.id) === career)
+                .map((c, i) => (
+                  <li key={`${c.at}-${c.id}-${i}`} className="text-meta text-text-muted">
+                    <span className="text-text">
+                      {lines.has(c.id) ? BASIC_FIELDS[c.id].label : c.id}
+                    </span>
+                    {': '}
+                    {c.from ? basicText(c.id, c.from) : 'empty'} to{' '}
+                    {c.to ? basicText(c.id, c.to) : 'empty'},{' '}
+                    {c.by === 'you' ? 'by you' : 'from your panel'},{' '}
+                    {new Date(c.at).toLocaleDateString(undefined, {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    })}
+                  </li>
+                ))}
             </ul>
           ) : (
             <p className="text-meta text-text-muted">Nothing was changed yet.</p>
