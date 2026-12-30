@@ -4,6 +4,9 @@ import { SAM_TERMS_VERSION } from '@sampledge/contracts';
 import type {
   AdminSupportPage,
   AdminSupportThread,
+  BroadcastAudience,
+  SupportBroadcast,
+  SupportBroadcastPage,
   PanelLaunchTicket,
   PanelNews,
   PanelPersonInput,
@@ -14,6 +17,8 @@ import type {
   SupportThread,
 } from '@sampledge/contracts';
 import { api, device, startHarness, type Harness } from './harness.js';
+import { PanelBroadcastService } from '../src/panel-network/panel-broadcast.service.js';
+import { PanelSupportService } from '../src/panel-network/panel-support.service.js';
 
 /**
  * The chat every panel member has with their panel's team (docs/panel-network.md → Support chat):
@@ -225,5 +230,222 @@ describe('the team', () => {
     expect(r.status).toBeGreaterThanOrEqual(401);
     const none = await admin<AdminSupportPage>('GET', 'support?state=all&panels=mfr');
     expect(none.body).toMatchObject({ total: 0, items: [] });
+  });
+});
+
+const chatOf = (id: string) => `support/${encodeURIComponent(`t2o:demo-t2o-${id}`)}`;
+const upload = async (path: string, name: string, bytes: Buffer) => {
+  const r = await fetch(
+    `${h.url}/v1/panel-network/admin/${path}?name=${encodeURIComponent(name)}`,
+    {
+      method: 'POST',
+      headers: { authorization: `Bearer ${MADP}`, 'content-type': 'application/octet-stream' },
+      body: new Uint8Array(bytes),
+    },
+  );
+  return { status: r.status, body: (await r.json()) as SupportFile };
+};
+
+describe('the chat with the team', () => {
+  const say = (s: Session, body: object) =>
+    as<SupportMessage>(s, 'POST', '/v1/connect/support/t2o', { clientId: randomUUID(), ...body });
+
+  it('takes stickers, greeting cards, answers to a message and reactions', async () => {
+    const hello = await say(ben, { extra: { kind: 'sticker', sticker: { id: 'hello' } } });
+    expect(hello.status, JSON.stringify(hello.body)).toBe(200);
+    const card = { occasionId: 'birthday', styleId: 'radiant', title: 'Happy birthday' };
+    expect((await say(ben, { text: 'To you all', extra: { kind: 'greeting', card } })).status).toBe(
+      200,
+    );
+    expect(
+      (await say(ben, { extra: { kind: 'sticker', sticker: { id: 'no-such' } } })).status,
+    ).toBe(400);
+    const back = await admin<SupportMessage>('POST', `${chatOf('ben')}/messages`, {
+      clientId: randomUUID(),
+      text: 'Hello Ben',
+      replyTo: hello.body.messageId,
+    });
+    expect(back.body.replyTo).toMatchObject({ from: 'member', text: '👋 Hello!' });
+    const react = (emoji: string | null) =>
+      as<SupportMessage>(
+        ben,
+        'PUT',
+        `/v1/connect/support/t2o/messages/${back.body.messageId}/reaction`,
+        { emoji },
+      );
+    expect((await react('❤️')).body.reactions).toEqual({ member: '❤️' });
+    expect((await react('nope')).status).toBe(400);
+    // Not a message of somebody else's chat.
+    const other = `/v1/connect/support/t2o/messages/${back.body.messageId}/reaction`;
+    expect((await as(ana, 'PUT', other, { emoji: '❤️' })).status).toBe(404);
+  });
+
+  it('has polls, answered by who was asked', async () => {
+    const poll = { question: 'Did it work?', options: ['Yes', 'No'] };
+    const sent = await admin<SupportMessage>('POST', `${chatOf('ben')}/messages`, {
+      clientId: randomUUID(),
+      poll,
+    });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+    const path = `messages/${sent.body.messageId}/vote`;
+    expect((await admin('PUT', `${chatOf('ben')}/${path}`, { options: [0] })).status).toBe(403);
+    const vote = (options: number[]) =>
+      as<SupportMessage>(ben, 'PUT', `/v1/connect/support/t2o/${path}`, { options });
+    expect((await vote([0, 1])).status).toBe(400);
+    expect((await vote([1])).body.poll?.chosen).toEqual([1]);
+    const seen = (await admin<AdminSupportThread>('GET', chatOf('ben'))).body;
+    expect(seen.last?.text).toBe('📊 No');
+    expect(seen.unread).toBeGreaterThan(0);
+  });
+
+  it('gives the member a file of the team', async () => {
+    const f = await upload(`${chatOf('ben')}/files`, 'guide.png', PNG);
+    expect(f.status, JSON.stringify(f.body)).toBe(200);
+    const sent = await admin('POST', `${chatOf('ben')}/messages`, {
+      clientId: randomUUID(),
+      fileId: f.body.fileId,
+    });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+    const got = await fetch(`${h.url}/v1/connect/support/t2o/files/${f.body.fileId}`, {
+      headers: { authorization: `Bearer ${ben.accessToken}` },
+    });
+    expect(got.status).toBe(200);
+  });
+
+  it('is given to one admin, waits since the first question, and is late after a day', async () => {
+    await write(ben, 't2o', 'First');
+    await write(ben, 't2o', 'Second');
+    const one = (await admin<AdminSupportThread>('GET', chatOf('ben'))).body;
+    const first = one.messages.find((m) => m.text === 'First')!;
+    expect(one).toMatchObject({ waitingSince: first.at, late: false, assignedTo: null });
+
+    expect((await admin('PATCH', chatOf('ben'), { assignedTo: 'demo-admin-1' })).status).toBe(200);
+    const mine = await admin<AdminSupportPage>('GET', 'support?state=all&assignedTo=demo-admin-1');
+    expect(mine.body.items.map((x) => x.externalUserId)).toEqual(['demo-t2o-ben']);
+    expect((await admin('PATCH', chatOf('ben'), {})).status).toBe(400);
+    // The member never sees who it is.
+    expect(JSON.stringify((await read(ben, 't2o')).body)).not.toContain('demo-admin-1');
+
+    await h.app
+      .get(PanelSupportService)
+      .chats.updateOne(
+        { _id: 't2o:demo-t2o-ben' },
+        { $set: { waitingSince: new Date(Date.now() - 25 * 3_600_000) } },
+      );
+    const late = (await admin<AdminSupportPage>('GET', 'support?state=late')).body;
+    expect(late.counts.late).toBe(1);
+    expect(late.items[0]).toMatchObject({ externalUserId: 'demo-t2o-ben', late: true });
+  });
+});
+
+describe('a message to everybody', () => {
+  const send = (body: object) => admin<SupportBroadcast>('POST', 'support-broadcasts', body);
+  /** Until nothing is left to do. */
+  const done = async () => {
+    const svc = h.app.get(PanelBroadcastService);
+    await svc.poke();
+    await svc.poke();
+  };
+  const last = async (s: Session, panel: string) => (await read(s, panel)).body.messages.at(-1);
+
+  beforeAll(async () => {
+    const r = await admin('POST', 'people', {
+      people: [
+        person('mia', { accounts: [{ panel: 'mfr', externalUserId: 'demo-mfr-mia' }] }),
+        person('new'),
+        person('sus', { active: false }),
+      ],
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+  });
+
+  it('reaches the members of the chosen panels only, and no chat waits because of it', async () => {
+    const count = await admin<BroadcastAudience>('POST', 'support-broadcasts/audience', {
+      panels: ['t2o', 'mho'],
+    });
+    // Ana is on both panels; Tia is a teen without SampConnect, Sus may not use it.
+    expect(count.body).toEqual({ total: 4, panels: { mho: 1, t2o: 3 } });
+    const before = (await admin<AdminSupportPage>('GET', 'support?state=all')).body;
+
+    const f = await upload('support-broadcasts/files', 'offer.png', PNG);
+    const body = {
+      clientId: randomUUID(),
+      panels: ['t2o', 'mho'],
+      text: 'New surveys are here',
+      fileId: f.body.fileId,
+      link: { url: 'https://example.invalid/new', label: 'See them' },
+    };
+    const b = await send(body);
+    expect(b.status, JSON.stringify(b.body)).toBe(200);
+    // Pressed twice: sent once.
+    expect((await send(body)).body.broadcastId).toBe(b.body.broadcastId);
+    await done();
+    const now = await admin<SupportBroadcast>('GET', `support-broadcasts/${b.body.broadcastId}`);
+    expect(now.body).toMatchObject({ status: 'sent', total: 4, reached: 4 });
+
+    const row = (await as<SupportChat[]>(ben, 'GET', '/v1/connect/support')).body[0]!;
+    expect(row.last).toMatchObject({ from: 'team', text: 'New surveys are here' });
+    expect(row.unread).toBeGreaterThan(0);
+    for (const panel of ['t2o', 'mho'])
+      expect(await last(ana, panel)).toMatchObject({
+        text: 'New surveys are here',
+        link: { label: 'See them' },
+      });
+    const got = await fetch(`${h.url}/v1/connect/support/t2o/files/${f.body.fileId}`, {
+      headers: { authorization: `Bearer ${ana.accessToken}` },
+    });
+    expect(got.status).toBe(200);
+    const mia = await open('mfr', 'demo-mfr-mia');
+    expect((await read(mia, 'mfr')).body.messages).toEqual([]);
+    const other = await fetch(`${h.url}/v1/connect/support/mfr/files/${f.body.fileId}`, {
+      headers: { authorization: `Bearer ${mia.accessToken}` },
+    });
+    expect(other.status).toBe(404);
+
+    // The inbox is as it was: nothing waits, and a question still shows as it was asked.
+    const after = (await admin<AdminSupportPage>('GET', 'support?state=all')).body;
+    expect(after.counts).toEqual(before.counts);
+    expect(after.items.map((x) => [x.chatId, x.last?.text])).toEqual(
+      before.items.map((x) => [x.chatId, x.last?.text]),
+    );
+  });
+
+  it('puts only the member who answers into the inbox', async () => {
+    const s = await open('t2o', 'demo-t2o-new');
+    expect((await read(s, 't2o')).body.messages).toHaveLength(1);
+    await write(s, 't2o', 'How do I start?');
+    const list = (await admin<AdminSupportPage>('GET', 'support')).body.items;
+    expect(list.map((x) => x.externalUserId)).toContain('demo-t2o-new');
+  });
+
+  it('is taken back out of every chat; what members wrote stays', async () => {
+    const list = await admin<SupportBroadcastPage>('GET', 'support-broadcasts?panels=mho');
+    const { broadcastId } = list.body.items[0]!;
+    const path = `support-broadcasts/${broadcastId}/take-back`;
+    const back = await admin<SupportBroadcast>('POST', path);
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    expect(back.body.status).toMatch(/withdraw/);
+    await done();
+    const now = await admin<SupportBroadcast>('GET', `support-broadcasts/${broadcastId}`);
+    expect(now.body.status).toBe('withdrawn');
+    expect((await read(ana, 'mho')).body.messages).toEqual([]);
+    const rows = (await as<SupportChat[]>(ana, 'GET', '/v1/connect/support')).body;
+    expect(rows.find((c) => c.panel === 'mho')).toMatchObject({ unread: 0, last: null });
+    const s = await open('t2o', 'demo-t2o-new');
+    expect((await read(s, 't2o')).body.messages.map((m) => m.text)).toEqual(['How do I start?']);
+    const row = (await as<SupportChat[]>(ben, 'GET', '/v1/connect/support')).body[0]!;
+    expect(row.last?.text).toBe('Second');
+  });
+
+  it('needs MADP’s key, a connected panel and something to say', async () => {
+    const base = { clientId: randomUUID(), panels: ['t2o'], text: 'Hello' };
+    const r = await api(h, 'POST', '/v1/panel-network/admin/support-broadcasts', {
+      token: ana.accessToken,
+      body: base,
+    });
+    expect(r.status).toBeGreaterThanOrEqual(401);
+    expect((await send({ ...base, panels: ['nope'] })).status).toBe(400);
+    expect((await send({ ...base, text: '' })).status).toBe(400);
+    expect((await send({ ...base, link: { url: 'http://example.invalid' } })).status).toBe(400);
   });
 });

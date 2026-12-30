@@ -65,8 +65,8 @@ export const CONNECT_GROUPS = {
 } as const;
 
 /**
- * The features of SampConnect members have. Everything else (calls, voice notes, files, stickers,
- * groups, polls in chats, posting, live, invitations, exports…) is off and hidden, also when it is added later.
+ * The features of SampConnect members have. Everything else (calls, voice notes, files, GIFs,
+ * groups, posting, live, invitations, exports…) is off and hidden, also when it is added later.
  */
 export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'messaging.chat',
@@ -77,6 +77,10 @@ export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'messaging.read_receipts',
   'messaging.presence',
   'messaging.search',
+  'messaging.stickers',
+  'messaging.greetings',
+  'messaging.polls',
+  'messaging.games',
   'personalisation.icon_studio',
   'games.hub',
   'games.library',
@@ -123,6 +127,8 @@ export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'avatar.animated',
   'personalisation.chat_themes',
   'personalisation.chat_backgrounds',
+  'personalisation.custom_chat_themes',
+  'personalisation.theme_studio',
   'personalisation.app_themes',
   'personalisation.occasion_themes',
   'personalisation.greeting',

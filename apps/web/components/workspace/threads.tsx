@@ -46,7 +46,7 @@ export function ThreadPanel({
   onCreateAvatar,
   onTyping,
   onClose,
-  textOnly,
+  noFiles,
 }: {
   root: LocalMessage;
   messages: LocalMessage[];
@@ -82,7 +82,7 @@ export function ThreadPanel({
   onTyping: (t: boolean, activity?: TypingActivity) => void;
   onClose: () => void;
   /** Words only, as in the chat itself. */
-  textOnly?: boolean;
+  noFiles?: boolean;
 }) {
   const replies = threadReplies(messages, root.messageId!);
   const [picker, setPicker] = React.useState<false | 'library' | 'avatar'>(false);
@@ -140,7 +140,7 @@ export function ThreadPanel({
       />
       <Composer
         placeholder="Reply in thread"
-        textOnly={textOnly}
+        noFiles={noFiles}
         disabled={readOnly || !!root.deletedAt}
         disabledReason={root.deletedAt ? 'This message was deleted.' : 'You can’t reply here.'}
         offline={offline}

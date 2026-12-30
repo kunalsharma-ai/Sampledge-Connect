@@ -198,13 +198,14 @@ export class ConversationsService {
   }
 
   /**
-   * Chats on the Connect side are words only, for everybody: files, GIFs and stickers go to the
-   * Support Team or into a workspace's own chats (docs/panel-network.md → Text only).
+   * Nobody sends a file on the Connect side: pictures, voice notes, GIFs and what the Creative
+   * Studio makes go to the Support Team or into a workspace's own chats. Stickers, greeting cards,
+   * polls and games come from SampConnect itself and are fine (docs/panel-network.md → No files).
    */
-  async assertTextOnly(ctx: TenantContext, extra: boolean): Promise<void> {
+  async assertNoFiles(ctx: TenantContext, extra: boolean): Promise<void> {
     if (extra && (await this.networkRules.isNetwork(ctx.tenantId)))
-      throw new AppError('FORBIDDEN', 'Only text messages can be sent here', {
-        reason: 'text_only',
+      throw new AppError('FORBIDDEN', 'Files, pictures and recordings can’t be sent here', {
+        reason: 'no_files',
       });
   }
 
@@ -1235,6 +1236,7 @@ export class ConversationsService {
       await this.authorizeGroupAction(ctx, conversationId, 'editInfo', 'conversation.rename');
     let background: ConversationDoc['background'] = null;
     if (input !== null) {
+      await this.assertNoFiles(ctx, true);
       const req = parse(SetConversationBackgroundRequestSchema, input);
       const a = await this.db
         .for(ctx.tenantId)
