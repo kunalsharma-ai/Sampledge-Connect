@@ -3786,6 +3786,34 @@ export interface LearnNewsMark {
   featured: boolean;
   at: Date;
 }
+/** News our own team wrote in MADP: the only news that is saved (contracts: learning-own-news.ts). */
+export interface LearnOwnNewsDoc {
+  _id: string;
+  state: 'draft' | 'live' | 'hidden';
+  /** When it came out, or will. */
+  at: Date | null;
+  title: string;
+  text: string;
+  link: string;
+  lang: import('@sampledge/contracts').LearnLang;
+  cats: import('@sampledge/contracts').LearnNewsCat[];
+  countries: string[];
+  breaking: boolean;
+  pinned: boolean;
+  picture: { id: string; w: number; h: number; alt: string; credit: string } | null;
+  createdAt: Date;
+  createdBy: string;
+  updatedAt: Date;
+  updatedBy: string;
+}
+export interface LearnOwnNewsPicDoc {
+  _id: string;
+  type: string;
+  w: number;
+  h: number;
+  data: import('mongodb').Binary;
+  createdAt: Date;
+}
 /** A highlight or a note. Only its owner can read it: no console route opens this. */
 export interface LearnNoteDoc {
   _id: string;

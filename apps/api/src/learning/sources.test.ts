@@ -7,7 +7,7 @@ import { safeFetch } from '../link-previews/safe-fetch.js';
 import { countriesOf } from './news-country.js';
 import { cleanUrl, readFeed, short } from './news-feed.js';
 import { NewsStore, alike, type NewsStory } from './news-store.js';
-import { pictureType } from './news.service.js';
+import { pictureType } from './news-picture.js';
 
 const rss = (items: string) =>
   Buffer.from(`<?xml version="1.0"?><rss version="2.0"><channel>${items}</channel></rss>`);

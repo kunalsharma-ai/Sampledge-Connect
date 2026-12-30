@@ -325,6 +325,8 @@ import {
 } from './learning/library.controller.js';
 import { LearnReadService } from './learning/read.service.js';
 import { LearnNewsService } from './learning/news.service.js';
+import { OwnNewsController } from './learning/own-news.controller.js';
+import { OwnNewsService } from './learning/own-news.service.js';
 import { CalendyController, SeasonsAdminController } from './calendy/calendy.controller.js';
 import { CalendyService } from './calendy/calendy.service.js';
 import { SeasonsService } from './calendy/seasons.service.js';
@@ -768,6 +770,7 @@ export class AppModule {
         LearnPicturesController,
         LearnBookPicturesController,
         DigitalLibraryController,
+        OwnNewsController,
         LearnLibraryController,
         LearnLibraryAdminController,
         PublicWorldEventController,
@@ -1034,6 +1037,7 @@ export class AppModule {
         LearningService,
         LearningConsoleService,
         LearnNewsService,
+        OwnNewsService,
         LearnReadService,
         LearnBooksService,
         LearnBookImport,

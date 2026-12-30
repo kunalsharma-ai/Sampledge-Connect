@@ -110,6 +110,21 @@ export function PhotoCredit({
   if (!own && !file) return null;
   const text = own ? `Photo: ${own.credit}` : `File photo: ${file![1]}. ${file![2]}, ${file![3]}`;
   const href = own ? (own.from ?? i.url) : learnPictureSource(file![4]);
+  const cls = cn(
+    'text-meta font-normal',
+    href && 'hover:underline focus-visible:underline',
+    plain
+      ? 'block text-text-muted'
+      : 'block truncate bg-gradient-to-t from-black/80 to-black/0 px-3 pb-1.5 pt-5 text-white',
+    className,
+  );
+  // A picture of our own team's story leads nowhere.
+  if (!href)
+    return (
+      <span title={text} dir="ltr" lang="en" data-testid="photo-credit" className={cls}>
+        {text}
+      </span>
+    );
   return (
     <a
       href={href}
@@ -119,13 +134,7 @@ export function PhotoCredit({
       dir="ltr"
       lang="en"
       data-testid="photo-credit"
-      className={cn(
-        'text-meta font-normal hover:underline focus-visible:underline',
-        plain
-          ? 'block text-text-muted'
-          : 'block truncate bg-gradient-to-t from-black/80 to-black/0 px-3 pb-1.5 pt-5 text-white',
-        className,
-      )}
+      className={cls}
     >
       {text}
     </a>
