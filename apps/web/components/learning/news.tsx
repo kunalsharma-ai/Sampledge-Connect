@@ -349,13 +349,13 @@ const Credits = ({ s, failed }: { s: LearnNewsStart; failed: number }) => (
     <ul className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
       {s.sources.map((x) => (
         <li key={x.id}>
-          <a href={x.home} target="_blank" rel="noopener noreferrer" className="font-semibold text-text underline underline-offset-2">{x.name}</a>{': '}
-          <a href={x.terms} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{x.licence}</a>
+          {x.home ? <a href={x.home} target="_blank" rel="noopener noreferrer" className="font-semibold text-text underline underline-offset-2">{x.name}</a> : <span className="font-semibold text-text">{x.name}</span>}{': '}
+          {x.terms ? <a href={x.terms} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{x.licence}</a> : x.licence}
         </li>
       ))}
     </ul>
     <p className="mt-2 max-w-4xl">
-      Every story names its publisher and links to the original. Photos carry their maker’s name; a “File photo” shows a place in the country, not the event. News is not stored here and leaves after 7 days.
+      Every story names its publisher and links to the original. Photos carry their maker’s name; a “File photo” shows a place in the country, not the event. What publishers send is not stored here and leaves after 7 days.
       {failed ? ` ${failed} ${failed === 1 ? 'feed' : 'feeds'} did not answer the last time.` : ''}
     </p>
   </section>

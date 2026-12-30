@@ -550,6 +550,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.creative_library_saved': 'Changed something in the Creative Studio library',
   'platform.creative_library_removed': 'Removed something from the Creative Studio library',
   'platform.learning_news': 'Changed the news of My Library',
+  'platform.learning_own_news': 'Changed our own news in Daily News',
   'platform.learning_books': 'Changed the e-book library of My Library',
   'platform.learning_policy': 'Changed how My Library looks and what it shows',
   'platform.learning_article': 'Changed an article in My Library',

@@ -478,6 +478,31 @@ test('news: a story here, and back to the same place', async ({ page }) => {
   await expect(page.getByTestId('news-cats').getByRole('button', { name: /^Science/ })).toHaveAttribute('aria-pressed', 'true'); // prettier-ignore
 });
 
+test('news: a story of our own team, without a publisher to open', async ({ page }) => {
+  const url = 'https://example.org/pune';
+  const own = { source: 'team', sourceName: 'From our team', author: '', topics: [], whole: true, countries: [], licence: 'Written by our own team', terms: '' }; // prettier-ignore
+  NEWS.unshift(article('own1', 'Our rooms open in Pune', { ...own, url: '', picture: { id: 'room', w: 800, h: 450, alt: 'A room', credit: 'From our team', from: null } }, 0.5), article('own2', 'More rooms soon', { ...own, url }, 0.6)); // prettier-ignore
+  try {
+    await serve(page);
+    await openHub(page, 'reading');
+    await greeted(page);
+    await page.getByTestId('hub-go-news').click();
+    const list = page.getByTestId('news-list');
+    await calm(list).toContainText('Our rooms open in Pune');
+    await expect(list.getByText('From our team').first()).toBeVisible();
+    // No empty address anywhere: a link to nothing would open this page again.
+    await expect(page.locator('a[href=""], a:not([href])')).toHaveCount(0);
+    await expect(list.getByRole('link', { name: /More about this/ }).first()).toHaveAttribute('href', url); // prettier-ignore
+    await list.getByRole('button', { name: 'Our rooms open in Pune' }).first().click();
+    await calm(page.getByTestId('article-text')).toContainText('Paragraph 14.');
+    await expect(page.getByTestId('article-own')).toContainText('Written by our own team');
+    await expect(page.getByRole('link', { name: 'Read original', exact: true })).toHaveCount(0);
+    await sound(page, 'article-own');
+  } finally {
+    NEWS.splice(0, 2);
+  }
+});
+
 test('news: asks again after half an hour, and says when it can’t', async ({ page }) => {
   await page.clock.install();
   // A clock that runs ahead would break the live connection, which asks again when it is back.

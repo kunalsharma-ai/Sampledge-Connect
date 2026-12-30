@@ -6,6 +6,7 @@ import {
   learnCatLook,
   learnLookScene,
   learnLookTone,
+  isOwnNews,
   learnNewsJustIn,
   learnRtl,
   type LearnNewsCat,
@@ -42,7 +43,7 @@ const Open = ({ item: i, className }: { item: LearnNewsItem; className?: string 
   const cls = 'text-start outline-none decoration-2 underline-offset-4 after:absolute after:inset-0 group-hover/story:underline focus-visible:after:rounded-2xl focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring'; // prettier-ignore
   return (
     <h3 {...words(i)} className={cn('break-words font-display font-extrabold', className)}>
-      {i.whole ? (
+      {i.whole || !i.url ? (
         <button type="button" onClick={() => story(i.id)} className={cls}>{i.title}</button>
       ) : (
         <a href={i.url} target="_blank" rel="noopener noreferrer" className={cls}>{i.title}<span className="sr-only"> (opens at {i.sourceName})</span></a>
@@ -72,9 +73,9 @@ export const Source = ({ item: i, light, className }: { item: LearnNewsItem; lig
       <span className={cn('min-w-0 truncate font-semibold', light ? 'text-white' : 'text-text')} title={i.sourceName}>{i.sourceName}</span>
       <span aria-hidden>·</span> <When item={i} />
     </p>
-    <a href={i.url} target="_blank" rel="noopener noreferrer" data-testid="read-original" className={cn('relative z-10 -ml-1 mt-0.5 inline-flex min-h-8 items-center gap-1 rounded px-1 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-current', light ? 'text-white' : 'text-text')}>
-      Read original <ExternalLink aria-hidden className="size-3" /><span className="sr-only">: {i.title}</span>
-    </a>
+    {i.url ? <a href={i.url} target="_blank" rel="noopener noreferrer" data-testid="read-original" className={cn('relative z-10 -ml-1 mt-0.5 inline-flex min-h-8 items-center gap-1 rounded px-1 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-current', light ? 'text-white' : 'text-text')}>
+      {isOwnNews(i) ? 'More about this' : 'Read original'} <ExternalLink aria-hidden className="size-3" /><span className="sr-only">: {i.title}</span>
+    </a> : null}
   </div>
 ); // prettier-ignore
 
