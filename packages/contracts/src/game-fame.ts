@@ -36,6 +36,12 @@ export const FameSettingsSchema = z.object({
 export type FameSettings = z.infer<typeof FameSettingsSchema>;
 export const DEFAULT_FAME_SETTINGS: FameSettings = FameSettingsSchema.parse({});
 
+/** An owner can make the prizes smaller, never bigger, also for what was saved earlier. Pure. */
+export const lockFame = (s: FameSettings): FameSettings => ({
+  ...s,
+  mystery: { ...s.mystery, percent: Math.min(100, s.mystery.percent) },
+});
+
 export const ShowcaseSchema = z.object({ ids: z.array(z.string().max(80)).max(3) });
 
 /** FNV-1a 32-bit: stable across runtimes. */

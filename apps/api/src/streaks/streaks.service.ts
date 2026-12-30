@@ -107,6 +107,7 @@ import {
   type StreakView,
   type StreaksOverview,
   streakName,
+  activeDay,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, notFound, parse } from '../common/errors.js';
@@ -738,6 +739,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     badgeId: string,
     custom: BadgeInfo | null = null,
     quiet = false,
+    /** Badges for opening the app, and those a company makes itself, bring no points. */
+    pays = true,
   ): Promise<boolean> {
     const info = custom ?? badgeInfo(badgeId);
     if (!info) return false;
@@ -753,7 +756,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     await this.setBoard(o, 'badges', p.badges.length);
     await this.giveXp(
       o,
-      BADGE_POINTS[info.rarity],
+      pays ? BADGE_POINTS[info.rarity] : 0,
       await this.localToday(o),
       {
         key: `badge:${badgeId}`,
@@ -1028,8 +1031,9 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
           void this.keep(this.sphere.extended(o, all.step.state.current)).catch(() => undefined);
       }
     }
-    // First activity of the day: maybe the weekly or monthly bonus.
-    if (!dayRow) await this.periodBonuses(o, day, cfg);
+    // First finished activity of the day (opening the app is none): maybe the weekly or monthly bonus.
+    if (!activeDay(cfg, dayRow?.counts) && activeDay(cfg, counts))
+      await this.periodBonuses(o, day, cfg);
     // A reminder for tomorrow evening (only sent if the streak is then at risk).
     if (step && step.event !== 'none') await this.planReminder(o, day, tz, prefs);
     await this.challenges(o, tenantId, tz, cfg);
@@ -1134,7 +1138,9 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     // The old run ended before this activity and nobody had settled it yet.
     if (step.event === 'reset' && step.state.lost)
       await this.broke(o, [{ id, ...step.state.lost, lostDay: step.state.lost.day }], day);
-    await this.giveXp(o, cfg.points.streakDay, day, {
+    // The check-in streak is only for keeping: opening the app never pays.
+    const pays = id !== 'login';
+    await this.giveXp(o, pays ? cfg.points.streakDay : 0, day, {
       key: `sday:${id}:${day}`,
       category: 'streak',
       title: `${info.title}: day ${n}`,
@@ -1174,10 +1180,10 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     const say = this.engagement.say('milestone', { days: m, streak: streakName(info.title) });
     if (say)
       await this.notify(o, 'streak_milestone', `streak:${id}`, say.title, say.body, 'streaks');
-    await this.award(o, `streak-${id}-${m}`);
+    await this.award(o, `streak-${id}-${m}`, null, false, pays);
     await this.giveXp(
       o,
-      milestoneBonus(m),
+      pays ? milestoneBonus(m) : 0,
       day,
       {
         key: `ms:${id}:${m}:${day}`,
@@ -1198,7 +1204,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         color: info.color,
         streak: id,
         days: m,
-        points: milestoneBonus(m),
+        ...(pays ? { points: milestoneBonus(m) } : {}),
         major: m >= MAJOR_DAYS,
       });
   }
@@ -1466,9 +1472,10 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       .for(o.tenantId)
       .activity_days.find(
         { userId: o.userId, day: { $gte: monday < `${month}-01` ? monday : `${month}-01` } },
-        { projection: { day: 1 } },
+        { projection: { day: 1, counts: 1 } },
       )
-      .toArray();
+      .toArray()
+      .then((all) => all.filter((r) => activeDay(cfg, r.counts)));
     const week = rows.filter((r) => r.day >= monday).length;
     const inMonth = rows.filter((r) => r.day.startsWith(month)).length;
     if (week >= cfg.points.weeklyDays)
@@ -1561,7 +1568,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
           });
         if (done) {
           completedAt = done;
-          if (res) await this.challengeDone(o, id, win.key, c, today);
+          if (res) await this.challengeDone(o, id, win.key, c, today, own);
         }
       }
       out.push({
@@ -1588,7 +1595,14 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     return out;
   }
 
-  private async challengeDone(o: Owner, id: string, round: string, c: Challenge, day: string) {
+  private async challengeDone(
+    o: Owner,
+    id: string,
+    round: string,
+    c: Challenge,
+    day: string,
+    company: boolean,
+  ) {
     await this.giveXp(
       o,
       c.points,
@@ -1623,6 +1637,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
           color: c.color,
         },
         true,
+        !company,
       );
     await this.celebrate(o, {
       kind: 'challenge',
@@ -1832,12 +1847,12 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     await this.track(tenantId, row.userId, {
       kind: 'games',
       key,
-      xp: reward ? reward.total : XP_RULES.game + (row.won ? XP_RULES.gameWin : 0),
+      xp: reward ? reward.total : row.won ? XP_RULES.game + XP_RULES.gameWin : 0,
       board: { board: 'games', points: Math.max(1, row.points) },
       title: `${row.won ? 'Won' : row.draw ? 'Drew' : 'Finished'} ${gameTitle}${diff}`,
       detail: reward
         ? `${reward.lines.join('; ')}. Credited after the server checked the finished game.`
-        : `${XP_RULES.game} points for finishing${row.won ? ` + ${XP_RULES.gameWin} for the win` : ''}. Credited after the server checked the finished game.`,
+        : `${XP_RULES.game + XP_RULES.gameWin} points for the win. Credited after the server checked the finished game.`,
       ref: { kind: 'game', id: row.sourceId },
       ...(reward ? { gameCap: row.gameCap ?? undefined } : {}),
     });
@@ -2816,7 +2831,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       await this.awardRanks(o, next, cfg);
     } else
       for (const m of STREAK_MILESTONES)
-        if (m <= next.current) await this.award(o, `streak-${kind}-${m}`, null, true);
+        if (m <= next.current)
+          await this.award(o, `streak-${kind}-${m}`, null, true, kind !== 'login');
     await this.planReminder(o, next.lastDay!, p.tz, this.prefsOf(p));
     await this.ping(o);
   }
@@ -2860,7 +2876,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       await this.awardRanks(o, { ...cur, current, longest, longestDay: lastDay }, cfg);
     } else
       for (const m of STREAK_MILESTONES)
-        if (m <= current) await this.award(o, `streak-${id}-${m}`, null, true);
+        if (m <= current) await this.award(o, `streak-${id}-${m}`, null, true, id !== 'login');
     if (current) await this.planReminder(o, lastDay, p.tz, this.prefsOf(p));
     return cur.current;
   }

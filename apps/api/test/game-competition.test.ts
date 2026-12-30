@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MongoClient, type Db } from 'mongodb';
 import {
+  CompetitiveConfigSchema,
   uuidv7,
   type ChallengeView,
   type CompetitiveConfig,
@@ -14,6 +15,7 @@ import {
   type RoomView,
   type Session,
 } from '@sampledge/contracts';
+import { CompetitionService } from '../src/games-hub/competition.service.js';
 import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
 
 let h: Harness;
@@ -39,6 +41,7 @@ const challenge = (s: Session, to: Session, extra: Record<string, unknown> = {})
 const summary = async (s: Session) =>
   (await call<RewardsSummary>(s, 'GET', '/v1/rewards/summary')).body;
 const setBalance = async (s: Session, xp: number) => {
+  await freshDay();
   await summary(s); // makes the reward profile
   await db
     .collection('reward_profiles')
@@ -47,8 +50,12 @@ const setBalance = async (s: Session, xp: number) => {
       { $set: { xp, spent: 0, comp: { earned: 0, deducted: 0 } } },
     );
 };
-/** Deductions on; a high pair limit so repeated test matches keep counting. */
-const ON = { deductions: true, pairDailyLimit: 50 };
+const ON = { deductions: true };
+/** Earlier matches are out of the way of the limit per pair and day. */
+const freshDay = () =>
+  db
+    .collection('game_matches')
+    .updateMany({}, [{ $set: { at: { $subtract: ['$at', 2 * 86_400_000] } } }]);
 const setRules = (rules: Partial<CompetitiveConfig>) =>
   call<{ version: number }>(owner, 'PUT', '/v1/games/admin/competition', rules);
 
@@ -58,11 +65,18 @@ async function play(
   from: Session,
   to: Session,
   winner: Session,
-  how: 'win' | 'leave' = 'win',
+  how: 'win' | 'leave' | 'leave-at-once' = 'win',
 ): Promise<RoomView> {
   let r = (await act(to, { roomId: c.roomId } as RoomView, { action: 'join' })).body;
   expect(r.status).toBe('active');
-  if (how === 'leave') {
+  if (how !== 'win') {
+    // A real match by now: a minute old, with moves made.
+    if (how === 'leave')
+      await db
+        .collection('game_rooms')
+        .updateOne({ _id: r.roomId as never }, [
+          { $set: { startedAt: new Date(Date.now() - 60_000).toISOString(), moves: 6 } },
+        ]);
     const loser = winner === from ? to : from;
     return (await act(loser, r, { action: 'leave' })).body;
   }
@@ -160,6 +174,31 @@ describe('win/loss points', () => {
     expect(txns.items[0]).toMatchObject({ type: 'match_win', amount: 50, status: 'completed' });
   });
 
+  it('an owner can switch no deductions on and pay no more than SampConnect set', async () => {
+    const v = await call<{ config: CompetitiveConfig }>(
+      owner,
+      'PUT',
+      '/v1/games/admin/competition',
+      {
+        deductions: true,
+        pairDailyLimit: 50,
+        table: {
+          easy: { win: 900, loss: 1 },
+          medium: { win: 5, loss: 1 },
+          hard: { win: 900, loss: 1 },
+        },
+      },
+    );
+    expect(v.status).toBe(200);
+    expect(v.body.config).toMatchObject({ deductions: false, pairDailyLimit: 3 });
+    expect(v.body.config.table.hard.win).toBe(50);
+    expect(v.body.config.table.medium.win).toBe(5);
+    const { table } = CompetitiveConfigSchema.parse({});
+    await setRules({ table });
+    // The settling of deductions stays covered for the day they are allowed.
+    h.app.get(CompetitionService).deductionsAllowed = true;
+  });
+
   it('only the owner changes the rules; every save is a new version in the audit log', async () => {
     expect(
       (await call(ravi, 'PUT', '/v1/games/admin/competition', { deductions: true })).status,
@@ -173,7 +212,7 @@ describe('win/loss points', () => {
     const audit = await db
       .collection('audit_logs')
       .findOne({ action: 'games.competition_rules_changed' });
-    expect(audit?.metadata).toMatchObject({ fields: ['deductions', 'pairDailyLimit'] });
+    expect(audit?.metadata).toMatchObject({ fields: ['deductions'] });
   });
 
   it('with deductions on, the loser loses the Hard amount once, and sees it in the result', async () => {
@@ -266,6 +305,24 @@ describe('win/loss points', () => {
     await setRules(ON);
   });
 
+  it('a friend who gives up at once brings no points to anyone', async () => {
+    await setBalance(owner, 100);
+    await setBalance(mia, 100);
+    const c = (await challenge(owner, mia)).body;
+    const r = await play(c, owner, mia, owner, 'leave-at-once');
+    const m = await matchOf(owner, r.roomId);
+    expect(m.end).toBe('early');
+    expect(m.scored).toBe(false);
+    expect(m.lines.every((l) => !l.earned && !l.deducted)).toBe(true);
+    await vi.waitFor(async () => {
+      const rows = await db.collection('game_scores').find({ sourceId: r.roomId }).toArray();
+      expect(rows).toHaveLength(2);
+      expect(rows.every((x) => x.points === 0 && x.real === false)).toBe(true);
+    });
+    const paid = await db.collection('reward_ledger').countDocuments({ key: { $regex: r.roomId } });
+    expect(paid).toBe(0);
+  });
+
   it('a disputed loss is held until an admin decides; upheld takes it again', async () => {
     await setBalance(ravi, 100);
     await setBalance(mia, 100);
@@ -353,8 +410,7 @@ describe('win/loss points', () => {
   });
 
   it('stops counting after the daily limit between the same two people', async () => {
-    // Owner and Ravi already played one counted (friendly) match today.
-    await setRules({ deductions: true, pairDailyLimit: 2 });
+    await setRules({ deductions: true, pairDailyLimit: 1 });
     await setBalance(owner, 100);
     await setBalance(ravi, 100);
     const a = (await challenge(owner, ravi)).body;

@@ -30,6 +30,9 @@ import {
   type EngagementAdminView,
   type EngagementPersonReport,
   type EngagementPersonRow,
+  POINT_SOURCES,
+  type PointSourceId,
+  type PointSourcesReport,
 } from '@sampledge/contracts';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import { AppError, notFound, parse } from '../common/errors.js';
@@ -194,6 +197,87 @@ export class EngagementAdminService {
     await this.engagement.setWindows((all) => all.filter((x) => x.id !== id), ctx.userId);
     await this.done(ctx, ip, 'platform.engagement_protected', { removed: w });
     return this.view(ctx);
+  }
+
+  /**
+   * Where the credited points came from. Reads the rewards history and changes nothing; runs only
+   * when a Console Admin asks for it, for the last `days` days or for all time.
+   */
+  async sources(ctx: TenantContext, days: number | null): Promise<PointSourcesReport> {
+    await this.admins.assert(ctx, 'engagement.manage');
+    const now = new Date();
+    const from = days ? new Date(now.getTime() - days * DAY_MS) : null;
+    const key = (re: string) => ({ $regexMatch: { input: '$key', regex: re } });
+    const branches: [PointSourceId, object][] = [
+      ['prize', { $eq: ['$type', 'prize'] }],
+      ['battle', { $eq: ['$type', 'match_win'] }],
+      ['login', key('^(act:login:|sday:login:|ms:login:|badge:streak-login-)')],
+      [
+        'gameLost',
+        {
+          $and: [key('^act:games:'), { $regexMatch: { input: '$title', regex: '^Finished ' } }],
+        },
+      ],
+      ['game', key('^(act:games:|act:learning:|brain-daily:)')],
+      ['mission', key('^(mission:|mystery:)')],
+      ['streak', key('^(sday:|ms:|rank:|friend:)')],
+      ['activity', key('^(act:|journey:)')],
+      ['badge', key('^badge:')],
+      ['bonus', key('^(week:|month:|chal:|ref:)')],
+      ['admin', key('^corr:')],
+    ];
+    const found = await this.db.streaksDue.reward_ledger
+      .aggregate<{ _id: PointSourceId; points: number; count: number; people: number }>(
+        [
+          {
+            $match: {
+              status: 'completed',
+              type: { $in: ['earned', 'match_win', 'prize'] },
+              amount: { $gt: 0 },
+              ...(from ? { at: { $gte: from } } : {}),
+            },
+          },
+          {
+            $group: {
+              _id: {
+                source: {
+                  $switch: {
+                    branches: branches.map(([then, when]) => ({ case: when, then })),
+                    default: 'other',
+                  },
+                },
+                t: '$tenantId',
+                u: '$userId',
+              },
+              points: { $sum: '$amount' },
+              count: { $sum: 1 },
+            },
+          },
+          {
+            $group: {
+              _id: '$_id.source',
+              points: { $sum: '$points' },
+              count: { $sum: '$count' },
+              people: { $sum: 1 },
+            },
+          },
+        ],
+        { allowDiskUse: true, maxTimeMS: 60_000 },
+      )
+      .toArray();
+    const rows = POINT_SOURCES.map(({ id }) => {
+      const r = found.find((x) => x._id === id);
+      return { id, points: r?.points ?? 0, count: r?.count ?? 0, people: r?.people ?? 0 };
+    });
+    const sum = (ids: readonly { id: PointSourceId }[]) =>
+      rows.filter((r) => ids.some((i) => i.id === r.id)).reduce((n, r) => n + r.points, 0);
+    return {
+      from: from?.toISOString() ?? null,
+      to: now.toISOString(),
+      rows,
+      total: sum(POINT_SOURCES),
+      leaked: sum(POINT_SOURCES.filter((s) => s.leak)),
+    };
   }
 
   // ─── people ──────────────────────────────────────────────────────────────────
@@ -522,6 +606,14 @@ export class EngagementAdminController {
   @Header('Cache-Control', 'no-store')
   view(@Ctx() ctx: TenantContext) {
     return this.svc.view(ctx);
+  }
+
+  /** Where points came from: counting only. `days` missing means all time. */
+  @Get('sources')
+  @Header('Cache-Control', 'no-store')
+  sources(@Ctx() ctx: TenantContext, @Query('days') days?: string) {
+    const n = Number(days);
+    return this.svc.sources(ctx, Number.isInteger(n) && n > 0 ? Math.min(n, 3650) : null);
   }
 
   @Put()

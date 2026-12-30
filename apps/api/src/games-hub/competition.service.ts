@@ -32,6 +32,8 @@ import {
   type OpponentSuggestion,
   type PlayerRecords,
   type Stakes,
+  lockCompetitive,
+  leftTooEarly,
 } from '@sampledge/contracts';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -62,6 +64,11 @@ const rawBalance = (p: Pick<RewardProfileDoc, 'xp' | 'spent' | 'comp'>) =>
 @Injectable()
 export class CompetitionService {
   private readonly log = new Logger('GameCompetition');
+  /**
+   * Taking points for a loss is closed for everybody until a lawyer has said yes: no setting opens
+   * it. Only the tests that keep the settling code honest set it.
+   */
+  deductionsAllowed = false;
 
   constructor(
     private readonly db: TenantDb,
@@ -77,9 +84,12 @@ export class CompetitionService {
     const s = await this.db
       .for(tenantId)
       .tenant_settings.findOne({}, { projection: { gameCompetition: 1 } });
-    return s?.gameCompetition
-      ? CompetitiveConfigSchema.parse(s.gameCompetition)
-      : DEFAULT_COMPETITIVE_CONFIG;
+    return lockCompetitive(
+      s?.gameCompetition
+        ? CompetitiveConfigSchema.parse(s.gameCompetition)
+        : DEFAULT_COMPETITIVE_CONFIG,
+      this.deductionsAllowed,
+    );
   }
 
   private assertAdmin(ctx: TenantContext) {
@@ -97,7 +107,7 @@ export class CompetitionService {
 
   async setConfig(ctx: TenantContext, body: unknown) {
     this.assertAdmin(ctx);
-    const next = parse(CompetitiveConfigSchema, body);
+    const next = lockCompetitive(parse(CompetitiveConfigSchema, body), this.deductionsAllowed);
     next.games = Object.fromEntries(Object.entries(next.games).filter(([g]) => HUB_GAME_BY_ID[g]));
     if (next.minDeduction > next.maxDeduction)
       throw new AppError('VALIDATION_FAILED', 'The smallest deduction is above the largest');
@@ -300,7 +310,7 @@ export class CompetitionService {
     if (!comp || !r || doc.status !== 'finished') return null;
     const t = this.db.for(tenantId);
     const config = await this.config(tenantId);
-    const end: MatchEnd = r.leftBy ? 'forfeit' : 'completed';
+    const end: MatchEnd = leftTooEarly(doc) ? 'early' : r.leftBy ? 'forfeit' : 'completed';
     const players = doc.seats.map((userId) => ({
       userId,
       // Tied at the top is a draw, not a win for both (docs/games-hub.md → Statistics).

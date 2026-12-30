@@ -15,6 +15,7 @@ import {
   type ProtectedWindow,
   DEFAULT_MAINTENANCE,
   maintenancePhase,
+  lockCompanyEngagement,
 } from '@sampledge/contracts';
 import { AppError, forbidden, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -196,7 +197,7 @@ export class EngagementService {
     const v: CompanyEngagement = {
       off: may.activities ? saved.off : [],
       board: may.board ? saved.board : true,
-      challenges: may.challenges ? saved.challenges : [],
+      challenges: may.challenges ? lockCompanyEngagement(saved).challenges : [],
       outside: saved.outside,
     };
     if (this.companies.size > 2000) this.companies.clear();
@@ -221,7 +222,7 @@ export class EngagementService {
   /** The owner's choices, only for what the Console allows. */
   async setCompany(ctx: TenantContext, body: unknown): Promise<CompanyEngagementView> {
     this.assertOwner(ctx);
-    const next = parse(CompanyEngagementSchema, body);
+    const next = lockCompanyEngagement(parse(CompanyEngagementSchema, body));
     const may = (await this.config()).company;
     if (new Set(next.challenges.map((c) => c.id)).size !== next.challenges.length)
       throw new AppError('VALIDATION_FAILED', 'Two challenges have the same id');

@@ -30,6 +30,7 @@ import {
   type MissionView,
   type MissionsView,
   type PeriodStats,
+  lockMissions,
 } from '@sampledge/contracts';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -100,9 +101,10 @@ export class MissionsService {
     const s = await this.db
       .for(tenantId)
       .tenant_settings.findOne({}, { projection: { gameMissions: 1 } });
-    return s?.gameMissions
-      ? (MissionSettingsSchema.safeParse(s.gameMissions).data ?? DEFAULT_MISSION_SETTINGS)
-      : DEFAULT_MISSION_SETTINGS;
+    return lockMissions(
+      (s?.gameMissions && MissionSettingsSchema.safeParse(s.gameMissions).data) ||
+        DEFAULT_MISSION_SETTINGS,
+    );
   }
 
   private assertAdmin(ctx: TenantContext) {
@@ -138,7 +140,7 @@ export class MissionsService {
 
   async setSettings(ctx: TenantContext, body: unknown) {
     this.assertAdmin(ctx);
-    const next = parse(MissionSettingsSchema, body);
+    const next = lockMissions(parse(MissionSettingsSchema, body));
     next.disabled = next.disabled.filter((id) => MISSION_BY_ID[id]);
     next.points = Object.fromEntries(
       Object.entries(next.points).filter(([id]) => MISSION_BY_ID[id]),
@@ -213,7 +215,8 @@ export class MissionsService {
     return (await this.db
       .for(tenantId)
       .game_scores.find(
-        { userId, at: { $gte: since } },
+        // Games ended at once, skipped through or left count for no mission.
+        { userId, at: { $gte: since }, real: { $ne: false } },
         { projection: SCORE_FIELDS, sort: { at: 1 }, limit: 2000 },
       )
       .toArray()) as Score[];
@@ -322,7 +325,11 @@ export class MissionsService {
         ? t.game_scores
             .aggregate<{ _id: string }>([
               {
-                $match: { userId: ctx.userId, at: { $gte: new Date(now.getTime() - 60 * DAY_MS) } },
+                $match: {
+                  userId: ctx.userId,
+                  at: { $gte: new Date(now.getTime() - 60 * DAY_MS) },
+                  real: { $ne: false },
+                },
               },
               { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$at' } } } },
             ])
