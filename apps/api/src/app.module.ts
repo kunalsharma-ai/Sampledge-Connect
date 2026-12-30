@@ -240,6 +240,8 @@ import { GamePartyService } from './games-hub/game-party.service.js';
 import { GameLiveService } from './games-hub/game-live.service.js';
 import { GameWatchService } from './games-hub/game-watch.service.js';
 import { GamingProfileService } from './games-hub/gaming-profile.service.js';
+import { GamingIdentityService } from './games-hub/gaming-identity.service.js';
+import { PlayerBoardsService } from './games-hub/player-boards.service.js';
 import { MatchOnline } from './games-hub/match-online.js';
 import { MatchPeople } from './games-hub/match-people.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
@@ -997,6 +999,8 @@ export class AppModule {
         GameWatchService,
         GameLiveService,
         GamingProfileService,
+        GamingIdentityService,
+        PlayerBoardsService,
         GameBattleService,
         GameMatchService,
         GameGuestsService,

@@ -7,6 +7,7 @@ import {
   GAME_SHARE_CODE,
   HUB_MODE_LABELS,
   anyGameById,
+  cardLook,
   difficultyRank,
   fmtPct,
   gameShareText,
@@ -23,6 +24,7 @@ import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import type { GameScoreDoc, GameShareDoc } from '../database/documents.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { RateLimitService } from '../redis/redis.module.js';
+import { GamingProfileService } from './gaming-profile.service.js';
 import { GamesHubService } from './games-hub.service.js';
 
 const n = (v: number) => v.toLocaleString('en-IN');
@@ -39,6 +41,7 @@ export class GameSharesService {
   constructor(
     private readonly db: TenantDb,
     private readonly games: GamesHubService,
+    private readonly profiles: GamingProfileService,
     private readonly rateLimit: RateLimitService,
     private readonly audit: AuditService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
@@ -205,6 +208,26 @@ export class GameSharesService {
         ],
         colors: g.colors,
         on: day(best.at),
+      };
+    }
+    if (kind === 'player') {
+      const c = await this.profiles.card(ctx.tenantId, ctx.userId, false);
+      return {
+        emoji: '🎮',
+        title: 'Player card',
+        headline: `${c.games.title} · ${c.brain.title}`,
+        detail: `Player ID ${c.playerId}`,
+        facts: [
+          { label: 'Games Rank', value: `${c.games.rank} of 10` },
+          { label: 'Brain Arena Rank', value: `${c.brain.rank} of 10` },
+          ...(c.streak ? [{ label: 'Streak', value: c.streak.title }] : []),
+          ...(c.coins !== null ? [{ label: 'SampCoins', value: sc(c.coins) }] : []),
+          ...(c.achievements
+            ? [{ label: 'Achievements', value: `${c.achievements.earned} of ${c.achievements.of}` }]
+            : []),
+        ],
+        colors: [...cardLook(c.look).colors],
+        on: today,
       };
     }
     const me = await this.games.me(ctx);

@@ -72,7 +72,7 @@ export function gamingNameIdeas(raw: string, seed = 0): string[] {
   );
 }
 
-/** GET /v1/games/profile/name?name= */
+/** GET /v1/games/match/me/name?name= */
 export interface GamingNameCheck {
   name: string;
   /** Yours to take right now. */
@@ -121,6 +121,7 @@ export const PlayerCardPrefsSchema = z
   })
   .strict();
 export type PlayerCardPrefs = z.infer<typeof PlayerCardPrefsSchema>;
+export const DEFAULT_PLAYER_CARD: PlayerCardPrefs = PlayerCardPrefsSchema.parse({});
 export const cardLook = (id: string) => CARD_LOOKS.find((l) => l.id === id) ?? CARD_LOOKS[0];
 
 /** What makes up a player card, yours or somebody else's. */

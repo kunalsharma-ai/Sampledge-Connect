@@ -129,6 +129,7 @@ import { TenantDb, newId } from '../database/tenant-db.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { StreaksService } from '../streaks/streaks.service.js';
 import { PlayerRanksService } from './player-ranks.service.js';
+import { GamingIdentityService, NAME_TAKEN } from './gaming-identity.service.js';
 import { CompetitionService } from './competition.service.js';
 import { TeamsService } from './teams.service.js';
 import { TournamentsService } from './tournaments.service.js';
@@ -231,6 +232,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     private readonly entitlements: EntitlementsService,
     private readonly panel: PanelAccess,
     private readonly playerRanks: PlayerRanksService,
+    private readonly identities: GamingIdentityService,
   ) {
     this.mask = new PlayerMask(cfg);
     playerRanks.onRank = (tenantId, userId) => this.checkAchievements(tenantId, userId);
@@ -419,20 +421,20 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     }) as T;
   }
 
-  /** Set or clear your gaming name: checked words, unique in the workspace. */
+  /** Set or clear your gaming name: checked words, one person per name in SampConnect. */
   async setGamerName(ctx: TenantContext, body: unknown): Promise<GamerNames> {
     const req = parse(SetGamerNameRequestSchema, body);
     await this.rateLimit.consume('game_name', `${ctx.tenantId}:${ctx.userId}`);
     const t = this.db.for(ctx.tenantId);
     if (req.name === null || !req.name.trim()) {
+      await this.identities.release(ctx.tenantId, ctx.userId);
       await t.game_prefs.updateOne(
         { userId: ctx.userId },
         { $unset: { gamerName: '', gamerKey: '' }, $set: { updatedAt: new Date() } },
       );
     } else {
       const name = cleanGamerName(req.name);
-      const problem = gamerNameProblem(name) ?? matchTextProblem(name);
-      if (problem) throw new AppError('VALIDATION_FAILED', problem);
+      const undo = await this.identities.claim(ctx.tenantId, ctx.userId, name);
       try {
         await t.game_prefs.updateOne(
           { userId: ctx.userId },
@@ -443,11 +445,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
           { upsert: true },
         );
       } catch (e) {
+        await undo();
         if (e instanceof MongoServerError && e.code === 11000)
-          throw new AppError(
-            'CONFLICT',
-            'Someone here already plays as that name. Pick another one',
-          );
+          throw new AppError('CONFLICT', NAME_TAKEN);
         throw e;
       }
     }
@@ -459,6 +459,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   /** The owner removes someone's gaming name (moderation); their profile name shows again. */
   async clearGamerName(ctx: TenantContext, userId: string): Promise<GamerNames> {
     this.assertAdmin(ctx);
+    await this.identities.release(ctx.tenantId, userId);
     await this.db
       .for(ctx.tenantId)
       .game_prefs.updateOne(

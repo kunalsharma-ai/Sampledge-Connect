@@ -1628,6 +1628,25 @@ export interface PlayerRankDoc extends TenantOwned {
   v: number;
   updatedAt: Date;
 }
+/**
+ * Who somebody is in games (docs/gaming-profile.md): a Player ID for good, and the gaming name,
+ * which nobody else in SampConnect has (`key` is unique over all workspaces).
+ */
+export interface GamingIdentityDoc extends TenantOwned {
+  userId: string;
+  playerId: string;
+  name?: string;
+  /** gamerNameKey(name) */
+  key?: string;
+  /** First name chosen: from then on a change counts. */
+  namedAt?: Date;
+  changedAt: Date[];
+  /** Names given up lately: kept for this person a while. */
+  held: { key: string; until: Date }[];
+  card: import('@sampledge/contracts').PlayerCardPrefs | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
 /** Every saved version of a gamification configuration (history and audit). */
 export interface GameConfigVersionDoc extends TenantOwned {
   area: 'competition' | 'missions' | 'brain-performance' | 'teams' | 'tournaments' | 'fame';
@@ -4703,6 +4722,7 @@ export interface TenantCollections {
   game_cheers: GameCheerDoc;
   game_ratings: GameRatingDoc;
   player_ranks: PlayerRankDoc;
+  gaming_identities: GamingIdentityDoc;
   game_config_versions: GameConfigVersionDoc;
   game_achievements: GameAchievementDoc;
   game_shares: GameShareDoc;
