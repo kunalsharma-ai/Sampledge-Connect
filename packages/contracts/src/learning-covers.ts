@@ -398,6 +398,19 @@ export function learnCover(b: {
   const look = b.look ?? b.genres.find(isLearnBaseGenre) ?? 'reference';
   return PICKED[b.id] ?? compose(`${b.id} 2`, [b.title, b.text], LOOKS[look]);
 }
+/**
+ * Pictures for one chapter: those of the cover first, then others that suit the book, so every
+ * chapter opens a little differently and always the same way.
+ */
+export function learnChapterArt(b: Parameters<typeof learnCover>[0], n: number): LearnArt[] {
+  const c = learnCover(b);
+  const look = b.look ?? b.genres.find(isLearnBaseGenre) ?? 'reference';
+  const more = GRAVE.test(words(`${b.title} ${b.text}`)) ? QUIET : LOOKS[look][0];
+  const roll = dice(`${b.id} chapters`);
+  const rest = more.map((a) => [roll(), a] as const).sort((x, y) => x[0] - y[0]);
+  const all = [...new Set([c.hero, ...c.side, ...rest.map(([, a]) => a)])];
+  return all.map((_, i) => all[(n + i) % all.length]!);
+}
 export const learnCoverKey = (c: LearnCover) =>
   [c.hero, ...c.side, c.scene, c.tone, c.layout, c.face, c.trim, c.flip].join(' ');
 
