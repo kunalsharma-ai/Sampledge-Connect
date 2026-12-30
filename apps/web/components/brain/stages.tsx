@@ -93,7 +93,7 @@ export function DailyPanel({
     setBusy(true);
     try {
       setData(await api.claimDaily());
-      toast({ title: 'Daily bonus added to your points', tone: 'success' });
+      toast({ title: 'Daily bonus added to your SampCoins', tone: 'success' });
     } catch (e) {
       toast({ title: (e as Error).message, tone: 'danger' });
     } finally {

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_BRAIN_PERF_SETTINGS } from './brain-performance.js';
 import {
-  BRAIN_LEVELS,
   COGNITIVE_SKILLS,
   COGNITIVE_SKILL_INFO,
   EMPTY_BRAIN_XP,
@@ -15,6 +14,7 @@ import {
   skillsForGame,
   type ProgressRun,
 } from './brain-progress.js';
+import { DEFAULT_RANK_RULES, rankProgress } from './player-ranks.js';
 import { BRAIN_GAMES, brainGame } from './brain-registry.js';
 
 const now = new Date('2026-12-27T12:00:00Z');
@@ -94,34 +94,25 @@ describe('Brain XP', () => {
   });
 });
 
-describe('challenge levels', () => {
-  it('has the ten named levels, each harder than the last', () => {
-    expect(BRAIN_LEVELS.map((l) => l.label)).toEqual([
-      'Beginner',
-      'Explorer',
-      'Thinker',
-      'Strategist',
-      'Analyst',
-      'Genius',
-      'Mastermind',
-      'Grandmaster',
-      'Elite Intelligence',
-      'Brain Champion',
-    ]);
-    BRAIN_LEVELS.slice(1).forEach((l, i) => {
-      expect(l.minXp).toBeGreaterThan(BRAIN_LEVELS[i]!.minXp);
-      expect(l.minSkills).toBeGreaterThanOrEqual(BRAIN_LEVELS[i]!.minSkills);
+describe('the rank on the dashboards', () => {
+  it('says what the next rank still needs', () => {
+    const ladder = DEFAULT_RANK_RULES.brain;
+    expect(brainLevelFor(rankProgress(ladder, 0))).toMatchObject({
+      level: 1,
+      next: 2,
+      progress: 0,
     });
-  });
-  it('needs XP and variety', () => {
-    expect(brainLevelFor(0, 0)).toMatchObject({ level: 1, next: 2, progress: 0 });
-    expect(brainLevelFor(30_000, 1)).toMatchObject({
-      level: 2,
-      progress: 1,
-      needs: ['1 more skill to try'],
+    expect(brainLevelFor(rankProgress(ladder, 250), 'Try another game')).toEqual({
+      level: 3,
+      next: 4,
+      progress: 0.5,
+      needs: ['50 more rating', 'Try another game'],
     });
-    expect(brainLevelFor(30_000, 8)).toMatchObject({ level: 10, next: null, needs: [] });
-    expect(brainLevelFor(850, 3).progress).toBeCloseTo(0.5);
+    expect(brainLevelFor(rankProgress(ladder, 950))).toMatchObject({
+      level: 10,
+      next: null,
+      needs: [],
+    });
   });
 });
 

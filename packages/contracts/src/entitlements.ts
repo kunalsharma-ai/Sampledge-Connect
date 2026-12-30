@@ -259,7 +259,7 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
     key: 'streaks.rewards',
     label: 'Streaks & Rewards',
     category: 'social',
-    description: 'Check in, restore streaks, redeem points and share badges',
+    description: 'Check in, restore streaks, redeem SampCoins and share badges',
     audiences: BOTH,
   }),
   // My Journey (docs/my-journey.md), on the Connect side.

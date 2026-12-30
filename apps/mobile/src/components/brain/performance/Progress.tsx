@@ -1,6 +1,6 @@
-import { BRAIN_LEVELS, COGNITIVE_SKILL_INFO, type BrainProgress } from '@sampledge/contracts';
+import { COGNITIVE_SKILL_INFO, type BrainProgress } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { Text } from '../../Text';
@@ -15,60 +15,6 @@ function Meter({ value, colors }: { value: number; colors: [string, string] }) {
         end={{ x: 1, y: 0 }}
         style={{ width: `${Math.round(value * 100)}%`, height: '100%', borderRadius: 99 }}
       />
-    </View>
-  );
-}
-
-/** The ten challenge levels, with the way to the next one. */
-export function LevelLadder({ progress }: { progress: BrainProgress }) {
-  const { theme } = useTheme();
-  const { level } = progress;
-  const here = BRAIN_LEVELS[level.level - 1]!;
-  const next = level.next ? BRAIN_LEVELS[level.next - 1]! : null;
-  return (
-    <View style={{ width: '100%', gap: space.sm }} testID="bp-levels">
-      <Text variant="label">
-        {next ? `Next: ${next.badge} ${next.label}` : 'Top level reached'}
-      </Text>
-      <Meter value={level.progress} colors={[here.colors[0], (next ?? here).colors[1]]} />
-      {level.needs.length ? (
-        <Text variant="meta" tone="muted">
-          Still needed: {level.needs.join(' · ')}
-        </Text>
-      ) : null}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: space.sm, paddingVertical: 4 }}
-      >
-        {BRAIN_LEVELS.map((l) => (
-          <View
-            key={l.id}
-            style={{ width: 72, alignItems: 'center', gap: 4 }}
-            accessible
-            accessibilityLabel={`${l.label}, ${l.n > here.n ? 'not reached yet' : l.n === here.n ? 'your level' : 'reached'}`}
-          >
-            <LinearGradient
-              colors={l.colors}
-              style={[
-                styles.level,
-                l.n > here.n && { opacity: 0.35 },
-                l.n === here.n && { borderWidth: 3, borderColor: theme.colors.accent },
-              ]}
-            >
-              <Text style={{ fontSize: 20 }}>{l.badge}</Text>
-            </LinearGradient>
-            <Text
-              variant="meta"
-              tone={l.n === here.n ? undefined : 'muted'}
-              style={{ textAlign: 'center' }}
-              numberOfLines={2}
-            >
-              {l.label}
-            </Text>
-          </View>
-        ))}
-      </ScrollView>
     </View>
   );
 }
@@ -126,13 +72,6 @@ export function SkillList({
 
 const styles = StyleSheet.create({
   meter: { height: 8, borderRadius: 99, overflow: 'hidden' },
-  level: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   card: { borderRadius: radius.lg, borderWidth: 1, padding: space.md, gap: space.sm },
 });

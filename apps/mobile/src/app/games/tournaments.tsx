@@ -96,7 +96,7 @@ function TournamentsScreen() {
           <View style={card} testID="season-card">
             <Text variant="title">📅 {season.label}</Text>
             <Text variant="meta" tone="muted">
-              Ends {when(season.endsAt)} · top three win {season.prizes.join(' / ')} points
+              Ends {when(season.endsAt)} · top three win {season.prizes.join(' / ')} SC
             </Text>
             {season.rows.map((r) => (
               <View key={r.userId} style={styles.row}>
@@ -111,7 +111,7 @@ function TournamentsScreen() {
             ))}
             {season.me && !season.rows.some((r) => r.me) ? (
               <Text tone="accent">
-                You’re #{season.me.rank} with {season.me.points} points.
+                You’re #{season.me.rank} with {season.me.points} SC.
               </Text>
             ) : null}
             {season.past.map((p) => (
@@ -207,7 +207,7 @@ function TournamentDetail({ id, onBack }: { id: string; onBack: () => void }) {
                 {t.podium.map((p) => (
                   <Text key={p.place} variant="bodyStrong">
                     {MEDALS[p.place - 1]} {p.name}
-                    {p.prize ? ` · +${p.prize} points` : ''}
+                    {p.prize ? ` · +${p.prize} SC` : ''}
                   </Text>
                 ))}
               </View>

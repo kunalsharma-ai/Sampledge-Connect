@@ -3,7 +3,6 @@ import {
   COMPETITION_TYPE_LABELS,
   COMPETITIVE_TIE_BREAKS,
   HUB_GAMES,
-  SKILL_TIERS,
   STAKES,
   STAKES_LABELS,
   hubGameTitle,
@@ -21,6 +20,7 @@ import { Button } from '../../components/Button';
 import { MatchResult, stakesText } from '../../components/games/MatchResult';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
+import { rankStep } from '../../lib/playerRanks';
 import { useCompetitionApi, useCompetitionLive } from '../../lib/gameCompetition';
 import { useGamesApi, usePlayerName } from '../../lib/gamesHub';
 import { useWorkspace } from '../../state/AppProvider';
@@ -36,7 +36,7 @@ const DEADLINES = [
   [72, '3 days'],
   [168, '7 days'],
 ] as const;
-const tierTitle = (id: string) => SKILL_TIERS.find((t) => t.id === id)?.title ?? id;
+const tierTitle = (rank: number) => rankStep('games', rank).title;
 const when = (iso: string) =>
   new Date(iso).toLocaleString([], {
     day: 'numeric',

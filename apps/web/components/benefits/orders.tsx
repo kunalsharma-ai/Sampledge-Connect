@@ -72,7 +72,7 @@ export function TakeDialog({
   const [step, setStep] = React.useState<'look' | 'sure'>('look');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const no = !redeem ? 'Points can’t be used yet. Come back soon.' : (r.blocked?.text ?? null);
+  const no = !redeem ? 'SampCoins can’t be used yet. Come back soon.' : (r.blocked?.text ?? null);
   const take = async () => {
     setBusy(true);
     setError(null);
@@ -321,7 +321,7 @@ export function OrderDialog({
           {o.state === 'waiting' ? (
             <p className="text-label font-normal text-text">
               Our team looks at it. You get a notification as soon as it is ready. If it can’t be
-              delivered, your points come back.
+              delivered, your SampCoins come back.
             </p>
           ) : null}
           {o.state === 'pending' ? (
@@ -573,7 +573,7 @@ const VIEWS: Partial<Record<OrdersView, string>> = {
   all: 'History',
 };
 const EMPTY: Partial<Record<OrdersView, [string, string]>> = {
-  ready: ['No rewards yet', 'What you get for your points, and what you win, is kept here.'],
+  ready: ['No rewards yet', 'What you get for your SampCoins, and what you win, is kept here.'],
   gift_cards: ['No gift cards yet', 'Gift cards you redeem or win are kept here.'],
   vouchers: ['No vouchers yet', 'Vouchers you redeem or win are kept here.'],
 };

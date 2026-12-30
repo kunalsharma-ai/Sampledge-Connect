@@ -92,8 +92,9 @@ export function GamesControlCentre() {
               last 7 days.
             </li>
             <li>
-              Points taken away are <span className="font-bold">{i.wellbeing.deductionShare}%</span>{' '}
-              of points won in competitive play.
+              SampCoins taken away are{' '}
+              <span className="font-bold">{i.wellbeing.deductionShare}%</span> of SampCoins won in
+              competitive play.
             </li>
             <li>
               <span className="font-bold">{i.competition.disputes}</span> disputed{' '}
@@ -117,7 +118,7 @@ export function GamesControlCentre() {
                   ['Taking part', `${i.participation}%`],
                   ['Played this week', i.players7],
                   ['Games finished', i.games30],
-                  ['Points from play', i.points.play],
+                  ['SampCoins from play', i.points.play],
                   ['Prizes paid', i.points.prizes],
                   ['Competitive won', i.points.won],
                   ['Competitive lost', i.points.lost],

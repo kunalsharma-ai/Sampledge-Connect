@@ -108,9 +108,6 @@ export function Medal({ id, emoji, size = 44 }: { id: string; emoji: string; siz
   );
 }
 
-/** Points, as a coin that turns once. */
-export const Coin = () => <span className="sc-coin" aria-hidden />;
-
 /** Leans a card towards the mouse. Touch screens and calm movement keep it still. */
 export function lean(e: React.PointerEvent<HTMLElement>) {
   if (e.pointerType !== 'mouse' || prefersReducedMotion()) return;

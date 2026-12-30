@@ -158,7 +158,7 @@ export function RankingsScreen({
           <StateView
             state="empty"
             title="Rankings are switched off"
-            description="Your points, streaks and badges go on as before."
+            description="Your SampCoins, streaks and badges go on as before."
           />
         ) : (
           <>
@@ -597,7 +597,7 @@ function League({ onOpen }: { onOpen: (p: RankedPerson) => void }) {
             ? `You are #${me.rank}: on the way up to ${above.title}!`
             : me.score
               ? `You are #${me.rank}. The first ${LEAGUE_UP} go up.`
-              : 'Earn your first points this week to join the race.'}
+              : 'Earn your first SampCoins this week to join the race.'}
         </p>
       ) : null}
       <ol className="flex flex-col gap-2" aria-label={`${mine.title} league`}>
@@ -720,8 +720,8 @@ function Following({
   return (
     <div className="flex flex-col gap-2" data-testid="following">
       <p className="text-label font-normal text-text-muted">
-        Points this week, beside yours: <b className="text-text">{data.mine.toLocaleString()}</b>.
-        Only you see whom you follow.
+        SampCoins this week, beside yours: <b className="text-text">{data.mine.toLocaleString()}</b>
+        . Only you see whom you follow.
       </p>
       <ul className="grid gap-2 sm:grid-cols-2">
         {data.people.map((p) => (

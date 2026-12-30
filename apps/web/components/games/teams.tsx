@@ -202,7 +202,7 @@ export function TeamsTab({
             <p className="text-body text-text-muted">
               You’re not in a team yet. Join an open team below
               {data.canCreate ? ' or start your own' : ''}. Every game you finish then adds to your
-              team’s points.
+              team’s SampCoins.
             </p>
           )}
           {full && data.canCreate ? (
@@ -317,7 +317,7 @@ function TeamRow({ team, onOpen }: { team: TeamView; onOpen: () => void }) {
         </span>
         <span className="text-right">
           <span className="block font-bold tabular-nums">{team.pointsWeek}</span>
-          <span className="text-meta text-text-muted">pts this week</span>
+          <span className="text-meta text-text-muted">SC this week</span>
         </span>
       </button>
     </li>
@@ -381,12 +381,12 @@ function TeamBoard({ onTeam }: { onTeam: (id: string) => void }) {
         </ol>
       ) : (
         <p className="text-body text-text-muted">
-          No team has points yet {PERIOD_LABELS[period].toLowerCase()}.
+          No team has SampCoins yet {PERIOD_LABELS[period].toLowerCase()}.
         </p>
       )}
       <PointsNote className="mt-3" />
       <p className="mt-3 text-meta text-text-muted">
-        Points are the verified game points members earned after joining. Ties go to{' '}
+        SampCoins are the SampCoins members earned after joining. Ties go to{' '}
         {TEAM_TIE_BREAKS.join(', then ')}.
       </p>
     </Card>
@@ -430,9 +430,9 @@ function TeamPage({
   const s = t.stats;
   const tiles: [string, string | number][] = s
     ? [
-        ['Points this week', s.points.week],
-        ['Points this month', s.points.month],
-        ['All-time points', s.points.all],
+        ['SampCoins this week', s.points.week],
+        ['SampCoins this month', s.points.month],
+        ['All-time SampCoins', s.points.all],
         ['Games played', s.played],
         ['Games won', s.wins],
         ['Played this week', `${s.participation}%`],
@@ -522,7 +522,7 @@ function TeamPage({
                 </span>
                 <span className="text-right">
                   <span className="block font-bold tabular-nums">{m.pointsWeek}</span>
-                  <span className="text-meta text-text-muted">pts this week</span>
+                  <span className="text-meta text-text-muted">SC this week</span>
                 </span>
                 {captain && m.role !== 'captain' ? (
                   <span className="flex gap-1">
@@ -580,7 +580,7 @@ function TeamPage({
                   size="sm"
                   variant="ghost"
                   onClick={() => {
-                    if (!window.confirm(`Close ${t.name}? Members keep the points they earned.`))
+                    if (!window.confirm(`Close ${t.name}? Members keep the SampCoins they earned.`))
                       return;
                     void act(() => api.close(t.id), `${t.name} closed`).then((r) => r && onBack());
                   }}
@@ -923,8 +923,8 @@ function ChallengeDialog({
             />
           </label>
           <p className="text-meta text-text-muted">
-            The team with more verified points in the window wins. Points for each member follow the
-            workspace’s team-match rules; members who don’t play gain or lose nothing.
+            The team with more verified SampCoins in the window wins. SampCoins for each member
+            follow the workspace’s team-match rules; members who don’t play gain or lose nothing.
           </p>
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={onClose}>
@@ -1069,7 +1069,7 @@ function BattleCard({
       {b.message ? <p className="mt-2 text-body italic">“{b.message}”</p> : null}
       <p className="mt-2 text-meta text-text-muted">
         Each member who plays: win +{b.preview.win}
-        {b.preview.deducts ? `, loss −${b.preview.loss}` : ', no points lost on a loss'}
+        {b.preview.deducts ? `, loss −${b.preview.loss}` : ', no SampCoins lost on a loss'}
         {b.preview.draw ? `, draw +${b.preview.draw}` : ''}.
       </p>
       {[b.from, b.to].some((s) => s.top.length) ? (
@@ -1091,10 +1091,10 @@ function BattleCard({
           data-testid="battle-mine"
         >
           {b.mine.earned
-            ? `+${b.mine.earned} points`
+            ? `+${b.mine.earned} SC`
             : b.mine.deducted
-              ? `−${b.mine.deducted} points`
-              : 'No points'}{' '}
+              ? `−${b.mine.deducted} SC`
+              : 'No SampCoins'}{' '}
           · {b.mine.why}
         </p>
       ) : b.status === 'finished' && b.draw ? (
@@ -1179,7 +1179,7 @@ export function TeamsAdmin() {
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="flex flex-col gap-3">
           {toggle('Teams', 'People can form teams that share a leaderboard and chat.', 'enabled')}
-          {toggle('Team battles', 'Captains can challenge another team for points.', 'battles')}
+          {toggle('Team battles', 'Captains can challenge another team for SampCoins.', 'battles')}
           <label className="flex flex-col gap-1 text-meta">
             Who can start a team
             <select
@@ -1202,8 +1202,8 @@ export function TeamsAdmin() {
         </div>
       </div>
       <p className="mt-3 text-meta text-text-muted">
-        Battle points use the team-match row of the competitive rules above. A loss never takes
-        points.
+        Battle SampCoins use the team-match row of the competitive rules above. A loss never takes
+        SampCoins.
       </p>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <span className="text-meta text-text-muted">

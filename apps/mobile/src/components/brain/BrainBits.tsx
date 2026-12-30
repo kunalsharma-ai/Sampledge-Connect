@@ -356,7 +356,7 @@ function ResultPanel<S>({
         {r.points > 0 ? (
           <View style={[styles.points, { backgroundColor: alpha(c.accent, 0.12) }]}>
             <Text variant="label" tone="accent">
-              +{r.points} reward points
+              +{r.points} SC
             </Text>
           </View>
         ) : null}

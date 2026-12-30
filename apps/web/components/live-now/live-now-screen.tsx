@@ -363,6 +363,12 @@ function Hero({
   );
 }
 
+/** The track turns and each face turns back, which cancels out only when both count from the same
+ *  moment. Somebody who arrives later starts later, so every one counts from the page's own start. */
+function sharedClock(e: React.AnimationEvent<HTMLElement>) {
+  for (const a of (e.target as Element).getAnimations()) a.startTime = 0;
+}
+
 function Track({
   people,
   size,
@@ -380,11 +386,13 @@ function Track({
     <div
       className={cn(css.track, back && css.back)}
       style={{ width: size, height: size, '--t': `${seconds}s` } as React.CSSProperties}
+      onAnimationStart={sharedClock}
     >
       {people.map((p, i) => (
         <span
           key={p.person.userId}
           className={css.seat}
+          data-testid="live-seat"
           style={
             {
               '--a': `${(360 / people.length) * i}deg`,

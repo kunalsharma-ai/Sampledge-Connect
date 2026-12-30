@@ -1,10 +1,9 @@
 /**
- * Brain Arena progression (docs/brain-performance.md → Levels and skills): lifetime Brain XP,
- * ten named challenge levels and eight cognitive skill scores.
+ * Brain Arena progression (docs/brain-performance.md → Brain XP and skills): lifetime Brain XP
+ * and eight cognitive skill scores. The ten ranks are in player-ranks.ts.
  *
  * Pure and deterministic. The API folds each verified run (replayed by the server) into a small
- * running total, once. XP only grows, so a level is never taken away. Skill scores describe
- * recent play and can go down.
+ * running total, once. XP only grows. Skill scores describe recent play and can go down.
  *
  * These describe how someone plays the arena games. They don't measure intelligence, and nothing
  * here claims that playing raises an IQ (BRAIN_PROGRESS_NOTE is shown next to them).
@@ -18,9 +17,10 @@ import {
 import type { BrainPerfSettings, BrainRun } from './brain-performance.js';
 import { BRAIN_GAMES, brainGame } from './brain-registry.js';
 import type { Difficulty } from './games-solo.js';
+import { DEFAULT_RANK_RULES, rankProgress, type RankProgress } from './player-ranks.js';
 
 export const BRAIN_PROGRESS_NOTE =
-  'Levels and skill scores are game-based performance indicators. They show how you play these ' +
+  'Ranks and skill scores are game-based performance indicators. They show how you play these ' +
   'games, not your intelligence, and are not a scientific IQ test.';
 
 // ------------------------------------------------------------------ skills
@@ -346,71 +346,26 @@ export function foldXp(
   return out;
 }
 
-// ------------------------------------------------------------------ the ten levels
+// ------------------------------------------------------------------ rank
 
-export interface BrainLevel {
-  /** 1-10. */
-  n: number;
-  id: string;
-  label: string;
-  badge: string;
-  colors: [string, string];
-  minXp: number;
-  /** Different skills practised at least once. */
-  minSkills: number;
-}
-const lvl = (
-  n: number,
-  id: string,
-  label: string,
-  badge: string,
-  colors: [string, string],
-  minXp: number,
-  minSkills: number,
-): BrainLevel => ({ n, id, label, badge, colors, minXp, minSkills });
-
-export const BRAIN_LEVELS: BrainLevel[] = [
-  lvl(1, 'beginner', 'Beginner', '🌱', ['#94A3B8', '#64748B'], 0, 0),
-  lvl(2, 'explorer', 'Explorer', '🧭', ['#22C55E', '#16A34A'], 150, 1),
-  lvl(3, 'thinker', 'Thinker', '💭', ['#14B8A6', '#0EA5E9'], 500, 2),
-  lvl(4, 'strategist', 'Strategist', '♟️', ['#38BDF8', '#2563EB'], 1200, 3),
-  lvl(5, 'analyst', 'Analyst', '📊', ['#6366F1', '#4338CA'], 2500, 4),
-  lvl(6, 'genius', 'Genius', '💡', ['#8B5CF6', '#EC4899'], 4500, 5),
-  lvl(7, 'mastermind', 'Mastermind', '🧠', ['#D946EF', '#7C3AED'], 7500, 6),
-  lvl(8, 'grandmaster', 'Grandmaster', '👑', ['#F59E0B', '#DC2626'], 12_000, 7),
-  lvl(9, 'elite', 'Elite Intelligence', '💎', ['#06B6D4', '#7C3AED'], 18_000, 8),
-  lvl(10, 'champion', 'Brain Champion', '🏆', ['#FACC15', '#F97316'], 27_000, 8),
-];
-
+/** The Brain Arena rank (docs/player-ranks.md), as the dashboards read it. */
 export interface BrainLevelProgress {
+  /** 1-10. */
   level: number;
   next: number | null;
-  /** 0-1 of the way from this level's XP to the next one's. */
+  /** 0-1 of the way to the next rank. */
   progress: number;
   needs: string[];
 }
-export function brainLevelFor(xp: number, skills: number): BrainLevelProgress {
-  let i = 0;
-  while (
-    i + 1 < BRAIN_LEVELS.length &&
-    xp >= BRAIN_LEVELS[i + 1]!.minXp &&
-    skills >= BRAIN_LEVELS[i + 1]!.minSkills
-  )
-    i++;
-  const here = BRAIN_LEVELS[i]!;
-  const next = BRAIN_LEVELS[i + 1];
-  if (!next) return { level: here.n, next: null, progress: 1, needs: [] };
-  const needs: string[] = [];
-  if (xp < next.minXp) needs.push(`${(next.minXp - xp).toLocaleString('en')} more Brain XP`);
-  if (skills < next.minSkills) {
-    const n = next.minSkills - skills;
-    needs.push(`${n} more skill${n === 1 ? '' : 's'} to try`);
-  }
+export function brainLevelFor(rank: RankProgress, need: string | null = null): BrainLevelProgress {
   return {
-    level: here.n,
-    next: next.n,
-    progress: Math.min(1, Math.max(0, (xp - here.minXp) / (next.minXp - here.minXp))),
-    needs,
+    level: rank.rank,
+    next: rank.next,
+    progress: rank.progress,
+    needs: [
+      ...(rank.left ? [`${rank.left.toLocaleString('en')} more rating`] : []),
+      ...(need ? [need] : []),
+    ],
   };
 }
 
@@ -434,6 +389,7 @@ export function buildProgress(input: {
   runs: BrainRun[];
   now: Date;
   settings?: BrainPerfSettings;
+  level?: BrainLevelProgress;
 }): BrainProgress {
   const { state, now } = input;
   const skills = skillScores(input.runs, now, input.settings);
@@ -463,7 +419,7 @@ export function buildProgress(input: {
     dailyCap: BRAIN_XP_DAILY_CAP,
     streak: state.streak,
     bestStreak: state.bestStreak,
-    level: brainLevelFor(state.xp, state.skills.length),
+    level: input.level ?? brainLevelFor(rankProgress(DEFAULT_RANK_RULES.brain, 0)),
     skills,
     strongest: strongest?.skill ?? null,
     improve,

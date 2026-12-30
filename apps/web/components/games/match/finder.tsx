@@ -29,6 +29,7 @@ import {
   type RoomView,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
+import { rankStep } from '@/lib/player-ranks';
 import { useEngineChange } from '@/lib/engine';
 import { useGamesApi } from '@/lib/games-hub';
 import { takeRoomCode } from '@/lib/room-link';
@@ -868,8 +869,8 @@ function Side({
         ) : null}
       </div>
       <div className="w-full truncate text-title font-bold">{label}</div>
-      <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-meta font-semibold capitalize">
-        {card.record.tier} · {card.record.rating}
+      <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-meta font-semibold">
+        {rankStep('games', card.record.tier).title} · {card.record.rating}
       </span>
       <span className="text-meta opacity-90">{recordLine(card.record)}</span>
     </div>

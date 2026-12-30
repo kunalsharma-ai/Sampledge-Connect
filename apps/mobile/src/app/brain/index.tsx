@@ -1,4 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
+import { CardButton } from '../../components/games/PlayerCard';
+import { WalletButton } from '../../components/coin/Wallet';
 import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../../components/rewards/Policy';
 import { OnlinePlayersCard } from '../../components/games/match/Online';
 import { WeeklyCups } from '../../components/games/WeeklyCups';
@@ -20,6 +22,7 @@ import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Block } from '../../components/games/Prize';
 import { ARENA_EXTRA_TILES } from '../../components/brain/arenaTiles';
+import { PlayerRankCard } from '../../components/ranks/PlayerRankCard';
 import { RankCard } from '../../components/rankings/RankCard';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -109,6 +112,7 @@ function BrainArena() {
             <FindOpponentHero section="brain" />
             <OnlinePlayersCard section="brain" />
             <WeeklyCups section="brain" />
+            <PlayerRankCard system="brain" />
             <RankCard board="brain" />
             <Landing data={data} />
             <RewardsPolicyFirst about="games" />
@@ -144,10 +148,19 @@ function Landing({ data }: { data: BrainOverview | null }) {
         </Text>
         <View style={styles.heroStats}>
           <HeroStat label="Played" value={data?.totals.played ?? '–'} />
-          <HeroStat label="Points" value={data?.totals.points ?? '–'} />
+          <HeroStat label="SampCoins" value={data?.totals.points ?? '–'} />
           <HeroStat label="Days" value={data?.totals.days ?? '–'} />
           <HeroStat label="Streak" value={data ? `${data.totals.streak}🔥` : '–'} />
         </View>
+        <View style={{ flexDirection: 'row', marginTop: space.sm }}>
+          <CardButton
+            title="My Gaming Profile"
+            icon="game-controller"
+            testID="open-gaming-profile"
+            onPress={() => router.push('/games/profile')}
+          />
+        </View>
+        <WalletButton style={{ marginTop: space.sm }} />
         <PointsNote onColour style={{ marginTop: space.sm }} />
         <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm }}>
           <Pressable

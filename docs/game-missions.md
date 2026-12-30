@@ -26,7 +26,7 @@ Games → Game settings → Missions and Game of the Day: switches, missions per
 
 ## Screens
 
-- Web: Game of the Day card at the top of Play, Missions tab, My dashboard tab (dashboard above the existing stats), owner settings. `components/games/missions.tsx`, `lib/game-missions.ts`.
+- Web: Game of the Day card at the top of Play, Missions tab, My Gaming Profile, owner settings. `components/games/missions.tsx`, `lib/game-missions.ts`.
 - Phone: Missions tab opens `/games/missions` (Game of the Day, dashboard summary, missions with claim). `lib/gameMissions.ts`.
 - Live: screens re-read on `games:changed`, `gameRoom` and streak changes.
 

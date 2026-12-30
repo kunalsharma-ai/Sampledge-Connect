@@ -362,7 +362,7 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     group: 'play',
     generic: 'News in Rewards & Benefits',
     name: 'New rewards and offers',
-    description: 'New rewards, a turn that opened, and rewards your points now reach.',
+    description: 'New rewards, a turn that opened, and rewards your SampCoins now reach.',
     tone: 'tone-note',
   },
   {

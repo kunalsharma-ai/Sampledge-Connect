@@ -1,7 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { MongoServerError } from 'mongodb';
 import {
-  ACHIEVEMENTS,
   BRAIN_PERFORMANCE_DISCLAIMER,
   BrainPerfPrefsSchema,
   BrainPerfSettingsSchema,
@@ -21,7 +20,6 @@ import {
   BRAIN_GAMES,
   foldXp,
   hubGameTitle,
-  perfCategoryForGame,
   tenantCan,
   type BrainPerfSettings,
   type BrainRun,
@@ -38,12 +36,14 @@ import {
 import { AuditService } from '../audit/audit.service.js';
 import { AppError, forbidden, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
-import type { BrainSnapshotDoc, GameScoreDoc } from '../database/documents.js';
+import type { BrainSnapshotDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { GameRanksService } from '../games-hub/game-ranks.service.js';
+import { PlayerRanksService } from '../games-hub/player-ranks.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { nameOf, photoOf } from '../common/shown-user.js';
+import { scoreRowToRun } from './score-run.js';
 
 const SCOPE_ORDER: PerfBoardScope[] = [...PERF_BOARD_SCOPES];
 const RUN_LIMIT = 3000;
@@ -65,6 +65,7 @@ export class BrainPerformanceService {
     private readonly audit: AuditService,
     private readonly realtime: RealtimePublisher,
     private readonly ranks: GameRanksService,
+    private readonly playerRanks: PlayerRanksService,
   ) {}
 
   // ---------------------------------------------------------------- settings
@@ -286,8 +287,12 @@ export class BrainPerformanceService {
   /** Snapshot plus levels and skills, from one read of the recent runs. */
   private async refreshAll(tenantId: string, userId: string, tzOffsetMin = 0) {
     const { snap, runs, settings, now } = await this.compute(tenantId, userId, tzOffsetMin);
-    const state = await this.xp(tenantId, userId, settings);
-    return { snapshot: snap, progress: buildProgress({ state, runs, now, settings }) };
+    const [state, ranks] = await Promise.all([
+      this.xp(tenantId, userId, settings),
+      this.playerRanks.mine(tenantId, userId),
+    ]);
+    const level = brainLevelFor(ranks.brain, ranks.brain.need);
+    return { snapshot: snap, progress: buildProgress({ state, runs, now, settings, level }) };
   }
 
   /** Recompute one person's snapshot (records 2-4) and today's history row. */
@@ -505,7 +510,7 @@ export class BrainPerformanceService {
           fastestMs: g.fast,
         })),
       achievements: badges.map((b) => {
-        const info = ACHIEVEMENTS.find((x) => x.id === b.achievementId);
+        const info = this.playerRanks.achievement(b.achievementId);
         return {
           id: b.achievementId,
           title: info?.title ?? b.achievementId,
@@ -644,6 +649,7 @@ export class BrainPerformanceService {
       )
       .toArray();
     const byId = new Map(users.map((u) => [u._id, u]));
+    const playerRanks = await this.playerRanks.stored(ctx.tenantId, [...byId.keys()], 'brain');
     const teamOf = (id: string) => groups.find((g) => g.memberIds.includes(id))?.name ?? null;
     const score = (r: BrainSnapshotDoc) => r.boards?.[period]?.[board] ?? 0;
     const entries: PerfBoardEntry[] = rows
@@ -659,7 +665,7 @@ export class BrainPerformanceService {
           team: teamOf(r.userId),
           score: Math.round(score(r)),
           level: r.level,
-          brainLevel: brainLevelFor(r.xp?.xp ?? 0, r.xp?.skills.length ?? 0).level,
+          brainLevel: playerRanks.get(r.userId)?.rank ?? 1,
           points: r.points,
           games: r.games,
           me: r.userId === ctx.userId,
@@ -858,25 +864,3 @@ function clampTz(v: number) {
 }
 
 /** A verified game_scores row of a brain- game as an engine run (null: not a scored category). */
-export function scoreRowToRun(r: GameScoreDoc): BrainRun | null {
-  const category = perfCategoryForGame(r.game);
-  if (!category) return null;
-  const st = r.stats ?? {};
-  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
-  const right = n(r.right) ?? n(st.right) ?? n(st.correct) ?? 0;
-  const wrong = n(r.wrong) ?? n(st.wrong) ?? n(st.errors) ?? 0;
-  const secs = n(st.secs);
-  return {
-    id: r._id,
-    game: r.game,
-    category,
-    difficulty: r.difficulty ?? 'easy',
-    right: Math.min(right, 100_000),
-    wrong: Math.min(wrong, 100_000),
-    elapsedMs: Math.min(n(r.elapsedMs) ?? (secs != null ? secs * 1000 : 60_000), 6 * 3_600_000),
-    wpm: n(st.wpm) == null ? null : Math.min(n(st.wpm)!, 250),
-    completed: r.won || (!r.lost && right >= wrong),
-    points: Math.max(0, r.points),
-    at: r.at,
-  };
-}

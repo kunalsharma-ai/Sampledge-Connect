@@ -16,6 +16,7 @@ import {
   type PlayerState,
 } from './games-match.js';
 import type { HubGame } from './games-hub.js';
+import type { PlayerCardView } from './gaming-identity.js';
 
 // ---------------------------------------------------------------- Gaming Party
 
@@ -144,6 +145,8 @@ export interface GamingProfile {
   tier: SkillTier | null;
   /** Most played first; `rank` among the rated players of that game. */
   games: ({ game: string; rank: number | null } & PlayerRecord)[];
+  /** Ranks, streak title, Player ID: what their player card shows. Null: hidden. */
+  card: PlayerCardView | null;
   badges: { id: string; title: string; emoji: string; description: string; at: string }[];
   /** All badges, also those not in the list above. */
   badgeCount: number;

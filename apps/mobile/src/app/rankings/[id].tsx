@@ -157,7 +157,7 @@ function Growth() {
               </Panel>
             ))}
             <Panel>
-              <Text variant="bodyStrong">Points per week</Text>
+              <Text variant="bodyStrong">SampCoins per week</Text>
               <View style={styles.line}>
                 <Dot color={THEM} text={name} />
                 {p.me ? null : <Dot color={MINE} text="You" />}

@@ -127,6 +127,8 @@ import { ownNewsMigration } from './206-own-news.js';
 import { emailKeysMigration } from './207-email-keys.js';
 import { wardrobeMigration } from './214-wardrobe.js';
 import { charactersMigration } from './215-characters.js';
+import { playerRanksMigration } from './216-player-ranks.js';
+import { gamingIdentitiesMigration } from './217-gaming-identities.js';
 import { avatarGalleryMigration } from './230-avatar-gallery.js';
 import { gameMatchingMigration } from './192-game-matching.js';
 import { networkRedesignMigration } from './173-network-redesign.js';
@@ -357,6 +359,8 @@ export const MIGRATIONS: Migration[] = [
   emailKeysMigration,
   wardrobeMigration,
   charactersMigration,
+  playerRanksMigration,
+  gamingIdentitiesMigration,
   avatarGalleryMigration,
 ];
 

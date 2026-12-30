@@ -358,6 +358,7 @@ const ROUTES: PanelRoute[] = [
   // The rest of Games, without any chat (it would reach people who are not connected).
   // Playing with people one doesn't know (docs/multiplayer.md). Which of the two sections a game
   // belongs to, and that only listed adults come in, is checked for every match itself.
+  { methods: READ, path: '/v1/games/my-ranks' },
   { methods: READ, path: '/v1/games/match' },
   { methods: READ, path: '/v1/games/match/**' },
   { methods: 'POST', path: '/v1/games/match/**' },

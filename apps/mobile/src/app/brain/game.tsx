@@ -98,7 +98,7 @@ function BrainGamePage() {
               <Mini label="Played" value={st.played} />
               <Mini label="Best" value={st.best.toLocaleString('en-US')} />
               <Mini label="Accuracy" value={st.accuracy === null ? '–' : `${st.accuracy}%`} />
-              <Mini label="Points" value={st.points} />
+              <Mini label="SampCoins" value={st.points} />
             </View>
           ) : null}
           {st ? <PointsNote onColour /> : null}

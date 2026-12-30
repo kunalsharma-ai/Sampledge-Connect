@@ -20,10 +20,10 @@ export const HELP_FAQS: readonly HelpFaq[] = [
   {
     id: 'points-redeem',
     category: 'basics',
-    question: 'What can I use the points from games and streaks for?',
+    question: 'What can I use the SampCoins from games and streaks for?',
     answer:
       REWARDS_POLICY_TEXT +
-      ' If a reward cannot be delivered, the points come back to your wallet.',
+      ' If a reward cannot be delivered, the SampCoins come back to your wallet.',
   },
   // Getting around
   {

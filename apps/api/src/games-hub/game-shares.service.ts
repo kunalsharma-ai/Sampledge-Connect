@@ -7,11 +7,13 @@ import {
   GAME_SHARE_CODE,
   HUB_MODE_LABELS,
   anyGameById,
+  cardLook,
   difficultyRank,
   fmtPct,
   gameShareText,
   outcomeOf,
   type GameShare,
+  sc,
   type GameShareCard,
   type GameShareKind,
 } from '@sampledge/contracts';
@@ -22,6 +24,7 @@ import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import type { GameScoreDoc, GameShareDoc } from '../database/documents.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { RateLimitService } from '../redis/redis.module.js';
+import { GamingProfileService } from './gaming-profile.service.js';
 import { GamesHubService } from './games-hub.service.js';
 
 const n = (v: number) => v.toLocaleString('en-IN');
@@ -38,6 +41,7 @@ export class GameSharesService {
   constructor(
     private readonly db: TenantDb,
     private readonly games: GamesHubService,
+    private readonly profiles: GamingProfileService,
     private readonly rateLimit: RateLimitService,
     private readonly audit: AuditService,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
@@ -167,7 +171,7 @@ export class GameSharesService {
       return {
         emoji: g.emoji,
         title: g.title,
-        headline: r.score > 0 ? `${what} with ${count(r.score, 'point')}` : what,
+        headline: r.score > 0 ? `${what} with ${sc(r.score)}` : what,
         detail: how(r),
         facts: [
           { label: 'Score', value: n(r.score) },
@@ -206,6 +210,26 @@ export class GameSharesService {
         on: day(best.at),
       };
     }
+    if (kind === 'player') {
+      const c = await this.profiles.card(ctx.tenantId, ctx.userId, false);
+      return {
+        emoji: '🎮',
+        title: 'Player card',
+        headline: `${c.games.title} · ${c.brain.title}`,
+        detail: `Player ID ${c.playerId}`,
+        facts: [
+          { label: 'Games Rank', value: `${c.games.rank} of 10` },
+          { label: 'Brain Arena Rank', value: `${c.brain.rank} of 10` },
+          ...(c.streak ? [{ label: 'Streak', value: c.streak.title }] : []),
+          ...(c.coins !== null ? [{ label: 'SampCoins', value: sc(c.coins) }] : []),
+          ...(c.achievements
+            ? [{ label: 'Achievements', value: `${c.achievements.earned} of ${c.achievements.of}` }]
+            : []),
+        ],
+        colors: [...cardLook(c.look).colors],
+        on: today,
+      };
+    }
     const me = await this.games.me(ctx);
     if (kind === 'achievement') {
       const a = me.achievements.find((x) => x.id === ref);
@@ -241,13 +265,13 @@ export class GameSharesService {
     }
     if (kind === 'rank') {
       if (!stats.rankThisWeek)
-        throw new AppError('CONFLICT', 'Score some points this week to get a place first');
+        throw new AppError('CONFLICT', 'Score some SampCoins this week to get a place first');
       return {
         emoji: stats.rankThisWeek === 1 ? '👑' : '🏅',
         title: 'Weekly leaderboard',
         headline: `#${n(stats.rankThisWeek)} this week`,
-        detail: `${count(stats.pointsThisWeek, 'point')} from verified games`,
-        facts: [{ label: 'Points', value: n(stats.pointsThisWeek) }],
+        detail: `${sc(stats.pointsThisWeek)} from verified games`,
+        facts: [{ label: 'SampCoins', value: n(stats.pointsThisWeek) }],
         colors: ['#2563EB', '#7C3AED'],
         on: today,
       };

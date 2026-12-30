@@ -53,7 +53,42 @@ jobs:
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm test:integration
+
+  # The API against Mongo and Redis. One runner no longer gets through every file in an hour.
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017:27017']
+        # In memory: every test file makes and drops a whole database.
+        options: >-
+          --tmpfs /data/db
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:8-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      MONGO_URL: mongodb://localhost:27017
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=@sampledge/api^...
+      - run: pnpm --filter @sampledge/api test:integration --shard=${{ matrix.shard }}/3
 
   # WCAG 2.2 AA checks (axe-core) on the real app: API + web against Mongo and Redis.
   accessibility:

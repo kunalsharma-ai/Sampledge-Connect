@@ -65,7 +65,7 @@ export function ContinuePlaying({
   const restart = (x: UnfinishedGame) =>
     confirmThen(
       `Restart ${HUB_GAME_BY_ID[x.game]?.title ?? 'game'}?`,
-      'Your saved progress for this game is lost and a new game starts from the beginning. It earns no points.',
+      'Your saved progress for this game is lost and a new game starts from the beginning. It earns no SampCoins.',
       'Restart game',
       () => {
         setBusy(x.sessionId);
@@ -84,7 +84,7 @@ export function ContinuePlaying({
   const end = (x: UnfinishedGame) =>
     confirmThen(
       'End this game?',
-      'It leaves Continue playing for good and earns no points. Finished games stay in your history.',
+      'It leaves Continue playing for good and earns no SampCoins. Finished games stay in your history.',
       'End game',
       () => {
         setBusy(x.sessionId);
