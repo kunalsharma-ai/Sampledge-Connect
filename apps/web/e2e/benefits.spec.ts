@@ -117,6 +117,8 @@ test.beforeAll(async () => {
     code: `COUPON-${RUN}`,
     points: 0,
     prizeOnly: true,
+    // Won on both, the card and the wheel.
+    perPerson: 2,
     on: true,
   });
   const coupon = d.rewards.find((r) => r.title === title('coupon'))!.rewardId;
@@ -166,6 +168,12 @@ test('takes a voucher once, sees the code, and finds it in My Rewards', async ({
   const order = page.getByTestId('benefit-order');
   await order.getByTestId('benefit-show').click();
   await expect(order.getByTestId('benefit-code')).toHaveText(new RegExp(`^DEMO-${RUN}-[A-D]$`));
+  // Handed over and looked at; used is a thing of its own.
+  await expect(order.getByTestId('benefit-steps')).toContainText(/Issued.*Viewed.*Used\s*not yet/s);
+  await order.getByTestId('benefit-help').getByRole('button').click();
+  await order.getByRole('textbox').fill('The till does not take it.');
+  await order.getByRole('button', { name: 'Send to our team' }).click();
+  await expect(order.getByTestId('benefit-help')).toContainText('We are looking at it.');
   await audit(page);
   await order.getByRole('button', { name: 'Close' }).first().click();
 

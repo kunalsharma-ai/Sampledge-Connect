@@ -41,8 +41,8 @@ export class BenefitsOpenController {
   }
   @Get('partner/:key')
   @HttpCode(204)
-  partner(@Param('key') key: string, @Query('click') click?: string) {
-    return this.svc.partnerSaid(key, click);
+  partner(@Param('key') key: string, @Query('click') click?: string, @Query('ref') ref?: string) {
+    return this.svc.partnerSaid(key, click, ref);
   }
 }
 
@@ -105,6 +105,16 @@ export class BenefitsController {
     res.set('Cache-Control', 'no-store');
     return this.svc.secret(ctx, id);
   }
+  @Post('mine/:id/copied')
+  @HttpCode(200)
+  copied(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.svc.copied(ctx, id);
+  }
+  @Post('mine/:id/help')
+  @HttpCode(200)
+  help(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.svc.help(ctx, id, body);
+  }
   @Put('mine/:id/used')
   used(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
     return this.svc.used(ctx, id, body);
@@ -164,6 +174,20 @@ export class BenefitsAdminController {
   @Delete('brands/:id')
   dropBrand(@Param('id') id: string, @Headers('x-madp-actor') by?: string) {
     return this.svc.dropBrand(id, actor(by));
+  }
+
+  @Post('campaigns')
+  @HttpCode(200)
+  addCampaign(@Body() body: unknown, @Headers('x-madp-actor') by?: string) {
+    return this.svc.saveCampaign(null, body, actor(by));
+  }
+  @Put('campaigns/:id')
+  campaign(@Param('id') id: string, @Body() body: unknown, @Headers('x-madp-actor') by?: string) {
+    return this.svc.saveCampaign(id, body, actor(by));
+  }
+  @Delete('campaigns/:id')
+  dropCampaign(@Param('id') id: string, @Headers('x-madp-actor') by?: string) {
+    return this.svc.dropCampaign(id, actor(by));
   }
 
   @Post('rewards')
@@ -241,6 +265,16 @@ export class BenefitsAdminController {
   @HttpCode(200)
   decide(@Param('id') id: string, @Body() body: unknown, @Headers('x-madp-actor') by?: string) {
     return this.svc.decide(id, body, actor(by));
+  }
+  @Post('orders/:id/help')
+  @HttpCode(200)
+  answer(@Param('id') id: string, @Body() body: unknown, @Headers('x-madp-actor') by?: string) {
+    return this.svc.answer(id, body, actor(by));
+  }
+  @Post('confirm')
+  @HttpCode(200)
+  confirm(@Body() body: unknown, @Headers('x-madp-actor') by?: string) {
+    return this.svc.confirm(body, actor(by));
   }
   @Post('conversions')
   @HttpCode(200)

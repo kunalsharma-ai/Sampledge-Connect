@@ -4,7 +4,9 @@ import type {
   BenefitCheck,
   BenefitDelivery,
   BenefitGameKind,
+  BenefitCampaignValues,
   BenefitGameValues,
+  BenefitOfferInfo,
   BenefitOrderState,
   BenefitPart,
   BenefitReward,
@@ -3288,6 +3290,8 @@ export interface RewardProfileDoc extends TenantOwned {
   benefitUsed?: number;
   /** Points left from before Rewards & Benefits started, as counted on the first look. */
   benefitOld?: number;
+  /** Points won there on wheels and scratch cards: spendable, no XP. */
+  prizes?: number;
   /** Competitive points from matches, kept apart from XP (gamification). */
   comp?: { earned?: number; deducted?: number } | null;
   /** Locker items redeemed with points. */
@@ -3460,6 +3464,8 @@ export interface RewardLedgerDoc extends TenantOwned {
   item?: string | null;
   /** Credits on top of the daily cap (badges, milestones, weekly bonus, referrals). */
   uncapped?: boolean;
+  /** Rewards & Benefits: what could be spent before and after this row. */
+  balance?: { before: number; after: number };
   /** Game rewards: capped by this daily game cap instead of the XP cap (docs/games-hub.md). */
   gameCap?: number | null;
   day: string;
@@ -4825,6 +4831,7 @@ export interface TenantCollections {
   rb_rewards: RbRewardDoc;
   rb_codes: RbCodeDoc;
   rb_games: RbGameDoc;
+  rb_campaigns: RbCampaignDoc;
   rb_plays: RbPlayDoc;
   rb_orders: RbOrderDoc;
   rb_clicks: RbClickDoc;
@@ -5157,12 +5164,16 @@ export interface RbBrandDoc extends TenantOwned, BenefitBrandValues {
   createdAt: Date;
 }
 export interface RbRewardDoc
-  extends TenantOwned, Omit<BenefitRewardValues, 'code' | 'from' | 'to'> {
+  extends TenantOwned, Omit<BenefitRewardValues, 'code' | 'from' | 'to' | 'useFrom' | 'useTo'> {
   /** The coupon code for everybody, sealed. */
   codeEnc: string | null;
   codeEnd: string | null;
   from: Date | null;
   to: Date | null;
+  useFrom: Date | null;
+  useTo: Date | null;
+  /** The first time it was switched on. */
+  publishedAt: Date | null;
   /** How many went out (rewards without codes of their own). Never over `stock`. */
   given: number;
   /** Orders that hold one and aren't finished: taking and giving back count once. */
@@ -5187,6 +5198,11 @@ export interface RbCodeDoc extends TenantOwned {
   batch: string;
   createdAt: Date;
 }
+export interface RbCampaignDoc extends TenantOwned, Omit<BenefitCampaignValues, 'from' | 'to'> {
+  from: Date | null;
+  to: Date | null;
+  createdAt: Date;
+}
 export interface RbGameDoc extends TenantOwned, Omit<BenefitGameValues, 'from' | 'to' | 'parts'> {
   parts: (BenefitPart & { won: number })[];
   from: Date | null;
@@ -5200,8 +5216,14 @@ export interface RbPlayDoc extends TenantOwned {
   userId: string;
   clientId: string;
   state: 'drawing' | 'sealed' | 'open' | 'failed';
-  turn: BenefitTurn;
+  /** `bonus`: one of the turns everybody gets once. */
+  turn: BenefitTurn | 'bonus';
   points: number;
+  /** The person's own day it was taken on (activity turns). */
+  day?: string;
+  /** Points won, and whether they are in the wallet. */
+  prize?: number;
+  paid?: boolean;
   partId: string | null;
   label: string | null;
   rewardId: string | null;
@@ -5232,6 +5254,11 @@ export interface RbOrderDoc extends TenantOwned {
   title: string;
   delivery: BenefitDelivery;
   worth: BenefitReward['worth'];
+  /** How it looked and what it took off that day. */
+  look?: BenefitOfferInfo;
+  useFrom?: Date | null;
+  events?: Partial<Record<'viewedAt' | 'copiedAt' | 'usedAt' | 'confirmedAt', Date>>;
+  help?: { text: string; at: Date; answer: string | null; answeredAt: Date | null; by?: string };
   /** The words of that day: a later edit of the reward doesn't change what was given. */
   how: string;
   terms: string;

@@ -61,11 +61,14 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 export function BottomSheet({
   title,
   hint,
+  full,
   onClose,
   children,
 }: {
   title: string;
   hint?: string;
+  /** The whole screen, and nothing but the children: they bring their own way out. */
+  full?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -85,36 +88,45 @@ export function BottomSheet({
           accessibilityRole="button"
         />
         <View
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: c.surfaceRaised,
-              borderColor: c.border,
-              paddingBottom: insets.bottom + space.lg,
-            },
-          ]}
+          accessibilityLabel={full ? title : undefined}
+          style={
+            full
+              ? { flex: 1 }
+              : [
+                  styles.sheet,
+                  {
+                    backgroundColor: c.surfaceRaised,
+                    borderColor: c.border,
+                    paddingBottom: insets.bottom + space.lg,
+                  },
+                ]
+          }
         >
-          <View style={[styles.grab, { backgroundColor: c.border }]} />
-          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.md }}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text variant="heading" accessibilityRole="header">
-                {title}
-              </Text>
-              {hint ? (
-                <Text variant="meta" tone="muted">
-                  {hint}
-                </Text>
-              ) : null}
-            </View>
-            <Pressable
-              onPress={onClose}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-            >
-              <Ionicons name="close" size={22} color={c.textMuted} />
-            </Pressable>
-          </View>
+          {full ? null : (
+            <>
+              <View style={[styles.grab, { backgroundColor: c.border }]} />
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.md }}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text variant="heading" accessibilityRole="header">
+                    {title}
+                  </Text>
+                  {hint ? (
+                    <Text variant="meta" tone="muted">
+                      {hint}
+                    </Text>
+                  ) : null}
+                </View>
+                <Pressable
+                  onPress={onClose}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close"
+                >
+                  <Ionicons name="close" size={22} color={c.textMuted} />
+                </Pressable>
+              </View>
+            </>
+          )}
           {children}
         </View>
       </KeyboardAvoidingView>
