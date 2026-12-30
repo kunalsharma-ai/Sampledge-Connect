@@ -3,13 +3,6 @@ import { MatchLayer } from '../components/games/match/MatchLayer';
 import { MatchFinderHost } from '../lib/matchFinder';
 import { PresenceReporter } from '../components/PresenceReporter';
 import '../lib/platformRandom';
-import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  useFonts,
-} from '@expo-google-fonts/inter';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -48,7 +41,7 @@ import { HeaderTitleWithHelp } from '../components/FeatureHelp';
 import { ROUTE_HELP } from '../lib/featureHelpRoutes';
 import { AvatarPainter } from '../components/avatar/AvatarPainter';
 import { AppProvider, useApp } from '../state/AppProvider';
-import { fonts } from '../theme/themes';
+import { weights } from '../theme/themes';
 import { ThemeProvider, useTheme } from '../theme/ThemeProvider';
 import { placeOfRoute, zonePlace } from '../lib/zones';
 import { useMenuSide } from '../state/menuSide';
@@ -150,7 +143,7 @@ function RootStack() {
                 headerTintColor:
                   themeOf(route.name)?.colors.accent ?? headerTint(routeSection(route.name)),
                 headerTitleStyle: {
-                  fontFamily: fonts.semibold,
+                  fontWeight: weights.semibold,
                   color: (themeOf(route.name) ?? theme).colors.text,
                 },
                 contentStyle: { backgroundColor: (themeOf(route.name) ?? theme).colors.background },
@@ -558,13 +551,6 @@ function RootStack() {
 }
 
 export default function RootLayout() {
-  const [loaded] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
-  });
-  if (!loaded) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>

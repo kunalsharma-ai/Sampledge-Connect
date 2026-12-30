@@ -158,7 +158,7 @@ export function khToHtml(node: KhNode, src: KhFileSrc = () => null): string {
 
 /** The look of exported and printed notes: ink on paper, whatever theme the app is in. */
 export const KH_PRINT_CSS = `
-.kh-doc{font-family:Inter,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#111827;overflow-wrap:anywhere}
+.kh-doc{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#111827;overflow-wrap:anywhere}
 .kh-doc *{box-sizing:border-box}
 .kh-doc h1,.kh-doc h2,.kh-doc h3,.kh-doc h4,.kh-doc h5,.kh-doc h6{line-height:1.3;margin:1.1em 0 .4em;break-after:avoid;font-weight:700}
 .kh-doc h1{font-size:1.8em}.kh-doc h2{font-size:1.4em}.kh-doc h3{font-size:1.2em}.kh-doc h4,.kh-doc h5,.kh-doc h6{font-size:1.05em}

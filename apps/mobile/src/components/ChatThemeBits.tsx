@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import type { ChatLook } from '../lib/chatTheme';
-import { alpha, radius, space } from '../theme/themes';
+import { alpha, radius, space, weights } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { RemotePhotoBackdrop } from './ChatBackdrop';
 import { Text } from './Text';
@@ -398,7 +398,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   hexDot: { width: 16, height: 16, borderRadius: 8 },
-  hexInput: { width: 78, paddingVertical: 6, fontFamily: 'Inter_500Medium' },
+  hexInput: { width: 78, paddingVertical: 6, fontWeight: weights.medium },
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   swatch: { width: 30, height: 30, borderRadius: 15, borderWidth: 1 },
 });

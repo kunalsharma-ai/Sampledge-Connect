@@ -10,7 +10,8 @@ import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { useWorkspace } from '../../state/AppProvider';
-import { fonts } from '../../theme/themes';
+import { SYSTEM_FONT } from '../../theme/systemFont';
+import {} from '../../theme/themes';
 import { EmojiArt, Jump, Moving } from './EmojiArt';
 
 /**
@@ -31,7 +32,7 @@ export const StudioSticker = memo(function StudioSticker({
   const at = stickerLayout(spec);
   const back = stickerBackSvg(spec);
   // SvgXml shows entities as they are written.
-  const words = stickerCaptionSvg(spec, fonts.bold)?.replace(/&#38;/g, '&');
+  const words = stickerCaptionSvg(spec, SYSTEM_FONT)?.replace(/&#38;/g, '&');
   const side = at.art.size * k;
   const { art } = spec;
   return (

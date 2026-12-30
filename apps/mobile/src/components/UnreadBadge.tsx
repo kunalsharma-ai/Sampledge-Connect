@@ -1,6 +1,6 @@
 import Animated, { ZoomIn, ZoomOut } from 'react-native-reanimated';
 import { StyleSheet } from 'react-native';
-import { fonts } from '../theme/themes';
+import { weights } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from './Text';
 
@@ -16,7 +16,7 @@ export function UnreadBadge({ count }: { count: number }) {
       style={[styles.badge, { backgroundColor: theme.colors.accent }]}
       accessibilityLabel={`${count} unread`}
     >
-      <Text style={{ fontFamily: fonts.semibold, fontSize: 12, color: theme.colors.onAccent }}>
+      <Text style={{ fontWeight: weights.semibold, fontSize: 12, color: theme.colors.onAccent }}>
         {count > 99 ? '99+' : count}
       </Text>
     </Animated.View>

@@ -11,7 +11,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { confirmThen } from '../../lib/confirm';
 import { shortAgo } from '../../lib/posts';
 import { useHubActions, useHubComments } from '../../state/useCommunityHub';
-import { fonts, radius, space } from '../../theme/themes';
+import { weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { PersonLink } from '../PersonLink';
 import { Text } from '../Text';
@@ -125,7 +125,7 @@ export function HubCommentRow({
               name={c.author.name}
               variant="label"
               numberOfLines={1}
-              style={{ fontFamily: fonts.semibold, flexShrink: 1 }}
+              style={{ fontWeight: weights.semibold, flexShrink: 1 }}
             />
             <Text variant="meta" tone="subtle" style={{ flex: 1 }}>
               {shortAgo(c.createdAt)}

@@ -2,8 +2,6 @@
 @import '@sampledge/design-tokens/themes.css';
 @import '@sampledge/design-tokens/tailwind.css';
 @import '@sampledge/ui/styles.css';
-@import '@fontsource-variable/inter';
-@import '@fontsource-variable/plus-jakarta-sans';
 @import './sections.css';
 @import './iconverse.css';
 @import './landing.css';
@@ -529,10 +527,40 @@ svg {
 [data-own-brand] .sc-unsign {
   display: flex;
 }
-/* The two people look over the bottom edge of every section's header. */
-@media (min-width: 1100px) {
+/* The full app's header has two buttons more than the one in a panel, and pushed the last past the
+   edge of a phone. There they are a little narrower, and the smallest phones do without the logo. */
+@media (max-width: 429px) {
+  [data-testid='top-bar'][data-full] {
+    button:not([role='dialog'] *) {
+      width: 2rem;
+      flex-shrink: 0;
+    }
+    .sc-lang-mark {
+      display: none;
+    }
+    > p {
+      min-width: 2.5rem;
+    }
+  }
+}
+@media (max-width: 389px) {
+  [data-testid='top-bar'][data-full] .sc-top-bar-logo {
+    display: none;
+  }
+}
+/*
+ * The two people look over the bottom edge of a section's header, where its middle is free. A header
+ * with tabs, chips, a search box or a row of its own that wraps has words there, so they stay away.
+ */
+@media (min-width: 1280px) {
   :root:not([data-own-brand]) {
     --sc-peek: url('/brand/peek.svg');
+  }
+  .sc-screen-header:is(
+    .flex-wrap,
+    :has([role='tablist'], [role='radiogroup'], nav, input, select, .overflow-x-auto)
+  ) {
+    --sc-peek: none;
   }
   :where(.sc-screen-header) {
     background-image: var(--sc-peek, none);

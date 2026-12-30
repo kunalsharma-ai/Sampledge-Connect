@@ -142,7 +142,7 @@ function Front() {
             {new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
             {s?.updatedAt ? ` · updated ${newsTime(s.updatedAt).toLowerCase()}` : ''}
           </p>
-          <h1 className="font-serif text-[1.9rem] font-semibold leading-tight text-text md:text-[2.4rem]">Daily Global News</h1>
+          <h1 className="font-display text-[2.1rem] font-extrabold leading-tight text-text md:text-[2.75rem]">Daily Global News</h1>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">
           <NewsSearch className="flex-1 basis-48 md:w-60 md:flex-none" />
@@ -270,7 +270,7 @@ function Find({ find }: { find: NewsFind }) {
       <header className="relative isolate flex min-h-44 flex-col justify-end overflow-hidden rounded-2xl p-5 text-white md:min-h-56 md:p-8">
         <Scene {...catScene(cat || 'world')} place="end" eager sizes="260px" className="!absolute inset-0 -z-20" />
         <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-black/85 via-black/45 to-transparent" />
-        <h1 className="max-w-[65%] break-words font-serif text-[1.8rem] font-semibold leading-tight md:text-[2.4rem]">{title}</h1>
+        <h1 className="max-w-[65%] break-words font-display text-[1.8rem] font-extrabold leading-tight md:text-[2.75rem]">{title}</h1>
         {cat || topic ? <div className="mt-3"><FollowButton cat={topic ? undefined : cat || undefined} topic={topic || undefined} /></div> : null}
       </header>
       <div className="mt-5 flex flex-wrap items-center gap-2">

@@ -10,7 +10,7 @@ import {
 import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import Animated, { FadeIn, FadeOut, ZoomIn, ZoomOut } from 'react-native-reanimated';
 import { Text } from '../Text';
-import { alpha, fonts, radius, space } from '../../theme/themes';
+import { alpha, weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
 export type FieldState = 'idle' | 'valid' | 'invalid';
@@ -213,7 +213,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     height: '100%',
     paddingHorizontal: space.md,
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 16,
   },
   trail: { flexDirection: 'row', alignItems: 'center', gap: 6, marginRight: 12 },

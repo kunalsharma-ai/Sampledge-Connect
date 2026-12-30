@@ -869,7 +869,7 @@ function FriendsTab({
                 onClick={() => onOpenList?.(k)}
                 className="rounded-2xl border border-border bg-surface-raised p-3 text-center transition enabled:hover:border-accent"
               >
-                <span className="block font-display text-h2 font-bold text-text">{n}</span>
+                <span className="block font-display text-h2 font-extrabold text-text">{n}</span>
                 <span className="text-meta text-text-muted">{label}</span>
               </button>
             ))}

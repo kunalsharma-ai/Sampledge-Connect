@@ -10,7 +10,7 @@ import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../Text';
-import { fonts, radius, space } from '../../theme/themes';
+import { weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { AuthField, type FieldState } from './AuthField';
 import { useI18n, useT } from '@sampledge/i18n/react';
@@ -99,7 +99,13 @@ export function CountrySheet({
             placeholder={t('Search country, code or +dial code')}
             placeholderTextColor={c.textSubtle}
             accessibilityLabel={t('Search countries')}
-            style={{ flex: 1, color: c.text, fontFamily: fonts.regular, fontSize: 16, height: 44 }}
+            style={{
+              flex: 1,
+              color: c.text,
+              fontWeight: weights.regular,
+              fontSize: 16,
+              height: 44,
+            }}
           />
         </View>
         <FlatList

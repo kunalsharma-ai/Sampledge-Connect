@@ -308,7 +308,7 @@ function ScheduleMeeting() {
           placeholderTextColor={c.textSubtle}
           maxLength={120}
           accessibilityLabel="Meeting title"
-          style={[field, { fontFamily: typeScale.heading.fontFamily }]}
+          style={[field, { fontWeight: typeScale.heading.fontWeight }]}
         />
 
         <Section title={editing ? 'Invite more people' : 'People'}>

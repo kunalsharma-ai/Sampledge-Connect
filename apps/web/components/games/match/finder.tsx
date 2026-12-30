@@ -393,7 +393,7 @@ function FinderOverlay({
                 somebody is there.
               </p>
             ) : null}
-            <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
+            <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
               <Button
                 className="bg-white text-[#4F46E5] hover:bg-white/90"
                 onClick={onSmall}
@@ -461,7 +461,10 @@ function OfferCard({
       </div>
       <div className="grid w-full grid-cols-[1fr_auto_1fr] items-start gap-2">
         <Side card={offer.me} label="You" ready={offer.accepted} from="left" />
-        <div className="sc-match-vs mt-6 text-display font-black" aria-hidden>
+        <div
+          className="sc-match-vs mt-6 text-display font-black max-[359px]:text-title"
+          aria-hidden
+        >
           VS
         </div>
         <Side card={offer.them} label={offer.them.name} ready={offer.theyAccepted} from="right" />
@@ -481,7 +484,7 @@ function OfferCard({
           You’re ready! Waiting for {offer.them.name}… {left}s
         </div>
       ) : (
-        <div className="flex w-full flex-col items-center justify-center gap-2 sm:flex-row">
+        <div className="flex w-full flex-col items-center justify-center gap-2 sm:flex-row sm:flex-wrap">
           <Button
             size="lg"
             className="sc-match-go w-full bg-white text-[#4F46E5] hover:bg-white/90 sm:w-auto"
@@ -520,7 +523,7 @@ function Side({
 }) {
   return (
     <div className={cn('flex min-w-0 flex-col items-center gap-1.5', `sc-match-in-${from}`)}>
-      <div className="relative">
+      <div className="relative max-[359px]:[zoom:0.75]">
         <PlayerFace avatar={card.avatar} name={label} size={84} />
         {ready ? (
           <span className="absolute -bottom-1 -right-1 grid size-7 place-items-center rounded-full bg-emerald-500 text-white ring-2 ring-white">
@@ -551,7 +554,7 @@ function SearchingPill({
   const g = state?.game ? anyGameById(state.game) : null;
   return (
     <div
-      className="fixed bottom-20 left-1/2 z-[55] flex -translate-x-1/2 items-center gap-1 rounded-full bg-gradient-to-r from-[#4F46E5] to-[#DB2777] py-1.5 pl-2 pr-1.5 text-white shadow-2xl md:bottom-6"
+      className="fixed inset-x-3 bottom-20 z-[55] mx-auto flex w-fit max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-full bg-gradient-to-r from-[#4F46E5] to-[#DB2777] py-1.5 pl-2 pr-1.5 text-white shadow-2xl md:bottom-6"
       role="status"
       data-testid="match-pill"
     >

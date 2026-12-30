@@ -7,7 +7,7 @@ import {
   View,
   type TextInputProps,
 } from 'react-native';
-import { fonts, radius, space } from '../../theme/themes';
+import { weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Text } from '../Text';
 
@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.md,
     paddingHorizontal: 12,
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 15,
   },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

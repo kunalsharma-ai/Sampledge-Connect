@@ -58,7 +58,7 @@ import { normaliseUrl, type PendingMfa } from '../auth/session';
 import { DEFAULT_SERVER_URL } from '../lib/defaultServer';
 import { devicePlatform, useApp } from '../state/AppProvider';
 import { TransportError } from '../sync/transport';
-import { fonts, radius, space } from '../theme/themes';
+import { weights, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { returnAfterSwap } from '../lib/accountSwitch';
 import { OpeningPage } from '../components/AccountSwapCover';
@@ -404,7 +404,7 @@ export default function SignIn() {
                   style={styles.logo}
                 >
                   <Text
-                    style={{ fontFamily: fonts.bold, fontSize: 24, color: theme.colors.onAccent }}
+                    style={{ fontWeight: weights.bold, fontSize: 24, color: theme.colors.onAccent }}
                   >
                     {brand.displayName.slice(0, 1).toUpperCase()}
                   </Text>
@@ -914,14 +914,14 @@ const styles = StyleSheet.create({
   choice: { borderWidth: 1, borderRadius: radius.md, padding: space.md, gap: 2 },
   logo: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   input: {
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 16,
     paddingHorizontal: space.md,
     paddingVertical: 12,
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  code: { textAlign: 'center', fontSize: 22, letterSpacing: 6, fontFamily: fonts.semibold },
+  code: { textAlign: 'center', fontSize: 22, letterSpacing: 6, fontWeight: weights.semibold },
   ssoButton: { flexDirection: 'row', gap: space.sm },
   divider: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   rule: { flex: 1, height: StyleSheet.hairlineWidth },

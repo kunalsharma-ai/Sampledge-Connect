@@ -39,7 +39,8 @@ import Svg, {
 } from 'react-native-svg';
 import { dayText } from '../../state/useCalendy';
 import { useJourneyData, type Journey } from '../../state/useJourney';
-import { alpha, mix, radius, space } from '../../theme/themes';
+import { SYSTEM_FONT } from '../../theme/systemFont';
+import { alpha, mix, radius, space, weights } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { PressableScale } from '../../ui/PressableScale';
 import { Slider } from '../Slider';
@@ -349,7 +350,8 @@ function Wheel({ scores, before }: { scores: Scores; before?: Scores }) {
                 y={y + 19}
                 textAnchor="middle"
                 fontSize={12}
-                fontFamily="Inter_600SemiBold"
+                fontFamily={SYSTEM_FONT}
+                fontWeight={weights.semibold}
                 fill={c.text}
               >
                 {scores[a.id]}

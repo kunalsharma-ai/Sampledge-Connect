@@ -908,7 +908,7 @@ function keyboard(t: Tools): One {
           g.fillStyle = '#141a3c';
           g.textAlign = 'center';
           g.textBaseline = 'middle';
-          g.font = `800 ${k.label.length > 1 ? 34 : 64}px "Inter Variable", system-ui, sans-serif`;
+          g.font = `800 ${k.label.length > 1 ? 34 : 64}px -apple-system, "Segoe UI", Roboto, sans-serif`;
           g.fillText(k.label, 64 * w, 62);
         });
         const cap = new THREE.MeshStandardMaterial({ map: label, roughness: 0.45, emissive: '#000000' }); // prettier-ignore

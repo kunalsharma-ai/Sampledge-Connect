@@ -908,7 +908,7 @@ function OverviewView({
                     })
                   : ' '}
               </p>
-              <h2 className="font-display text-h2 font-bold text-text">
+              <h2 className="font-display text-h2 font-extrabold text-text">
                 {greet}
                 {first ? (
                   <>
@@ -922,7 +922,7 @@ function OverviewView({
             </div>
             <div className="text-end max-sm:hidden">
               <div
-                className="font-display text-[34px] font-bold leading-none tabular-nums text-text"
+                className="font-display text-[34px] font-extrabold leading-none tabular-nums text-text"
                 aria-label="Time"
               >
                 {now

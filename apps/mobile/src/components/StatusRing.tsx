@@ -15,7 +15,7 @@ import {
 } from '@sampledge/design-tokens';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useId, type ReactNode } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View, type TextStyle } from 'react-native';
 import Animated, {
   Easing,
   cancelAnimation,
@@ -203,8 +203,11 @@ const IOS_FACE: Record<string, string> = {
 };
 
 /** The font of a text status on this phone (the same five looks as on the web). */
-export function statusFontStyle(f: NetworkStatus['font'] | undefined): { fontFamily: string } {
+export function statusFontStyle(f: NetworkStatus['font'] | undefined): TextStyle {
   const face = STATUS_FONT_FACES[f ?? 'sans'] ?? STATUS_FONT_FACES.sans;
   const ios = IOS_FACE[face.native];
-  return { fontFamily: ios ? (Platform.OS === 'ios' ? ios : face.native) : face.native };
+  return {
+    fontFamily: Platform.OS === 'ios' ? ios : face.native,
+    fontWeight: String(face.weight) as TextStyle['fontWeight'],
+  };
 }

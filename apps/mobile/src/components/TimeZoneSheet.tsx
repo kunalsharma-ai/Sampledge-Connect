@@ -11,7 +11,7 @@ import { useMemo, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { deviceTimeZone } from '../lib/time';
-import { fonts, radius, space } from '../theme/themes';
+import { weights, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from './Text';
 
@@ -70,7 +70,13 @@ export function TimeZoneSheet({
             placeholder="Search city or country"
             placeholderTextColor={c.textSubtle}
             accessibilityLabel="Search time zones"
-            style={{ flex: 1, color: c.text, fontFamily: fonts.regular, fontSize: 16, height: 44 }}
+            style={{
+              flex: 1,
+              color: c.text,
+              fontWeight: weights.regular,
+              fontSize: 16,
+              height: 44,
+            }}
           />
         </View>
         <FlatList

@@ -74,7 +74,7 @@ export function SectionHead({
         <Sparkles className="size-3.5 text-accent" aria-hidden />
         {kicker}
       </p>
-      <h2 className="mt-4 font-display text-[34px] font-bold leading-[1.1] tracking-tight text-text sm:text-[44px]">
+      <h2 className="mt-4 font-display text-[34px] font-extrabold leading-[1.1] tracking-tight text-text sm:text-[44px]">
         {title}
       </h2>
       {body ? <p className="mt-4 text-body text-text-muted">{body}</p> : null}
@@ -326,7 +326,7 @@ export function SuiteStrip() {
       <Reveal className="mx-auto max-w-2xl text-center">
         <h2
           id="suite-title"
-          className="font-display text-[28px] font-bold leading-tight tracking-tight text-text sm:text-[34px]"
+          className="font-display text-[28px] font-extrabold leading-tight tracking-tight text-text sm:text-[34px]"
         >
           {t('Works with the Sampledge suite')}
         </h2>
@@ -686,7 +686,7 @@ export function StatsBand() {
                 <s.icon className="size-7" aria-hidden />
               </span>
               <div>
-                <p className="font-display text-[34px] font-bold leading-none text-text">
+                <p className="font-display text-[34px] font-extrabold leading-none text-text">
                   <CountUp value={s.value} />
                 </p>
                 <p className="mt-1 text-meta text-text-muted">{t(s.label)}</p>
@@ -842,7 +842,7 @@ export function CtaBand() {
             />
             <div className="relative">
               <AnimatedLogo mode="celebrate" className="mx-auto size-20" />
-              <h2 className="mx-auto mt-6 max-w-2xl font-display text-[32px] font-bold leading-tight tracking-tight text-text sm:text-[44px]">
+              <h2 className="mx-auto mt-6 max-w-2xl font-display text-[32px] font-extrabold leading-tight tracking-tight text-text sm:text-[44px]">
                 {rich(t('Bring every conversation into {one}'), {
                   one: <span className="sc-l-gradient-text">{t('one workspace')}</span>,
                 })}

@@ -332,7 +332,7 @@ export function SafetyDashboardTab({
             <LockShield open={!todo.length} />
           </div>
           <div className="min-w-0 flex-1 basis-64">
-            <h2 className="text-h2 font-bold">
+            <h2 className="text-h2 font-extrabold">
               {todo.length ? 'These need a Console Admin' : 'Nothing is waiting for you'}
             </h2>
             <p className="mt-1 text-meta text-white/80">

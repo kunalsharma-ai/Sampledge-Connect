@@ -165,7 +165,7 @@ export function FocusPage({ j }: { j: Journey }) {
                 >
                   <span>
                     <span
-                      className="block font-display text-display font-bold tabular-nums text-text"
+                      className="block font-display text-display font-extrabold tabular-nums text-text"
                       role="timer"
                     >
                       {clock(left)}
@@ -210,7 +210,7 @@ export function FocusPage({ j }: { j: Journey }) {
                   label="Break time gone"
                 >
                   <span>
-                    <span className="block font-display text-display font-bold tabular-nums text-text">
+                    <span className="block font-display text-display font-extrabold tabular-nums text-text">
                       {clock(restLeft)}
                     </span>
                     <span className="block text-label font-normal text-text-muted">Break</span>
@@ -243,7 +243,7 @@ export function FocusPage({ j }: { j: Journey }) {
                   });
                 }}
               >
-                <p className="text-center font-display text-display font-bold tabular-nums text-text">
+                <p className="text-center font-display text-display font-extrabold tabular-nums text-text">
                   {clock(minutes * 60)}
                 </p>
                 <Chips

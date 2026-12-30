@@ -30,7 +30,7 @@ import type { LocalFile } from '../db/store';
 import { FILE_FILTERS, mergeFiles, type FileRow } from '../lib/files';
 import { useApp, useWorkspace } from '../state/AppProvider';
 import { chatLabel, useConversations, usePeople } from '../state/hooks';
-import { alpha, fonts, radius, space } from '../theme/themes';
+import { alpha, weights, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { withSection } from '../ui/section';
 import { LogoLoader, EmptyIcon } from '../components/AnimatedLogo';
@@ -573,7 +573,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  input: { flex: 1, fontFamily: fonts.regular, fontSize: 16, paddingVertical: 11 },
+  input: { flex: 1, fontWeight: weights.regular, fontSize: 16, paddingVertical: 11 },
   filters: { gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm },
   chip: {
     paddingHorizontal: 14,

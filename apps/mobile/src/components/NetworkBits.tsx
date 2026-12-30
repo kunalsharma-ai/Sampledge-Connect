@@ -10,7 +10,7 @@ import { personLine } from '../lib/network';
 import { useApp, useWorkspace } from '../state/AppProvider';
 import { useConversations } from '../state/hooks';
 import { TransportError } from '../sync/transport';
-import { alpha, fonts, radius, space } from '../theme/themes';
+import { alpha, weights, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { PersonAvatar } from './Avatar';
 import { Glass } from './Glass';
@@ -285,7 +285,7 @@ export function CommunityAvatar({
         backgroundColor: '#111',
       }}
     >
-      <Text style={{ color: '#fff', fontFamily: fonts.semibold, fontSize: size * 0.42 }}>
+      <Text style={{ color: '#fff', fontWeight: weights.semibold, fontSize: size * 0.42 }}>
         {name.slice(0, 1).toUpperCase()}
       </Text>
     </LinearGradient>
@@ -348,7 +348,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   input: {
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 16,
     paddingHorizontal: space.md,
     paddingVertical: 11,

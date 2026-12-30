@@ -33,7 +33,7 @@ import { Text } from './Text';
 import { pendingFor, withPendingRelationship } from '../lib/network';
 import { useApp, useWorkspace } from '../state/AppProvider';
 import { useNet, useNetPending } from '../state/useNetwork';
-import { fonts, radius, space } from '../theme/themes';
+import { weights, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 
 /**
@@ -55,7 +55,7 @@ export function CardLines({
   const { theme } = useTheme();
   const hit = (f: DiscoverFilter | DiscoverFilter[]) =>
     (Array.isArray(f) ? f : [f]).some((x) => matched.includes(x))
-      ? { color: theme.colors.accent, fontFamily: fonts.bold }
+      ? { color: theme.colors.accent, fontWeight: weights.bold }
       : null;
   const job = [card.title, card.company].filter(Boolean).join(' · ');
   const where = [card.location, card.industry].filter(Boolean).join(' · ');
@@ -457,13 +457,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     height: 44,
   },
-  input: { flex: 1, fontFamily: fonts.regular, fontSize: 15 },
+  input: { flex: 1, fontWeight: weights.regular, fontSize: 15 },
   field: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.md,
     paddingHorizontal: space.md,
     height: 40,
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 14,
   },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },

@@ -517,7 +517,7 @@ export function drawOver(
     g.fillText(label, x0, y);
     return true;
   };
-  const FONT = '"Inter Variable", system-ui, sans-serif';
+  const FONT = '-apple-system, "Segoe UI", Roboto, sans-serif';
   const dot = (x: number, y: number, r: number, fill: string, ring: string) => {
     g.beginPath();
     g.arc(x, y, r, 0, Math.PI * 2);

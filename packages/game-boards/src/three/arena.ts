@@ -204,7 +204,7 @@ function penaltyAct(w: World): Act<'penalty'> {
     const c = board.getContext('2d')!;
     c.fillStyle = '#0b1020';
     c.fillRect(0, 0, 512, 160);
-    c.font = '800 44px "Inter Variable", system-ui, sans-serif';
+    c.font = '800 44px -apple-system, "Segoe UI", Roboto, sans-serif';
     c.textBaseline = 'middle';
     (
       [
@@ -704,7 +704,7 @@ function dragAct(w: World): Act<'drag'> {
       arc(s.band[1], TOP, '#ef4444');
       c.fillStyle = '#fff';
       c.textAlign = 'center';
-      c.font = '900 64px "Inter Variable", system-ui, sans-serif';
+      c.font = '900 64px -apple-system, "Segoe UI", Roboto, sans-serif';
       c.fillText(gear, 0, 92);
     });
     mat.needsUpdate = true;

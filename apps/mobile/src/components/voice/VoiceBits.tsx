@@ -38,7 +38,7 @@ import {
 } from 'react-native';
 import { keepPickedFile } from '../../lib/localFiles';
 import type { VoiceFiles } from '../../state/useVoice';
-import { alpha, fonts, radius, space, type as typeScale } from '../../theme/themes';
+import { alpha, weights, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { GradientIcon } from '../../ui/GradientIcon';
 import { formatBytes, iconFor } from '../Attachments';
@@ -95,7 +95,7 @@ export function Pill({ icon, text, tone }: { icon?: IconName; text: string; tone
     >
       {icon ? <Ionicons name={icon} size={12} color={color} /> : null}
       {/* The words keep the text colour: a tinted pill alone is too faint to read. */}
-      <Text variant="meta" style={{ fontFamily: fonts.semibold }}>
+      <Text variant="meta" style={{ fontWeight: weights.semibold }}>
         {text}
       </Text>
     </View>
@@ -160,7 +160,7 @@ export function VoiceText({ text, muted = false }: { text: string; muted?: boole
         onPress={f.href ? () => void openAddress(f.href!) : undefined}
         accessibilityRole={f.href ? 'link' : undefined}
         style={[
-          f.bold && { fontFamily: fonts.semibold },
+          f.bold && { fontWeight: weights.semibold },
           f.italic && { fontStyle: 'italic' },
           (f.underline || f.href) && { textDecorationLine: 'underline' },
           f.strike && { textDecorationLine: 'line-through' },
@@ -302,7 +302,7 @@ export function VoiceEditor({
                       <Text
                         tone="muted"
                         style={[
-                          name === 'Bold' && { fontFamily: fonts.bold },
+                          name === 'Bold' && { fontWeight: weights.bold },
                           name === 'Italic' && { fontStyle: 'italic' },
                           name === 'Underline' && { textDecorationLine: 'underline' },
                           name === 'Highlight' && { backgroundColor: alpha(c.warning, 0.35) },

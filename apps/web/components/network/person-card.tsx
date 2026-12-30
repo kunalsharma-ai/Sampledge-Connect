@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import {
   BriefcaseBusiness,
   Ban,
@@ -122,16 +123,19 @@ export function MoreActions({
     null,
   );
   const ref = React.useRef<HTMLDivElement>(null);
+  const menu = React.useRef<HTMLDivElement>(null);
   const open = !!at;
   const close = () => setAt(null);
   React.useEffect(() => {
     if (!open) return;
     const away = (e: Event) => {
-      if (
-        e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)
-      )
+      if (e instanceof KeyboardEvent) {
+        if (e.key !== 'Escape') return;
         close();
+        ref.current?.querySelector('button')?.focus({ preventScroll: true });
+      } else if (![ref, menu].some((r) => r.current?.contains(e.target as Node))) close();
     };
+    menu.current?.querySelector('button')?.focus({ preventScroll: true });
     document.addEventListener('pointerdown', away);
     document.addEventListener('keydown', away);
     window.addEventListener('scroll', close, true);
@@ -203,7 +207,8 @@ export function MoreActions({
   ];
   const toggle = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (open) return close();
-    // Fixed to the button, so no card or list around it cuts the menu off.
+    // Fixed to the button and drawn outside the card (`fixed` measures from a card that moves or
+    // blurs, which put the menu past the screen), so no card or list around it cuts it off.
     const r = e.currentTarget.getBoundingClientRect();
     const height = items.length * 40 + 24;
     setAt({
@@ -252,30 +257,34 @@ export function MoreActions({
       >
         <EllipsisVertical />
       </Button>
-      {at ? (
-        <div
-          role="menu"
-          style={at}
-          className="fixed z-[60] min-w-52 rounded-2xl border border-border bg-surface p-1.5 shadow-lg"
-        >
-          {items.map((i) => (
-            <React.Fragment key={i.label}>
-              {i.line ? <hr className="mx-2 my-1 border-border" /> : null}
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  close();
-                  i.run();
-                }}
-                className="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 text-start text-label font-normal text-text hover:bg-surface-raised"
-              >
-                <i.icon className="size-4 text-text-muted" aria-hidden /> {i.label}
-              </button>
-            </React.Fragment>
-          ))}
-        </div>
-      ) : null}
+      {at
+        ? createPortal(
+            <div
+              ref={menu}
+              role="menu"
+              style={at}
+              className="fixed z-[60] min-w-52 rounded-2xl border border-border bg-surface p-1.5 shadow-lg"
+            >
+              {items.map((i) => (
+                <React.Fragment key={i.label}>
+                  {i.line ? <hr className="mx-2 my-1 border-border" /> : null}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      close();
+                      i.run();
+                    }}
+                    className="flex min-h-10 w-full items-center gap-2.5 rounded-xl px-3 text-start text-label font-normal text-text hover:bg-surface-raised"
+                  >
+                    <i.icon className="size-4 text-text-muted" aria-hidden /> {i.label}
+                  </button>
+                </React.Fragment>
+              ))}
+            </div>,
+            ref.current?.closest('[role="dialog"]') ?? document.body,
+          )
+        : null}
       {ask === 'share' ? <ShareProfileDialog person={person} onClose={() => setAsk(null)} /> : null}
       {ask === 'report' ? (
         <ReportDialog

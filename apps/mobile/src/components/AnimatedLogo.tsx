@@ -31,7 +31,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { fonts } from '../theme/themes';
+import { weights } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from './Text';
 
@@ -450,7 +450,7 @@ export function Wordmark({
         style={[
           line,
           {
-            fontFamily: fonts.medium,
+            fontWeight: weights.medium,
             color: onColor ? 'rgba(255,255,255,0.85)' : theme.colors.textMuted,
           },
         ]}
@@ -462,7 +462,7 @@ export function Wordmark({
           key={i}
           i={i}
           animated={move}
-          style={[line, { fontFamily: fonts.bold, color: connect }]}
+          style={[line, { fontWeight: weights.bold, color: connect }]}
         >
           {l}
         </Letter>

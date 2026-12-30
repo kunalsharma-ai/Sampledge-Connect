@@ -102,10 +102,10 @@ export function StoryLead({ item: i, className }: { item: LearnNewsItem; classNa
   return (
     <article data-testid="story-lead" className={cn('group/story relative isolate flex min-h-[25rem] flex-col justify-end overflow-hidden rounded-2xl bg-black text-white lg:min-h-[31rem]', className)}>
       <NewsPicture item={i} eager sizes="(min-width: 1024px) 800px, 100vw" className="cv-slow !absolute inset-0 -z-20" />
-      <span aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-[78%] bg-gradient-to-t from-black via-black/75 to-transparent" />
+      <span aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-[96%] bg-gradient-to-t from-black via-black/75 to-transparent" />
       <div className="p-5 md:p-8">
         <Kicker item={i} className="text-white" />
-        <Open item={i} className="mt-2 max-w-3xl font-serif text-[1.7rem] font-semibold leading-[1.15] text-white md:text-[2.4rem]" />
+        <Open item={i} className="mt-2 max-w-3xl font-display text-[1.7rem] font-extrabold leading-[1.15] text-white md:text-[2.2rem] xl:text-[2.6rem]" />
         {i.text ? <p {...words(i)} className="mt-3 line-clamp-2 max-w-2xl text-body text-white/90 max-md:hidden">{i.text}</p> : null}
         <Meta item={i} className="mt-4 text-white/90" />
       </div>
@@ -117,7 +117,7 @@ export function StoryTile({ item: i, text, tall, className }: { item: LearnNewsI
     <article data-testid="news-card" className={cn('group/story relative flex w-full min-w-0 flex-col', className)}>
       <NewsPicture item={i} sizes="(min-width: 1024px) 380px, 90vw" className={cn('w-full rounded-xl', tall ? 'aspect-[4/3]' : 'aspect-[16/10]')} />
       <Kicker item={i} className="lh-text mt-3" />
-      <Open item={i} className={cn('mt-1 line-clamp-4 font-serif font-semibold leading-snug text-text', tall ? 'text-[1.45rem]' : 'text-[1.15rem]')} />
+      <Open item={i} className={cn('mt-1 line-clamp-4 font-display font-extrabold leading-snug text-text', tall ? 'text-[1.6rem]' : 'text-[1.15rem]')} />
       {text && i.text ? <p {...words(i)} className="mt-1.5 line-clamp-3 break-words text-label font-normal leading-relaxed text-text-muted">{i.text}</p> : null}
       <Meta item={i} className="mt-auto pt-3" />
     </article>
@@ -128,7 +128,7 @@ export function StoryRow({ item: i, className }: { item: LearnNewsItem; classNam
     <article data-testid="news-card" className={cn('group/story relative flex w-full min-w-0 gap-4', className)}>
       <div className="flex min-w-0 flex-1 flex-col">
         <Kicker item={i} className="lh-text" />
-        <Open item={i} className="mt-0.5 line-clamp-3 font-serif text-[1.05rem] font-semibold leading-snug text-text" />
+        <Open item={i} className="mt-0.5 line-clamp-3 font-display text-[1.15rem] font-bold leading-snug text-text" />
         <Meta item={i} className="mt-auto pt-2" />
       </div>
       <NewsPicture item={i} sizes="130px" className="aspect-square w-24 shrink-0 self-start rounded-lg sm:w-28" />
@@ -139,7 +139,7 @@ export function StoryRow({ item: i, className }: { item: LearnNewsItem; classNam
 export function StoryLine({ item: i, n }: { item: LearnNewsItem; n?: number }) {
   return (
     <article className="group/story relative flex w-full gap-4">
-      {n ? <span aria-hidden className="lh-text w-9 shrink-0 font-serif text-[2.2rem] font-semibold leading-none tabular-nums opacity-80">{n}</span> : null}
+      {n ? <span aria-hidden className="lh-text w-9 shrink-0 font-display text-[2.2rem] font-extrabold leading-none tabular-nums opacity-80">{n}</span> : null}
       <div className="min-w-0">
         {n ? null : <p className="lh-text text-meta tabular-nums"><When item={i} /></p>}
         <Open item={i} className="line-clamp-3 text-body font-semibold leading-snug text-text" />

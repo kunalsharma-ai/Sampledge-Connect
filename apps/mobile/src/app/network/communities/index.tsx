@@ -25,7 +25,7 @@ import {
   type PendingNet,
 } from '../../../lib/network';
 import { useNet, useNetPending } from '../../../state/useNetwork';
-import { fonts, radius, space } from '../../../theme/themes';
+import { weights, radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { withSection } from '../../../ui/section';
 
@@ -196,7 +196,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  searchInput: { flex: 1, fontFamily: fonts.regular, fontSize: 16, paddingVertical: 11 },
+  searchInput: { flex: 1, fontWeight: weights.regular, fontSize: 16, paddingVertical: 11 },
 });
 
 export default withSection('communities', Communities);

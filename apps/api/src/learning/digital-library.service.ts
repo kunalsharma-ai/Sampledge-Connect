@@ -9,6 +9,7 @@ import {
   LIBRARY_PAGES_MOST,
   LIBRARY_PIC_BYTES,
   LIBRARY_SHELF_KINDS,
+  LearnAidSchema,
   LearnCollectionSchema,
   LibraryAddSchema,
   LibraryAgeSchema,
@@ -22,6 +23,7 @@ import {
   LibraryReportAnswerSchema,
   LibraryTemplateSchema,
   isLearnBaseGenre,
+  learnAidEmpty,
   learnBookBarred,
   learnMayKeep,
   learnNorm,
@@ -31,6 +33,7 @@ import {
   libraryLook,
   libraryMissing,
   uuidv7,
+  type LearnAid,
   type LearnBlock,
   type LearnBookPart,
   type LearnBookState,
@@ -54,7 +57,7 @@ import { LearnBookImport } from './book-import.service.js';
 import { BookTextError } from './book-text.js';
 import { bookFind, bookForm, bookView, LearnBooksService, PIECE } from './books.service.js';
 import { LIBRARY_FORMATS, pictureOf, readEpub, readHtml } from './library-file.js';
-import { LearnReadService } from './read.service.js';
+import { LearnReadService, learnNotePage } from './read.service.js';
 
 const DAY = 86_400_000;
 const LOG_PAGE = 50;
@@ -269,14 +272,15 @@ export class DigitalLibraryService {
   }
   async one(id: string): Promise<LibraryBookPage> {
     const d = await this.doc(id);
-    const [[row], reports, log] = await Promise.all([
+    const [[row], reports, log, aids] = await Promise.all([
       this.books.own().then((own) => this.rows([d], own)),
       this.c.reports.find({ item: `book:${id}` }, { sort: { open: -1, createdAt: -1 }, limit: 50 }).toArray(), // prettier-ignore
       this.c.libraryLog.find({ book: id }, { sort: { at: -1 }, limit: 50 }).toArray(),
+      this.c.bookParts.distinct('n', { book: id, aid: { $exists: true } }),
     ]);
     return {
       ...row!,
-      contents: d.parts.map((p) => ({ n: p.n, title: p.title, words: p.words })),
+      contents: d.parts.map((p) => ({ n: p.n, title: p.title, words: p.words, aid: aids.includes(p.n) })), // prettier-ignore
       pages: d.pages ?? [],
       reports: reports.map((r) => ({ id: r._id, book: id, title: d.title, text: r.text, open: r.open, note: r.note, createdAt: r.createdAt.toISOString() })), // prettier-ignore
       log: log.map(logView),
@@ -286,7 +290,20 @@ export class DigitalLibraryService {
   async part(id: string, n: unknown): Promise<LearnBookPart> {
     const p = await this.c.bookParts.findOne({ book: id, n: Math.trunc(Number(n)) || 0 });
     if (!p) throw notFound('Chapter');
-    return { n: p.n, title: p.title, blocks: p.blocks };
+    return { n: p.n, title: p.title, blocks: p.blocks, aid: p.aid ?? null };
+  }
+  /** Key points, words and a question after a chapter; the text stays as its author wrote it. */
+  async aid(id: string, n: unknown, body: unknown, by: string): Promise<LibraryBookPage> {
+    const aid = parse(LearnAidSchema, body);
+    const d = await this.doc(id);
+    const part = d.pages?.length ? undefined : d.parts[Number(n)];
+    if (!part) throw notFound('Chapter');
+    const none = learnAidEmpty(aid);
+    await this.c.bookParts.updateOne({ book: id, n: part.n }, none ? { $unset: { aid: '' } } : { $set: { aid } }); // prettier-ignore
+    await this.c.books.updateOne({ _id: id }, { $set: { changedAt: new Date() } });
+    await this.note(by, none ? 'key points removed' : 'key points saved', d, part.title || `Chapter ${part.n + 1}`); // prettier-ignore
+    this.changed();
+    return this.one(id);
   }
 
   // ─── the form ─────────────────────────────────────────────────────────────
@@ -530,7 +547,7 @@ export class DigitalLibraryService {
       const blocks: LearnBlock[] = text.split(/\n{2,}/).filter((t) => t.trim()).map((t) => ({ t: 'p', s: [t.replace(/\s+/g, ' ').trim()] })); // prettier-ignore
       return { title: `Page ${n + 1}`, words: count(text), blocks };
     });
-    const moved = await this.write(d, parts);
+    const moved = await this.write(d, parts, true);
     const old = d.pages?.length ? 'pages replaced' : 'pages added';
     const first = pics[0]!._id;
     // Without a cover of its own, the first page is the cover.
@@ -582,7 +599,7 @@ export class DigitalLibraryService {
    * theirs, and a reading place by its chapter; whatever is not found again stays with the person,
    * at the same share of the book.
    */
-  private async write(d: LearnBookDoc, parts: { title: string; words: number; blocks: LearnBlock[] }[]): Promise<number> {
+  private async write(d: LearnBookDoc, parts: { title: string; words: number; blocks: LearnBlock[] }[], paged = false): Promise<number> {
     const texts = parts.map((p) => textOf(p.blocks));
     const last = parts.length - 1;
     const near = (part: number, title: string): number => {
@@ -617,7 +634,9 @@ export class DigitalLibraryService {
           n.scope === 'words'
             ? hit ? { from: hit.from, to: hit.from + n.quote.length } : { scope: 'part' as const, from: 0, to: 0 }
             : n.scope === 'page' ? { from: hit?.from ?? 0, to: hit?.from ?? 0 } : {};
-        await this.c.notes.updateOne({ _id: n._id }, { $set: { part, partTitle: parts[part]?.title ?? '', ...place } });
+        const from = 'from' in place ? (place.from ?? 0) : 0;
+        const page = n.scope === 'all' ? null : learnNotePage({ parts, pages: paged ? parts : [] }, part, from, parts[part]?.blocks ?? []);
+        await this.c.notes.updateOne({ _id: n._id }, { $set: { part, partTitle: parts[part]?.title ?? '', page, ...place } });
         kept++;
       }
       for await (const r of this.c.reading.find({ book: d._id })) {
@@ -626,13 +645,21 @@ export class DigitalLibraryService {
           const hit = m.text ? find(m.text, to) : null;
           return hit ? { ...m, part: hit.part, at: hit.from / Math.max(1, texts[hit.part]!.length) } : { ...m, part: to };
         });
-        await this.c.reading.updateOne({ _id: r._id }, { $set: { marks, part: near(r.part, '') } });
+        const read = [...new Set((r.read ?? []).map((n) => near(n, '')))];
+        await this.c.reading.updateOne({ _id: r._id }, { $set: { marks, read, part: near(r.part, '') } });
         kept++;
       }
     }
+    // What was written for a chapter goes with the chapter of that name; the pages of a comic have none.
+    const aids = new Map<number, LearnAid>();
+    for await (const p of this.c.bookParts.find({ book: d._id, aid: { $exists: true } }, { projection: { blocks: 0 } })) {
+      const same = parts.findIndex((x) => p.title && learnNorm(x.title) === learnNorm(p.title));
+      const to = parts[p.n] && learnNorm(parts[p.n]!.title) === learnNorm(p.title) ? p.n : same;
+      if (to >= 0 && !aids.has(to)) aids.set(to, p.aid!);
+    }
     await this.c.bookParts.deleteMany({ book: d._id });
     for (let i = 0; i < parts.length; i += 50)
-      await this.c.bookParts.insertMany(parts.slice(i, i + 50).map((p, k) => ({ _id: `${d._id}:${i + k}`, book: d._id, n: i + k, title: p.title, blocks: p.blocks })));
+      await this.c.bookParts.insertMany(parts.slice(i, i + 50).map((p, k) => ({ _id: `${d._id}:${i + k}`, book: d._id, n: i + k, title: p.title, blocks: p.blocks, ...(aids.has(i + k) ? { aid: aids.get(i + k)! } : {}) })));
     return kept;
   } // prettier-ignore
 

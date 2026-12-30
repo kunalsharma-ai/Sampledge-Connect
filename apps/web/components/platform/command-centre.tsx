@@ -221,7 +221,7 @@ export function CommandCentre({
             <p className="text-meta font-semibold uppercase tracking-[0.24em] text-emerald-300">
               Command centre
             </p>
-            <h2 className="mt-2 font-display text-[30px] font-bold leading-tight tracking-tight sm:text-[34px]">
+            <h2 className="mt-2 font-display text-[30px] font-extrabold leading-tight tracking-tight sm:text-[34px]">
               {greeting()}
               {name ? `, ${name.split(' ')[0]}` : ''}
             </h2>
@@ -294,7 +294,7 @@ export function CommandCentre({
               className="rounded-2xl border border-white/10 bg-white/[0.06] px-4 py-3 backdrop-blur"
             >
               <dt className="text-meta text-white/60">{x.k}</dt>
-              <dd className="font-display text-[26px] font-bold leading-tight">
+              <dd className="font-display text-[26px] font-extrabold leading-tight">
                 <CountUp value={x.v} />
               </dd>
             </div>

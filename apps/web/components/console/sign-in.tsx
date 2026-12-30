@@ -431,7 +431,7 @@ export function ConsoleSignIn({ notice }: { notice?: string | null }) {
             <p className="mt-6 text-meta font-semibold uppercase tracking-[0.28em] text-emerald-300">
               SampConnect Console
             </p>
-            <h1 className="mt-3 max-w-xl font-display text-[44px] font-bold leading-[1.08] tracking-tight">
+            <h1 className="mt-3 max-w-xl font-display text-[44px] font-extrabold leading-[1.08] tracking-tight">
               Run SampConnect{' '}
               <span className="bg-[linear-gradient(100deg,#34d399,#60a5fa_45%,#f472b6)] bg-clip-text text-transparent">
                 from one place.

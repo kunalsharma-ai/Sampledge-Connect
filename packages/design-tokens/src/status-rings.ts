@@ -123,8 +123,8 @@ export const statusBackgroundCss = (b: string) => {
 export const STATUS_FONT_FACES = {
   sans: {
     label: 'Clean',
-    css: 'var(--font-sans, Inter), system-ui, sans-serif',
-    native: 'Inter_600SemiBold',
+    css: 'var(--font-sans, system-ui), sans-serif',
+    native: 'sans-serif',
     weight: 600,
   },
   serif: {
@@ -135,8 +135,8 @@ export const STATUS_FONT_FACES = {
   },
   display: {
     label: 'Bold',
-    css: 'var(--font-display, Inter), system-ui, sans-serif',
-    native: 'Inter_700Bold',
+    css: 'var(--font-display, system-ui), sans-serif',
+    native: 'sans-serif',
     weight: 800,
   },
   mono: {

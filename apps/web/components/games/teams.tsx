@@ -770,7 +770,7 @@ function TeamForm({
               ))}
             </div>
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>
@@ -807,7 +807,7 @@ function InviteDialog({
             onChange={setIds}
             exclude={(team.members ?? []).map((m) => m.userId)}
           />
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>
@@ -926,7 +926,7 @@ function ChallengeDialog({
             The team with more verified points in the window wins. Points for each member follow the
             workspace’s team-match rules; members who don’t play gain or lose nothing.
           </p>
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>

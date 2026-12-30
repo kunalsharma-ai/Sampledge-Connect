@@ -49,7 +49,7 @@ export function VoiceShortcut({
           className={cn(
             'flex items-center justify-center text-text-muted transition-colors hover:bg-surface-raised hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             slim
-              ? 'h-6 gap-1 rounded-b-lg border border-t-0 border-border bg-surface-glass px-2 text-meta font-medium'
+              ? 'h-6 gap-1 rounded-b-lg border border-t-0 border-border bg-surface px-2 text-meta font-medium'
               : 'size-9 rounded-full',
           )}
         >
