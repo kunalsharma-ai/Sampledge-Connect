@@ -72,14 +72,13 @@ async function meet(pages: Page[], section: 'games' | 'brain', game: string) {
 /** Answers the sums as long as the run is on the screen. */
 async function answer(p: Page, run: Locator) {
   const input = p.getByTestId('math-input');
-  let last = '';
   while (await run.count()) {
     const text = await p
       .getByTestId('math-prompt')
       .innerText({ timeout: 500 })
       .catch(() => '');
     const m = /(\d+)\s*([+−×÷-])\s*(\d+)/.exec(text);
-    if (!m || text === last || !(await input.isEnabled().catch(() => false))) {
+    if (!m || !(await input.isEnabled().catch(() => false))) {
       await p.waitForTimeout(100);
       continue;
     }
@@ -89,7 +88,12 @@ async function answer(p: Page, run: Locator) {
     await p.waitForTimeout(400);
     await input.fill(String(value), { timeout: 2000 }).catch(() => undefined);
     await input.press('Enter', { timeout: 2000 }).catch(() => undefined);
-    last = text;
+    // Not taken (too quick, or the field was not ready): the same question is answered again.
+    await p
+      .getByTestId('math-prompt')
+      .filter({ hasNotText: text })
+      .waitFor({ timeout: 2500 })
+      .catch(() => undefined);
   }
 }
 
@@ -386,6 +390,29 @@ test('Brain Arena: two against two, teams, ready, the result and again together'
   await Promise.all(all.map((p) => p.context().close()));
 });
 
+test('a page loaded while Leave is on its way does not open the room again', async ({
+  browser,
+  isMobile,
+}) => {
+  const [a, b] = (await people(browser, ['Ana', 'Bo'], isMobile)) as [Page, Page];
+  await battle(a, 'games', '3', 'ludo');
+  await battle(b, 'games', '3', 'ludo');
+  await expect(b.getByTestId('battle-count')).toHaveText('2 of 3 here', { timeout: 25_000 });
+  // The answer to Leave never comes back to this page.
+  await b.route('**/games/rooms/*/actions', async (r) => {
+    await r.fetch();
+  });
+  const pressed = b.waitForRequest('**/games/rooms/*/actions');
+  await b.getByRole('button', { name: 'Leave', exact: true }).click();
+  await pressed;
+  expect(await b.evaluate(() => sessionStorage.getItem('sc.match.room'))).toBeNull();
+  await expect(a.getByTestId('battle-count')).toHaveText('1 of 3 here');
+  await b.goto('/app?s=games');
+  await b.getByTestId('tile-battle').waitFor();
+  await expect(b.getByTestId('game-room')).toHaveCount(0);
+  await Promise.all([a, b].map((p) => p.context().close()));
+});
+
 test('three play when three are in, and somebody who goes away gives the place back', async ({
   browser,
   isMobile,
@@ -462,7 +489,7 @@ test('a cup of one’s own: sign up, play, and both see the same standings', asy
     person(browser, 'Ana', isMobile),
     person(browser, 'Bo', isMobile),
   ]);
-  const name = `Sums ${randomUUID().slice(0, 4).replace(/\d/g, 'x')}`;
+  const name = `Sums ${randomUUID().replace(/\d/g, 'x').slice(0, 13)}`;
   await a.goto('/app?s=brain');
   await a.getByTestId('cup-score').getByRole('button', { name: 'Standings' }).click();
   await a.getByRole('button', { name: 'All tournaments' }).click();
