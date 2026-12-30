@@ -290,6 +290,8 @@ export const AcceptTermsSchema = z.object({
   /** The version the person saw. An older one is refused, so nobody agrees to a text they didn’t see. */
   version: z.string().max(20),
   accepted: z.literal(true),
+  /** The button said that agreeing is joining, and what others see then. */
+  join: z.boolean().default(false),
 });
 /** The word the person types. Nothing is deleted by one press. */
 export const DELETE_CONFIRM_WORD = 'DELETE';

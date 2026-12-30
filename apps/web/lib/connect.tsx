@@ -119,8 +119,8 @@ interface ConnectValue extends MyConnect {
   join(): Promise<void>;
   /** Deactivate: hidden and out of reach until they come back. */
   leave(): Promise<void>;
-  /** The terms this app shows, after the person ticked the box. */
-  acceptTerms(): Promise<void>;
+  /** The terms this app shows, after the person ticked the box; `join` when the button said so. */
+  acceptTerms(join: boolean): Promise<void>;
   /** Deletes the SampConnect account for good; `confirm` is the word the person typed. */
   deleteAccount(confirm: string): Promise<void>;
 }
@@ -186,7 +186,8 @@ export function useMyConnect(): {
         has: (s) => me.sections.includes(s),
         join: () => ask('POST', '/join'),
         leave: () => ask('POST', '/leave'),
-        acceptTerms: () => ask('POST', '/terms', { version: SAM_TERMS_VERSION, accepted: true }),
+        acceptTerms: (join) =>
+          ask('POST', '/terms', { version: SAM_TERMS_VERSION, accepted: true, join }),
         deleteAccount: async (confirm) => {
           const token = await getAccessToken().catch(() => null);
           // Before the answer: the server closes this session first.
