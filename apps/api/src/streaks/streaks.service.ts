@@ -124,6 +124,7 @@ import type {
 } from '../database/documents.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { InsightsService } from '../insights/insights.service.js';
+import { isMaskId, maskKey } from '../games-hub/match-mask.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { NotificationsService, toNotification } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
@@ -2526,6 +2527,11 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
    * the Connect side, or a colleague (docs/streaks.md → Who sees what).
    */
   async resolve(ctx: TenantContext, me: Owner, id: string): Promise<Owner> {
+    if (isMaskId(id)) {
+      const real = await this.redis.hget(maskKey(ctx.tenantId, ctx.userId), id);
+      if (!real) throw notFound('Person');
+      return { tenantId: await this.network.id(), userId: real };
+    }
     if (!/^[a-f0-9]{24}$/.test(id)) throw notFound('Person');
     if (id === ctx.userId || id === me.userId) return me;
     const net = await this.network.scoped();
@@ -3086,8 +3092,11 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       .filter(
         ({ r }) =>
           !text ||
-          r.card.name.toLowerCase().includes(text) ||
-          !!r.card.handle?.toLowerCase().includes(text.replace(/^@/, '')),
+          // A real name never finds somebody who is shown as a player.
+          (this.crowd.stranger(viewer, r.card)
+            ? r.card.player!.toLowerCase().includes(text)
+            : r.card.name.toLowerCase().includes(text) ||
+              !!r.card.handle?.toLowerCase().includes(text.replace(/^@/, ''))),
       );
     const rows = found.slice(0, q.limit).map(({ r, rank }) => row(r, rank));
     let meRow = rows.find((r) => r.me) ?? null;

@@ -48,6 +48,8 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'journey', label: 'My Journey', side: 'social', features: ['journey.hub'] },
   { id: 'feed', label: 'Feed', side: 'social', features: ['social.posts'] },
   { id: 'streaks', label: 'Streaks & Rewards', side: 'social', features: ['streaks.rewards'] },
+  // Rankings of every section (docs/rankings.md).
+  { id: 'rankings', label: 'Rankings', side: 'social', features: ['streaks.rewards'] },
   { id: 'avatar', label: '3D Avatar Studio', side: 'social', features: ['avatar.studio'] },
   { id: 'publishing', label: 'Social Studio', side: 'social', features: ['social.publishing'] },
   {
@@ -61,6 +63,13 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'games', label: 'Games', side: 'social', features: ['games.hub'] },
   { id: 'brain', label: 'Brain Arena', side: 'social', features: ['brain.arena'] },
   { id: 'people', label: 'Network', side: 'social', features: ['professional.discovery'] },
+  // Community Posts (docs/community-posts.md): written in MADP, read by every adult.
+  {
+    id: 'community-posts',
+    label: 'Community Posts',
+    side: 'social',
+    features: ['professional.discovery'],
+  },
   // Jobs (docs/jobs.md): post, find, apply. MADP holds its switches.
   { id: 'jobs', label: 'Jobs', side: 'social', features: ['professional.discovery'] },
   // My Library (docs/learning-hub.md): two sections, one switch in the plans.

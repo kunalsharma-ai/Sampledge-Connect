@@ -17,8 +17,16 @@ export class StrangersInterceptor implements NestInterceptor {
     // Rooms have their own views (match-mask.ts), the same over the socket.
     if (/\/games\/rooms\b/.test(req.url)) return next.handle();
     const ctx = req.ctx;
+    const board =
+      /\/(games\/(ranks|leaderboard|hall-of-fame|feed|competition\/standings|tournaments|seasons)|brain\/board)\b/.test(
+        req.url,
+      );
     return next
       .handle()
-      .pipe(concatMap(async (body: unknown) => (ctx ? this.games.hideStrangers(ctx, body) : body)));
+      .pipe(
+        concatMap(async (body: unknown) =>
+          ctx ? this.games.hideStrangers(ctx, body, board) : body,
+        ),
+      );
   }
 }

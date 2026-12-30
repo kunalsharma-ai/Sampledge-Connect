@@ -64,6 +64,7 @@ describe('section identities', () => {
       'ai',
       'people',
       'jobs',
+      'community-posts',
       'communities',
     ] as const;
     for (const space of ['work', 'network'] as const) {
@@ -83,6 +84,7 @@ describe('section identities', () => {
   it('gives every section of a menu its own look, never the grey of Settings', () => {
     for (const id of [
       'streaks',
+      'rankings',
       'avatar',
       'brain',
       'team-status',

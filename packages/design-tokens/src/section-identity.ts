@@ -37,6 +37,7 @@ export type SectionKey =
   | 'platform'
   | 'people'
   | 'jobs'
+  | 'community-posts'
   | 'communities'
   | 'notifications'
   | 'profile'
@@ -45,6 +46,7 @@ export type SectionKey =
   | 'help'
   | 'settings'
   | 'streaks'
+  | 'rankings'
   | 'avatar'
   | 'brain'
   | 'team-status'
@@ -283,6 +285,12 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     motion: 'sparkle',
     scene: 'spark',
   },
+  'community-posts': {
+    vibe: 'Warm coral to violet, news that is carried on',
+    work: { from: '#E11D48', via: '#C026D3', to: '#7C3AED' },
+    motion: 'float',
+    scene: 'spark',
+  },
   jobs: {
     vibe: 'Trusted blue to teal, a door that opens',
     work: { from: '#1D4ED8', via: '#0891B2', to: '#2DD4BF' },
@@ -337,6 +345,12 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     work: { from: '#C2410C', via: '#F97316', to: '#FACC15' },
     motion: 'pulse',
     scene: 'rings',
+  },
+  rankings: {
+    vibe: 'Royal purple to trophy gold',
+    work: { from: '#7E22CE', via: '#C026D3', to: '#FACC15' },
+    motion: 'sparkle',
+    scene: 'confetti',
   },
   avatar: {
     vibe: 'Leaf green to violet, playful',

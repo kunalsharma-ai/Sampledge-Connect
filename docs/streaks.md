@@ -53,7 +53,7 @@ Saved on the profile, shown once, on any screen, never during a call and only in
 
 - Challenges: Console (everyone) or a workspace owner (their company), daily, weekly, monthly or one time, four levels, points and an optional badge. Progress is counted from `activity_days`; each round pays once.
 - Bonus events multiply activity points between two moments. Weekly and monthly bonuses for active days.
-- Boards: XP, longest active streak, most consistent, achievements and the activity boards; today, week, month, all time; workspace, connections, a group, everyone. `move` compares with yesterday's snapshot. Names and boards follow each person's privacy settings.
+- Boards: XP, longest active streak, most consistent, achievements and the activity boards; today, week, month, all time; workspace, connections, a group, everyone. `move` compares with yesterday's snapshot. Names and boards follow each person's privacy settings; on the Network strangers show by player name ([rankings.md](rankings.md) → Names).
 
 ## Console
 

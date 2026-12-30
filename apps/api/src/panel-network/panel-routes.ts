@@ -144,6 +144,22 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/jobs/:id/applications', section: 'jobs' },
   { methods: 'GET POST', path: '/v1/jobs/:id/comments', section: 'jobs' },
 
+  // Community Posts: MADP writes, members read and answer in words (docs/community-posts.md).
+  { methods: READ, path: '/v1/community-posts', section: 'community-posts' },
+  { methods: READ, path: '/v1/community-posts/setup' },
+  { methods: 'POST', path: '/v1/community-posts/seen', section: 'community-posts' },
+  {
+    methods: 'PUT',
+    path: '/v1/community-posts/communities/:id/follow',
+    section: 'community-posts',
+  },
+  { methods: 'DELETE', path: '/v1/community-posts/comments/:id', section: 'community-posts' },
+  { methods: READ, path: '/v1/community-posts/:id', section: 'community-posts' },
+  { methods: 'PUT', path: '/v1/community-posts/:id/reaction', section: 'community-posts' },
+  { methods: 'PATCH', path: '/v1/community-posts/:id/mine', section: 'community-posts' },
+  { methods: 'GET POST', path: '/v1/community-posts/:id/comments', section: 'community-posts' },
+  { methods: 'POST', path: '/v1/community-posts/:id/share', section: 'community-posts' },
+
   { methods: READ, path: '/v1/network/active', section: 'network' },
   { methods: READ, path: '/v1/network/people/:id/mutual', section: 'network' },
   { methods: READ, path: '/v1/network/requests/history', section: 'network' },
@@ -321,6 +337,12 @@ const ROUTES: PanelRoute[] = [
   { methods: 'PUT', path: '/v1/games/trophies/showcase', section: 'games' },
   { methods: 'POST', path: '/v1/games/tournaments/:id/:action', section: 'games' },
 
+  // Rankings (docs/rankings.md). Strangers stay players to each other; nothing here carries a text.
+  { methods: READ, path: '/v1/rankings', section: 'rankings' },
+  { methods: READ, path: '/v1/rankings/**', section: 'rankings' },
+  { methods: 'PUT', path: '/v1/rankings/prefs', section: 'rankings' },
+  { methods: 'PUT', path: '/v1/rankings/people/:id/follow', section: 'rankings' },
+  { methods: 'POST', path: '/v1/rankings/people/:id/cheer', section: 'rankings' },
   { methods: READ, path: '/v1/brain/overview', section: 'brain-arena' },
   { methods: READ, path: '/v1/brain/daily', section: 'brain-arena' },
   { methods: 'POST', path: '/v1/brain/daily/claim', section: 'brain-arena' },
@@ -353,6 +375,7 @@ const PUBLIC: PanelRoute[] = [
   { methods: READ, path: '/v1/public/embed-origins' },
   { methods: READ, path: '/v1/avatars/:tenant/:key' },
   { methods: READ, path: '/v1/files/:tenant/:id' },
+  { methods: READ, path: '/v1/community-posts/media/:id' },
   { methods: READ, path: '/v1/chat-theme-images/:tenant/:key' },
   { methods: READ, path: '/v1/learning/news/pictures/:id' },
   { methods: READ, path: '/v1/learning/books/pictures/:id' },

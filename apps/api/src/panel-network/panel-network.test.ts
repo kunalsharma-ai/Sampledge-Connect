@@ -68,11 +68,13 @@ describe('the sections', () => {
     expect(CONNECT_SECTIONS.map((s) => s.label)).toEqual([
       'Messages',
       'Network',
+      'Community Posts',
       'Jobs',
       'My Space',
       'My Calendar',
       'My Journey',
       'Streaks & Rewards',
+      'Rankings',
       'Avatar Studio',
       'Celebration',
       'Insights',

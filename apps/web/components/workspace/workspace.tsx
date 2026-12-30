@@ -3,6 +3,8 @@ import { useTranslationSync } from '@/lib/translation';
 import { sectionOfGame } from '@sampledge/contracts';
 import { MatchProvider } from '../games/match/finder';
 import { BrainArenaScreen } from '../brain/brain-arena-screen';
+import { RankingsScreen } from '../rankings/rankings-screen';
+import { RankingsNavContext, type RankingsNav, type RankingsTarget } from '@/lib/rankings';
 import { CallOutcomeScreen } from './call-outcome';
 import { PendingCallScreen } from './call-pending';
 import { SectionErrorBoundary } from '@/components/error-boundary';
@@ -149,6 +151,8 @@ import { KhDraftSync } from '../knowledge/kh-draft-sync';
 import { khAccount, setKhAccount } from '@/lib/knowledge-account';
 import { PeopleScreen, type PeopleTab } from '../network/people';
 import { JobsScreen } from '../jobs/jobs-screen';
+import { CommunityPostsScreen } from '../community-posts/community-posts-screen';
+import { cpFocusOf } from '@/lib/community-posts';
 import { jobFocusOf, useOpenJobs, type JobFocus } from '@/lib/jobs';
 import { ReportDialog } from '../network/report-dialog';
 import { AccountStatusBar } from '../safety/account-status';
@@ -1236,6 +1240,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setModule('jobs');
   };
   useOpenJobs((at) => network && openJobsAt(at));
+  /** The post Community Posts opens with. */
+  const [postFocus, setPostFocus] = React.useState<{ at: string | null; n: number }>({
+    at: null,
+    n: 0,
+  });
+  const openPostAt = (at: string | null) => {
+    setPostFocus((f) => ({ at, n: f.n + 1 }));
+    setModule('community-posts');
+  };
   // Celebrations: birthday reminders open that person's birthday page, wishes open yours.
   const [celebrationFocus, setCelebrationFocus] = React.useState<string | null>(null);
   const [celebrationTab, setCelebrationTab] = React.useState<'overview' | 'achievements'>(
@@ -1258,6 +1271,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [gameSessionId, setGameSessionId] = React.useState<string | null>(null);
   const clearGameSession = React.useCallback(() => setGameSessionId(null), []);
   // MySpace's shortcuts into a game (or today's daily challenge) and a trending hashtag.
+  /** Rankings: the board a card or a notification asked for (docs/rankings.md). */
+  const [rankTarget, setRankTarget] = React.useState<RankingsTarget | null>(null);
+  const clearRankTarget = React.useCallback(() => setRankTarget(null), []);
   const [gameOpen, setGameOpen] = React.useState<{ gameId: string | null; daily: boolean } | null>(
     null,
   );
@@ -1330,6 +1346,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setSocialPostId(n.messageId);
       return setModule('publishing');
     }
+    if (n.kind.startsWith('cpost_')) return openPostAt(cpFocusOf(n.messageId));
     if (n.kind.startsWith('job_')) return openJobsAt(jobFocusOf(n.kind, n.messageId));
     // Streaks and rewards (docs/streaks.md): a friend streak opens its chat, the rest Streaks.
     if (/^(streak_|reward_|level_)/.test(n.kind)) {
@@ -1339,6 +1356,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       return setModule('streaks');
     }
     // Games hub: invites, turns and results open the room (docs/games-hub.md).
+    if (n.messageId.startsWith('rankcheer:') && rankings) return rankings.open({});
     if (n.kind.startsWith('game_') && !n.conversationId) {
       // Points and rank changes open the company leaderboard.
       if (n.kind === 'game_points' || n.kind === 'game_rank' || n.kind === 'game_overtaken')
@@ -1457,6 +1475,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setSocialPostId(str('postId'));
       return setModule('publishing');
     }
+    if (str('kind')?.startsWith('cpost_')) return openPostAt(cpFocusOf(str('messageId')));
     if (str('kind')?.startsWith('job_'))
       return openJobsAt(jobFocusOf(str('kind')!, str('messageId')));
     if (t.type === 'journey') return openJourney(journeyTarget(str('messageId')));
@@ -2450,6 +2469,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
           to: network ? ('work' as const) : ('network' as const),
           go: () => openTarget({ space: network ? 'work' : 'network', type: 'module', module: at }),
         };
+  const rankings: RankingsNav | null = navModules.some((m) => m.id === 'rankings' && !m.locked)
+    ? {
+        open: (t) => {
+          setRankTarget(t);
+          selectModule('rankings');
+        },
+        profile: (p) => openTarget({ space: here, type: 'profile', userId: p.id }),
+        playDaily: (gameId) => {
+          setGameOpen({ gameId, daily: true });
+          selectModule('games');
+        },
+      }
+    : null;
   const withCardActions = (page: React.ReactNode) => (
     <CardActionsProvider
       conversations={conversations ?? []}
@@ -2466,7 +2498,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         section={view.visible && (module === 'games' || module === 'brain') ? module : null}
         onRoom={openMatch}
       >
-        {page}
+        <RankingsNavContext.Provider value={rankings}>{page}</RankingsNavContext.Provider>
       </MatchProvider>
     </CardActionsProvider>
   );
@@ -2670,6 +2702,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                 : undefined
                             }
                           />
+                        ) : module === 'community-posts' && network ? (
+                          <CommunityPostsScreen
+                            key={postFocus.n}
+                            focus={postFocus.at}
+                            onFocused={() => setPostFocus((f) => (f.at ? { ...f, at: null } : f))}
+                          />
                         ) : module === 'jobs' && network ? (
                           <JobsScreen
                             key={jobFocus.n}
@@ -2723,6 +2761,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           />
                         ) : module === 'avatar' ? (
                           <AvatarStudio directChat={(id) => dmWith(id, true)} />
+                        ) : module === 'rankings' ? (
+                          <RankingsScreen target={rankTarget} onTarget={clearRankTarget} />
                         ) : module === 'streaks' ? (
                           <StreaksScreen
                             focus={streaksFocus}

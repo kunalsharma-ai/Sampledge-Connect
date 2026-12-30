@@ -595,7 +595,16 @@ import { ProspectsService } from './network/prospects.service.js';
 import { RecentSearchesService } from './network/recent-searches.service.js';
 import { SavedSearchesService } from './network/saved-searches.service.js';
 import { JobsAdminController, JobsController } from './jobs/jobs.controller.js';
+import { RankingScores } from './rankings/ranking-scores.js';
+import { RankingsController } from './rankings/rankings.controller.js';
+import { RankingsService } from './rankings/rankings.service.js';
 import { JobsService } from './jobs/jobs.service.js';
+import {
+  CommunityPostMediaController,
+  CommunityPostsAdminController,
+  CommunityPostsController,
+} from './community-posts/community-posts.controller.js';
+import { CommunityPostsService } from './community-posts/community-posts.service.js';
 import { StatusService } from './network/status.service.js';
 import { SocialAccounts } from './network/social-accounts.service.js';
 import { CommunitiesService } from './network/communities.service.js';
@@ -644,7 +653,11 @@ export class AppModule {
         RichProfileController,
         ProfileIdentityController,
         JobsController,
+        RankingsController,
         JobsAdminController,
+        CommunityPostMediaController,
+        CommunityPostsController,
+        CommunityPostsAdminController,
         ContactsController,
         AppearanceController,
         LanguageController,
@@ -1157,6 +1170,9 @@ export class AppModule {
         RecentSearchesService,
         SavedSearchesService,
         JobsService,
+        CommunityPostsService,
+        RankingScores,
+        RankingsService,
         MinutesService,
         { provide: AI_SETTINGS_SOURCE, useValue: new SwappableSettingsSource() },
         PushProviders,

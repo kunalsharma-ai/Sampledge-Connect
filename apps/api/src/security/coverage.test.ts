@@ -20,6 +20,8 @@ const filesWith = (what: RegExp) =>
 const STORES: Record<string, string> = {
   'attachments/attachments.service.ts': 'complete() asks the gate before the file is ready',
   'attachments/disk-storage.ts': 'the store itself',
+  'community-posts/community-posts.service.ts':
+    'finishMedia() asks the gate about the whole file; until then nothing can open it',
   'calendy/calendar-files.service.ts': 'raw body',
   'meetings/booking.service.ts': 'raw body',
   'journey/journey-files.service.ts': 'raw body',
@@ -45,10 +47,13 @@ describe('nothing is stored behind the security gate’s back', () => {
     // Speech to turn into captions or a person's own voice note: it goes to the organization's
     // speech server and is dropped, so nobody else ever gets the sound. The gate's quarantine
     // would keep a copy.
+    // Community Posts: one part of a file from MADP. A part alone says nothing; the gate checks the
+    // whole file in finishMedia(), and parts are never sent to anybody.
     // Pieces of a book's file: never served, and the file is checked when it is put together
     // (digital-library.test.ts sends a harmful one in two halves).
     expect(filesWith(/\bscan: false \}/)).toEqual([
       'calls/calls.controller.ts',
+      'community-posts/community-posts.controller.ts',
       'knowledge/knowledge.controller.ts',
       'learning/digital-library.controller.ts',
       'meetings/guests.controller.ts',

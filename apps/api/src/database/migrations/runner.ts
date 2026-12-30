@@ -104,6 +104,7 @@ import { internalRolesMigration } from './191-internal-roles.js';
 import { profileBasicsMigration } from './193-profile-basics.js';
 import { savedSearchesMigration } from './194-saved-searches.js';
 import { jobsMigration } from './195-jobs.js';
+import { communityPostsMigration } from './196-community-posts.js';
 import { supportBroadcastsMigration } from './198-support-broadcasts.js';
 import { panelKnocksMigration } from './174-panel-knocks.js';
 import { learningLibraryMigration } from './176-learning-library.js';
@@ -112,6 +113,7 @@ import { digitalLibraryMigration } from './178-digital-library.js';
 import { panelGrievancesMigration } from './175-panel-grievances.js';
 import { publicStatusesMigration } from './189-public-statuses.js';
 import { rewardsPolicyMigration } from './190-rewards-policy.js';
+import { rankingsMigration } from './197-rankings.js';
 import { gameMatchingMigration } from './192-game-matching.js';
 import { networkRedesignMigration } from './173-network-redesign.js';
 import { liveSocialMigration } from './172-live-social.js';
@@ -325,6 +327,8 @@ export const MIGRATIONS: Migration[] = [
   profileBasicsMigration,
   savedSearchesMigration,
   jobsMigration,
+  communityPostsMigration,
+  rankingsMigration,
   supportBroadcastsMigration,
 ];
 

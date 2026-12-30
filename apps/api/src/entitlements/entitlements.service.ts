@@ -686,7 +686,7 @@ const MODULE_ROUTES: Record<string, readonly string[]> = {
   'games.hub': ['/v1/games', '/v1/game-share', '/v1/game-guest'],
   'games.rooms': ['/v1/games/rooms'],
   'brain.arena': ['/v1/brain'],
-  'streaks.rewards': ['/v1/streaks', '/v1/rewards'],
+  'streaks.rewards': ['/v1/streaks', '/v1/rewards', '/v1/rankings'],
   'avatar.studio': ['/v1/avatar-studio'],
   'creative.studio': ['/v1/studio'],
   'social.publishing': ['/v1/social-publishing'],

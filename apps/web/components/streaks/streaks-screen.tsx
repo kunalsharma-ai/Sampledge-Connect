@@ -84,6 +84,7 @@ import {
   type Detail,
 } from './details';
 import { avatarUrl } from '../workspace/helpers';
+import { RankCard } from '../rankings/rank-card';
 
 type Tab =
   | 'sphere'
@@ -233,6 +234,9 @@ function StreaksBody({
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
         <RewardsPolicyFirst />
         <Hero data={data} tab={tab} setTab={setTab} />
+        {tab === 'sphere' || tab === 'today' || tab === 'boards' ? (
+          <RankCard board="streaks" />
+        ) : null}
         {tab === 'sphere' || tab === 'today' || tab === 'rewards' || tab === 'challenges' ? (
           <RewardsPolicyCard about={tab === 'challenges' ? 'games' : 'all'} />
         ) : null}

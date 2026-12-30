@@ -241,6 +241,7 @@ for (const theme of THEMES) {
         'people',
         'publishing',
         'streaks',
+        'rankings',
         'avatar',
         'settings',
         'settings-notifications',

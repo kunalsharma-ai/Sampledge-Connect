@@ -10,6 +10,7 @@ import {
   Flame,
   AtSign,
   BriefcaseBusiness,
+  Megaphone,
   Award,
   Bell,
   CakeSlice,
@@ -125,6 +126,9 @@ export const NOTIFICATION_KIND: Record<
   job_application: { icon: BriefcaseBusiness, verb: 'is interested in your job' },
   job_answer: { icon: BriefcaseBusiness, verb: 'answered your application' },
   job_comment: { icon: BriefcaseBusiness, verb: 'wrote about a job' },
+  // Community Posts (docs/community-posts.md).
+  cpost_new: { icon: Megaphone, verb: 'has a new post' },
+  cpost_share: { icon: Megaphone, verb: 'shared a post with you' },
   // People discovery (docs/discovery.md).
   invite_joined: { icon: PartyPopper, verb: 'joined through your invite' },
   prospect_reminder: { icon: AlarmClock, verb: 'is on your To invite list' },

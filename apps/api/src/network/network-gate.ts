@@ -18,6 +18,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/connect/people', methods: ['GET'] },
   // Jobs (docs/jobs.md): every route checks whose job or application it is.
   { prefix: '/v1/jobs' },
+  // Community Posts (docs/community-posts.md): read and answer, never post.
+  { prefix: '/v1/community-posts' },
   { prefix: '/v1/auth' },
   { prefix: '/v1/me' },
   // Maintenance and announcements are for everyone (docs/maintenance.md).
@@ -82,6 +84,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/games' },
   // Brain & Skills Arena (docs/brain-arena.md): your own runs; boards limited to connections.
   { prefix: '/v1/brain' },
+  // Rankings of every section (docs/rankings.md).
+  { prefix: '/v1/rankings' },
   // Streaks, XP and rewards (docs/streaks.md).
   { prefix: '/v1/streaks' },
   // The rewards wallet behind Streaks (same owner as the streaks above).

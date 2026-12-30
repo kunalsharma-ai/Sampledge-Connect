@@ -230,7 +230,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** The settings as this person gets them: games the console didn't give them are off too. */
-  private async settingsFor(ctx: TenantContext): Promise<GamesSettings> {
+  async settingsFor(ctx: TenantContext): Promise<GamesSettings> {
     const s = await this.settings(ctx.tenantId);
     const blocked = await this.entitlements.blockedChoices(ctx, 'games.library', ALL_GAME_IDS);
     return blocked.length
@@ -335,18 +335,44 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     return new Map(rows.map((r) => [r.userId, r.gamerName!]));
   }
 
+  /** What strangers call these accounts on boards; without those who show their real name. */
+  private async boardNames(tenantId: string, ids: string[]): Promise<Map<string, string>> {
+    const t = this.db.for(tenantId);
+    const [users, prefs] = await Promise.all([
+      t.users.find({ _id: { $in: ids } }, { projection: { _id: 1 } }).toArray(),
+      t.game_prefs
+        .find(
+          {
+            userId: { $in: ids },
+            $or: [{ gamerKey: { $gt: '' } }, { 'prefs.realName': true }],
+          },
+          { projection: { userId: 1, gamerName: 1, 'prefs.realName': 1 } },
+        )
+        .toArray(),
+    ]);
+    const pref = new Map(prefs.map((p) => [p.userId, p]));
+    return new Map(
+      users
+        .filter((u) => !pref.get(u._id)?.prefs?.realName)
+        .map((u) => [u._id, pref.get(u._id)?.gamerName ?? this.mask.madeUp(u._id).name]),
+    );
+  }
+
   /**
    * On the Network, takes the account ids of people who play under a gaming name out of boards and
    * lists for everybody who doesn't know them, so the name a stranger saw in a match never leads
    * to who they are (docs/multiplayer.md → What strangers see).
    */
-  async hideStrangers<T>(ctx: TenantContext, body: T): Promise<T> {
+  async hideStrangers<T>(ctx: TenantContext, body: T, board = false): Promise<T> {
     if (!body || typeof body !== 'object' || !(await this.network.isNetwork(ctx.tenantId)))
       return body;
     let text = JSON.stringify(body);
     const ids = [...new Set(text.match(USER_ID) ?? [])].filter((x) => x !== ctx.userId);
     if (!ids.length) return body;
-    const named = await this.playerNames(ctx.tenantId, ids);
+    // On boards everybody is a player to those who don't know them (docs/rankings.md → Names).
+    const named = board
+      ? await this.boardNames(ctx.tenantId, ids)
+      : await this.playerNames(ctx.tenantId, ids);
     if (!named.size) return body;
     const { reasons } = await this.invitePool(ctx, [...named.keys()]);
     const strangers = new Map<string, string>();
