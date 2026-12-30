@@ -55,6 +55,22 @@ comes from is in [avatar-3d-assets.md](avatar-3d-assets.md).
 - **Making the files:** `scripts/avatar3d/build.py` (shapes, clothes, textures) and
   `scripts/avatar3d/pictures/run.cjs` (thumbnails, places).
 
+### Characters, powers, moves and photos (2026-12-30)
+
+- **Characters** (`HEROES_3D`): 12 of our own, each an ordinary avatar that can be changed. No character of an existing
+  series, and no look-alikes of one either: check colours and costume before adding a new one.
+- **Powers** (`GEAR_3D`): wings, things on the head, in the hand and around the person. The device shapes them
+  (`lib/avatar3d/gear.ts`), so there are no files to download. They hang on bones and follow every pose; the fingers close
+  round what is held. `gear` is left out of avatars that wear none, so nothing saved earlier changed.
+- **Moves** (`MOVES_3D`, `lib/avatar3d/moves.ts`): 21 whole-body moves that play round and round in the studio and hold
+  still in photos and for reduced motion. `movesFor` leaves out those that need wide legs in a saree or gown. Small
+  pictures (lists, chats) use the move's plain pose.
+- **Photos** (`components/avatar/photo-3d.tsx`): shape, camera angle, distance, place in the picture, pose, background
+  (a place, an own picture that stays on the device, blurred, or none) and colour effects. An effect is one colour matrix
+  (`lib/avatar3d/effects.ts`): an SVG filter in the preview, the same numbers on the finished picture.
+
+A new character, power or outfit needs its small picture: `node scripts/avatar3d/pictures/run.cjs thumbs <part of its id>`.
+
 ## Nameplate and poses
 
 - **Nameplate** (`spec.nameplate`) is the one free-text field. It may hold several words

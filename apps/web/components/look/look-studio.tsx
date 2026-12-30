@@ -106,7 +106,7 @@ export default function LookStudio({
   const [styling, setStyling] = React.useState(false);
   const [photo, setPhoto] = React.useState<PhotoLook | null>(() =>
     art?.kind === 'photo'
-      ? { design: 'character', palette: art.look.palette, frame: 'none', motion: 'none' }
+      ? { design: 'character', palette: art.palette, frame: 'none', motion: 'none' }
       : null,
   );
   const [upload, setUpload] = React.useState<string | null>(art?.kind === 'photo' ? art.src : null);

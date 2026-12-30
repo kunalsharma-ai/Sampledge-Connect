@@ -4,11 +4,13 @@
  */
 import * as THREE from 'three';
 import {
-  BEARDS_3D, HAIR_3D, OUTFITS_3D, PEOPLE_3D, STAGES_3D, WARDROBE, WEAR_SLOTS, putOn, putOnOutfit, worn,
-  type Avatar3dSpec, type WearSlot,
+  BEARDS_3D, GEAR_3D, GEAR_SLOTS, HAIR_3D, HEROES_3D, OUTFITS_3D, PEOPLE_3D, STAGES_3D, WARDROBE, WEAR_SLOTS, putGear, putOn, putOnOutfit, worn,
+  type Avatar3dSpec, type GearSlot, type WearSlot,
 } from '@sampledge/contracts'; // prettier-ignore
 import { Assets, Figure } from '../../../apps/web/lib/avatar3d/figure';
 import { addLights, studioEnvironment } from '../../../apps/web/lib/avatar3d/light';
+import { gearRoom, gripping, wearGear } from '../../../apps/web/lib/avatar3d/gear';
+import { MOVES, moveAt, stillOf } from '../../../apps/web/lib/avatar3d/moves';
 import { EXPRESSIONS, poseAt } from '../../../apps/web/lib/avatar3d/poses';
 import { drawPlace } from '../../../apps/web/lib/avatar3d/stage';
 
@@ -28,6 +30,19 @@ const VIEWS: Record<WearSlot, View> = {
   wrist: [0, 0.15, 0],
   back: [0.68, 0.6, 155],
 };
+const GEAR_VIEWS: Record<GearSlot, View> = {
+  wings: [0.62, 1.12, 158],
+  head: [0.93, 0.36, 18],
+  hand: FULL,
+  aura: FULL,
+};
+const HIGH: View = [0.8, 0.62, 14];
+const LOW: View = [0.36, 0.8, 14];
+/** Things for the hand from closer by, where they are carried. */
+const HAND_VIEWS: Record<string, View> = {
+  sword: LOW, 'cricket-bat': LOW, dumbbell: [0.55, 0.5, 14], shield: [0.72, 0.62, 14],
+  wand: HIGH, microphone: HIGH, bouquet: HIGH, torch: HIGH, 'light-blade': [0.8, 0.75, 14], staff: [0.55, 1.3, 14],
+}; // prettier-ignore
 const LONG = /dupatta|garland|tie|lanyard|scarf|mala/;
 const HERS = /dress-(?!thobe|shirt|overalls)|skirt|choli|kurti|blouse|crop|scoop|halter|fitted|lehenga|gown|boat|leggings|salwar|ears|bangles|hijab|flower|cat-eye|oversized|sun-hat|pearls|heart|choker|slim-trousers|flats|knee-boots/; // prettier-ignore
 const LONG_HAIR = /bob|long|pony|bun|braid/;
@@ -57,9 +72,19 @@ const SQUARE: [number, number] = [200, 200];
 const TALL: [number, number] = [180, 260];
 export const ITEMS: Item[] = [
   ...PEOPLE_3D.map((p) => ({ id: `person-${p.id}`, spec: p.spec, view: FULL, size: TALL })),
+  ...HEROES_3D.map((p) => ({ id: `person-${p.id}`, spec: p.spec, view: FULL, size: TALL })),
+  ...GEAR_SLOTS.flatMap((slot) =>
+    GEAR_3D[slot].map((g): Item => {
+      const f = /cat|bunny|star|halo|butterfly|angel|wand|petals|hearts|bouquet/.test(g.id);
+      return { id: `gear-${g.id}`, spec: putGear(model(f), slot, { id: g.id, color: null }), view: HAND_VIEWS[g.id] ?? GEAR_VIEWS[slot], size: SQUARE }; // prettier-ignore
+    }),
+  ),
   ...OUTFITS_3D.map((o) => {
     const main = (o.outfit.dress ?? o.outfit.top)!.id;
-    const f = HERS.test(main) || /turtleneck|sport-crop|anarkali/.test(main);
+    const f =
+      /skirt/.test(o.outfit.bottom?.id ?? '') ||
+      HERS.test(main) ||
+      /turtleneck|sport-crop|anarkali/.test(main);
     return { id: `outfit-${o.id}`, spec: putOnOutfit(model(f), o.outfit), view: FULL, size: TALL };
   }),
   ...WEAR_SLOTS.flatMap((slot) =>
@@ -109,8 +134,13 @@ export async function thumb(it: Item) {
   turn.add(f.group);
   scene.add(turn);
   f.setFace(EXPRESSIONS.neutral.face);
-  f.rig.apply(poseAt('portrait'));
+  const { gear, move } = it.spec;
+  f.rig.apply(gripping(move ? moveAt(move, stillOf(move)) : poseAt('portrait'), gear));
+  const worn = wearGear(f, gear, true);
+  worn?.follow(1.3);
   let [y, span, yaw] = it.view;
+  const best = move ? MOVES[move]!.view : undefined;
+  yaw = best?.yaw ?? yaw;
   let x = 0;
   const tall = f.rig.height;
   if (it.spec.outfit.wrist && it.view === VIEWS.wrist) {
@@ -119,13 +149,15 @@ export async function thumb(it: Item) {
     [x, y] = [h.x, h.y / tall];
     yaw = 0;
   }
-  if (span > 1) span = Math.max(span, (f.crown / tall) * 1.06);
-  turn.rotation.y = THREE.MathUtils.degToRad(yaw);
+  if (span > 1) span = Math.max(span, (f.crown / tall) * 1.06, best?.span ?? 0) + gearRoom(gear).up;
   const [w, h] = it.size;
+  turn.rotation.y = THREE.MathUtils.degToRad(yaw);
   const fov = 20;
+  // Wings are wider than the card is.
+  if (span > 1 && gear) span = Math.max(span, (((1 + gearRoom(gear).wide * 0.55) * h) / w) * 0.62);
   const dist = (span * tall) / 2 / Math.tan(THREE.MathUtils.degToRad(fov / 2));
   const cam = new THREE.PerspectiveCamera(fov, w / h, 0.05, 12);
-  const mid = span > 1 ? (f.crown * 0.5) / tall : y;
+  const mid = best?.y ?? (span > 1 ? (f.crown * 0.5) / tall + gearRoom(gear).up / 2 : y);
   cam.position.set(x, mid * tall + dist * 0.05, dist);
   cam.lookAt(x, mid * tall, 0);
   // Drawn twice as large and brought down, for clean edges.
@@ -136,6 +168,7 @@ export async function thumb(it: Item) {
   const g = c.getContext('2d')!;
   g.imageSmoothingQuality = 'high';
   g.drawImage(r.domElement, 0, 0, w, h);
+  worn?.dispose();
   f.dispose();
   return c.toDataURL('image/webp', 0.8);
 }

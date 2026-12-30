@@ -2,6 +2,7 @@
 import * as React from 'react';
 import {
   Ban,
+  Camera,
   Check,
   Glasses,
   Image as ImageIcon,
@@ -11,6 +12,7 @@ import {
   Shuffle,
   Smile,
   Sparkles,
+  WandSparkles,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -29,8 +31,11 @@ import {
   CLOTH_COLORS_3D,
   DEFAULT_AVATAR,
   EYE_COLORS_3D,
+  FANTASY_SKIN_3D,
+  GEAR_3D,
   HAIR_3D,
   HAIR_COLORS_3D,
+  HEROES_3D,
   LASHES_3D,
   LIGHTS_3D,
   LIP_COLORS_3D,
@@ -43,6 +48,10 @@ import {
   STAGES_3D,
   WARDROBE,
   WEAR_STYLES,
+  gearItem,
+  move3d,
+  movesFor,
+  putGear,
   putOn,
   putOnOutfit,
   randomAvatar3d,
@@ -52,6 +61,8 @@ import {
   type Avatar3dSpec,
   type AvatarAnimation,
   type AvatarSpec,
+  type GearSlot,
+  type Person3d,
   type WearSlot,
   type WearStyle,
   type Worn,
@@ -59,9 +70,21 @@ import {
 import { useT } from '@sampledge/i18n/react';
 import { Button, Input, cn } from '@sampledge/ui';
 import { AvatarImage } from '@/lib/avatar';
-import type { Focus } from '@/lib/avatar3d/live';
+import { effect } from '@/lib/avatar3d/effects';
+import type { Focus, LiveAvatar } from '@/lib/avatar3d/live';
 import { assetUrl } from '@/lib/avatar3d/pack';
+import {
+  EffectFilters,
+  NEW_PHOTO,
+  PhotoBackground,
+  PhotoButtons,
+  PhotoCamera,
+  PhotoEffects,
+  shapeOf,
+  type PhotoSet,
+} from './photo-3d';
 import { Stage3d } from './stage-3d';
+import { Pill } from './studio-parts';
 
 const ASSETS = '/avatar3d';
 const thumb = (id: string) => assetUrl(`${ASSETS}/thumbs/${id}.webp`);
@@ -74,6 +97,7 @@ const GROUPS: { id: string; label: string; icon: LucideIcon; tabs: Tab[] }[] = [
     icon: PersonStanding,
     tabs: [
       { id: 'people', label: 'People', focus: 'body' },
+      { id: 'heroes', label: 'Characters', focus: 'body' },
       { id: 'skin', label: 'Skin', focus: 'top' },
       { id: 'build', label: 'Body', focus: 'body' },
       { id: 'shape', label: 'Fine details', focus: 'body' },
@@ -129,6 +153,17 @@ const GROUPS: { id: string; label: string; icon: LucideIcon; tabs: Tab[] }[] = [
     ],
   },
   {
+    id: 'powers',
+    label: 'Powers',
+    icon: WandSparkles,
+    tabs: [
+      { id: 'g:wings', label: 'Wings', focus: 'body' },
+      { id: 'g:head', label: 'Halo, horns and ears', focus: 'top' },
+      { id: 'g:hand', label: 'In the hand', focus: 'body' },
+      { id: 'g:aura', label: 'Magic around you', focus: 'body' },
+    ],
+  },
+  {
     id: 'moves',
     label: 'Moves',
     icon: Sparkles,
@@ -145,6 +180,16 @@ const GROUPS: { id: string; label: string; icon: LucideIcon; tabs: Tab[] }[] = [
       { id: 'places', label: 'Places', focus: 'body' },
       { id: 'picture', label: 'Profile picture', focus: 'top' },
       { id: 'festival', label: 'Festivals', focus: 'top' },
+    ],
+  },
+  {
+    id: 'photo',
+    label: 'Photo',
+    icon: Camera,
+    tabs: [
+      { id: 'camera', label: 'Camera and pose', focus: 'top' },
+      { id: 'backdrop', label: 'Background', focus: 'top' },
+      { id: 'effects', label: 'Effects', focus: 'top' },
     ],
   },
 ];
@@ -178,6 +223,7 @@ export function Editor3d({
   moving,
   onFail,
   actions,
+  inWindow,
 }: {
   spec: AvatarSpec;
   onChange: (s: AvatarSpec) => void;
@@ -187,6 +233,8 @@ export function Editor3d({
   onFail: () => void;
   /** Save, undo and the like, under the stage. */
   actions: React.ReactNode;
+  /** Inside a window: it has no page header above it, so there is more room. */
+  inWindow?: boolean;
 }) {
   const t = useT();
   const b = spec.body3d!;
@@ -198,24 +246,62 @@ export function Editor3d({
   const sliders = BODY_SLIDERS.find((g) => g.id === tab);
   // Clothes are easier to judge standing still; moves are what the other tabs are for.
   const playing = group.id === 'moves' ? motion : 'idle';
+  const gearSlot = tab.startsWith('g:') ? (tab.slice(2) as GearSlot) : null;
+  const move = ['moves', 'photo', 'scene'].includes(group.id) || tab === 'heroes' ? movesFor(b).find((m) => m.id === b.move)?.id : null; // prettier-ignore
+  const [live, setLive] = React.useState<LiveAvatar | null>(null);
+  const [photo, setPhoto] = React.useState<PhotoSet>(NEW_PHOTO);
+  const change = (p: Partial<PhotoSet>) => setPhoto((x) => ({ ...x, ...p }));
+  const taking = group.id === 'photo';
+  // The open tab is never hidden at the edge of its row on a phone.
+  const tabs = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    for (const x of tabs.current?.querySelectorAll<HTMLElement>('[aria-selected=true]') ?? []) {
+      const row = x.parentElement!;
+      row.scrollTo({ left: x.offsetLeft - (row.clientWidth - x.offsetWidth) / 2 });
+    }
+  }, [tab]);
+  React.useEffect(
+    () => live?.setFraming(taking ? { aside: photo.aside, clear: photo.clear } : { aside: 0, clear: false }), // prettier-ignore
+    [live, taking, photo.aside, photo.clear],
+  );
+  // The camera stays where it was put while going through the photo tabs.
+  const focus = taking ? (photo.shape === 'tall' ? 'body' : 'top') : now.focus;
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)] lg:items-start">
       <div className="sticky top-0 z-20 -mx-4 flex flex-col gap-3 bg-bg px-4 pb-2 sm:-mx-6 sm:px-6 lg:top-4 lg:mx-0 lg:bg-transparent lg:p-0">
         <Stage3d
           spec={spec}
-          act={{ pose: spec.pose, expression: spec.expression, motion: playing }}
-          focus={now.focus}
-          moving={moving}
+          act={{ pose: spec.pose, expression: spec.expression, motion: playing, move }}
+          focus={focus}
+          moving={moving && (!taking || photo.playing)}
+          onLive={setLive}
+          own={taking ? photo.own : null}
+          blur={taking && photo.blur}
+          clear={taking && photo.clear}
+          effect={taking && effect(photo.effect).matrix ? `url(#fx-${photo.effect})` : undefined}
+          frame={taking ? shapeOf(photo.shape) : undefined}
           onFail={onFail}
-          className="h-[max(36svh,15rem)] w-full lg:h-[calc(100svh-24rem)] lg:min-h-[440px]"
+          className={cn(
+            'h-[max(36svh,15rem)] w-full',
+            inWindow
+              ? 'lg:h-[calc(min(880px,100svh-2rem)-9.5rem)]'
+              : 'lg:h-[calc(100svh-24rem)] lg:min-h-[440px]',
+          )}
         />
         {actions}
       </div>
       <section className="flex min-w-0 flex-col gap-3 rounded-3xl border border-border bg-surface p-3 sm:p-4">
         {/* On phones the tabs stay under the avatar while the shelf scrolls. */}
-        <div className="sticky top-[calc(max(36svh,15rem)+3.25rem)] z-10 -mx-3 -mt-3 flex flex-col gap-2 rounded-t-3xl bg-surface px-3 pb-1 pt-3 sm:-mx-4 sm:-mt-4 sm:px-4 lg:static lg:m-0 lg:gap-3 lg:p-0">
-          <div className="grid grid-cols-7 gap-1" role="tablist" aria-label={t('What to change')}>
+        <div
+          ref={tabs}
+          className="sticky top-[calc(max(36svh,15rem)+3.25rem)] z-10 -mx-3 -mt-3 flex flex-col gap-2 rounded-t-3xl bg-surface px-3 pb-1 pt-3 sm:-mx-4 sm:-mt-4 sm:px-4 lg:static lg:m-0 lg:gap-3 lg:p-0"
+        >
+          <div
+            className="scroll-fade-x -mx-1 flex gap-1 overflow-x-auto px-1 sm:mx-0 sm:grid sm:grid-cols-9 sm:px-0"
+            role="tablist"
+            aria-label={t('What to change')}
+          >
             {GROUPS.map((g) => (
               <button
                 key={g.id}
@@ -224,7 +310,7 @@ export function Editor3d({
                 aria-selected={group.id === g.id}
                 onClick={() => setTab(g.tabs[0]!.id)}
                 className={cn(
-                  'flex min-w-0 flex-col items-center gap-1 rounded-2xl px-0 py-2 text-meta font-semibold transition-colors',
+                  'flex w-[3.6rem] shrink-0 flex-col items-center gap-1 rounded-2xl px-0 py-2 sm:w-auto sm:min-w-0 text-meta font-semibold transition-colors',
                   group.id === g.id
                     ? 'bg-accent text-accent-fg shadow-sm'
                     : 'text-text-muted hover:bg-surface-raised hover:text-text',
@@ -246,11 +332,36 @@ export function Editor3d({
           </div>
         </div>
         <div
-          className="flex flex-col gap-5 lg:max-h-[calc(100svh-28rem)] lg:min-h-[380px] lg:overflow-y-auto lg:pe-1"
+          className={cn(
+            'flex flex-col gap-5 lg:overflow-y-auto lg:pe-1',
+            inWindow
+              ? 'lg:h-[calc(min(880px,100svh-2rem)-15rem)]'
+              : 'lg:max-h-[calc(100svh-28rem)] lg:min-h-[380px]',
+          )}
           role="tabpanel"
           data-testid={`avatar-tab-${tab}`}
         >
+          {taking ? (
+            <>
+              <EffectFilters />
+              <PhotoButtons photo={photo} live={live} />
+            </>
+          ) : null}
+          {tab === 'camera' ? (
+            <PhotoCamera photo={photo} set={change} live={live} spec={spec} onChange={onChange} />
+          ) : null}
+          {tab === 'backdrop' ? (
+            <>
+              <PhotoBackground photo={photo} set={change} />
+              {photo.own || photo.clear ? null : (
+                <Places spec={spec} onChange={onChange} set={set} />
+              )}
+            </>
+          ) : null}
+          {tab === 'effects' ? <PhotoEffects photo={photo} set={change} /> : null}
           {tab === 'people' ? <People b={b} set={set} /> : null}
+          {tab === 'heroes' ? <Heroes spec={spec} onChange={onChange} /> : null}
+          {gearSlot ? <GearShelf key={gearSlot} slot={gearSlot} b={b} set={set} /> : null}
           {tab === 'skin' ? <Skin b={b} set={set} /> : null}
           {tab === 'build' ? <Build b={b} set={set} /> : null}
           {tab === 'eyes' ? (
@@ -320,30 +431,6 @@ export function Editor3d({
 }
 
 // ------------------------------------------------------------------------------- small parts
-
-function Pill({
-  on,
-  children,
-  ...p
-}: { on: boolean; role?: 'tab' | 'radio' } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <button
-      type="button"
-      aria-selected={p.role === 'tab' ? on : undefined}
-      aria-checked={p.role === 'radio' ? on : undefined}
-      aria-pressed={p.role ? undefined : on}
-      {...p}
-      className={cn(
-        'shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-small font-semibold transition-colors',
-        on
-          ? 'border-accent bg-accent text-accent-fg'
-          : 'border-border bg-surface-raised text-text-muted hover:border-accent hover:text-text',
-      )}
-    >
-      {children}
-    </button>
-  );
-}
 
 function Grid({
   label,
@@ -578,6 +665,77 @@ function People({ b, set }: Panel) {
   );
 }
 
+/** A character with its own look, move and place, on top of the drawn avatar you had. */
+const asHero = (spec: AvatarSpec, p: Person3d): AvatarSpec => {
+  const m = move3d(p.spec.move);
+  const next = withBody3d(spec, p.spec);
+  return m ? { ...next, pose: m.pose as AvatarSpec['pose'], expression: m.face as AvatarSpec['expression'] } : next; // prettier-ignore
+};
+
+function Heroes({ spec, onChange }: { spec: AvatarSpec; onChange: (s: AvatarSpec) => void }) {
+  const t = useT();
+  return (
+    <>
+      <p className="text-small text-text-muted">
+        {t('Our own characters, ready to use. Change the face, clothes and powers as you like.')}
+      </p>
+      <Grid label={t('Characters')} cols="grid-cols-3 sm:grid-cols-4 lg:grid-cols-3">
+        {HEROES_3D.map((p) => (
+          <Card
+            key={p.id}
+            name={p.name}
+            tall
+            src={thumb(`person-${p.id}`)}
+            on={JSON.stringify(p.spec) === JSON.stringify(spec.body3d)}
+            onClick={() => onChange(asHero(spec, p))}
+          />
+        ))}
+      </Grid>
+    </>
+  );
+}
+
+/** Wings, things for the hand and the like, with a colour for what is worn. */
+function GearShelf({ slot, b, set }: Panel & { slot: GearSlot }) {
+  const t = useT();
+  const on = b.gear?.[slot] ?? null;
+  const item = on ? gearItem(slot, on.id) : null;
+  return (
+    <>
+      {on && item ? (
+        <div className="flex flex-col gap-3 rounded-2xl bg-surface-raised p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-label font-semibold">{t(item.name)}</span>
+            <Button variant="ghost" size="sm" onClick={() => set(putGear(b, slot, null))}>
+              <Ban aria-hidden /> {t('Take off')}
+            </Button>
+          </div>
+          <Colours
+            line
+            label={t('Colour')}
+            colours={CLOTH_COLORS_3D}
+            value={on.color ?? item.color}
+            onPick={(color) => set(putGear(b, slot, { ...on, color }))}
+          />
+        </div>
+      ) : null}
+      <Grid label={t('Powers')}>
+        {GEAR_3D[slot].map((g) => (
+          <Card
+            key={g.id}
+            name={t(g.name)}
+            src={thumb(`gear-${g.id}`)}
+            on={on?.id === g.id}
+            onClick={() =>
+              set(putGear(b, slot, on?.id === g.id ? null : { id: g.id, color: null }))
+            }
+          />
+        ))}
+      </Grid>
+    </>
+  );
+}
+
 function Skin({ b, set }: Panel) {
   const t = useT();
   const skin = (p: Partial<Avatar3dSpec['skin']>) => set({ ...b, skin: { ...b.skin, ...p } });
@@ -586,6 +744,12 @@ function Skin({ b, set }: Panel) {
       <Colours
         label={t('Skin tone')}
         colours={SKIN_TONES_3D}
+        value={b.skin.tone}
+        onPick={(tone) => skin({ tone: tone! })}
+      />
+      <Colours
+        label={t('Fantasy skin')}
+        colours={FANTASY_SKIN_3D}
         value={b.skin.tone}
         onPick={(tone) => skin({ tone: tone! })}
       />
@@ -991,6 +1155,37 @@ function Shelf({ slot, b, set }: Panel & { slot: WearSlot }) {
   );
 }
 
+function MoveCard({
+  emoji,
+  name,
+  on,
+  onClick,
+}: {
+  emoji: string;
+  name: string;
+  on: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cn(
+        'flex flex-col items-center gap-1 rounded-2xl border bg-surface-raised px-2 py-3 text-small font-semibold transition motion-reduce:transition-none',
+        on
+          ? 'border-accent text-accent ring-2 ring-accent/40'
+          : 'border-border hover:border-accent/60',
+      )}
+    >
+      <span className="text-2xl" aria-hidden>
+        {emoji}
+      </span>
+      {name}
+    </button>
+  );
+}
+
 function Moves({
   spec,
   onChange,
@@ -1003,35 +1198,50 @@ function Moves({
   setMotion: (m: AvatarAnimation) => void;
 }) {
   const t = useT();
+  const b = spec.body3d!;
+  /** The avatar standing in a plain pose again, without a whole-body move. */
+  const { move: _, ...still } = b;
+  const posed = (p: Partial<AvatarSpec>) => onChange({ ...withBody3d(spec, still), ...p });
   return (
     <>
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-3">
-        {MOVES.map((m) => {
-          const on = spec.pose === m.pose && motion === m.motion;
-          return (
-            <button
-              key={m.name}
-              type="button"
-              aria-pressed={on}
-              onClick={() => {
-                onChange({ ...spec, pose: m.pose, expression: m.face });
-                setMotion(m.motion);
-              }}
-              className={cn(
-                'flex flex-col items-center gap-1 rounded-2xl border bg-surface-raised px-2 py-3 text-small font-semibold transition motion-reduce:transition-none',
-                on
-                  ? 'border-accent text-accent ring-2 ring-accent/40'
-                  : 'border-border hover:border-accent/60',
-              )}
-            >
-              <span className="text-2xl" aria-hidden>
-                {m.emoji}
-              </span>
-              {t(m.name)}
-            </button>
-          );
-        })}
-      </div>
+      {[...new Set(movesFor(b).map((m) => m.group))].map((g) => (
+        <div key={g}>
+          <h3 className="mb-2 text-label font-semibold">{t(g)}</h3>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-3">
+            {g === 'Everyday'
+              ? MOVES.map((m) => (
+                  <MoveCard
+                    key={m.name}
+                    emoji={m.emoji}
+                    name={t(m.name)}
+                    on={!b.move && spec.pose === m.pose && motion === m.motion}
+                    onClick={() => {
+                      posed({ pose: m.pose, expression: m.face });
+                      setMotion(m.motion);
+                    }}
+                  />
+                ))
+              : null}
+            {movesFor(b)
+              .filter((m) => m.group === g)
+              .map((m) => (
+                <MoveCard
+                  key={m.id}
+                  emoji={m.emoji}
+                  name={t(m.name)}
+                  on={b.move === m.id}
+                  onClick={() =>
+                    onChange({
+                      ...withBody3d(spec, { ...b, move: m.id }),
+                      pose: m.pose as AvatarSpec['pose'],
+                      expression: m.face as AvatarSpec['expression'],
+                    })
+                  }
+                />
+              ))}
+          </div>
+        </div>
+      ))}
       <div>
         <h3 className="mb-2 text-label font-semibold">{t('All poses')}</h3>
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('Pose')}>
@@ -1039,8 +1249,8 @@ function Moves({
             <Pill
               key={p.id}
               role="radio"
-              on={spec.pose === p.id}
-              onClick={() => onChange({ ...spec, pose: p.id })}
+              on={!b.move && spec.pose === p.id}
+              onClick={() => posed({ pose: p.id })}
             >
               {t(p.name)}
             </Pill>
@@ -1051,7 +1261,15 @@ function Moves({
         <h3 className="mb-2 text-label font-semibold">{t('Motion')}</h3>
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('Motion')}>
           {AVATAR_ANIMATIONS.map((a) => (
-            <Pill key={a.id} role="radio" on={motion === a.id} onClick={() => setMotion(a.id)}>
+            <Pill
+              key={a.id}
+              role="radio"
+              on={!b.move && motion === a.id}
+              onClick={() => {
+                if (b.move) posed({});
+                setMotion(a.id);
+              }}
+            >
               {t(a.name)}
             </Pill>
           ))}
@@ -1255,6 +1473,23 @@ export function Create3d({ onPick }: { onPick: (s: AvatarSpec) => void }) {
             src={thumb(`person-${p.id}`)}
             on={false}
             onClick={() => onPick(withBody3d(DEFAULT_AVATAR, p.spec))}
+          />
+        ))}
+      </div>
+      <h3 className="mt-6 font-display text-h3 font-extrabold">{t('Or become a character')}</h3>
+      <div
+        className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6"
+        role="radiogroup"
+        aria-label={t('Characters')}
+      >
+        {HEROES_3D.map((p) => (
+          <Card
+            key={p.id}
+            name={p.name}
+            tall
+            src={thumb(`person-${p.id}`)}
+            on={false}
+            onClick={() => onPick(asHero(DEFAULT_AVATAR, p))}
           />
         ))}
       </div>

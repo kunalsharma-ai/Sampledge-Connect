@@ -28,6 +28,7 @@ import { useCloseOnCallScreen } from '@/lib/call-screen';
 
 /** Its artwork loads when somebody opens it, not with the app. */
 const LookStudio = dynamic(() => import('../look/look-studio'), { ssr: false });
+const Avatar3dDialog = dynamic(() => import('../avatar/studio-3d-dialog'), { ssr: false });
 const CharacterStudio = dynamic(() => import('../look/character-studio'), { ssr: false });
 
 export type EditProfile = (tab?: ProfileEditTab | ProfileStep) => void;
@@ -52,6 +53,8 @@ interface Viewer {
   openLook(tab: LookTab): void;
   /** The 2D character studio. */
   openCharacter(): void;
+  /** A picture made in one of the studios, to see on your profile and apply. */
+  openArt(art: CharacterArt): void;
   /** false outside a ProfileViewerProvider (the calls above do nothing there). */
   available: boolean;
 }
@@ -70,6 +73,7 @@ export function useProfileViewer(): Viewer {
       openAvatar: () => undefined,
       openLook: () => undefined,
       openCharacter: () => undefined,
+      openArt: () => undefined,
       available: false,
     }
   );
@@ -128,6 +132,7 @@ export function ProfileViewerProvider({
   const [edit, setEdit] = React.useState<StudioTarget | null>(null);
   const [look, setLook] = React.useState<LookTab | null>(null);
   const [making, setMaking] = React.useState(false);
+  const [making3d, setMaking3d] = React.useState(false);
   const [art, setArt] = React.useState<CharacterArt | null>(null);
   const mine = React.useRef({ selfId, onOpenMine, onOpenAvatar });
   mine.current = { selfId, onOpenMine, onOpenAvatar };
@@ -151,6 +156,12 @@ export function ProfileViewerProvider({
         setLook(tab);
       },
       openCharacter: () => setMaking(true),
+      openArt: (a) => {
+        setMaking(false);
+        setMaking3d(false);
+        setArt(a);
+        setLook(a.kind);
+      },
       available: true,
     }),
     [],
@@ -165,6 +176,7 @@ export function ProfileViewerProvider({
     setEdit(null);
     setLook(null);
     setMaking(false);
+    setMaking3d(false);
   });
   const handlers = React.useMemo<ProfileHandlers>(
     () => ({ onMessage, onCall, onOpenStatus, onShareProfile, onOpenSettings }),
@@ -174,8 +186,7 @@ export function ProfileViewerProvider({
     ? () => {
         setLook(null);
         setMaking(false);
-        setEdit(null);
-        value.openAvatar();
+        setMaking3d(true);
       }
     : undefined;
   return (
@@ -217,14 +228,16 @@ export function ProfileViewerProvider({
           />
         ) : null}
         {making ? (
-          <CharacterStudio
-            onClose={() => setMaking(false)}
-            onUse={(a) => {
-              setMaking(false);
-              setArt(a);
-              setLook(a.kind);
+          <CharacterStudio onClose={() => setMaking(false)} onUse={value.openArt} onOpen3d={to3d} />
+        ) : null}
+        {making3d ? (
+          <Avatar3dDialog
+            onClose={() => setMaking3d(false)}
+            onNo3d={() => {
+              setMaking3d(false);
+              setEdit(null);
+              value.openAvatar();
             }}
-            onOpen3d={to3d}
           />
         ) : null}
         <PeopleListDialog

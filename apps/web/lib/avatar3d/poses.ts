@@ -8,19 +8,19 @@ export type PropId =
 
 type Vec = [number, number, number];
 const TAU = Math.PI * 2;
-const wave = (t: number, k = 1, shift = 0) => Math.sin((t * k + shift) * TAU);
+export const wave = (t: number, k = 1, shift = 0) => Math.sin((t * k + shift) * TAU);
 
-const RELAXED: HandShape = { curl: [0.35, 0.34, 0.4, 0.46, 0.5] };
-const FLAT: HandShape = { curl: [0.05, 0.08, 0.08, 0.08, 0.08] };
-const OPEN: HandShape = { curl: [0.1, 0.05, 0.05, 0.05, 0.08], spread: 1 };
-const FIST: HandShape = { curl: [0.75, 1, 1, 1, 1] };
+export const RELAXED: HandShape = { curl: [0.35, 0.34, 0.4, 0.46, 0.5] };
+export const FLAT: HandShape = { curl: [0.05, 0.08, 0.08, 0.08, 0.08] };
+export const OPEN: HandShape = { curl: [0.1, 0.05, 0.05, 0.05, 0.08], spread: 1 };
+export const FIST: HandShape = { curl: [0.75, 1, 1, 1, 1] };
 const THUMB: HandShape = { curl: [-0.6, 1, 1, 1, 1] };
-const POINT: HandShape = { curl: [0.8, 0.02, 1, 1, 1] };
+export const POINT: HandShape = { curl: [0.8, 0.02, 1, 1, 1] };
 const VICTORY: HandShape = { curl: [0.9, 0.02, 0.02, 1, 1], spread: 1.6 };
-const HOLD: HandShape = { curl: [0.35, 0.5, 0.52, 0.55, 0.6] };
+export const HOLD: HandShape = { curl: [0.35, 0.5, 0.52, 0.55, 0.6] };
 const CUP: HandShape = { curl: [0.2, 0.55, 0.58, 0.6, 0.62] };
 
-const arm = (
+export const arm = (
   from: ArmPose['from'],
   at: Vec,
   fingers: Vec,
@@ -30,7 +30,7 @@ const arm = (
 ): ArmPose => ({ from, at, fingers, palm, hand, elbow });
 
 const down = () => arm('shoulder', [0.3, -1.5, 0.1], [0.02, -1, 0.12], [-1, 0, 0.15], RELAXED, [0.5, 0, -1]); // prettier-ignore
-const onHip = () => arm('hip', [0.42, 0.52, 0.02], [-0.7, -0.5, 0.5], [-0.6, 0, -0.8], { curl: [0.2, 0.3, 0.35, 0.4, 0.45] }, [1, 0.1, -0.5]); // prettier-ignore
+export const onHip = () => arm('hip', [0.42, 0.52, 0.02], [-0.7, -0.5, 0.5], [-0.6, 0, -0.8], { curl: [0.2, 0.3, 0.35, 0.4, 0.45] }, [1, 0.1, -0.5]); // prettier-ignore
 
 /** Standing at ease, weight a little on one leg. */
 export const STAND: FigurePose = {

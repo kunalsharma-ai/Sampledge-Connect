@@ -869,6 +869,8 @@ export interface AvatarShot {
   view: 'portrait' | 'sticker';
   hat?: 'party-hat' | 'santa-hat' | null;
 }
+/** Moves are for the whole body: small pictures keep the pose, and stay the same picture. */
+const still3d = ({ move: _, ...b }: Avatar3dSpec): Avatar3dSpec => b;
 /** The picture of a 3D avatar these options ask for; null for a drawn one. */
 export function avatarShot(
   spec: AvatarSpec,
@@ -883,7 +885,7 @@ export function avatarShot(
   if (!spec.body3d) return null;
   const hat = o.sticker?.hat;
   return {
-    spec: spec.body3d,
+    spec: still3d(spec.body3d),
     pose: o.sticker?.pose ?? o.pose ?? spec.pose,
     expression: o.sticker?.expression ?? o.expression ?? spec.expression,
     // Breathing is too small to see in a picture; it only moves in the studio.

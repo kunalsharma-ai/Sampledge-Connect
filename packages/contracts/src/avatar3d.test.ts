@@ -2,10 +2,12 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  AVATAR_EXPRESSIONS,
   AVATAR_FACIAL_HAIR,
   AVATAR_GLASSES,
   AVATAR_HAIR,
   AVATAR_HEADWEAR,
+  AVATAR_POSES,
   AVATAR_STARTERS,
   AVATAR_TOPS,
   AvatarSpecSchema,
@@ -21,8 +23,12 @@ import {
   Avatar3dSpecSchema,
   BEARDS_3D,
   BROWS_3D,
+  GEAR_3D,
+  GEAR_SLOTS,
   HAIR_3D,
+  HEROES_3D,
   LASHES_3D,
+  MOVES_3D,
   OUTFITS_3D,
   PEOPLE_3D,
   PRINTS_3D,
@@ -30,6 +36,8 @@ import {
   WARDROBE,
   WEAR_SLOTS,
   avatar3dFrom2d,
+  movesFor,
+  putGear,
   putOn,
   putOnOutfit,
   randomAvatar3d,
@@ -60,7 +68,8 @@ describe('3D avatars', () => {
     }
     for (const id of [
       ...pieces,
-      ...PEOPLE_3D.map((p) => `person-${p.id}`),
+      ...[...PEOPLE_3D, ...HEROES_3D].map((p) => `person-${p.id}`),
+      ...GEAR_SLOTS.flatMap((x) => GEAR_3D[x].map((g) => `gear-${g.id}`)),
       ...OUTFITS_3D.map((o) => `outfit-${o.id}`),
     ])
       // prettier-ignore
@@ -70,7 +79,7 @@ describe('3D avatars', () => {
 
   it('keeps people, outfits and random avatars valid and dressed', () => {
     const all = [
-      ...PEOPLE_3D.map((p) => p.spec),
+      ...[...PEOPLE_3D, ...HEROES_3D].map((p) => p.spec),
       ...OUTFITS_3D.map((o) => putOnOutfit(PEOPLE_3D[0]!.spec, o.outfit)),
       ...Array.from({ length: 200 }, (_, i) => randomAvatar3d(dice(i + 1))),
     ];
@@ -80,6 +89,48 @@ describe('3D avatars', () => {
       expect(s.body.age).toBeGreaterThanOrEqual(18);
       expect(STAGES_3D.some((x) => x.id === s.stage)).toBe(true);
     }
+  });
+
+  it('wears powers without touching avatars that have none', () => {
+    const plain = PEOPLE_3D[0]!.spec;
+    // What was saved before powers and moves existed stays letter for letter the same.
+    expect(Avatar3dSpecSchema.parse(plain)).not.toHaveProperty('gear');
+    expect(Avatar3dSpecSchema.parse(plain)).not.toHaveProperty('move');
+    for (const slot of GEAR_SLOTS)
+      for (const g of GEAR_3D[slot]) {
+        const s = putGear(plain, slot, { id: g.id, color: null });
+        expect(AvatarSpecSchema.safeParse(withBody3d(DEFAULT_AVATAR, s)).success, g.id).toBe(true);
+        expect(putGear(s, slot, null)).not.toHaveProperty('gear');
+      }
+    // One thing on the back and one on top of the head.
+    const caped = putOn(plain, 'back', worn('back-cape'));
+    const winged = putGear(caped, 'wings', { id: 'angel', color: null });
+    expect(winged.outfit.back).toBeNull();
+    expect(putOn(winged, 'back', worn('back-cape')).gear?.wings).toBeUndefined();
+    expect(describeAvatar(withBody3d(DEFAULT_AVATAR, winged))).toContain('angel wings');
+  });
+
+  it('gives every move a face and a pose that exist, and leaves it out of small pictures', () => {
+    for (const m of MOVES_3D) {
+      expect(
+        AVATAR_EXPRESSIONS.some((e) => e.id === m.face),
+        m.id,
+      ).toBe(true);
+      expect(
+        AVATAR_POSES.some((p) => p.id === m.pose),
+        m.id,
+      ).toBe(true);
+    }
+    for (const { id, spec } of HEROES_3D)
+      if (spec.move)
+        expect(
+          movesFor(spec).some((m) => m.id === spec.move),
+          id,
+        ).toBe(true);
+    const saree = putOn(PEOPLE_3D[0]!.spec, 'dress', worn('dress-saree'));
+    expect(movesFor(saree).some((m) => m.id === 'kick')).toBe(false);
+    const spec = withBody3d(DEFAULT_AVATAR, { ...PEOPLE_3D[0]!.spec, move: 'run' });
+    expect(avatarShot(spec, {})!.spec).toEqual(PEOPLE_3D[0]!.spec);
   });
 
   it('never leaves someone undressed, whatever is taken off or sent', () => {
