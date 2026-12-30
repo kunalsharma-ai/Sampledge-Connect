@@ -111,16 +111,17 @@ When a feature changes what others can see or do, change the text with it. The s
 - **Teens:** games against the computer, the support team and settings. No people, messages, uploads, presence or live
   connection, and nobody finds them. MADP can give less, never more.
 - **Members don't publish:** no posts, communities, broadcasts, live videos or groups. A 24-hour status is all.
+  [Community Posts](community-posts.md) are written by MADP alone; members react and comment in words.
 - **Profiles:** no e-mail, phone, websites or outside accounts, neither shown nor stored. Free text (headline, about) is the
   member's own; the content safety filter reads it like everywhere else.
 - **Basic information:** what somebody answered in their panel's basic profile comes to **My Profile** by itself, for people who
   joined only, stored encrypted and set to "Only me" ([profiles](profiles.md) → Basic information). Survey and health answers never do.
 - **No panel in the directory:** members can't filter by panel, because that would tell who uses the health panel.
 
-## The 13 sections
+## The 16 sections
 
-Messages, Network, [Jobs](jobs.md), My Space, My Calendar, My Journey, Streaks & Rewards, [Rankings](rankings.md), Avatar Studio, Celebration, Insights, Games, Brain
-Arena and Learning Hub. Names, order and groups are in `packages/contracts/src/panel-network.ts`; the groups are headings only.
+Messages, Network, [Community Posts](community-posts.md), [Jobs](jobs.md), My Space, My Calendar, My Journey, Streaks & Rewards, [Rankings](rankings.md), Avatar Studio, Celebration, Insights, Games, Brain
+Arena, Knowledge Hub and Discovery Hub. Names, order and groups are in `packages/contracts/src/panel-network.ts`; the groups are headings only.
 MADP switches sections for everybody and per group of members; a switched-off section also closes its routes. Each section
 stands in the menu once. Live, Vibe, Publish, Communities, My Personal Space and the tour are gone.
 
@@ -214,6 +215,7 @@ made by MADP and shown once.
 | `GET, PATCH /v1/panel-network/admin/profile-options`         | MADP   | Attributes, badges, tabs and filters              |
 | `GET /v1/panel-network/admin/verifications`, `POST …/:id`    | MADP   | Titles somebody asked to have checked             |
 | `GET /v1/panel-network/admin/jobs`, `…/settings`             | MADP   | [Jobs](jobs.md)                                   |
+| `…/v1/panel-network/admin/community-posts/…`                 | MADP   | [Community Posts](community-posts.md)             |
 | `GET /v1/panel-network/admin/audit`, `GET …/analytics`       | MADP   | Who changed what; numbers                         |
 | `GET /v1/panel-network/admin/country-checks`                 | MADP   | Addresses that don't match the profile's country  |
 | `GET /v1/panel-network/admin/grievances`, `POST …/answers`   | MADP   | Complaints                                        |

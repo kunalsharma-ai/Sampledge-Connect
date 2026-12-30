@@ -104,6 +104,7 @@ export const NOTIFICATION_CATEGORY_IDS = [
   'live_stage',
   'live_events',
   'jobs',
+  'community_posts',
   'streaks',
   'achievements',
   'communities',
@@ -336,6 +337,14 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     name: 'Jobs',
     description:
       'New jobs that fit what your badge says you look for, applications, answers and comments.',
+    tone: 'tone-note',
+  },
+  {
+    id: 'community_posts',
+    group: 'social',
+    generic: 'News in Community Posts',
+    name: 'Community Posts',
+    description: 'New posts in the communities you follow, and posts a connection shared with you.',
     tone: 'tone-note',
   },
   {
@@ -737,6 +746,7 @@ const KIND_CATEGORY: Partial<
 const KIND_PREFIX_CATEGORY: [string, NotificationCategory][] = [
   ['streak_', 'streaks'],
   ['job_', 'jobs'],
+  ['cpost_', 'community_posts'],
   ['reward_', 'achievements'],
   ['level_', 'achievements'],
   ['badge_', 'achievements'],

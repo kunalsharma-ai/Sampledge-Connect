@@ -62,6 +62,7 @@ const TARGET: Record<ModerationReport['targetType'], string> = {
   live_comment: 'Comment on a live broadcast',
   job: 'Job',
   job_comment: 'Comment on a job',
+  cpost_comment: 'Comment on a community post',
 };
 const ACTION: Record<
   ModerationActionKind,

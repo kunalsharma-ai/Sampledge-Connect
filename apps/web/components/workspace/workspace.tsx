@@ -151,6 +151,8 @@ import { KhDraftSync } from '../knowledge/kh-draft-sync';
 import { khAccount, setKhAccount } from '@/lib/knowledge-account';
 import { PeopleScreen, type PeopleTab } from '../network/people';
 import { JobsScreen } from '../jobs/jobs-screen';
+import { CommunityPostsScreen } from '../community-posts/community-posts-screen';
+import { cpFocusOf } from '@/lib/community-posts';
 import { jobFocusOf, useOpenJobs, type JobFocus } from '@/lib/jobs';
 import { ReportDialog } from '../network/report-dialog';
 import { AccountStatusBar } from '../safety/account-status';
@@ -1232,6 +1234,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setModule('jobs');
   };
   useOpenJobs((at) => network && openJobsAt(at));
+  /** The post Community Posts opens with. */
+  const [postFocus, setPostFocus] = React.useState<{ at: string | null; n: number }>({
+    at: null,
+    n: 0,
+  });
+  const openPostAt = (at: string | null) => {
+    setPostFocus((f) => ({ at, n: f.n + 1 }));
+    setModule('community-posts');
+  };
   // Celebrations: birthday reminders open that person's birthday page, wishes open yours.
   const [celebrationFocus, setCelebrationFocus] = React.useState<string | null>(null);
   const [celebrationTab, setCelebrationTab] = React.useState<'overview' | 'achievements'>(
@@ -1329,6 +1340,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setSocialPostId(n.messageId);
       return setModule('publishing');
     }
+    if (n.kind.startsWith('cpost_')) return openPostAt(cpFocusOf(n.messageId));
     if (n.kind.startsWith('job_')) return openJobsAt(jobFocusOf(n.kind, n.messageId));
     // Streaks and rewards (docs/streaks.md): a friend streak opens its chat, the rest Streaks.
     if (/^(streak_|reward_|level_)/.test(n.kind)) {
@@ -1457,6 +1469,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       setSocialPostId(str('postId'));
       return setModule('publishing');
     }
+    if (str('kind')?.startsWith('cpost_')) return openPostAt(cpFocusOf(str('messageId')));
     if (str('kind')?.startsWith('job_'))
       return openJobsAt(jobFocusOf(str('kind')!, str('messageId')));
     if (t.type === 'journey') return openJourney(journeyTarget(str('messageId')));
@@ -2681,6 +2694,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   }
                                 : undefined
                             }
+                          />
+                        ) : module === 'community-posts' && network ? (
+                          <CommunityPostsScreen
+                            key={postFocus.n}
+                            focus={postFocus.at}
+                            onFocused={() => setPostFocus((f) => (f.at ? { ...f, at: null } : f))}
                           />
                         ) : module === 'jobs' && network ? (
                           <JobsScreen
