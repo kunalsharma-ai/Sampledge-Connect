@@ -56,7 +56,7 @@ switch hides or shows all members at once.
 
 ## Who may use it
 
-MADP decides it (its screen **SAM Connect access**, contract 1.21.0) by country, by panel, by member type and for one
+MADP decides it (its screen **SampConnect access**, contract 1.21.0) by country, by panel, by member type and for one
 person, and SampConnect is told only the outcome: a person who may not use it arrives with no active account and becomes
 `off`. No rule of it is written down here, and none is in the code of the panels.
 
@@ -90,7 +90,7 @@ works only when the proxy passes the real address on (`X-Forwarded-For`).
 Panels are `notice` (T2O, MFR) or `join` (MHO). Everybody who is not `listed` is hidden everywhere, with the same mechanism
 as closed accounts (`accountOff`), and a moderator of SampConnect can't lift it.
 
-Before anything opens, the member agrees to the **SAM Network Terms** (`packages/contracts/src/sam-terms.ts`): at sign-up on the
+Before anything opens, the member agrees to the **SampConnect Terms** (`packages/contracts/src/sam-terms.ts`): at sign-up on the
 panel, or the next time they open SampConnect. The box is never ticked for them, every route of the network refuses
 until then, and a new version of the text asks everybody again.
 

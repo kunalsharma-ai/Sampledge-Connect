@@ -6,7 +6,7 @@ import { Button, cn, useToast } from '@sampledge/ui';
 import { LogoMark } from '@/components/brand';
 import { useConnect } from '@/lib/connect';
 
-/** The whole text of the SAM Network Terms, one part under the other. */
+/** The whole text of the SampConnect Terms, one part under the other. */
 export function TermsText({ className }: { className?: string }) {
   return (
     <div className={cn('flex flex-col gap-5', className)}>
