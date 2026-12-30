@@ -105,6 +105,7 @@ For a **teen** the parent or guardian agrees (Kunal, 30 December 2026). The teen
 panel sends the parent one e-mail, and the page behind it shows the terms, a box and a yes. The panel hands that on with
 the next `/launch` (`terms`), so the teen is asked nothing here and can't agree for themselves: `POST …/me/terms` answers
 403 `guardian`. A new version of the terms asks the parent again. At 18 the parent's agreement no longer counts.
+
 - Who never opens it is listed only by the notice and its days.
 
 When a feature changes what others can see or do, change the text with it. The same words stand on `/terms`.
