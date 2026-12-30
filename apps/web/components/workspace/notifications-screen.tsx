@@ -87,6 +87,7 @@ import { useNotificationView, type NotificationsApi } from '@/lib/notifications'
 import { toApiUrl } from '@/lib/config';
 import { LIVE_JOIN_KINDS } from '../notifications/live-alert';
 import { avatarOf, conversationTitle, formatDay, nameOf, relativeShort } from './helpers';
+import { answeredToast } from '@/lib/request-answer';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { WORK_KIND_ICON } from './work-ui';
 import { FeatureHelp } from '../feature-help';
@@ -440,12 +441,12 @@ export function NotificationsScreen({
     try {
       const path = `/v1/network/requests/${n.messageId}/respond`;
       const body = { clientActionId: uuidv7(), accept, circle: 'friends' };
-      if (isOther(n) && other) await other.call('POST', path, body);
-      else await apiRequest('POST', path, { token: await getAccessToken(), body });
-      toast({
-        title: accept ? `You and ${n.actorName ?? 'they'} are connected` : 'Request declined',
-        tone: 'success',
-      });
+      const r = (
+        isOther(n) && other
+          ? await other.call('POST', path, body)
+          : await apiRequest('POST', path, { token: await getAccessToken(), body })
+      ) as { status?: string } | null;
+      toast(answeredToast(r, accept, n.actorName ?? 'They'));
     } catch (e) {
       toast({ title: 'That didn’t work', description: (e as Error).message, tone: 'danger' });
     } finally {

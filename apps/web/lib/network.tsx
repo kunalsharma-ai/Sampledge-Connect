@@ -27,6 +27,10 @@ import { noteServerTime, serverNow, useWakeAt } from './server-clock';
 
 type Scope = NetworkChangedEvent['scope'];
 
+/** After an answer that never came: soon at first, then once a minute. */
+const RETRY_FIRST_MS = 3000;
+const RETRY_LAST_MS = 60_000;
+
 export interface NetworkAction {
   id: string;
   method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -182,20 +186,37 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
     [db, refresh],
   );
 
+  /** Actions somebody is waiting for: they hear the server's answer, whichever run sends it. */
+  const waiting = React.useRef(
+    new Map<string, { done: (r: unknown) => void; refused: (e: unknown) => void }>(),
+  );
+  const again = React.useRef<{ timer?: ReturnType<typeof setTimeout>; wait: number }>({
+    wait: RETRY_FIRST_MS,
+  });
+
   const flush = React.useCallback(async () => {
     if (flushing.current) return flushing.current;
     flushing.current = (async () => {
+      let stopped = true;
       try {
-        const items = await db.outbox.orderBy('createdAt').toArray();
-        for (const a of items) {
-          if (a.state === 'failed') continue;
+        for (;;) {
+          // Read again after each one: something pressed meanwhile goes in the same run, in order.
+          const a = await db.outbox
+            .orderBy('createdAt')
+            .filter((x) => x.state !== 'failed')
+            .first();
+          if (!a) break;
           const token = await getAccessToken().catch(() => null);
           if (!token) return;
           await db.outbox.update(a.id, { state: 'sending', attempts: a.attempts + 1 });
+          const asked = waiting.current.get(a.id);
           try {
-            await apiRequest(a.method, a.path, { token, body: a.body });
+            const r = await apiRequest(a.method, a.path, { token, body: a.body });
             await db.outbox.delete(a.id);
+            waiting.current.delete(a.id);
+            again.current.wait = RETRY_FIRST_MS;
             emit(a.scopes);
+            asked?.done(r);
           } catch (e) {
             const err = e instanceof ApiFailure ? e : null;
             if (!err || err.status === 0 || err.status >= 500 || err.status === 429) {
@@ -203,18 +224,37 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
                 state: 'queued',
                 lastError: err?.error.message ?? 'Network error',
               });
-              return; // keep order: try again after the next reconnect
+              // Keep the order, and try again by itself: the connection may be fine all along.
+              clearTimeout(again.current.timer);
+              again.current.timer = setTimeout(() => void flushRef.current(), again.current.wait);
+              again.current.wait = Math.min(again.current.wait * 2, RETRY_LAST_MS);
+              return;
             }
-            await db.outbox.update(a.id, { state: 'failed', lastError: err.error.message });
+            waiting.current.delete(a.id);
+            if (asked) await db.outbox.delete(a.id);
+            else await db.outbox.update(a.id, { state: 'failed', lastError: err.error.message });
             emit(a.scopes);
+            asked?.refused(e);
           }
         }
+        stopped = false;
       } finally {
         flushing.current = null;
+        // It stays in the outbox and goes later: nobody has to wait for that.
+        if (stopped) {
+          for (const w of waiting.current.values()) w.done(null);
+          waiting.current.clear();
+        }
       }
     })();
     return flushing.current;
   }, [db, emit, getAccessToken]);
+  const flushRef = React.useRef(flush);
+  flushRef.current = flush;
+  React.useEffect(() => {
+    const t = again.current;
+    return () => clearTimeout(t.timer);
+  }, []);
 
   // Live changes from the server, for every device of this person.
   React.useEffect(() => engine.onNetwork((e) => emit([e.scope])), [engine, emit]);
@@ -245,38 +285,16 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
       };
       await db.outbox.put(a);
       if (!online) return null;
-      const token = await getAccessToken().catch(() => null);
-      if (!token) return null;
-      // Earlier queued actions go first, so order is kept.
-      const earlier = await db.outbox
-        .where('createdAt')
-        .below(a.createdAt)
-        .filter((x) => x.state !== 'failed')
-        .count();
-      if (earlier) {
-        await flush();
-        return null;
-      }
-      await db.outbox.update(a.id, { state: 'sending', attempts: 1 });
-      try {
-        const r = await apiRequest(a.method, a.path, { token, body: a.body });
-        await db.outbox.delete(a.id);
-        emit(a.scopes);
-        return r as never;
-      } catch (e) {
-        const err = e instanceof ApiFailure ? e : null;
-        if (!err || err.status === 0 || err.status >= 500 || err.status === 429) {
-          await db.outbox.update(a.id, {
-            state: 'queued',
-            lastError: err?.error.message ?? 'Network error',
-          });
-          return null;
-        }
-        await db.outbox.delete(a.id);
-        throw e;
-      }
+      const answer = new Promise<unknown>((done, refused) =>
+        waiting.current.set(a.id, { done, refused }),
+      );
+      void (async () => {
+        // A run that was just ending may have missed it: then one more.
+        while (waiting.current.has(a.id)) await flush();
+      })().catch(() => undefined);
+      return (await answer) as never;
     },
-    [db, emit, flush, getAccessToken, online],
+    [db, flush, online],
   );
 
   const value = React.useMemo<NetworkContextValue>(
@@ -296,6 +314,8 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
       },
       async discard(id) {
         await db.outbox.delete(id);
+        waiting.current.get(id)?.done(null);
+        waiting.current.delete(id);
       },
     }),
     [db, online, refresh, act, flush],

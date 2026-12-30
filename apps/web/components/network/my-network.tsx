@@ -13,7 +13,7 @@ import type {
 } from '@sampledge/contracts';
 import { Button, Input, StateView, cn } from '@sampledge/ui';
 import { useNet } from '@/lib/network';
-import { MainAction, WithdrawDialog, useAct } from './connect';
+import { MainAction, WithdrawDialog, useAct, useAnswerRequest } from './connect';
 import { MoreActions, PeopleBox, PeopleSkeleton, PersonItem } from './person-card';
 import { QueuedBadge } from './ui';
 
@@ -149,25 +149,28 @@ export function RequestsView({
   /** Follow requests too (not in the panels). */
   follows?: boolean;
 }) {
-  const act = useAct();
+  const answerRequest = useAnswerRequest();
   const [tab, setTab] = React.useState<RequestTab>('received');
   const [withdraw, setWithdraw] = React.useState<ConnectionRequest | null>(null);
   const history = useNet<RequestHistory>(
     tab === 'declined' || tab === 'withdrawn' ? '/v1/network/requests/history' : null,
     ['requests'],
   );
-  const answer = (r: ConnectionRequest, accept: boolean) =>
-    void act(
-      'POST',
-      `requests/${r.requestId}/respond`,
-      `${accept ? 'Accept' : 'Decline'} ${r.person.displayName}`,
-      ['requests', 'connections'],
-      { accept, circle: r.circle },
-      accept ? `You and ${r.person.displayName} are connected` : 'Request declined',
+  const [answering, setAnswering] = React.useState<string | null>(null);
+  const answer = async (r: ConnectionRequest, accept: boolean) => {
+    setAnswering(r.requestId);
+    await answerRequest(
+      { requestId: r.requestId, name: r.person.displayName, circle: r.circle },
+      accept,
     );
+    setAnswering(null);
+  };
   const past = tab === 'declined' ? history.data?.declined : history.data?.cancelled;
+  React.useEffect(() => {
+    window.dispatchEvent(new CustomEvent('samp:requests-open'));
+  }, []);
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" data-testid="requests-view">
       {follows ? <FollowRequests /> : null}
       <Pills
         label="Requests"
@@ -204,11 +207,17 @@ export function RequestsView({
                   size="sm"
                   variant="ghost"
                   className="rounded-full"
-                  onClick={() => answer(r, false)}
+                  disabled={answering === r.requestId}
+                  onClick={() => void answer(r, false)}
                 >
                   Decline
                 </Button>
-                <Button size="sm" className="rounded-full" onClick={() => answer(r, true)}>
+                <Button
+                  size="sm"
+                  className="rounded-full"
+                  loading={answering === r.requestId}
+                  onClick={() => void answer(r, true)}
+                >
                   <Check /> Accept
                 </Button>
               </PersonItem>
@@ -416,7 +425,7 @@ export function ConnectionsView({
                 onMessage={onMessage}
                 className="rounded-full"
               />
-              <MoreActions person={c.person} relation={CONNECTED} />
+              <MoreActions person={c.person} relation={CONNECTED} lookUp />
             </PersonItem>
           ))}
         </PeopleBox>
