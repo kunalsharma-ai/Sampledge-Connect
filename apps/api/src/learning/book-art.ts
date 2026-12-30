@@ -144,9 +144,9 @@ export class PhotoPlacer {
   private about(p: NamedPhoto, text: string, here: number, all: number, lang: string): boolean {
     // Named in passing is not what a paragraph is about.
     if (p.kind === 'thing' ? here < 2 || all < 3 : here < 2 && all < 3) return false;
+    if (this.bars.get(p.key)?.test(text)) return false;
     if (lang !== 'en') return true;
     if (p.with && !this.tests.get(p.key)!.test(text)) return false;
-    if (this.bars.get(p.key)?.test(text)) return false;
     // "Paris smiled": a person. "He went to Paris": the city.
     return p.kind !== 'place' || new RegExp(`(?:${WHERE})(?:${p.en.map(escape).join('|')})`, 'iu').test(text); // prettier-ignore
   }

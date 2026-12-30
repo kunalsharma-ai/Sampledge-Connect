@@ -8,7 +8,13 @@ const FILL = p('The road went on between green fields and low walls, and nobody 
 const photo = (key: string, more: Partial<NamedPhoto>): NamedPhoto => ({ key, kind: 'place', en: [], w: 900, h: 600, alt: key, caption: key, credit: 'Somebody', licence: 'Public domain', link: '', ...more }); // prettier-ignore
 const list = [
   photo('paris', { en: ['Paris'], hi: ['पेरिस'], not: ['mythology'] }),
-  photo('homer', { kind: 'person', en: ['Homer'], with: 'Iliad|poet', without: 'dog' }),
+  photo('homer', {
+    kind: 'person',
+    en: ['Homer'],
+    hi: ['होमर'],
+    with: 'Iliad|poet',
+    without: 'dog|कुत्ता',
+  }),
   photo('lion', { kind: 'thing', en: ['lion', 'lions'] }),
   photo('krishna', { kind: 'person', en: ['Krishna'], wait: 'A god' }),
 ];
@@ -34,6 +40,7 @@ describe('pictures of what a paragraph names', () => {
     expect(at([FILL, long('Homer, the farmer.'), long('Homer again.'), FILL])).toEqual([]);
     expect(at([FILL, long('Homer the poet, Homer!'), FILL])).toEqual(['photo-homer@1']); // prettier-ignore
     expect(at([FILL, long('Homer the poet, and Homer the dog.'), FILL])).toEqual([]);
+    expect(at([FILL, long('होमर और होमर कुत्ता।'), FILL], { lang: 'hi', genres: [] })).toEqual([]);
     // Words that only contain it.
     expect(at([FILL, long('In Parisian streets.'), long('to Paris-Plage'), FILL])).toEqual([]);
   });
