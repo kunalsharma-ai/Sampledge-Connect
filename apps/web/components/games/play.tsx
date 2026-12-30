@@ -63,7 +63,7 @@ import { JigdiBoard, forgetJigdiPhoto, keepJigdiPhoto, readJigdiPhoto } from './
 import { Confetti, CountUp, Countdown } from './celebrate';
 import { ArenaRunPanel } from './arena-run';
 import { LiveRoomBoard } from './live-board';
-import { useSoloPresence } from './match/finder';
+import { openMatchRoom, useSoloPresence } from './match/finder';
 import { PlayerFace } from './match/player-face';
 import {
   isRaceRoom,
@@ -1060,6 +1060,8 @@ export function RoomScreen({
       const room = roomNow.current;
       if (!room) return null;
       setBusy(true);
+      // Forgotten at once: a page loaded before the answer is back must not open the room again.
+      if (body.action === 'leave' || body.action === 'cancel') openMatchRoom.set(null);
       try {
         const r = await api.act(room.roomId, { version: room.version, ...body });
         setRoom((cur) => (!cur || r.version >= cur.version ? r : cur));
