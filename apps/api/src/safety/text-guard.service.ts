@@ -1,5 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Redis } from 'ioredis';
 import {
   GUARD_KINDS,
   GUARD_KIND_LABELS,
@@ -15,27 +14,21 @@ import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { PanelStore } from '../panel-network/panel-store.js';
-import { REDIS } from '../redis/redis.module.js';
-import { guardText, numberPiece, type GuardHit } from './text-guard.js';
+import { guardText, type GuardHit } from './text-guard.js';
 
 type Who = Pick<TenantContext, 'tenantId' | 'userId'>;
 export interface GuardInput {
   surface: SafetySurface;
   texts: (string | null | undefined)[];
-  conversationId?: string | null;
-  /** A job application: people have to be able to call each other. */
-  contactAllowed?: boolean;
-  linksOnly?: boolean;
 }
 
 const CACHE_MS = 5000;
 const REPORT_DAYS = 30;
-const PIECES_SECONDS = 180;
 /** What a company does for its own customers, and files (their names say nothing about a person). */
 const NOT_BETWEEN_MEMBERS = new Set<SafetySurface>(['work', 'broadcast', 'file', 'media']);
 
 /**
- * No unknown links, numbers or codes between members (docs/safety.md → Links, numbers and codes). It
+ * No unknown links between members (docs/safety.md → Unknown links). It
  * covers the shared network: the panels' members and everybody's personal side of the full app. A
  * company's own workspace is left alone; the support team and MADP don't write through here.
  */
@@ -48,7 +41,6 @@ export class TextGuard {
     private readonly db: TenantDb,
     private readonly network: NetworkTenant,
     private readonly panels: PanelStore,
-    @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) cfg: AppConfig,
   ) {
     // Our own address, also where it is a company's own domain.
@@ -78,29 +70,18 @@ export class TextGuard {
     if (!texts.length || !(await this.network.isNetwork(who.tenantId))) return;
     const s = await this.settings();
     if (!s.enabled) return;
-    const rules = {
-      trusted: [...s.trusted, ...this.own],
-      contactAllowed: input.contactAllowed,
-      linksOnly: input.linksOnly,
-    };
+    const rules = { trusted: [...s.trusted, ...this.own] };
     for (const t of texts) {
       const hit = guardText(t.slice(0, 20_000), rules);
       if (hit) await this.stop(who, input.surface, hit);
     }
-    if (input.conversationId && !input.linksOnly)
-      await this.pieces(who, input.surface, input.conversationId, texts.join(' '));
   }
 
-  /** "98123" and then "45678": the message that completes the number is stopped. */
-  private async pieces(who: Who, surface: SafetySurface, conversationId: string, text: string) {
-    const key = `text-guard:${who.tenantId}:${conversationId}:${who.userId}`;
-    const piece = numberPiece(text);
-    if (!piece) return void (await this.redis.del(key));
-    const before = (await this.redis.get(key)) ?? '';
-    const whole = before + piece;
-    const hit = before && guardText(whole, { trusted: [] });
-    if (hit && hit.kind !== 'code') await this.stop(who, surface, { ...hit, piece: text.trim() });
-    await this.redis.set(key, whole.slice(-20), 'EX', PIECES_SECONDS);
+  /** For the security gate: websites members may send are not questioned when they don't answer. */
+  async trustedFor(tenantId: string): Promise<string[]> {
+    if (!(await this.network.isNetwork(tenantId))) return [];
+    const s = await this.settings();
+    return s.enabled ? s.trusted : [];
   }
 
   private async stop(who: Who, surface: SafetySurface, hit: GuardHit): Promise<never> {
@@ -112,7 +93,7 @@ export class TextGuard {
       level: 'low',
       rule: 'members',
       title: 'This was not sent',
-      text: 'For your safety, links to unknown websites, phone numbers, email addresses, payment details and codes can’t be sent here.',
+      text: 'For everybody’s safety, only links to well-known websites can be sent here. Links to your posts on Instagram, Facebook, LinkedIn, X and YouTube are fine.',
       item: hit.piece.slice(0, 120),
       destination: null,
       reasons: [GUARD_KIND_LABELS[hit.kind]],

@@ -107,15 +107,12 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => h?.close());
 
-describe('links, numbers and codes between members', () => {
+describe('unknown links between members', () => {
   it('stops them in a chat, says why, and never opens the website', async () => {
     for (const t of [
       'dekho https://some-new-shop.com/offer',
       'https://bit.ly/abc',
       'free-gift dot com',
-      'mera number 9812345678',
-      'rahul@okaxis par bhejo',
-      'code 482913 hai',
       '<script>alert(1)</script>',
     ])
       await refused(say(a, t), t);
@@ -124,10 +121,16 @@ describe('links, numbers and codes between members', () => {
     await fine(say(a, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'trusted website');
   });
 
-  it('stops a number that is sent in two pieces', async () => {
-    await fine(say(a, '98123'), 'first piece');
-    await refused(say(a, '45678'), 'second piece');
-    await fine(say(a, '20'), 'a small number');
+  it('lets people share numbers, addresses, codes and their social posts', async () => {
+    for (const t of [
+      'mera number 9812345678',
+      'rahul@gmail.com ya rahul@okaxis',
+      'code 482913 hai',
+      'https://www.instagram.com/asha.demo/',
+      'https://www.facebook.com/share/p/1AbCdEf/',
+      'https://www.linkedin.com/in/asha-demo/',
+    ])
+      await fine(say(a, t), t);
   });
 
   it('stops them on the live connection and in an edit', async () => {
@@ -147,7 +150,7 @@ describe('links, numbers and codes between members', () => {
     );
     await refused(
       as(a, 'PATCH', `/v1/messages/${m.body.message.messageId}`, {
-        content: { text: 'hello 9812345678' },
+        content: { text: 'hello evil.com' },
       }),
       'edit',
     );
@@ -162,16 +165,12 @@ describe('links, numbers and codes between members', () => {
       }),
       'status',
     );
-    await refused(as(a, 'PATCH', '/v1/network/me', { headline: 'Call 9812345678' }), 'headline');
+    await refused(as(a, 'PATCH', '/v1/network/me', { headline: 'See evil.com' }), 'headline');
     await refused(as(a, 'PATCH', '/v1/me/profile/full', { bio: 'www.evil.com' }), 'bio');
     await refused(as(a, 'PATCH', '/v1/me/profile/full', { displayName: 'Evil.com' }), 'name');
     await refused(
       as(a, 'PATCH', '/v1/me/basics', { values: { hobbies: 'evil.com' } }),
       'basic information',
-    );
-    await fine(
-      as(a, 'PATCH', '/v1/me/basics', { values: { altMobile: '+919812345678' } }),
-      'own phone line',
     );
     await refused(as(a, 'PUT', '/v1/games/me/name', { name: 'evil.com' }), 'game name');
     const event = {
@@ -198,7 +197,7 @@ describe('links, numbers and codes between members', () => {
     );
   });
 
-  it('stops them in jobs and comments; an application may carry a phone number', async () => {
+  it('stops them in jobs, comments and applications, and nothing else', async () => {
     const job = {
       title: 'Demo field interviewer',
       company: 'Demo Research',
@@ -214,20 +213,21 @@ describe('links, numbers and codes between members', () => {
       description: 'Demo job. Visit people at home and ask them our questions.',
       deadline: new Date(Date.now() + 20 * DAY).toISOString().slice(0, 10),
     };
-    const pay = `${job.description} Pay the fee to hr@okaxis.`;
-    await refused(as(a, 'POST', '/v1/jobs', { ...job, description: pay }), 'description');
+    const bad = `${job.description} Apply on evil.com.`;
+    await refused(as(a, 'POST', '/v1/jobs', { ...job, description: bad }), 'description');
     await refused(as(a, 'POST', '/v1/jobs', { ...job, company: 'evil.com' }), 'company');
     const j = await as<Job>(a, 'POST', '/v1/jobs', job);
     expect(j.status, JSON.stringify(j.body)).toBeLessThan(300);
     const at = `/v1/jobs/${j.body.jobId}`;
-    await refused(as(b, 'POST', `${at}/comments`, { text: 'Call me 9812345678' }), 'comment');
+    await refused(as(b, 'POST', `${at}/comments`, { text: 'See evil.com' }), 'comment');
+    await fine(as(b, 'POST', `${at}/comments`, { text: 'Call me 9812345678' }), 'comment');
     await refused(as(b, 'POST', `${at}/apply`, { note: 'My work: evil.com/me' }), 'application');
     const applied = await as<{ applicationId: string }>(b, 'POST', `${at}/apply`, {
       note: 'Please call me on 9812345678 or rahul@example.com',
     });
     expect(applied.status, JSON.stringify(applied.body)).toBeLessThan(300);
     const to = `/v1/jobs/applications/${applied.body.applicationId}/messages`;
-    await refused(as(a, 'POST', to, { text: 'Send me the OTP 482913' }), 'code');
+    await refused(as(a, 'POST', to, { text: 'Fill in evil.com/form' }), 'message');
     await fine(as(a, 'POST', to, { text: 'Our number is 011 2345 6789' }), 'phone');
   });
 
@@ -260,6 +260,6 @@ describe('links, numbers and codes between members', () => {
     await fine(say(a, 'https://some-new-shop.com/offer'), 'now trusted');
     await refused(say(a, 'https://youtube.com'), 'not trusted any more');
     await set({ enabled: false, trusted: [] });
-    await fine(say(a, 'mera number 9812345678'), 'switched off');
+    await fine(say(a, 'dekho evil.com'), 'switched off');
   });
 });

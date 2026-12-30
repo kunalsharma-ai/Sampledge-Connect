@@ -1,6 +1,6 @@
 import type { Migration } from './runner.js';
 
-/** What the text guard stopped, for MADP's numbers (docs/safety.md → Links, numbers and codes). */
+/** What the text guard stopped, for MADP's numbers (docs/safety.md → Unknown links). */
 export const textGuardMigration: Migration = {
   id: '199-text-guard',
   async up(db) {

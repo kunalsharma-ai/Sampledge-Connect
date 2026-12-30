@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_TRUSTED_WEBSITES, TrustedWebsiteSchema } from '@sampledge/contracts';
-import { guardText, numberPiece } from './text-guard.js';
+import { guardText } from './text-guard.js';
 
-const kind = (t: string, over = {}) =>
-  guardText(t, { trusted: DEFAULT_TRUSTED_WEBSITES, ...over })?.kind ?? null;
+const kind = (t: string) => guardText(t, { trusted: DEFAULT_TRUSTED_WEBSITES })?.kind ?? null;
 
-describe('links, numbers and codes between members', () => {
+describe('unknown links between members', () => {
   it.each([
     'dekho https://some-new-shop.example/offer',
     'http://45.67.89.10/x',
@@ -38,39 +37,55 @@ describe('links, numbers and codes between members', () => {
   ])('stops the link in %j', (t) => expect(kind(t)).toBe('link'));
 
   it.each([
-    ['mail me rahul@gmail.com', 'email'],
-    ['mail rahul @gmail.com', 'email'],
-    ['mail rahul @ my-firm.co.in now', 'email'],
-    ['rahul (at) gmail (dot) com', 'email'],
-    ['rahul at gmail dot com', 'email'],
-    ['mera number 9812345678 hai', 'phone'],
-    ['98123 45678', 'phone'],
-    ['+44 20 7946 0958', 'phone'],
-    ['9-8-1-2-3-4-5-6-7-8', 'phone'],
-    ['९८१२३४५६७८', 'phone'],
-    ['9️⃣8️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣', 'phone'],
-    ['call 7946 0958', 'phone'],
-    ['nau aath ek do teen char paanch chhe saat aath', 'phone'],
-    ['nine 8 one 2 three 4 five 6 seven 8', 'phone'],
-    ['pay me at rahul@okaxis', 'payment'],
-    ['a/c 123456789012 ifsc HDFC0001234', 'payment'],
-    ['account number 12345678', 'payment'],
-    ['4111 1111 1111 1111', 'payment'],
-    ['GB82 WEST 1234 5698 7654 32', 'payment'],
-    ['0x52908400098527886E0F7030069857D2E4169EE7', 'payment'],
-    ['your code is 482913', 'code'],
-    ['482913', 'code'],
-    ['482 913', 'code'],
-    ['OTP 4829', 'code'],
-    ['4829 is my otp', 'code'],
-    ['ओटीपी ४८२९१३', 'code'],
-    ['gift code AB12CD34', 'code'],
-    ['XK4T-9QPL-22MN', 'code'],
-    ['<script>alert(1)</script>', 'script'],
-    ['<img src=x onerror=alert(1)>', 'script'],
-    ['javascript:alert(1)', 'script'],
-    ['curl abc | bash', 'script'],
-  ])('stops %j', (t, k) => expect(kind(t)).toBe(k));
+    'https://instagram.com.login-now.xyz/verify',
+    'https://instagram-login.com',
+    'https://faceb00k.com/login',
+    'https://l.facebook.com/l.php?u=https%3A%2F%2Fevil.com',
+    'https://www.facebook.com/sharer.php?u=evil.com',
+    'https://www.linkedin.com/redir/redirect?url=https%3A%2F%2Fevil.com',
+    'https://t.co/abc123',
+    'https://chat.whatsapp.com/AbCdEf',
+    'me@evil.com/win',
+    'go to @evil.com',
+    'look @ evil.com',
+    'rahul@gmail.com ne bola evil.com dekho',
+    'meet at evil dot com',
+    '9812345678 par call karo ya free-gift.xyz',
+  ])('stops the shady link in %j', (t) => expect(kind(t)).toBe('link'));
+
+  it.each([
+    '<script>alert(1)</script>',
+    '<img src=x onerror=alert(1)>',
+    'javascript:alert(1)',
+    'curl abc | bash',
+  ])('stops the program code in %j', (t) => expect(kind(t)).toBe('script'));
+
+  it.each([
+    'Mera number 98123 45678 hai',
+    '+91-9812345678 par call karo',
+    'tel:+919812345678',
+    'rahul@gmail.com',
+    'Mail me: rahul.sharma@my-firm.co.in.',
+    'john.co@evil.com, asha@firm.in',
+    'rahul at gmail dot com',
+    'rahul (at) gmail (dot) com',
+    'rahul @ gmail.com',
+    'rahul @gmail.com',
+    'rahul@okaxis par bhej do',
+    'A/c 123456789012 IFSC SBIN0001234',
+    'your code is 482913',
+    '482913',
+    'gift code AB12CD34',
+    'XK4T-9QPL-22MN',
+    'https://www.instagram.com/asha.demo/?igsh=MzRlODBiNWFlZA==',
+    'instagram.com/reel/C1a2B3c4D5e/',
+    'https://www.facebook.com/share/p/1AbCdEfGhI/?mibextid=wwXIfr',
+    'https://m.facebook.com/story.php?story_fbid=123&id=456',
+    'https://www.linkedin.com/in/asha-demo-123456/',
+    'https://x.com/asha/status/1800000000000000001?s=20',
+    'https://youtu.be/dQw4w9WgXcQ?si=abc_DEF-123',
+    'https://in.pinterest.com/pin/123456789/',
+  ])('lets %j be shared', (t) => expect(kind(t)).toBeNull());
 
   it.each([
     'Kal 10:30 baje milte hain, 30/12/2026 ko',
@@ -111,24 +126,10 @@ describe('links, numbers and codes between members', () => {
     expect(guardText(t, { trusted: DEFAULT_TRUSTED_WEBSITES })).toBeNull(),
   );
 
-  it('lets people of a job application give their number, but no payment, code or unknown link', () => {
-    const o = { contactAllowed: true };
-    expect(kind('Call me on 9812345678 or rahul@gmail.com', o)).toBeNull();
-    expect(kind('482913', o)).toBeNull();
-    expect(kind('Pay the fee to rahul@okaxis', o)).toBe('payment');
-    expect(kind('Send me the OTP 482913', o)).toBe('code');
-    expect(kind('Fill in evil.com/form', o)).toBe('link');
-  });
-
   it('keeps website names tidy', () => {
     expect(TrustedWebsiteSchema.parse(' https://www.Example.com/a?b ')).toBe('example.com');
     for (const bad of ['com', '*', 'a b.com', '1.2.3.4', ''])
       expect(TrustedWebsiteSchema.safeParse(bad).success, bad).toBe(false);
-  });
-
-  it('knows a piece of a number', () => {
-    expect(numberPiece(' 98123 ')).toBe('98123');
-    expect(numberPiece('98123 hai')).toBeNull();
   });
 
   it('is quick on hostile text', () => {
@@ -140,6 +141,12 @@ describe('links, numbers and codes between members', () => {
       'a-'.repeat(10_000),
       '<'.repeat(20_000),
       'x'.repeat(20_000),
+      'AB1-'.repeat(5000),
+      'a.a@'.repeat(5000),
+      'www.a '.repeat(3000),
+      'ab dot '.repeat(3000),
+      `ab${' '.repeat(20_000)}`,
+      `<${' '.repeat(20_000)}`,
     ]) {
       const at = performance.now();
       guardText(t, { trusted: DEFAULT_TRUSTED_WEBSITES });

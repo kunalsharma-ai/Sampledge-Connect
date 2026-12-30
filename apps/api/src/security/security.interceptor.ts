@@ -99,7 +99,7 @@ export class SecurityInterceptor implements NestInterceptor {
       }
       // First of all: a website members may not send is not opened for a check either.
       if (links.length && req.ctx && (TO_MEMBERS.test(path) || /^(jobs|games)\//.test(path)))
-        await this.guard.check(req.ctx, { surface, texts: writtenText(req.body), linksOnly: true });
+        await this.guard.check(req.ctx, { surface, texts: writtenText(req.body) });
       if (links.length && !NOT_SENT.test(path))
         await this.gate.links(
           who,

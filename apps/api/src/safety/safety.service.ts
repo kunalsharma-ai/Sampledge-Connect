@@ -111,9 +111,7 @@ export interface CheckInput {
   targetKey?: string;
   /** Without a chat: whom it was written to, such as the author of the post (same tenant). */
   to?: string[];
-  /** A job application: a phone number or e-mail address belongs in it (text-guard.ts). */
-  contactAllowed?: boolean;
-  /** Nobody else reads it: no check for links, numbers and codes. */
+  /** Nobody else reads it: no check for unknown links. */
   onlyMine?: boolean;
   /** The file it was found in. */
   media?: { attachmentId: string; why: string };
@@ -462,7 +460,7 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     ctx: Pick<TenantContext, 'tenantId' | 'userId'>,
     input: CheckInput,
   ): Promise<SafetyCheckResult | null> {
-    // Between members no unknown link, number or code goes out at all. File names are not writing.
+    // Between members no unknown link goes out at all. File names are not writing.
     if (!input.onlyMine) {
       const files = new Set((input.files ?? []).map((f) => f.name));
       await this.guard.check(ctx, {

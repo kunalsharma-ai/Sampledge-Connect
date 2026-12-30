@@ -1,22 +1,18 @@
 import { z } from 'zod';
 
 /**
- * What people may not write to each other in the shared network (docs/safety.md → Links, numbers and
- * codes): links to websites MADP does not trust, ways to be reached outside, bank details and codes.
- * MADP switches it and keeps the list of trusted websites.
+ * What people may not write to each other in the shared network (docs/safety.md → Unknown links): links
+ * to websites MADP does not trust, and program code. Phone numbers, e-mail addresses, payment details
+ * and codes are theirs to share. MADP switches it and keeps the list of trusted websites.
  */
-export const GUARD_KINDS = ['link', 'email', 'phone', 'payment', 'code', 'script'] as const;
+export const GUARD_KINDS = ['link', 'script'] as const;
 export type GuardKind = (typeof GUARD_KINDS)[number];
 export const GUARD_KIND_LABELS: Record<GuardKind, string> = {
   link: 'A link to a website that is not on the trusted list',
-  email: 'An email address',
-  phone: 'A phone number',
-  payment: 'A UPI ID, card number or bank details',
-  code: 'A code, such as an OTP or a gift card code',
   script: 'Program code or a command',
 };
 
-/** Our own websites and a few that everybody knows and nobody else can put a page on. */
+/** Our own websites, the social ones people share their posts from, and a few everybody knows. */
 export const DEFAULT_TRUSTED_WEBSITES = [
   'sampledge.com',
   'turn2opinion.com',
@@ -24,6 +20,21 @@ export const DEFAULT_TRUSTED_WEBSITES = [
   'myhealthopinions.com',
   'youtube.com',
   'youtu.be',
+  'instagram.com',
+  'facebook.com',
+  'fb.com',
+  'fb.watch',
+  'linkedin.com',
+  'x.com',
+  'twitter.com',
+  'threads.com',
+  'threads.net',
+  'pinterest.com',
+  'pin.it',
+  'snapchat.com',
+  'reddit.com',
+  'quora.com',
+  'sharechat.com',
   'wikipedia.org',
   'who.int',
 ];

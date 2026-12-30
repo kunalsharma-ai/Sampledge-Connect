@@ -84,8 +84,6 @@ export function writtenText(body: unknown): string[] {
 
 /** Your own calendar checks what it sends to guests itself; until then nobody else reads it. */
 const ONLY_MINE = /^calendy\/events(\/|$)/;
-/** Who applied and who posted the job have to be able to reach each other. */
-const CONTACT = /^jobs\/(applications\/|[^/]+\/apply$)/;
 export const cleanPath = (path: string) =>
   path
     .split('?')[0]!
@@ -117,7 +115,6 @@ export class SafetyInterceptor implements NestInterceptor {
         surface,
         texts,
         onlyMine: ONLY_MINE.test(path),
-        contactAllowed: CONTACT.test(path),
       }),
     ).pipe(mergeMap(() => next.handle()));
   }

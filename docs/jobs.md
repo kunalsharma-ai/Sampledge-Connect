@@ -19,7 +19,7 @@ Code: `packages/contracts/src/jobs.ts`, `apps/api/src/jobs/`, `apps/web/componen
 | A job that was taken down                     | Only whoever posted it, with the reason                                          |
 | An application and its CV                     | The person who posted that job, and the one who applied                          |
 | How many applied                              | The person who posted it, and MADP as a number                                   |
-| A phone number or e-mail address in a comment | Not accepted any more. In an older comment only the writer and the poster see it |
+| A phone number or e-mail address in a comment | The one who wrote it and the person who posted the job; others read `•••`        |
 | Documents of a job                            | Whoever sees the job, on the screen only. There is no download or pass-on button |
 
 People who blocked each other don't meet here either. There is no filter for gender or age.
@@ -34,8 +34,7 @@ People who blocked each other don't meet here either. There is no filter for gen
 
 ## Comments and messages
 
-Text only, without links to unknown websites, numbers or codes ([safety](safety.md) → Links, numbers and codes); an application
-may hold a phone number and an e-mail address. **I'm interested** marks a comment; the person who posted the job can answer. Under an application the two write to
+Text only. **I'm interested** marks a comment; the person who posted the job can answer. Under an application the two write to
 each other about that job; it opens no chat and makes no connection. Comments and jobs can be reported and come to
 the same queue as other reports ([network](network.md)).
 

@@ -361,14 +361,10 @@ export class ProfileIdentityService {
 
   async updateBasics(ctx: TenantContext, body: unknown): Promise<MyBasics> {
     const req = parse(UpdateBasicsSchema, body);
-    // Phone and e-mail have their own lines there, with their own audience.
     await this.guard.check(ctx, {
       surface: 'profile',
       texts: Object.entries(req.values ?? {}).flatMap(([k, v]) =>
-        ['text', 'long'].includes(BASIC_FIELDS[k as BasicFieldId].kind) &&
-        !['postalCode', 'address'].includes(k)
-          ? [v]
-          : [],
+        ['text', 'long'].includes(BASIC_FIELDS[k as BasicFieldId].kind) ? [v] : [],
       ),
     });
     const { t, network, user, net } = await this.load(ctx);

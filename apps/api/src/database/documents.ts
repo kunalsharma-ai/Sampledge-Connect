@@ -1578,7 +1578,7 @@ export interface RankFollowDoc extends TenantOwned {
   targetId: string;
   at: Date;
 }
-/** Something the text guard stopped (docs/safety.md → Links, numbers and codes). Never the words. */
+/** Something the text guard stopped (docs/safety.md → Unknown links). Never the words. */
 export interface TextGuardHitDoc extends TenantOwned {
   userId: string;
   kind: GuardKind;
