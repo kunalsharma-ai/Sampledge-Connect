@@ -80,6 +80,12 @@ also on another device or after the app was closed.
 **Live lobby:** people on a games screen get `game-match:lobby` when rooms or waiting players
 change (gathered for 1.5 seconds) and read the arena again.
 
+**On the screen** (website and panels `battle.tsx`, phone `Battle.tsx`): under the big button are Roulette,
+Private room and Battle room. The roulette spins through players who are free now and through the
+games, and one more press challenges that player; with nobody free it waits for the next one. The
+lobby shows faces, teams, who is ready, free places and the clock. All of it is drawn from the
+server's room; nothing is made up. "Go back" shows on top while a match or a room is still open.
+
 ## Online players
 
 `GET /v1/games/match/players {section?, q?}` (`match-online.ts`) lists the people who have the app

@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  BATTLE_SIZES,
   HERE_MS,
   MATCH_CHAT_MAX,
   MATCH_REACTIONS,
@@ -50,7 +51,15 @@ const face = (m: RoomMatchView, u: string) =>
   m.players[u] ?? { name: 'Player', avatar: { emoji: '🎮', from: '#6366F1', to: '#A855F7' } };
 
 /** "Still here" while the match is on the screen; the answer is the newest room. */
-export function useMatchHere(room: RoomView | null, setRoom: SetRoom, me: string) {
+export function useMatchHere(
+  room: RoomView | null,
+  setRoom: SetRoom,
+  me: string,
+  /** The place moved to another room: two lonely lobbies became one. */
+  onMoved: (roomId: string) => void,
+) {
+  const moved = React.useRef(onMoved);
+  moved.current = onMoved;
   const api = useGamesApi();
   const inIt = !!room?.members.some((m) => m.userId === me && m.status === 'joined');
   const on =
@@ -58,7 +67,7 @@ export function useMatchHere(room: RoomView | null, setRoom: SetRoom, me: string
   const id = room?.roomId;
   const game = room?.game;
   // A reload in the middle of a match comes back to it; leaving the screen forgets it.
-  const playing = on && room?.status === 'active';
+  const playing = on && (room?.status === 'active' || (room?.status === 'lobby' && !!room.battle));
   React.useEffect(() => {
     if (!playing || !id || !game) return;
     openMatchRoom.set({ roomId: id, game });
@@ -69,7 +78,11 @@ export function useMatchHere(room: RoomView | null, setRoom: SetRoom, me: string
     const beat = () =>
       void api.match
         .here(id)
-        .then((r) => setRoom((cur) => (!cur || r.version >= cur.version ? r : cur)))
+        .then((r) =>
+          r.roomId === id
+            ? setRoom((cur) => (!cur || r.version >= cur.version ? r : cur))
+            : moved.current(r.roomId),
+        )
         .catch(() => {});
     beat();
     const t = setInterval(beat, HERE_MS);
@@ -126,7 +139,14 @@ export function MatchPlayers({ room, me, now }: { room: RoomView; me: string; no
   const scores = (room.board as { scores?: unknown } | null)?.scores;
   const racing = isRaceRoom(room);
   // You first, on both screens.
-  const order = [...room.seats].sort((a, b) => Number(b === me) - Number(a === me));
+  const teamOf = (u: string) => room.members.find((x) => x.userId === u)?.team ?? 0;
+  const teams = room.mode === 'teams';
+  // With teams: yours, then the others.
+  const order = [...room.seats].sort(
+    (a, b) =>
+      (teams ? Math.abs(teamOf(a) - teamOf(me)) - Math.abs(teamOf(b) - teamOf(me)) : 0) ||
+      Number(b === me) - Number(a === me),
+  );
   const left = m.turnAt && live ? Math.max(0, Math.ceil((m.turnAt - now()) / 1000)) : null;
   return (
     <div className="flex flex-wrap items-stretch justify-center gap-2" data-testid="match-players">
@@ -139,6 +159,14 @@ export function MatchPlayers({ room, me, now }: { room: RoomView; me: string; no
         const score = Array.isArray(scores) ? (scores[i] as unknown) : undefined;
         return (
           <React.Fragment key={u}>
+            {k && teams && teamOf(order[k - 1]!) !== teamOf(u) ? (
+              <span
+                className="basis-full text-center text-label font-black text-text-muted"
+                aria-hidden
+              >
+                VS
+              </span>
+            ) : null}
             {k && room.seats.length === 2 ? (
               <span className="self-center text-title font-black text-text-muted" aria-hidden>
                 VS
@@ -166,7 +194,7 @@ export function MatchPlayers({ room, me, now }: { room: RoomView; me: string; no
                     <span className="font-semibold text-warning">Reconnecting…</span>
                   ) : turn ? (
                     <span className={cn(left !== null && left <= 10 && 'font-bold text-danger')}>
-                      {u === me ? 'Your turn' : 'Their turn'}
+                      {u === me ? 'Your turn' : room.seats.length > 2 ? 'Plays' : 'Their turn'}
                       {left !== null
                         ? ` · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
                         : ''}
@@ -273,12 +301,21 @@ export function MatchAfter({
   const [busy, setBusy] = React.useState(false);
   const m = room.match!;
   const other = room.seats.length === 2 ? room.seats.find((u) => u !== me) : undefined;
-  const there = !!other && room.members.some((x) => x.userId === other && x.status === 'joined');
+  const group = room.seats.length > 2;
+  const rest = room.members.filter(
+    (x) => x.userId !== me && x.status === 'joined' && room.seats.includes(x.userId),
+  );
+  // With more than two, those who come make the next game; free places can fill up again.
+  const there = group
+    ? rest.length > 0 && room.members.some((x) => x.userId === me && x.status === 'joined')
+    : !!other && room.members.some((x) => x.userId === other && x.status === 'joined');
   const mine = m.again.includes(me);
+  const wanting = rest.filter((x) => m.again.includes(x.userId)).length;
   const theirs = !!other && m.again.includes(other);
   const name = other
     ? (room.members.find((x) => x.userId === other)?.name ?? face(m, other).name)
     : '';
+  const size = BATTLE_SIZES.find((x) => x === room.max);
   const vote = async (what: 'again' | 'connect') => {
     setBusy(true);
     try {
@@ -296,7 +333,11 @@ export function MatchAfter({
     <div className="flex flex-col items-center gap-3" data-testid="match-after">
       <PointsNote />
       <div className="text-body font-semibold">
-        {theirs && !mine ? `${name} wants another round!` : 'Want another challenge?'}
+        {group && wanting && !mine
+          ? `${wanting} player${wanting === 1 ? ' wants' : 's want'} another round!`
+          : theirs && !mine
+            ? `${name} wants another round!`
+            : 'Want another challenge?'}
       </div>
       <div className="flex flex-wrap justify-center gap-2">
         {there ? (
@@ -306,10 +347,25 @@ export function MatchAfter({
             onClick={() => void vote('again')}
             data-testid="match-again"
           >
-            <RotateCcw /> {mine ? `Waiting for ${name}…` : 'Play again'}
+            <RotateCcw />{' '}
+            {mine ? (group ? 'Next room opens…' : `Waiting for ${name}…`) : 'Play again'}
           </Button>
         ) : null}
-        {finder && matchableGame({ id: room.game, room: room.kind, modes: ['two'] } as never) ? (
+        {group && finder && size ? (
+          <Button
+            size="lg"
+            variant={there ? 'secondary' : 'primary'}
+            onClick={() =>
+              void finder.battle({ game: room.game, size, teams: room.mode === 'teams' })
+            }
+            data-testid="battle-new"
+          >
+            <Swords /> New battle
+          </Button>
+        ) : null}
+        {!group &&
+        finder &&
+        matchableGame({ id: room.game, room: room.kind, modes: ['two'] } as never) ? (
           <Button
             size="lg"
             variant={there ? 'secondary' : 'primary'}

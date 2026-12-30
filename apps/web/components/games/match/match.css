@@ -143,3 +143,13 @@
     box-shadow: 0 0 0 8px rgb(16 185 129 / 0);
   }
 }
+/* A free place in a Battle Room waits for somebody. */
+.sc-battle-free {
+  animation: sc-battle-free 1.6s ease-in-out infinite;
+}
+@keyframes sc-battle-free {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.92);
+  }
+}

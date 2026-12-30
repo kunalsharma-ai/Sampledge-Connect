@@ -11,7 +11,10 @@ import {
   type HubGame,
   type MatchFinder,
   type MyChallenges,
+  type JoinRoomRequest,
   type OnlinePlayer,
+  type QuickBattleRequest,
+  type RoomView,
 } from '@sampledge/contracts';
 import { router, usePathname } from 'expo-router';
 import Storage from 'expo-sqlite/kv-store';
@@ -51,7 +54,7 @@ export interface MatchFinderValue {
   solo: string | null;
   setSolo: (game: string | null) => void;
   /** Somebody waits for an opponent, and you are free. */
-  waitingFor: { game: string | null; name?: string; key?: string } | null;
+  waitingFor: { game: string | null; name?: string; key?: string; roomId?: string } | null;
   /** Challenges that wait for an answer, yours and to you. */
   duels: { open: GameChallenge[]; serverNow: number } | null;
   /** The key of the player you asked last, while they haven't answered. */
@@ -65,6 +68,11 @@ export interface MatchFinderValue {
     action: 'accept' | 'decline' | 'cancel' | 'block',
   ) => Promise<void>;
   dismissWaiting: () => void;
+  /** Into a Battle Room others are waiting in, or a new one. True when you are in it. */
+  battle: (r: Omit<QuickBattleRequest, 'clientId'>) => Promise<boolean>;
+  join: (r: JoinRoomRequest) => Promise<boolean>;
+  /** Asks the server again where you are: a game you are still in. */
+  reload: () => Promise<void>;
   error: string | null;
 }
 // Kept outside React's tree: the host stands beside the screens (it needs an open account, the
@@ -237,7 +245,8 @@ export function MatchFinderHost() {
     const offs = [
       engine.events.on('gameMatch', (e) => take(e)),
       engine.events.on('gameWaiting', (e) => {
-        if (!mine.current) setWaitingFor({ game: e.game, name: e.name, key: e.key });
+        if (!mine.current)
+          setWaitingFor({ game: e.game, name: e.name, key: e.key, roomId: e.roomId });
       }),
       engine.events.on('gameChallenges', (e) => takeDuels(e)),
     ];
@@ -329,6 +338,37 @@ export function MatchFinderHost() {
       // the server drops the search by itself when the beats stop
     }
   }, [api, setLooking]);
+  const into = useCallback(
+    async (get: () => Promise<RoomView>) => {
+      try {
+        const r = await get();
+        setLooking(false);
+        setWaitingFor(null);
+        openMatchRoom(r.roomId);
+        return true;
+      } catch (e) {
+        setError((e as Error).message);
+        return false;
+      }
+    },
+    [setLooking],
+  );
+  const battle = useCallback<MatchFinderValue['battle']>(
+    (r) => into(() => api.match.battle(r)),
+    [api, into],
+  );
+  const join = useCallback<MatchFinderValue['join']>(
+    (r) => into(() => api.match.join(r)),
+    [api, into],
+  );
+  const reload = useCallback(
+    () =>
+      api.match
+        .state()
+        .then(take)
+        .catch(() => undefined),
+    [api, take],
+  );
   const offerId = state?.offer?.offerId;
   const offerGame = state?.offer?.game;
   const answer = useCallback(
@@ -362,6 +402,9 @@ export function MatchFinderHost() {
       setSolo,
       waitingFor,
       dismissWaiting: () => setWaitingFor(null),
+      battle,
+      join,
+      reload,
       duels: challenges ? { open: openDuels, serverNow: challenges.serverNow } : null,
       asked: asked?.key ?? null,
       asking,
@@ -388,6 +431,9 @@ export function MatchFinderHost() {
       asking,
       ask,
       answerChallenge,
+      battle,
+      join,
+      reload,
     ],
   );
   useEffect(() => publish(value), [value]);
@@ -408,6 +454,7 @@ export function useSoloPresence(game: string | null) {
 /** The arena's numbers, fresh while the screen is open. `refused`: not open for this account. */
 export function useGamingArena(section: MatchSection) {
   const api = useGamesApi();
+  const { engine } = useWorkspace();
   const [arena, setArena] = useState<GamingArena | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -428,8 +475,15 @@ export function useGamingArena(section: MatchSection) {
     const id = setInterval(() => {
       if (AppState.currentState === 'active') void load();
     }, 10_000);
-    return () => clearInterval(id);
-  }, [load]);
+    // Rooms and waiting players changed (docs/multiplayer.md → Live lobby).
+    const off = engine.events.on('gameLobby', () => {
+      if (AppState.currentState === 'active') void load();
+    });
+    return () => {
+      clearInterval(id);
+      off();
+    };
+  }, [load, engine]);
   return { arena, refused, failed, reload: load };
 }
 

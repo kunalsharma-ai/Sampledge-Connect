@@ -74,6 +74,7 @@ import {
   useMatchHere,
   useMatchStart,
 } from './match/room';
+import { BattleLobby } from './match/battle';
 import { BrainBattlePanel } from '../brain/battle-panel';
 
 /** The 3D games' board: its own chunk, downloaded only when a 3D game opens (docs/games-3d.md). */
@@ -1025,16 +1026,18 @@ export function RoomScreen({
   const directory = React.useMemo(() => roomDirectory(people, room), [people, room]);
   useRoomNews(room, me);
   const now = useServerNow(room?.serverNow);
-  useMatchHere(room, setRoom, me);
   const starting = useMatchStart(room, now);
   const [confirmLeave, setConfirmLeave] = React.useState(false);
   // Both pressed Play again: on to the next match.
   const next = room?.match?.nextRoomId;
   const openRoom = React.useRef(onOpenRoom);
   openRoom.current = onOpenRoom;
+  useMatchHere(room, setRoom, me, (id) => openRoom.current(id));
+  // With more than two only those who pressed Play again go on.
+  const goOn = (room?.seats.length ?? 0) <= 2 || !!room?.match?.again.includes(me);
   React.useEffect(() => {
-    if (next) openRoom.current(next);
-  }, [next]);
+    if (next && goOn) openRoom.current(next);
+  }, [next, goOn]);
   const [busy, setBusy] = React.useState(false);
   const [local, setLocal] = React.useState<Record<string, unknown>>({});
   const [chatOpen, setChatOpen] = React.useState(false);
@@ -1088,6 +1091,8 @@ export function RoomScreen({
   const match = room.match ?? null;
   const strangers = !!match && match.source !== 'invite';
   const host = room.hostId === me;
+  // A Battle Room goes on without its host.
+  const cancels = host && room.status === 'lobby' && !room.battle;
   const mine = room.members.find((m) => m.userId === me);
   // Guests can't see the members' chat, so a room with guests has one chat everyone can use.
   const withGuests = !!room.guestLink || room.members.some((m) => m.kind === 'guest');
@@ -1112,7 +1117,21 @@ export function RoomScreen({
   };
 
   let body: React.ReactNode;
-  if (room.status === 'lobby') {
+  if (room.status === 'lobby' && room.battle) {
+    body = (
+      <BattleLobby
+        room={room}
+        me={me}
+        game={game}
+        busy={busy}
+        act={act}
+        now={now}
+        code={<RoomCode room={room} game={game} />}
+        onExit={onExit}
+        onOpenRoom={onOpenRoom}
+      />
+    );
+  } else if (room.status === 'lobby') {
     body = (
       <Lobby
         code={<RoomCode room={room} game={game} />}
@@ -1256,6 +1275,8 @@ export function RoomScreen({
         'mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 transition-[padding] duration-200',
         // The chat panel docks on the right of wide screens: make room so it never covers the board.
         // Narrow screens: the sheet covers the lower part, so the board can scroll up above it.
+        // The chat button floats: the last row can be scrolled clear of it.
+        !chatOpen && match && 'pb-28 md:pb-20',
         chatOpen && 'pb-[62dvh] lg:max-w-[calc(56rem+392px)] lg:pr-[392px] lg:pb-4',
         keys.surfaceProps.className,
       )}
@@ -1274,27 +1295,20 @@ export function RoomScreen({
                 variant="ghost"
                 className="text-white hover:bg-white/20 hover:text-white"
                 aria-label={
-                  host && room.status === 'lobby'
-                    ? 'Cancel game'
-                    : room.status === 'active'
-                      ? 'Leave game'
-                      : 'Leave'
+                  cancels ? 'Cancel game' : room.status === 'active' ? 'Leave game' : 'Leave'
                 }
                 onClick={() =>
                   strangers && room.status === 'active'
                     ? setConfirmLeave(true)
                     : void act({
-                        action: host && room.status === 'lobby' ? 'cancel' : 'leave',
+                        action: cancels ? 'cancel' : 'leave',
+                        ...(room.battle ? { version: undefined } : {}),
                       }).then((r) => r && onExit())
                 }
               >
                 {room.status === 'active' ? <Flag /> : <DoorOpen />}
                 <span className="hidden sm:inline">
-                  {host && room.status === 'lobby'
-                    ? 'Cancel game'
-                    : room.status === 'active'
-                      ? 'Leave game'
-                      : 'Leave'}
+                  {cancels ? 'Cancel game' : room.status === 'active' ? 'Leave game' : 'Leave'}
                 </span>
               </Button>
             </div>
@@ -1321,7 +1335,11 @@ export function RoomScreen({
       <ConfirmDialog
         open={confirmLeave}
         title="Leave this match?"
-        description="Once the game has begun, the other player wins if you leave."
+        description={
+          room.seats.length > 2
+            ? 'The others play on without you.'
+            : 'Once the game has begun, the other player wins if you leave.'
+        }
         confirm="Leave"
         cancel="Keep playing"
         tone="danger"

@@ -950,3 +950,25 @@ test('two members who don’t know each other: seen online, challenged, in a gam
   if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/panel-game.png` });
   await Promise.all([a, b].map((p) => p.context().close()));
 });
+
+test('members meet in a battle room and begin when both are ready', async ({ browser }) => {
+  const [a, b] = await Promise.all([enter(browser, 'Ana'), enter(browser, 'Bo')]);
+  for (const p of [a, b]) {
+    const policy = p.getByTestId('rewards-policy-ok');
+    await p.addLocatorHandler(policy, () => policy.click(), { noWaitAfter: true });
+    await go(p, 'games');
+    await p.getByTestId('tile-battle').click();
+    await p.getByTestId('battle-3').click();
+    await p.getByTestId('battle-game').click();
+    await p.getByTestId('pick-ludo').click();
+    await p.getByTestId('battle-go').click();
+    await p.getByTestId('battle-lobby').waitFor();
+  }
+  await expect(a.getByTestId('battle-count')).toHaveText('2 of 3 here');
+  await expect(a.getByText(nameOf('Bo'))).toHaveCount(0);
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/panel-lobby.png` });
+  await a.getByTestId('battle-ready').click();
+  await b.getByTestId('battle-ready').click();
+  await Promise.all([a, b].map((p) => p.getByTestId('match-countdown').waitFor()));
+  await Promise.all([a, b].map((p) => p.context().close()));
+});

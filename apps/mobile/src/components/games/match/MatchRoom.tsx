@@ -1,6 +1,7 @@
 import { PointsNote } from '../../rewards/Policy';
 import { Ionicons } from '@expo/vector-icons';
 import {
+  BATTLE_SIZES,
   HERE_MS,
   MATCH_CHAT_MAX,
   MATCH_REACTIONS,
@@ -51,7 +52,15 @@ const nameIn = (room: RoomView, u: string) =>
   room.members.find((m) => m.userId === u)?.name ?? face(room, u).name;
 
 /** Tells the server this phone is in the match, so the other side sees who dropped out. */
-export function useMatchHere(room: RoomView | null, setRoom: SetRoom, me: string) {
+export function useMatchHere(
+  room: RoomView | null,
+  setRoom: SetRoom,
+  me: string,
+  /** The place moved to another room: two lonely lobbies became one. */
+  onMoved: (roomId: string) => void,
+) {
+  const moved = useRef(onMoved);
+  moved.current = onMoved;
   const api = useGamesApi();
   const inIt = !!room?.members.some((m) => m.userId === me && m.status === 'joined');
   const on =
@@ -63,7 +72,11 @@ export function useMatchHere(room: RoomView | null, setRoom: SetRoom, me: string
       if (AppState.currentState !== 'active') return;
       void api.match
         .here(id)
-        .then((r) => setRoom((cur) => (!cur || r.version >= cur.version ? r : cur)))
+        .then((r) =>
+          r.roomId === id
+            ? setRoom((cur) => (!cur || r.version >= cur.version ? r : cur))
+            : moved.current(r.roomId),
+        )
         .catch(() => undefined);
     };
     beat();
@@ -116,7 +129,14 @@ export function MatchPlayers({ room, me, now }: { room: RoomView; me: string; no
   const runs = (room.board as { runs?: unknown[] } | null)?.runs;
   const racing = isRaceRoom(room);
   // You first, on both phones.
-  const order = [...room.seats].sort((a, b) => Number(b === me) - Number(a === me));
+  const teamOf = (u: string) => room.members.find((x) => x.userId === u)?.team ?? 0;
+  const teams = room.mode === 'teams';
+  // With teams: yours, then the others.
+  const order = [...room.seats].sort(
+    (a, b) =>
+      (teams ? Math.abs(teamOf(a) - teamOf(me)) - Math.abs(teamOf(b) - teamOf(me)) : 0) ||
+      Number(b === me) - Number(a === me),
+  );
   const left = m.turnAt && live ? Math.max(0, m.turnAt - now()) : null;
   return (
     <View style={styles.players} testID="match-players">
@@ -133,7 +153,7 @@ export function MatchPlayers({ room, me, now }: { room: RoomView; me: string; no
             : live && x?.away && u !== me
               ? 'Reconnecting…'
               : turn
-                ? `${u === me ? 'Your turn' : 'Their turn'}${left !== null ? ` · ${clockText(left)}` : ''}`
+                ? `${u === me ? 'Your turn' : room.seats.length > 2 ? 'Plays' : 'Their turn'}${left !== null ? ` · ${clockText(left)}` : ''}`
                 : live
                   ? racing
                     ? runs?.[i]
@@ -156,6 +176,7 @@ export function MatchPlayers({ room, me, now }: { room: RoomView; me: string; no
             <PlayerFace avatar={p.avatar} name={name} size={38} />
             <View style={{ flex: 1 }}>
               <Text variant="label" numberOfLines={1}>
+                {teams ? (teamOf(u) ? '🟠 ' : '🔵 ') : ''}
                 {room.result?.winners.includes(u) ? '👑 ' : ''}
                 {name}
               </Text>
@@ -239,8 +260,17 @@ export function MatchAfter({
   const [error, setError] = useState<string | null>(null);
   const m = room.match!;
   const other = room.seats.length === 2 ? room.seats.find((u) => u !== me) : undefined;
-  const there = !!other && room.members.some((x) => x.userId === other && x.status === 'joined');
+  const group = room.seats.length > 2;
+  const rest = room.members.filter(
+    (x) => x.userId !== me && x.status === 'joined' && room.seats.includes(x.userId),
+  );
+  // With more than two, those who come make the next game; free places can fill up again.
+  const there = group
+    ? rest.length > 0 && room.members.some((x) => x.userId === me && x.status === 'joined')
+    : !!other && room.members.some((x) => x.userId === other && x.status === 'joined');
   const mine = m.again.includes(me);
+  const wanting = rest.filter((x) => m.again.includes(x.userId)).length;
+  const size = BATTLE_SIZES.find((x) => x === room.max);
   const theirs = !!other && m.again.includes(other);
   const name = other ? nameIn(room, other) : '';
   const g = anyGameById(room.game);
@@ -260,11 +290,15 @@ export function MatchAfter({
     <View style={{ alignSelf: 'stretch', gap: 10 }} testID="match-after">
       <PointsNote style={{ alignSelf: 'center' }} />
       <Text variant="heading" style={{ textAlign: 'center' }}>
-        {theirs && !mine ? `${name} wants another round!` : 'Want another challenge?'}
+        {group && wanting && !mine
+          ? `${wanting} player${wanting === 1 ? ' wants' : 's want'} another round!`
+          : theirs && !mine
+            ? `${name} wants another round!`
+            : 'Want another challenge?'}
       </Text>
       {there ? (
         <Button
-          title={mine ? `Waiting for ${name}…` : 'Play again'}
+          title={mine ? (group ? 'Next room opens…' : `Waiting for ${name}…`) : 'Play again'}
           icon="refresh"
           disabled={busy || mine}
           onPress={() => void vote('again')}
@@ -274,7 +308,18 @@ export function MatchAfter({
           {name} has left this match.
         </Text>
       ) : null}
-      {f && g && matchableGame(g) ? (
+      {group && f && size ? (
+        <Button
+          title="New battle"
+          icon="flash"
+          kind={there ? 'quiet' : 'primary'}
+          onPress={() => {
+            onExit();
+            void f.battle({ game: room.game, size, teams: room.mode === 'teams' });
+          }}
+        />
+      ) : null}
+      {!group && f && g && matchableGame(g) ? (
         <Button
           title="Find new opponent"
           icon="flash"

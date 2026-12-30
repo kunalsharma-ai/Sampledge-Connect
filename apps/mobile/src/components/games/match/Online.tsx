@@ -20,6 +20,7 @@ import {
 } from 'react-native';
 import { useGamesApi } from '../../../lib/gamesHub';
 import { useMatchFinder, useServerClock, type MatchSection } from '../../../lib/matchFinder';
+import { useWorkspace } from '../../../state/AppProvider';
 import { radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { Button } from '../../Button';
@@ -53,6 +54,7 @@ const doing = (p: OnlinePlayer) =>
 export function OnlinePlayersCard({ section }: { section: MatchSection }) {
   const api = useGamesApi();
   const f = useMatchFinder();
+  const { engine } = useWorkspace();
   const { theme } = useTheme();
   const c = theme.colors;
   const [q, setQ] = useState('');
@@ -71,12 +73,17 @@ export function OnlinePlayersCard({ section }: { section: MatchSection }) {
     const id = setInterval(() => {
       if (AppState.currentState === 'active') load();
     }, EVERY_MS);
+    // Somebody came, went or started looking: at once, not with the next look.
+    const off = engine.events.on('gameLobby', () => {
+      if (AppState.currentState === 'active') load();
+    });
     return () => {
       live = false;
+      off();
       clearTimeout(first);
       clearInterval(id);
     };
-  }, [api, section, word]);
+  }, [api, engine, section, word]);
   if (!list || !f) return null;
   const show = all || word ? list.players : list.players.slice(0, SHOW);
   const counts = [
