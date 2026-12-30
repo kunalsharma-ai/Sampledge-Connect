@@ -65,6 +65,7 @@ import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from '../
 import { useFinder, useSoloPresence } from '../games/match/finder';
 import './brain.css';
 import { avatarUrl } from '../workspace/helpers';
+import { RankCard } from '../rankings/rank-card';
 
 type View =
   | { kind: 'landing' }
@@ -322,7 +323,10 @@ function Landing({
   const recs = recommendations(data).filter((g) => !disabled.has(g.id));
   return (
     <div className="flex flex-col gap-6 pb-10">
-      <div className="px-5 pt-5 empty:hidden sm:px-8">{hero}</div>
+      <div className="flex flex-col gap-4 px-5 pt-5 empty:hidden sm:px-8">
+        {hero}
+        <RankCard board="brain" />
+      </div>
       <section className="sc-brain-hero relative overflow-hidden px-5 pb-7 pt-8 text-white sm:px-8">
         <div
           className="pointer-events-none absolute -right-10 -top-10 text-[12rem] opacity-10"
@@ -583,6 +587,7 @@ function CategoryPage({
           </div>
         </div>
       </section>
+      <RankCard board="brain" skill={id} className="mx-5 mt-5 sm:mx-8" />
       {id === 'daily' ? (
         <div className="px-5 pt-5 sm:px-8">
           <DailyPanel full onPlay={onDaily} />
@@ -767,6 +772,7 @@ function GamePage({
           </div>
         </div>
       </section>
+      <RankCard board="brain" game={g.id} className="mx-5 mt-5 sm:mx-8" />
 
       <div className="grid gap-5 px-5 pt-5 sm:px-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex flex-col gap-5">

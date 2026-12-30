@@ -27,6 +27,7 @@ import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Chip, GradientButton, LevelBadge, LineChart } from '../../components/brain/BrainBits';
 import { fmtSecs } from '../../components/brain/TypingBoard';
 import { Button } from '../../components/Button';
+import { RankCard } from '../../components/rankings/RankCard';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useBrainApi, useBrainOverview } from '../../lib/brain';
@@ -161,6 +162,7 @@ function BrainGamePage() {
             }
           />
         )}
+        <RankCard board="brain" game={g.id} />
         {off || packs ? null : (
           <WaysToPlay
             game={anyGameById(g.id)!}

@@ -139,10 +139,17 @@ describe('StreakSphere', () => {
       type: 'rank',
       days: 30,
       streakNow: 30,
-      person: { name: 'Ravi Kumar', me: false, outside: false },
+      // Strangers see a player, until its owner shows the real name (docs/rankings.md → Names).
+      person: { me: false, outside: true, handle: null, avatarUrl: null },
       category: { label: 'Streak Legend' },
       can: { react: true, comment: true, remove: false, report: true },
     });
+    expect(post.person.name).toMatch(/^\w+ \w+ \d{4}$/);
+    expect(JSON.stringify(page.items)).not.toContain('Ravi Kumar');
+    const shown = await call(raviNet, 'PUT', '/v1/rankings/prefs', { realName: true });
+    expect(shown.status, JSON.stringify(shown.body)).toBe(200);
+    post = (await sphere(zoeNet)).items.find((p) => p.title === 'Reached a 30-day streak')!;
+    expect(post.person).toMatchObject({ name: 'Ravi Kumar', me: false, outside: false });
     // From a work account the same person belongs to the other side.
     const work = (await sphere(zoe)).items.find((p) => p.id === post.id)!;
     expect(work.person).toMatchObject({ outside: true, userId: raviNet.user.userId });

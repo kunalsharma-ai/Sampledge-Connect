@@ -9,6 +9,13 @@ import {
 import type { AppConfig } from '../config/config.js';
 import type { GameRoomDoc } from '../database/documents.js';
 
+/** Without a configured secret: one for this process, so every part of it makes the same ids. */
+const RANDOM = randomBytes(32);
+/** Where the ids made up for one viewer lead, for as long as they can be used. */
+export const maskKey = (tenantId: string, userId: string) => `rankid:${tenantId}:${userId}`;
+export const MASK_TTL_S = 2 * 86_400;
+export const isMaskId = (id: string) => /^p[a-f0-9]{31}$/.test(id);
+
 /**
  * Hides who people are from players who don't know them (docs/multiplayer.md → What strangers
  * see). Instead of the account's id a player gets an id that only means this person to them: it
@@ -19,7 +26,7 @@ export class PlayerMask {
   constructor(cfg: AppConfig) {
     this.secret = cfg.FILES_URL_SECRET
       ? createHmac('sha256', cfg.FILES_URL_SECRET).update('game-player-ids').digest()
-      : randomBytes(32);
+      : RANDOM;
   }
 
   /** What `viewer` gets instead of `other`'s id. */

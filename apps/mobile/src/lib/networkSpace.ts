@@ -54,6 +54,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   // Games, Find an Opponent and Brain Arena work in both accounts (docs/multiplayer.md).
   { prefix: '/v1/games' },
   { prefix: '/v1/brain' },
+  // Rankings of every section (docs/rankings.md).
+  { prefix: '/v1/rankings' },
 ];
 
 export function networkAllows(method: string, path: string): boolean {

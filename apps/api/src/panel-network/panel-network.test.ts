@@ -74,6 +74,7 @@ describe('the sections', () => {
       'My Calendar',
       'My Journey',
       'Streaks & Rewards',
+      'Rankings',
       'Avatar Studio',
       'Celebration',
       'Insights',

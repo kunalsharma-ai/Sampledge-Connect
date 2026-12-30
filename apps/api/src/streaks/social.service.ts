@@ -55,6 +55,7 @@ import type {
   StreakDoc,
 } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
+import { isMaskId } from '../games-hub/match-mask.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
@@ -132,6 +133,7 @@ export class StreakSocialService implements SphereHooks {
   private async visible(ctx: TenantContext, v: Viewer, id: string): Promise<PersonCard> {
     const card = await this.people.card(await this.streaks.resolve(ctx, v.owner, id));
     if (!card || !this.people.maySee(v, card)) throw notFound('Person');
+    if (!isMaskId(id)) v.named.add(card.key);
     return card;
   }
 
@@ -195,7 +197,7 @@ export class StreakSocialService implements SphereHooks {
     const card = await this.people.card(o);
     if (!card || card.reward?.suspended) return;
     const may = await this.people.audience(card, trackers);
-    await this.toDigest(may, `${card.name} is on day ${days} 🔥`);
+    await this.toDigest(card, may, (name) => `${name} is on day ${days} 🔥`);
   }
 
   private async trackersOf(target: string): Promise<string[]> {
@@ -248,17 +250,22 @@ export class StreakSocialService implements SphereHooks {
         to.owner.tenantId,
         to.owner.userId,
         'streak_friend',
-        { userId: card.owner.userId, displayName: card.name, avatarUrl: card.avatarUrl },
+        await this.people.asSeenBy(card, to.owner),
         `post:${post._id}`,
         `${post.title} ${post.emoji}`,
         `${post.title} ${post.emoji}`,
       );
     }
-    await this.toDigest(later, `${card.name}: ${post.title} ${post.emoji}`, cards);
+    await this.toDigest(card, later, (name) => `${name}: ${post.title} ${post.emoji}`, cards);
   }
 
   /** Keep a line for people's summary, sent at their reminder hour. */
-  private async toDigest(keys: string[], line: string, known?: Map<string, PersonCard>) {
+  private async toDigest(
+    about: PersonCard,
+    keys: string[],
+    line: (name: string) => string,
+    known?: Map<string, PersonCard>,
+  ) {
     if (!keys.length) return;
     const cards = known ?? (await this.people.cards(keys));
     const now = new Date();
@@ -271,7 +278,7 @@ export class StreakSocialService implements SphereHooks {
       const day = c.prefs.friendNews === 'weekly' ? addDays(weekOf(today), 7) : today;
       let due = zonedInstant(day, c.prefs.reminderHour, tz);
       if (due <= now) due = zonedInstant(addDays(today, 1), c.prefs.reminderHour, tz);
-      m.rpush(`sdig:${k}`, line);
+      m.rpush(`sdig:${k}`, line((await this.people.asSeenBy(about, c.owner)).displayName));
       m.ltrim(`sdig:${k}`, -30, -1);
       m.expire(`sdig:${k}`, 10 * 86_400);
       m.zadd(DUE, 'NX', due.getTime(), k);
@@ -654,7 +661,7 @@ export class StreakSocialService implements SphereHooks {
       post.tenantId,
       post.userId,
       kind,
-      { userId: v.owner.userId, displayName: me.name, avatarUrl: me.avatarUrl },
+      await this.people.asSeenBy(me, post),
       subject,
       text,
       r ? `${r.emoji} ${r.label} for your achievement` : `Commented: ${what}`.slice(0, 140),
@@ -870,6 +877,7 @@ export class StreakSocialService implements SphereHooks {
     const card = await this.people.card(await this.streaks.resolve(ctx, v.owner, id));
     // Blocked or gone looks exactly like somebody who doesn't exist.
     if (!card || this.away(v, card)) throw notFound('Person');
+    if (!isMaskId(id)) v.named.add(card.key);
     const person = this.people.person(v, card);
     const no = { react: false, duel: false, compare: false, track: false };
     if (!this.people.maySee(v, card))
@@ -1202,11 +1210,14 @@ export class StreakSocialService implements SphereHooks {
     if (!this.duelStreaks(cfg, req.streak)) throw notFound('Streak');
     const them = await this.visible(ctx, v, req.userId);
     if (!this.people.mayInteract(v, them))
-      throw forbidden(`${them.name} doesn’t take challenges from you`);
+      throw forbidden(`${this.people.person(v, them).name} doesn’t take challenges from you`);
     const open = { status: { $in: ['pending', 'active'] as AchievementDuelDoc['status'][] } };
     const duels = this.db.achievements.duels;
     if (await duels.findOne({ people: { $all: [v.key, them.key] }, ...open }))
-      throw new AppError('CONFLICT', `You already have a challenge with ${them.name}`);
+      throw new AppError(
+        'CONFLICT',
+        `You already have a challenge with ${this.people.person(v, them).name}`,
+      );
     if ((await duels.countDocuments({ people: v.key, ...open })) >= MAX_OPEN_DUELS)
       throw new AppError('CONFLICT', `Finish one of your ${MAX_OPEN_DUELS} challenges first`);
     await this.rateLimit.consume('streak_duel', v.owner.userId);
@@ -1243,7 +1254,7 @@ export class StreakSocialService implements SphereHooks {
       to.tenantId,
       to.userId,
       'streak_duel',
-      { userId: by.owner.userId, displayName: by.name, avatarUrl: by.avatarUrl },
+      await this.people.asSeenBy(by, to),
       subject,
       text,
       text,

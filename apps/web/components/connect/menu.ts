@@ -13,6 +13,7 @@ export const SECTION_MODULE: Record<ConnectSection, ModuleId> = {
   'my-calendar': 'my-calendy',
   'my-journey': 'journey',
   'streaks-rewards': 'streaks',
+  rankings: 'rankings',
   'avatar-studio': 'avatar',
   celebration: 'celebrations',
   insights: 'insights',
@@ -96,6 +97,7 @@ export function connectTarget(section: string | null): string {
 export const SECTION_HINT: Partial<Record<ModuleId, string>> = {
   people: 'Discover & connect',
   'community-posts': 'News from our team',
+  rankings: 'Your place and everybody’s growth',
   jobs: 'Find work or people',
   messages: 'Chat with your connections',
   reading: 'Daily news and e-books',

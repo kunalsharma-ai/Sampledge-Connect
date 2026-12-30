@@ -91,6 +91,7 @@ import { useFinder } from './match/finder';
 import { PlayerNameCard, PlayerNamesAdmin } from './player-name';
 import { GameArt, LevelPicker } from './game-art';
 import { GuideButton, GuideTab } from './game-guide';
+import { RankCard } from '../rankings/rank-card';
 
 type Dir = Map<string, DirectoryEntry>;
 type View =
@@ -192,7 +193,12 @@ export function GamesHubScreen({
       openGame.gameId ??
       (openGame.daily ? (hub.daily.games.find((d) => !d.done) ?? hub.daily.games[0])?.game : null);
     const game = id ? hub.games.find((g) => g.id === id) : undefined;
-    if (game && openGame.daily && hub.daily.games.some((d) => d.game === game.id && !d.done))
+    // The rankings' challenge of the day is one named game; the hub has its own daily set.
+    if (
+      game &&
+      openGame.daily &&
+      (openGame.gameId || hub.daily.games.some((d) => d.game === game.id && !d.done))
+    )
       setView({ kind: 'solo', game, mode: 'solo', difficulty: 'medium', daily: true });
     else if (game) setDetail(game);
     onGameOpened?.();
@@ -294,6 +300,9 @@ export function GamesHubScreen({
               </>
             ) : null}
             <HubHeader hub={hub} tab={tab} setTab={setTab} isOwner={isOwner} />
+            {hub?.settings.enabled && (tab === 'play' || tab === 'leaderboard') ? (
+              <RankCard board="games" />
+            ) : null}
             {error && !hub ? (
               <StateView state="error" title="Games didn’t load" description={error} />
             ) : null}

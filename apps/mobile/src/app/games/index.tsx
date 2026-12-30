@@ -43,6 +43,7 @@ import { ShareResult } from '../../components/games/ShareResult';
 import { PerGameRecords, RecordCard } from '../../components/games/MyRecord';
 import { PlayerNameCard } from '../../components/games/PlayerName';
 import { PerformanceDashboard } from '../../components/brain/performance/PerformanceDashboard';
+import { RankCard } from '../../components/rankings/RankCard';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useGamesApi, useGamesHub, useGamePeople } from '../../lib/gamesHub';
@@ -96,6 +97,9 @@ function GamesHome() {
         testID="games-hub"
       >
         {tab === 'play' && hub?.settings.enabled ? <FindOpponentHero section="games" /> : null}
+        {hub?.settings.enabled && (tab === 'play' || tab === 'board') ? (
+          <RankCard board="games" />
+        ) : null}
         <LinearGradient
           colors={['#4F46E5', '#7C3AED', '#DB2777']}
           start={{ x: 0, y: 0 }}

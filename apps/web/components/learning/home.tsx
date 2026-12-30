@@ -64,6 +64,7 @@ import { SolarInvite } from './solar/invite';
 import { SubjectArt } from './subject-art';
 import { ReadCard, factCard } from './subjects';
 import { WorldMap } from './world-map';
+import { RankCard } from '../rankings/rank-card';
 
 /** The hub's first page (docs/learning-hub.md → First page). The console orders its sections. */
 export interface HomeProps {
@@ -180,6 +181,7 @@ export function Home(p: HomeProps) {
         </div>
         <Drums onOpen={p.onCategory} />
       </section>
+      <RankCard board="learning" />
       <Doors {...p} solar={solar} />
       {shown.map((id) => (
         <React.Fragment key={id}>

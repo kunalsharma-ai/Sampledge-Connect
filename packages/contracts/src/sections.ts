@@ -48,6 +48,8 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'journey', label: 'My Journey', side: 'social', features: ['journey.hub'] },
   { id: 'feed', label: 'Feed', side: 'social', features: ['social.posts'] },
   { id: 'streaks', label: 'Streaks & Rewards', side: 'social', features: ['streaks.rewards'] },
+  // Rankings of every section (docs/rankings.md).
+  { id: 'rankings', label: 'Rankings', side: 'social', features: ['streaks.rewards'] },
   { id: 'avatar', label: '3D Avatar Studio', side: 'social', features: ['avatar.studio'] },
   { id: 'publishing', label: 'Social Studio', side: 'social', features: ['social.publishing'] },
   {

@@ -37,6 +37,7 @@ import {
   ShieldCheck,
   Crown,
   TrendingUp,
+  Trophy,
   LifeBuoy,
   Newspaper,
   LayoutGrid,
@@ -112,6 +113,7 @@ export type ModuleId =
   | 'communities'
   | 'games'
   | 'streaks'
+  | 'rankings'
   // SampConnect in a panel only (components/connect/menu.ts).
   | 'avatar'
   | 'publishing'
@@ -514,6 +516,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'games', label: 'Games', icon: Gamepad2, built: true },
   // Streaks, XP and rewards (docs/streaks.md): on the Social side.
   { id: 'streaks', label: 'Streaks & Rewards', icon: Flame, built: true },
+  // Rankings of every section (docs/rankings.md): on the Social side.
+  { id: 'rankings', label: 'Rankings', icon: Trophy, built: true },
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
   { id: 'avatar', label: '3D Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
@@ -613,6 +617,8 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'games', label: 'Games', icon: Gamepad2, built: true },
   { id: 'brain', label: 'Brain Arena', tabLabel: 'Brain & Skills Arena', icon: Brain, built: true },
   { id: 'streaks', label: 'Streaks & Rewards', icon: Flame, built: true },
+  // Rankings of every section (docs/rankings.md): on the Social side.
+  { id: 'rankings', label: 'Rankings', icon: Trophy, built: true },
   // Avatar Studio (docs/avatar-studio.md): on the Social side.
   { id: 'avatar', label: '3D Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
@@ -734,6 +740,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'reading',
       'learning',
       'streaks',
+      'rankings',
       'journey',
       'avatar',
       'publishing',
@@ -780,6 +787,8 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'feed',
   // Streaks, XP and rewards (docs/streaks.md).
   'streaks',
+  // Rankings of every section (docs/rankings.md).
+  'rankings',
   // Avatar Studio (docs/avatar-studio.md).
   'avatar',
   // Social publishing (docs/social-publishing.md).
