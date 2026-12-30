@@ -1200,7 +1200,7 @@ export function NetworkListingCard() {
 /**
  * Work account → Privacy: someone who had a personal SampConnect Network account before their
  * company joined keeps it (connections, chats, communities, posts) by signing in to it once here.
- * Hidden once the work account's own Network identity is in use (the server refuses then).
+ * With the same e-mail on both, two used identities become one; with another one the server refuses.
  */
 export function PersonalNetworkLinkCard() {
   const { space, personal, claimPersonalNetwork } = useAuth();
@@ -1235,8 +1235,8 @@ export function PersonalNetworkLinkCard() {
         <p className="text-label text-text">Already have a personal SampConnect account?</p>
         <p className="text-meta text-text-muted">
           Link it to this work account to keep your connections, chats, communities and posts in
-          SampConnect Network. Sign in to it once to prove it is yours. Nothing is copied or
-          changed, and it stays yours if you leave this organization.
+          SampConnect Network. Sign in to it once to prove it is yours. If both have the same
+          e-mail, they become one account. It stays yours if you leave this organization.
         </p>
       </div>
       {!open ? (

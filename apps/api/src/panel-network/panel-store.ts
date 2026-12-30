@@ -47,6 +47,15 @@ export interface PanelPersonDoc {
    * never the address, and nothing is closed by it: MADP looks when it differs from the profile.
    */
   seenCountry?: { code: string; at: Date } | null;
+  /**
+   * The account behind this person is one they made themselves, with their own e-mail. It is an
+   * ordinary account of the Network; the panel's rules count only in what a panel opened.
+   */
+  own?: boolean;
+  /** Another account has the same mailbox: they show with a code that it is theirs before they join. */
+  twin?: string | null;
+  /** Keyed hashes of the e-mails their panels checked. Never an address. */
+  emailKeys?: string[];
   /** Merged into this person in MADP; the account is closed. */
   mergedInto: string | null;
   state: PanelState;
