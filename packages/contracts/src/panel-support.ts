@@ -202,7 +202,8 @@ export interface AdminSupportPage {
   counts: { waiting: number; late: number; open: number; closed: number };
 }
 export interface AdminSupportThread extends AdminSupportChat {
-  messages: (SupportMessage & { by: string | null })[];
+  /** `line` says it in words, also a sticker or a poll. */
+  messages: (SupportMessage & { by: string | null; line: string })[];
   before: string | null;
   /** The member has read up to here. */
   seenAt: string | null;

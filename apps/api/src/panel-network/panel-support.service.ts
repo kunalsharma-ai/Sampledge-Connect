@@ -415,7 +415,10 @@ export class PanelSupportService {
     return {
       ...(await this.forTeam([c]))[0]!,
       seenAt: iso(c.memberSeenAt),
-      messages: page.rows.map((m) => ({ ...this.message(m), by: m.by })),
+      messages: page.rows.map((m) => {
+        const dto = this.message(m);
+        return { ...dto, by: m.by, line: supportLine(dto) };
+      }),
       before: page.before,
     };
   }
@@ -561,7 +564,11 @@ export class PanelSupportService {
       await this.chats.updateOne(
         { _id: chatId },
         {
-          $set: { last: { from: side, text, at } },
+          $set: {
+            last: { from: side, text, at },
+            // the team's answer to a poll is an answer
+            ...(side === 'team' ? { waiting: false, waitingSince: null } : {}),
+          },
           $inc: { [side === 'member' ? 'teamUnread' : 'memberUnread']: 1 },
         },
       );
