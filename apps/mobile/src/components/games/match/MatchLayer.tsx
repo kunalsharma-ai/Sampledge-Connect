@@ -35,7 +35,10 @@ import { alpha, radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { Text } from '../../Text';
 import { ChallengeCard } from './Online';
+import { PartyCallCard, PartyInviteCard, partyCall } from './Party';
 import { PlayerFace, recordLine } from './PlayerFace';
+import { GamingProfileSheet } from './Profile';
+import { WatchScreen } from './Watch';
 
 export const STAGE = ['#4F46E5', '#7C3AED', '#DB2777'] as const;
 
@@ -76,6 +79,8 @@ export function MatchLayer() {
   const insets = useSafeAreaInsets();
   if (!f) return null;
   const { state } = f;
+  const invite = f.party?.invites.find((i) => !f.later.includes(i.id));
+  const call = partyCall(f);
   const big = f.looking && !f.small && !!state && state.status !== 'matched';
   return (
     <>
@@ -135,17 +140,28 @@ export function MatchLayer() {
         </View>
       ) : null}
       {/* One column at the top: these never lie on each other. */}
-      {f.duels?.open.length ? (
+      {f.duels?.open.length || invite || call ? (
         <View style={[styles.top, { top: insets.top + 60 }]} pointerEvents="box-none">
           {[
-            ...f.duels.open.filter((x) => !x.mine).slice(0, 2),
-            ...f.duels.open.filter((x) => x.mine).slice(0, 1),
+            ...(f.duels?.open ?? []).filter((x) => !x.mine).slice(0, 2),
+            ...(f.duels?.open ?? []).filter((x) => x.mine).slice(0, 1),
           ].map((x) => (
             <ChallengeCard key={x.id} challenge={x} serverNow={f.duels!.serverNow} />
           ))}
+          {invite ? <PartyInviteCard key={invite.id} invite={invite} /> : null}
+          {call ? <PartyCallCard party={call} /> : null}
         </View>
       ) : f.waitingFor && !f.looking ? (
         <Waiting key={f.waitingFor.key ?? f.waitingFor.game} waiting={f.waitingFor} />
+      ) : null}
+      {f.watching ? <WatchScreen roomId={f.watching} onClose={() => f.setWatching(null)} /> : null}
+      {f.profile ? (
+        <GamingProfileSheet
+          key={f.profile.key ?? 'me'}
+          player={f.profile.key}
+          section={f.profile.section}
+          onClose={() => f.setProfile(null)}
+        />
       ) : null}
       {f.asking ? (
         <GamePicker

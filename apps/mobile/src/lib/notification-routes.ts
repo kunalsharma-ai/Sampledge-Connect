@@ -155,8 +155,8 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   // Games hub: invites, turns and results open the room; points/ranks the ranks; the rest the hub.
   // Players are waiting (docs/multiplayer.md): on to the section the game is in.
   if (n.kind === 'game_waiting') {
-    // A challenge shows by itself above every screen.
-    if (n.messageId.startsWith('challenge:')) return '/games';
+    // A challenge or a party invitation shows by itself above every screen.
+    if (/^(challenge|party):/.test(n.messageId)) return '/games';
     const game = n.messageId.replace(/^find:/, '');
     return sectionOfGame(game) === 'brain' ? '/brain' : '/games';
   }
