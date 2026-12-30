@@ -63,12 +63,13 @@ export function DefaultFace({
             <path d="M12 104c0-30 15-49 38-49s38 19 38 49z" />
           </>
         ) : null}
-        {spelled ? (
-          <text x="50" y="0" textAnchor="middle">
-            {initials(name)}
-          </text>
-        ) : null}
       </svg>
+      {/* Part of the drawing, so CSS writes them: a button with its own label need not say them. */}
+      {spelled ? (
+        <span className="sc-face-letters">
+          <b data-letters={initials(name)} />
+        </span>
+      ) : null}
     </span>
   );
 }

@@ -10,7 +10,7 @@ describe('Avatar photo fallback', () => {
     );
     fireEvent.error(container.querySelector('img')!);
     expect(container.querySelector('img')).toBeNull();
-    expect(container.textContent).toContain('OT');
+    expect(container.querySelector('[data-letters]')?.getAttribute('data-letters')).toBe('OT');
     // A new photo address gets a fresh try.
     rerender(<Avatar name="Om Prakash Tiwari" src="/v2.png" presence="available" />);
     expect(container.querySelector('img')?.getAttribute('src')).toBe('/v2.png');

@@ -206,27 +206,39 @@
 .sc-face-figure path {
   opacity: 0.2;
 }
-.sc-face-figure text {
-  font-family: var(--sc-font-display);
-  font-size: 34px;
-  font-weight: 700;
-  letter-spacing: -1px;
-  transform: translateY(84px);
-  paint-order: stroke;
-  stroke: color-mix(in srgb, var(--id-deep) 45%, transparent);
-  stroke-width: 2px;
+.sc-face-letters {
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(100% - var(--face-lift, 0px));
+  container-type: size;
 }
-.sc-face[data-figure='false'] text {
-  font-size: 40px;
-  transform: translateY(64px);
+.sc-face-letters b {
+  position: absolute;
+  inset: auto 0 calc(16cqmin - 0.2em);
+  font-family: var(--sc-font-display);
+  font-size: 34cqmin;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  color: #fff;
+  text-shadow: 0 0.02em 0.1em color-mix(in srgb, var(--id-deep) 80%, transparent);
+}
+.sc-face-letters b::after {
+  content: attr(data-letters);
+}
+.sc-face[data-figure='false'] b {
+  bottom: calc(36cqmin - 0.2em);
+  font-size: 40cqmin;
 }
 @container (max-width: 43px) {
   .sc-face-rings {
     display: none;
   }
-  .sc-face-figure text {
-    font-size: 44px;
-    transform: translateY(66px);
+  .sc-face .sc-face-letters b {
+    bottom: calc(34cqmin - 0.2em);
+    font-size: 44cqmin;
   }
 }
 .sc-face-mark {

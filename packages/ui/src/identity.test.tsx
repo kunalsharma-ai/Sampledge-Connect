@@ -48,7 +48,9 @@ describe('without a photo', () => {
 
   it('shows the person, the initials and the logo; a photo replaces all of it', () => {
     const { container, rerender } = render(<Avatar name="Riya Shah" userId="u1" />);
-    expect(container.querySelector('.sc-face text')?.textContent).toBe('RS');
+    expect(container.querySelector('.sc-face b')?.getAttribute('data-letters')).toBe('RS');
+    // A drawing, no words of the page: the name is read out instead.
+    expect(container.textContent).toBe('Riya Shah');
     expect(container.querySelector('.sc-face-mark')).not.toBeNull();
     rerender(<Avatar name="Riya Shah" userId="u1" src="/me.jpg" />);
     expect(container.querySelector('img')?.getAttribute('src')).toBe('/me.jpg');
