@@ -59,6 +59,11 @@ jobs:
   accessibility:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # One runner no longer gets through every test in an hour.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     services:
       mongo:
         image: mongo:7
@@ -98,7 +103,7 @@ jobs:
           (node scripts/dev-gateway.mjs > gateway.log 2>&1 &)
           for i in $(seq 60); do curl -sf localhost:8080/api/health/ready && curl -sf -o /dev/null localhost:8080/login && exit 0; sleep 2; done
           cat api.log web.log; exit 1
-      - run: pnpm --filter @sampledge/web e2e
+      - run: pnpm --filter @sampledge/web e2e --shard=${{ matrix.shard }}/3
         env:
           WEB_URL: http://localhost:8080
           API_URL: http://localhost:8080/api
@@ -106,7 +111,7 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: accessibility-report
+          name: accessibility-report-${{ matrix.shard }}
           path: |
             apps/web/playwright-report
             api.log

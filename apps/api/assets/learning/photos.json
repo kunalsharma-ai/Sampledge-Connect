@@ -259,6 +259,19 @@
       "link": "https://commons.wikimedia.org/wiki/File:Winter_Palace_Panorama_4.jpg"
     },
     {
+      "key": "newyork",
+      "kind": "place",
+      "en": ["New York"],
+      "hi": ["न्यूयॉर्क", "न्यूयार्क"],
+      "w": 900,
+      "h": 535,
+      "alt": "The new Brooklyn Bridge over a river full of ships",
+      "caption": "New York and the Brooklyn Bridge, 1883",
+      "credit": "Currier and Ives",
+      "licence": "Public domain",
+      "link": "https://commons.wikimedia.org/wiki/File:Currier_and_Ives_Brooklyn_Bridge2.jpg"
+    },
+    {
       "key": "boston",
       "kind": "place",
       "en": ["Boston"],
@@ -282,6 +295,72 @@
       "credit": "Antoine Taveneaux",
       "licence": "CC BY-SA 3.0",
       "link": "https://commons.wikimedia.org/wiki/File:Independence_Hall_10.jpg"
+    },
+    {
+      "key": "dante",
+      "kind": "person",
+      "en": ["Dante"],
+      "hi": ["दांते"],
+      "with": "poets?|Inferno|Divine|Florence|Florentine|Italian|Beatrice|poem|Virgil|Hell|Paradis\\w*|Comedy|Petrarch",
+      "w": 563,
+      "h": 860,
+      "alt": "Dante in profile with a red cap and a laurel wreath",
+      "caption": "Dante, painted about 1495",
+      "credit": "Sandro Botticelli",
+      "licence": "Public domain",
+      "link": "https://commons.wikimedia.org/wiki/File:Portrait_de_Dante.jpg"
+    },
+    {
+      "key": "akbar",
+      "kind": "person",
+      "en": ["Akbar"],
+      "hi": ["अकबर"],
+      "w": 637,
+      "h": 860,
+      "alt": "Akbar standing with a string of beads and a sword",
+      "caption": "The emperor Akbar, painted about 1630",
+      "credit": "Govardhan",
+      "licence": "Public domain",
+      "link": "https://commons.wikimedia.org/wiki/File:Govardhan._Akbar_With_Lion_and_Calf_ca._1630%2C_Metmuseum_%28cropped%29.jpg"
+    },
+    {
+      "key": "ashoka",
+      "kind": "person",
+      "en": ["Asoka", "Ashoka", "Aśoka"],
+      "hi": ["सम्राट अशोक"],
+      "w": 482,
+      "h": 860,
+      "alt": "Four stone lions back to back",
+      "caption": "The lion capital of Ashoka at Sarnath",
+      "credit": "Chrisi1964",
+      "licence": "CC BY-SA 4.0",
+      "link": "https://commons.wikimedia.org/wiki/File:Sarnath_capital.jpg"
+    },
+    {
+      "key": "shakuntala",
+      "kind": "person",
+      "en": ["Sakuntala", "Shakuntala", "Śakuntalā"],
+      "hi": ["शकुन्तला", "शकुंतला"],
+      "w": 525,
+      "h": 860,
+      "alt": "Shakuntala looks back among her friends",
+      "caption": "Shakuntala, 1898",
+      "credit": "Raja Ravi Varma",
+      "licence": "Public domain",
+      "link": "https://commons.wikimedia.org/wiki/File:Raja_Ravi_Varma_-_Mahabharata_-_Shakuntala.jpg"
+    },
+    {
+      "key": "lion",
+      "kind": "thing",
+      "en": ["lion", "lions"],
+      "hi": ["सिंह", "शेर"],
+      "w": 900,
+      "h": 675,
+      "alt": "A lion lying in dry grass",
+      "caption": "A lion in Namibia",
+      "credit": "Kevin Pluck",
+      "licence": "CC BY 2.0",
+      "link": "https://commons.wikimedia.org/wiki/File:Lion_waiting_in_Namibia.jpg"
     }
   ]
 }
