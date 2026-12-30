@@ -876,11 +876,12 @@ export function TopBar({
     <div
       role="banner"
       data-testid="top-bar"
+      data-full={connect ? undefined : ''}
       className="relative z-30 flex h-[52px] shrink-0 items-center gap-2 border-b border-border bg-surface-glass px-3 backdrop-blur-xl sm:px-4"
     >
       {connect ? null : <SeasonGarland />}
       {sectionId ? <SectionAmbientArt section={sectionKeyFor(sectionId)} inBar /> : null}
-      <span className="flex items-center gap-2 md:hidden">
+      <span className="sc-top-bar-logo flex items-center gap-2 md:hidden">
         {connect ? (
           <AnimatedLogo mode="intro" className="size-9 shrink-0" />
         ) : (
