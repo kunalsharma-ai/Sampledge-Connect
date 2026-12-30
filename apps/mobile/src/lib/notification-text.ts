@@ -24,6 +24,7 @@ const VERB: Record<NotificationKind, string> = {
   job_match: 'posted a job that fits you',
   job_application: 'is interested in your job',
   job_answer: 'answered your application',
+  job_share: 'shared a job with you',
   job_sent: 'received your application',
   job_interview: 'wrote about an interview',
   job_comment: 'wrote about a job',

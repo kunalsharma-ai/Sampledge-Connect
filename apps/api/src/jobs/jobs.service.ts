@@ -16,6 +16,8 @@ import {
   JobSettingsSchema,
   JobStateSchema,
   JobWishesSchema,
+  JOB_SHARES_PER_DAY,
+  ShareJobSchema,
   OnSchema,
   SENSITIVE_GROUPS,
   SaveJobSchema,
@@ -386,7 +388,6 @@ export class JobsService {
   async options(ctx: TenantContext, query: unknown): Promise<PeopleOption[]> {
     const q = parse(JobOptionsQuerySchema, query);
     const { net } = await this.browse(ctx);
-    if ((q.field === 'states' || q.field === 'cities') && !q.countries.length) return [];
     const hidden = await this.network.hiddenFor(ctx.userId);
     const [key, label] = (
       {
@@ -659,6 +660,28 @@ export class JobsService {
       { $set: { savedAt: on ? new Date() : null }, $setOnInsert: { seenAt: null } },
       { upsert: true },
     );
+  }
+
+  /** To one's own connections, as a notice that opens the job. */
+  async share(ctx: TenantContext, id: string, input: unknown): Promise<{ sent: number }> {
+    const to = [...new Set(parse(ShareJobSchema, input).to)];
+    const { net, j } = await this.visible(ctx, id);
+    if (stateOf(j) !== 'open') throw forbidden('Only an open job can be shared');
+    const hidden = await this.network.hiddenFor(ctx.userId);
+    const links = await net.network_connections
+      .find({ userId: ctx.userId, otherUserId: { $in: to } })
+      .toArray();
+    const ids = links.map((l) => l.otherUserId).filter((x) => !hidden.has(x));
+    if (ids.length !== to.length) throw forbidden('You can share with your connections only');
+    const today = await net.notifications.countDocuments({
+      actorId: ctx.userId,
+      kind: 'job_share',
+      createdAt: { $gt: new Date(Date.now() - DAY) },
+    } as never);
+    if (today + ids.length > JOB_SHARES_PER_DAY)
+      throw new AppError('RATE_LIMITED', 'You shared enough jobs for today');
+    for (const x of ids) await this.tell(net, 'job_share', 'share', id, ctx.userId, x, j.title);
+    return { sent: ids.length };
   }
 
   /** The job as this person may see it: open, or their own, or one they applied to. */
@@ -1095,6 +1118,7 @@ export class JobsService {
       job_application: `Is interested in your job: ${title}`,
       job_answer: `Answered your application: ${title}`,
       job_sent: `Your application arrived: ${title}`,
+      job_share: `Shared a job with you: ${title}`,
       job_interview: `Wrote about an interview: ${title}`,
       job_comment: `Wrote about ${title}`,
     }[kind];

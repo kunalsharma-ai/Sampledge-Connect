@@ -195,7 +195,6 @@ export class JobCompaniesService {
 
   private draftOf = (d: JobDraftDoc): JobDraft => ({
     draftId: d._id,
-    jobId: d.jobId,
     step: d.step,
     values: JSON.parse(d.data) as Record<string, unknown>,
     updatedAt: d.updatedAt.toISOString(),
@@ -211,7 +210,6 @@ export class JobCompaniesService {
     const { net } = await this.posting(ctx);
     const v = parse(SaveDraftSchema, input);
     const set = {
-      jobId: v.jobId,
       step: v.step,
       data: JSON.stringify(v.values),
       updatedAt: new Date(),

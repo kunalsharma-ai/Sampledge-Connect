@@ -5206,7 +5206,6 @@ export interface JobLogoDoc extends TenantOwned {
 }
 export interface JobDraftDoc extends TenantOwned {
   ownerId: string;
-  jobId: string | null;
   step: number;
   /** The form as JSON, as unfinished as it is. */
   data: string;

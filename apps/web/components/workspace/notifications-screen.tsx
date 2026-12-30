@@ -128,6 +128,7 @@ export const NOTIFICATION_KIND: Record<
   job_match: { icon: BriefcaseBusiness, verb: 'posted a job that fits you' },
   job_application: { icon: BriefcaseBusiness, verb: 'is interested in your job' },
   job_answer: { icon: BriefcaseBusiness, verb: 'answered your application' },
+  job_share: { icon: BriefcaseBusiness, verb: 'shared a job with you' },
   job_sent: { icon: BriefcaseBusiness, verb: 'received your application' },
   job_interview: { icon: BriefcaseBusiness, verb: 'wrote about an interview' },
   job_comment: { icon: BriefcaseBusiness, verb: 'wrote about a job' },

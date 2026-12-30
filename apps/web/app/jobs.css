@@ -1,0 +1,200 @@
+@layer components {
+  /*
+ * Jobs (docs/jobs.md), in the look of the rest of SampConnect: white cards on a soft wash, one coloured
+ * strip per card, small icons. Finding a job is blue to teal like the section's icon, hiring is violet.
+ * A category has its own two colours, dark enough for white words on both ends. Only transform and
+ * opacity move, for a quarter of a second, and nothing under reduced motion. Sizes follow the section
+ * (`@container jb`), not the window.
+ */
+  :root,
+  .jb {
+    --jm: #1d4ed8;
+    --jm2: #0a7f9e;
+    /* Readable on light and dark themes. */
+    --jm-ink: color-mix(in srgb, var(--jm) 62%, var(--sc-color-text));
+    --jb-ease: cubic-bezier(0.2, 0, 0, 1);
+  }
+  .jb[data-side='hire'] {
+    --jm: #6428c8;
+    --jm2: #a21caf;
+    --jm-ink: color-mix(in srgb, var(--jm) 62%, var(--sc-color-text));
+  }
+  .jb-room {
+    container: jb / inline-size;
+  }
+  .jb-wash {
+    background:
+      radial-gradient(
+        60% 420px at 0 0,
+        color-mix(in srgb, var(--jm) 11%, transparent),
+        transparent 75%
+      ),
+      radial-gradient(
+        55% 420px at 100% 0,
+        color-mix(in srgb, var(--jm2) 13%, transparent),
+        transparent 75%
+      ),
+      var(--sc-color-bg);
+  }
+  .jb-main {
+    color: #fff;
+    background: linear-gradient(100deg, var(--jm), var(--jm2));
+  }
+  .jb select {
+    appearance: none;
+    padding-inline-end: 2.5rem !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-size: 18px;
+    background-position: right 14px center;
+  }
+  [dir='rtl'] .jb select {
+    background-position: left 14px center;
+  }
+  .jb-cat {
+    color: #fff;
+    background: linear-gradient(100deg, var(--c), var(--c2));
+  }
+  /* A coloured field with thin circles, as in Network. */
+  .jb-field {
+    position: relative;
+    overflow: hidden;
+    color: #fff;
+    background:
+      radial-gradient(70% 130% at 100% 0, color-mix(in srgb, var(--c2) 90%, #fff), transparent 74%),
+      linear-gradient(110deg, var(--c), color-mix(in srgb, var(--c) 45%, var(--c2)));
+  }
+  .jb-field > * {
+    position: relative;
+  }
+  .jb-field > .jb-rings {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .jb-ink {
+    color: color-mix(in srgb, var(--c) 62%, var(--sc-color-text));
+  }
+  .jb-soft {
+    background: color-mix(in srgb, var(--c2) 11%, transparent);
+    color: color-mix(in srgb, var(--c) 45%, var(--sc-color-text));
+  }
+  .jb-card {
+    box-shadow: 0 2px 8px rgb(15 26 51 / 0.04);
+    transition:
+      box-shadow 0.2s var(--jb-ease),
+      border-color 0.2s var(--jb-ease);
+  }
+  .jb-lift:hover {
+    border-color: color-mix(in srgb, var(--c2) 55%, transparent);
+    box-shadow: 0 16px 30px -22px var(--c);
+  }
+  .jb-up {
+    animation: jb-up 0.3s var(--jb-ease) both;
+    animation-delay: calc(var(--n, 0) * 35ms);
+  }
+  .jb-drop {
+    animation: jb-drop 0.2s var(--jb-ease);
+  }
+  .jb-side {
+    animation: jb-side 0.3s var(--jb-ease) both;
+  }
+  .jb-pop {
+    animation: jb-pop 0.25s var(--jb-ease) both;
+  }
+  .jb-grow {
+    transform-origin: left;
+    animation: jb-grow 0.45s var(--jb-ease) both;
+    animation-delay: calc(var(--n, 0) * 60ms);
+  }
+  [dir='rtl'] .jb-grow {
+    transform-origin: right;
+  }
+  @keyframes jb-up {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+  @keyframes jb-drop {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+  @keyframes jb-side {
+    from {
+      opacity: 0;
+      transform: translateX(18px);
+    }
+  }
+  @keyframes jb-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.8);
+    }
+  }
+  @keyframes jb-grow {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .jb-up,
+    .jb-drop,
+    .jb-side,
+    .jb-pop,
+    .jb-grow {
+      animation: none;
+    }
+  }
+  html[data-motion='reduced'] :is(.jb-up, .jb-drop, .jb-side, .jb-pop, .jb-grow) {
+    animation: none;
+  }
+}
+
+/* Writing a description. */
+.jb-editor .ProseMirror {
+  min-height: var(--jb-editor-height, 7rem);
+  padding: 0.75rem 0.875rem;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+.jb-editor .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--sc-color-text-subtle);
+}
+.jb-text :is(h3, h4),
+.jb-editor .ProseMirror h3 {
+  font-weight: 700;
+  margin-top: 0.75em;
+}
+.jb-text > * + *,
+.jb-editor .ProseMirror > * + * {
+  margin-top: 0.5em;
+}
+.jb-text ul,
+.jb-editor .ProseMirror ul {
+  list-style: disc;
+  padding-inline-start: 1.25rem;
+}
+.jb-text ol,
+.jb-editor .ProseMirror ol {
+  list-style: decimal;
+  padding-inline-start: 1.4rem;
+}
+.jb-text li + li,
+.jb-editor .ProseMirror li + li {
+  margin-top: 0.25em;
+}
+.jb-text a,
+.jb-editor .ProseMirror a {
+  color: var(--jm-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

@@ -231,6 +231,11 @@ export class JobsController {
   save(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
     return this.svc.save(ctx, id, parse(OnSchema, body).on);
   }
+  @Post(':id/share')
+  @HttpCode(200)
+  share(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.svc.share(ctx, id, body);
+  }
   @Post(':id/apply')
   @HttpCode(200)
   apply(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {

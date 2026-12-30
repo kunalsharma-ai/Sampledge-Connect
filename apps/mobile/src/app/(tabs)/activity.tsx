@@ -202,6 +202,7 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   job_match: 'briefcase',
   job_application: 'briefcase',
   job_answer: 'briefcase',
+  job_share: 'briefcase',
   job_sent: 'briefcase',
   job_interview: 'briefcase',
   job_comment: 'briefcase',

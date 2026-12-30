@@ -357,12 +357,15 @@ export const JobStateSchema = z
   .strict();
 export const OnSchema = z.object({ on: z.boolean() }).strict();
 
+/** POST /v1/jobs/:id/share: only to one's own connections. */
+export const ShareJobSchema = z.object({ to: z.array(z.string().max(40)).min(1).max(20) }).strict();
+/** Jobs one person can send around in a day. */
+export const JOB_SHARES_PER_DAY = 60;
+
 /** A job that is being written: kept as it is, checked when it goes online. */
 export const SaveDraftSchema = z
   .object({
     draftId: z.string().max(40).nullable().default(null),
-    /** The job it changes; null: a new one. */
-    jobId: z.string().max(40).nullable().default(null),
     step: z.number().int().min(0).max(6),
     values: z.record(z.string().max(40), z.unknown()),
   })
@@ -371,7 +374,6 @@ export const SaveDraftSchema = z
 export type SaveDraft = z.input<typeof SaveDraftSchema>;
 export interface JobDraft {
   draftId: string;
-  jobId: string | null;
   step: number;
   values: Record<string, unknown>;
   updatedAt: string;
@@ -1001,6 +1003,11 @@ export const JobRemovalSchema = z.object({ reason: line(500, 3) }).strict();
 /** "₹40,000 to ₹60,000 a month"; null when the pay is not said. */
 export function salaryText(s: JobSalary | null, locale = 'en-IN'): string | null {
   if (!s) return null;
+  // As pay is said in India: "₹6 to 9 LPA".
+  if (s.currency === 'INR' && s.period === 'year' && s.min >= 100_000) {
+    const lakh = (n: number) => String(Math.round(n / 10_000) / 10);
+    return `₹${lakh(s.min)}${s.max && s.max !== s.min ? ` to ${lakh(s.max)}` : ''} LPA`;
+  }
   const money = (n: number) => {
     try {
       return new Intl.NumberFormat(locale, {

@@ -157,6 +157,7 @@ const ROUTES: PanelRoute[] = [
   { methods: 'GET PUT DELETE', path: '/v1/jobs/:id', section: 'jobs' },
   { methods: 'POST', path: '/v1/jobs/:id/state', section: 'jobs' },
   { methods: 'POST', path: '/v1/jobs/:id/save', section: 'jobs' },
+  { methods: 'POST', path: '/v1/jobs/:id/share', section: 'jobs' },
   { methods: 'POST DELETE', path: '/v1/jobs/:id/apply', section: 'jobs' },
   { methods: 'POST', path: '/v1/jobs/:id/comments/open', section: 'jobs' },
   { methods: 'GET POST', path: '/v1/jobs/:id/comments', section: 'jobs' },
