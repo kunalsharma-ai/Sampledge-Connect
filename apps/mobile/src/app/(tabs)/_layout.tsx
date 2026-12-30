@@ -20,6 +20,8 @@ import { WithSystemNotices } from '../../components/SystemNotices';
 import { ProtectionNotices } from '../../components/safety/ProtectionNotice';
 import { SideTransition } from '../../components/SideTransition';
 import { BusinessSideGuard } from '../../state/useBusiness';
+import type { LinkOpening } from '@sampledge/contracts';
+import { securityGate } from '../../lib/securityGate';
 
 /**
  * Mobile-first navigation (docs/navigation.md → "Phone"): five destinations on a custom bar that
@@ -76,6 +78,23 @@ export default function TabsLayout() {
       }),
     [engine],
   );
+  // Links (docs/security.md → Links): what MADP trusts, and a link of yours that was taken out.
+  useEffect(() => {
+    const load = () =>
+      void engine.security<LinkOpening>('GET', '/v1/security/links/settings').then(
+        (o) => securityGate.settings(o),
+        () => undefined,
+      );
+    load();
+    const timer = setInterval(load, 5 * 60_000);
+    const off = engine.events.on('security', (e) => {
+      if (e.kind === 'link_removed' && e.details) securityGate.show(e.details.security);
+    });
+    return () => {
+      clearInterval(timer);
+      off();
+    };
+  }, [engine]);
   useEffect(() => {
     if (!network) return;
     setInsightSender((events) => engine.sendInsightEvents(events));

@@ -3,7 +3,7 @@ import {
   GAME_POINTS_LABEL,
   GAME_REWARDS_TEXT,
   GAME_REWARDS_TITLE,
-  NON_REDEEMABLE_LABEL,
+  POINTS_LABEL,
   REWARDS_POLICY_TEXT,
   REWARDS_POLICY_TITLE,
   REWARDS_POLICY_VERSION,
@@ -31,7 +31,7 @@ import { Button } from '../Button';
 import { Text } from '../Text';
 
 /**
- * The rewards policy on the phone (docs/streaks.md → Not redeemable), the same three parts as on
+ * The rewards policy on the phone (docs/streaks.md → What points are for), the same three parts as on
  * the web (components/rewards/policy.tsx): the card, the small label beside a balance, and the
  * notice shown once per person. The words are in the contracts.
  */
@@ -67,7 +67,7 @@ export function RewardsPolicyCard({ about = 'all' }: { about?: About }) {
       <Text style={styles.white}>{w.text}</Text>
       <Side
         icon="ban"
-        label={about === 'games' ? GAME_POINTS_LABEL : NON_REDEEMABLE_LABEL}
+        label={POINTS_LABEL}
         text="Games, streaks, challenges, badges and learning. Used inside SampConnect only."
       />
       <Side
@@ -96,7 +96,7 @@ function Side({ icon, label, text }: { icon: Icon; label: string; text: string }
 }
 
 /** The permanent label beside a balance. Pressing it opens the whole policy. */
-export function NonRedeemable({
+export function PointsNote({
   about = 'games',
   onColour = false,
   style,
@@ -115,7 +115,7 @@ export function NonRedeemable({
       <Pressable
         accessibilityRole="button"
         accessibilityHint="Opens the rewards policy"
-        testID="non-redeemable"
+        testID="points-note"
         hitSlop={8}
         onPress={() => setOpen(true)}
         style={[
@@ -128,7 +128,7 @@ export function NonRedeemable({
       >
         <Ionicons name="shield-checkmark-outline" size={14} color={fg} />
         <Text variant="meta" style={{ color: fg, fontWeight: '700', flexShrink: 1 }}>
-          {about === 'games' ? GAME_POINTS_LABEL : NON_REDEEMABLE_LABEL}
+          {POINTS_LABEL}
         </Text>
         <Ionicons name="information-circle-outline" size={14} color={fg} />
       </Pressable>
@@ -165,7 +165,7 @@ function PolicySheet({
             <Fact icon="sparkles">Unlock looks and streak freezes in the app</Fact>
             <Fact icon="trophy">Climb levels and leaderboards</Fact>
             <Fact icon="ban">No cash, no withdrawal, no transfer</Fact>
-            <Fact icon="gift">No gift cards, no survey rewards</Fact>
+            <Fact icon="gift">Survey rewards stay separate</Fact>
           </ScrollView>
           <Button title="I understand" onPress={onClose} />
         </View>

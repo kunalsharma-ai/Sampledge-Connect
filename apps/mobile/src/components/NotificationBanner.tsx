@@ -236,7 +236,7 @@ export function NotificationBanner() {
       n,
       category: notificationCategoryOf({ kind: n.kind }),
       title: n.actorName ?? 'Someone',
-      body: `${notificationSays(n, false)}${n.preview ? `: ${n.preview}` : ''}`,
+      body: `${notificationSays(n, false).replace(/^· /, '')}${n.preview ? `: ${n.preview}` : ''}`,
       actorId: n.actorId,
       groupKey: `live:${n.liveId}`,
       otherMe: me,

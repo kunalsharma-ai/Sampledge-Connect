@@ -27,7 +27,6 @@ export function levelOf(code: SecurityFindingCode, p: SecurityPolicy): SecurityL
     case 'fake_login':
     case 'hidden_address':
     case 'script_link':
-    case 'download':
     case 'private_redirect':
       return 'high';
     case 'scanner_suspicious':
@@ -57,6 +56,8 @@ export function levelOf(code: SecurityFindingCode, p: SecurityPolicy): SecurityL
       return actionLevel(p.rules.shortLinks, 'suspicious');
     case 'unreachable':
       return actionLevel(p.rules.unreachable, 'suspicious');
+    case 'download':
+      return actionLevel(p.rules.downloads, 'suspicious');
     case 'new_domain':
       return actionLevel(p.rules.newDomains, 'suspicious');
     case 'too_big':

@@ -90,6 +90,31 @@ export class GameRewardsService {
     };
   }
 
+  /** MADP's one number here: most game points a day, from now on (docs/rewards-benefits.md). */
+  async setDailyCap(dailyCap: number, by: string): Promise<void> {
+    this.cache = null;
+    const now = new Date();
+    const config = await this.config(now);
+    if (config.dailyCap === dailyCap) return;
+    const v: Version = {
+      id: uuidv7(),
+      config: { ...config, dailyCap },
+      effectiveFrom: now,
+      createdAt: now,
+      createdBy: by,
+      note: 'Most game points a day, set in MADP',
+    };
+    await this.db.platformSettings.updateOne(
+      { _id: 'game-rewards' },
+      {
+        $push: { gameRewards: { $each: [v], $slice: -60 } },
+        $set: { updatedAt: now, updatedBy: by },
+      } as never,
+      { upsert: true },
+    );
+    this.cache = null;
+  }
+
   async set(ctx: TenantContext, body: unknown, ip: string | null): Promise<GameRewardConfigView> {
     await this.admins.assert(ctx, 'games.manage');
     const req = parse(SetGameRewardConfigSchema, body);

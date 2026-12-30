@@ -13,6 +13,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import {
+  LINK_ACTION_LABELS,
   SECURITY_ACTIONS,
   SECURITY_ACTION_LABELS,
   SECURITY_FINDINGS,
@@ -24,6 +25,7 @@ import {
   THREAT_CATEGORIES,
   THREAT_CATEGORY_LABELS,
   type AntivirusState,
+  isLinkRule,
   type SecurityAction,
   type SecurityIncidentQuery,
   type SecurityIncidentStatus,
@@ -710,15 +712,18 @@ function RuleRows({
             value={value(r)}
             onChange={(e) => onChange(r, e.target.value as SecurityAction)}
           >
-            {SECURITY_ACTIONS.map((a, k) => (
-              <option
-                key={a}
-                value={a}
-                disabled={!!least && k < SECURITY_ACTIONS.indexOf(least[r])}
-              >
-                {SECURITY_ACTION_LABELS[a]}
-              </option>
-            ))}
+            {SECURITY_ACTIONS.map((a, k) =>
+              // A link is never held: the reader is asked, or the link goes.
+              isLinkRule(r) && a === 'hold' && value(r) !== 'hold' ? null : (
+                <option
+                  key={a}
+                  value={a}
+                  disabled={!!least && k < SECURITY_ACTIONS.indexOf(least[r])}
+                >
+                  {(isLinkRule(r) ? LINK_ACTION_LABELS : SECURITY_ACTION_LABELS)[a]}
+                </option>
+              ),
+            )}
           </select>
         </li>
       ))}
@@ -889,7 +894,7 @@ function PlatformForm({
         />
         <ListField
           label="Trusted websites"
-          hint="No warnings for these. A list of dangerous websites still wins."
+          hint="These open without a question. A single dangerous page on them is still removed."
           value={p.trustedDomains}
           disabled={off}
           onChange={(v) => setP({ ...p, trustedDomains: v })}
@@ -904,8 +909,8 @@ function PlatformForm({
         <div>
           <p className="text-label text-text">Lists of dangerous websites</p>
           <p className="mb-1.5 text-meta text-text-muted">
-            Text files with one address per line, loaded every hour. Nothing is sent to them. Check
-            that their licence allows company use.
+            Text files with one address per line, loaded every few hours. Nothing is sent to them.
+            Check that their licence allows company use.
           </p>
           <div className="grid gap-2">
             {p.feeds.map((f, k) => {

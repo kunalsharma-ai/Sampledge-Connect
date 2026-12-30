@@ -20,6 +20,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/jobs' },
   // Community Posts (docs/community-posts.md): read and answer, never post.
   { prefix: '/v1/community-posts' },
+  // Rewards & Benefits (docs/rewards-benefits.md): your own wallet, rewards and turns.
+  { prefix: '/v1/benefits' },
   { prefix: '/v1/auth' },
   { prefix: '/v1/me' },
   // Maintenance and announcements are for everyone (docs/maintenance.md).

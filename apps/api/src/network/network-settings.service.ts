@@ -116,7 +116,20 @@ export class NetworkSettingsService {
   /** For the menu: what it is called and whether they have it. */
   async section(p: Omit<Who, 'userId'> | null) {
     const s = await this.current();
-    return { enabled: p ? (await this.partsOf(p)).enabled : s.enabled, name: s.name };
+    return {
+      enabled: p ? (await this.partsOf(p)).enabled : s.enabled,
+      name: s.name,
+      benefits: await this.benefitsOpen(),
+    };
+  }
+
+  private benefits: { at: number; v: boolean } | null = null;
+  /** Rewards & Benefits was switched on in MADP. Asked at most every half minute: it is for the menu only. */
+  private async benefitsOpen(): Promise<boolean> {
+    if (this.benefits && Date.now() - this.benefits.at < 30_000) return this.benefits.v;
+    const d = await (await this.network.scoped()).rb_settings.findOne({});
+    this.benefits = { at: Date.now(), v: !!d?.startedAt && d.settings?.enabled === true };
+    return this.benefits.v;
   }
 
   private async profile(userId: string): Promise<NetworkProfileDoc> {
@@ -139,6 +152,7 @@ export class NetworkSettingsService {
       enabled: mine.enabled,
       name: s.name,
       parts: mine.parts,
+      benefits: await this.benefitsOpen(),
       message: { min: s.message.min, max: s.message.max },
       audiences: s.audiences,
       allowance: await this.allowance(userId, mine.weekly, s),

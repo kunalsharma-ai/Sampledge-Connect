@@ -386,18 +386,19 @@ describe('comments', () => {
   });
   const path = () => `/v1/jobs/${j.jobId}/comments`;
   const list = async (s: Session) => (await as<JobComments>(s, 'GET', path())).body.items;
-  it('are text, and contact details in them are for who posted the job', async () => {
+  it('are text, and everybody who sees the job reads them as they were written', async () => {
     const r = await as(asha, 'POST', path(), {
       text: "I'm interested, call me on +91 98765 43210 or demo@example.invalid",
       interested: true,
     });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
-    expect((await list(boss))[0]).toMatchObject({ contact: true, masked: false, interested: true });
-    expect((await list(boss))[0]!.text).toContain('98765');
-    for (const s of [bela, app]) {
+    for (const s of [boss, bela, app]) {
       const [c] = await list(s);
-      expect(c).toMatchObject({ contact: false, masked: true, canDelete: false });
-      expect(c!.text).not.toMatch(/98765|example/);
+      expect(c).toMatchObject({
+        interested: true,
+        canDelete: s === boss,
+        text: "I'm interested, call me on +91 98765 43210 or demo@example.invalid",
+      });
     }
   });
   it('are answered by who posted the job, to one person', async () => {
@@ -406,8 +407,8 @@ describe('comments', () => {
       as(s, 'POST', path(), { text: 'Write to boss@example.com', replyTo: c!.commentId });
     expect((await answer(bela)).status).toBe(403);
     expect((await answer(boss)).status).toBe(200);
-    expect((await list(asha))[0]!.replies[0]).toMatchObject({ poster: true, masked: false });
-    expect((await list(bela))[0]!.replies[0]!.text).not.toContain('boss@');
+    expect((await list(asha))[0]!.replies[0]).toMatchObject({ poster: true });
+    expect((await list(bela))[0]!.replies[0]!.text).toContain('boss@example.com');
     expect(await soon(async () => (await news(asha)).some((n) => n.kind === 'job_comment'))).toBe(
       true,
     );

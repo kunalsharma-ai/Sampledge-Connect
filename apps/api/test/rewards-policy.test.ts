@@ -13,7 +13,7 @@ import {
 } from '@sampledge/contracts';
 import { api, registerTenant, startHarness, type Harness } from './harness.js';
 
-/** SampConnect's rewards stay in SampConnect (docs/streaks.md → Not redeemable). */
+/** Points stay in SampConnect and are no money (docs/streaks.md → What points are for). */
 let h: Harness;
 let me: Session;
 let mongo: MongoClient;
@@ -49,7 +49,7 @@ it('refuses every address that would take rewards out, signed in or not', async 
     }
 });
 
-it('marks everything earned and used as not redeemable, and the database takes nothing else', async () => {
+it('keeps points and survey rewards apart: the database takes no other ledger', async () => {
   await call('POST', '/v1/streaks/checkin');
   const ledger = mongo.db(h.dbName).collection('reward_ledger');
   await expect.poll(() => ledger.countDocuments({ userId: me.user.userId })).toBeGreaterThan(0);
@@ -63,16 +63,15 @@ it('marks everything earned and used as not redeemable, and the database takes n
     item: item.id,
   });
   expect(used.body.status).toBe('completed');
-  expect(await ledger.countDocuments({ redeemable: { $ne: false } })).toBe(0);
   expect(await ledger.countDocuments({ ledger: { $ne: 'engagement' } })).toBe(0);
   const summary = await call<RewardsSummary>('GET', '/v1/rewards/summary');
-  expect(summary.body).toMatchObject({ ledger: 'engagement', redeemable: false });
+  expect(summary.body).toMatchObject({ ledger: 'engagement' });
   const rows = await call<RewardTxnPage>('GET', '/v1/rewards/transactions');
   expect(rows.body.items.length).toBeGreaterThan(1);
-  for (const x of rows.body.items) expect(x.redeemable).toBe(false);
+  for (const x of rows.body.items) expect(x.ledger).toBe('engagement');
 
   const row = (await ledger.findOne({ userId: me.user.userId }))!;
-  for (const bad of [{ redeemable: true }, { ledger: 'survey' }]) {
+  for (const bad of [{ ledger: 'survey' }]) {
     await expect(ledger.updateOne({ _id: row._id }, { $set: bad })).rejects.toThrow(/validation/i);
     const { _id, ...rest } = row;
     await expect(ledger.insertOne({ ...rest, key: uuidv7(), ...bad })).rejects.toThrow(

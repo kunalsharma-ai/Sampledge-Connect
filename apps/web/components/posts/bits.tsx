@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { cn } from '@sampledge/ui';
+import { TextWithSigns } from '../security/link-safety';
 
 /** A small popover menu that closes on outside click and Escape. */
 export function PopMenu({
@@ -155,7 +156,9 @@ export function RichText({
       last = at + tok.length;
     }
     if (last < text.length) out.push(text.slice(last));
-    return out;
+    return out.map((x, k) =>
+      typeof x === 'string' ? <TextWithSigns key={`s${k}`} text={x} /> : x,
+    );
   }, [text, onTag, onMention]);
   return <span className={cn('whitespace-pre-wrap break-words', className)}>{parts}</span>;
 }

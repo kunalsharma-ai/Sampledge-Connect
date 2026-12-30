@@ -230,9 +230,6 @@ function partOfName(text: string, word: string, you: ReadonlySet<string>): boole
   return found;
 }
 
-const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"']+/giu;
-const IP_HOST = /^\d{1,3}(?:\.\d{1,3}){3}$|^\[[0-9a-f:]+\]$/i;
-
 function luhn(digits: string): boolean {
   let sum = 0;
   let dbl = false;
@@ -278,8 +275,8 @@ function verhoeff(num: string): boolean {
   return c === 0;
 }
 
-/** Things the engine knows without a dictionary: identity numbers, card numbers, bad links. */
-function builtins(text: string, surface: SafetySurface, settings: SafetySettings): SafetyMatch[] {
+/** Things the engine knows without a dictionary: identity and card numbers. */
+function builtins(text: string, surface: SafetySurface): SafetyMatch[] {
   const out: SafetyMatch[] = [];
   const b = (
     id: string,
@@ -300,7 +297,7 @@ function builtins(text: string, surface: SafetySurface, settings: SafetySettings
       support: false,
     });
   if (PUBLIC_SURFACES.includes(surface)) {
-    for (const m of text.matchAll(/(?<![\d-])(?:\d[ -]?){13,19}(?![\d-])/g)) {
+    for (const m of text.matchAll(/(?<![\d+-])(?:\d[ -]?){13,19}(?![\d-])/g)) {
       const d = m[0].replace(/\D/g, '');
       if (d.length >= 13 && d.length <= 19 && luhn(d) && !/^(\d)\1+$/.test(d)) {
         b('card_number', 'Payment card number', 'privacy', 3, 'number pattern');
@@ -316,28 +313,6 @@ function builtins(text: string, surface: SafetySurface, settings: SafetySettings
       b('pan', 'PAN number', 'privacy', 2, 'number pattern');
     if (/(?<!\d)(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}(?!\d)/.test(text))
       b('ssn', 'Social Security number', 'privacy', 3, 'number pattern');
-  }
-  const blocked = settings.links.blockedDomains;
-  for (const m of text.matchAll(URL_RE)) {
-    let host = '';
-    try {
-      host = new URL(m[0].startsWith('www.') ? `http://${m[0]}` : m[0]).hostname.toLowerCase();
-    } catch {
-      continue;
-    }
-    if (blocked.some((d) => host === d || host.endsWith(`.${d}`))) {
-      b('blocked_domain', `Blocked website (${host})`, 'spam', 3, 'link');
-      continue;
-    }
-    if (settings.links.blockIpLinks && IP_HOST.test(host)) {
-      b('ip_link', 'Link to a bare IP address', 'fraud_scams', 2, 'link');
-      continue;
-    }
-    if (
-      settings.links.blockLookalikeDomains &&
-      (host.split('.').some((l) => l.startsWith('xn--')) || /[^\x00-\x7f]/.test(host))
-    )
-      b('lookalike_link', `Look-alike web address (${host})`, 'fraud_scams', 3, 'link');
   }
   return out;
 }
@@ -583,7 +558,7 @@ export class CompiledEngine {
     const matches = [
       ...own.matches,
       ...(extra?.matches ?? []),
-      ...builtins(input.text, input.surface, s),
+      ...builtins(input.text, input.surface),
     ];
     // Split across messages: "f" "u" "c" "k", or "idi" "ot", sent one after another.
     const prev = (input.previous ?? []).filter(Boolean);
@@ -677,7 +652,7 @@ export class CompiledEngine {
           ? 'block_review'
           : 'block';
     if (decision === 'block' && s.categories[top.category]?.alwaysReview) decision = 'block_review';
-    // The engine's own checks (card numbers, links) protect the sender; they aren't misconduct.
+    // The engine's own checks (card numbers) protect the sender; they aren't misconduct.
     const strike = decision !== 'allow_flag' && top.severity >= 2 && top.kind !== 'builtin';
     return {
       ...base,

@@ -55,6 +55,8 @@ const TOPIC_OF: Record<NotificationCategory, NotificationTopic> = {
   jobs: 'work',
   community_posts: 'posts',
   games: 'games',
+  benefits: 'achievements',
+  benefit_offers: 'achievements',
   streaks: 'achievements',
   achievements: 'achievements',
   celebrations: 'celebrations',

@@ -827,22 +827,13 @@ export class JobsService {
     const show = (c: JobCommentDoc, first?: JobCommentDoc): JobComment[] => {
       const person = people.get(c.authorId);
       if (!person || hidden.has(c.authorId)) return [];
-      // Contact details are between who wrote them and who posted the job.
-      const between = [
-        ctx.userId === c.authorId,
-        ctx.userId === j.creatorId,
-        ctx.userId === first?.authorId,
-      ].some(Boolean);
-      const { text, found } = withoutContact(c.text);
       return [
         {
           commentId: c._id,
           person,
-          text: between ? c.text : text,
+          text: c.text,
           interested: c.interested,
           at: c.createdAt.toISOString(),
-          masked: found && !between,
-          contact: found && between,
           canDelete: c.authorId === ctx.userId || j.creatorId === ctx.userId,
           poster: c.authorId === j.creatorId,
           replies: first
@@ -1049,7 +1040,7 @@ export class JobsService {
     const c = ID.test(id) ? await net.job_comments.findOne({ _id: id }) : null;
     if (!c) throw notFound('Comment');
     await this.visible(ctx, c.jobId);
-    return { subjectUserId: c.authorId, snapshot: withoutContact(c.text).text };
+    return { subjectUserId: c.authorId, snapshot: withoutContact(c.text) };
   }
   /** Which of these are still there. */
   async alive(net: ScopedDb, jobs: string[], comments: string[]): Promise<Set<string>> {

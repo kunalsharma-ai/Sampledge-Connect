@@ -36,6 +36,7 @@ import {
   parseFormatting,
   splitCodeBlocks,
   splitLinks,
+  splitRemoved,
   avatarReactionKey,
   avatarReactionOf,
   reactionLabel,
@@ -47,6 +48,7 @@ import { EmojiPicker } from './emoji-picker';
 import { QuickAvatarReactions, ReactionFace } from '@/components/avatar/reaction';
 import { AvatarStickerDialog } from '@/components/avatar/stickers';
 import { nameOf, senderNameOf } from './helpers';
+import { RemovedLinkSign } from '../security/link-safety';
 import { CodeBlock } from './code-snippet';
 
 export const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
@@ -133,6 +135,12 @@ function InlineText({
   };
   // Links open in a new tab; mentions are found in the text between them.
   const withLinks = (chunk: string, key: string): React.ReactNode[] =>
+    splitRemoved(chunk).flatMap((p, k): React.ReactNode[] =>
+      p.removed
+        ? [<RemovedLinkSign key={`${key}-r${k}`} kind={p.removed} own={own} />]
+        : linksOf(p.text, `${key}-${k}`),
+    );
+  const linksOf = (chunk: string, key: string): React.ReactNode[] =>
     splitLinks(chunk).flatMap((l, j): React.ReactNode[] =>
       l.href
         ? [
@@ -153,7 +161,13 @@ function InlineText({
         : withMentions(l.text, `${key}-${j}`),
     );
   const spans = parseFormatting(text);
-  if (spans.length === 1 && !isStyled(spans[0]!) && !re && !findLinks(text).length)
+  if (
+    spans.length === 1 &&
+    !isStyled(spans[0]!) &&
+    !re &&
+    !findLinks(text).length &&
+    !splitRemoved(text).some((p) => p.removed)
+  )
     return <>{text}</>;
   return (
     <>

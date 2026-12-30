@@ -50,6 +50,8 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'streaks', label: 'Streaks & Rewards', side: 'social', features: ['streaks.rewards'] },
   // Rankings of every section (docs/rankings.md).
   { id: 'rankings', label: 'Rankings', side: 'social', features: ['streaks.rewards'] },
+  // Rewards & Benefits (docs/rewards-benefits.md): what points can be used for, run from MADP.
+  { id: 'benefits', label: 'Rewards & Benefits', side: 'social', features: ['streaks.rewards'] },
   { id: 'avatar', label: '3D Avatar Studio', side: 'social', features: ['avatar.studio'] },
   { id: 'publishing', label: 'Social Studio', side: 'social', features: ['social.publishing'] },
   {

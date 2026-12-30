@@ -52,6 +52,7 @@ import {
   useSheet,
   type IconName,
 } from './HubBits';
+import { openAddress } from '../../lib/openAddress';
 
 export const KIND_ICON: Record<HubPostKind, IconName> = {
   update: 'create-outline',
@@ -671,7 +672,7 @@ export const HubPostCard = memo(function HubPostCard({
               <Pressable
                 key={l.platform + l.account}
                 disabled={!l.url}
-                onPress={() => void Linking.openURL(l.url!)}
+                onPress={() => void openAddress(l.url!)}
                 accessibilityRole={l.url ? 'link' : undefined}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 28 }}
               >

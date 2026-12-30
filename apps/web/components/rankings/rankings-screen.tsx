@@ -34,7 +34,7 @@ import {
   type RankingsTarget,
   type RankingsView,
 } from '@/lib/rankings';
-import { NonRedeemable } from '../rewards/policy';
+import { PointsNote } from '../rewards/policy';
 import { GrowthDialog } from './growth-dialog';
 import { BOARD_LOOK, Counting, Face, Row, Stage, hasPoints, nameOfRow, scoreText } from './kit';
 import { PERIOD_WORD, rankLine } from './rank-card';
@@ -141,7 +141,7 @@ export function RankingsScreen({
             </div>
           ) : null}
           <div className="relative mt-3">
-            <NonRedeemable onColour about="all" />
+            <PointsNote onColour about="all" />
           </div>
         </header>
 
@@ -459,7 +459,7 @@ function Boards({
               </p>
             </div>
             {data.hidden ? <Button onClick={onSettings}>Join the boards</Button> : null}
-            {data.me && hasPoints(board) ? <NonRedeemable about="all" /> : null}
+            {data.me && hasPoints(board) ? <PointsNote about="all" /> : null}
           </div>
           {circle === 'country' && !home.prefs.country ? (
             <p className="rounded-2xl border border-dashed border-border-strong p-4 text-label font-normal text-text-muted">
@@ -614,7 +614,7 @@ function League({ onOpen }: { onOpen: (p: RankedPerson) => void }) {
           </React.Fragment>
         ))}
       </ol>
-      <NonRedeemable about="all" className="self-start" />
+      <PointsNote about="all" className="self-start" />
     </div>
   );
 }
@@ -691,7 +691,7 @@ function Daily({ onOpen }: { onOpen: (p: RankedPerson) => void }) {
           description="The first place of today is free."
         />
       )}
-      <NonRedeemable className="self-start" />
+      <PointsNote className="self-start" />
     </div>
   );
 }
@@ -768,7 +768,7 @@ function Following({
           </li>
         ))}
       </ul>
-      <NonRedeemable about="all" className="self-start" />
+      <PointsNote about="all" className="self-start" />
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { REWARDS_POLICY_TEXT } from './rewards-policy.js';
  *
  * A new version asks every member again the next time they open SampConnect.
  */
-export const SAM_TERMS_VERSION = '2027-01-01';
+export const SAM_TERMS_VERSION = '2027-01-02';
 export const SAM_TERMS_TITLE = 'SAM Network Terms and Conditions';
 /** Beside the box. The box is never ticked for the person. */
 export const SAM_CONSENT_LABEL = 'I have read and agree to the SAM Network Terms and Conditions.';
@@ -65,6 +65,8 @@ export const SAM_TERMS: readonly TextSection[] = [
     points: [
       'Someone can send you a message only after one of you sent a connection request and the other accepted it. Following somebody opens no chat. The only exception is a job you applied for, see Jobs.',
       'Messages between members are words, stickers, greeting cards, polls and games. Photos, documents, voice notes and other files cannot be sent, and there are no calls. You can send files only to your panel’s Support Team, and a CV with a job application.',
+      'You may share links, phone numbers, email addresses and social media accounts. We check links before they are delivered. A link that is known to be dangerous is taken out of the message, the rest of the message is still sent, and both sides see that a link was removed. For websites we don’t know, we show the real address and ask before it opens.',
+      'No check finds every bad link, so never share a password or a one-time code with anybody. You can report a link you don’t trust, and tell us if a link was removed by mistake.',
       'You can post a status for 24 hours: words, a photo or a short video. A private status is shown to your accepted connections only, a public one to everyone who uses SampConnect. Private is chosen unless you change it. Photos and videos are checked automatically, and a status that is reported can be hidden or removed.',
       'You can decline a request, remove a connection, block a person or report them at any time.',
     ],
@@ -80,7 +82,7 @@ export const SAM_TERMS: readonly TextSection[] = [
       'A CV is a PDF or Word file of up to 3 MB. Leave out what is not needed, such as identity numbers and health details. The person who posted the job can open and save it, so send it only when you trust the job.',
       'Only the person who posted a job can add documents to it. Others can read them on the screen but not download or share them. A screen can still be photographed, so add nothing confidential.',
       'After you applied, you and the person who posted the job can write to each other about that job, in text only. This does not make you connections.',
-      'Comments under a job are text only and seen by everybody who sees the job. A phone number or email address in a comment is shown only to the person who posted the job.',
+      'Comments under a job are text only and seen by everybody who sees the job. A phone number or email address you write in a comment can be read by everybody who sees the job.',
       'If your status says that you are looking for work, we may tell you about new jobs that fit your profile. You can switch this off in Settings.',
       'You can report a job or a comment. We may take it down and tell the person who posted it why.',
     ],
@@ -103,6 +105,10 @@ export const SAM_TERMS: readonly TextSection[] = [
     points: [
       REWARDS_POLICY_TEXT,
       'This applies to everything in SampConnect that gives points, now and later: games, streaks, challenges, badges, learning, events and invitations.',
+      'Rewards & Benefits shows what points can be used for: for example vouchers and offers of partners. What is there, what it costs and in which countries it is open can change. A reward is yours once it is shown as ready. If we cannot deliver it, your points come back.',
+      'Scratch cards and wheels show the chance of every result before you play. They are open only for adults, and only where the law allows them.',
+      'One person, one account. We can check or stop a reward, and take back points, when they were earned with more than one account, with a program, or by cheating.',
+      'A voucher follows the terms of the brand that issues it. For some offers we receive a commission from the partner; that is said beside the offer.',
       'Rewards for completed surveys are separate. They stay on your panel and follow the panel’s own reward rules.',
     ],
   },
@@ -186,6 +192,12 @@ export const SAM_FAQ: readonly Faq[] = [
       'To keep everyone safe. Files can carry viruses, unwanted pictures or private documents. That is why members can send each other words, stickers, greeting cards, polls and games, but no files, photos or voice notes. You can still send a file to your Support Team, and a CV with a job application.',
   },
   {
+    id: 'links',
+    question: 'Can I share links and phone numbers?',
+    answer:
+      'Yes. Links, phone numbers, email addresses and social media accounts can be shared freely. A link that is known to be dangerous is taken out, and the rest of your message is still sent. For websites we don’t know, the reader sees the real address and is asked before it opens. Never share a password or a one-time code with anybody.',
+  },
+  {
     id: 'jobs',
     question: 'How do jobs work?',
     answer:
@@ -229,11 +241,10 @@ export const SAM_FAQ: readonly Faq[] = [
   },
   {
     id: 'points',
-    question: 'Can I redeem the points I earn in games and streaks?',
+    question: 'What can I use the points from games and streaks for?',
     answer:
-      'No. ' +
       REWARDS_POLICY_TEXT +
-      ' You can use points inside SampConnect, for a new look or a streak freeze. Rewards for completed surveys are separate and stay on your panel.',
+      ' Your wallet in Rewards & Benefits shows how many points you can use. When a reward cannot be delivered, the points come back.',
   },
   {
     id: 'support',

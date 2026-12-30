@@ -69,6 +69,7 @@ export const TILE_LOOK: Record<string, string> = {
   avatar: 'avatar',
   streaks: 'streaks',
   rankings: 'rankings',
+  benefits: 'benefits',
   brain: 'brain',
   reading: 'reading',
   learning: 'learning',
@@ -329,6 +330,19 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       section: 'statuses',
       href: '/rankings' as Href,
     },
+    // Only once MADP switched it on (docs/rewards-benefits.md).
+    ...(section.benefits
+      ? [
+          {
+            key: 'benefits',
+            title: 'Rewards & Benefits',
+            icon: 'gift',
+            section: 'statuses',
+            href: '/benefits' as Href,
+            account: 'network',
+          } as MenuTile,
+        ]
+      : []),
     {
       key: 'games',
       title: 'Games',

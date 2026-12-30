@@ -40,6 +40,8 @@ export const KIND_META: Record<
   publishing: { icon: 'send', from: '#F43F5E', to: '#6366F1' },
   streaks: { icon: 'flame', from: '#F97316', to: '#EF4444' },
   achievements: { icon: 'trophy', from: '#F59E0B', to: '#EAB308' },
+  benefits: { icon: 'gift', from: '#7C3AED', to: '#DB2777' },
+  benefit_offers: { icon: 'gift', from: '#DB2777', to: '#F59E0B' },
   communities: { icon: 'people-circle', from: '#0D9488', to: '#2563EB' },
   announcements: { icon: 'megaphone', from: '#12825C', to: '#0E6B4B' },
   live: { icon: 'radio', from: '#C2185B', to: '#FF7A59' },

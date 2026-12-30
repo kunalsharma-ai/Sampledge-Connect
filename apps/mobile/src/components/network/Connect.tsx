@@ -43,12 +43,16 @@ export const useNetworkConfig = (): NetworkConfig | undefined =>
   useNet<NetworkConfig>(useInNetwork() ? '/v1/network/config' : null).data;
 
 /** What the Console calls the section and whether this person has it, in both accounts. */
-export function useNetworkSection(): { enabled: boolean; name: string } {
+export function useNetworkSection(): { enabled: boolean; name: string; benefits: boolean } {
   const network = useInNetwork();
   const config = useNetworkConfig();
   const link = useNet<NetworkLinkStatus>(network ? null : '/v1/network/link').data;
   const s = config ?? link?.section;
-  return { enabled: s?.enabled ?? true, name: s?.name ?? 'Network' };
+  return {
+    enabled: s?.enabled ?? true,
+    name: s?.name ?? 'Network',
+    benefits: s?.benefits ?? false,
+  };
 }
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;

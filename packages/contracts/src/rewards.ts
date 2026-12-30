@@ -31,7 +31,7 @@ import {
  *   which follows lifetime points.
  * - Points never expire. What can lapse is shown as expired: points over the daily cap that
  *   were not credited, and streak restore chances that ran out.
- * - Points are never redeemable (rewards-policy.ts; Kunal, 2026-12-29). They only unlock things in
+ * - Points are no money (rewards-policy.ts). Here they unlock things in
  *   the app: profile frames, name flairs, celebration effects and streak freezes. In code this is
  *   still called redeem, on screen it is Unlock.
  */

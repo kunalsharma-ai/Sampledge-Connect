@@ -39,8 +39,8 @@ which is not retried by the offline outbox.
 - Words split over several messages in the same chat (Redis, 2 minutes, up to 6 parts).
 - The same text sent to many chats in a few minutes counts as spam.
 - Chinese, Japanese, Korean and Thai are matched inside the text (no spaces between words).
-- Built-in checks: card numbers (Luhn), Aadhaar (Verhoeff), PAN and SSN on public surfaces only,
-  blocked web addresses, bare IP links and look-alike (punycode) hosts.
+- Built-in checks: card numbers (Luhn), Aadhaar (Verhoeff), PAN and SSN on public surfaces only.
+  Links are not judged here but in [security.md](security.md#links).
 
 ## Dictionaries and rules
 

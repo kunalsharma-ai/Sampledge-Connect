@@ -10,7 +10,7 @@ import {
 } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
 import { useRanking, useRankingsNav } from '@/lib/rankings';
-import { NonRedeemable } from '../rewards/policy';
+import { PointsNote } from '../rewards/policy';
 import { BOARD_LOOK, Counting, Face, hasPoints, nameOfRow, scoreText } from './kit';
 
 const START: Record<RankingBoardId, string> = {
@@ -113,7 +113,7 @@ export function RankCard({
       </button>
       {hasPoints(board) ? (
         <div className="relative -mt-1 px-4 pb-3 sm:px-5">
-          <NonRedeemable onColour about={board === 'games' ? 'games' : 'all'} />
+          <PointsNote onColour about={board === 'games' ? 'games' : 'all'} />
         </div>
       ) : null}
     </section>

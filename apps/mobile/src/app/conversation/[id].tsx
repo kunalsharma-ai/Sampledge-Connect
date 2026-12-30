@@ -619,7 +619,10 @@ function Conversation() {
         // A file or link that got through but looks dangerous (docs/security.md).
         return void (async () => {
           for (const body of reportableOf(m))
-            await engine.security('POST', '/v1/security/reports', body);
+            await engine.security('POST', '/v1/security/reports', {
+              ...body,
+              ...(m.messageId ? { messageId: m.messageId } : {}),
+            });
         })().then(
           () =>
             Alert.alert(

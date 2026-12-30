@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { NonRedeemable, RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
+import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
 import { isConnect } from '@/lib/connect';
 import {
   ArrowLeft,
@@ -346,7 +346,7 @@ function Landing({
             personal bests and challenge {isConnect() ? 'your connections' : 'your team'}. Every
             score is checked by the server.
           </p>
-          <NonRedeemable onColour className="mt-1 self-start" />
+          <PointsNote onColour className="mt-1 self-start" />
         </div>
         <div className="relative mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <HeroStat icon={Flame} label="Days in a row" value={data.totals.streak} />

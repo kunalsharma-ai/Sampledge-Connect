@@ -129,6 +129,9 @@ export const NOTIFICATION_KIND: Record<
   // Community Posts (docs/community-posts.md).
   cpost_new: { icon: Megaphone, verb: 'has a new post' },
   cpost_share: { icon: Megaphone, verb: 'shared a post with you' },
+  // Rewards & Benefits (docs/rewards-benefits.md): the preview says it all.
+  benefit_order: { icon: Gift, verb: '· news about your reward' },
+  benefit_news: { icon: Gift, verb: '· something new for you' },
   // People discovery (docs/discovery.md).
   invite_joined: { icon: PartyPopper, verb: 'joined through your invite' },
   prospect_reminder: { icon: AlarmClock, verb: 'is on your To invite list' },

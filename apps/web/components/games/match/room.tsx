@@ -35,7 +35,7 @@ import { EXTENSION_OPT_OUT } from '@/lib/extension-optout';
 import { useGamesApi } from '@/lib/games-hub';
 import { ConfirmDialog } from '../confirm-dialog';
 import { openMatchRoom, useFinder } from './finder';
-import { NonRedeemable } from '../../rewards/policy';
+import { PointsNote } from '../../rewards/policy';
 import { PlayerFace } from './player-face';
 import './match.css';
 
@@ -284,7 +284,7 @@ export function MatchAfter({
   };
   return (
     <div className="flex flex-col items-center gap-3" data-testid="match-after">
-      <NonRedeemable />
+      <PointsNote />
       <div className="text-body font-semibold">
         {theirs && !mine ? `${name} wants another round!` : 'Want another challenge?'}
       </div>

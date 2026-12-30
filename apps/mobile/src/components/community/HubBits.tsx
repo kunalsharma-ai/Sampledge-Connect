@@ -18,7 +18,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import {
   Alert,
   Image,
-  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -39,6 +38,7 @@ import { OptionsSheet } from '../ChatSpaces';
 import { GroupIconView, type GroupIconDraft } from '../GroupIcon';
 import { useOpenProfile } from '../PersonLink';
 import { Text } from '../Text';
+import { openAddress } from '../../lib/openAddress';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 const HAIR = StyleSheet.hairlineWidth;
@@ -341,7 +341,7 @@ export function HubText({
                     ? openChannel(p.channelId)
                     : p.t === 'tag'
                       ? openTag(p.text.slice(1).toLowerCase())
-                      : void Linking.openURL(p.text)
+                      : void openAddress(p.text)
               }
             >
               {p.text}
