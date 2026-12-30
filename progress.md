@@ -6,6 +6,7 @@ Docs: discovery.md → Looks.
 Decisions (Kunal 2026-12-30): few colours; the member chooses; Spotlight is the default; no points for it.
 Tests: contracts/network-look, e2e/connect; looked at in the full app and in a panel, computer and phone size, light and dark.
 Pending: the phone app (its Network is a screen of its own).
+
 # Progress: Daily News, country filter and no stored news (branch claude/project-thread-m7pypi)
 
 Done, web (full app and panels): country filter with flags and search, default country, 14 categories, language, publisher and
