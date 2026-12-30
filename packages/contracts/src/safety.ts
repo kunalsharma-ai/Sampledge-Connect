@@ -781,11 +781,6 @@ export const SafetySettingsSchema = z.object({
       unanswered: z.number().int().min(0).max(500).default(30),
     })
     .default(() => ({ enabled: true, messages: 6, windowMinutes: 10, unanswered: 30 })),
-  links: z.object({
-    blockedDomains: z.array(z.string().trim().toLowerCase().max(253)).max(5000).default([]),
-    blockIpLinks: z.boolean().default(true),
-    blockLookalikeDomains: z.boolean().default(true),
-  }),
   files: z.object({
     /** File types that can't be shared at all (checked by name; double extensions included). */
     blockedExtensions: z.array(z.string().trim().toLowerCase().max(16)).max(200).default([]),

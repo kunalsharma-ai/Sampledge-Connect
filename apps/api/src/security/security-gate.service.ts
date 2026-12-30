@@ -4,10 +4,14 @@ import { Readable } from 'node:stream';
 import type { Request } from 'express';
 import type { Redis } from 'ioredis';
 import {
+  LINK_REMOVED_WORDS,
   SAFETY_SURFACE_LABELS,
   SECURITY_FINDINGS,
   extensionOf,
+  isTrustedLink,
+  onWebsite,
   securityWords,
+  type LinkOpening,
   type LinkVerdict,
   type SafetySurface,
   type SecurityFindingCode,
@@ -16,16 +20,19 @@ import {
   type SecurityPolicy,
 } from '@sampledge/contracts';
 import { AppError } from '../common/errors.js';
+import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { FILE_STORAGE, type FileStorage } from '../attachments/file-storage.js';
 import type { AttachmentDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { encryptSecret, decryptSecret } from '../integration-settings/cipher.js';
+import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
 import { limiter } from '../safety/media/tools.js';
 import { Antivirus } from './antivirus.service.js';
 import { clamFinding } from './clamd.js';
 import { inspectFile, type ByteSource, type Inspection } from './file-inspect.js';
 import { trickyName } from './file-type.js';
+import { carried, isolate, signFor, type Found } from './isolate.js';
 import { Incidents } from './incidents.service.js';
 import { verdictOf } from './levels.js';
 import { inspectLink, isInternal, openLink, type LinkOpener } from './link-inspect.js';
@@ -33,6 +40,18 @@ import { qrLinks } from './qr.js';
 import { Reputation } from './reputation.service.js';
 import { SecuritySettings } from './security-settings.service.js';
 import { securityStore, type FileVerdictDoc } from './store.js';
+
+type NoticeFacts = Pick<SecurityNotice, 'subject' | 'item' | 'destination' | 'ref' | 'ackToken'> & {
+  level: SecurityLevel;
+  codes: SecurityFindingCode[];
+};
+interface BadLink {
+  url: string;
+  endsAt: string | null;
+  level: SecurityLevel;
+  codes: SecurityFindingCode[];
+}
+const isDangerous = (l: SecurityLevel) => l === 'high' || l === 'critical';
 
 /** Raise when the file inspector learns something: files checked with older rules are checked again. */
 export const RULES_VERSION = 1;
@@ -55,6 +74,8 @@ export interface Going {
   surface: SafetySurface | string;
   conversationId?: string | null;
   attachmentId?: string | null;
+  /** The message it is in, as the sender's app named it. */
+  messageRef?: string | null;
   /** Read for its words and thrown away: scripts in it never reach anybody, the rest still counts. */
   readOnce?: boolean;
 }
@@ -104,9 +125,26 @@ export class SecurityGate {
     private readonly antivirus: Antivirus,
     private readonly reputation: Reputation,
     private readonly incidents: Incidents,
+    private readonly realtime: RealtimePublisher,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
-  ) {}
+    @Inject(APP_CONFIG) cfg: AppConfig,
+  ) {
+    // Our own address, also where it is a company's own domain.
+    this.own = [cfg.PUBLIC_WEB_URL].flatMap((u) => {
+      try {
+        return u ? [new URL(u).hostname] : [];
+      } catch {
+        return [];
+      }
+    });
+  }
+
+  private readonly own: string[];
+  private async linkPolicy(tenantId: string | null): Promise<SecurityPolicy> {
+    const p = await this.settings.for(tenantId);
+    return { ...p, trustedDomains: [...p.trustedDomains, ...this.own] };
+  }
 
   private get col() {
     return securityStore(this.db);
@@ -384,70 +422,129 @@ export class SecurityGate {
   // ─── links ────────────────────────────────────────────────────────────────
 
   /**
-   * Checks addresses before they are sent. `open: false` only reads them (notes that save on
-   * every key press); everything sent to people is opened on the server first.
+   * Links in what somebody writes (docs/security.md → Links). Only a dangerous one is taken out, and
+   * a sign says so; everything else in `body` stays as it was written and goes out. Changes `body`
+   * in place. Throws only for a field that is nothing but the dangerous address.
    */
-  async links(
+  async clean(
     who: Sender,
-    urls: string[],
+    body: unknown,
     going: Going,
-    opts: { open?: boolean; count?: boolean } = {},
-  ) {
-    const list = [...new Set(urls)].filter((u) => !isInternal(u));
-    if (!list.length) return;
-    const policy = await this.settings.for(who.tenantId);
-    const seen = await Promise.all(
-      list.map(async (url, i) => ({
-        url,
-        ...(await this.address(url, opts.open !== false && i < LINKS_PER_SEND, policy)),
-      })),
-    );
-    let worst: ((typeof seen)[number] & ReturnType<typeof verdictOf>) | null = null;
-    for (const s of seen) {
-      const key = linkKey(s.url);
-      const ruling = await this.ruling(who.tenantId, key);
-      const codes: SecurityFindingCode[] = ruling.deny ? ['blocklisted'] : s.findings;
-      const v = verdictOf(codes, policy);
-      if (opts.count !== false) await this.count(who.tenantId, 'links', v.level);
-      if (ruling.covers(v.level)) continue;
-      if (v.level === 'low' && (opts.open === false || (await this.acknowledged(who, key))))
-        continue;
-      if (!worst || RANK.indexOf(v.level) > RANK.indexOf(worst.level)) worst = { ...s, ...v };
+    opts: { open?: boolean; count?: boolean; links?: Found[] } = {},
+  ): Promise<void> {
+    const found = opts.links ?? carried(body).links;
+    if (!found.length) return;
+    const bad = await this.dangerous(who, found, opts);
+    if (!bad.length) return;
+    const left = new Set(isolate(body, new Map(bad.map((b) => [b.url, signFor(b.codes)]))));
+    const refused = bad.find((b) => left.has(b.url));
+    // Notes that save on every key press would fill the records.
+    if (opts.count === false && !refused) return;
+    for (const b of bad) {
+      if (refused && b !== refused) continue;
+      const i = await this.record(who, b, going, !refused);
+      const notice = this.linkNotice(b, i.ref);
+      if (refused) throw this.refusal(notice);
+      if (who.tenantId && who.userId)
+        this.realtime.toUser(who.tenantId, who.userId, 'security:changed', {
+          kind: 'link_removed',
+          message: LINK_REMOVED_WORDS.title,
+          details: { security: { ...notice, ...LINK_REMOVED_WORDS, rule: 'removed' } },
+        });
     }
-    if (!worst) return;
-    const key = linkKey(worst.url);
-    const incident = await this.incidents.record({
+  }
+
+  /** The same for one text that is not a request body: chat over the live connection, copies. */
+  async cleanText(who: Sender, text: string, going: Going): Promise<string> {
+    const box = { text };
+    await this.clean(who, box, going, { count: true });
+    return box.text;
+  }
+
+  /**
+   * The last look before something is stored: quiet unless a dangerous link is still in it. Every
+   * path takes them out first, so this only stops a path that forgot to.
+   */
+  async links(who: Sender, urls: string[], going: Going): Promise<void> {
+    const list = [...new Set(urls)].map((url) => ({ url, bare: false }));
+    const [bad] = await this.dangerous(who, list, { count: false });
+    if (!bad) return;
+    const i = await this.record(who, bad, going, false);
+    throw this.refusal(this.linkNotice(bad, i.ref));
+  }
+
+  private async dangerous(
+    who: Sender,
+    found: Found[],
+    opts: { open?: boolean; count?: boolean },
+  ): Promise<BadLink[]> {
+    const policy = await this.linkPolicy(who.tenantId);
+    if (!policy.links.scan) return [];
+    const list = found.filter((f) => !isInternal(f.url));
+    const seen = await Promise.all(
+      list.map(async (f, i): Promise<BadLink[]> => {
+        const s = await this.address(
+          f.url,
+          !f.bare && opts.open !== false && i < LINKS_PER_SEND,
+          policy,
+        );
+        const ruling = await this.ruling(who.tenantId, linkKey(f.url));
+        const v = verdictOf(ruling.deny ? ['blocklisted', ...s.findings] : s.findings, policy);
+        const bad = isDangerous(v.level) && !ruling.covers(v.level);
+        if (opts.count !== false && !f.bare)
+          await this.count(who.tenantId, 'links', bad ? v.level : 'safe');
+        return bad ? [{ url: f.url, endsAt: s.endsAt, ...v }] : [];
+      }),
+    );
+    return seen.flat();
+  }
+
+  private async record(who: Sender, b: BadLink, going: Going, removed: boolean) {
+    return this.incidents.record({
       who,
       going: await this.placeOf(who, going),
       conversationId: going.conversationId ?? null,
+      messageRef: going.messageRef ?? null,
       attachmentId: null,
-      key,
+      key: linkKey(b.url),
       subject: 'link',
-      level: worst.level,
-      findings: worst.codes,
-      link: { address: worst.url, endsAt: worst.endsAt },
+      level: b.level,
+      findings: b.codes,
+      link: { address: b.url, endsAt: b.endsAt },
       scanner: null,
-      keepDays: policy.quarantineDays,
-    });
-    throw this.block({
-      subject: 'link',
-      level: worst.level,
-      item: worst.url,
-      destination: worst.endsAt,
-      codes: worst.codes,
-      ref: incident.ref,
-      ackToken: worst.level === 'low' ? await this.ackToken(who, key) : null,
+      keepDays: 0,
+      did: removed ? 'Link removed, the rest was delivered' : 'Refused: only a dangerous link',
     });
   }
 
-  /** For the message box and the "you are leaving SampConnect" question. Stops nothing itself. */
+  private linkNotice(b: BadLink, ref: string): SecurityNotice {
+    return this.notice({
+      subject: 'link',
+      level: b.level,
+      item: b.url,
+      destination: b.endsAt,
+      codes: b.codes,
+      ref,
+      ackToken: null,
+    });
+  }
+
+  /** What an app needs to open trusted websites at once. */
+  async opening(tenantId: string | null): Promise<LinkOpening> {
+    const p = await this.linkPolicy(tenantId);
+    return { warn: p.links.warn, reports: p.links.reports, trusted: p.trustedDomains };
+  }
+
+  /** For the "this website is not verified" question before a link opens. Stops nothing itself. */
   async verdict(who: Sender, url: string): Promise<LinkVerdict> {
-    const policy = await this.settings.for(who.tenantId);
-    const r = isInternal(url)
-      ? { findings: [], endsAt: null }
-      : await this.address(url, true, policy);
+    const policy = await this.linkPolicy(who.tenantId);
+    const r =
+      isInternal(url) || !policy.links.scan
+        ? { findings: [], endsAt: null }
+        : await this.address(url, true, policy);
     const ruling = await this.ruling(who.tenantId, linkKey(url));
     const v = verdictOf(ruling.deny ? ['blocklisted'] : r.findings, policy);
+    const level = ruling.covers(v.level) ? 'safe' : v.level;
     const host = (a: string) => {
       try {
         return new URL(a).hostname;
@@ -457,7 +554,12 @@ export class SecurityGate {
     };
     return {
       url,
-      level: ruling.covers(v.level) ? 'safe' : v.level,
+      level,
+      trust: isDangerous(level)
+        ? 'dangerous'
+        : isTrustedLink(r.endsAt ?? url, policy.trustedDomains)
+          ? 'trusted'
+          : 'unknown',
       host: host(url),
       destination: r.endsAt ? host(r.endsAt) : null,
       reasons: [...new Set(v.codes.map((c) => SECURITY_FINDINGS[c].text))].slice(0, 4),
@@ -472,14 +574,19 @@ export class SecurityGate {
   ): Promise<{ findings: SecurityFindingCode[]; endsAt: string | null }> {
     const listed = (address: string, list: string[]) => {
       try {
-        const h = new URL(address).hostname;
-        return list.some((d) => h === d || h.endsWith(`.${d}`));
+        return onWebsite(new URL(address).hostname, list);
       } catch {
         return false;
       }
     };
-    if (listed(url, policy.blockedDomains) || this.reputation.onList(url))
-      return { findings: ['blocklisted'], endsAt: null };
+    // A website somebody trusted by name is not dropped because a downloaded list names all of it;
+    // a single bad page on it still counts.
+    const knownBad = (a: string) =>
+      listed(a, policy.blockedDomains) ||
+      this.reputation.onList(a, listed(a, policy.trustedDomains));
+    if (knownBad(url)) return { findings: ['blocklisted'], endsAt: null };
+    // Nothing to find out: well known, and it doesn't pass anybody on.
+    if (isTrustedLink(url, policy.trustedDomains)) return { findings: [], endsAt: null };
     const id = linkKey(url);
     const known = await this.col.links.findOne({ _id: id, expiresAt: { $gt: new Date() } });
     let findings: SecurityFindingCode[];
@@ -509,8 +616,7 @@ export class SecurityGate {
       }
     }
     const end = hops.length > 1 ? hops.at(-1)! : null;
-    if (hops.some((h) => listed(h, policy.blockedDomains) || this.reputation.onList(h)))
-      findings = [...findings, 'blocklisted'];
+    if (hops.some(knownBad)) findings = [...findings, 'blocklisted'];
     // A trusted website is not questioned, unless it leads somewhere else or a list names it.
     else if (listed(url, policy.trustedDomains) && (!end || listed(end, policy.trustedDomains)))
       findings = findings.filter((c) => c === 'reputation' || c === 'script_link');
@@ -557,30 +663,28 @@ export class SecurityGate {
 
   // ─── helpers ──────────────────────────────────────────────────────────────
 
-  private block(
-    n: Pick<SecurityNotice, 'subject' | 'item' | 'destination' | 'ref' | 'ackToken'> & {
-      level: SecurityLevel;
-      codes: SecurityFindingCode[];
-    },
-    retryAfterMs?: number,
-  ): AppError {
-    const words = securityWords(n.subject, n.level);
-    const notice: SecurityNotice = {
+  private notice(n: NoticeFacts): SecurityNotice {
+    return {
       subject: n.subject,
       level: n.level as SecurityNotice['level'],
-      ...words,
+      ...securityWords(n.subject, n.level),
       item: n.item.slice(0, 500),
       destination: n.destination,
       reasons: [...new Set(n.codes.map((c) => SECURITY_FINDINGS[c].text))].slice(0, 4),
       ref: n.ref,
       ackToken: n.ackToken,
     };
+  }
+  private refusal(notice: SecurityNotice, retryAfterMs?: number): AppError {
     return new AppError(
-      n.level === 'pending' ? 'SCAN_PENDING' : 'SECURITY_BLOCKED',
-      `${words.title}. ${notice.reasons[0] ?? ''}`.trim(),
+      notice.level === 'pending' ? 'SCAN_PENDING' : 'SECURITY_BLOCKED',
+      `${notice.title}. ${notice.reasons[0] ?? ''}`.trim(),
       { reason: 'security', security: notice },
       retryAfterMs,
     );
+  }
+  private block(n: NoticeFacts, retryAfterMs?: number): AppError {
+    return this.refusal(this.notice(n), retryAfterMs);
   }
 
   private async placeOf(who: Sender, g: Going): Promise<string> {

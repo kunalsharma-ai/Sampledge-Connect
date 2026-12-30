@@ -374,8 +374,6 @@ export interface CpComment {
   text: string;
   at: string;
   mine: boolean;
-  /** A phone number, an address or a link was taken out. */
-  masked: boolean;
 }
 export interface CpComments {
   items: CpComment[];

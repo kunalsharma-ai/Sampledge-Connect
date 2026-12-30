@@ -940,7 +940,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
     try {
       const token = await getAccessToken();
       for (const body of reportableOf({ text: m.content.text, attachments: m.attachments }))
-        await apiRequest('POST', '/v1/security/reports', { token, body });
+        await apiRequest('POST', '/v1/security/reports', {
+          token,
+          body: { ...body, ...(m.messageId ? { messageId: m.messageId } : {}) },
+        });
       toast({
         title: 'Reported. Thank you.',
         description: 'A security admin will check it. Don’t open it until then.',

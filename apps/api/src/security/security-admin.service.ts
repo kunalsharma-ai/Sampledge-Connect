@@ -1,25 +1,37 @@
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { Filter } from 'mongodb';
 import {
+  LINK_REPORT_REASONS,
+  MadpLinkPolicySchema,
+  SECURITY_FINDINGS,
   SECURITY_LEVEL_INFO,
   SecurityDecisionSchema,
   SecurityIncidentQuerySchema,
   SecurityPolicySchema,
   SecurityReportSchema,
   WorkspaceSecurityPolicySchema,
+  WebsiteDecisionSchema,
   platformCan,
   tenantCan,
+  type IncidentView,
   type LinkVerdict,
+  type MadpLinkPage,
+  type MadpLinkPolicy,
+  type MadpLinkRecord,
+  type MadpSecurity,
+  type SecurityPolicy,
   type SecurityIncidentPage,
   type SecurityOverview,
   type ThreatIncident,
 } from '@sampledge/contracts';
+import { linkHref } from '@sampledge/contracts';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { decryptSecret } from '../integration-settings/cipher.js';
+import { NetworkTenant } from '../network/network-tenant.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
@@ -34,10 +46,34 @@ import { securityStore, type IncidentDoc } from './store.js';
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const WAITING = ['held', 'escalated'] as const;
+const DECIDED = ['released', 'cleared', 'confirmed'] as const;
+const VIEWS: Record<Exclude<IncidentView, 'all'>, Filter<IncidentDoc>> = {
+  reported: { 'reports.reason': { $in: LINK_REPORT_REASONS.filter((r) => r !== 'mistake') } },
+  pending: {
+    $or: [
+      { status: { $in: [...WAITING] } },
+      { 'reports.reason': 'mistake', status: { $nin: [...DECIDED] } },
+    ],
+  },
+  blocked: { status: { $in: ['blocked', 'confirmed'] } },
+  mistakes: { $or: [{ 'reports.reason': 'mistake' }, { status: 'released' }] },
+};
 
-/** Whose incidents someone sees. */
+/** Who acts, and where that is written down. */
+interface Actor {
+  id: string;
+  name: string;
+  log(e: {
+    action: string;
+    incidentId: string;
+    tenantId: string | null;
+    metadata: Record<string, unknown>;
+  }): Promise<unknown>;
+}
+
+/** Whose incidents someone sees. `only`: MADP sees the shared network's links, no workspace's. */
 type Scope =
-  | { kind: 'platform'; decide: boolean }
+  | { kind: 'platform'; decide: boolean; only?: string }
   | { kind: 'workspace'; tenantId: string; decide: boolean; people: string[] | null };
 
 /** Security Command Center: Console, workspace Settings and the person's own list (docs/security.md). */
@@ -58,6 +94,7 @@ export class SecurityAdmin implements OnModuleInit {
     private readonly notifications: NotificationsService,
     private readonly realtime: RealtimePublisher,
     private readonly rateLimit: RateLimitService,
+    private readonly network: NetworkTenant,
   ) {}
 
   private get col() {
@@ -105,14 +142,39 @@ export class SecurityAdmin implements OnModuleInit {
   }
 
   private within(s: Scope): Filter<IncidentDoc> {
-    if (s.kind === 'platform') return {};
+    if (s.kind === 'platform') return s.only ? { tenantId: s.only, subject: 'link' } : {};
     return { tenantId: s.tenantId, ...(s.people ? { userId: { $in: s.people } } : {}) };
   }
 
   // ─── incidents ────────────────────────────────────────────────────────────
 
+  private async actorOf(ctx: TenantContext, s: Scope): Promise<Actor> {
+    if (s.kind === 'platform')
+      return {
+        id: ctx.userId,
+        name: 'SampConnect security',
+        log: ({ incidentId: _, ...e }) => this.platformAudit.record({ ctx, ...e }),
+      };
+    const me = await this.db
+      .for(ctx.tenantId)
+      .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } });
+    return {
+      id: ctx.userId,
+      name: me?.displayName ?? 'Security admin',
+      log: ({ incidentId, tenantId: _, ...e }) =>
+        this.audit.record({
+          tenantId: s.tenantId,
+          actorId: ctx.userId,
+          target: { type: 'security_incident', id: incidentId },
+          ...e,
+        }),
+    };
+  }
+
   async list(ctx: TenantContext, where: 'platform' | 'workspace', query: unknown) {
-    const s = await this.scope(ctx, where);
+    return this.listIn(await this.scope(ctx, where), query);
+  }
+  private async listIn(s: Scope, query: unknown) {
     const q = parse(SecurityIncidentQuerySchema, query);
     const and: Filter<IncidentDoc>[] = [this.within(s)];
     if (q.from) and.push({ at: { $gte: new Date(`${q.from}T00:00:00Z`) } });
@@ -122,6 +184,7 @@ export class SecurityAdmin implements OnModuleInit {
     if (q.format) and.push({ 'file.format': q.format });
     if (q.category) and.push({ category: q.category });
     if (q.level) and.push({ level: q.level });
+    if (q.view && q.view !== 'all') and.push(VIEWS[q.view]);
     // Warnings are for the statistics; the list opens with what was stopped.
     and.push(q.status ? { status: q.status } : { status: { $ne: 'warned' } });
     if (q.subject) and.push({ subject: q.subject });
@@ -157,17 +220,17 @@ export class SecurityAdmin implements OnModuleInit {
 
   async one(ctx: TenantContext, where: 'platform' | 'workspace', id: string) {
     const s = await this.scope(ctx, where);
+    return this.oneIn(s, id, await this.actorOf(ctx, s));
+  }
+  private async oneIn(s: Scope, id: string, who: Actor) {
     const i = await this.find(id, s);
     // Opening a record shows the full address or file name: that is written down.
-    const e = { action: 'security.incident_viewed', metadata: { ref: i.ref } };
-    if (s.kind === 'platform') await this.platformAudit.record({ ctx, tenantId: i.tenantId, ...e });
-    else
-      await this.audit.record({
-        tenantId: s.tenantId,
-        actorId: ctx.userId,
-        target: { type: 'security_incident', id: i._id },
-        ...e,
-      });
+    await who.log({
+      action: 'security.incident_viewed',
+      incidentId: i._id,
+      tenantId: i.tenantId,
+      metadata: { ref: i.ref },
+    });
     return (await this.dtos([i], s))[0]!;
   }
 
@@ -204,6 +267,13 @@ export class SecurityAdmin implements OnModuleInit {
       quarantined: !!i.quarantine,
       quarantineUntil: i.quarantine?.until.toISOString() ?? null,
       reportedBy: i.reportedBy ? (names.users.get(i.reportedBy) ?? 'Someone') : null,
+      reports: (i.reports ?? []).map((r) => ({
+        at: r.at.toISOString(),
+        by: names.users.get(r.by) ?? 'Someone',
+        reason: r.reason,
+        note: r.note,
+      })),
+      messageRef: i.messageRef ?? null,
       history: i.history.map((h) => ({ ...h, at: h.at.toISOString() })),
       can: this.powers(i, s),
     }));
@@ -221,7 +291,7 @@ export class SecurityAdmin implements OnModuleInit {
     };
   }
 
-  private async names(rows: Pick<IncidentDoc, 'tenantId' | 'userId' | 'reportedBy'>[]) {
+  private async names(rows: Pick<IncidentDoc, 'tenantId' | 'userId' | 'reportedBy' | 'reports'>[]) {
     const ids = (f: (r: (typeof rows)[number]) => string | null) => [
       ...new Set(rows.map(f).filter((x): x is string => !!x)),
     ];
@@ -232,7 +302,15 @@ export class SecurityAdmin implements OnModuleInit {
       this.db.raw
         .collection<{ _id: string; displayName: string }>('users')
         .find(
-          { _id: { $in: [...ids((r) => r.userId), ...ids((r) => r.reportedBy)] } },
+          {
+            _id: {
+              $in: [
+                ...ids((r) => r.userId),
+                ...ids((r) => r.reportedBy),
+                ...rows.flatMap((r) => (r.reports ?? []).map((x) => x.by)),
+              ],
+            },
+          },
           { projection: { displayName: 1 } },
         )
         .toArray(),
@@ -245,6 +323,9 @@ export class SecurityAdmin implements OnModuleInit {
 
   async decide(ctx: TenantContext, where: 'platform' | 'workspace', id: string, body: unknown) {
     const s = await this.scope(ctx, where);
+    return this.decideIn(s, id, body, await this.actorOf(ctx, s));
+  }
+  private async decideIn(s: Scope, id: string, body: unknown, who: Actor) {
     const { action, note } = parse(SecurityDecisionSchema, body);
     const i = await this.find(id, s);
     if (!this.powers(i, s)[action])
@@ -256,14 +337,7 @@ export class SecurityAdmin implements OnModuleInit {
             : 'You can’t do this here.',
       );
     const at = new Date();
-    const by =
-      s.kind === 'platform'
-        ? 'SampConnect security'
-        : ((
-            await this.db
-              .for(ctx.tenantId)
-              .users.findOne({ _id: ctx.userId }, { projection: { displayName: 1 } })
-          )?.displayName ?? 'Security admin');
+    const by = who.name;
     const move = async (status: IncidentDoc['status'], did: string, more = '') => {
       await this.col.incidents.updateOne(
         { _id: i._id },
@@ -279,7 +353,7 @@ export class SecurityAdmin implements OnModuleInit {
       const _id = `${tenantId ?? '*'}:${i.key}`;
       await this.col.rulings.replaceOne(
         { _id },
-        { key: i.key, tenantId, ruling, upTo: i.level, by: ctx.userId, at, expiresAt: null },
+        { key: i.key, tenantId, ruling, upTo: i.level, by: who.id, at, expiresAt: null },
         { upsert: true },
       );
     };
@@ -323,18 +397,12 @@ export class SecurityAdmin implements OnModuleInit {
       );
       if (again === 'safe') await this.incidents.drop(i._id);
     }
-    const e = {
+    await who.log({
       action: `security.incident_${action}`,
+      incidentId: i._id,
+      tenantId: i.tenantId,
       metadata: { ref: i.ref, level: i.level, ...(note ? { note } : {}) },
-    };
-    if (s.kind === 'platform') await this.platformAudit.record({ ctx, tenantId: i.tenantId, ...e });
-    else
-      await this.audit.record({
-        tenantId: s.tenantId,
-        actorId: ctx.userId,
-        target: { type: 'security_incident', id: i._id },
-        ...e,
-      });
+    });
     this.realtime.toPlatform('security:changed', { kind: 'queue' });
     const now = (await this.col.incidents.findOne({ _id: i._id }))!;
     if (now.status !== i.status) await this.tellSender(now);
@@ -622,6 +690,170 @@ export class SecurityAdmin implements OnModuleInit {
     return this.workspacePolicy(ctx);
   }
 
+  // ─── MADP: links in the shared network (docs/panel-network.md → Link security) ─
+
+  /** MADP checked who the admin is and what they may do; `by` goes into the log. */
+  private async madp(by: string): Promise<{ s: Scope; who: Actor; tenantId: string }> {
+    const tenantId = await this.network.id();
+    return {
+      tenantId,
+      s: { kind: 'platform', decide: true, only: tenantId },
+      who: {
+        id: by,
+        name: 'MADP',
+        log: (e) =>
+          this.audit.record({
+            tenantId,
+            actorId: null,
+            action: e.action.replace(/^security\./, 'panel_network.link_'),
+            target: { type: 'security_incident', id: e.incidentId },
+            metadata: { ...e.metadata, by },
+          }),
+      },
+    };
+  }
+  private async madpRecords(items: ThreatIncident[], full: boolean): Promise<MadpLinkRecord[]> {
+    const users = items.flatMap((i) => (i.person ? [i.person.id] : []));
+    const rows = await this.db.raw
+      .collection<{ _id: string; userId: string; mergedInto: string | null }>('panel_people')
+      .find({ userId: { $in: users }, mergedInto: null }, { projection: { userId: 1 } })
+      .toArray();
+    const person = new Map(rows.map((r) => [r.userId, r._id]));
+    return items.map((i) => ({
+      id: i.incidentId,
+      ref: i.ref,
+      at: i.at,
+      level: i.level,
+      status: i.status,
+      destination: i.destination,
+      reportedBy: i.reportedBy,
+      reports: i.reports,
+      messageRef: i.messageRef,
+      history: i.history,
+      website: i.link?.host ?? '',
+      endsAt: i.link?.endsAt ?? null,
+      address: full ? (i.link?.address ?? null) : null,
+      why: i.findings.map((f) => SECURITY_FINDINGS[f].text),
+      sender: i.person && { personId: person.get(i.person.id) ?? null, name: i.person.name },
+      can: { release: i.can.release, confirm: i.can.confirm },
+    }));
+  }
+  /** The list shows the website; the full address, with what may be personal in it, is opened. */
+  async madpList(query: unknown): Promise<MadpLinkPage> {
+    const { s } = await this.madp('system');
+    const { items, next, total } = await this.listIn(s, query);
+    return { items: await this.madpRecords(items, false), next, total };
+  }
+  async madpOne(id: string, by: string): Promise<MadpLinkRecord> {
+    const { s, who } = await this.madp(by);
+    return (await this.madpRecords([await this.oneIn(s, id, who)], true))[0]!;
+  }
+  async madpDecide(id: string, body: unknown, by: string): Promise<MadpLinkRecord> {
+    const { s, who } = await this.madp(by);
+    return (await this.madpRecords([await this.decideIn(s, id, body, who)], false))[0]!;
+  }
+
+  private readonly linkPart = (p: SecurityPolicy): MadpLinkPolicy => {
+    const as = (a: SecurityPolicy['rules'][keyof SecurityPolicy['rules']]) =>
+      a === 'hold' ? 'warn' : a;
+    return {
+      links: p.links,
+      rules: {
+        shortLinks: as(p.rules.shortLinks),
+        unreachable: as(p.rules.unreachable),
+        newDomains: as(p.rules.newDomains),
+        downloads: as(p.rules.downloads),
+      },
+      trustedDomains: p.trustedDomains,
+      blockedDomains: p.blockedDomains,
+    };
+  };
+
+  async madpOverview(): Promise<MadpSecurity> {
+    const { s, tenantId } = await this.madp('system');
+    const DAYS = 30;
+    const since = new Date(Date.now() - (DAYS - 1) * 86_400_000);
+    since.setUTCHours(0, 0, 0, 0);
+    const mine = this.within(s);
+    const n = (f: Filter<IncidentDoc>) => this.col.incidents.countDocuments({ $and: [mine, f] });
+    const at = { at: { $gte: since } };
+    const [rows, removed, reported, pending, mistakes, policy] = await Promise.all([
+      this.col.days
+        .find({ tenantId, day: { $gte: since.toISOString().slice(0, 10) } })
+        .sort({ day: 1 })
+        .toArray(),
+      n({ $and: [at, { level: { $in: ['high', 'critical'] } }] }),
+      n({ $and: [at, VIEWS.reported] }),
+      n(VIEWS.pending),
+      n({ $and: [at, VIEWS.mistakes] }),
+      this.settings.platform(),
+    ]);
+    return {
+      days: DAYS,
+      checked: rows.reduce((sum, d) => sum + (d.links ?? 0), 0),
+      removed,
+      reported,
+      pending,
+      mistakes,
+      perDay: rows.map((d) => ({ day: d.day, links: d.links ?? 0, threats: d.threats ?? 0 })),
+      policy: this.linkPart(policy),
+      lists: policy.feeds
+        .filter((f) => f.enabled)
+        .map((f) => {
+          const st = this.reputation.feedState.find((x) => x.name === f.name);
+          return {
+            name: f.name,
+            entries: st?.entries ?? 0,
+            at: st?.at ?? null,
+            error: st?.error ?? null,
+          };
+        }),
+    };
+  }
+
+  async madpSave(body: unknown, by: string): Promise<MadpSecurity> {
+    const patch = parse(MadpLinkPolicySchema, body);
+    const before = await this.settings.platform();
+    const policy = {
+      ...before,
+      ...patch,
+      rules: { ...before.rules, ...patch.rules },
+    };
+    // The same website can't be both; the newer decision is in the patch.
+    if (patch.blockedDomains && !patch.trustedDomains)
+      policy.trustedDomains = before.trustedDomains.filter(
+        (d) => !patch.blockedDomains!.includes(d),
+      );
+    else if (patch.trustedDomains)
+      policy.blockedDomains = policy.blockedDomains.filter(
+        (d) => !patch.trustedDomains!.includes(d),
+      );
+    await this.settings.save('platform', parse(SecurityPolicySchema, policy), by);
+    await this.audit.record({
+      tenantId: await this.network.id(),
+      actorId: null,
+      action: 'panel_network.link_policy',
+      target: null,
+      metadata: { changed: Object.keys(patch), by },
+    });
+    this.realtime.toPlatform('security:changed', { kind: 'queue' });
+    return this.madpOverview();
+  }
+
+  /** One website from a record: trust it, block it, or leave both lists. */
+  async madpWebsite(body: unknown, by: string): Promise<MadpSecurity> {
+    const { action, website } = parse(WebsiteDecisionSchema, body);
+    const p = await this.settings.platform();
+    const without = (l: string[]) => l.filter((d) => d !== website);
+    return this.madpSave(
+      {
+        trustedDomains: [...without(p.trustedDomains), ...(action === 'trust' ? [website] : [])],
+        blockedDomains: [...without(p.blockedDomains), ...(action === 'block' ? [website] : [])],
+      },
+      by,
+    );
+  }
+
   // ─── the person's own side ────────────────────────────────────────────────
 
   async mine(ctx: TenantContext) {
@@ -643,9 +875,49 @@ export class SecurityAdmin implements OnModuleInit {
     };
   }
 
+  /** "This was removed by mistake", by the one whose link it was. It waits in the dashboard. */
+  private async mistake(ctx: TenantContext, ref: string, note: string) {
+    const report = { at: new Date(), by: ctx.userId, reason: 'mistake' as const, note };
+    const i = await this.col.incidents.findOneAndUpdate(
+      { ref, tenantId: ctx.tenantId, userId: ctx.userId, subject: 'link' },
+      {
+        $push: {
+          reports: { $each: [report], $slice: -60 },
+          history: {
+            $each: [{ at: report.at, by: 'Sender', action: 'Said it is a mistake', note }],
+            $slice: -60,
+          },
+        },
+      },
+    );
+    if (!i) throw notFound('Link');
+    this.realtime.toPlatform('security:changed', { kind: 'queue' });
+    return { ref };
+  }
+
+  /** Who wrote the message, only when the one who reports it can read it. */
+  private async senderOf(ctx: TenantContext, messageId: string | undefined) {
+    if (!messageId) return null;
+    const t = this.db.for(ctx.tenantId);
+    const m = await t.messages.findOne(
+      { _id: messageId },
+      { projection: { conversationId: 1, senderId: 1, clientMessageId: 1 } },
+    );
+    const inIt =
+      m &&
+      (await t.conversation_members.findOne(
+        { conversationId: m.conversationId, userId: ctx.userId },
+        { projection: { _id: 1 } },
+      ));
+    return m && inIt ? m : null;
+  }
+
   async report(ctx: TenantContext, body: unknown) {
     await this.rateLimit.consume('safety_report', `${ctx.tenantId}:${ctx.userId}`);
     const r = parse(SecurityReportSchema, body);
+    if ((r.url || r.ref) && !(await this.settings.platform()).links.reports)
+      throw forbidden('Reporting links is switched off');
+    if (r.ref) return this.mistake(ctx, r.ref, r.note);
     if (!r.attachmentId === !r.url)
       throw new AppError('VALIDATION_FAILED', 'Report a file or a link');
     const base = {
@@ -678,13 +950,19 @@ export class SecurityAdmin implements OnModuleInit {
       });
       ref = i.ref;
     } else {
+      const url = linkHref(r.url!);
+      if (!url) throw new AppError('VALIDATION_FAILED', 'That is not a link');
+      const m = await this.senderOf(ctx, r.messageId);
       const i = await this.incidents.record({
         ...base,
-        who: { tenantId: ctx.tenantId, userId: null },
-        going: 'Reported by a person',
-        key: linkKey(r.url!),
+        who: { tenantId: ctx.tenantId, userId: m?.senderId ?? null },
+        going: m ? 'Reported in a chat' : 'Reported by a person',
+        conversationId: m?.conversationId ?? null,
+        messageRef: m?.clientMessageId ?? null,
+        key: linkKey(url),
         subject: 'link',
-        link: { address: r.url!, endsAt: null },
+        link: { address: url, endsAt: null },
+        report: { by: ctx.userId, reason: r.reason, note: r.note },
       });
       ref = i.ref;
     }
@@ -697,6 +975,9 @@ export class SecurityAdmin implements OnModuleInit {
   }
 
   /** What the app asks before it opens a link, and while someone types one. */
+  opening(ctx: TenantContext) {
+    return this.gate.opening(ctx.tenantId);
+  }
   async lookUp(ctx: TenantContext, url: unknown): Promise<LinkVerdict> {
     await this.rateLimit.consume('link_preview', `${ctx.tenantId}:${ctx.userId}`);
     if (typeof url !== 'string' || !url || url.length > 2048)

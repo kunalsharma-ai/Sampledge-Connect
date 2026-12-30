@@ -331,5 +331,19 @@
   "Brain Arena",
   "Insights",
   "Your Voice",
-  "Your day"
+  "Your day",
+  "Suspicious link",
+  "Scam website",
+  "Phishing attempt",
+  "Malicious content",
+  "A dangerous link was removed",
+  "Everything else you wrote was sent. Only this link was taken out, and people see that it was.",
+  "Don’t open it yourself. If you know that this website is safe, tell us below.",
+  "Link removed: fake or fraud website",
+  "Link removed: it downloads a program",
+  "Link removed: dangerous website",
+  "This link opened a website that pretends to be another one to steal passwords or money.",
+  "This link downloaded a program that could harm a phone or computer.",
+  "This website is known for fraud or for harming phones and computers.",
+  "Sent without the link"
 ]

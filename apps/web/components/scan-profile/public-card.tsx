@@ -28,6 +28,7 @@ import { visitorId } from '@/lib/scan-profile';
 import { PersonalSignupForm, PublicShell } from '@/components/network/public-pages';
 import { CardProfile, QrCardView } from './card-profile';
 import { QrScanner } from './scanner';
+import { openLink } from '@/lib/security-gate';
 
 type Reason = 'inactive' | 'sign_in' | 'not_found' | 'hidden';
 
@@ -282,7 +283,7 @@ export function PublicCardPage({ code, fromQr }: { code: string; fromQr: boolean
             onResult={(t) => {
               if (t.kind === 'card') window.location.href = `/p/${t.code}`;
               else if (t.kind === 'network') window.location.href = `/n/${t.handle}`;
-              else if (t.kind === 'link') window.open(t.url, '_blank', 'noopener,noreferrer');
+              else if (t.kind === 'link') openLink(t.url);
             }}
           />
         </DialogContent>

@@ -923,7 +923,7 @@ export const FEATURE_HELP = [
     ],
     tips: [
       'Your CV is seen only by the person who posted that job.',
-      'A phone number or e-mail address in a comment is hidden from everybody else.',
+      'A phone number or e-mail address in a comment can be read by everybody who sees the job.',
     ],
     related: ['network-people'],
   },

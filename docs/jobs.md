@@ -19,7 +19,7 @@ Code: `packages/contracts/src/jobs.ts`, `apps/api/src/jobs/`, `apps/web/componen
 | A job that was taken down                     | Only whoever posted it, with the reason                                          |
 | An application and its CV                     | The person who posted that job, and the one who applied                          |
 | How many applied                              | The person who posted it, and MADP as a number                                   |
-| A phone number or e-mail address in a comment | The one who wrote it and the person who posted the job; others read `•••`        |
+| A phone number or e-mail address in a comment | Everybody who sees the job; moderators' records leave it out                     |
 | Documents of a job                            | Whoever sees the job, on the screen only. There is no download or pass-on button |
 
 People who blocked each other don't meet here either. There is no filter for gender or age.

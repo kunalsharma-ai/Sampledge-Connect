@@ -65,6 +65,8 @@ export const SAM_TERMS: readonly TextSection[] = [
     points: [
       'Someone can send you a message only after one of you sent a connection request and the other accepted it. Following somebody opens no chat. The only exception is a job you applied for, see Jobs.',
       'Messages between members are words, stickers, greeting cards, polls and games. Photos, documents, voice notes and other files cannot be sent, and there are no calls. You can send files only to your panel’s Support Team, and a CV with a job application.',
+      'You may share links, phone numbers, email addresses and social media accounts. We check links before they are delivered. A link that is known to be dangerous is taken out of the message, the rest of the message is still sent, and both sides see that a link was removed. For websites we don’t know, we show the real address and ask before it opens.',
+      'No check finds every bad link, so never share a password or a one-time code with anybody. You can report a link you don’t trust, and tell us if a link was removed by mistake.',
       'You can post a status for 24 hours: words, a photo or a short video. A private status is shown to your accepted connections only, a public one to everyone who uses SampConnect. Private is chosen unless you change it. Photos and videos are checked automatically, and a status that is reported can be hidden or removed.',
       'You can decline a request, remove a connection, block a person or report them at any time.',
     ],
@@ -80,7 +82,7 @@ export const SAM_TERMS: readonly TextSection[] = [
       'A CV is a PDF or Word file of up to 3 MB. Leave out what is not needed, such as identity numbers and health details. The person who posted the job can open and save it, so send it only when you trust the job.',
       'Only the person who posted a job can add documents to it. Others can read them on the screen but not download or share them. A screen can still be photographed, so add nothing confidential.',
       'After you applied, you and the person who posted the job can write to each other about that job, in text only. This does not make you connections.',
-      'Comments under a job are text only and seen by everybody who sees the job. A phone number or email address in a comment is shown only to the person who posted the job.',
+      'Comments under a job are text only and seen by everybody who sees the job. A phone number or email address you write in a comment can be read by everybody who sees the job.',
       'If your status says that you are looking for work, we may tell you about new jobs that fit your profile. You can switch this off in Settings.',
       'You can report a job or a comment. We may take it down and tell the person who posted it why.',
     ],
@@ -188,6 +190,12 @@ export const SAM_FAQ: readonly Faq[] = [
     question: 'Why are attachments restricted in member-to-member chats?',
     answer:
       'To keep everyone safe. Files can carry viruses, unwanted pictures or private documents. That is why members can send each other words, stickers, greeting cards, polls and games, but no files, photos or voice notes. You can still send a file to your Support Team, and a CV with a job application.',
+  },
+  {
+    id: 'links',
+    question: 'Can I share links and phone numbers?',
+    answer:
+      'Yes. Links, phone numbers, email addresses and social media accounts can be shared freely. A link that is known to be dangerous is taken out, and the rest of your message is still sent. For websites we don’t know, the reader sees the real address and is asked before it opens. Never share a password or a one-time code with anybody.',
   },
   {
     id: 'jobs',

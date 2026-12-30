@@ -236,10 +236,6 @@ export interface JobComment {
   text: string;
   interested: boolean;
   at: string;
-  /** Contact details in it were left out for you. */
-  masked: boolean;
-  /** Contact details in it: only you two see them. */
-  contact: boolean;
   /** You can take it away. */
   canDelete: boolean;
   /** By who posted the job. */
@@ -259,12 +255,11 @@ const CONTACT = [
   /\b[a-z0-9-]+\.(?:com|net|org|io|me|co|in|link|app|biz|info)(?:\/\S*)?\b/gi,
   /\+?(?:[\d०-९][\s().-]*){8,}/g,
 ];
-/** Phone numbers, e-mail addresses and links in a comment are for who posted the job, nobody else. */
-export function withoutContact(text: string): { text: string; found: boolean } {
+/** For the records of moderators: what was reported, without somebody's number or address. */
+export function withoutContact(text: string): string {
   let out = text;
   for (const re of CONTACT) out = out.replace(re, '••• ');
-  out = out.replace(/ {2,}/g, ' ').trim();
-  return { text: out, found: out !== text.replace(/ {2,}/g, ' ').trim() };
+  return out.replace(/ {2,}/g, ' ').trim();
 }
 
 // ─── what MADP decides ───────────────────────────────────────────────────────

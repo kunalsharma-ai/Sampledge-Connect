@@ -191,7 +191,8 @@ export function readAddress(raw: string): SecurityFindingCode[] {
     return ['unreachable'];
   }
   const host = u.hostname.replace(/^\[|\]$/g, '');
-  if (u.username || u.password) out.push('hidden_address');
+  // "https://paypal.com@evil.example": a website's name where a user name belongs.
+  if (u.username.includes('.') || /%2e/i.test(u.username)) out.push('hidden_address');
   if (isIP(host)) {
     if (!isPrivateAddress(host)) out.push('raw_ip');
     return out;
@@ -258,6 +259,8 @@ const attr = (tag: string, name: string) =>
 export function readPage(html: string, at: URL): SecurityFindingCode[] {
   if (!/<input\b[^>]*type\s*=\s*["']?password/i.test(html)) return [];
   const out: SecurityFindingCode[] = [];
+  // An address made to look like a well-known one that asks for a password.
+  if (imitates(at.hostname)) out.push('fake_login');
   if (at.protocol === 'http:') out.push('insecure_login');
   const names = [
     /<title[^>]*>([\s\S]{0,300}?)<\/title>/i.exec(html)?.[1],
@@ -312,7 +315,7 @@ export async function inspectLink(
       u = assertFetchableUrl(at);
     } catch {
       // The first address may use another port or a password; a later one leads somewhere private.
-      if (i > 0) found.add(isInternal(at) ? 'private_redirect' : 'hidden_address');
+      if (i > 0 && isInternal(at)) found.add('private_redirect');
       else found.add('unreachable');
       return done();
     }

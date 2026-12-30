@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Animated, Linking, Modal, ScrollView, StyleSheet, View } from 'react-native';
-import { SECURITY_LEVEL_INFO, type LinkVerdict, type SecurityNotice } from '@sampledge/contracts';
+import {
+  LINK_REPORT_REASONS,
+  LINK_REPORT_REASON_LABELS,
+  SECURITY_LEVEL_INFO,
+  type LinkReportReason,
+  type LinkVerdict,
+  type SecurityNotice,
+} from '@sampledge/contracts';
 import { useT } from '@sampledge/i18n/react';
 import { securityGate } from '../../lib/securityGate';
 import { useApp } from '../../state/AppProvider';
@@ -26,7 +33,7 @@ const toneOf = (level: string): Tone =>
 export function SecurityLayer() {
   const { shown, leaving } = useSyncExternalStore(securityGate.subscribe, securityGate.get);
   if (shown) return <Notice notice={shown.notice} asks={!!shown.answer} />;
-  return leaving ? <Leaving key={leaving} url={leaving} /> : null;
+  return leaving ? <Leaving key={leaving.url} {...leaving} /> : null;
 }
 
 function Card({
@@ -164,11 +171,13 @@ function Notice({ notice: n, asks }: { notice: SecurityNotice; asks: boolean }) 
         <Fact
           label={t('Status')}
           value={t(
-            n.level === 'pending'
-              ? 'Scan running'
-              : n.level === 'unverified'
-                ? 'Scan incomplete'
-                : 'Scan finished',
+            n.rule === 'removed'
+              ? 'Sent without the link'
+              : n.level === 'pending'
+                ? 'Scan running'
+                : n.level === 'unverified'
+                  ? 'Scan incomplete'
+                  : 'Scan finished',
           )}
         />
         {n.ref ? <Fact label={t('Reference')} value={n.ref} /> : null}
@@ -176,11 +185,85 @@ function Notice({ notice: n, asks }: { notice: SecurityNotice; asks: boolean }) 
       <Text variant="label" style={[ss.white, styles.middle]}>
         {t(n.advice)}
       </Text>
+      {n.rule === 'removed' && n.ref ? <Mistake refNo={n.ref} /> : null}
     </Card>
   );
 }
 
-function Leaving({ url }: { url: string }) {
+type Report = { url?: string; ref?: string; messageId?: string; reason: LinkReportReason };
+function useReport() {
+  const engine = useApp().workspace?.engine;
+  const [state, setState] = useState<'' | 'ask' | 'busy' | 'done' | 'failed'>('');
+  const send = (body: Report) => {
+    if (!engine) return setState('failed');
+    setState('busy');
+    engine.security('POST', '/v1/security/reports', body).then(
+      () => setState('done'),
+      () => setState('failed'),
+    );
+  };
+  return { state, setState, send };
+}
+const Told = ({ text }: { text: string }) => (
+  <Text variant="label" style={[ss.white, styles.middle]} accessibilityLiveRegion="polite">
+    {text}
+  </Text>
+);
+
+/** "This website is safe": waits for a person in MADP; nothing is sent again by itself. */
+function Mistake({ refNo }: { refNo: string }) {
+  const t = useT();
+  const { state, send } = useReport();
+  if (state === 'done') return <Told text={t('Thank you. The security team will look at it.')} />;
+  return (
+    <SafetyButton
+      title={
+        state === 'failed'
+          ? t('Couldn’t send it. Try again.')
+          : t('This was a mistake, the website is safe')
+      }
+      quiet
+      busy={state === 'busy'}
+      onPress={() => send({ ref: refNo, reason: 'mistake' })}
+    />
+  );
+}
+
+/** "Report link" for everybody, wherever a link is opened from. */
+function ReportLink({ url, messageId }: { url: string; messageId?: string }) {
+  const t = useT();
+  const { state, setState, send } = useReport();
+  if (state === 'done')
+    return <Told text={t('Reported. Thank you. The security team will check it.')} />;
+  if (!state)
+    return <SafetyButton title={t('Report link')} quiet onPress={() => setState('ask')} />;
+  return (
+    <View style={styles.report}>
+      <Text variant="label" style={[ss.white, styles.middle]}>
+        {state === 'failed' ? t('Couldn’t send it. Try again.') : t('What is wrong with it?')}
+      </Text>
+      {LINK_REPORT_REASONS.filter((r) => r !== 'mistake').map((r) => (
+        <SafetyButton
+          key={r}
+          title={t(LINK_REPORT_REASON_LABELS[r])}
+          quiet
+          disabled={state === 'busy'}
+          onPress={() => send({ url, reason: r, ...(messageId ? { messageId } : {}) })}
+        />
+      ))}
+    </View>
+  );
+}
+
+function Leaving({
+  url,
+  says,
+  messageId,
+}: {
+  url: string;
+  says: string | null;
+  messageId?: string;
+}) {
   const t = useT();
   const engine = useApp().workspace?.engine;
   const [verdict, setVerdict] = useState<LinkVerdict | 'unknown' | null>(null);
@@ -198,6 +281,7 @@ function Leaving({ url }: { url: string }) {
       stale = true;
     };
   }, [engine, url]);
+  const reports = securityGate.get().opening.reports;
   const close = () => securityGate.leave(null);
   const known = verdict && verdict !== 'unknown' ? verdict : null;
   const danger = known?.level === 'high' || known?.level === 'critical';
@@ -219,7 +303,7 @@ function Leaving({ url }: { url: string }) {
           />
           {danger ? null : (
             <SafetyButton
-              title={t('Open the website')}
+              title={t('Continue to the website')}
               quiet
               disabled={!verdict}
               onPress={() => {
@@ -231,7 +315,16 @@ function Leaving({ url }: { url: string }) {
         </>
       }
     >
-      <Label tone={tone} text={danger ? t('Dangerous link') : t('You are leaving SampConnect')} />
+      <Label
+        tone={tone}
+        text={
+          danger
+            ? t('Dangerous link')
+            : known?.trust === 'trusted' && !says
+              ? t('You are leaving SampConnect')
+              : t('This website is not verified')
+        }
+      />
       <Text variant="title" style={[ss.white, styles.middle]}>
         {danger ? t('This link was not opened') : t('This link goes to')}
       </Text>
@@ -248,6 +341,11 @@ function Leaving({ url }: { url: string }) {
           </Text>
         ) : null}
       </View>
+      {says && !danger ? (
+        <Reasons
+          items={[t('The words say {host}, but the link opens another website.', { host: says })]}
+        />
+      ) : null}
       {known?.reasons.length ? (
         <Reasons items={known.reasons} />
       ) : (
@@ -257,10 +355,11 @@ function Leaving({ url }: { url: string }) {
             : verdict === 'unknown'
               ? t('The website could not be checked right now. Open it only if you know it.')
               : t(
-                  'No known threat was found. Still, never type a password unless you know the website.',
+                  'We don’t know this website. That does not mean it is bad. Open it only if you trust the person, and never type a password or an OTP there.',
                 )}
         </Text>
       )}
+      {reports ? <ReportLink url={url} messageId={messageId} /> : null}
     </Card>
   );
 }
@@ -296,5 +395,6 @@ const styles = StyleSheet.create({
     gap: 4,
     backgroundColor: 'rgba(255,255,255,0.08)',
   },
+  report: { alignSelf: 'stretch', gap: 6 },
   reasons: { alignSelf: 'stretch', gap: 6 },
 });

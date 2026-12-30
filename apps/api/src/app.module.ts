@@ -488,6 +488,7 @@ import { PanelAlertsService } from './panel-network/panel-alerts.service.js';
 import { PanelNetworkService } from './panel-network/panel-network.service.js';
 import { NetworkSettingsService } from './network/network-settings.service.js';
 import { PeopleDirectoryService } from './network/people-directory.service.js';
+import { PanelSecurityController } from './panel-network/panel-security.controller.js';
 import { PanelOversightService } from './panel-network/panel-oversight.service.js';
 import {
   ConnectPeopleController,
@@ -812,6 +813,7 @@ export class AppModule {
         MyConnectController,
         ConnectPeopleController,
         PanelOversightController,
+        PanelSecurityController,
         ConnectSupportController,
         PanelSupportAdminController,
         PanelBroadcastAdminController,

@@ -114,6 +114,7 @@ import { panelGrievancesMigration } from './175-panel-grievances.js';
 import { publicStatusesMigration } from './189-public-statuses.js';
 import { rewardsPolicyMigration } from './190-rewards-policy.js';
 import { rankingsMigration } from './197-rankings.js';
+import { smartLinksMigration } from './199-smart-links.js';
 import { rewardsBenefitsMigration } from './200-rewards-benefits.js';
 import { gameMatchingMigration } from './192-game-matching.js';
 import { networkRedesignMigration } from './173-network-redesign.js';
@@ -331,6 +332,7 @@ export const MIGRATIONS: Migration[] = [
   communityPostsMigration,
   rankingsMigration,
   supportBroadcastsMigration,
+  smartLinksMigration,
   rewardsBenefitsMigration,
 ];
 

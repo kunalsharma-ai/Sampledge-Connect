@@ -7,6 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   SECURITY_FINDINGS,
+  type LinkReportReason,
   type SecurityFindingCode,
   type SecurityIncidentStatus,
   type SecurityLevel,
@@ -42,6 +43,11 @@ export interface NewIncident {
   file?: IncidentDoc['file'];
   link?: { address: string; endsAt: string | null };
   scanner: IncidentDoc['scanner'];
+  messageRef?: string | null;
+  /** What happened, in the history. */
+  did?: string;
+  /** What a person said about it. */
+  report?: { by: string; reason: LinkReportReason; note: string };
   /** The file, for the quarantine. */
   bytes?: () => Readable;
   keepDays: number;
@@ -84,9 +90,17 @@ export class Incidents {
       {
         $push: {
           history: {
-            $each: [{ at, by: 'System', action: 'Tried again', note: n.going }],
+            $each: [
+              {
+                at,
+                by: 'System',
+                action: n.report ? 'Reported again' : 'Tried again',
+                note: n.going,
+              },
+            ],
             $slice: -HISTORY,
           },
+          ...(n.report ? { reports: { $each: [{ at, ...n.report }], $slice: -HISTORY } } : {}),
         },
       },
       { returnDocument: 'after' },
@@ -128,6 +142,8 @@ export class Incidents {
       key: n.key,
       destination: n.going,
       conversationId: n.conversationId,
+      messageRef: n.messageRef ?? null,
+      reports: n.report ? [{ at, ...n.report }] : [],
       file: n.file ?? null,
       link: n.link
         ? {
@@ -148,7 +164,7 @@ export class Incidents {
             ? 'Reported'
             : n.level === 'low'
               ? 'Warned the sender'
-              : 'Stopped before sending',
+              : (n.did ?? 'Stopped before sending'),
           note: quarantine ? 'Locked in quarantine' : '',
         },
       ],
@@ -215,6 +231,16 @@ export class Incidents {
       .toArray();
     for (const r of rows) await this.drop(r._id);
     return rows.length;
+  }
+
+  /** Records of links past their time. What still waits for a decision stays. */
+  async forgetLinks(days: number, now = new Date()): Promise<number> {
+    const r = await this.col.deleteMany({
+      subject: 'link',
+      at: { $lt: new Date(now.getTime() - days * 86_400_000) },
+      status: { $nin: ['held', 'escalated'] },
+    });
+    return r.deletedCount;
   }
 
   async purgeTenant(tenantId: string) {

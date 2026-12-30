@@ -67,6 +67,7 @@ import { PeoplePicker } from '../workspace/work-ui';
 import { TimeLeft } from './clock';
 import { FileLinks, ReminderPicker, exportEvents } from './event-dialogs';
 import { AudienceMark, Cover, Flags, whenText } from './world-card';
+import { openLink } from '@/lib/security-gate';
 
 const ANSWERS: [WorldAnswer, string, typeof Check][] = [
   ['going', 'Going', Check],
@@ -312,7 +313,7 @@ function Body({
 
       <div className="flex flex-wrap items-center gap-1.5">
         {e.link && live ? (
-          <Button size="sm" onClick={() => window.open(e.link!, '_blank', 'noopener,noreferrer')}>
+          <Button size="sm" onClick={() => openLink(e.link!)}>
             <Video /> Join
           </Button>
         ) : null}

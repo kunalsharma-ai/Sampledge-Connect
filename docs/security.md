@@ -8,17 +8,19 @@ Code: `apps/api/src/security/` (the gate), `packages/contracts/src/security.ts` 
 rules), web `components/security/` + `lib/security-gate.ts`, phone `components/security/` +
 `lib/securityGate.ts` + `app/settings/threats.tsx`. Migration 170.
 
-## What happens to a file or link
+## What happens to a file
 
-| Level      | Examples                                                                | What happens                                                     |
-| ---------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Safe       | nothing known was found                                                 | delivered                                                        |
-| Low        | content and file type don't match, short link, web page sent as a file  | the sender is asked first; "send anyway" is written down         |
-| Suspicious | macros, damaged file, hidden content, scripts in an archive, new domain | held in quarantine until a security admin decides                |
-| Unverified | password, unknown type, too big to check                                | the same: held                                                   |
-| High       | programs, disguised files, fake sign-in pages, dangerous downloads      | blocked                                                          |
-| Critical   | malware by signature or fingerprint, a threat an admin confirmed        | quarantined; **nobody can release it**, not even a Console Admin |
-| Pending    | check still running, or the virus scanner is down                       | waits, tried again every 30 seconds                              |
+Links have their own three levels: [Links](#links).
+
+| Level      | Examples                                                         | What happens                                                     |
+| ---------- | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Safe       | nothing known was found                                          | delivered                                                        |
+| Low        | content and file type don't match, web page sent as a file       | the sender is asked first; "send anyway" is written down         |
+| Suspicious | macros, damaged file, hidden content, scripts in an archive      | held in quarantine until a security admin decides                |
+| Unverified | password, unknown type, too big to check                         | the same: held                                                   |
+| High       | programs, disguised files                                        | blocked                                                          |
+| Critical   | malware by signature or fingerprint, a threat an admin confirmed | quarantined; **nobody can release it**, not even a Console Admin |
+| Pending    | check still running, or the virus scanner is down                | waits, tried again every 30 seconds                              |
 
 The person sees one pop-up with the reason, what to do and a reference (`SEC-…`). It never says how
 a check could be passed.
@@ -62,13 +64,35 @@ own server. No file leaves it; it only downloads signatures from `database.clama
 
 ## Links
 
-Read: hidden characters, look-alike letters, names of known companies, numbers instead of names,
-`user@host` tricks, dangerous schemes, blocked websites and lists. Opened by the server, never by the
-sender's device: redirects are followed step by step (private addresses are refused), and the page it
-ends at is checked for fake sign-in forms and downloads. Nothing opens or downloads by itself.
+The rule (Kunal, 30 December 2026): restrict dangerous links, not normal communication. Phone numbers, e-mail addresses,
+handles, codes, OTP text and program code are never stopped or hidden.
 
-Opening a link in the app first shows the real website and what is known about it. People can trust a
-safe website on their own device.
+| Level     | What it is                                                                | What happens                                                                                         |
+| --------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Trusted   | our own address, a website on the trusted list                            | sent, opens at once                                                                                  |
+| Unknown   | everything else, also short links, new or unreachable websites            | sent; before it opens: "This website is not verified", the real address, Continue or stay            |
+| Dangerous | on a list, blocked by an admin, a fake sign-in page, a dangerous download | only the link is taken out, the rest is delivered; both sides see a sign, the sender gets the reason |
+
+- `isolate.ts` replaces a dangerous link **in place** by one of `REMOVED_LINKS` ("⛔ [Link removed: …]"). It is plain text, so
+  e-mails, notifications and older apps show it too; new apps draw it as a chip. Nothing is replaced silently.
+- A field that is only an address (a profile's website) can't be emptied quietly: it is refused with the reason.
+- The sender gets the socket event `security:changed`, kind `link_removed`. There they can say "this was a mistake".
+- "Report link" is on every message with a link and in the question before a link opens: suspicious link, scam website, phishing
+  attempt or malicious content. A report never removes a link by itself; an admin decides.
+- Text that shows one website and opens another gets a line that says so.
+- Somebody who is asked for an OTP or PIN sees "Never give your OTP or PIN to anyone". The message itself is sent.
+- A person's decision beats a downloaded list: a trusted website stays open even when a list names it, but single pages on it that
+  a list names still count. Services where anybody can make a page (`sites.google.com` …) are never blocked as a whole.
+
+How a link is judged: hidden characters, look-alike letters, names of known companies, `user@host` tricks, dangerous schemes,
+blocked websites and lists. Our server opens it, never the sender's device: redirects are followed step by step (private
+addresses are refused) and the page it ends at is checked for fake sign-in forms and downloads. Messages are never sent to
+anybody outside.
+
+The settings (checks on or off, the warning, reports, how many days records are kept, trusted and blocked websites, and what
+short links, new websites, unreachable websites and downloads do) are in **MADP → SampConnect → Link security** and in the
+Console. Records hold the address and a reference to the message, never its words. MADP's lists show only the website;
+opening one record shows the full address and is written to the audit log. Tests: `test/smart-links.test.ts`. Migration 199.
 
 ## Who may do what
 
@@ -92,7 +116,10 @@ Held and blocked bytes are moved to `FILES_DIR/.quarantine`, encrypted with the 
 deleted after the days set in the Console (30). They can't be downloaded; releasing sends nothing, it
 lets the sender send the file again. Logs hold no file content.
 
-## Outside services (all off)
+## Outside services
+
+All are off except the free lists of [Phishing.Database](https://github.com/Phishing-Database/Phishing.Database) (MIT):
+they are downloaded every few hours, and nothing is sent to anybody.
 
 Console → Integrations, category Security. Each screen says what the service receives.
 
@@ -108,6 +135,7 @@ Console → Integrations, category Security. Each screen says what the service r
 - A signature scanner knows known malware. A new, targeted virus can pass it. The built-in checks
   (no programs, macros held, scripts blocked) lower that risk; they don't remove it.
 - There is no sandbox that runs a suspicious file. The Console says "not connected".
+- No list knows every dangerous website. A new one passes as unknown, with the warning, until it is reported or listed.
 - A website can show the server something harmless and a person something else.
 - An open, password-protected file can't be read; that is why it is held.
 - Files in end-to-end systems outside SampConnect (a Nextcloud of your own) are checked when they come
