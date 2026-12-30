@@ -52,6 +52,56 @@ export function SeasonPicture({
   );
 }
 
+const tones = (colors: readonly string[]) =>
+  ({ '--se-a': colors[0], '--se-b': colors[1], '--se-c': colors[2] }) as React.CSSProperties;
+
+function Garland({
+  season,
+  bulbs,
+  size,
+}: {
+  season: Pick<SeasonDef, 'effect' | 'colors'>;
+  bulbs: number;
+  size: number;
+}) {
+  return (
+    <div className="sc-season-garland">
+      {Array.from({ length: bulbs }, (_, i) => (
+        <span key={i} style={{ animationDelay: `${-(i % 5) * 0.7}s` }}>
+          <SeasonPicture
+            shape={SEASON_SCENES[season.effect]!.garland}
+            colors={season.colors}
+            turn={i % 3}
+            size={size}
+            style={{ marginTop: 1 + Math.abs(Math.sin((i / 4) * Math.PI)) * 5 }}
+          />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The garland on the header's top edge. It is drawn inside the header, behind its words and
+ * buttons: over the whole app it covered "Feedback", the search box and the bell's count.
+ */
+export function SeasonGarland() {
+  const active = useActiveSeason();
+  const { season: prefs } = useSeasonPrefs();
+  if (!active) return null;
+  return (
+    <div
+      aria-hidden
+      className="sc-season"
+      data-bar=""
+      data-motion-level={prefs.motion}
+      style={tones(active.season.colors)}
+    >
+      <Garland season={active.season} bulbs={26} size={11} />
+    </div>
+  );
+}
+
 /** One occasion's decoration. `contained` draws it inside a card (settings and console). */
 export function SeasonScene({
   season,
@@ -64,7 +114,6 @@ export function SeasonScene({
 }) {
   const scene = SEASON_SCENES[season.effect]!;
   const { colors } = season;
-  const bulbs = contained ? 9 : 26;
   const count = contained ? Math.min(5, scene.count) : scene.count;
   return (
     <div
@@ -72,28 +121,10 @@ export function SeasonScene({
       className="sc-season"
       data-motion-level={motion}
       data-contained={contained ? '' : undefined}
-      style={
-        {
-          '--se-a': colors[0],
-          '--se-b': colors[1],
-          '--se-c': colors[2],
-        } as React.CSSProperties
-      }
+      style={tones(colors)}
     >
       <div className="sc-season-glow" />
-      <div className="sc-season-garland">
-        {Array.from({ length: bulbs }, (_, i) => (
-          <span key={i} style={{ animationDelay: `${-(i % 5) * 0.7}s` }}>
-            <SeasonPicture
-              shape={scene.garland}
-              colors={colors}
-              turn={i % 3}
-              size={contained ? 10 : 11}
-              style={{ marginTop: 1 + Math.abs(Math.sin((i / 4) * Math.PI)) * 5 }}
-            />
-          </span>
-        ))}
-      </div>
+      {contained ? <Garland season={season} bulbs={9} size={10} /> : null}
       {motion === 'full'
         ? Array.from({ length: count }, (_, i) =>
             scene.move === 'burst' ? (
@@ -155,8 +186,8 @@ export function SeasonScene({
 }
 
 /**
- * The seasonal look over the whole app: a thin garland on the top edge, a soft glow and a few
- * slow pieces. It never takes a click, sits under every dialog, menu and call, moves only with
+ * The seasonal look over the whole app: a soft glow and a few slow pieces (the garland is in the
+ * header, see SeasonGarland). It never takes a click, sits under every dialog, menu and call, moves only with
  * transform and opacity, and stands still for people who prefer reduced motion.
  */
 export function SeasonLayer() {

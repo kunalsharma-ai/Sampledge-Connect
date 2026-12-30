@@ -232,7 +232,10 @@ export function LanguagePicker({
               {info.native}
             </span>
           ) : (
-            <span lang={info.code} className="text-[11px] font-semibold leading-none tracking-wide">
+            <span
+              lang={info.code}
+              className="text-[11px] font-semibold leading-none tracking-wide max-[359px]:hidden"
+            >
               {shortMark(info)}
             </span>
           )}
@@ -252,6 +255,9 @@ export function LanguagePicker({
             className={cn(
               'absolute top-full z-50 mt-2 w-[min(340px,calc(100vw-24px))] rounded-xl border border-border bg-surface-raised p-4 shadow-lg outline-none',
               align === 'end' ? 'end-0' : 'start-0',
+              // Phones: across the screen, as the header's other panels (the header is what `fixed`
+              // measures from). From its own button it went past the left edge.
+              variant === 'icon' && 'max-sm:fixed max-sm:inset-x-3 max-sm:w-auto',
             )}
           >
             <p className="font-display text-h4 text-text">{t('Language')}</p>
