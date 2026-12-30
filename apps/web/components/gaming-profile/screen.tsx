@@ -194,7 +194,7 @@ export function GamingProfileScreen({
                 onClick={() => setTab(t.id)}
                 className={cn(
                   'flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-label font-semibold transition-colors',
-                  tab === t.id ? 'bg-accent text-accent-text' : 'text-text hover:bg-surface-raised',
+                  tab === t.id ? 'bg-accent text-accent-fg' : 'text-text hover:bg-surface-raised',
                 )}
               >
                 <t.icon className="size-4" aria-hidden /> {t.label}
@@ -683,7 +683,7 @@ function Boards({ p }: { p: MyGamingProfile }) {
             onClick={() => setBoard(b.id)}
             className={cn(
               'min-h-9 rounded-full px-3 text-label font-semibold',
-              board === b.id ? 'bg-accent text-accent-text' : 'bg-surface-raised text-text',
+              board === b.id ? 'bg-accent text-accent-fg' : 'bg-surface-raised text-text',
             )}
           >
             {b.title}
@@ -860,7 +860,7 @@ function Matches({
               onClick={() => setSection(id)}
               className={cn(
                 'min-h-9 rounded-full px-3 text-label font-semibold',
-                section === id ? 'bg-accent text-accent-text' : 'bg-surface-raised text-text',
+                section === id ? 'bg-accent text-accent-fg' : 'bg-surface-raised text-text',
               )}
             >
               {label}
