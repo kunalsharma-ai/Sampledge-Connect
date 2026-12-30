@@ -17,7 +17,6 @@ import {
   type LearnGenre,
   type LearnHubBanner,
   type LearnKnowledgePolicy,
-  type LearnNewsDeskItem,
 } from '@sampledge/contracts';
 import { Button, Field, Input, Switch } from '@sampledge/ui';
 import { query, useSettled } from '../learning/ask';
@@ -34,7 +33,6 @@ const TO: readonly (readonly [LearnHubBanner['to'], string])[] = [
   ['genre', 'A genre'],
   ['collection', 'A collection'],
   ['book', 'One book'],
-  ['article', 'One article'],
   ['none', 'Nothing, only a message'],
 ];
 const newId = (has: readonly { id: string }[], base: string) => {
@@ -146,8 +144,8 @@ export function KnowledgeDesk({ call, online }: { call: Call; online: boolean })
                   <Choose label="Genre" value={b.target} list={LEARN_GENRE_IDS.map((g) => [g as string, LEARN_GENRES[g]] as const)} onChange={(target) => banner(b.id, { target })} />
                 ) : b.to === 'collection' ? (
                   <Choose label="Collection" value={b.target} list={draft.collections.map((c) => [c.id, c.name] as const)} onChange={(target) => banner(b.id, { target })} />
-                ) : b.to === 'book' || b.to === 'article' ? (
-                  <Find call={call} what={b.to} chosen={b.target} onPick={(target) => banner(b.id, { target })} />
+                ) : b.to === 'book' ? (
+                  <Find call={call} chosen={b.target} onPick={(target) => banner(b.id, { target })} />
                 ) : null}
                 <Day label="First day (optional)" value={b.from} onChange={(from) => banner(b.id, { from })} />
                 <Day label="Last day (optional)" value={b.until} onChange={(until) => banner(b.id, { until })} />
@@ -219,7 +217,7 @@ export function KnowledgeDesk({ call, online }: { call: Call; online: boolean })
                   <ArtPick value={c.art} onChange={(art) => col(c.id, { art })} />
                   <Find
                     call={call}
-                    what="book"
+                   
                     label="Or choose the books"
                     onPick={(id) => !c.books.includes(id) && c.books.length < 60 && col(c.id, { books: [...c.books, id] })}
                   />
@@ -337,16 +335,14 @@ function ArtPick({ value, onChange }: { value: string; onChange: (a: string) => 
   );
 }
 
-/** Finds a published book or an article by its words. */
+/** Finds a published book by its words. */
 function Find({
   call,
-  what,
   chosen,
   label,
   onPick,
 }: {
   call: Call;
-  what: 'book' | 'article';
   chosen?: string;
   label?: string;
   onPick: (id: string) => void;
@@ -357,7 +353,7 @@ function Find({
   const word = useSettled(q.trim());
   return (
     <Field
-      label={label ?? (what === 'book' ? 'Book' : 'Article')}
+      label={label ?? 'Book'}
       htmlFor={id}
       hint={chosen ? `Chosen: ${name || chosen}` : undefined}
     >
@@ -365,13 +361,12 @@ function Find({
         id={id}
         type="search"
         value={q}
-        placeholder={what === 'book' ? 'Find a book' : 'Find an article'}
+        placeholder="Find a book"
         onChange={(e) => setQ(e.target.value)}
       />
       {word.length > 1 ? (
         <Found
           call={call}
-          what={what}
           q={word}
           onPick={(x, title) => {
             onPick(x);
@@ -385,23 +380,19 @@ function Find({
 }
 function Found({
   call,
-  what,
   q,
   onPick,
 }: {
   call: Call;
-  what: 'book' | 'article';
   q: string;
   onPick: (id: string, title: string) => void;
 }) {
-  const { data, error, load } = useDesk<{ items: LearnBookRow[] } | LearnNewsDeskItem[]>(
+  const { data, error, load } = useDesk<{ items: LearnBookRow[] }>(
     call,
-    what === 'book'
-      ? `books/rows${query({ state: 'published', q, page: 0 })}`
-      : `news/items${query({ q, page: 0 })}`,
+    `books/rows${query({ state: 'published', q, page: 0 })}`,
   );
   if (!data) return <NotYet error={error} retry={load} />;
-  const list = (Array.isArray(data) ? data : data.items).slice(0, 6);
+  const list = data.items.slice(0, 6);
   return (
     <ul className="mt-2 rounded-xl border border-border bg-surface" data-testid="desk-found">
       {list.length ? (
@@ -413,7 +404,7 @@ function Found({
               className="w-full break-words px-3 py-2 text-left text-label font-normal text-text hover:bg-surface-raised"
             >
               {x.title}
-              {'authors' in x && x.authors.length ? `, ${x.authors.join(', ')}` : ''}
+              {x.authors.length ? `, ${x.authors.join(', ')}` : ''}
             </button>
           </li>
         ))

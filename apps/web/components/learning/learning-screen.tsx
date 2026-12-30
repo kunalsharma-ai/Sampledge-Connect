@@ -73,7 +73,7 @@ type View =
   | { at: 'session'; id: LearnSubjectId }
   | { at: 'world' | 'interactive' }
   | { at: 'news'; find?: NewsFind }
-  | { at: 'story'; id: string; letter?: number }
+  | { at: 'story'; id: string }
   | { at: 'books'; find?: BookFind }
   | { at: 'reading'; tab?: string }
   | { at: 'reader'; id: string; start?: Place }
@@ -138,8 +138,10 @@ function Hub(p: ScreenProps & DeskProps) {
   React.useEffect(() => {
     // A round is over when the page closes; the person comes back to where it was started.
     if (view.at === 'round') return;
+    // Which news somebody looked for or read is kept nowhere, not even here.
+    const v: View = view.at === 'story' || view.at === 'news' ? { at: 'news' } : view;
     try {
-      sessionStorage.setItem(keep(p.hub), JSON.stringify(view));
+      sessionStorage.setItem(keep(p.hub), JSON.stringify(v));
     } catch {
       // Not kept; a refresh starts on the first page.
     }
@@ -221,7 +223,7 @@ function Knowledge({
   const own = categories.filter((c) => c.on && !c.module && c.hub === 'knowledge');
   const ways = React.useMemo<ReadingWays>(
     () => ({
-      story: (id, letter) => go({ at: 'story', id, letter }),
+      story: (id) => go({ at: 'story', id }),
       book: (id) => go({ at: 'book', id }),
       read: (id, part, at = 0, letter) =>
         go({ at: 'reader', id, ...(part === undefined ? {} : { start: { part, at, letter } }) }),
@@ -255,7 +257,7 @@ function Knowledge({
       case 'news':
         return <NewsPage find={view.find ?? {}} />;
       case 'story':
-        return <ArticleView key={find} id={view.id} letter={view.letter} onBack={back} />;
+        return <ArticleView key={find} id={view.id} onBack={back} />;
       case 'books':
         return <BooksPage key={find} find={view.find ?? {}} />;
       case 'book':

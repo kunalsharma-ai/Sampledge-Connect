@@ -160,8 +160,19 @@ export function readBody(html: string, s: Pick<LearnNewsSource, 'whole' | 'pictu
         if (STOP.test(text)) over = true;
         else push('h', n);
       } else if (n.name === 'p') {
-        if (DomUtils.findOne((e) => e.name === 'img', n.children)) picture(n);
-        else if (text.length > 1 && !NOISE.test(text)) push('p', n);
+        if (
+          DomUtils.findOne(
+            (e) => e.name === 'img' && !/smiley|emoji/.test(e.attribs.class ?? ''),
+            n.children,
+          )
+        )
+          picture(n); // prettier-ignore
+        else if (
+          text.length > 1 &&
+          !NOISE.test(text) &&
+          !/^The post .* appeared first on /s.test(text)
+        )
+          push('p', n);
       } else if (n.name === 'blockquote') {
         const ps = DomUtils.findAll((e) => e.name === 'p', n.children);
         for (const p of ps.length ? ps : [n]) push('q', p);

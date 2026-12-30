@@ -3681,6 +3681,8 @@ export interface LearnMeDoc extends Omit<
   owner?: { tenantId: string; userId: string };
   /** Languages for the news, when the person chose them. */
   news?: import('@sampledge/contracts').LearnNewsPrefs | null;
+  /** The country the news opens with; null or not set = all of them. */
+  newsCountry?: string | null;
   /** Categories, countries, topics and genres they follow. */
   follow?: import('@sampledge/contracts').LearnFollow;
   /** The last day with an answer, for the console's totals. */
@@ -3738,69 +3740,12 @@ export interface LearnReportDoc {
   createdAt: Date;
 }
 
-/** News (docs/learning-hub.md → News): what is shown of an article, never the article itself. */
-export interface LearnNewsDoc {
-  _id: string;
-  /** Language and headline: the same news is kept once. */
-  same: string;
-  title: string;
-  text: string;
-  url: string;
-  source: string;
-  lang: import('@sampledge/contracts').LearnLang;
-  cats: import('@sampledge/contracts').LearnNewsCat[];
-  country: string | null;
-  publishedAt: Date | null;
-  seenAt: Date;
-  /** `publishedAt`, or `seenAt` for a feed without dates: what the list is sorted by. */
-  at: Date;
-  featured: boolean;
+/** The console's word on one story, by its number alone. News itself is never stored. */
+export interface LearnNewsMark {
+  id: string;
   hidden: boolean;
-  /** The publisher's page is gone. */
-  gone: boolean;
-  /** When its link was last tried. */
-  triedAt: Date | null;
-  opens: number;
-  /** Headline and lines without accents, for search. */
-  find: string;
-  author: string;
-  topics: string[];
-  /** Words that can be read here: in `learn_news_texts` when `whole`, else `text`. */
-  words: number;
-  whole: boolean;
-  picture: import('../learning/news-body.js').FeedPicture | null;
-}
-/** A whole article under a free licence, one with an article. */
-export interface LearnNewsTextDoc {
-  _id: string;
-  blocks: import('@sampledge/contracts').LearnBlock[];
-  pictures: { after: number; picture: import('../learning/news-body.js').FeedPicture }[];
-}
-/** A free picture of an article, kept here so that no reader's address goes to the publisher. */
-export interface LearnPictureDoc {
-  _id: string;
-  url: string;
-  /** Empty until somebody looks at it. */
-  type: string;
-  data: import('mongodb').Binary | null;
-  tries: number;
-  triedAt: Date | null;
-  usedAt: Date;
-}
-/** One person and one article. Only that person can read it. */
-export interface LearnNewsMineDoc {
-  _id: string;
-  owner: string;
-  news: string;
-  title: string;
-  cats: import('@sampledge/contracts').LearnNewsCat[];
-  words: number;
-  saved: boolean;
-  at: number;
-  percent: number;
-  done: boolean;
-  openedAt: Date | null;
-  updatedAt: Date;
+  featured: boolean;
+  at: Date;
 }
 /** A highlight or a note. Only its owner can read it: no console route opens this. */
 export interface LearnNoteDoc {
@@ -3844,6 +3789,9 @@ export interface LearnSettingsDoc {
   policy: unknown;
   updatedAt: Date | null;
   updatedBy: string | null;
+  /** News only: when the console last asked every server to read the feeds, and its marks. */
+  askedAt?: Date | null;
+  marks?: LearnNewsMark[];
   lastRunAt?: Date | null;
   lastFetchAt?: Date | null;
   error?: string;

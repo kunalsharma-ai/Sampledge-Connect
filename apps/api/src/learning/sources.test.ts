@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { csvRows, readCatalogRow, readDoab, readOpenStax, readPerson } from './book-sources.js';
 import { BookTextError, readBook } from './book-text.js';
 import { countryOfIp } from '../panel-network/ip-country.js';
+import { safeFetch } from '../link-previews/safe-fetch.js';
+import { countriesOf } from './news-country.js';
 import { cleanUrl, readFeed, short } from './news-feed.js';
+import { NewsStore, alike, type NewsStory } from './news-store.js';
+import { pictureType } from './news.service.js';
 
 const rss = (items: string) =>
   Buffer.from(`<?xml version="1.0"?><rss version="2.0"><channel>${items}</channel></rss>`);
@@ -36,10 +40,101 @@ describe('news feeds', () => {
     expect(cleanUrl('javascript:alert(1)', 'https://x.org')).toBeNull();
     expect(cleanUrl('https://a:b@x.org/', 'https://x.org')).toBeNull();
   });
+  it('never opens an entity, and lets no tag or script through', () => {
+    const bomb = Buffer.from('<?xml version="1.0"?><!DOCTYPE r [<!ENTITY x SYSTEM "file:///etc/passwd">]><rss><channel><item><title>&x;</title></item></channel></rss>'); // prettier-ignore
+    expect(() => readFeed(bomb, 'https://x.org', 'en')).toThrow(/entities/);
+    const [e] = readFeed(rss(one.replace('Rains', '&lt;img src=x onerror=alert(1)&gt;Rains')), 'https://news.example.org/feed', 'en'); // prettier-ignore
+    expect(JSON.stringify(e)).not.toMatch(/onerror|<img|<script|alert/);
+  });
+  it('reads names and labels the way each publisher writes them', () => {
+    const [e] = readFeed(
+      rss('<item><title>One story of today</title><link>https://a.org/1</link><category>Fact Check,Top Stories</category><dc:creator><![CDATA[Asha Rai <br> \nA University, , ]]></dc:creator></item>'), // prettier-ignore
+      'https://a.org/feed',
+      'en',
+    );
+    expect(e).toMatchObject({ labels: ['Fact Check', 'Top Stories'], author: 'Asha Rai, A University', at: null }); // prettier-ignore
+  });
   it('ends a long text at a sentence', () => {
     const t = `${'A first sentence that is long enough to stand here. '.repeat(8)}`;
     expect(short(t).length).toBeLessThanOrEqual(281);
     expect(short(t)).toMatch(/\.$/);
+  });
+});
+
+describe('countries of a story', () => {
+  const of = (title: string, labels: string[] = [], s = {}, lang = 'en') => countriesOf({ country: null, ...s }, lang, title, labels); // prettier-ignore
+  it('are those its headline and its labels name', () => {
+    expect(of('India’s farmers look at the sky')).toEqual(['IN']);
+    expect(of("Kenya's new railway")).toEqual(['KE']);
+    expect(of('A bridge', ['Nepal', 'Travel'])).toEqual(['NP']);
+    expect(of('India and Bangladesh share a river').sort()).toEqual(['BD', 'IN']);
+    expect(of('भारत के पहाड़ों में नए स्कूल', [], {}, 'hi')).toEqual(['IN']);
+  });
+  it('are not guessed from words that only look like one', () => {
+    for (const t of [
+      'Tell us what you think',
+      'Whales of the Indian Ocean',
+      'Jordan wins the final',
+      'Turkey for dinner',
+      'Rain in the hills',
+    ])
+      // prettier-ignore
+      expect(of(t), t).toEqual([]);
+    expect(of('South Sudan votes')).toEqual(['SS']);
+  });
+  it('are none for a round-up of many, and a publisher’s own only when nothing else is named', () => {
+    expect(of('How the world votes', ['India', 'Brazil', 'Kenya', 'Nepal', 'Peru'])).toEqual([]);
+    expect(of('A video is not what it seems', [], { mostly: 'IN' })).toEqual(['IN']);
+    expect(of('A rally in Bangladesh', [], { mostly: 'IN' })).toEqual(['BD']);
+    expect(of('A rally in Bangladesh', [], { country: 'IN' })).toEqual(['IN']);
+  });
+});
+
+describe('the news in memory', () => {
+  const now = Date.parse('2026-12-30T10:00:00Z');
+  const story = (id: string, title: string, hours: number, more = {}): NewsStory =>
+    ({ id, same: title, title, text: '', url: '', source: 's', lang: 'en', cats: ['world'], countries: [], at: new Date(now - hours * 3_600_000), author: '', topics: [], breaking: false, blocks: [], pictures: [], words: 1, picture: null, find: '', ...more }); // prettier-ignore
+  it('holds a day of it, newest first, each once', () => {
+    const s = new NewsStore(24 * 3_600_000);
+    expect(s.put(story('a', 'The first story of the day', 3), now)).toBe(true);
+    expect(s.put(story('b', 'Another story of the day', 1), now)).toBe(true);
+    expect(s.put(story('c', 'Yesterday', 24.1), now)).toBe(false);
+    expect(s.put(story('d', 'Tomorrow', -2), now)).toBe(false);
+    expect(s.put(story('e', 'The first story of the day', 2), now)).toBe(false);
+    expect(s.all(now).map((x) => x.id)).toEqual(['b', 'a']);
+    // The same story in a second feed adds what that feed knows.
+    s.put(story('a', 'The first story of the day', 3, { cats: ['health'], countries: ['IN'] }), now); // prettier-ignore
+    expect(s.get('a', now)).toMatchObject({ cats: ['world', 'health'], countries: ['IN'] });
+    expect(s.all(now + 22 * 3_600_000).map((x) => x.id)).toEqual(['b']);
+    expect(s.all(now + 24 * 3_600_000)).toEqual([]);
+  });
+  it('knows a headline with one word more, and not one with another number', () => {
+    expect(alike('Floods in the north leave thousands without homes today', 'Floods in the north leave thousands without homes')).toBe(true); // prettier-ignore
+    expect(alike('Quake in the north kills 272 people in one night', 'Quake in the north kills 72 people in one night')).toBe(false); // prettier-ignore
+  });
+  it('lets a picture go with its story', () => {
+    const s = new NewsStore(24 * 3_600_000);
+    s.idsOf = (x) => [`p-${x.id}`];
+    s.put(story('a', 'The first story of the day', 3), now);
+    s.keepPicture('p-a', { type: 'image/png', data: Buffer.alloc(9) });
+    s.all(now + 22 * 3_600_000);
+    expect(s.picture('p-a')).toBeUndefined();
+  });
+});
+
+describe('pictures of the news', () => {
+  it('are what their bytes say', () => {
+    expect(pictureType(Buffer.from('ffd8ffe000', 'hex'))).toBe('image/jpeg');
+    expect(pictureType(Buffer.from('<svg onload="alert(1)">'))).toBeNull();
+    expect(pictureType(Buffer.from('<html>'))).toBeNull();
+  });
+});
+
+describe('requests to publishers', () => {
+  it('go only to the hosts of that publisher', async () => {
+    const allow = (h: string) => h === 'globalvoices.org';
+    for (const u of ['https://evil.example.org/feed', 'http://globalvoices.org/feed'])
+      await expect(safeFetch(u, { maxBytes: 10, timeoutMs: 100, accept: '*/*', allow }), u).rejects.toThrow(); // prettier-ignore
   });
 });
 

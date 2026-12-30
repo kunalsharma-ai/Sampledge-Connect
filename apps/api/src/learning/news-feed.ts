@@ -15,6 +15,8 @@ export interface FeedEntry {
   labels: string[];
   at: Date | null;
   author: string;
+  /** The publisher itself calls it breaking news. */
+  breaking: boolean;
   body: FeedBody;
 }
 type El = NonNullable<ReturnType<typeof DomUtils.findOne>>;
@@ -72,7 +74,10 @@ export function readFeed(
 ): FeedEntry[] {
   // Some servers send it packed without being asked.
   const raw = body[0] === 0x1f && body[1] === 0x8b ? gunzipSync(body, { maxOutputLength: 12_000_000 }) : body; // prettier-ignore
-  const doc = parseDocument(raw.toString('utf8'), { xmlMode: true });
+  const xml = raw.toString('utf8');
+  // The parser never opens an entity, and a feed that declares its own has no business here.
+  if (/<!ENTITY/i.test(xml)) throw new Error('This feed declares entities of its own, which is not allowed'); // prettier-ignore
+  const doc = parseDocument(xml, { xmlMode: true });
   const entries = DomUtils.findAll((e) => /^(item|entry)$/.test(e.name), doc.children);
   if (
     !entries.length &&
@@ -103,9 +108,20 @@ export function readFeed(
       .map((k) => {
         const name = k.children.find((c): c is El => 'name' in c && c.name === 'name');
         // "Johan Linåker, Adjunct Assistant Professor in Computer Science, Lund University"
-        return squash(DomUtils.textContent(name ?? k)).replace(/^\S+@\S+ \((.+)\)$/, '$1');
+        // Some put the university on a line of its own.
+        const raw = DomUtils.textContent(name ?? k).replace(/\s*<br\s*\/?>\s*/gi, ', ');
+        return plain(raw)
+          .replace(/(\s*,)+\s*$/, '')
+          .replace(/,\s*and,/g, ' and')
+          .replace(/^\S+@\S+ \((.+)\)$/, '$1');
       });
     const picture = /^APOD\b/.test(title);
+    const labels = kids
+      .filter((k) => k.name === 'category')
+      // One label, or several with a comma and no space between them.
+      .flatMap((k) => (k.attribs.term ?? DomUtils.textContent(k)).split(/,(?=\S)/).map(squash))
+      .filter(Boolean)
+      .slice(0, 30);
     out.push({
       id: hash(url),
       same: hash(`${lang} ${learnNorm(title)}`),
@@ -113,11 +129,8 @@ export function readFeed(
       // NASA's picture of the day sends its page's menu in place of words.
       text: learnNorm(text) === learnNorm(title) || /^APOD\b/.test(text) ? '' : short(text),
       url,
-      labels: kids
-        .filter((k) => k.name === 'category')
-        .map((k) => squash(k.attribs.term ?? DomUtils.textContent(k)))
-        .filter(Boolean)
-        .slice(0, 30),
+      labels,
+      breaking: /^breaking\b/i.test(title) || labels.some((l) => /^breaking( news)?$/i.test(l)),
       at: Number.isNaN(at.getTime()) ? null : at,
       author: short(who.filter(Boolean).slice(0, 3).join('; '), 160),
       // The picture of the day often belongs to the photographer who sent it in.

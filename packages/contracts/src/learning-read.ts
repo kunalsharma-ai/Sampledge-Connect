@@ -12,14 +12,15 @@ import {
 } from './learning-books.js';
 import {
   LEARN_NEWS_CAT_IDS,
-  type LearnNewsCat,
+  type LearnLang,
   type LearnNewsItem,
+  type LearnNewsPicture,
   type LearnNewsStart,
 } from './learning-news.js';
 
 /**
- * Knowledge Hub (docs/learning-hub.md → Knowledge Hub): what a person does while reading. Highlights,
- * notes, reading lists and history belong to one person; no other account and no console route can
+ * Knowledge Hub (docs/learning-hub.md → Knowledge Hub): what a person does while reading books. News
+ * is never kept, so nothing here is about it. Highlights, notes, reading lists and history belong to one person; no other account and no console route can
  * read them.
  */
 
@@ -35,7 +36,7 @@ export const LEARN_INKS = {
 export type LearnInk = keyof typeof LEARN_INKS;
 const INK_IDS = Object.keys(LEARN_INKS) as [LearnInk, ...LearnInk[]];
 
-export const LEARN_READ_KINDS = ['news', 'book'] as const;
+export const LEARN_READ_KINDS = ['book'] as const;
 export type LearnReadKind = (typeof LEARN_READ_KINDS)[number];
 const Kind = z.enum(LEARN_READ_KINDS);
 const Id = z.string().trim().min(1).max(80);
@@ -87,7 +88,7 @@ export interface LearnNote {
   id: string;
   kind: LearnReadKind;
   item: string;
-  /** The article's headline or the book's title, kept so a note still says what it was about. */
+  /** The book's title, kept so a note still says what it was about. */
   title: string;
   part: number;
   partTitle: string;
@@ -133,7 +134,7 @@ export const LEARN_LISTS_MOST = 60;
 export const LEARN_LIST_ITEMS_MOST = 500;
 export const LearnListInputSchema = z
   .object({
-    /** A notebook holds notes, a reading list holds articles and books. */
+    /** A notebook holds notes, a reading list holds books. */
     kind: z.enum(['notebook', 'list']),
     name: z.string().trim().min(1).max(60),
     ink: z.enum(INK_IDS).default('blue'),
@@ -154,7 +155,6 @@ export interface LearnList {
   n: number;
 }
 export interface LearnListPage extends LearnList {
-  news: LearnNewsItem[];
   books: LearnBook[];
 }
 
@@ -183,33 +183,6 @@ export const LEARN_FOLLOW_NONE: LearnFollow = {
 
 // ─── news ───────────────────────────────────────────────────────────────────
 
-/** An article as one person has it. */
-export interface LearnNewsMine {
-  saved: boolean;
-  /** 0 to 1 of the text. */
-  at: number;
-  percent: number;
-  done: boolean;
-  openedAt: string | null;
-}
-export interface LearnNewsRow extends LearnNewsMine {
-  item: LearnNewsItem;
-}
-export const LearnNewsMineSchema = z
-  .object({ saved: z.boolean(), at: z.number().min(0).max(1) })
-  .partial()
-  .strict();
-
-export interface LearnArticlePicture {
-  id: string;
-  w: number;
-  h: number;
-  alt: string;
-  /** Who made it and under which licence, as the publisher wrote it. */
-  credit: string;
-  /** The page it comes from, when there is one. */
-  from: string | null;
-}
 /** GET /v1/learning/news/:id */
 export interface LearnNewsArticle {
   item: LearnNewsItem;
@@ -218,28 +191,23 @@ export interface LearnNewsArticle {
   /** False: only the first lines are here; the rest is on the publisher's page. */
   whole: boolean;
   /** Pictures of the text, each after the paragraph with this number. */
-  pictures: { after: number; picture: LearnArticlePicture }[];
+  pictures: { after: number; picture: LearnNewsPicture }[];
   related: LearnNewsItem[];
   prev: LearnNewsItem | null;
   next: LearnNewsItem | null;
-  mine: LearnNewsMine | null;
 }
 
-/** GET /v1/learning/news/home: the front page. Nothing in `top` stands in `forYou` again. */
+/** GET /v1/learning/news/home: what the first page of the hub shows, in the reader's own country. */
 export interface LearnNewsHome {
   top: LearnNewsItem[];
-  /** The newest of the last day. */
+  /** Breaking and just in. */
   breaking: LearnNewsItem[];
-  /** Really opened by enough people this week; empty until then. */
-  trending: LearnNewsItem[];
+  /** From what they follow; empty until they follow something. */
   forYou: LearnNewsItem[];
-  /** Why: what they follow, or the kinds they open. Null when neither is known. */
-  why: 'follow' | 'read' | null;
-  /** `guess`: from the country of the connection, until somebody follows a country. */
-  near: { country: string; guess: boolean; items: LearnNewsItem[] }[];
-  cats: { id: LearnNewsCat; items: LearnNewsItem[] }[];
   start: LearnNewsStart;
-  instead?: string;
+  /** Their own country has nothing now, so this is from all countries. */
+  everywhere: boolean;
+  instead?: LearnLang | 'any';
 }
 
 // ─── my reading dashboard ───────────────────────────────────────────────────
@@ -247,8 +215,6 @@ export interface LearnNewsHome {
 /** GET /v1/learning/desk */
 export interface LearnDesk {
   going: LearnReadingRow[];
-  goingNews: LearnNewsRow[];
-  savedNews: LearnNewsRow[];
   savedBooks: LearnReadingRow[];
   /** Newest first, at most a year of them. */
   history: { kind: LearnReadKind; id: string; title: string; percent: number; at: string }[];
@@ -259,7 +225,6 @@ export interface LearnDesk {
   tally: {
     booksDone: number;
     booksGoing: number;
-    articles: number;
     marks: number;
     notes: number;
     saved: number;
@@ -278,7 +243,6 @@ export const LEARN_LANDING = {
   forYou: 'Recommended for you',
   cats: 'News by category',
   breaking: 'Just in',
-  trending: 'Trending now',
   collections: 'Book collections',
   fresh: 'Recently added books',
   read: 'Most read books',
@@ -297,7 +261,7 @@ export const LearnHubBannerSchema = z
     /** One of our own 3D pictures (learning-covers.ts). */
     art: Art.default('books'),
     /** Where its button goes. */
-    to: z.enum(['news', 'books', 'cat', 'genre', 'collection', 'book', 'article', 'none']),
+    to: z.enum(['news', 'books', 'cat', 'genre', 'collection', 'book', 'none']),
     target: z.string().trim().max(80).default(''),
     from: Day.nullable().default(null),
     until: Day.nullable().default(null),
