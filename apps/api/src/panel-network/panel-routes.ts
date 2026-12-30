@@ -318,6 +318,9 @@ const ROUTES: PanelRoute[] = [
   { methods: 'POST', path: '/v1/rewards/unlock', section: 'streaks-rewards' },
 
   { methods: ANY, path: '/v1/avatar-studio/**', section: 'avatar-studio' },
+  // Avatars on show: one's own, the gallery and other people's profiles.
+  { methods: ANY, path: '/v1/shown-avatars', section: 'avatar-studio' },
+  { methods: ANY, path: '/v1/shown-avatars/**', section: 'avatar-studio' },
 
   // Celebration: a wish is written text, so only between connections.
   { methods: READ, path: '/v1/celebrations/policy', section: 'celebration' },
@@ -418,6 +421,7 @@ const ROUTES: PanelRoute[] = [
 const PUBLIC: PanelRoute[] = [
   { methods: 'POST', path: '/v1/auth/launch/exchange' },
   { methods: 'POST', path: '/v1/auth/refresh' },
+  { methods: READ, path: '/v1/avatar-share/:code' },
   { methods: READ, path: '/v1/public/embed-origins' },
   { methods: READ, path: '/v1/avatars/:tenant/:key' },
   { methods: READ, path: '/v1/files/:tenant/:id' },

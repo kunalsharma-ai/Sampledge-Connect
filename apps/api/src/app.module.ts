@@ -302,6 +302,11 @@ import {
 } from './streaks/engagement-admin.service.js';
 import { AvatarStudioController } from './avatar-studio/avatar-studio.controller.js';
 import { AvatarStudioService } from './avatar-studio/avatar-studio.service.js';
+import {
+  AvatarSharePublicController,
+  ShownAvatarsController,
+} from './avatar-studio/shown-avatars.controller.js';
+import { ShownAvatarsService } from './avatar-studio/shown-avatars.service.js';
 import { ProfileCompletionService } from './directory/profile-completion.service.js';
 import { IconsController } from './icons/icons.controller.js';
 import { IconsService } from './icons/icons.service.js';
@@ -687,6 +692,8 @@ export class AppModule {
         RichProfileController,
         LookController,
         CharactersController,
+        ShownAvatarsController,
+        AvatarSharePublicController,
         ProfileIdentityController,
         JobsController,
         RankingsController,
@@ -1047,6 +1054,7 @@ export class AppModule {
         AutomationService,
         CampaignsService,
         AvatarStudioService,
+        ShownAvatarsService,
         ProfileCompletionService,
         ProfileIdentityService,
         LookService,

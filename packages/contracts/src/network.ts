@@ -372,6 +372,7 @@ export const ReportSchema = z.object({
     'job',
     'job_comment',
     'cpost_comment',
+    'avatar',
   ]),
   targetId: ServerIdSchema,
   reason: z.enum(REPORT_REASONS),
@@ -640,6 +641,7 @@ export const REPORT_TARGETS = [
   'job',
   'job_comment',
   'cpost_comment',
+  'avatar',
 ] as const;
 export type ReportTarget = (typeof REPORT_TARGETS)[number];
 export const REPORT_STATUSES = ['open', 'actioned', 'dismissed'] as const;

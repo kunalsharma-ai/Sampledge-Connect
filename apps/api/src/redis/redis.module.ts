@@ -113,6 +113,8 @@ const POLICIES = {
   gif_report: { points: 30, duration: 3600 },
   /** Games hub: moves and room actions per user (a fast game sends a few a second). */
   game_action: { points: 120, duration: 10 },
+  /** Avatars put on show, per user. */
+  avatar_show: { points: 20, duration: 600 },
   /** Games hub: new rooms, solo games and invites per user per minute. */
   game_create: { points: 30, duration: 60 },
   /** A game guest's page asks for the room every second or two; a few guests behind one address. */

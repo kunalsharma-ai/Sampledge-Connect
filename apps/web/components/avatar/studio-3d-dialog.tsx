@@ -39,7 +39,10 @@ const read = (key: string): Kept | null => {
 export default function Studio3dDialog({
   onClose,
   onNo3d,
+  base,
 }: {
+  /** Somebody's avatar, or one from a file, to start from. */
+  base?: AvatarSpec;
   onClose: () => void;
   /** This device cannot draw it: the full screen has the drawn avatar instead. */
   onNo3d: () => void;
@@ -68,11 +71,17 @@ export default function Studio3dDialog({
   const ready = !!data;
   // Opens with what is saved, or with what was left unfinished here.
   const { reset } = d;
+  const based = React.useRef(false);
   React.useEffect(() => {
     // Just saved here: the draft and its undo steps stay.
     if (!ready || (d.draft && saved && sameAvatar(d.draft, saved))) return;
     const kept = read(key);
-    if (kept?.from === from) reset(kept.spec);
+    // Undo leads back to your own.
+    if (base && !based.current) {
+      based.current = true;
+      reset(saved?.body3d ? saved : base);
+      if (saved?.body3d) d.set(withBody3d(saved, base.body3d!));
+    } else if (kept?.from === from) reset(kept.spec);
     else reset(saved && !saved.body3d ? withBody3d(saved, avatar3dFrom2d(saved)) : saved);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, from, key]);

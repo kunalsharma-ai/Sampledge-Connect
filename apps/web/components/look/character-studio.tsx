@@ -72,6 +72,7 @@ import {
   surprise,
 } from '@/lib/look/character-sets';
 import { svgUrl } from '@/lib/look/render';
+import { useProfileViewer } from '../profile/profile-viewer';
 import { Chip, Label, Swatches, focus } from './parts';
 
 /**
@@ -295,7 +296,10 @@ export default function CharacterStudio({
   onClose,
   onUse,
   onOpen3d,
+  base,
 }: {
+  /** Somebody's avatar, or one from a file, to start from. */
+  base?: Character;
   onClose: () => void;
   /** To the Avatar & Cover Studio, to see and apply it there. */
   onUse: (art: CharacterArt) => void;
@@ -305,7 +309,9 @@ export default function CharacterStudio({
   const { toast } = useToast();
   const saved = useCharacters();
   const key = `sampconnect.character.${session?.user.userId ?? ''}`;
-  const [draft, setDraft] = React.useState<Draft | null>(null);
+  const [draft, setDraft] = React.useState<Draft | null>(() =>
+    base ? { look: base, id: null, name: '' } : null,
+  );
   const [kept] = React.useState(() => readDraft(key));
   const fail = (title: string, e: unknown) =>
     toast({ title, description: (e as Error).message, tone: 'danger' });
@@ -575,6 +581,7 @@ function Editor({
   onError: (title: string, e: unknown) => void;
 }) {
   const { look } = draft;
+  const { openShare } = useProfileViewer();
   const [first] = React.useState(look);
   const [past, setPast] = React.useState<Character[]>([]);
   const [next, setNext] = React.useState<Character[]>([]);
@@ -845,8 +852,17 @@ function Editor({
               {draft.id ? draft.name : 'Your work is kept on this device until you save it.'}
             </p>
             <Button
-              variant="secondary"
+              variant="ghost"
               className="ms-auto"
+              onClick={() =>
+                openShare({ parts: { kind: '2d', look }, name: draft.name || 'My avatar' })
+              }
+              data-testid="character-share"
+            >
+              Share
+            </Button>
+            <Button
+              variant="secondary"
               onClick={() => setPanel('save')}
               data-testid="character-save"
             >

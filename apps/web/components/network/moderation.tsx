@@ -63,6 +63,7 @@ const TARGET: Record<ModerationReport['targetType'], string> = {
   job: 'Job',
   job_comment: 'Comment on a job',
   cpost_comment: 'Comment on a community post',
+  avatar: 'Avatar',
 };
 const ACTION: Record<
   ModerationActionKind,

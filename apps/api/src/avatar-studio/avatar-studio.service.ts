@@ -412,6 +412,19 @@ export class AvatarStudioService {
     };
   }
 
+  /** Whether this person's avatars may be seen by the viewer (Privacy → who sees my avatar). */
+  async mayShow(ctx: TenantContext, userId: string): Promise<boolean> {
+    if (userId === ctx.userId) return true;
+    if (!ID.test(userId)) return false;
+    const [doc, rels] = await Promise.all([
+      this.col(ctx).findOne({ userId }, { projection: { privacy: 1 } }),
+      this.relations(ctx, [userId]),
+    ]);
+    const rel = rels.get(userId)!;
+    const who = { ...DEFAULT_AVATAR_PRIVACY, ...doc?.privacy }.visibility;
+    return !rel.blocked && (who === 'everyone' || (who === 'connections' && rel.connection));
+  }
+
   /** Someone's avatar card, with their privacy applied. */
   async forUser(ctx: TenantContext, userId: string): Promise<PublicAvatar> {
     if (!ID.test(userId)) throw notFound('Person');

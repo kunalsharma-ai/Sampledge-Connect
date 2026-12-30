@@ -129,6 +129,7 @@ import { wardrobeMigration } from './214-wardrobe.js';
 import { charactersMigration } from './215-characters.js';
 import { playerRanksMigration } from './216-player-ranks.js';
 import { gamingIdentitiesMigration } from './217-gaming-identities.js';
+import { avatarGalleryMigration } from './230-avatar-gallery.js';
 import { gameMatchingMigration } from './192-game-matching.js';
 import { networkRedesignMigration } from './173-network-redesign.js';
 import { liveSocialMigration } from './172-live-social.js';
@@ -360,6 +361,7 @@ export const MIGRATIONS: Migration[] = [
   charactersMigration,
   playerRanksMigration,
   gamingIdentitiesMigration,
+  avatarGalleryMigration,
 ];
 
 /**
