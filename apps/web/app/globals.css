@@ -2828,3 +2828,31 @@ html[data-call-screen] [data-testid='notification-banners'][data-position='botto
   top: 5rem;
   bottom: auto;
 }
+
+/* A profile photo that moves (docs/avatar-cover-studio.md → Movement). Only on profile pages. */
+@media (prefers-reduced-motion: no-preference) {
+  .sc-look-float {
+    animation: sc-look-float 4.5s ease-in-out infinite;
+  }
+  .sc-look-pulse {
+    animation: sc-look-pulse 3.6s ease-in-out infinite;
+  }
+  .sc-look-glow {
+    animation: sc-look-glow 3.2s ease-in-out infinite;
+  }
+}
+@keyframes sc-look-float {
+  50% {
+    transform: translateY(-4px) rotate(1.5deg);
+  }
+}
+@keyframes sc-look-pulse {
+  50% {
+    transform: scale(1.045);
+  }
+}
+@keyframes sc-look-glow {
+  50% {
+    box-shadow: 0 0 22px 4px var(--sc-color-accent);
+  }
+}

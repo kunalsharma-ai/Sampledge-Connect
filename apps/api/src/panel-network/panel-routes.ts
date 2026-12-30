@@ -70,6 +70,12 @@ const ROUTES: PanelRoute[] = [
   { methods: 'PUT DELETE', path: '/v1/me/avatar' },
   { methods: 'PUT DELETE', path: '/v1/me/banner' },
   { methods: 'PUT', path: '/v1/me/banner/image' },
+  // Avatar & Cover Studio: your older pictures, favourites and recent designs.
+  { methods: READ, path: '/v1/me/look' },
+  { methods: 'PUT', path: '/v1/me/look/favourites' },
+  { methods: READ, path: '/v1/me/look/items/:id/image' },
+  { methods: 'POST', path: '/v1/me/look/items/:id/wear' },
+  { methods: 'PATCH DELETE', path: '/v1/me/look/items/:id' },
   { methods: 'GET PUT', path: '/v1/me/status' },
   { methods: 'PUT', path: '/v1/me/dnd-schedule' },
   { methods: 'GET PUT', path: '/v1/me/presence-settings' },

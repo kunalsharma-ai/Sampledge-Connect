@@ -1,4 +1,5 @@
 'use client';
+import dynamic from 'next/dynamic';
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
@@ -14,7 +15,6 @@ import {
 } from '@sampledge/contracts';
 import { PeopleListDialog } from './people-list';
 import { PreviewDialog } from '../network/profile-privacy';
-import { useCoverFlow } from './cover-editor';
 import { ProfileStudio, type StudioTarget } from './profile-studio';
 import { ProfilePage, type ProfileTab } from './profile-page';
 import { useProfileSafety } from './profile-safety';
@@ -22,7 +22,11 @@ import { BlueTick } from './blue-tick';
 import { CompletionMoment } from './completion';
 import { ProfilePreviewDialog } from './profile-preview';
 import { useOnScreenEvent } from '@/lib/account-events';
+import type { LookTab } from '../look/look-studio';
 import { useCloseOnCallScreen } from '@/lib/call-screen';
+
+/** Its artwork loads when somebody opens it, not with the app. */
+const LookStudio = dynamic(() => import('../look/look-studio'), { ssr: false });
 
 export type EditProfile = (tab?: ProfileEditTab | ProfileStep) => void;
 
@@ -42,6 +46,8 @@ interface Viewer {
   openPeopleList(userId: string, kind: ProfilePeopleKind): void;
   /** The Avatar Studio. */
   openAvatar(): void;
+  /** Your photo or cover: the Avatar & Cover Studio (docs/avatar-cover-studio.md). */
+  openLook(tab: LookTab): void;
   /** false outside a ProfileViewerProvider (the calls above do nothing there). */
   available: boolean;
 }
@@ -58,6 +64,7 @@ export function useProfileViewer(): Viewer {
       completeProfile: () => undefined,
       openPeopleList: () => undefined,
       openAvatar: () => undefined,
+      openLook: () => undefined,
       available: false,
     }
   );
@@ -114,6 +121,7 @@ export function ProfileViewerProvider({
     }
   }, []);
   const [edit, setEdit] = React.useState<StudioTarget | null>(null);
+  const [look, setLook] = React.useState<LookTab | null>(null);
   const mine = React.useRef({ selfId, onOpenMine, onOpenAvatar });
   mine.current = { selfId, onOpenMine, onOpenAvatar };
   const value = React.useMemo<Viewer>(
@@ -131,6 +139,7 @@ export function ProfileViewerProvider({
         setUserId(null);
         mine.current.onOpenAvatar?.();
       },
+      openLook: setLook,
       available: true,
     }),
     [],
@@ -143,6 +152,7 @@ export function ProfileViewerProvider({
     setUserId(null);
     setList(null);
     setEdit(null);
+    setLook(null);
   });
   const handlers = React.useMemo<ProfileHandlers>(
     () => ({ onMessage, onCall, onOpenStatus, onShareProfile, onOpenSettings }),
@@ -174,6 +184,21 @@ export function ProfileViewerProvider({
           onShareProfile={onShareProfile && (() => (setUserId(null), onShareProfile()))}
         />
         <ProfileStudio target={edit} onClose={() => setEdit(null)} />
+        {look ? (
+          <LookStudio
+            start={look}
+            onClose={() => setLook(null)}
+            onOpen3d={
+              onOpenAvatar
+                ? () => {
+                    setLook(null);
+                    setEdit(null);
+                    value.openAvatar();
+                  }
+                : undefined
+            }
+          />
+        ) : null}
         <PeopleListDialog
           target={list}
           onClose={() => setList(null)}
@@ -210,7 +235,7 @@ function ProfileSheet({
 } & ProfileHandlers) {
   const zone = useZoneSurface();
   const { session } = useAuth();
-  const { openPeopleList } = useProfileViewer();
+  const { openPeopleList, openLook } = useProfileViewer();
   const { data, error, reload } = useRichProfile(userId);
   const safety = useProfileSafety(data, () => void reload());
   const self = userId === session!.user.userId;
@@ -239,7 +264,7 @@ function ProfileSheet({
               <ProfilePage
                 profile={data}
                 onEdit={self ? onEdit : undefined}
-                onEditCover={self ? () => onEdit('photos') : undefined}
+                onEditCover={self ? () => openLook('cover') : undefined}
                 onMessage={onMessage && userId ? () => onMessage(userId) : undefined}
                 onCall={onCall && userId ? (m) => onCall(userId, m) : undefined}
                 onOpenStatus={onOpenStatus && userId ? () => onOpenStatus(userId) : undefined}
@@ -266,17 +291,16 @@ export function MyProfileScreen({
   initialTab?: ProfileTab;
 } = {}) {
   const me = useMyProfile();
-  const { editProfile, openPeopleList } = useProfileViewer();
+  const { editProfile, openPeopleList, openLook } = useProfileViewer();
   const { onOpenStatus, onShareProfile, onOpenSettings } = React.useContext(HandlersCtx);
   const { session } = useAuth();
-  const cover = useCoverFlow(me);
   const [seen, setSeen] = React.useState(false);
   return (
     <div className="h-full overflow-y-auto" data-testid="my-profile-screen">
       <ProfilePage
         profile={me.data}
         onEdit={editProfile}
-        onEditCover={me.data?.bannerUrl ? cover.reframe : cover.pick}
+        onEditCover={() => openLook('cover')}
         onOpenStatus={onOpenStatus ? () => onOpenStatus(session!.user.userId) : undefined}
         onShareProfile={onShareProfile}
         onOpenList={(kind) => openPeopleList(session!.user.userId, kind)}
@@ -286,7 +310,6 @@ export function MyProfileScreen({
         onSettings={onOpenSettings}
       />
       {seen ? <PreviewDialog onClose={() => setSeen(false)} /> : null}
-      {cover.element}
     </div>
   );
 }
