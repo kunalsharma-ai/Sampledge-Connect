@@ -2301,6 +2301,15 @@ export interface ProfileEndorsementDoc extends TenantOwned {
   createdAt: Date;
 }
 
+export interface UserCharacterDoc extends TenantOwned {
+  userId: string;
+  name: string;
+  /** Its parts; the browser draws it (docs/avatar-cover-studio.md → Characters). */
+  look: import('@sampledge/contracts').Character;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface UserAvatarDoc extends TenantOwned {
   userId: string;
   /** Set when this picture is a group's icon (userId is who uploaded it). */
@@ -4818,6 +4827,7 @@ export interface TenantCollections {
   live_creators: LiveCreatorDoc;
   search_history: SearchHistoryDoc;
   user_avatars: UserAvatarDoc;
+  user_characters: UserCharacterDoc;
   profile_endorsements: ProfileEndorsementDoc;
   social_spheres: SocialSphereDoc;
   social_highlights: SocialHighlightDoc;

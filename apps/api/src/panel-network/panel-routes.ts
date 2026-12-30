@@ -76,6 +76,9 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/me/look/items/:id/image' },
   { methods: 'POST', path: '/v1/me/look/items/:id/wear' },
   { methods: 'PATCH DELETE', path: '/v1/me/look/items/:id' },
+  // One's own 2D full-body characters.
+  { methods: 'GET POST', path: '/v1/me/characters' },
+  { methods: 'PATCH DELETE', path: '/v1/me/characters/:id' },
   { methods: 'GET PUT', path: '/v1/me/status' },
   { methods: 'PUT', path: '/v1/me/dnd-schedule' },
   { methods: 'GET PUT', path: '/v1/me/presence-settings' },

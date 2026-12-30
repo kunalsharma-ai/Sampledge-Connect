@@ -125,6 +125,7 @@ import { openCupsMigration } from './204-open-cups.js';
 import { gamePartiesMigration } from './205-game-parties.js';
 import { ownNewsMigration } from './206-own-news.js';
 import { wardrobeMigration } from './214-wardrobe.js';
+import { charactersMigration } from './215-characters.js';
 import { gameMatchingMigration } from './192-game-matching.js';
 import { networkRedesignMigration } from './173-network-redesign.js';
 import { liveSocialMigration } from './172-live-social.js';
@@ -352,6 +353,7 @@ export const MIGRATIONS: Migration[] = [
   gamePartiesMigration,
   ownNewsMigration,
   wardrobeMigration,
+  charactersMigration,
 ];
 
 /**
