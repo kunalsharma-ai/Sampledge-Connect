@@ -5,7 +5,7 @@ import { SAM_FAQ, SAM_TERMS } from './sam-terms.js';
 import { HELP_FAQS } from './help-faq.js';
 import { REWARDS_POLICY_TEXT } from './rewards-policy.js';
 
-describe('rewards are never redeemable', () => {
+describe('points are no money', () => {
   it('knows every way out of the points area, and leaves the rest of the app alone', () => {
     for (const p of [
       '/api/v1/rewards/redeem',
@@ -30,6 +30,8 @@ describe('rewards are never redeemable', () => {
       '/v1/calls/transfer',
       '/v1/games/solo',
       '/v1/panel-network/me',
+      '/v1/benefits/rewards/64/take',
+      '/v1/panel-network/admin/benefits/rewards',
     ])
       expect(isRewardWayOut(p), p).toBe(false);
   });
@@ -39,7 +41,7 @@ describe('rewards are never redeemable', () => {
     expect(isInAppUse('freeze:daily')).toBe(true);
     for (const x of ['cash', 'giftcard:50', 'survey-points', '', 'freeze:'])
       expect(isInAppUse(x), x).toBe(false);
-    expect(ENGAGEMENT_LEDGER).toEqual({ ledger: 'engagement', redeemable: false });
+    expect(ENGAGEMENT_LEDGER).toEqual({ ledger: 'engagement' });
   });
 
   it('is said in full in the terms, the questions and the help', () => {

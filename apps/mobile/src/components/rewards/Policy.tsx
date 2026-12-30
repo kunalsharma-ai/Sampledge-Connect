@@ -31,7 +31,7 @@ import { Button } from '../Button';
 import { Text } from '../Text';
 
 /**
- * The rewards policy on the phone (docs/streaks.md → Not redeemable), the same three parts as on
+ * The rewards policy on the phone (docs/streaks.md → What points are for), the same three parts as on
  * the web (components/rewards/policy.tsx): the card, the small label beside a balance, and the
  * notice shown once per person. The words are in the contracts.
  */

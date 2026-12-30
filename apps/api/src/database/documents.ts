@@ -5237,6 +5237,8 @@ export interface RbOrderDoc extends TenantOwned {
   /** Points and stock to give back after it failed. */
   back?: 'due' | 'done';
   reminded?: boolean;
+  /** Under a scratch card that wasn't scratched yet. */
+  hidden?: boolean;
   member: boolean;
   country: string | null;
   ipHash: string | null;

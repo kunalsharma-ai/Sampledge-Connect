@@ -127,6 +127,10 @@ const PUBLIC = new Set([
   'POST /v1/console/setup', // needs the one-time setup code from the API log (rate limited)
   'POST /v1/push/renew', // service worker renews a browser push subscription while the app is closed: signed renew ticket + old endpoint must match (docs/notifications.md)
   'GET /v1/recordings/export/:tenantId', // signed, expiring URL
+  // Pictures of rewards that MADP put up (docs/rewards-benefits.md): an <img> sends no session.
+  'GET /v1/benefits/pictures/:id',
+  // A partner's server reports a result: secret key in the address, answers nothing about anybody.
+  'GET /v1/benefits/partner/:key',
   'GET /v1/community-posts/media/:id', // Community Posts picture or video: signed, expiring URL of one member (docs/community-posts.md)
   'GET /v1/call-records/download/:tenantId/:id', // signed, expiring URL (call recordings)
   'POST /v1/network/public/signup', // free personal account (rate limited)

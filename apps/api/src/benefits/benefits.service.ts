@@ -301,7 +301,10 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       this.points.usable(o, startedAt, s.oldPoints),
       this.points.sources(o),
       net.rb_orders
-        .find({ userId: who.userId }, { projection: { rewardId: 1, state: 1, points: 1, at: 1 } })
+        .find(
+          { userId: who.userId, hidden: { $ne: true } },
+          { projection: { rewardId: 1, state: 1, points: 1, at: 1 } },
+        )
         .toArray(),
       net.rb_plays
         .find({ userId: who.userId, state: 'sealed' }, { sort: { _id: -1 }, limit: 20 })
@@ -588,6 +591,8 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       checks: BenefitCheck[];
       ip: string | null;
       ipHash?: string | null;
+      /** A prize under a scratch card: nobody sees it before the card is scratched. */
+      hidden?: boolean;
     },
   ): Promise<RbOrderDoc> {
     for (let i = 0; ; i++)
@@ -614,6 +619,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
           note: null,
           member: x.who.member,
           country: x.who.country,
+          ...(x.hidden ? { hidden: true } : {}),
           ipHash: x.ipHash ?? (x.ip ? this.hash('ip', x.ip) : null),
           at: new Date(),
           doneAt: null,
@@ -710,7 +716,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
     if (!done) return (await net.rb_orders.findOne({ _id: d._id }))!;
     if (!wait) await this.letGo(net, done);
     // The answer on the screen says it already; a prize is told by its card or wheel.
-    if (wait || d.source === 'points')
+    if (!d.hidden && (wait || d.source === 'points'))
       await this.tellOrder(done, wait ? x.s.texts.waiting : x.s.texts.ready);
     return done;
   }
@@ -736,7 +742,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
     );
     if (!mine) return (await net.rb_orders.findOne({ _id: d._id }))!;
     await this.giveBack(net, mine);
-    if (!quiet) await this.tellOrder(mine, s.texts.failed);
+    if (!quiet && !mine.hidden) await this.tellOrder(mine, s.texts.failed);
     return (await net.rb_orders.findOne({ _id: d._id }))!;
   }
   private async giveBack(net: ScopedDb, d: RbOrderDoc) {
@@ -767,7 +773,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
     );
     if (!done) throw new AppError('CONFLICT', 'Somebody decided this already');
     await this.letGo(net, done);
-    await this.tellOrder(done, s.texts.ready);
+    if (!done.hidden) await this.tellOrder(done, s.texts.ready);
   }
 
   private async tell(userId: string, kind: NotificationKind, key: string, text: string) {
@@ -838,6 +844,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       .find(
         {
           userId: who,
+          hidden: { $ne: true },
           state: { $in: [...states] },
           ...(q.before ? { _id: { $lt: q.before } } : {}),
         } as Filter<RbOrderDoc>,
@@ -860,7 +867,9 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
   }
   private async order(ctx: TenantContext, id: string) {
     const { net, who } = await this.mine(ctx);
-    const d = ID.test(id) ? await net.rb_orders.findOne({ _id: id, userId: who }) : null;
+    const d = ID.test(id)
+      ? await net.rb_orders.findOne({ _id: id, userId: who, hidden: { $ne: true } })
+      : null;
     if (!d) throw notFound('Reward');
     return { net, d };
   }
@@ -986,7 +995,11 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
     const into = x.u.allowance % g.points;
     const once = !g.again && x.u.allowance >= g.points;
     const milestone = g.turn === 'milestone';
-    const place = this.closedPlaces(x.s, x.who).some((p) => x.who.places.includes(p.toLowerCase()));
+    const place = x.s.chanceClosed.some(
+      (c) =>
+        c.country === x.who.country &&
+        [c.place, ...c.cities].some((p) => x.who.places.includes(p.toLowerCase())),
+    );
     const no = (why: NonNullable<BenefitGame['blocked']>['why'], text: string) => ({ why, text });
     const blocked = !x.s.redeem
       ? no('off', 'Paused right now')
@@ -1233,6 +1246,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
           source: p.kind,
           points: 0,
           gameId: p.gameId,
+          hidden: p.kind === 'scratch',
           checks,
           ip: null,
           ipHash: p.ipHash,
@@ -1296,6 +1310,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
     );
     const p = opened ?? (await net.rb_plays.findOne({ _id: id, userId: who, state: 'open' }));
     if (!p) throw notFound('Card');
+    if (p.orderId) await net.rb_orders.updateOne({ _id: p.orderId }, { $unset: { hidden: '' } });
     if (opened?.won && opened.label)
       await this.tell(
         who,
@@ -1379,6 +1394,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
         {
           state: 'ready',
           reminded: { $ne: true },
+          hidden: { $ne: true },
           until: { $gte: now, $lt: new Date(now.getTime() + s.remindDays * DAY) },
         } as Filter<RbOrderDoc>,
         { $set: { reminded: true } },

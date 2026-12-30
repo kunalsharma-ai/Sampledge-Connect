@@ -879,7 +879,7 @@ export const FEATURE_HELP = [
       'Points have no cash value and can’t be sent to somebody else.',
       'Before you spin or scratch, “Chances” shows how likely each result is.',
     ],
-    related: ['streaks', 'games'],
+    related: ['network', 'profile'],
   },
   {
     id: 'community-posts',

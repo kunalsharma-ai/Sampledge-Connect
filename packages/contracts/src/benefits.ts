@@ -64,7 +64,16 @@ export const BenefitSettingsSchema = z
     chanceCountries: Countries,
     /** Places inside those countries where they stay closed, by name. */
     chanceClosed: z
-      .array(z.object({ country: BenefitCountrySchema, place: plain(60, 2) }).strict())
+      .array(
+        z
+          .object({
+            country: BenefitCountrySchema,
+            place: plain(60, 2),
+            /** Panels send the city only, so its cities are named too. */
+            cities: z.array(plain(60, 2)).max(100).default([]),
+          })
+          .strict(),
+      )
       .max(100),
     /** Fewest usable points before anything can be taken. */
     minBalance: Points,
@@ -112,7 +121,26 @@ export const DEFAULT_BENEFIT_SETTINGS: BenefitSettings = {
   chance: false,
   chanceNote: '',
   chanceCountries: [],
-  chanceClosed: [{ country: 'IN', place: 'Tamil Nadu' }],
+  chanceClosed: [
+    {
+      country: 'IN',
+      place: 'Tamil Nadu',
+      cities: [
+        'Chennai',
+        'Coimbatore',
+        'Madurai',
+        'Tiruchirappalli',
+        'Trichy',
+        'Salem',
+        'Tirunelveli',
+        'Tiruppur',
+        'Erode',
+        'Vellore',
+        'Thoothukudi',
+        'Hosur',
+      ],
+    },
+  ],
   minBalance: 0,
   maxPointsDay: 0,
   maxPointsMonth: 0,

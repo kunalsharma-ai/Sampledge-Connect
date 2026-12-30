@@ -210,7 +210,7 @@ test('the sections do their work: calendar, goals, avatar, a game, learning, own
   ]);
 
   await go(page, 'games');
-  // Once, before the first game: points are for fun and never redeemable (docs/streaks.md).
+  // Once, before the first game: what points are for (docs/streaks.md).
   await expect(dialog).toContainText('cannot be redeemed');
   await page.getByTestId('rewards-policy-ok').click();
   await expect(dialog).toHaveCount(0);

@@ -120,7 +120,7 @@ When a feature changes what others can see or do, change the text with it. The s
 
 ## The 16 sections
 
-Messages, Network, [Community Posts](community-posts.md), [Jobs](jobs.md), My Space, My Calendar, My Journey, Streaks & Rewards, [Rankings](rankings.md), Avatar Studio, Celebration, Insights, Games, Brain
+Messages, Network, [Community Posts](community-posts.md), [Jobs](jobs.md), My Space, My Calendar, My Journey, Streaks & Rewards, [Rankings](rankings.md), [Rewards & Benefits](rewards-benefits.md), Avatar Studio, Celebration, Insights, Games, Brain
 Arena, Knowledge Hub and Discovery Hub. Names, order and groups are in `packages/contracts/src/panel-network.ts`; the groups are headings only.
 MADP switches sections for everybody and per group of members; a switched-off section also closes its routes. Each section
 stands in the menu once. Live, Vibe, Publish, Communities, My Personal Space and the tour are gone.

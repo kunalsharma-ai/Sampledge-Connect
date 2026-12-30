@@ -17,7 +17,7 @@ import { useAuth } from '@/lib/auth';
 import { useStreaksApi } from '@/lib/streaks';
 
 /**
- * The rewards policy on screen (docs/streaks.md → Not redeemable): one card, one small label for
+ * The rewards policy on screen (docs/streaks.md → What points are for): one card, one small label for
  * beside every balance, and one welcome the first time somebody opens games or rewards. The same
  * everywhere, in the SampConnect app and in the panels. The words are in the contracts.
  */
