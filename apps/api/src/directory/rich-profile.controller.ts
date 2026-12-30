@@ -20,9 +20,6 @@ import {
   PROFILE_PEOPLE_KINDS,
   audienceSees,
   shortName,
-  onItsPlatform,
-  socialLink,
-  type UpdateRichProfile,
   type ProfilePeopleKind,
   type ProfilePeopleList,
   COVER_UPLOAD_MAX_BYTES,
@@ -76,7 +73,6 @@ import { NetworkService } from '../network/network.service.js';
 import { DiscoveryIndexer, photoAudience, toPerson, withPick } from '../network/discovery-index.js';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { ProfileCompletionService } from './profile-completion.service.js';
-import { TextGuard } from '../safety/text-guard.service.js';
 import { ProfileIdentityService, shownAttributes, shownBadge } from './profile-identity.service.js';
 
 /** Recognise the image from its bytes, not from what the client claims. */
@@ -91,26 +87,6 @@ export function sniffImage(b: Buffer): UserAvatarDoc['mimeType'] | null {
   )
     return 'image/webp';
   return null;
-}
-
-/** Lines of a profile that are choices, dates and ids, or have their own place and audience. */
-const NOT_WORDS =
-  /^(phone|socials|privacy|visibility|bannerFraming|birthday|look|photo|defaultMode|media|color|network|from|to|start|end|date|issued|expires|year|month|code)$|(Id|At|Date|Year|Month)$/;
-/** Everything on a profile that others read as words or open as a link. */
-function profileWords(req: UpdateRichProfile): string[] {
-  const out = (req.socials ?? []).flatMap((s) => [
-    s.label ?? '',
-    s.description ?? '',
-    onItsPlatform(s) ? '' : (socialLink(s.network, s.value) ?? s.value),
-  ]);
-  const walk = (v: unknown) => {
-    if (typeof v === 'string') out.push(v);
-    else if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object')
-      for (const [k, x] of Object.entries(v)) if (!NOT_WORDS.test(k)) walk(x);
-  };
-  walk(req);
-  return out;
 }
 
 /** The cover's framing and size for a user with a cover (null without one). */
@@ -190,7 +166,6 @@ export class RichProfileController {
     private readonly console: NetworkSettingsService,
     private readonly completion: ProfileCompletionService,
     private readonly identity: ProfileIdentityService,
-    private readonly guard: TextGuard,
   ) {}
 
   private async inNetwork(ctx: TenantContext) {
@@ -677,8 +652,6 @@ export class RichProfileController {
         Object.values(req.modes?.link ?? {}).some(Boolean))
     )
       throw forbidden('Contact details can’t be added to a profile here');
-    if (await this.inNetwork(ctx))
-      await this.guard.check(ctx, { surface: 'profile', texts: profileWords(req) });
     const t = this.db.for(ctx.tenantId);
     const $set: Record<string, unknown> = {};
     const netSet: Record<string, unknown> = {};

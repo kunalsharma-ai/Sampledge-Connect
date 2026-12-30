@@ -164,8 +164,6 @@ export type SecurityFindingCode = keyof typeof SECURITY_FINDINGS;
 /** `details.security` of a SECURITY_BLOCKED or SCAN_PENDING error: everything the pop-up shows. */
 export interface SecurityNotice {
   subject: 'file' | 'link';
-  /** `members`: no danger was found; it may not be sent between members (docs/safety.md). */
-  rule?: 'members';
   level: Exclude<SecurityLevel, 'safe'>;
   title: string;
   text: string;

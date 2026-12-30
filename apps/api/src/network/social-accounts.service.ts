@@ -65,7 +65,6 @@ const THEIRS: [field: string, tables: Table[]][] = [
       'rank_leagues',
       'rank_follows',
       'rank_cheers',
-      'text_guard_hits',
       'brain_snapshots',
       'brain_history',
       'social_accounts',

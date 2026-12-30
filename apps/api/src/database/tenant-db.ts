@@ -659,7 +659,6 @@ export class TenantDb {
       rank_groups: c('rank_groups'),
       rank_follows: c('rank_follows'),
       rank_cheers: c('rank_cheers'),
-      text_guard_hits: c('text_guard_hits'),
       game_offers: c('game_offers'),
       game_meets: c('game_meets'),
       game_scores: c('game_scores'),

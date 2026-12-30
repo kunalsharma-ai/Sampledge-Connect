@@ -7,8 +7,7 @@ import {
 import { from, mergeMap, type Observable } from 'rxjs';
 import { findLinks, type SafetySurface } from '@sampledge/contracts';
 import type { AuthedRequest } from '../auth/auth.guard.js';
-import { surfaceOf, writtenText } from '../safety/safety.interceptor.js';
-import { TextGuard } from '../safety/text-guard.service.js';
+import { surfaceOf } from '../safety/safety.interceptor.js';
 import { SecurityGate, type Sender } from './security-gate.service.js';
 
 /**
@@ -25,9 +24,6 @@ const COUNTED = /^(conversations|messages|scheduled-messages)(\/|$)/;
  * MADP publishes is read the same way: its server may not reach a website that members can.
  */
 const TYPING = /^(panel-network\/admin|knowledge\/(?!.*shar)|studio|creative|me\/chat)/;
-/** Written to other members, checked in full by the section itself. */
-const TO_MEMBERS =
-  /^(conversations|messages|scheduled-messages|loop|network\/(posts|statuses|live)|hub\/(posts|comments))(\/|$)/;
 /** Fields that hold one whole address. */
 const ADDRESS = /(url|link|href|website|site|address|src)s?$/i;
 /** Whole addresses that lead to code, not to a website. */
@@ -70,10 +66,7 @@ export const pathOf = (req: { originalUrl?: string; url?: string }) =>
 /** The security gate for every JSON request, before the section sees it (docs/security.md). */
 @Injectable()
 export class SecurityInterceptor implements NestInterceptor {
-  constructor(
-    private readonly gate: SecurityGate,
-    private readonly guard: TextGuard,
-  ) {}
+  constructor(private readonly gate: SecurityGate) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     if (context.getType() !== 'http') return next.handle();
@@ -97,9 +90,6 @@ export class SecurityInterceptor implements NestInterceptor {
           .replace('jpeg', 'jpg');
         await this.gate.buffer(who, b, `picture.${ext}`, type, { surface, conversationId });
       }
-      // First of all: a website members may not send is not opened for a check either.
-      if (links.length && req.ctx && (TO_MEMBERS.test(path) || /^(jobs|games)\//.test(path)))
-        await this.guard.check(req.ctx, { surface, texts: writtenText(req.body) });
       if (links.length && !NOT_SENT.test(path))
         await this.gate.links(
           who,

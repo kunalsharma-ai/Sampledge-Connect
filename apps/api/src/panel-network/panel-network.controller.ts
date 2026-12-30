@@ -47,10 +47,6 @@ export class PanelNetworkAdminController {
   update(@Body() body: unknown, @Headers('x-madp-actor') by?: string) {
     return this.svc.updateSettings(body, actor(by));
   }
-  @Get('text-guard')
-  textGuard() {
-    return this.svc.textGuardReport();
-  }
   @Get('counts')
   counts() {
     return this.svc.counts();

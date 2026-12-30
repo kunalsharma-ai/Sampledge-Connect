@@ -577,7 +577,6 @@ import { SecurityGate } from './security/security-gate.service.js';
 import { SecurityInterceptor } from './security/security.interceptor.js';
 import { SecurityJobs } from './security/security-jobs.service.js';
 import { SecuritySettings } from './security/security-settings.service.js';
-import { TextGuard } from './safety/text-guard.service.js';
 import { SafetyInterceptor } from './safety/safety.interceptor.js';
 import { SafetyAdminService } from './safety/safety-admin.service.js';
 import { SafetyGate } from './safety/gate.js';
@@ -1139,7 +1138,6 @@ export class AppModule {
         SecurityAdmin,
         SecurityJobs,
         SafetyGate,
-        TextGuard,
         SafetyService,
         MediaScreener,
         SafetyAdminService,

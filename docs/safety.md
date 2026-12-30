@@ -42,31 +42,6 @@ which is not retried by the offline outbox.
 - Built-in checks: card numbers (Luhn), Aadhaar (Verhoeff), PAN and SSN on public surfaces only,
   blocked web addresses, bare IP links and look-alike (punycode) hosts.
 
-## Unknown links
-
-In the shared Network (panel members and everybody's personal side of the full app) people can't send each other links to
-websites that are not on the trusted list. `TextGuard` (`apps/api/src/safety/text-guard.service.ts`, the rules in
-`text-guard.ts`) runs first in `SafetyService.check()`, on the server, for new and edited text alike. A company's own
-workspace keeps the other checks only.
-
-- **Refused:** `https://…`, `site.xyz`, `t.me/x`, short links, `site dot com`, `site[.]com`, `डॉट कॉम`, addresses made of
-  numbers, look-alikes (`instagram-login.com`, `instagram.com.evil.com`), a trusted website that passes the reader on
-  (`youtube.com/redirect?q=…`), ways into another app (`whatsapp://…`), and program code (`<script>`, commands to paste into a
-  computer).
-- **Fine:** phone numbers, e-mail addresses, payment details and codes. The word filter's rule against asking for
-  somebody's OTP or card stays as it was.
-- **Trusted websites**, with their subdomains: Instagram, Facebook, LinkedIn, X, YouTube and the others of
-  `DEFAULT_TRUSTED_WEBSITES` to begin with; MADP keeps the list. SampConnect's own address is always trusted. The
-  [security gate](security.md) treats them as trusted too, because the social websites often don't answer a server.
-- **Where:** chats, comments, status, profile, names, basic information, Jobs, game chat, invitations to calendar events
-  and booking pages with guests. A refused website is never opened by the server.
-- **Not checked:** the chat with the Support Team, what MADP posts, somebody's own calendar and journal.
-- The writer sees what was found, keeps the text and can correct it. It never counts against anyone (no points, no case).
-- `text_guard_hits` keeps who, what kind, where and when for 90 days, never the words. MADP shows the last 30: how often and
-  who most often; deleting an account removes them.
-- `GET /v1/panel-network/admin/text-guard` is that count, `PATCH …/admin/settings` with `textGuard` the switch and the list.
-- It can't tell a bad page on a trusted website from a good one; people report those.
-
 ## Dictionaries and rules
 
 Stored in MongoDB and edited in **Console → Safety & Misconduct Control Center**: `safety_terms` (word or phrase,

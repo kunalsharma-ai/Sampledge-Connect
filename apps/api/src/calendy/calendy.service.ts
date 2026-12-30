@@ -38,7 +38,6 @@ import {
   type EventHit,
 } from '@sampledge/contracts';
 import type { Redis } from 'ioredis';
-import { TextGuard } from '../safety/text-guard.service.js';
 import { CelebrationsService } from '../celebrations/celebrations.service.js';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -90,7 +89,6 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
     private readonly seasons: SeasonsService,
     private readonly files: CalendarFilesService,
     private readonly mail: CalendarMail,
-    private readonly guard: TextGuard,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
@@ -243,7 +241,6 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
         `My Calendar holds up to ${CALENDY_MAX_EVENTS} events. Delete some old ones first.`,
       );
     const guestIds = await this.invitable(ctx, r.guestIds ?? [], []);
-    if (guestIds.length) await this.assertSendable(ctx, r);
     const fileIds = await this.files.attach(ctx, r.eventId, r.fileIds ?? []);
     const now = new Date();
     const doc: Omit<CalendyEventDoc, 'tenantId'> = {
@@ -286,17 +283,6 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
     return this.one(ctx, saved);
   }
 
-  /** Guests read it, so what members may not send each other can't be in it (docs/safety.md). */
-  private assertSendable(
-    ctx: TenantContext,
-    e: { title: string; description?: string; location?: string; link?: string | null },
-  ) {
-    return this.guard.check(ctx, {
-      surface: 'event',
-      texts: [e.title, e.description, e.location, e.link],
-    });
-  }
-
   async update(ctx: TenantContext, id: string, body: unknown): Promise<CalendyEvent> {
     const { guestIds: wanted, ...r } = parse(UpdateCalendyEventSchema, body);
     const e = await this.own(ctx, id);
@@ -312,8 +298,6 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
     this.assertRepeats(next);
     const had = e.guests.map((g) => g.userId);
     const want = wanted ? await this.invitable(ctx, wanted, had) : had;
-    // Also what it said before anybody was invited.
-    if (want.length) await this.assertSendable(ctx, next);
     if (r.fileIds) await this.files.attach(ctx, id, r.fileIds);
     next.guests = want.map(
       (userId) => e.guests.find((g) => g.userId === userId) ?? { userId, response: 'pending' },

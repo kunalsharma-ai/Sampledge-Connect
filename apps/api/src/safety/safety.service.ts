@@ -59,7 +59,6 @@ import {
   warningsLeft,
 } from './enforcement.js';
 import { SafetyGate } from './gate.js';
-import { TextGuard } from './text-guard.service.js';
 import { SafetyNotices } from './safety-notices.service.js';
 import {
   accountId,
@@ -111,8 +110,6 @@ export interface CheckInput {
   targetKey?: string;
   /** Without a chat: whom it was written to, such as the author of the post (same tenant). */
   to?: string[];
-  /** Nobody else reads it: no check for unknown links. */
-  onlyMine?: boolean;
   /** The file it was found in. */
   media?: { attachmentId: string; why: string };
 }
@@ -229,7 +226,6 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     private readonly operators: PlatformAdmins,
     private readonly moduleRef: ModuleRef,
     private readonly security: SecurityGate,
-    private readonly guard: TextGuard,
   ) {
     this.col = safetyCollections(db);
   }
@@ -460,14 +456,6 @@ export class SafetyService implements OnModuleInit, OnModuleDestroy {
     ctx: Pick<TenantContext, 'tenantId' | 'userId'>,
     input: CheckInput,
   ): Promise<SafetyCheckResult | null> {
-    // Between members no unknown link goes out at all. File names are not writing.
-    if (!input.onlyMine) {
-      const files = new Set((input.files ?? []).map((f) => f.name));
-      await this.guard.check(ctx, {
-        ...input,
-        texts: input.texts.filter((t) => !t || !files.has(t)),
-      });
-    }
     // Dangerous links are the security gate's (docs/security.md): never switched off with the
     // word filter, and here so that sockets and scheduled messages are covered too.
     const links = input.texts.flatMap((t) => findLinks(t));

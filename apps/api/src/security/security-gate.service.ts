@@ -15,7 +15,6 @@ import {
   type SecurityNotice,
   type SecurityPolicy,
 } from '@sampledge/contracts';
-import { TextGuard } from '../safety/text-guard.service.js';
 import { AppError } from '../common/errors.js';
 import { FILE_STORAGE, type FileStorage } from '../attachments/file-storage.js';
 import type { AttachmentDoc } from '../database/documents.js';
@@ -107,17 +106,7 @@ export class SecurityGate {
     private readonly incidents: Incidents,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
-    private readonly guard: TextGuard,
   ) {}
-
-  /** The rules for a link somebody writes: what members may send counts as trusted. */
-  private async linkPolicy(tenantId: string | null): Promise<SecurityPolicy> {
-    const policy = await this.settings.for(tenantId);
-    const more = tenantId ? await this.guard.trustedFor(tenantId) : [];
-    return more.length
-      ? { ...policy, trustedDomains: [...policy.trustedDomains, ...more] }
-      : policy;
-  }
 
   private get col() {
     return securityStore(this.db);
@@ -406,7 +395,7 @@ export class SecurityGate {
   ) {
     const list = [...new Set(urls)].filter((u) => !isInternal(u));
     if (!list.length) return;
-    const policy = await this.linkPolicy(who.tenantId);
+    const policy = await this.settings.for(who.tenantId);
     const seen = await Promise.all(
       list.map(async (url, i) => ({
         url,
@@ -453,7 +442,7 @@ export class SecurityGate {
 
   /** For the message box and the "you are leaving SampConnect" question. Stops nothing itself. */
   async verdict(who: Sender, url: string): Promise<LinkVerdict> {
-    const policy = await this.linkPolicy(who.tenantId);
+    const policy = await this.settings.for(who.tenantId);
     const r = isInternal(url)
       ? { findings: [], endsAt: null }
       : await this.address(url, true, policy);
