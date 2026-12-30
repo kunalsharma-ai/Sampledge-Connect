@@ -350,7 +350,7 @@ export function OrgHero({ dark }: { dark: boolean }) {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.08 }}
-        className="mt-5 max-w-xl font-display text-[46px] font-bold leading-[1.06] tracking-tight text-text"
+        className="mt-5 max-w-xl font-display text-[46px] font-extrabold leading-[1.06] tracking-tight text-text"
       >
         {rich(t('Your whole organization, {connected}'), {
           connected: (
@@ -517,7 +517,7 @@ function PersonalShowcase() {
           className="absolute left-1/2 top-1/2 flex size-24 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full p-1 shadow-2xl"
           style={{ background: 'conic-gradient(#EC4899,#F97316,#FACC15,#22D3EE,#8B5CF6,#EC4899)' }}
         >
-          <span className="flex size-full items-center justify-center rounded-full border-4 border-white bg-[linear-gradient(135deg,#FDF2F8,#EDE9FE)] font-display text-[22px] font-bold text-[#9D174D]">
+          <span className="flex size-full items-center justify-center rounded-full border-4 border-white bg-[linear-gradient(135deg,#FDF2F8,#EDE9FE)] font-display text-[22px] font-extrabold text-[#9D174D]">
             You
           </span>
           <span className="absolute -bottom-1 -right-1 flex size-7 items-center justify-center rounded-full border-2 border-white bg-[#22C55E] text-white">

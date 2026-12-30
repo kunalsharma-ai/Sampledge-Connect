@@ -30,7 +30,7 @@ export interface TablePicture {
   dispose(): void;
 }
 
-const FONT = '"Inter Variable", system-ui, -apple-system, Roboto, sans-serif';
+const FONT = '-apple-system, "Segoe UI", Roboto, sans-serif';
 const M = () => new THREE.Matrix4();
 
 /** Pieces of one kind, drawn in one go. */

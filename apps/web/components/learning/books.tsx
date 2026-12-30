@@ -142,7 +142,7 @@ export function BookWindow({
       <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-black/85 via-black/45 to-black/10 max-lg:bg-gradient-to-b" />
       <div className="grid items-end gap-8 px-5 pt-7 md:px-9 md:pt-9 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
         <div className="min-w-0 pb-2 lg:pb-12">
-          <h1 className="font-serif text-[1.9rem] font-semibold leading-tight md:text-[2.4rem]">{title}</h1>
+          <h1 className="font-display text-[2.1rem] font-extrabold leading-tight md:text-[2.75rem]">{title}</h1>
           <p className="mt-2 max-w-md text-body text-white/90">{text}</p>
           {action ? <div className="mt-5">{action}</div> : null}
         </div>
@@ -196,7 +196,7 @@ export function CollectionCard({ c }: { c: LearnShelves['collections'][number] }
       <span aria-hidden className="cv-scene -z-20" />
       <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-black/85 via-black/55 to-black/15" />
       <span className="min-w-0 flex-1 self-center">
-        <span className="block font-serif text-[1.3rem] font-semibold leading-tight">{c.name}</span>
+        <span className="block font-display text-[1.3rem] font-extrabold leading-tight">{c.name}</span>
         <span className="mt-1 line-clamp-2 block text-label font-normal text-white/90">{c.text}</span>
         <span className="mt-2 block text-meta font-normal text-white/90">{learnNumber(c.n)} {c.n === 1 ? 'book' : 'books'}</span>
       </span>
@@ -433,7 +433,7 @@ function ShelfHead({ ask: a, total }: { ask: { q: string; genre: string; lang: s
     const [own, name] = lang(a.lang);
     return (
       <header data-testid="book-lang-head">
-        <h1 lang={a.lang} dir="auto" className="font-serif text-[2.2rem] font-semibold leading-tight text-text md:text-[3rem]">{own}</h1>
+        <h1 lang={a.lang} dir="auto" className="font-display text-[2.2rem] font-extrabold leading-tight text-text md:text-[3rem]">{own}</h1>
         <p className="text-label font-normal text-text-muted">{own === name ? '' : `${name} · `}{n}</p>
       </header>
     );
@@ -547,7 +547,7 @@ export function BookPage({ id, onBack }: { id: string; onBack: () => void }) {
           <div className="mt-4 grid items-center gap-8 md:grid-cols-[17rem_minmax(0,1fr)] lg:grid-cols-[20rem_minmax(0,1fr)] lg:gap-14">
             <div className="cv-tilt mx-auto w-52 md:w-full"><Cover book={b} live eager sizes="320px" /></div>
             <div className="min-w-0 max-md:text-center">
-              <h1 lang={b.lang} className="break-words font-serif text-[1.8rem] font-semibold leading-[1.14] md:text-[2.6rem]">{b.title.length > 90 ? shortTitle(b.title) : b.title}</h1>
+              <h1 lang={b.lang} className="break-words font-display text-[1.8rem] font-extrabold leading-[1.14] md:text-[2.6rem]">{b.title.length > 90 ? shortTitle(b.title) : b.title}</h1>
               {b.subtitle ? <p className="mt-1 text-body text-white/90">{b.subtitle}</p> : null}
               <p className="mt-2 text-h3 font-normal text-white/90">{byline(b) || b.source.name}</p>
               <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-label font-normal text-white/90 max-md:justify-center">

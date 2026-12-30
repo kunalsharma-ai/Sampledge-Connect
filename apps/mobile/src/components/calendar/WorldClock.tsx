@@ -14,7 +14,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useNow } from '../../state/hooks';
 import { calendarFormat, dayText, hoursShown, type Calendy } from '../../state/useCalendy';
-import { fonts, radius, space } from '../../theme/themes';
+import { weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Button } from '../Button';
 import { Slider } from '../Slider';
@@ -198,12 +198,12 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   big: {
     color: '#fff',
-    fontFamily: fonts.bold,
+    fontWeight: weights.bold,
     fontSize: 38,
     lineHeight: 46,
     fontVariant: ['tabular-nums'],
   },
-  sec: { color: '#FDE68A', fontFamily: fonts.bold },
+  sec: { color: '#FDE68A', fontWeight: weights.bold },
   edit: {
     width: 32,
     height: 32,

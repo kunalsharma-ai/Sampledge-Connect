@@ -17,7 +17,7 @@ import {
 import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useAttempt, useLeft, useLiveData, useLiveSend } from '../../state/useLive';
-import { fonts, space } from '../../theme/themes';
+import { weights, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Avatar } from '../Avatar';
 import { Button } from '../Button';
@@ -406,7 +406,7 @@ function BattleCard({ b, me, ...p }: Props & { b: LiveBattle; me: string }) {
   return (
     <StageCard>
       <View style={styles.row}>
-        <Text style={{ color: '#fff', flex: 1, fontFamily: fonts.semibold }} numberOfLines={2}>
+        <Text style={{ color: '#fff', flex: 1, fontWeight: weights.semibold }} numberOfLines={2}>
           {b.topic || (b.mode === 'quiz' ? 'Quiz battle' : 'Battle')}
         </Text>
         <White dim>{b.open ? liveDuration(left) : b.winnerId ? 'Over' : 'A draw'}</White>
@@ -609,7 +609,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  kind: { color: '#8FD3FF', fontFamily: fonts.semibold },
+  kind: { color: '#8FD3FF', fontWeight: weights.semibold },
   option: {
     flexDirection: 'row',
     alignItems: 'center',

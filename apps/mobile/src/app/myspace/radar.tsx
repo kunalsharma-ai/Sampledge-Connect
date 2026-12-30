@@ -16,7 +16,7 @@ import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { ago } from '../../components/myspace/parts';
 import { useNet } from '../../state/useNetwork';
-import { fonts, radius, space } from '../../theme/themes';
+import { weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { PressableScale } from '../../ui/PressableScale';
 
@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
   tags: { flexDirection: 'row', gap: 4 },
   tag: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.pill },
   input: {
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 16,
     borderWidth: 1,
     borderRadius: radius.md,

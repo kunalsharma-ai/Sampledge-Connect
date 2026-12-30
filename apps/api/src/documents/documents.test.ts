@@ -149,7 +149,7 @@ describe('documents', () => {
   it('splits text into font runs by script', () => {
     const runs = fontRuns('Hello Привет مرحبا', bundledFont('ui'), bundledFont('sans'));
     expect(runs.map((r) => r.text).join('')).toBe('Hello Привет مرحبا');
-    // Inter has Latin and Cyrillic; Arabic falls back to DejaVu Sans.
+    // Roboto has Latin and Cyrillic; Arabic falls back to DejaVu Sans.
     expect(runs.at(-1)!.font.path).toMatch(/DejaVuSans/);
   });
 

@@ -15,7 +15,7 @@ import {
   type TextStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { alpha, fonts, radius, space } from '../../theme/themes';
+import { alpha, weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Text } from '../Text';
 
@@ -160,7 +160,7 @@ export function LoopInput({
       style={[
         {
           color: c.text,
-          fontFamily: fonts.regular,
+          fontWeight: weights.regular,
           fontSize: 15,
           lineHeight: 21,
           paddingVertical: 4,

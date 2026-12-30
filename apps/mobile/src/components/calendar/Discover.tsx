@@ -32,7 +32,7 @@ import Animated, {
 import Svg, { Circle, Defs, Ellipse, G, RadialGradient, Stop } from 'react-native-svg';
 import { calendarFormat, dayText, todayYmd } from '../../state/useCalendy';
 import { useHolidays, useWorldHome, useWorldList, type WorldActions } from '../../state/useWorld';
-import { alpha, fonts, radius, space } from '../../theme/themes';
+import { alpha, weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Button } from '../Button';
 import { Text } from '../Text';
@@ -608,7 +608,7 @@ const styles = StyleSheet.create({
   globe: { position: 'absolute', right: -54, top: -34, width: 210, height: 210, opacity: 0.65 },
   title: {
     color: '#fff',
-    fontFamily: fonts.bold,
+    fontWeight: weights.bold,
     fontSize: 27,
     lineHeight: 33,
     maxWidth: 290,

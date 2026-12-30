@@ -580,7 +580,7 @@ export function FriendsWidget({ env }: WidgetProps) {
             onClick={() => env.openList(t.k)}
             className="rounded-xl bg-surface-sunken/50 px-2 py-2.5 text-center transition-[transform,background-color] hover:-translate-y-0.5 hover:bg-surface-raised"
           >
-            <span className="block font-display text-h3 font-semibold text-text">
+            <span className="block font-display text-h3 font-bold text-text">
               <CountUp value={t.value} />
             </span>
             <span className="block truncate text-[11px] text-text-subtle">{t.label}</span>
@@ -990,7 +990,7 @@ function Stat({
 }) {
   return (
     <div className="rounded-xl bg-surface-sunken/50 px-1 py-2">
-      <span className="block font-display text-h3 font-semibold text-text">
+      <span className="block font-display text-h3 font-bold text-text">
         {empty && !value ? (
           empty
         ) : (

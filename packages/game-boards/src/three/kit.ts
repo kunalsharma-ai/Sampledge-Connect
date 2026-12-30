@@ -287,7 +287,7 @@ export function labelSprite(
     g.textBaseline = 'middle';
     let y = 12;
     for (const l of lines) {
-      g.font = `${l.bold === false ? 500 : 800} ${l.size}px "Inter Variable", system-ui, sans-serif`;
+      g.font = `${l.bold === false ? 500 : 800} ${l.size}px -apple-system, "Segoe UI", Roboto, sans-serif`;
       g.fillStyle = l.color ?? '#ffffff';
       g.fillText(l.text, W / 2, y + (l.size * 1.25) / 2);
       y += l.size * 1.25;

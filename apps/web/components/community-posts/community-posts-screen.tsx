@@ -289,7 +289,7 @@ function CommunityHead({
       data-testid="cp-community-head"
     >
       <div className="min-w-0 flex-1 basis-56">
-        <h2 className="break-words text-h2 font-bold">{c.name}</h2>
+        <h2 className="break-words text-h2 font-extrabold">{c.name}</h2>
         {c.description ? <p className="mt-0.5 text-label font-normal">{c.description}</p> : null}
         <p className="mt-1.5 flex items-center gap-1.5 text-[12px]">
           <ShieldCheck className="size-3.5 shrink-0" aria-hidden />

@@ -79,7 +79,7 @@ export function JourneyTab({ online }: { online: boolean }) {
             className="flex flex-col-reverse rounded-2xl border border-border bg-surface p-4"
           >
             <dt className="text-meta text-text-muted">{t}</dt>
-            <dd className="font-display text-h2 font-bold tabular-nums text-text">
+            <dd className="font-display text-h2 font-extrabold tabular-nums text-text">
               {n.toLocaleString()}
             </dd>
           </div>

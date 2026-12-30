@@ -3,7 +3,7 @@ import { HTML_CARD_WIDTH, htmlCardHeight, type HtmlCard } from '@sampledge/contr
 import { type ReactNode, useState } from 'react';
 import { Modal, Pressable, Text as Plain, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { fonts } from '../../theme/themes';
+import { weights } from '../../theme/themes';
 import { CardUses } from './CardUses';
 import { HtmlFrame } from './HtmlFrame';
 
@@ -61,7 +61,7 @@ export function HtmlViewer({
           }}
         >
           <Ionicons name="refresh" size={17} color="#1f2937" />
-          <Plain style={{ color: '#1f2937', fontFamily: fonts.bold }}>Play again</Plain>
+          <Plain style={{ color: '#1f2937', fontWeight: weights.bold }}>Play again</Plain>
         </Pressable>
         {children}
       </SafeAreaView>
@@ -102,7 +102,7 @@ export function HtmlCardBubble({
             paddingVertical: 7,
           }}
         >
-          <Plain style={{ color: '#1f2937', fontSize: 13, fontFamily: fonts.bold }}>
+          <Plain style={{ color: '#1f2937', fontSize: 13, fontWeight: weights.bold }}>
             Tap to open
           </Plain>
         </View>

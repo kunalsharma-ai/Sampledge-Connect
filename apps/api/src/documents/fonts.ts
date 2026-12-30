@@ -31,8 +31,8 @@ const BUNDLED: Record<FontFace, string> = {
   sansBold: 'DejaVuSans-Bold.ttf',
   serif: 'DejaVuSerif.ttf',
   serifBold: 'DejaVuSerif-Bold.ttf',
-  ui: 'Inter-Regular.otf',
-  uiBold: 'Inter-SemiBold.otf',
+  ui: 'Roboto-Regular.ttf',
+  uiBold: 'Roboto-SemiBold.ttf',
 };
 
 const cache = new Map<string, LoadedFont | null>();

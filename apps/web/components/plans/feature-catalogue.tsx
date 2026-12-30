@@ -141,7 +141,7 @@ export function FeatureCatalogue({
                 >
                   <Icon className="size-4" />
                 </span>
-                <span className="text-h3 font-semibold tabular-nums text-text">{items.length}</span>
+                <span className="text-h3 font-bold tabular-nums text-text">{items.length}</span>
               </span>
               <span className="mt-2 block truncate text-label text-text">
                 {FEATURE_CATEGORY_INFO[c].label}

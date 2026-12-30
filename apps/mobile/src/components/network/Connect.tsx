@@ -26,7 +26,7 @@ import { trackProfileLink } from '../../lib/insights';
 import { useWorkspace } from '../../state/AppProvider';
 import { useInNetwork, useNet } from '../../state/useNetwork';
 import { TransportError } from '../../sync/transport';
-import { alpha, fonts, radius, space } from '../../theme/themes';
+import { alpha, weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { PersonAvatar } from '../Avatar';
 import { Button } from '../Button';
@@ -561,7 +561,7 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 96,
     maxHeight: 200,
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 16,
     textAlignVertical: 'top',
     padding: 0,

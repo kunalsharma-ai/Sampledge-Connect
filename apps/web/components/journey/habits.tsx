@@ -1340,7 +1340,7 @@ export function StreaksPage({ j, onOpenHabit }: { j: Journey; onOpenHabit: (id: 
           <section className="jy-card jy-hero flex items-center gap-5 p-5">
             <Flame size={84} cold={!s.streak.current} />
             <div>
-              <p className="font-display text-[3rem] font-bold leading-none tabular-nums">
+              <p className="font-display text-[3rem] font-extrabold leading-none tabular-nums">
                 {s.streak.current}
               </p>
               <p className="text-body">day streak</p>

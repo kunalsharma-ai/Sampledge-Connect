@@ -34,7 +34,7 @@ import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { localFileSize } from '../../lib/localFiles';
 import { useWorkspace } from '../../state/AppProvider';
-import { fonts, radius, space } from '../../theme/themes';
+import { weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
 const NEW: StickerSpec = {
@@ -369,7 +369,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.md,
     paddingHorizontal: 12,
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 15,
   },
   pick: { borderWidth: 2, borderRadius: radius.md, padding: 5 },

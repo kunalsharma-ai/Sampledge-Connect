@@ -10,7 +10,7 @@ import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSocialApi, useSocialLive, useSocialSpace } from '../../lib/socialPublishing';
-import { alpha, fonts, radius, space } from '../../theme/themes';
+import { alpha, weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { EmptyState } from '../../ui/EmptyState';
 import { Button } from '../Button';
@@ -182,7 +182,7 @@ export function SocialCalendar({ onOpen }: { onOpen: (id: string) => void }) {
                     style={{
                       color: on ? c.onAccent : c.text,
                       opacity: d.getMonth() === month ? 1 : 0.45,
-                      fontFamily: posts.length ? fonts.semibold : undefined,
+                      fontWeight: posts.length ? weights.semibold : undefined,
                     }}
                   >
                     {d.getDate()}

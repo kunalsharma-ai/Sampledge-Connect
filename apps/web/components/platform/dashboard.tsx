@@ -87,7 +87,7 @@ export function PlatformInsights({
                 <button
                   onClick={onOpenUsers}
                   disabled={!onOpenUsers}
-                  className="mt-1 font-display text-[2.5rem] font-semibold leading-none text-text enabled:hover:text-accent"
+                  className="mt-1 font-display text-[2.5rem] font-extrabold leading-none text-text enabled:hover:text-accent"
                 >
                   {p.total.toLocaleString()}
                 </button>

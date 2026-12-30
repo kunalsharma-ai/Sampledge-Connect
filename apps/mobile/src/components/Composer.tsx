@@ -51,7 +51,7 @@ import {
   type MentionCandidate,
 } from '../lib/mentions';
 import { useWorkspace } from '../state/AppProvider';
-import { alpha, fonts, radius, space } from '../theme/themes';
+import { alpha, weights, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { formatSendAt } from '../lib/schedule';
 import { PersonAvatar } from './Avatar';
@@ -1147,7 +1147,7 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
     marginRight: 2,
   },
-  gifBtnText: { fontSize: 10, fontFamily: fonts.semibold, letterSpacing: 0.4 },
+  gifBtnText: { fontSize: 10, fontWeight: weights.semibold, letterSpacing: 0.4 },
   replies: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1201,7 +1201,7 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 15.5,
     lineHeight: 21,
     maxHeight: 140,

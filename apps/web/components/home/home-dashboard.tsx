@@ -1106,7 +1106,7 @@ export function ProgressCard({
         <div className="relative grid shrink-0 place-items-center">
           <ProgressRing value={pct} />
           <span className="absolute text-center">
-            <span className="block font-display text-h3 font-semibold leading-none text-text">
+            <span className="block font-display text-h3 font-bold leading-none text-text">
               <CountUp value={Math.round(pct * 100)} />%
             </span>
             <span className="text-[10px] text-text-subtle">this week</span>
@@ -1125,7 +1125,7 @@ export function ProgressCard({
             <dt className="truncate text-[10px] uppercase tracking-wide text-text-subtle">
               {s.label}
             </dt>
-            <dd className={cn('font-display text-h3 font-semibold text-text', s.tone)}>
+            <dd className={cn('font-display text-h3 font-bold text-text', s.tone)}>
               <CountUp value={s.value} />
             </dd>
           </div>
@@ -1169,7 +1169,7 @@ export function NetworkCard({
             onClick={() => onOpenList(t.k)}
             className="rounded-xl bg-surface-sunken/50 px-2 py-2.5 text-center transition-[transform,background-color] hover:-translate-y-0.5 hover:bg-surface-raised"
           >
-            <span className="block font-display text-h3 font-semibold text-text">
+            <span className="block font-display text-h3 font-bold text-text">
               <CountUp value={t.value} />
             </span>
             <span className="block truncate text-[11px] text-text-subtle">{t.label}</span>

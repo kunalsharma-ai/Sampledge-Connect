@@ -40,7 +40,7 @@ import { AUDIENCE_LABEL, STATUS_GRADIENT } from '../../../lib/network';
 import { setStudioDraft, useStudioDraft } from '../../../lib/studioDraft';
 import { useWorkspace } from '../../../state/AppProvider';
 import { useNet } from '../../../state/useNetwork';
-import { fonts, radius, space } from '../../../theme/themes';
+import { weights, radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 
 type Kind = NetworkStatus['kind'] | 'studio';
@@ -768,7 +768,7 @@ const styles = StyleSheet.create({
     lineHeight: 32,
     textAlign: 'center',
   },
-  white: { color: '#fff', fontFamily: fonts.medium, fontSize: 15, textAlign: 'center' },
+  white: { color: '#fff', fontWeight: weights.medium, fontSize: 15, textAlign: 'center' },
   mic: { width: 84, height: 84, borderRadius: 42, alignItems: 'center', justifyContent: 'center' },
   toolRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   tool: {
@@ -786,7 +786,7 @@ const styles = StyleSheet.create({
   swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   swatch: { width: 36, height: 36, borderRadius: 18, borderWidth: 2 },
   input: {
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 16,
     paddingHorizontal: space.md,
     paddingVertical: 11,

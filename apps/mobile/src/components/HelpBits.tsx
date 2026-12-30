@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { featureHelp, type HelpFaq } from '@sampledge/contracts';
 import { useState } from 'react';
 import { LayoutAnimation, Pressable, StyleSheet, View } from 'react-native';
-import { alpha, fonts, radius, space } from '../theme/themes';
+import { alpha, weights, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { BRAND } from './FeatureHelp';
 import { Text } from './Text';
@@ -44,7 +44,7 @@ export function FaqRow({
           <Text
             style={{
               color: open ? BRAND.goldLight : c.textSubtle,
-              fontFamily: fonts.bold,
+              fontWeight: weights.bold,
               fontSize: 11,
             }}
           >

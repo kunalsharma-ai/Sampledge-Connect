@@ -32,7 +32,7 @@ import {
 import { deviceTimeZone } from '../../lib/time';
 import { useWorkspace } from '../../state/AppProvider';
 import { usePresenceSettings, useProfile } from '../../state/hooks';
-import { alpha, fonts, radius, space } from '../../theme/themes';
+import { alpha, weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
 const DAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -500,7 +500,7 @@ const styles = StyleSheet.create({
   text: {
     flex: 1,
     minWidth: 0,
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 16,
     paddingHorizontal: space.md,
     paddingVertical: 10,

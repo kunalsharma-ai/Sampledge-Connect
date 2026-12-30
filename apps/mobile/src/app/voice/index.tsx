@@ -24,7 +24,7 @@ import { IdeaSphere, SearchBox, useSearch } from '../../components/voice/IdeaSph
 import { KindIcon, SubmissionRow, VoiceCard } from '../../components/voice/VoiceBits';
 import { VoiceDesk } from '../../components/voice/VoiceDesk';
 import { useVoice, useVoiceActions, useVoiceList, useVoicePending } from '../../state/useVoice';
-import { alpha, fonts, radius, space } from '../../theme/themes';
+import { alpha, weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { EmptyState } from '../../ui/EmptyState';
 import { withSection } from '../../ui/section';
@@ -83,7 +83,7 @@ function YourVoice() {
                   <View style={[styles.count, { backgroundColor: on ? c.onAccent : c.accent }]}>
                     <Text
                       variant="meta"
-                      style={{ color: on ? c.accent : c.onAccent, fontFamily: fonts.bold }}
+                      style={{ color: on ? c.accent : c.onAccent, fontWeight: weights.bold }}
                     >
                       {t.count}
                     </Text>

@@ -24,7 +24,7 @@ import {
   useHubRead,
   useHubReports,
 } from '../../state/useCommunityHub';
-import { fonts, radius, space, type as typeScale } from '../../theme/themes';
+import { weights, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { EmptyState } from '../../ui/EmptyState';
 import { Button } from '../Button';
@@ -121,7 +121,7 @@ function Queue({ me }: { me: string }) {
             ) : null}
             {r.reports.map((x, i) => (
               <Text key={i} variant="label" tone="muted">
-                <Text variant="label" style={{ fontFamily: fonts.semibold }}>
+                <Text variant="label" style={{ fontWeight: weights.semibold }}>
                   {x.rule ?? SAFETY_REPORT_REASON_LABELS[x.reason]}
                 </Text>
                 {x.details ? `: ${x.details}` : ''} · {x.byName ?? 'Found by a rule'},{' '}
@@ -189,7 +189,7 @@ export function LimitNotice({ limited, where }: { limited: HubMyLimit; where: st
     <HubCard style={{ flexDirection: 'row', gap: space.sm, borderColor: c.warning }}>
       <Ionicons name="ban-outline" size={20} color={c.warning} />
       <Text style={{ flex: 1 }}>
-        <Text style={{ fontFamily: fonts.semibold }}>
+        <Text style={{ fontWeight: weights.semibold }}>
           {limited.limit === 'all' ? 'You are suspended' : 'You can’t post'} {where}{' '}
           {untilText(limited.until)}.
         </Text>{' '}
@@ -223,7 +223,7 @@ function LimitedPeople({ manager }: { manager: boolean }) {
         <HubCard style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
           <PersonFace person={l.person} />
           <View style={{ flex: 1 }}>
-            <Text variant="label" style={{ fontFamily: fonts.semibold }}>
+            <Text variant="label" style={{ fontWeight: weights.semibold }}>
               {l.person.name}
             </Text>
             <Text variant="meta" tone="muted">
@@ -293,9 +293,9 @@ function History({ home }: { home: HubHome }) {
       renderItem={({ item: h }) => (
         <HubCard style={{ gap: 2 }}>
           <Text>
-            <Text style={{ fontFamily: fonts.semibold }}>{h.byName ?? 'A community rule'}</Text>{' '}
+            <Text style={{ fontWeight: weights.semibold }}>{h.byName ?? 'A community rule'}</Text>{' '}
             {HUB_HISTORY[h.action]}{' '}
-            <Text style={{ fontFamily: fonts.semibold }}>
+            <Text style={{ fontWeight: weights.semibold }}>
               {h.target === 'person' ? h.person.name : `a ${h.target} by ${h.person.name}`}
             </Text>
           </Text>

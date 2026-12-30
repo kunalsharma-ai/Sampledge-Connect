@@ -59,7 +59,7 @@ import { useAddedLibrary } from '../../lib/creativeLibrary';
 import { Text } from '../../components/Text';
 import { useWorkspace } from '../../state/AppProvider';
 import { useAppearanceChoice } from '../../state/useAppearanceChoice';
-import { alpha, fonts, radius, space } from '../../theme/themes';
+import { alpha, weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
 type CardTab = 'cards' | 'cards3d' | 'mine';
@@ -770,7 +770,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     height: 44,
   },
-  input: { flex: 1, minWidth: 0, fontFamily: fonts.regular, fontSize: 15, height: 42 },
+  input: { flex: 1, minWidth: 0, fontWeight: weights.regular, fontSize: 15, height: 42 },
   chips: { gap: 8, paddingHorizontal: space.lg, alignItems: 'center' },
   chip: {
     height: 36,
@@ -800,7 +800,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.md,
     paddingHorizontal: 12,
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 15,
   },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },

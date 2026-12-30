@@ -19,22 +19,31 @@ import {
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { Image } from 'expo-image';
 import { memo, type ReactNode, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, Text as Plain, useWindowDimensions, View } from 'react-native';
+import {
+  Modal,
+  Platform,
+  Pressable,
+  Text as Plain,
+  useWindowDimensions,
+  View,
+  type TextStyle,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 import { useWorkspace } from '../../state/AppProvider';
-import { fonts, radius } from '../../theme/themes';
+import { weights, radius } from '../../theme/themes';
 import { CardFrame } from './CardFrame';
 import { CardUses } from './CardUses';
 import { EmojiArt } from './EmojiArt';
 
 /** The nearest font the phone has itself; the open card uses the real one. */
-function nearFont(id: string, weight: number): string {
+function nearFont(id: string, weight: number): TextStyle {
   const kind = studioFont(id).category;
-  if (kind === 'elegant') return Platform.select({ ios: 'Georgia', default: 'serif' });
+  if (kind === 'elegant')
+    return { fontFamily: Platform.select({ ios: 'Georgia', default: 'serif' }) };
   if (kind === 'handwritten')
-    return Platform.select({ ios: 'Snell Roundhand', default: 'cursive' });
-  return weight >= 600 ? fonts.bold : fonts.regular;
+    return { fontFamily: Platform.select({ ios: 'Snell Roundhand', default: 'cursive' }) };
+  return { fontWeight: weight >= 600 ? weights.bold : weights.regular };
 }
 
 const UP = (480 - CARD_BRAND_H) / 480;
@@ -67,7 +76,7 @@ export const CardStill = memo(function CardStill({
             lineHeight: l.size * k * l.line,
             textAlign: l.align,
             fontStyle: l.italic ? 'italic' : 'normal',
-            fontFamily: nearFont(l.font, l.weight),
+            ...nearFont(l.font, l.weight),
           }}
         >
           {words}
@@ -181,7 +190,7 @@ export const CardStill = memo(function CardStill({
                     color: '#1f2937',
                     fontSize: 10.5 * k,
                     lineHeight: 13.6 * k,
-                    fontFamily: i ? fonts.regular : fonts.bold,
+                    fontWeight: i ? weights.regular : weights.bold,
                   }}
                 >
                   {t}
@@ -237,7 +246,7 @@ export function PlayableCard({ card }: { card: CardDesign }) {
           style={pill}
         >
           <Ionicons name="refresh" size={17} color="#1f2937" />
-          <Plain style={{ color: '#1f2937', fontFamily: fonts.bold }}>Play again</Plain>
+          <Plain style={{ color: '#1f2937', fontWeight: weights.bold }}>Play again</Plain>
         </Pressable>
         {card.tune === 'none' ? null : (
           <Pressable
@@ -253,7 +262,7 @@ export function PlayableCard({ card }: { card: CardDesign }) {
             style={pill}
           >
             <Ionicons name={playing ? 'volume-mute' : 'musical-notes'} size={17} color="#1f2937" />
-            <Plain style={{ color: '#1f2937', fontFamily: fonts.bold }}>
+            <Plain style={{ color: '#1f2937', fontWeight: weights.bold }}>
               {playing ? 'Stop' : 'Music'}
             </Plain>
           </Pressable>
@@ -349,7 +358,7 @@ export function StudioCardBubble({
                 style={{
                   color: isDarkColor(pale) ? '#ffffff' : '#3b1d2a',
                   fontSize: 21,
-                  fontFamily: nearFont('dancing-script', 700),
+                  ...nearFont('dancing-script', 700),
                 }}
               >
                 {card.to}
@@ -370,7 +379,7 @@ export function StudioCardBubble({
             paddingVertical: 7,
           }}
         >
-          <Plain style={{ color: '#1f2937', fontSize: 13, fontFamily: fonts.bold }}>
+          <Plain style={{ color: '#1f2937', fontSize: 13, fontWeight: weights.bold }}>
             {card.opening === 'none' ? 'Tap to play' : 'Tap to open'}
           </Plain>
         </View>

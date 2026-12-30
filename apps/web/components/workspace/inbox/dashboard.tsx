@@ -29,7 +29,7 @@ function Kpi({
       </div>
       <p
         className={cn(
-          'mt-2 font-display text-[28px] font-semibold leading-none tabular-nums text-text',
+          'mt-2 font-display text-[28px] font-extrabold leading-none tabular-nums text-text',
           tone === 'danger' && 'text-danger',
           tone === 'warning' && 'text-warning',
           tone === 'success' && 'text-success',

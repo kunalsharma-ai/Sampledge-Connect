@@ -746,7 +746,7 @@ function body(s: AvatarSpec) {
     case 'sherwani':
       return `${base}<path d="M218 372H294V398Q256 410 218 398Z" fill="${c}" stroke="#E9B730" stroke-width="3"/><path d="M256 404V512" stroke="#E9B730" stroke-width="5"/>${[420, 446, 472, 498].map((y) => `<circle cx="256" cy="${y}" r="5" fill="#E9B730"/>`).join('')}<path d="M190 400Q210 460 200 512M322 400Q302 460 312 512" stroke="${a}" stroke-width="4" fill="none" stroke-dasharray="2 7" stroke-linecap="round"/>`;
     case 'jersey':
-      return `${base}<path d="M212 387L256 432L300 387Z" fill="${skin}"/><path d="M212 387L256 432L300 387" stroke="${a}" stroke-width="8" fill="none"/><path d="M100 452L150 404M412 452L362 404" stroke="${a}" stroke-width="12"/><text x="256" y="500" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-weight="700" font-size="52" fill="${a}">10</text>`;
+      return `${base}<path d="M212 387L256 432L300 387Z" fill="${skin}"/><path d="M212 387L256 432L300 387" stroke="${a}" stroke-width="8" fill="none"/><path d="M100 452L150 404M412 452L362 404" stroke="${a}" stroke-width="12"/><text x="256" y="500" text-anchor="middle" font-family="Roboto, Arial, Helvetica, sans-serif" font-weight="700" font-size="52" fill="${a}">10</text>`;
     case 'winter-coat':
       return `${base}${[430, 470].map((y) => `<path d="M70 ${y + 10}Q256 ${y - 14} 442 ${y + 10}" stroke="${d}" stroke-width="4" fill="none"/>`).join('')}<path d="M256 400V512" stroke="${d}" stroke-width="5"/>${Array.from({ length: 9 }, (_, i) => `<circle cx="${200 + i * 14}" cy="${392 + Math.abs(4 - i) * -3}" r="13" fill="#F4F1EA"/>`).join('')}`;
     case 'festive':
@@ -1112,9 +1112,9 @@ function effect(kind: AvatarStickerEffect) {
       }).join('');
     }
     case 'zzz':
-      return `<text x="380" y="120" font-family="Inter, Arial, Helvetica, sans-serif" font-weight="700" font-size="44" fill="#5B4FD9">Z</text><text x="420" y="80" font-family="Inter, Arial, Helvetica, sans-serif" font-weight="700" font-size="32" fill="#7B6FF0">z</text><text x="448" y="52" font-family="Inter, Arial, Helvetica, sans-serif" font-weight="700" font-size="24" fill="#9C93F5">z</text>`;
+      return `<text x="380" y="120" font-family="Roboto, Arial, Helvetica, sans-serif" font-weight="700" font-size="44" fill="#5B4FD9">Z</text><text x="420" y="80" font-family="Roboto, Arial, Helvetica, sans-serif" font-weight="700" font-size="32" fill="#7B6FF0">z</text><text x="448" y="52" font-family="Roboto, Arial, Helvetica, sans-serif" font-weight="700" font-size="24" fill="#9C93F5">z</text>`;
     case 'question':
-      return `<text x="388" y="120" font-family="Inter, Arial, Helvetica, sans-serif" font-weight="700" font-size="72" fill="#2E6BE6">?</text><text x="96" y="100" font-family="Inter, Arial, Helvetica, sans-serif" font-weight="700" font-size="44" fill="#5B8DEF">?</text>`;
+      return `<text x="388" y="120" font-family="Roboto, Arial, Helvetica, sans-serif" font-weight="700" font-size="72" fill="#2E6BE6">?</text><text x="96" y="100" font-family="Roboto, Arial, Helvetica, sans-serif" font-weight="700" font-size="44" fill="#5B8DEF">?</text>`;
     case 'tears':
       return [-1, 1]
         .map(
@@ -1217,7 +1217,7 @@ function star(x: number, y: number, R: number, fill: string) {
   return `<path d="${starPath(x, y, R, R * 0.45)}" fill="${fill}"/>`;
 }
 function bold(x: number, y: number, size: number, fill: string, text: string) {
-  return `<text x="${x}" y="${y}" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-weight="900" font-size="${size}" fill="${fill}" stroke="#FFFFFF" stroke-width="3" paint-order="stroke">${text}</text>`;
+  return `<text x="${x}" y="${y}" text-anchor="middle" font-family="Roboto, Arial, Helvetica, sans-serif" font-weight="900" font-size="${size}" fill="${fill}" stroke="#FFFFFF" stroke-width="3" paint-order="stroke">${text}</text>`;
 }
 function flame(x: number, y: number, k: number) {
   return `<g transform="translate(${x} ${y}) scale(${k})"><path d="M0 40q-34 -20 -14 -58q6 18 16 18q-6 -30 18 -48q-4 26 14 40q18 18 -2 44q-14 14 -32 4z" fill="#FF6A00"/><path d="M2 36q-16 -12 -4 -30q4 10 12 10q-2 -14 8 -22q2 14 8 22q8 12 -4 20q-10 6 -20 0z" fill="#FFD23F"/></g>`;
@@ -1566,14 +1566,14 @@ export function renderAvatarSvg(saved: AvatarSpec, o: RenderAvatarOptions = {}):
     const t = esc(spec.nameplate);
     const w = Math.min(380, 60 + spec.nameplate.length * 15);
     parts.push(
-      `<rect x="${256 - w / 2}" y="440" width="${w}" height="44" rx="22" fill="#0B0B0F" opacity="0.72"/><text x="256" y="470" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-weight="700" font-size="24" fill="#FFFFFF">${t}</text>`,
+      `<rect x="${256 - w / 2}" y="440" width="${w}" height="44" rx="22" fill="#0B0B0F" opacity="0.72"/><text x="256" y="470" text-anchor="middle" font-family="Roboto, Arial, Helvetica, sans-serif" font-weight="700" font-size="24" fill="#FFFFFF">${t}</text>`,
     );
   }
   const captioned = !!o.sticker && o.caption !== false;
   if (captioned) {
     const t = esc(o.sticker!.caption);
     const text = (extra: string) =>
-      `<text x="256" y="492" text-anchor="middle" font-family="Inter, Arial, Helvetica, sans-serif" font-weight="800" letter-spacing="1" font-size="${captionSize(o.sticker!.caption)}" ${extra}>${t}</text>`;
+      `<text x="256" y="492" text-anchor="middle" font-family="Roboto, Arial, Helvetica, sans-serif" font-weight="800" letter-spacing="1" font-size="${captionSize(o.sticker!.caption)}" ${extra}>${t}</text>`;
     parts.push(
       text('fill="none" stroke="#0B0B0F" stroke-width="8" stroke-linejoin="round"'),
       text('fill="#FFFFFF"'),

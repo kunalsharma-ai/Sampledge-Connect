@@ -312,7 +312,7 @@ function Roman() {
           {parts.map(([s, v], i) => (
             <span
               key={`${i}${s}`}
-              className="lh-pop flex flex-col items-center rounded-lg border border-white/30 bg-[#d6c2a1] px-3 py-2 font-serif text-[#3b2a16] shadow-lg"
+              className="lh-pop flex flex-col items-center rounded-lg border border-white/30 bg-[#d6c2a1] px-3 py-2 font-display font-bold text-[#3b2a16] shadow-lg"
             >
               <span className="text-display">{s}</span>
               <span className="text-meta">{v}</span>

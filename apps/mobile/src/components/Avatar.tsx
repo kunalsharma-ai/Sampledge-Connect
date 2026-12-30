@@ -6,7 +6,7 @@ import { ACCOUNT_STATUS_INFO } from '@sampledge/contracts';
 import { useAvatarUri, usePresence } from '../state/hooks';
 import { presenceLabelOf } from '../lib/presence';
 import { PresenceBadge } from './PresenceBadge';
-import { fonts, mix } from '../theme/themes';
+import { weights, mix } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from './Text';
 import { useAccountStatus } from '../lib/accountStatus';
@@ -73,7 +73,7 @@ export function Avatar({
       <View style={styles.sheen} />
       <Text
         style={{
-          fontFamily: fonts.semibold,
+          fontWeight: weights.semibold,
           fontSize: size * 0.38,
           color: channel ? '#fff' : theme.colors.onAccent,
         }}
