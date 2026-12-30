@@ -767,8 +767,8 @@ test('somebody new completes the profile step by step, with a draft and own priv
   await max.getByTestId('connect-search').fill(nameOf('Nia'));
   await max
     .getByTestId('connect-person')
-    .filter({ hasText: nameOf('Nia') })
-    .getByRole('button', { name: `${nameOf('Nia')} Demo baker` })
+    .filter({ hasText: `Demo baker ${RUN}` })
+    .getByRole('button', { name: nameOf('Nia'), exact: true })
     .click();
   await expect(max.getByTestId('connect-profile-page')).toContainText(`Demo baker ${RUN}`);
   await expect(max.getByTestId('connect-profile-page')).not.toContainText('Pune');
