@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { Check, Gavel, Scale, Swords, Trophy, Undo2, X } from 'lucide-react';
 import {
+  DEFAULT_COMPETITIVE_CONFIG,
   fmtPct,
   CHALLENGE_TYPES,
   COMPETITION_TYPE_LABELS,
@@ -11,8 +12,6 @@ import {
   SKILL_TIERS,
   STAKES,
   STAKES_LABELS,
-  ZERO_BALANCE_LABELS,
-  ZERO_BALANCE_POLICIES,
   hubGameTitle,
   stakesPreview,
   type ChallengeView,
@@ -859,9 +858,8 @@ function RulesCard({ config }: { config: CompetitiveConfig }) {
       <ul className="flex list-disc flex-col gap-1 pl-5 text-meta text-text-muted">
         <li>Points come only from results the server verified, and each match is settled once.</li>
         <li>
-          Loss deductions are <b>{config.deductions ? 'on' : 'off'}</b> in this workspace
-          {config.deductions ? `, up to ${config.maxDeduction} points per match` : ''}. Friendly
-          matches never deduct.
+          Losing never takes points from your wallet. In rated matches it lowers your rating
+          instead.
         </li>
         <li>
           Cancelled, declined and expired challenges and technical failures never cost points.
@@ -870,16 +868,11 @@ function RulesCard({ config }: { config: CompetitiveConfig }) {
           Leaving a game early{' '}
           {config.leave === 'loss' ? 'counts as a loss' : 'gives nobody points'}.
         </li>
-        <li>Deductions never lower your XP, level, badges or anything you already unlocked.</li>
-        <li>{ZERO_BALANCE_LABELS[config.zeroBalance]}.</li>
         <li>
           After {config.pairDailyLimit} counted matches with the same person in a day, more matches
           are just for fun.
         </li>
-        <li>
-          You can dispute a result for {config.disputeHours} hours; any deduction is held while it’s
-          reviewed.
-        </li>
+        <li>You can dispute a result for {config.disputeHours} hours.</li>
         <li>Ties in the standings: {COMPETITIVE_TIE_BREAKS.join(', then ')}.</li>
       </ul>
     </Section>
@@ -943,26 +936,15 @@ export function CompetitionAdmin() {
               onChange={(v) => set({ enabled: v })}
             />
           </label>
-          <label className="flex items-center justify-between gap-3">
-            <span>
-              <span className="block text-label font-semibold">Loss deductions</span>
-              <span className="block text-meta text-text-muted">
-                Off by default. When on, losing an eligible match takes points from the spendable
-                balance only.
-              </span>
-            </span>
-            <Switch
-              label="Loss deductions"
-              checked={c.deductions}
-              onChange={(v) => set({ deductions: v })}
-            />
-          </label>
+          <p className="rounded-lg bg-surface-raised p-3 text-meta text-text-muted">
+            A loss lowers the rating, never the wallet. You can make a win pay less than the amounts
+            SampConnect set, not more: points can be used for vouchers.
+          </p>
           <table className="w-full text-label">
             <thead className="text-meta text-text-muted">
               <tr>
                 <th className="text-left font-medium">Difficulty</th>
                 <th className="text-right font-medium">Winner gets</th>
-                <th className="text-right font-medium">Loser loses</th>
               </tr>
             </thead>
             <tbody>
@@ -979,23 +961,10 @@ export function CompetitionAdmin() {
                         set({
                           table: {
                             ...c.table,
-                            [s]: { ...c.table[s], win: num(e.target.value, 0, 1000) },
-                          },
-                        })
-                      }
-                    />
-                  </td>
-                  <td className="py-1 text-right">
-                    <input
-                      aria-label={`${STAKES_LABELS[s]} loser deduction`}
-                      className={inputCls}
-                      type="number"
-                      value={c.table[s].loss}
-                      onChange={(e) =>
-                        set({
-                          table: {
-                            ...c.table,
-                            [s]: { ...c.table[s], loss: num(e.target.value, 0, 1000) },
+                            [s]: {
+                              ...c.table[s],
+                              win: num(e.target.value, 0, DEFAULT_COMPETITIVE_CONFIG.table[s].win),
+                            },
                           },
                         })
                       }
@@ -1013,8 +982,6 @@ export function CompetitionAdmin() {
                   <th className="text-left font-medium">Kind</th>
                   <th className="font-medium">On</th>
                   <th className="text-right font-medium">Win %</th>
-                  <th className="text-right font-medium">Loss %</th>
-                  <th className="font-medium">Deducts</th>
                 </tr>
               </thead>
               <tbody>
@@ -1039,25 +1006,15 @@ export function CompetitionAdmin() {
                           className={inputCls}
                           type="number"
                           value={r.winPercent}
-                          onChange={(e) => upd({ winPercent: num(e.target.value, 0, 500) })}
-                        />
-                      </td>
-                      <td className="py-1 text-right">
-                        <input
-                          aria-label={`${COMPETITION_TYPE_LABELS[t]} loss percent`}
-                          className={inputCls}
-                          type="number"
-                          value={r.lossPercent}
-                          onChange={(e) => upd({ lossPercent: num(e.target.value, 0, 500) })}
-                        />
-                      </td>
-                      <td className="py-1 text-center">
-                        <Switch
-                          size="sm"
-                          label={`${COMPETITION_TYPE_LABELS[t]} deducts`}
-                          checked={r.deduct}
-                          disabled={t === 'friendly'}
-                          onChange={(v) => upd({ deduct: v })}
+                          onChange={(e) =>
+                            upd({
+                              winPercent: num(
+                                e.target.value,
+                                0,
+                                DEFAULT_COMPETITIVE_CONFIG.types[t].winPercent,
+                              ),
+                            })
+                          }
                         />
                       </td>
                     </tr>
@@ -1069,10 +1026,18 @@ export function CompetitionAdmin() {
           <div className="grid gap-3 sm:grid-cols-2">
             {(
               [
-                ['minDeduction', 'Smallest deduction', 0, 1000],
-                ['maxDeduction', 'Largest deduction', 0, 1000],
-                ['drawPercent', 'Draw points (% of a win)', 0, 100],
-                ['pairDailyLimit', 'Counted matches per pair per day', 1, 50],
+                [
+                  'drawPercent',
+                  'Draw points (% of a win)',
+                  0,
+                  DEFAULT_COMPETITIVE_CONFIG.drawPercent,
+                ],
+                [
+                  'pairDailyLimit',
+                  'Counted matches per pair per day',
+                  1,
+                  DEFAULT_COMPETITIVE_CONFIG.pairDailyLimit,
+                ],
                 ['disputeHours', 'Hours to dispute a result', 1, 168],
                 ['maxRatingGap', 'Ranked: max rating gap (0 = any)', 0, 2000],
               ] as const
@@ -1087,26 +1052,6 @@ export function CompetitionAdmin() {
                 />
               </label>
             ))}
-          </div>
-          <div className="flex flex-col gap-1">
-            <span className="text-label font-semibold">When the balance is too low</span>
-            <Pick
-              label="Zero-balance policy"
-              value={c.zeroBalance}
-              onChange={(v) => set({ zeroBalance: v })}
-              options={ZERO_BALANCE_POLICIES.map((z) => ({ id: z, label: ZERO_BALANCE_LABELS[z] }))}
-            />
-            {c.zeroBalance === 'allow_negative' ? (
-              <label className="flex items-center justify-between gap-2 text-label">
-                Lowest allowed balance
-                <input
-                  className={inputCls}
-                  type="number"
-                  value={c.negativeLimit}
-                  onChange={(e) => set({ negativeLimit: num(e.target.value, -1000, 0) })}
-                />
-              </label>
-            ) : null}
           </div>
           <div className="flex flex-col gap-1">
             <span className="text-label font-semibold">Leaving a game early</span>

@@ -73,7 +73,7 @@ export const GameRewardRuleSchema = z.object({
   timeSharePct: z.number().int().min(0).max(100),
   /** Accuracy below this (percent) earns no time bonus: speed alone isn't rewarded. */
   minAccuracyPct: z.number().int().min(0).max(100),
-  /** Points for finishing without winning, as a percent of base (0 = none). */
+  /** Points for each player of a draw, as a percent of base (0 = none). A loss never pays. */
   partialPct: z.number().int().min(0).max(100),
   /** Multiplayer: extra points per player beaten, up to bonusMax. */
   perDefeated: z.number().int().min(0).max(100),
@@ -268,8 +268,9 @@ export interface GameRewardBreakdown {
 }
 
 /**
- * What one finished game earns. Abandoned games earn nothing; finishing without winning earns
- * the partial share only when the game allows it; the time bonus needs good accuracy.
+ * What one finished game earns. Only a win (or a puzzle solved) and a draw pay: a game that was
+ * lost, skipped through or left earns nothing, whatever the rules saved earlier say. The time bonus
+ * needs good accuracy.
  */
 export function computeGameReward(
   config: GameRewardConfig,
@@ -277,18 +278,7 @@ export function computeGameReward(
 ): GameRewardBreakdown {
   const rule = ruleFor(config, x.game);
   const d = rewardDifficulty(x.difficulty);
-  const none = (why: string): GameRewardBreakdown => ({
-    total: 0,
-    base: 0,
-    accuracy: 0,
-    time: 0,
-    defeated: 0,
-    partial: 0,
-    eventPct: null,
-    eventTitle: null,
-    difficulty: d,
-    lines: [why],
-  });
+  const none = (why: string) => noGameReward(why, x.difficulty);
   if (!rule.enabled) return none('Rewards are off for this game.');
   if (!x.done) return none('Games left before the end earn no points.');
   const base = rule.base[d];
@@ -321,14 +311,16 @@ export function computeGameReward(
       def = Math.min(bonusMax, x.defeated * rule.perDefeated);
       lines.push(`${def} for beating ${x.defeated} player${x.defeated === 1 ? '' : 's'}`);
     }
-  } else if (x.draw || rule.partialPct) {
+  } else if (x.draw) {
     partial = Math.round((base * rule.partialPct) / 100);
-    if (partial)
-      lines.push(
-        `${partial} for ${x.draw ? 'a draw' : 'finishing'} (${rule.partialPct}% of ${base})`,
-      );
-    else lines.push('No points without a win at this game.');
-  } else lines.push('No points without a win at this game.');
+    if (partial) lines.push(`${partial} for a draw (${rule.partialPct}% of ${base})`);
+    else lines.push('A draw pays no points at this game.');
+  } else
+    lines.push(
+      x.mode === 'solo' || x.mode === 'daily'
+        ? 'No points: the goal of this game was not reached.'
+        : 'No points without a win.',
+    );
   let total = b + Math.min(bonusMax, acc + time + def) + partial;
   // Bonus events (the best one that applies).
   const ev = config.events
@@ -359,6 +351,43 @@ export function computeGameReward(
     difficulty: d,
     lines,
   };
+}
+
+/** A game that pays nothing, with the reason the player reads. */
+export const noGameReward = (why: string, difficulty: Difficulty | null): GameRewardBreakdown => ({
+  total: 0,
+  base: 0,
+  accuracy: 0,
+  time: 0,
+  defeated: 0,
+  partial: 0,
+  eventPct: null,
+  eventTitle: null,
+  difficulty: rewardDifficulty(difficulty),
+  lines: [why],
+});
+
+/** A solo game that ended sooner than this without a win or a right move was not really played. */
+export const REAL_PLAY_MS = 20_000;
+/** Matches between the same players that pay points in 24 hours. */
+export const PAID_MATCHES_PER_GROUP = 3;
+
+/**
+ * Was it really played? Decides if a game counts for streaks, missions, the mystery box and badges.
+ * A win or a draw always does. A loss does unless it is a solo game that was ended at once or with
+ * nothing done in it. A game that was left never does. Pure.
+ */
+export function reallyPlayed(x: {
+  outcome: 'win' | 'loss' | 'draw' | 'left';
+  mode: HubMode | 'daily';
+  score: number;
+  elapsedMs: number;
+}): boolean {
+  if (x.outcome === 'left') return false;
+  if (x.outcome !== 'loss') return true;
+  if (x.mode === 'two' || x.mode === 'group' || x.mode === 'teams') return true;
+  // Losing to a computer opponent has no score, so there the time alone decides.
+  return x.elapsedMs >= REAL_PLAY_MS && (x.mode === 'computer' || x.score > 0);
 }
 
 function fmtLimit(s: number) {

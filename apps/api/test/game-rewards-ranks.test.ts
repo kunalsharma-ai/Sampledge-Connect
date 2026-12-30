@@ -7,6 +7,8 @@ import {
   type GamePlayerProfile,
   type GameRewardConfigView,
   type GameRewardTable,
+  type PointSourcesReport,
+  type RewardsSummary,
   type NotificationPage,
   type RankBoard,
   type SendMessageAck,
@@ -96,6 +98,43 @@ describe('game rewards by difficulty', () => {
     const q = (await numberGuess(meera, 'hard', true)).body;
     expect(q.status).toBe('abandoned');
     expect(q.result?.points ?? 0).toBe(0);
+  });
+
+  it('losing at once pays nothing, counts for nothing, and the report shows where points came from', async () => {
+    const before = (await call<RewardsSummary>(meera, 'GET', '/v1/rewards/summary')).body;
+    const g = (
+      await call<SoloSession>(meera, 'POST', '/v1/games/solo', {
+        clientId: uuidv7(),
+        game: 'numberguess',
+        difficulty: 'impossible',
+      })
+    ).body;
+    const st = soloRules('numberguess')!.create(g.seed, 'impossible') as { secret: number };
+    const wrong = st.secret === 1 ? 2 : 1;
+    const end = (
+      await call<SoloSession>(meera, 'POST', `/v1/games/solo/${g.sessionId}/finish`, {
+        log: Array.from({ length: 13 }, (_, i) => ({ guess: wrong, t: i + 1 })),
+        elapsedMs: 40,
+      })
+    ).body;
+    expect(end.status).toBe('finished');
+    expect(end.result).toMatchObject({ won: false, points: 0 });
+    // Only opening the app: still nothing.
+    await call(meera, 'POST', '/v1/streaks/checkin');
+    await new Promise((r) => setTimeout(r, 300));
+    const after = (await call<RewardsSummary>(meera, 'GET', '/v1/rewards/summary')).body;
+    expect(after.lifetime).toBe(before.lifetime);
+    expect(after.weekly.days).toBe(before.weekly.days);
+
+    const path = '/v1/platform/engagement/sources?days=7';
+    expect((await call(owner, 'GET', path)).status).toBe(403);
+    const rep = (await call<PointSourcesReport>(consoleAdmin, 'GET', path)).body;
+    const of = (id: string) => rep.rows.find((r) => r.id === id)!;
+    expect(of('game').points).toBeGreaterThan(0);
+    expect(of('login').points).toBe(0);
+    expect(of('gameLost').points).toBe(0);
+    expect(rep.leaked).toBe(0);
+    expect(rep.total).toBe(rep.rows.reduce((n, r) => n + r.points, 0));
   });
 
   it('console: only platform admins change rules; versions start later and never touch earned points', async () => {

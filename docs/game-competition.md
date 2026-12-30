@@ -5,7 +5,7 @@ Stage 1 of the gamification brief (2026-12-17). It builds on the Games hub (`doc
 ## Rules (owner setting, versioned)
 
 - `CompetitiveConfig` in `packages/contracts/src/game-competition.ts`. Stored in `tenant_settings.gameCompetition`; every change gets a new version in `game_config_versions` and an audit entry `games.competition_rules_changed`.
-- Defaults: competition on, **deductions OFF**. Table Easy +10/−2, Medium +25/−5, Hard +50/−10, per-game overrides.
+- Defaults: competition on, **deductions OFF** and closed for every workspace since 2026-12-30 (`lockCompetitive`): a loss lowers the rating only. What is said about deductions below is built and tested, and waits for a lawyer's yes. An owner can lower what a win pays, not raise it. Table Easy +10/−2, Medium +25/−5, Hard +50/−10, per-game overrides.
 - Kinds of match: friendly (40% of the win, never deducts), ranked/team/timed (100/100), tournament (150/100), championship (200/100). Draw = 20% of the win.
 - Limits: min/max deduction per match (0/50), zero balance policy `floor` (stop at 0, default), `skip`, `allow_negative` (down to `negativeLimit`), leaving a match = loss or no points, same pair at most 3 rated matches a day (anti-farming), disputes open 48 hours.
 - Competitive points never change XP or level and are not under the 300 XP daily cap. Redeemed rewards are never taken back: the floor works on the spendable balance.
@@ -14,7 +14,7 @@ Stage 1 of the gamification brief (2026-12-17). It builds on the Games hub (`doc
 
 - `CompetitionService.settleRoom` runs when a room with `competition` finishes. `game_matches` is unique per room; state `settling` → `settled`. A stuck `settling` match is finished by the Games hub sweep.
 - Each wallet line has a unique ledger key (`match:<roomId>:<userId>:<type>`) and a `recentKeys` guard on the profile, so a point is never credited or deducted twice.
-- Cancelled, technical failure or `leave = no_points` → nothing moves. Elo rating per game (`game_ratings`) for non-friendly 2-player matches.
+- Cancelled, technical failure, a player who left before the match really began (`early`) or `leave = no_points` → nothing moves. Elo rating per game (`game_ratings`) for non-friendly 2-player matches.
 
 ## Disputes and review
 

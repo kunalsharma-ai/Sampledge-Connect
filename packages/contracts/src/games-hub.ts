@@ -2809,6 +2809,24 @@ function outcomeToResult(r: RoomRecord, o: GameOutcome, leftBy: string | null = 
 /** Nobody has a turn that can run out: everybody plays at the same time. */
 const clockless = (kind: string) => kind === 'live' || RACE_KINDS.includes(kind);
 
+/** A match somebody left sooner than this never really began. */
+export const REAL_MATCH_MS = 30_000;
+/** Moves a turn-based match needs before somebody leaving it counts. */
+export const REAL_MATCH_MOVES = 4;
+
+/**
+ * Somebody left before the match really began (docs/multiplayer.md → Points): too soon, or before
+ * the players made a few moves. It pays nobody, so a friend who gives up at
+ * once is no way to collect points. Pure.
+ */
+export function leftTooEarly(
+  r: Pick<RoomRecord, 'kind' | 'moves' | 'startedAt' | 'endedAt' | 'result'>,
+): boolean {
+  if (!r.result?.leftBy || !r.startedAt || !r.endedAt) return false;
+  if (Date.parse(r.endedAt) - Date.parse(r.startedAt) < REAL_MATCH_MS) return true;
+  return !clockless(r.kind) && r.moves < REAL_MATCH_MOVES;
+}
+
 export function applyRoomAction(
   r: RoomRecord,
   actorId: string,

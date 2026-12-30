@@ -587,10 +587,15 @@ export const MAX_RECOVERY_TOKENS = 3;
 export function fillEngagementConfig(saved: unknown): EngagementConfig {
   const d = DEFAULT_ENGAGEMENT_CONFIG;
   const s = (saved && typeof saved === 'object' ? saved : {}) as Partial<EngagementConfig>;
+  const activities = { ...d.activities, ...s.activities };
   return {
     ...d,
     ...s,
-    activities: { ...d.activities, ...s.activities },
+    // Opening the app pays nothing, also where an earlier version of the rules says so.
+    activities: { ...activities, login: { ...activities.login, points: 0, overall: false } },
+    challenges: (s.challenges ?? d.challenges).map((c) =>
+      c.metric === 'login' ? { ...c, points: 0 } : c,
+    ),
     day: { ...d.day, ...s.day },
     freeze: { ...d.freeze, ...s.freeze },
     recovery: { ...d.recovery, ...s.recovery },
@@ -626,6 +631,21 @@ export function finishedActivities(
     return r.enabled && r.overall && (counts?.[a] ?? 0) >= r.perDay;
   }).length;
 }
+
+/** A day with something finished; opening the app alone is no active day. Pure. */
+export const activeDay = (
+  c: Pick<EngagementConfig, 'activities'>,
+  counts: Partial<Record<string, number>> | null | undefined,
+): boolean => finishedActivities(c, { ...counts, login: 0 }) > 0;
+
+/**
+ * A company's own challenges: progress and badges, no points. Points can be used for vouchers, so
+ * only SampConnect decides what brings them. Pure.
+ */
+export const lockCompanyEngagement = (c: CompanyEngagement): CompanyEngagement => ({
+  ...c,
+  challenges: c.challenges.map((x) => ({ ...x, points: 0 })),
+});
 
 /** The highest rank a run this long has reached. Pure. */
 export function rankFor(ranks: readonly StreakRank[], longest: number): StreakRank | null {
@@ -792,6 +812,35 @@ export interface EngagementVersion {
   createdByName: string | null;
   note: string | null;
 }
+/**
+ * Where the points in people's wallets came from (Console → Streaks & rewards → Where points came
+ * from). `leak` marks what earlier rules paid without a real result; the rules stopped it on
+ * 30 December 2026. Counting only: nobody's balance is changed.
+ */
+export const POINT_SOURCES = [
+  { id: 'login', title: 'Only opening the app', leak: true },
+  { id: 'gameLost', title: 'Games ended without a win or a draw', leak: true },
+  { id: 'game', title: 'Games won or drawn', leak: false },
+  { id: 'battle', title: 'Ranked battles and tournaments', leak: false },
+  { id: 'mission', title: 'Game missions and the mystery box', leak: false },
+  { id: 'streak', title: 'Streak days, milestones and ranks', leak: false },
+  { id: 'activity', title: 'Posts, comments, chats and other activities', leak: false },
+  { id: 'badge', title: 'Badges', leak: false },
+  { id: 'bonus', title: 'Challenges, weekly and monthly bonus, referrals', leak: false },
+  { id: 'admin', title: 'Added by SampConnect', leak: false },
+  { id: 'prize', title: 'Won on a wheel or a scratch card', leak: false },
+  { id: 'other', title: 'Everything else', leak: false },
+] as const;
+export type PointSourceId = (typeof POINT_SOURCES)[number]['id'];
+export interface PointSourcesReport {
+  from: string | null;
+  to: string;
+  /** Points credited (after the daily caps), rows and people, per source. */
+  rows: { id: PointSourceId; points: number; count: number; people: number }[];
+  total: number;
+  leaked: number;
+}
+
 export interface EngagementAdminView {
   config: EngagementConfig;
   version: EngagementVersion | null;

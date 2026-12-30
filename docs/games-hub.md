@@ -332,7 +332,8 @@ Every finished game is scored by the game's reward rule (`packages/contracts/src
 Impossible 150 base points for a win
 (completing a puzzle counts as a win), plus a bonus up to 3 / 5 / 15 / 30 / 45 / 80 made of accuracy (60% of the
 bonus), beating the level's clock (40%, only when at least 60% accurate) and +5 per player beaten
-in multiplayer. Finishing without a win pays 20% of the base; quitting pays nothing. Multiplayer
+in multiplayer. Only a win pays; a draw pays 20% of the base; losing, skipping through, ending at
+once and quitting pay nothing ("No points without a result" below). Multiplayer
 rooms count as Medium. Bonus events multiply points (100-300%) between two dates for all or some
 games; the best running event applies. Up to 600 game points a day per person (`dailyCap`).
 
@@ -342,7 +343,7 @@ games; the best running event applies. Up to 600 game points a day per person (`
   (`result.reward.lines`), and each game's page shows its table (`GET /v1/games/rewards/:gameId`).
 - Console → Features & modules → Game rewards (permission `games.manage`, owner/admin console
   roles): edit each game's base, bonus limit and clock per level, accuracy for the clock bonus,
-  partial share, per-player-beaten points, on/off, the daily cap and bonus events. Saving makes a
+  draw share, per-player-beaten points, on/off, the daily cap and bonus events. Saving makes a
   new version with a start date (now or up to a year ahead, never in the past), a note, audit entry
   `platform.game_rewards_changed` with before/after. Finished games keep the points they earned.
   Shows upcoming/earlier versions and points paid per game and level in the last 30 days.
@@ -421,6 +422,27 @@ Every multiplayer room has its own players' chat, used while playing (Kunal, 202
   room for the tab. Animations are CSS only and off with reduced motion.
 - **Phone** (`components/games/RoomChat.tsx`): the same as a floating button + bottom sheet on
   the room screen; tap a message for mention/mute/report, long-press to react.
+
+## No points without a result
+
+Points can be used for vouchers (docs/rewards-benefits.md), so since 2026-12-30 the server pays only
+for a real result, whatever rules were saved earlier:
+
+- **Losing, skipping, quitting, ending at once: 0** (`computeGameReward`).
+- **A match that never began** (`leftTooEarly`: somebody left in the first 30 seconds, or before 4
+  moves in a turn-based game): nobody is paid. The one who stayed still wins, and the rating moves.
+- **The same players**: their first 3 matches in 24 hours pay (`PAID_MATCHES_PER_GROUP`). More are
+  for fun and the rating.
+- **Counts for nothing else**: a game that was left, or a solo loss under 20 seconds or without a
+  score (`reallyPlayed`, `game_scores.real: false`) is in the history, but not in streaks, missions,
+  the mystery box, Daily Practice or "games played" badges. Rows from before have no `real` and count.
+- **An owner can pay less than SampConnect set, never more**: `lockCompetitive`, `lockMissions`,
+  `lockFame`, `lockTournaments`, `lockCompanyEngagement`, applied when rules are read and saved.
+- **A loss lowers the rating, never the wallet.** Loss deductions are closed for every workspace
+  (`CompetitionService.deductionsAllowed`), until a lawyer has said yes.
+
+Points already earned are not changed. Console → Streaks & rewards → Where points came from counts
+them by source (`GET /v1/platform/engagement/sources?days=`), only when somebody presses the button.
 
 ## Older points table (before game rewards)
 

@@ -9,7 +9,7 @@ import { PublicHeader } from '@/components/public/public-header';
 export const metadata: Metadata = { title: 'Terms and privacy' };
 
 /**
- * What applies to a workspace, then the whole SAM Network Terms (packages/contracts/src/sam-terms.ts),
+ * What applies to a workspace, then the whole SampConnect Terms (packages/contracts/src/sam-terms.ts),
  * the same words the panels show at sign-up. Change them there, never here.
  */
 export default function TermsPage() {

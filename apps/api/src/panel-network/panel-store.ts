@@ -32,7 +32,7 @@ export interface PanelPersonDoc {
   joinedAt: Date | null;
   leftAt: Date | null;
   suspended: { at: Date; reason: string; by: string } | null;
-  /** The SAM Network Terms they agreed to, and where: a panel's sign-up, or here. */
+  /** The SampConnect Terms they agreed to, and where: a panel's sign-up, or here. */
   terms?: { version: string; at: Date; via: string } | null;
   /** They deleted their account here. MADP does not make it again; only they can start again. */
   deletedAt?: Date | null;

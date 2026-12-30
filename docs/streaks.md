@@ -21,7 +21,7 @@ There are two sorts, kept apart:
 | calls      | talk on a voice or video call for a minute or more (each person once)  | 1       |
 | meetings   | stay in a scheduled meeting for 5 minutes or more                      | 1       |
 | work       | finish a task, answer an approval or share a file in a work chat       | 1       |
-| login      | open the app (does not keep the SampConnect streak)                    | 1       |
+| login      | open the app (no points, does not keep the SampConnect streak)         | 1       |
 
 Connecting with people and group conversations have no streak of their own, but give points and count for the SampConnect streak and for challenges. Friend streaks: both people message each other in a DM on the same day.
 
@@ -52,7 +52,7 @@ Saved on the profile, shown once, on any screen, never during a call and only in
 ### Challenges, bonuses and leaderboards
 
 - Challenges: Console (everyone) or a workspace owner (their company), daily, weekly, monthly or one time, four levels, points and an optional badge. Progress is counted from `activity_days`; each round pays once.
-- Bonus events multiply activity points between two moments. Weekly and monthly bonuses for active days.
+- Bonus events multiply activity points between two moments. Weekly and monthly bonuses for active days: days with something finished; opening the app is none. A company's own challenges give progress and a badge, no points.
 - Boards: XP, longest active streak, most consistent, achievements and the activity boards; today, week, month, all time; workspace, connections, a group, everyone. `move` compares with yesterday's snapshot. Names and boards follow each person's privacy settings; on the Network strangers show by player name ([rankings.md](rankings.md) → Names).
 
 ## Console
@@ -141,7 +141,7 @@ Points are earned in SampConnect and used in SampConnect: for frames, effects an
 Points are the XP you earn. In this shop they unlock cosmetic items and streak freezes; vouchers and offers are in [Rewards & Benefits](rewards-benefits.md). Spending never lowers your level, which follows lifetime points.
 
 - Ledger `reward_ledger` (migration 111): one row per credit or spend with a unique `key`, `type` (earned / redeemed / refunded / over_cap), `status` (completed / pending / failed), category (daily, game, streak, achievement, bonus, referral), title, detail, reason and a `ref` to what it came from. A credit inserts a pending row first (a duplicate key means it was already credited), then credits the profile (`recentKeys` guards retries) and completes the row; the streaks sweep reconciles anything left pending. Points over the daily cap are recorded as `over_cap` ("expired").
-- Extra points: badges (`BADGE_POINTS` by rarity), streak milestones, weekly bonus (5 active days, 50 points), referral (100 when someone you invited joins), daily check-in streak (`login` kind, counted once a day when the app is open).
+- Extra points: badges (`BADGE_POINTS` by rarity), streak milestones, weekly bonus (5 active days, 50 points), referral (100 when someone you invited joins), and nothing for the daily check-in streak (`login` kind, counted once a day when the app is open): its days, milestones and badges pay 0.
 - Redeem: `POST /v1/rewards/redeem {clientId, item, kind?}`. Validated on the server (enough points, not owned, eligible, a freeze needs a running streak below the Console's limit); the debit is atomic (`xp - spent >= cost`), failures are recorded without a charge, and a freeze that can't be added is refunded. Freeze 150 points; 8 locker items cost points (`unlock: {points}`).
 - `GET /v1/rewards/summary` (available, lifetime, redeemed, today/week, by category, pending items incl. unfinished games and restorable streaks, expired in 30 days, options, recent), `GET /v1/rewards/transactions?type&category&day&before&limit`, `GET /v1/rewards/transactions/:id`.
 - Notifications `reward_redeemed` and `reward_expiring` (last day to restore a streak). Points only expire when the Console turns expiry on (oldest first; levels never drop).

@@ -221,7 +221,8 @@ now and then a cheer beside it, never who. Blocked people don't see each other's
 ## Points
 
 Matches use the points Games already gives; there is no stake and nothing moves from one player to
-another. Points are for engagement only and can never be redeemed.
+another. A match that somebody leaves in the first 30 seconds, or before 4 moves, pays nobody, and the
+same players are paid for 3 matches in 24 hours (docs/games-hub.md → No points without a result).
 
 ## Load test
 

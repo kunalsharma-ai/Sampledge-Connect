@@ -49,6 +49,7 @@ import {
   type StreakDetails,
   type StreakId,
   streakName,
+  activeDay,
 } from '@sampledge/contracts';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -242,10 +243,14 @@ export class RewardsService {
         ])
         .toArray(),
       t.streaks.find({ userId: o.userId }).toArray(),
-      t.activity_days.countDocuments({
-        userId: o.userId,
-        day: { $gte: monday, $lte: addDays(monday, 6) },
-      }),
+      // Days with something finished; opening the app is no active day.
+      t.activity_days
+        .find(
+          { userId: o.userId, day: { $gte: monday, $lte: addDays(monday, 6) } },
+          { projection: { counts: 1 } },
+        )
+        .toArray()
+        .then((all) => all.filter((d) => activeDay(this.engagement.current(), d.counts)).length),
       this.db
         .for(ctx.tenantId)
         .game_solo.find(
@@ -290,8 +295,8 @@ export class RewardsService {
         emoji: game.emoji,
         points: XP_RULES.game + XP_RULES.gameWin,
         reason:
-          'Game points are credited only after you finish and the server checks the finished game.',
-        next: `Resume ${game.title} and finish it (up to ${XP_RULES.game + XP_RULES.gameWin} points with a win).`,
+          'Game points are credited only when you win or solve it and the server checked the game.',
+        next: `Resume ${game.title} and win it for ${XP_RULES.game + XP_RULES.gameWin} points or more. Leaving or losing pays nothing.`,
         progress: g.progress?.pct != null ? { done: Math.round(g.progress.pct), goal: 100 } : null,
         ref: { kind: 'game', id: g._id },
       });

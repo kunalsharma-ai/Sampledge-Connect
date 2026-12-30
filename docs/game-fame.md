@@ -12,7 +12,7 @@ Stage 5 of the gamification brief (2026-12-17). Everything is read from verified
 ## Weekly mystery box
 
 - Free, no purchase, no re-roll. One box per person per week (Monday to Sunday, UTC). It unlocks once you play on the owner's number of different days (default 3).
-- The prize is fixed by a stable seed of workspace + person + week and drawn from the published table (`MYSTERY_TABLE`: 10/20/35/60/100 points at 40/30/18/9/3%). The owner can scale it (0–300%). The odds are shown on the card.
+- The prize is fixed by a stable seed of workspace + person + week and drawn from the published table (`MYSTERY_TABLE`: 10/20/35/60/100 points at 40/30/18/9/3%). The owner can scale it (0–100%). The odds are shown on the card.
 - Opening pays once into the wallet (`giveXp`, key `mystery:<week>`, bonus points outside the daily cap). Opening again returns the same box.
 - `GET /v1/games/mystery`, `POST /v1/games/mystery/open`.
 

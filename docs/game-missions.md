@@ -8,7 +8,7 @@ Stage 2 of the gamification brief (2026-12-17). Builds on the Games hub (`docs/g
 - Each person gets a stable pick per period (`pickMissions`, seeded by person + period key). The Game of the Day mission is always first when it is on. Nothing is stored until a claim.
 - Progress is counted on the server when someone looks, from verified results only: `game_scores` (play, wins, difficulty, daily challenges, perfect runs, points, variety, together, team, beat your best, Game of the Day), `game_matches` (1v1 challenge wins), `game_achievements` (new badges) and play days (streak).
 - Claiming (`POST /v1/games/missions/claim {key}`) re-checks progress and pays once into the wallet via `StreaksService.giveXp` with ledger key `mission:<template>:<period>` (category `game`, ref kind `mission`). A repeat claim pays 0.
-- Owner budget: most mission points per person per calendar month (default 1500). A claim over the budget pays what is left.
+- Owner budget: most mission points per person per calendar month (at most and by default 1500). A claim over the budget pays what is left.
 - Missions are optional: no reminders, nothing is taken away for skipping, periods follow the Games hub (UTC days, weeks from Monday, calendar months).
 
 ## Game of the Day
@@ -22,7 +22,7 @@ Stage 2 of the gamification brief (2026-12-17). Builds on the Games hub (`docs/g
 
 ## Owner settings
 
-Games → Game settings → Missions and Game of the Day: switches, missions per period, monthly budget, per-mission on/off and points, Game of the Day pins. `GET/PUT /v1/games/admin/missions`, `POST /v1/games/admin/game-of-the-day {day, game|null}`. Each save is a new version in `game_config_versions` (area `missions`) and an audit entry `games.missions_changed`. Owner only (`tenant.manage`).
+Games → Game settings → Missions and Game of the Day: switches, missions per period, monthly budget, per-mission on/off and points (less than the template, never more), Game of the Day pins. `GET/PUT /v1/games/admin/missions`, `POST /v1/games/admin/game-of-the-day {day, game|null}`. Each save is a new version in `game_config_versions` (area `missions`) and an audit entry `games.missions_changed`. Owner only (`tenant.manage`).
 
 ## Screens
 
