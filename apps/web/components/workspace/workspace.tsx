@@ -1388,7 +1388,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       else if (n.kind === 'game_waiting') {
         // Players are waiting: look for one in that game (docs/multiplayer.md).
         // A challenge shows by itself wherever you are; here it stands with the online players.
-        if (n.messageId.startsWith('challenge:')) return setModule('games');
+        if (/^(challenge|party):/.test(n.messageId)) return setModule('games');
         const id = n.messageId.replace(/^find:/, '');
         if (id && sectionOfGame(id) === 'brain') {
           setBrainRoomId(`find:${id}`);

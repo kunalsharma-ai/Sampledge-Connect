@@ -75,6 +75,7 @@ import {
   useMatchStart,
 } from './match/room';
 import { BattleLobby } from './match/battle';
+import { WatchedBy } from './match/watch';
 import { BrainBattlePanel } from '../brain/battle-panel';
 
 /** The 3D games' board: its own chunk, downloaded only when a 3D game opens (docs/games-3d.md). */
@@ -1204,7 +1205,10 @@ export function RoomScreen({
     body = (
       <div className="flex flex-col gap-4">
         {match ? (
-          <MatchPlayers room={room} me={me} now={now} />
+          <>
+            <MatchPlayers room={room} me={me} now={now} />
+            <WatchedBy roomId={room.roomId} />
+          </>
         ) : (
           <Scoreboard room={room} me={me} dir={directory} />
         )}
