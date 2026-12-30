@@ -200,7 +200,8 @@ type RealtimeEvents = {
   gameRanks: { at: number };
   /** Find an Opponent (docs/multiplayer.md): your search, and somebody waiting for your game. */
   gameMatch: MatchFinder;
-  gameWaiting: { game: string | null; name?: string; key?: string };
+  gameWaiting: { game: string | null; name?: string; key?: string; roomId?: string };
+  gameLobby: { at: number };
   gameChallenges: import('@sampledge/contracts').MyChallenges;
   streaks: { scope: 'me' | 'friends' };
   avatar: { scope: 'me' };
@@ -386,6 +387,7 @@ export class RealtimeClient {
     socket.on('games:changed', (e) => this.events.emit('games', e));
     socket.on('game-match:updated', (e) => this.events.emit('gameMatch', e));
     socket.on('game-match:waiting', (e) => this.events.emit('gameWaiting', e));
+    socket.on('game-match:lobby', (e) => this.events.emit('gameLobby', e));
     socket.on('game-match:challenges', (e) => this.events.emit('gameChallenges', e));
     socket.on('games:ranks', (e) => this.events.emit('gameRanks', e));
     socket.on('streaks:changed', (e) => this.events.emit('streaks', e));

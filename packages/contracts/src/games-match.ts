@@ -34,6 +34,15 @@ export const roomGame = (g: Playable | null | undefined, open: boolean): boolean
   (!open || !CLOSE_GAMES.includes(g.id)) &&
   g.modes.some((m) => m === 'two' || m === 'group');
 
+/** Everybody plays the same thing at the same time and has a score: made for teams as well. */
+const SCORED_ROOMS = ['race', 'arena', 'brainbattle', 'trivia', 'scramblebattle'];
+/** Can it be played by three or more who don't know each other? */
+export const battleGame = (g: (Playable & Pick<HubGame, 'players'>) | null | undefined): boolean =>
+  matchableGame(g) && !!g?.modes.includes('group') && g.players.max > 2;
+/** Can it be played two against two? The scores of a team are added up. */
+export const teamGame = (g: (Playable & Pick<HubGame, 'players'>) | null | undefined): boolean =>
+  battleGame(g) && g!.players.max >= 4 && SCORED_ROOMS.includes(g!.room!);
+
 // ---------------------------------------------------------------- the clock of a match
 
 /** Time to accept a match that was found. */
@@ -54,6 +63,14 @@ export const MATCH_AWAY_MS = 25_000;
 export const MATCH_GONE_MS = 60_000;
 /** 3-2-1 before a match begins; the room's `startedAt` is when it ends. */
 export const COUNTDOWN_MS = 3_500;
+/** A Battle Room that is full begins after this, so everybody sees who is there. */
+export const BATTLE_FULL_MS = 5_000;
+/** Everybody in it wants to play already (a rematch): the others get this long to come along. */
+export const BATTLE_AGAIN_MS = 10_000;
+/** With free places it waits this long for more players before it begins with those it has. */
+export const battleWaitMs = (players: number): number => (players > 2 ? 20_000 : 45_000);
+/** Not at the device any more: the place in the lobby is free again. */
+export const BATTLE_GONE_MS = 45_000;
 /** Time for one turn; games that need more thought get more. */
 export const matchTurnMs = (kind: string): number =>
   ({ chess: 180_000, fleet: 120_000, wordguess: 120_000, teamsudoku: 300_000 })[kind] ?? 60_000;
@@ -130,6 +147,8 @@ export const FindOpponentRequestSchema = z.object({
   wants: z.string().max(64).optional(),
   /** Only Brain Arena games or only Games when no game is named. */
   section: z.enum(['games', 'brain']).optional(),
+  /** Roulette: with no game named, any game that can be played, not one you know. */
+  roulette: z.boolean().optional(),
 });
 export type FindOpponentRequest = z.input<typeof FindOpponentRequestSchema>;
 export const AnswerOfferRequestSchema = z.object({
@@ -170,6 +189,10 @@ export interface MatchFinder {
   roomId: string | null;
   /** Why the last match did not happen; the search goes on. */
   note: 'declined' | 'expired' | null;
+  /** You spin the roulette. */
+  roulette?: boolean;
+  /** A game you are still in, on this or another device: go back to it. */
+  resume?: { roomId: string; game: string; status: 'lobby' | 'active' } | null;
   serverNow: number;
 }
 
@@ -193,12 +216,18 @@ export interface ArenaSeeker {
 export interface ArenaRoom {
   roomId: string;
   game: string;
-  mode: 'two' | 'group';
+  mode: 'two' | 'group' | 'teams';
   status: 'lobby' | 'active';
   host: { name: string; avatar: PlayerAvatar };
   players: number;
   max: number;
   since: number;
+  /** Who is in it, up to eight. */
+  faces: { name: string; avatar: PlayerAvatar; team: number | null }[];
+  /** Quick battle fills its free places. */
+  fill: boolean;
+  /** When it begins by itself (epoch ms). */
+  startAt: number | null;
 }
 export interface GamingArena {
   /** Real numbers, of this moment. */
@@ -244,14 +273,31 @@ export interface PlayFriend {
 export const OpenRoomRequestSchema = z.object({
   clientId: ClientIdSchema,
   game: z.string().min(1).max(40),
-  mode: z.enum(['two', 'group']).default('two'),
+  mode: z.enum(['two', 'group', 'teams']).default('two'),
   /** On the list of the Gaming Arena; otherwise only with its code. */
   open: z.boolean().default(false),
   difficulty: z.enum(DIFFICULTIES).optional(),
   variant: z.string().max(40).optional(),
   maxPlayers: z.number().int().min(2).max(12).optional(),
+  /** Free places go to whoever presses Quick battle. */
+  fill: z.boolean().default(false),
 });
 export type OpenRoomRequest = z.input<typeof OpenRoomRequestSchema>;
+/** How many play in a Quick battle: everybody for themselves, or two teams. */
+export const BATTLE_SIZES = [3, 4, 6, 8] as const;
+/** One press: into the fullest Battle Room that fits, or a new one that others are put into. */
+export const QuickBattleRequestSchema = z
+  .object({
+    clientId: ClientIdSchema,
+    /** null = any game. */
+    game: z.string().min(1).max(40).nullable().default(null),
+    size: z.union([z.literal(3), z.literal(4), z.literal(6), z.literal(8)]).default(4),
+    teams: z.boolean().default(false),
+    section: z.enum(['games', 'brain']).optional(),
+    difficulty: z.enum(DIFFICULTIES).optional(),
+  })
+  .refine((b) => !b.teams || b.size % 2 === 0, 'Two teams need an even number of players');
+export type QuickBattleRequest = z.input<typeof QuickBattleRequestSchema>;
 export const JoinRoomRequestSchema = z.union([
   z.object({ roomId: ServerIdSchema }),
   z.object({ code: z.string().trim().min(4).max(12) }),

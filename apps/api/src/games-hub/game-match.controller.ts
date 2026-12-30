@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
+import { GameBattleService } from './game-battle.service.js';
 import { GameChallengeService } from './game-challenge.service.js';
 import { MatchOnline } from './match-online.js';
 import { GameMatchService } from './game-match.service.js';
@@ -13,6 +14,7 @@ export class GameMatchController {
     private readonly match: GameMatchService,
     private readonly online: MatchOnline,
     private readonly challenges: GameChallengeService,
+    private readonly battles: GameBattleService,
   ) {}
 
   @Get()
@@ -81,6 +83,12 @@ export class GameMatchController {
     return this.match.top(ctx, game);
   }
 
+  /** A place in a room for three or more, or in a team. */
+  @Post('battle')
+  @HttpCode(200)
+  battle(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.battles.quick(ctx, body);
+  }
   @Post('rooms')
   @HttpCode(200)
   open(@Ctx() ctx: TenantContext, @Body() body: unknown) {
@@ -94,7 +102,7 @@ export class GameMatchController {
   @Post('rooms/:id/here')
   @HttpCode(200)
   here(@Ctx() ctx: TenantContext, @Param('id') id: string) {
-    return this.match.stillHere(ctx, id);
+    return this.battles.here(ctx, id);
   }
   @Post('rooms/:id/chat')
   @HttpCode(200)
@@ -104,7 +112,7 @@ export class GameMatchController {
   @Post('rooms/:id/vote')
   @HttpCode(200)
   vote(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
-    return this.match.vote(ctx, id, body);
+    return this.battles.vote(ctx, id, body);
   }
   @Post('rooms/:id/block')
   @HttpCode(200)

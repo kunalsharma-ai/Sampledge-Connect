@@ -231,6 +231,7 @@ import {
 import { GameSharesService } from './games-hub/game-shares.service.js';
 import { GameGuestsService } from './games-hub/game-guests.service.js';
 import { GameMatchController } from './games-hub/game-match.controller.js';
+import { GameBattleService } from './games-hub/game-battle.service.js';
 import { GameMatchService } from './games-hub/game-match.service.js';
 import { GameChallengeService } from './games-hub/game-challenge.service.js';
 import { MatchOnline } from './games-hub/match-online.js';
@@ -979,6 +980,7 @@ export class AppModule {
         MatchPeople,
         MatchOnline,
         GameChallengeService,
+        GameBattleService,
         GameMatchService,
         GameGuestsService,
         GameSharesService,

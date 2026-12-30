@@ -1318,6 +1318,8 @@ export interface GameSeekerDoc extends TenantOwned {
   beatAt: Date;
   /** People who play this game were told that somebody waits. */
   told: number;
+  /** Any game at all, picked by chance. */
+  roulette?: boolean;
 }
 /** Two people found for each other; both have to accept. */
 export interface GameOfferDoc extends TenantOwned {
@@ -1357,6 +1359,8 @@ export interface GameMeetDoc extends TenantOwned {
   at: Date;
   endedAt: Date | null;
   winner: string | null;
+  /** Everybody who won: a team, or several with the same score. */
+  winners?: string[];
   draw: boolean;
   change: Record<string, number>;
   cards: Record<string, { name: string; avatar: import('@sampledge/contracts').PlayerAvatar }>;
