@@ -350,13 +350,12 @@ function RoomScreen() {
         />
       );
     else if (room.kind === 'live' && live && room.mySeat !== null) {
-      const names = room.seats.map(first);
       board = (
         <LiveBoard
           key={room.roomId}
           game={(room.board as LiveRoomState).game}
-          seat={room.mySeat as 0 | 1}
-          names={[names[0]!, names[1]!]}
+          seat={room.mySeat}
+          names={room.seats.map(first)}
           maxHeight={tableH}
           onInput={(m) => engine.playLive({ roomId: room.roomId, ...m })}
           listen={(fn) => engine.events.on('gameLive', (s) => s.roomId === room.roomId && fn(s))}

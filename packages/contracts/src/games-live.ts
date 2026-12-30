@@ -505,6 +505,12 @@ export const liveReason = (game: LiveGameId, s: LiveSim): string => {
     : 'more goals when time ran out';
 };
 
+/** Who plays in a practice game: one computer, or three where more can play. */
+export const practiceNames = (game: string): string[] =>
+  isLiveGame(game) && !liveDuel(game)
+    ? ['You', 'Computer 1', 'Computer 2', 'Computer 3']
+    : ['You', 'Computer'];
+
 /** Only numbers a player can really send. */
 export function cleanLiveInput(game: LiveGameId, v: unknown): LiveInput | null {
   const o = v as Partial<LiveInput> | null;

@@ -278,7 +278,7 @@ export function gridStep(s: GridState, pads: LivePad[]) {
   if (!racing || s.left <= 0 || (s.rest !== null && s.rest <= 0)) end(s);
 }
 /** Which way to steer to follow the road `ahead` pieces further on. */
-function gridSteer(s: GridState, c: GridCar, ahead: number, side = 0) {
+export function gridSteer(s: GridState, c: GridCar, ahead: number, side = 0) {
   const p = gridTrack(s.track)[(c.i + ahead) % GRID_DOTS]!;
   const want = Math.atan2(p.y + Math.cos(p.a) * side - c.y, p.x - Math.sin(p.a) * side - c.x);
   return clamp(turn(want - c.a) * 3, -1, 1);
