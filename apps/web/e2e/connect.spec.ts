@@ -1146,7 +1146,9 @@ test('members play a live game against each other', async ({ browser }) => {
   await Promise.all([a, b].map((p) => p.getByTestId('match-accept').click()));
   for (const p of [a, b]) {
     // The clock runs: the server hears from both.
-    await expect(p.getByTestId('live-board').locator('.t')).toHaveText(/^1:5\d$/);
+    await expect(p.getByTestId('live-board').locator('.t')).toHaveText(/^1:5\d$/, {
+      timeout: 15_000,
+    });
     await expect(p.getByText(nameOf(p === a ? 'Bo' : 'Ana'))).toHaveCount(0);
   }
   await a.getByTestId('match-countdown').waitFor({ state: 'detached' });

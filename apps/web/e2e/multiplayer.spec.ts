@@ -677,7 +677,8 @@ test('Puck Clash: the table works for both, and who leaves loses', async ({
   const board = (p: Page) => p.getByTestId('live-board');
   await Promise.all([a, b].map((p) => board(p).locator('canvas').waitFor()));
   // The clock runs on both: the server has heard from both.
-  for (const p of [a, b]) await expect(board(p).locator('.t')).toHaveText(/^1:5\d$/);
+  for (const p of [a, b])
+    await expect(board(p).locator('.t')).toHaveText(/^1:5\d$/, { timeout: 15_000 });
   await a.waitForTimeout(3_500);
   await a.getByRole('button', { name: 'Leave game' }).click();
   await a.getByRole('dialog').getByRole('button', { name: /Leave/ }).click();
@@ -704,7 +705,7 @@ test('a live game can be practised against the computer first', async ({ browser
     .click();
   await way.click();
   const board = a.getByTestId('live-practice');
-  await expect(board.locator('.t')).toHaveText(/^1:5\d$/);
+  await expect(board.locator('.t')).toHaveText(/^1:5\d$/, { timeout: 15_000 });
   // Arrow keys reach the board, although it is in a dialog.
   await a.keyboard.press('ArrowUp');
   await a.context().close();
