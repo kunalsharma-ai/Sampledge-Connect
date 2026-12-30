@@ -626,7 +626,10 @@ import { DiscoveryService } from './network/discovery.service.js';
 import { ProspectsService } from './network/prospects.service.js';
 import { RecentSearchesService } from './network/recent-searches.service.js';
 import { SavedSearchesService } from './network/saved-searches.service.js';
-import { JobsAdminController, JobsController } from './jobs/jobs.controller.js';
+import { JobsAdminController, JobLogosController, JobsController } from './jobs/jobs.controller.js';
+import { JobApplicationsService } from './jobs/job-applications.service.js';
+import { JobCommentsService } from './jobs/job-comments.service.js';
+import { JobCompaniesService } from './jobs/job-companies.service.js';
 import { RankingScores } from './rankings/ranking-scores.js';
 import { RankingsController } from './rankings/rankings.controller.js';
 import { RankingsService } from './rankings/rankings.service.js';
@@ -695,6 +698,7 @@ export class AppModule {
         ShownAvatarsController,
         AvatarSharePublicController,
         ProfileIdentityController,
+        JobLogosController,
         JobsController,
         RankingsController,
         JobsAdminController,
@@ -1240,6 +1244,9 @@ export class AppModule {
         RecentSearchesService,
         SavedSearchesService,
         JobsService,
+        JobApplicationsService,
+        JobCommentsService,
+        JobCompaniesService,
         CommunityPostsService,
         BenefitsService,
         BenefitsAdminService,

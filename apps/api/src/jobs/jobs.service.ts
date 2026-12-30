@@ -2,41 +2,51 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Filter, Sort } from 'mongodb';
 import type { z } from 'zod';
 import {
-  AnswerApplicationSchema,
-  ApplicationMessageSchema,
-  ApplySchema,
   DEFAULT_JOB_SETTINGS,
-  JOB_DOCUMENTS_MAX,
+  JOB_CATEGORIES,
+  JOB_EXPERIENCE,
   JOB_MAX_DAYS,
+  JOB_PAY_RANGE,
   JOB_TYPES,
   JobAdminQuerySchema,
-  JobCommentSchema,
+  JobCompanyAdminQuerySchema,
   JobOptionsQuerySchema,
   JobQuerySchema,
   JobRemovalSchema,
   JobSettingsSchema,
+  JobStateSchema,
+  JobWishesSchema,
+  JOB_SHARES_PER_DAY,
+  ShareJobSchema,
+  OnSchema,
+  SENSITIVE_GROUPS,
   SaveJobSchema,
   UpdateJobSettingsSchema,
   WORK_MODES,
   countryByCode,
-  jobFileType,
+  jobMarks,
+  jobTextPlain,
   readSearch,
   singular,
   withoutContact,
-  type ApplicationStatus,
+  yearlyPay,
   type Job,
   type JobAdminPage,
-  type JobApplication,
+  type JobBrand,
   type JobCard,
-  type JobComment,
-  type JobComments,
-  type JobFile,
+  type JobCategory,
+  type JobCompany,
+  type JobCompanyAdminPage,
+  type JobHome,
   type JobPage,
+  type JobReason,
   type JobSettings,
   type JobSetup,
   type JobState,
   type JobType,
-  type MyJobs,
+  type JobValues,
+  type JobWishes,
+  type JobWishesState,
   type NetworkPerson,
   type NotificationKind,
   type PeopleOption,
@@ -45,10 +55,9 @@ import { AuditService } from '../audit/audit.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type {
-  JobApplicationDoc,
   JobCommentDoc,
+  JobCompanyDoc,
   JobDoc,
-  JobFileDoc,
   NetworkProfileDoc,
 } from '../database/documents.js';
 import type { ScopedDb } from '../database/tenant-db.js';
@@ -57,20 +66,96 @@ import { NetworkSettingsService } from '../network/network-settings.service.js';
 import { NetworkService, toPerson } from '../network/network.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
+import { brandOf } from './job-brand.js';
 
 const DAY = 86_400_000;
 const SETTINGS_TTL_MS = 10_000;
-const COMMENTS_PAGE = 30;
 /** So many people at most hear of one job. */
 const ALERT_MOST = 300;
-const ID = /^[a-f0-9]{24}$/;
+/** What the start page and the suggestions choose from: the newest open jobs. */
+const POOL = 400;
+export const isId = (v: string) => /^[a-f0-9]{24}$/.test(v);
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** The end of a day everywhere on earth, so nobody is cut off early. */
 const endOf = (day: string) => new Date(Date.parse(`${day}T23:59:59.999Z`) + 12 * 3_600_000);
-const stateOf = (j: JobDoc, now = new Date()): JobState =>
-  j.removedAt ? 'removed' : j.closedAt ? 'closed' : j.closesAt <= now ? 'expired' : 'open';
-const OPEN = () => ({ removedAt: null, closedAt: null, closesAt: { $gt: new Date() } });
-const low = (v: string) => v.trim().toLowerCase();
+export const stateOf = (j: JobDoc, now = new Date()): JobState =>
+  j.removedAt
+    ? 'removed'
+    : j.archivedAt
+      ? 'archived'
+      : j.closedAt
+        ? 'closed'
+        : j.closesAt <= now
+          ? 'expired'
+          : j.heldAt
+            ? 'review'
+            : j.pausedAt
+              ? 'paused'
+              : 'open';
+export const OPEN = () => ({
+  removedAt: null,
+  archivedAt: null,
+  closedAt: null,
+  heldAt: null,
+  pausedAt: null,
+  closesAt: { $gt: new Date() },
+});
+export const low = (v: string) => v.trim().toLowerCase();
+const stems = (texts: string[]) => [
+  ...new Set(
+    texts
+      .flatMap(plainWords)
+      .map(singular)
+      .filter((w) => w.length > 2),
+  ),
+];
+
+/** What the search finds a job by. A company that wants no name on the job is not found by it. */
+export function searchWords(
+  j: Pick<
+    JobDoc,
+    | 'title'
+    | 'companyName'
+    | 'showCompany'
+    | 'skills'
+    | 'skillsWanted'
+    | 'jobFunction'
+    | 'category'
+    | 'companyIndustry'
+    | 'state'
+    | 'city'
+    | 'area'
+    | 'places'
+    | 'country'
+    | 'type'
+    | 'mode'
+    | 'fresher'
+  >,
+): string[] {
+  const words = [
+    j.title,
+    ...(j.showCompany ? [j.companyName, j.companyIndustry] : []),
+    ...j.skills,
+    ...j.skillsWanted,
+    j.jobFunction,
+    JOB_CATEGORIES[j.category],
+    j.state,
+    j.city,
+    j.area,
+    ...j.places,
+    countryByCode(j.country)?.name ?? '',
+    JOB_TYPES[j.type],
+    WORK_MODES[j.mode],
+    j.fresher ? 'fresher entry level' : '',
+  ].flatMap(plainWords);
+  return [...new Set(words)].slice(0, 140);
+}
+const VALUES = Object.keys(SaveJobSchema.shape).filter(
+  (k) => k !== 'clientActionId' && k !== 'draftId',
+) as (keyof JobValues)[];
+/** As it was written in the form. */
+const valuesOf = (j: JobDoc) =>
+  Object.fromEntries(VALUES.map((k) => [k, j[k]])) as unknown as JobValues;
 
 /** What a badge says somebody looks for, and the kinds of job that fit it. */
 const LOOKS_FOR: Record<string, JobType[]> = {
@@ -82,8 +167,8 @@ const LOOKS_FOR: Record<string, JobType[]> = {
 };
 
 /**
- * Jobs (docs/jobs.md): post one, look through them, apply with a CV, comment. Everything is checked
- * here, for SampConnect's own app and for the panels alike; MADP holds the switches.
+ * Jobs (docs/jobs.md): post one, look through them, and what MADP decides. Applications, comments and
+ * companies have their own services beside this one. Everything is checked here, for SampConnect's own app and for the panels alike; MADP holds the switches.
  */
 @Injectable()
 export class JobsService {
@@ -129,7 +214,7 @@ export class JobsService {
   }
 
   /** The section is on for this person; the panels' own switch is checked at the door. */
-  private async open(ctx: TenantContext): Promise<{ net: ScopedDb; s: JobSettings }> {
+  async open(ctx: TenantContext): Promise<{ net: ScopedDb; s: JobSettings }> {
     const [net, s] = await Promise.all([
       this.network.assertNetwork(ctx),
       this.settings(),
@@ -146,23 +231,33 @@ export class JobsService {
       () => true,
       () => false,
     );
-    const { posting, applications, cv, documents, comments, maxFileMb } = s;
+    const { enabled, posting, discovery, applications, comments, questions } = s;
+    const { offCategories, offTypes, offExperience, offCurrencies } = s;
     return {
-      enabled: s.enabled && on,
+      enabled: enabled && on,
       posting,
+      discovery,
       applications,
-      cv,
-      documents,
       comments,
-      maxFileMb,
+      questions,
+      offCategories,
+      offTypes,
+      offExperience,
+      offCurrencies,
     };
   }
 
   // ─── finding ────────────────────────────────────────────────────────────────
 
+  private async browse(ctx: TenantContext) {
+    const x = await this.open(ctx);
+    if (!x.s.discovery) throw forbidden('Looking through jobs is switched off');
+    return x;
+  }
+
   async list(ctx: TenantContext, query: unknown): Promise<JobPage> {
     const q = parse(JobQuerySchema, query);
-    const { net } = await this.open(ctx);
+    const { net } = await this.browse(ctx);
     await this.rateLimit.consume('network_typeahead', ctx.userId);
     const hidden = await this.network.hiddenFor(ctx.userId);
     const words = this.wordsOf(q.q);
@@ -176,11 +271,53 @@ export class JobsService {
       ...(q.cities.length ? [{ cityKey: { $in: q.cities.map(low) } }] : []),
       ...(q.types.length ? [{ type: { $in: q.types } }] : []),
       ...(q.modes.length ? [{ mode: { $in: q.modes } }] : []),
-      ...(q.experience.length ? [{ experience: { $in: [...q.experience, 'any' as const] } }] : []),
+      ...(q.categories.length ? [{ category: { $in: q.categories } }] : []),
+      ...(q.levels.length ? [{ level: { $in: q.levels } }] : []),
+      ...(q.education.length ? [{ education: { $in: [...q.education, 'any' as const] } }] : []),
+      ...(q.industries.length
+        ? [{ companyIndustry: { $in: q.industries }, showCompany: true }]
+        : []),
+      ...(q.companies.length ? [{ companyName: { $in: q.companies }, showCompany: true }] : []),
+      ...(q.company ? [{ companyId: q.company, showCompany: true }] : []),
+      ...(q.functions.length ? [{ functionKey: { $in: q.functions.map(low) } }] : []),
+      ...(q.skills.length ? [{ skillKeys: { $in: q.skills.map(low) } }] : []),
+      ...(q.experience.length ? [{ $or: q.experience.map(this.yearsOf) }] : []),
+      ...this.payOf(q),
       ...(q.days ? [{ createdAt: { $gt: new Date(Date.now() - q.days * DAY) } }] : []),
-      ...(q.paid ? [{ salary: { $ne: null } }] : []),
+      ...(q.fresher ? [{ fresher: true }] : []),
+      ...(q.immediate ? [{ immediate: true }] : []),
+      ...(q.urgent ? [{ urgent: true }] : []),
+      ...(q.easy ? [{ direct: true }] : []),
+      ...(q.featured ? [{ featuredAt: { $ne: null } }] : []),
+      ...(q.verified
+        ? [
+            {
+              showCompany: true,
+              companyId: {
+                $in: await net.job_companies.distinct('_id', { verifiedAt: { $ne: null } }),
+              },
+            } as Filter<JobDoc>,
+          ]
+        : []),
+      ...(q.saved
+        ? [
+            {
+              _id: {
+                $in: await net.job_marks.distinct('jobId', {
+                  userId: ctx.userId,
+                  savedAt: { $ne: null },
+                }),
+              },
+            } as Filter<JobDoc>,
+          ]
+        : []),
     ];
-    const sort: Sort = q.sort === 'deadline' ? { closesAt: 1, _id: 1 } : { createdAt: -1, _id: -1 };
+    const sort: Sort =
+      q.sort === 'deadline'
+        ? { closesAt: 1, _id: 1 }
+        : q.sort === 'pay'
+          ? { payMax: -1, _id: -1 }
+          : { createdAt: -1, _id: -1 };
     const at = q.cursor ? Number(/^(\d{1,5})$/.exec(q.cursor)?.[1] ?? NaN) : 0;
     if (Number.isNaN(at))
       throw new AppError('VALIDATION_FAILED', 'Start again from the first page');
@@ -207,6 +344,33 @@ export class JobsService {
     };
   }
 
+  private yearsOf = (k: keyof typeof JOB_EXPERIENCE): Filter<JobDoc> => {
+    if (k === 'fresher') return { fresher: true };
+    const { from, to } = JOB_EXPERIENCE[k];
+    return {
+      ...(to === null ? {} : { expMin: { $lt: to } }),
+      $or: [{ expMax: null }, { expMax: { $gt: from } }, { expMin: from }],
+    };
+  };
+  /** By the pay of a year, only between jobs in the same money. A pay that is not told stays untold. */
+  private payOf(q: z.output<typeof JobQuerySchema>): Filter<JobDoc>[] {
+    const between = (lo: number, hi: number | null) => ({
+      'salary.currency': q.currency,
+      payMax: { $gte: lo },
+      ...(hi === null ? { payMin: { $ne: null } } : { payMin: { $ne: null, $lt: hi } }),
+    });
+    const any: Filter<JobDoc>[] = q.pay.map((k) =>
+      k === 'unpaid'
+        ? { unpaid: true }
+        : k === 'hidden'
+          ? { payMin: null, unpaid: false }
+          : (between(...JOB_PAY_RANGE[k]) as Filter<JobDoc>),
+    );
+    if (q.payMin !== undefined || q.payMax !== undefined)
+      any.push(between(q.payMin ?? 0, q.payMax ? q.payMax + 1 : null) as Filter<JobDoc>);
+    return any.length ? [{ $or: any }] : [];
+  }
+
   /** "remote designer jobs in india": every part has to be found in the job. */
   private wordsOf(text: string): Filter<JobDoc>[] {
     return readSearch(text).terms.flatMap((t): Filter<JobDoc>[] => {
@@ -223,13 +387,17 @@ export class JobsService {
 
   async options(ctx: TenantContext, query: unknown): Promise<PeopleOption[]> {
     const q = parse(JobOptionsQuerySchema, query);
-    const { net } = await this.open(ctx);
-    if (q.field !== 'countries' && !q.countries.length) return [];
+    const { net } = await this.browse(ctx);
+    const hidden = await this.network.hiddenFor(ctx.userId);
     const [key, label] = (
       {
         countries: ['country', 'country'],
         states: ['stateKey', 'state'],
         cities: ['cityKey', 'city'],
+        companies: ['companyName', 'companyName'],
+        industries: ['companyIndustry', 'companyIndustry'],
+        functions: ['functionKey', 'jobFunction'],
+        skills: ['skillKeys', 'skillKeys'],
       } as const
     )[q.field];
     const rows = await net.jobs
@@ -237,12 +405,15 @@ export class JobsService {
         {
           $match: {
             ...OPEN(),
+            creatorId: { $nin: [...hidden] },
+            ...(q.field === 'companies' || q.field === 'industries' ? { showCompany: true } : {}),
             ...(q.countries.length ? { country: { $in: q.countries } } : {}),
             ...(q.field === 'cities' && q.states.length
               ? { stateKey: { $in: q.states.map(low) } }
               : {}),
           },
         },
+        ...(q.field === 'skills' ? [{ $unwind: '$skillKeys' }] : []),
         { $group: { _id: `$${key}`, label: { $first: `$${label}` }, n: { $sum: 1 } } },
         { $sort: { n: -1, _id: 1 } },
         { $limit: 300 },
@@ -270,10 +441,253 @@ export class JobsService {
     return new Map(rows.map((r) => [r._id, r.n]));
   }
 
+  // ─── the start page and what is suggested ───────────────────────────────────
+
+  private async wishesOf(net: ScopedDb, userId: string): Promise<JobWishes> {
+    const w = await net.job_wishes.findOne({ userId });
+    return JobWishesSchema.parse(w?.wishes ?? {});
+  }
+  /** What the person's own profile says about their work, for themselves only. */
+  private async about(net: ScopedDb, userId: string) {
+    const [p, wishes] = await Promise.all([
+      net.network_profiles.findOne({ userId }),
+      this.wishesOf(net, userId),
+    ]);
+    const x = p?.discovery;
+    const words = [
+      ...new Set(
+        [
+          x?.title,
+          ...(x?.attributes ?? [])
+            // What somebody lives with is never a reason for a job.
+            .filter((a) => !SENSITIVE_GROUPS.includes(a.group))
+            .map((a) => a.label),
+        ]
+          .filter((v): v is string => !!v)
+          .map((v) => v.trim()),
+      ),
+    ];
+    return {
+      words,
+      skills: x?.skills ?? [],
+      wishes,
+      country: wishes.country || x?.country || '',
+      city: wishes.city || x?.city || '',
+      looksFor: (x?.badge?.meanings ?? []).flatMap((m) => LOOKS_FOR[m] ?? []),
+    };
+  }
+  async wishes(ctx: TenantContext): Promise<JobWishesState> {
+    const { net } = await this.open(ctx);
+    const a = await this.about(net, ctx.userId);
+    return {
+      wishes: a.wishes,
+      profile: {
+        words: [...new Set([...a.words, ...a.skills])],
+        place: [a.city, countryByCode(a.country)?.name].filter(Boolean).join(', '),
+      },
+    };
+  }
+  async saveWishes(ctx: TenantContext, input: unknown): Promise<JobWishesState> {
+    const { net } = await this.open(ctx);
+    const wishes = parse(JobWishesSchema, input);
+    await net.job_wishes.updateOne({ userId: ctx.userId }, { $set: { wishes } }, { upsert: true });
+    return this.wishes(ctx);
+  }
+  /** Plain counting, so it can be said why a job is there. */
+  private scorer(a: Awaited<ReturnType<JobsService['about']>>) {
+    const skills = new Set(stems([...a.wishes.skills, ...a.skills]));
+    const work = new Set(stems(a.words));
+    return (j: JobDoc): { n: number; why: JobReason[] } => {
+      const why: JobReason[] = [];
+      let n = 0;
+      const fit = [...j.skills, ...j.skillsWanted].filter((x) =>
+        stems([x]).some((w) => skills.has(w) || work.has(w)),
+      );
+      if (fit.length) {
+        n += 3 * Math.min(3, fit.length);
+        why.push({ kind: 'skills', words: fit.slice(0, 3) });
+      }
+      const title = stems([j.title, j.jobFunction]).filter((w) => work.has(w) || skills.has(w));
+      if (title.length) {
+        n += 4;
+        why.push({ kind: 'work', words: a.words.slice(0, 1) });
+      }
+      if (a.wishes.categories.includes(j.category)) {
+        n += 4;
+        why.push({ kind: 'category', words: [JOB_CATEGORIES[j.category]] });
+      }
+      // Place and kind of work alone are no reason; they lift a job that fits.
+      if (!n) return { n: 0, why: [] };
+      if (a.city && [j.cityKey, ...j.places.map(low)].includes(low(a.city))) {
+        n += 2;
+        why.push({ kind: 'place', words: [j.city || a.city] });
+      } else if (j.mode === 'remote') {
+        n += 1;
+        why.push({ kind: 'remote', words: [] });
+      } else if (a.country && j.country !== a.country) n -= 3;
+      if ([...a.wishes.types, ...a.looksFor].includes(j.type)) {
+        n += 1;
+        why.push({ kind: 'type', words: [JOB_TYPES[j.type]] });
+      }
+      if (a.wishes.modes.includes(j.mode)) n += 1;
+      const years = a.wishes.years;
+      if (years !== null && (years < j.expMin || (j.expMax !== null && years > j.expMax + 3)))
+        n -= 3;
+      return { n, why };
+    };
+  }
+  async home(ctx: TenantContext): Promise<JobHome> {
+    const { net } = await this.browse(ctx);
+    const hidden = [...(await this.network.hiddenFor(ctx.userId))];
+    const where = { ...OPEN(), creatorId: { $nin: hidden } };
+    const [pool, open, groups, me, sent, seen] = await Promise.all([
+      net.jobs.find(where, { sort: { createdAt: -1 }, limit: POOL }).toArray(),
+      net.jobs.countDocuments(where),
+      net.jobs
+        .aggregate<{ _id: JobCategory; n: number }>([
+          { $match: where },
+          { $group: { _id: '$category', n: { $sum: 1 } } },
+          { $sort: { n: -1, _id: 1 } },
+        ])
+        .toArray(),
+      this.about(net, ctx.userId),
+      net.job_applications.distinct('jobId', { applicantId: ctx.userId }),
+      net.job_marks
+        .find({ userId: ctx.userId, seenAt: { $ne: null } }, { sort: { seenAt: -1 }, limit: 12 })
+        .toArray(),
+    ]);
+    const mine = new Set(sent as string[]);
+    const score = this.scorer(me);
+    const why = new Map<string, JobReason[]>();
+    const fits = pool
+      .filter((j) => j.creatorId !== ctx.userId && !mine.has(j._id))
+      .map((j) => ({ j, ...score(j) }))
+      .filter((x) => x.n > 2)
+      .sort((a, b) => b.n - a.n);
+    for (const x of fits) why.set(x.j._id, x.why);
+    const few = (rows: JobDoc[], n = 8) => rows.slice(0, n);
+    const byId = new Map(pool.map((j) => [j._id, j]));
+    const city = low(me.city);
+    const lists = {
+      recommended: few(fits.map((x) => x.j)),
+      skills: few(fits.filter((x) => x.why.some((w) => w.kind === 'skills')).map((x) => x.j)),
+      featured: few(pool.filter((j) => j.featuredAt)),
+      recent: few(pool, 12),
+      near: city
+        ? few(
+            pool.filter(
+              (j) => j.mode !== 'remote' && [j.cityKey, ...j.places.map(low)].includes(city),
+            ),
+          )
+        : [],
+      remote: few(pool.filter((j) => j.mode === 'remote')),
+      urgent: few(pool.filter((j) => j.urgent)),
+      fresher: few(pool.filter((j) => j.fresher)),
+      viewed: few(
+        seen.flatMap((m) => byId.get(m.jobId) ?? []).filter((j) => j.creatorId !== ctx.userId),
+      ),
+    };
+    const all = [
+      ...new Map(Object.values(lists).flatMap((l) => l.map((j) => [j._id, j]))).values(),
+    ];
+    const cards = new Map((await this.cards(net, ctx.userId, all)).map((c) => [c.jobId, c]));
+    const show = (rows: JobDoc[], reasons = false) =>
+      rows.flatMap((j): JobCard[] => {
+        const c = cards.get(j._id);
+        return c ? [reasons ? { ...c, why: why.get(j._id) ?? [] } : c] : [];
+      });
+    const n = new Map<string, number>();
+    for (const j of pool)
+      if (j.companyId && j.showCompany) n.set(j.companyId, (n.get(j.companyId) ?? 0) + 1);
+    const top = [...n].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    const brands = await this.brands(
+      net,
+      top.map(([id]) => id),
+    );
+    return {
+      open,
+      recommended: show(lists.recommended, true),
+      skills: show(lists.skills, true),
+      featured: show(lists.featured),
+      recent: show(lists.recent),
+      near: { place: me.city, items: show(lists.near) },
+      remote: show(lists.remote),
+      urgent: show(lists.urgent),
+      fresher: show(lists.fresher),
+      viewed: show(lists.viewed),
+      companies: top.flatMap(([id, openJobs]) =>
+        brands.has(id) ? [{ ...brandOf(brands.get(id)!), openJobs }] : [],
+      ),
+      categories: groups.map((g) => ({ category: g._id, open: g.n })),
+    };
+  }
+  async recommended(ctx: TenantContext): Promise<JobPage> {
+    const { net } = await this.browse(ctx);
+    const hidden = [...(await this.network.hiddenFor(ctx.userId))];
+    const [pool, me, sent] = await Promise.all([
+      net.jobs
+        .find(
+          { ...OPEN(), creatorId: { $nin: [...hidden, ctx.userId] } },
+          { sort: { createdAt: -1 }, limit: POOL },
+        )
+        .toArray(),
+      this.about(net, ctx.userId),
+      net.job_applications.distinct('jobId', { applicantId: ctx.userId }),
+    ]);
+    const score = this.scorer(me);
+    const fits = pool
+      .filter((j) => !(sent as string[]).includes(j._id))
+      .map((j) => ({ j, ...score(j) }))
+      .filter((x) => x.n > 2)
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 40);
+    const why = new Map(fits.map((x) => [x.j._id, x.why]));
+    const cards = await this.cards(
+      net,
+      ctx.userId,
+      fits.map((x) => x.j),
+    );
+    return {
+      items: cards.map((c) => ({ ...c, why: why.get(c.jobId) ?? [] })),
+      total: fits.length,
+      next: null,
+    };
+  }
+  async save(ctx: TenantContext, id: string, on: boolean): Promise<void> {
+    const { net } = await this.visible(ctx, id);
+    await net.job_marks.updateOne(
+      { userId: ctx.userId, jobId: id },
+      { $set: { savedAt: on ? new Date() : null }, $setOnInsert: { seenAt: null } },
+      { upsert: true },
+    );
+  }
+
+  /** To one's own connections, as a notice that opens the job. */
+  async share(ctx: TenantContext, id: string, input: unknown): Promise<{ sent: number }> {
+    const to = [...new Set(parse(ShareJobSchema, input).to)];
+    const { net, j } = await this.visible(ctx, id);
+    if (stateOf(j) !== 'open') throw forbidden('Only an open job can be shared');
+    const hidden = await this.network.hiddenFor(ctx.userId);
+    const links = await net.network_connections
+      .find({ userId: ctx.userId, otherUserId: { $in: to } })
+      .toArray();
+    const ids = links.map((l) => l.otherUserId).filter((x) => !hidden.has(x));
+    if (ids.length !== to.length) throw forbidden('You can share with your connections only');
+    const today = await net.notifications.countDocuments({
+      actorId: ctx.userId,
+      kind: 'job_share',
+      createdAt: { $gt: new Date(Date.now() - DAY) },
+    } as never);
+    if (today + ids.length > JOB_SHARES_PER_DAY)
+      throw new AppError('RATE_LIMITED', 'You shared enough jobs for today');
+    for (const x of ids) await this.tell(net, 'job_share', 'share', id, ctx.userId, x, j.title);
+    return { sent: ids.length };
+  }
+
   /** The job as this person may see it: open, or their own, or one they applied to. */
-  private async visible(ctx: TenantContext, id: string) {
+  async visible(ctx: TenantContext, id: string) {
     const { net, s } = await this.open(ctx);
-    const j = ID.test(id) ? await net.jobs.findOne({ _id: id }) : null;
+    const j = isId(id) ? await net.jobs.findOne({ _id: id }) : null;
     if (!j) throw notFound('Job');
     if (j.creatorId === ctx.userId) return { net, s, j };
     if (j.removedAt || (await this.network.hiddenFor(ctx.userId)).has(j.creatorId))
@@ -286,7 +700,7 @@ export class JobsService {
     if (!by || by.suspendedAt) throw notFound('Job');
     return { net, s, j };
   }
-  private async own(ctx: TenantContext, id: string) {
+  async own(ctx: TenantContext, id: string) {
     const x = await this.visible(ctx, id);
     if (x.j.creatorId !== ctx.userId) throw notFound('Job');
     return x;
@@ -297,23 +711,107 @@ export class JobsService {
     const [card] = await this.cards(net, ctx.userId, [j]);
     if (!card) throw notFound('Job');
     const mine = card.mine;
+    if (!mine) {
+      const before = await net.job_marks.findOneAndUpdate(
+        { userId: ctx.userId, jobId: id },
+        { $set: { seenAt: new Date() }, $setOnInsert: { savedAt: null } },
+        { upsert: true, returnDocument: 'before' },
+      );
+      if (!before?.seenAt) await net.jobs.updateOne({ _id: id }, { $inc: { views: 1 } });
+    }
+    const [company, similar] = await Promise.all([
+      j.companyId && (j.showCompany || mine)
+        ? net.job_companies.findOne({ _id: j.companyId })
+        : null,
+      s.discovery ? this.similar(net, ctx.userId, j) : [],
+    ]);
+    const companyInfo: JobCompany | null = company && {
+      ...brandOf(company),
+      website: j.showWebsite || mine ? company.website : '',
+      about: company.about,
+      linkedin: company.linkedin,
+      email: j.showEmail || mine ? company.email : '',
+      logoId: null,
+      openJobs: await net.jobs.countDocuments({
+        companyId: company._id,
+        showCompany: true,
+        ...OPEN(),
+      }),
+    };
     return {
       ...card,
-      description: j.description,
-      documents: j.documents,
-      commentsOn: s.comments && j.commentsOn,
+      jobFunction: j.jobFunction,
+      department: j.department,
+      reportsTo: j.reportsTo,
+      area: j.area,
+      address: j.address,
+      remoteFrom: j.remoteFrom,
+      relevantExp: j.relevantExp,
+      background: j.background,
+      education: j.education,
+      educationWanted: j.educationWanted,
+      specialization: j.specialization,
+      certifications: j.certifications,
+      degree: j.degree,
+      sections: j.sections,
+      skillsWanted: j.skillsWanted,
+      payParts: j.showSalary || mine ? j.payParts : {},
+      otherBenefits: j.otherBenefits,
+      ask: j.ask,
+      questions: j.questions,
+      discussion: j.discussion,
+      companyInfo,
+      commentsOn: s.comments && j.comments,
       canApply:
         s.applications &&
+        j.direct &&
         !mine &&
         card.status === 'open' &&
         (card.applied === null || card.applied === 'withdrawn'),
-      applications: mine
-        ? await net.job_applications.countDocuments({ jobId: id, status: { $ne: 'withdrawn' } })
-        : null,
+      similar,
+      views: mine ? j.views : null,
+      reason: mine ? j.removedReason : null,
+      values: mine ? valuesOf(j) : null,
     };
   }
+  private async similar(net: ScopedDb, meId: string, j: JobDoc): Promise<JobCard[]> {
+    const hidden = [...(await this.network.hiddenFor(meId))];
+    const rows = await net.jobs
+      .find(
+        {
+          ...OPEN(),
+          _id: { $ne: j._id },
+          creatorId: { $nin: hidden },
+          $or: [{ category: j.category }, { skillKeys: { $in: j.skillKeys } }],
+        } as Filter<JobDoc>,
+        { sort: { createdAt: -1 }, limit: 60 },
+      )
+      .toArray();
+    const title = new Set(stems([j.title]));
+    const near = (x: JobDoc) =>
+      2 * x.skillKeys.filter((k) => j.skillKeys.includes(k)).length +
+      3 * stems([x.title]).filter((w) => title.has(w)).length +
+      (x.category === j.category && j.category !== 'other' ? 2 : 0) +
+      (x.cityKey && x.cityKey === j.cityKey ? 1 : 0);
+    return this.cards(
+      net,
+      meId,
+      rows
+        .map((x) => ({ x, n: near(x) }))
+        .filter((x) => x.n >= 2)
+        .sort((a, b) => b.n - a.n)
+        .slice(0, 4)
+        .map((x) => x.x),
+    );
+  }
+  async brands(net: ScopedDb, ids: (string | null)[]): Promise<Map<string, JobCompanyDoc>> {
+    const of = [...new Set(ids.filter((x): x is string => !!x))];
+    if (!of.length) return new Map();
+    const rows = await net.job_companies.find({ _id: { $in: of } }).toArray();
+    return new Map(rows.map((c) => [c._id, c]));
+  }
 
-  private async people(net: ScopedDb, meId: string, ids: string[]) {
+  async people(net: ScopedDb, meId: string, ids: string[]) {
     const [rows, links] = await Promise.all([
       net.network_profiles.find({ userId: { $in: [...new Set(ids)] } }).toArray(),
       net.network_connections.find({ userId: meId, otherUserId: { $in: ids } }).toArray(),
@@ -333,46 +831,78 @@ export class JobsService {
     return map;
   }
 
-  private async cards(net: ScopedDb, meId: string, jobs: JobDoc[]): Promise<JobCard[]> {
+  async cards(net: ScopedDb, meId: string, jobs: JobDoc[]): Promise<JobCard[]> {
     if (!jobs.length) return [];
-    const [people, mine] = await Promise.all([
+    const ids = jobs.map((j) => j._id);
+    const [people, mine, marks, brands, counts] = await Promise.all([
       this.people(
         net,
         meId,
         jobs.map((j) => j.creatorId),
       ),
       net.job_applications
-        .find(
-          { applicantId: meId, jobId: { $in: jobs.map((j) => j._id) } },
-          { projection: { jobId: 1, status: 1 } },
-        )
+        .find({ applicantId: meId, jobId: { $in: ids } }, { projection: { jobId: 1, status: 1 } })
+        .toArray(),
+      net.job_marks.find({ userId: meId, jobId: { $in: ids }, savedAt: { $ne: null } }).toArray(),
+      this.brands(
+        net,
+        jobs.map((j) => j.companyId),
+      ),
+      net.job_applications
+        .aggregate<{ _id: string; n: number }>([
+          { $match: { jobId: { $in: ids }, status: { $ne: 'withdrawn' } } },
+          { $group: { _id: '$jobId', n: { $sum: 1 } } },
+        ])
         .toArray(),
     ]);
     const status = new Map(mine.map((a) => [a.jobId, a.status]));
+    const saved = new Set(marks.map((m) => m.jobId));
+    const applicants = new Map(counts.map((c) => [c._id, c.n]));
     return jobs.flatMap((j): JobCard[] => {
       const by = people.get(j.creatorId);
       if (!by) return [];
+      const own = j.creatorId === meId;
+      const named = j.showCompany || own;
+      const company = named && j.companyId ? brands.get(j.companyId) : undefined;
+      const brand: JobBrand | null = company ? brandOf(company) : null;
       return [
         {
           jobId: j._id,
           title: j.title,
-          company: j.company,
+          company: named ? (brand?.name ?? j.companyName) : '',
+          brand,
+          companyHidden: !j.showCompany && !!j.companyName,
+          category: j.category,
           type: j.type,
           mode: j.mode,
+          level: j.level,
           country: j.country,
           state: j.state,
           city: j.city,
-          experience: j.experience,
+          places: j.places,
+          expMin: j.expMin,
+          expMax: j.expMax,
+          fresher: j.fresher,
           openings: j.openings,
           skills: j.skills,
-          salary: j.salary,
+          salary: j.showSalary || own ? j.salary : null,
+          unpaid: j.unpaid,
+          urgent: j.urgent,
+          immediate: j.immediate,
+          benefits: j.benefits,
           deadline: j.deadline,
           postedAt: j.createdAt.toISOString(),
+          updatedAt: j.updatedAt.toISOString(),
           by,
           status: stateOf(j),
-          mine: j.creatorId === meId,
+          mine: own,
           applied: status.get(j._id) ?? null,
           comments: j.commentCount,
+          applicants: applicants.get(j._id) ?? 0,
+          saved: saved.has(j._id),
+          easyApply: j.direct,
+          featured: !!j.featuredAt,
+          why: [],
         },
       ];
     });
@@ -380,69 +910,104 @@ export class JobsService {
 
   // ─── posting ────────────────────────────────────────────────────────────────
 
-  private fields(input: unknown) {
-    const { clientActionId, comments, ...v } = parse(SaveJobSchema, input);
+  private async fields(net: ScopedDb, s: JobSettings, ownerId: string, input: unknown) {
+    const { clientActionId, draftId, ...v } = parse(SaveJobSchema, input);
+    const wrong = (field: string, message: string) =>
+      new AppError('VALIDATION_FAILED', message, { fieldErrors: { [field]: [message] } });
     const ends = endOf(v.deadline);
     const today = new Date().toISOString().slice(0, 10);
-    const wrong = (message: string) =>
-      new AppError('VALIDATION_FAILED', message, {
-        fieldErrors: { deadline: [message] },
-      });
-    if (Number.isNaN(ends.getTime())) throw wrong('Choose a day');
-    if (v.deadline < today) throw wrong('This day is over');
-    if (ends.getTime() > Date.now() + (JOB_MAX_DAYS + 2) * DAY)
-      throw wrong(`A job can be open for ${JOB_MAX_DAYS} days at most`);
-    const country = countryByCode(v.country)?.name ?? '';
-    const words = [
-      v.title,
-      v.company,
-      ...v.skills,
-      v.state,
-      v.city,
-      country,
-      JOB_TYPES[v.type],
-      WORK_MODES[v.mode],
-      v.experience === 'fresher' ? 'fresher entry level' : '',
-    ].flatMap(plainWords);
-    return {
-      clientActionId,
-      doc: {
-        ...v,
-        commentsOn: comments,
-        stateKey: low(v.state),
-        cityKey: low(v.city),
-        closesAt: ends,
-        words: [...new Set(words)].slice(0, 80),
-      },
+    if (Number.isNaN(ends.getTime())) throw wrong('deadline', 'Choose a day');
+    if (v.deadline < today) throw wrong('deadline', 'This day is over');
+    const last = Date.now() + (JOB_MAX_DAYS + 2) * DAY;
+    if (ends.getTime() > last)
+      throw wrong('deadline', `A job can be open for ${JOB_MAX_DAYS} days at most`);
+    if (s.offCategories.includes(v.category))
+      throw wrong('category', 'This category is switched off');
+    if (s.offTypes.includes(v.type)) throw wrong('type', 'This kind of job is switched off');
+    if (v.salary && s.offCurrencies.some((c) => c === v.salary!.currency))
+      throw wrong('salary', 'This currency is switched off');
+    if (v.questions.length && !s.questions)
+      throw wrong('questions', 'Own questions are switched off');
+    const company = v.companyId
+      ? isId(v.companyId) && (await net.job_companies.findOne({ _id: v.companyId, ownerId }))
+      : null;
+    if (company === false || (v.companyId && !company))
+      throw wrong('companyId', 'Choose the company again');
+    const pay = v.salary && v.showSalary ? yearlyPay(v.salary) : null;
+    const doc = {
+      ...v,
+      companyName: company?.name ?? '',
+      companyIndustry: company?.industry ?? '',
+      stateKey: low(v.state),
+      cityKey: low(v.city),
+      skillKeys: [...new Set(v.skills.map(low))],
+      functionKey: low(v.jobFunction),
+      payMin: pay?.min ?? null,
+      payMax: pay?.max ?? null,
+      closesAt: v.autoClose ? ends : new Date(last),
     };
+    return { clientActionId, draftId, doc: { ...doc, words: searchWords(doc) } };
+  }
+  /** Plain rules mark a job; whether a marked one waits for our team is set in MADP. */
+  private async marksOf(
+    net: ScopedDb,
+    doc: Awaited<ReturnType<JobsService['fields']>>['doc'],
+    ownerId: string,
+    id: string | null,
+  ) {
+    const marks = jobMarks(doc);
+    const twin = await net.jobs.findOne({
+      ...OPEN(),
+      ...(id ? { _id: { $ne: id } } : {}),
+      title: doc.title,
+      cityKey: doc.cityKey,
+      companyName: doc.companyName,
+      // Without a company two people may well look for the same.
+      ...(doc.companyName ? {} : { creatorId: ownerId }),
+    } as Filter<JobDoc>);
+    if (twin) marks.push('same');
+    return marks;
   }
 
   async post(ctx: TenantContext, input: unknown): Promise<Job> {
     const { net, s } = await this.open(ctx);
     if (!s.posting) throw forbidden('Posting jobs is switched off');
-    const { clientActionId, doc } = this.fields(input);
+    const { clientActionId, draftId, doc } = await this.fields(net, s, ctx.userId, input);
     const me = await this.network.requireProfile(ctx.userId);
     const make = async () => {
-      const today = await net.jobs.countDocuments({
-        creatorId: ctx.userId,
-        createdAt: { $gt: new Date(Date.now() - DAY) },
-      });
+      const [today, open] = await Promise.all([
+        net.jobs.countDocuments({
+          creatorId: ctx.userId,
+          createdAt: { $gt: new Date(Date.now() - DAY) },
+        }),
+        net.jobs.countDocuments({ creatorId: ctx.userId, ...OPEN() }),
+      ]);
       if (today >= s.postsPerDay)
         throw new AppError('RATE_LIMITED', `You can post ${s.postsPerDay} jobs a day`);
+      if (open >= s.openJobs)
+        throw new AppError('RATE_LIMITED', `You can have ${s.openJobs} jobs open at once`);
       const now = new Date();
+      const marks = await this.marksOf(net, doc, ctx.userId, null);
       const j = await net.jobs.insertOne({
         ...doc,
         creatorId: ctx.userId,
-        documents: [],
         commentCount: 0,
+        views: 0,
         createdAt: now,
         updatedAt: now,
+        pausedAt: null,
         closedAt: null,
+        archivedAt: null,
+        heldAt: s.review === 'all' || (s.review === 'marked' && marks.length) ? now : null,
+        marks,
+        featuredAt: null,
         removedAt: null,
         removedReason: null,
         alertedAt: null,
       });
-      void this.alert(net, j, me, s).catch((e) => this.log.warn(`job alerts: ${String(e)}`));
+      if (draftId && isId(draftId))
+        await net.job_drafts.deleteMany({ _id: draftId, ownerId: ctx.userId });
+      this.alertSoon(net, j, me, s);
       return j._id;
     };
     const id = clientActionId ? await this.network.once(ctx, clientActionId, make) : await make();
@@ -450,449 +1015,83 @@ export class JobsService {
   }
 
   async edit(ctx: TenantContext, id: string, input: unknown): Promise<Job> {
-    const { net, j } = await this.own(ctx, id);
-    if (j.removedAt) throw forbidden('This job was taken down');
-    const { doc } = this.fields(input);
-    await net.jobs.updateOne({ _id: id }, { $set: { ...doc, updatedAt: new Date() } });
-    return this.get(ctx, id);
-  }
-
-  /** Closed: nobody finds it or applies any more; who applied keeps seeing it. */
-  async setOpen(ctx: TenantContext, id: string, open: boolean): Promise<Job> {
-    const { net, j } = await this.own(ctx, id);
-    if (j.removedAt) throw forbidden('This job was taken down');
-    if (open && j.closesAt <= new Date())
-      throw new AppError('VALIDATION_FAILED', 'Choose a later last day first');
-    await net.jobs.updateOne({ _id: id }, { $set: { closedAt: open ? null : new Date() } });
-    return this.get(ctx, id);
-  }
-
-  async remove(ctx: TenantContext, id: string): Promise<void> {
-    const { net } = await this.own(ctx, id);
-    await this.erase(net, id);
-  }
-  private async erase(net: ScopedDb, jobId: string) {
-    await Promise.all([
-      net.job_files.deleteMany({ jobId }),
-      net.job_applications.deleteMany({ jobId }),
-      net.job_comments.deleteMany({ jobId }),
-    ]);
-    await net.jobs.deleteMany({ _id: jobId });
-  }
-
-  // ─── files ──────────────────────────────────────────────────────────────────
-
-  private async store(
-    net: ScopedDb,
-    s: JobSettings,
-    rawName: unknown,
-    bytes: Buffer,
-    of: Pick<JobFileDoc, 'ownerId' | 'jobId' | 'kind'>,
-  ): Promise<JobFile> {
-    await this.rateLimit.consume('support_file', of.ownerId);
-    if (!bytes.length || bytes.length > s.maxFileMb * 1024 * 1024)
-      throw new AppError('VALIDATION_FAILED', `Files can be up to ${s.maxFileMb} MB`);
-    const name =
-      String(rawName ?? '')
-        // eslint-disable-next-line no-control-regex
-        .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069/\\]/g, '_')
-        .trim()
-        .slice(-120) || 'file';
-    const cv = of.kind === 'cv';
-    const mimeType = jobFileType(bytes, name, cv);
-    if (!mimeType)
-      throw new AppError(
-        'VALIDATION_FAILED',
-        cv ? 'Use a PDF or Word (.docx) file' : 'Use a PDF, JPG or PNG file',
-      );
-    // A paper that wants to run something is no paper.
-    const inside = bytes.toString('latin1');
-    if (
-      mimeType === 'application/pdf'
-        ? /\/(?:JavaScript|Launch)\b/.test(inside)
-        : mimeType.includes('word') && (/vbaProject/i.test(inside) || !inside.includes('word/'))
-    )
-      throw new AppError(
-        'VALIDATION_FAILED',
-        'This file has a program in it. Save it as a plain PDF.',
-      );
-    const d = await net.job_files.insertOne({
-      ...of,
-      name,
-      mimeType,
-      size: bytes.length,
-      bytes,
-      createdAt: new Date(),
-    });
-    return { fileId: d._id, name, size: bytes.length, mimeType };
-  }
-
-  /** Only who made the job adds documents to it. */
-  async addDocument(ctx: TenantContext, id: string, name: unknown, bytes: Buffer): Promise<Job> {
     const { net, s, j } = await this.own(ctx, id);
-    if (!s.documents) throw forbidden('Documents are switched off');
-    if (j.documents.length >= JOB_DOCUMENTS_MAX)
-      throw new AppError('VALIDATION_FAILED', `A job has ${JOB_DOCUMENTS_MAX} documents at most`);
-    const file = await this.store(net, s, name, bytes, {
-      ownerId: ctx.userId,
-      jobId: id,
-      kind: 'document',
-    });
-    await net.jobs.updateOne({ _id: id }, { $push: { documents: file } } as never);
+    if (j.removedAt) throw forbidden('This job was taken down');
+    const { draftId, doc } = await this.fields(net, s, ctx.userId, input);
+    const marks = await this.marksOf(net, doc, ctx.userId, id);
+    // What our team already let through is looked at again only for something new.
+    const fresh = marks.some((m) => !j.marks.includes(m));
+    const heldAt =
+      j.heldAt && (s.review === 'all' || (s.review === 'marked' && marks.length))
+        ? j.heldAt
+        : s.review !== 'none' && fresh
+          ? new Date()
+          : null;
+    await net.jobs.updateOne(
+      { _id: id },
+      { $set: { ...doc, marks, heldAt, updatedAt: new Date() } },
+    );
+    if (draftId && isId(draftId))
+      await net.job_drafts.deleteMany({ _id: draftId, ownerId: ctx.userId });
     return this.get(ctx, id);
   }
-  async dropDocument(ctx: TenantContext, id: string, fileId: string): Promise<Job> {
-    const { net } = await this.own(ctx, id);
-    await net.job_files.deleteMany({ _id: fileId, jobId: id, kind: 'document' });
-    await net.jobs.updateOne({ _id: id }, { $pull: { documents: { fileId } } } as never);
-    return this.get(ctx, id);
-  }
-  async document(ctx: TenantContext, id: string, fileId: string): Promise<JobFileDoc> {
-    const { net } = await this.visible(ctx, id);
-    const f = ID.test(fileId)
-      ? await net.job_files.findOne({ _id: fileId, jobId: id, kind: 'document' })
-      : null;
-    if (!f) throw notFound('File');
-    return f;
-  }
-  /** A CV waits for the application it belongs to; one that never came is gone after a day. */
-  async addCv(ctx: TenantContext, name: unknown, bytes: Buffer): Promise<JobFile> {
-    const { net, s } = await this.open(ctx);
-    if (!s.cv || !s.applications) throw forbidden('CVs are switched off');
-    await net.job_files.deleteMany({
-      ownerId: ctx.userId,
-      kind: 'cv',
-      jobId: null,
-      createdAt: { $lt: new Date(Date.now() - DAY) },
-    });
-    return this.store(net, s, name, bytes, { ownerId: ctx.userId, jobId: null, kind: 'cv' });
-  }
 
-  // ─── applying ───────────────────────────────────────────────────────────────
-
-  async apply(ctx: TenantContext, id: string, input: unknown): Promise<JobApplication> {
-    const { net, s, j } = await this.visible(ctx, id);
-    const req = parse(ApplySchema, input);
-    if (!s.applications) throw forbidden('Applying is switched off');
-    if (j.creatorId === ctx.userId) throw forbidden('This is your own job');
-    if (stateOf(j) !== 'open') throw forbidden('This job is closed');
-    const before = await net.job_applications.findOne({ jobId: id, applicantId: ctx.userId });
-    if (before && before.status !== 'withdrawn') return this.applicationOf(net, ctx.userId, before);
-    const today = await net.job_applications.countDocuments({
-      applicantId: ctx.userId,
-      createdAt: { $gt: new Date(Date.now() - DAY) },
-    });
-    if (today >= s.applicationsPerDay)
-      throw new AppError('RATE_LIMITED', `You can apply ${s.applicationsPerDay} times a day`);
-    let cv: JobFile | null = null;
-    if (req.cvId) {
-      if (!s.cv) throw forbidden('CVs are switched off');
-      const f = ID.test(req.cvId)
-        ? await net.job_files.findOneAndUpdate(
-            { _id: req.cvId, ownerId: ctx.userId, kind: 'cv', jobId: null },
-            { $set: { jobId: id } },
-          )
-        : null;
-      if (!f) throw new AppError('VALIDATION_FAILED', 'Add your CV again');
-      cv = { fileId: f._id, name: f.name, size: f.size, mimeType: f.mimeType };
-    }
+  /**
+   * Paused: for a while nobody finds it. Closed: it is over. Archived: put away. Whoever applied keeps
+   * seeing it in all three, and their applications stay.
+   */
+  async setState(ctx: TenantContext, id: string, input: unknown): Promise<Job> {
+    const { to } = parse(JobStateSchema, input);
+    const { net, s, j } = await this.own(ctx, id);
+    if (j.removedAt) throw forbidden('This job was taken down');
     const now = new Date();
-    const fresh = {
-      jobCreatorId: j.creatorId,
-      note: req.note,
-      cv,
-      status: 'sent' as const,
-      messages: [],
-      createdAt: now,
-      updatedAt: now,
-    };
-    await net.job_applications.updateOne(
-      { jobId: id, applicantId: ctx.userId },
-      { $set: fresh },
-      { upsert: true },
-    );
-    const a = (await net.job_applications.findOne({ jobId: id, applicantId: ctx.userId }))!;
-    await this.tell(net, 'job_application', a._id, id, ctx.userId, j.creatorId, j.title);
-    return this.applicationOf(net, ctx.userId, a);
-  }
-
-  /** Taken back: the CV and the words are gone at once, for the other side too. */
-  async withdraw(ctx: TenantContext, id: string): Promise<void> {
-    const { net } = await this.open(ctx);
-    const a = await net.job_applications.findOne({ jobId: id, applicantId: ctx.userId });
-    if (!a) return;
-    await net.job_files.deleteMany({ ownerId: ctx.userId, jobId: id, kind: 'cv' });
-    await net.job_applications.updateOne(
-      { _id: a._id },
-      { $set: { status: 'withdrawn', cv: null, note: '', messages: [], updatedAt: new Date() } },
-    );
-  }
-
-  /** An application is for two people: who sent it and who posted the job. */
-  private async application(ctx: TenantContext, id: string) {
-    const { net, s } = await this.open(ctx);
-    const a = ID.test(id)
-      ? await net.job_applications.findOne({
-          _id: id,
-          $or: [{ applicantId: ctx.userId }, { jobCreatorId: ctx.userId }],
-        })
-      : null;
-    if (!a) throw notFound('Application');
-    const poster = a.jobCreatorId === ctx.userId;
-    if (poster && a.status === 'withdrawn') throw notFound('Application');
-    const other = poster ? a.applicantId : a.jobCreatorId;
-    if ((await this.network.hiddenFor(ctx.userId)).has(other)) throw notFound('Application');
-    return { net, s, a, poster, other };
-  }
-  private async applicationOf(
-    net: ScopedDb,
-    meId: string,
-    a: JobApplicationDoc,
-  ): Promise<JobApplication> {
-    const [x] = await this.applicationsOf(net, meId, [a]);
-    if (!x) throw notFound('Application');
-    return x;
-  }
-  private async applicationsOf(
-    net: ScopedDb,
-    meId: string,
-    rows: JobApplicationDoc[],
-  ): Promise<JobApplication[]> {
-    if (!rows.length) return [];
-    const poster = (a: JobApplicationDoc) => a.jobCreatorId === meId;
-    const [people, jobs] = await Promise.all([
-      this.people(
-        net,
-        meId,
-        rows.map((a) => (poster(a) ? a.applicantId : a.jobCreatorId)),
-      ),
-      net.jobs.find({ _id: { $in: rows.map((a) => a.jobId) } }).toArray(),
-    ]);
-    const byId = new Map(jobs.map((j) => [j._id, j]));
-    return rows.flatMap((a): JobApplication[] => {
-      const person = people.get(poster(a) ? a.applicantId : a.jobCreatorId);
-      const j = byId.get(a.jobId);
-      if (!person || !j) return [];
-      return [
-        {
-          applicationId: a._id,
-          job: { jobId: j._id, title: j.title, company: j.company, status: stateOf(j) },
-          person,
-          note: a.note,
-          cv: a.cv,
-          status: a.status,
-          at: a.createdAt.toISOString(),
-          messages: a.messages.map((m) => ({ ...m, at: m.at.toISOString() })),
-          poster: poster(a),
+    if (to === 'open') {
+      if (j.closesAt <= now)
+        throw new AppError('VALIDATION_FAILED', 'Choose a later last day first');
+      const open = await net.jobs.countDocuments({ creatorId: ctx.userId, ...OPEN() });
+      if (stateOf(j) !== 'open' && open >= s.openJobs)
+        throw new AppError('RATE_LIMITED', `You can have ${s.openJobs} jobs open at once`);
+    }
+    await net.jobs.updateOne(
+      { _id: id },
+      {
+        $set: {
+          pausedAt: to === 'paused' ? now : null,
+          closedAt: to === 'closed' || to === 'archived' ? (j.closedAt ?? now) : null,
+          archivedAt: to === 'archived' ? now : null,
         },
-      ];
-    });
+      },
+    );
+    return this.get(ctx, id);
   }
 
-  async applications(ctx: TenantContext, id: string): Promise<JobApplication[]> {
+  /** For good only when nobody applied; otherwise the job is put away and the applications stay. */
+  async remove(ctx: TenantContext, id: string): Promise<{ deleted: boolean }> {
     const { net } = await this.own(ctx, id);
-    const hidden = await this.network.hiddenFor(ctx.userId);
-    const rows = await net.job_applications
-      .find({ jobId: id, status: { $ne: 'withdrawn' } }, { sort: { createdAt: -1 }, limit: 300 })
-      .toArray();
-    return this.applicationsOf(
-      net,
-      ctx.userId,
-      rows.filter((a) => !hidden.has(a.applicantId)),
-    );
-  }
-
-  /** Opened by who posted the job: the applicant sees that it was looked at. */
-  async openApplication(ctx: TenantContext, id: string): Promise<JobApplication> {
-    const { net, a, poster } = await this.application(ctx, id);
-    if (poster && a.status === 'sent') {
-      await net.job_applications.updateOne(
-        { _id: id, status: 'sent' },
-        { $set: { status: 'seen' } },
-      );
-      a.status = 'seen';
+    if (await net.job_applications.countDocuments({ jobId: id })) {
+      await this.setState(ctx, id, { to: 'archived' });
+      return { deleted: false };
     }
-    return this.applicationOf(net, ctx.userId, a);
-  }
-
-  async answer(ctx: TenantContext, id: string, input: unknown): Promise<JobApplication> {
-    const { status } = parse(AnswerApplicationSchema, input);
-    const { net, a, poster, other } = await this.application(ctx, id);
-    if (!poster) throw notFound('Application');
-    if (a.status !== status) {
-      await net.job_applications.updateOne(
-        { _id: id },
-        { $set: { status, updatedAt: new Date() } },
-      );
-      const title = (await net.jobs.findOne({ _id: a.jobId }))?.title ?? '';
-      await this.tell(net, 'job_answer', id, a.jobId, ctx.userId, other, title);
-    }
-    return this.applicationOf(net, ctx.userId, { ...a, status: status as ApplicationStatus });
-  }
-
-  /** Words about this application only; it opens no chat between the two. */
-  async write(ctx: TenantContext, id: string, input: unknown): Promise<JobApplication> {
-    const { text } = parse(ApplicationMessageSchema, input);
-    const { net, a, poster, other } = await this.application(ctx, id);
-    if (a.status === 'withdrawn') throw forbidden('This application was taken back');
-    await this.rateLimit.consume('support_message', `job:${ctx.userId}`);
-    // Who applied answers; the first word belongs to who posted the job.
-    if (!poster && !a.messages.some((m) => m.from === 'poster'))
-      throw forbidden('You can write here after they answered');
-    if (a.messages.length >= 200) throw forbidden('This conversation is full');
-    const m = { from: poster ? ('poster' as const) : ('applicant' as const), text, at: new Date() };
-    await net.job_applications.updateOne({ _id: id }, {
-      $push: { messages: m },
-      $set: { updatedAt: m.at, ...(poster && a.status === 'sent' ? { status: 'seen' } : {}) },
-    } as never);
-    const title = (await net.jobs.findOne({ _id: a.jobId }))?.title ?? '';
-    const kind = poster ? 'job_answer' : 'job_application';
-    await this.tell(net, kind, id, a.jobId, ctx.userId, other, title);
-    return this.applicationOf(net, ctx.userId, (await net.job_applications.findOne({ _id: id }))!);
-  }
-
-  async cv(ctx: TenantContext, id: string): Promise<JobFileDoc> {
-    const { net, a } = await this.application(ctx, id);
-    const f = a.cv && (await net.job_files.findOne({ _id: a.cv.fileId, kind: 'cv' }));
-    if (!f) throw notFound('File');
-    return f;
-  }
-
-  async mine(ctx: TenantContext): Promise<MyJobs> {
-    const { net } = await this.open(ctx);
-    const [jobs, sent] = await Promise.all([
-      net.jobs.find({ creatorId: ctx.userId }, { sort: { createdAt: -1 }, limit: 100 }).toArray(),
-      net.job_applications
-        .find(
-          { applicantId: ctx.userId, status: { $ne: 'withdrawn' } },
-          { sort: { updatedAt: -1 }, limit: 100 },
-        )
-        .toArray(),
+    await Promise.all([
+      net.job_comments.deleteMany({ jobId: id }),
+      net.job_marks.deleteMany({ jobId: id }),
     ]);
-    const [cards, counts, applied] = await Promise.all([
-      this.cards(net, ctx.userId, jobs),
-      net.job_applications
-        .aggregate<{ _id: string; n: number; waiting: number }>([
-          { $match: { jobId: { $in: jobs.map((j) => j._id) }, status: { $ne: 'withdrawn' } } },
-          {
-            $group: {
-              _id: '$jobId',
-              n: { $sum: 1 },
-              waiting: { $sum: { $cond: [{ $eq: ['$status', 'sent'] }, 1, 0] } },
-            },
-          },
-        ])
-        .toArray(),
-      this.applicationsOf(net, ctx.userId, sent),
-    ]);
-    const of = new Map(counts.map((c) => [c._id, c]));
-    return {
-      posted: cards.map((c) => ({
-        ...c,
-        applications: of.get(c.jobId)?.n ?? 0,
-        waiting: of.get(c.jobId)?.waiting ?? 0,
-      })),
-      applied,
-    };
+    await net.jobs.deleteMany({ _id: id });
+    return { deleted: true };
   }
 
-  // ─── comments ───────────────────────────────────────────────────────────────
-
-  async comments(ctx: TenantContext, id: string, before?: string): Promise<JobComments> {
-    const { net, s, j } = await this.visible(ctx, id);
-    if (!s.comments || !j.commentsOn) return { items: [], total: 0, next: null };
-    const hidden = await this.network.hiddenFor(ctx.userId);
-    const rows = await net.job_comments
-      .find(
-        {
-          jobId: id,
-          replyTo: null,
-          ...(before && ID.test(before) ? { _id: { $lt: before } } : {}),
-        } as never,
-        { sort: { _id: -1 }, limit: COMMENTS_PAGE + 1 },
-      )
-      .toArray();
-    const page = rows.slice(0, COMMENTS_PAGE);
-    const replies = await net.job_comments
-      .find(
-        { jobId: id, replyTo: { $in: page.map((c) => c._id) } },
-        { sort: { _id: 1 }, limit: 300 },
-      )
-      .toArray();
-    const people = await this.people(
-      net,
-      ctx.userId,
-      [...page, ...replies].map((c) => c.authorId),
-    );
-    const show = (c: JobCommentDoc, first?: JobCommentDoc): JobComment[] => {
-      const person = people.get(c.authorId);
-      if (!person || hidden.has(c.authorId)) return [];
-      return [
-        {
-          commentId: c._id,
-          person,
-          text: c.text,
-          interested: c.interested,
-          at: c.createdAt.toISOString(),
-          canDelete: c.authorId === ctx.userId || j.creatorId === ctx.userId,
-          poster: c.authorId === j.creatorId,
-          replies: first
-            ? []
-            : replies.filter((r) => r.replyTo === c._id).flatMap((r) => show(r, c)),
-        },
-      ];
-    };
-    return {
-      items: page.flatMap((c) => show(c)),
-      total: j.commentCount,
-      next: rows.length > COMMENTS_PAGE ? page.at(-1)!._id : null,
-    };
+  /** A company got another name: its jobs are found by it. */
+  async renamed(net: ScopedDb, companyId: string, name: string, industry: string) {
+    for (const j of await net.jobs.find({ companyId }).toArray())
+      if (j.companyName !== name || j.companyIndustry !== industry) {
+        const doc = { ...j, companyName: name, companyIndustry: industry };
+        await net.jobs.updateOne(
+          { _id: j._id },
+          { $set: { companyName: name, companyIndustry: industry, words: searchWords(doc) } },
+        );
+      }
   }
-
-  async comment(ctx: TenantContext, id: string, input: unknown): Promise<JobComments> {
-    const { net, s, j } = await this.visible(ctx, id);
-    const req = parse(JobCommentSchema, input);
-    if (!s.comments || !j.commentsOn) throw forbidden('Comments are switched off here');
-    if (stateOf(j) !== 'open') throw forbidden('This job is closed');
-    const mine = await net.job_comments
-      .find(
-        { authorId: ctx.userId, createdAt: { $gt: new Date(Date.now() - 3_600_000) } },
-        { sort: { _id: -1 }, limit: s.commentsPerHour },
-      )
-      .toArray();
-    if (mine.length >= s.commentsPerHour)
-      throw new AppError('RATE_LIMITED', 'That is a lot of comments. Try again later.');
-    if (mine.some((c) => low(c.text) === low(req.text)))
-      throw new AppError('VALIDATION_FAILED', 'You already wrote this');
-    let to = j.creatorId;
-    if (req.replyTo) {
-      if (j.creatorId !== ctx.userId) throw forbidden('Only who posted the job answers here');
-      const first = await net.job_comments.findOne({ _id: req.replyTo, jobId: id, replyTo: null });
-      if (!first) throw notFound('Comment');
-      to = first.authorId;
-    }
-    const c = await net.job_comments.insertOne({
-      jobId: id,
-      jobCreatorId: j.creatorId,
-      authorId: ctx.userId,
-      text: req.text,
-      interested: req.interested && j.creatorId !== ctx.userId,
-      replyTo: req.replyTo,
-      createdAt: new Date(),
-    });
-    await net.jobs.updateOne({ _id: id }, { $inc: { commentCount: 1 } });
-    await this.tell(net, 'job_comment', c._id, id, ctx.userId, to, j.title);
-    return this.comments(ctx, id);
-  }
-
-  async dropComment(ctx: TenantContext, commentId: string): Promise<void> {
-    const { net } = await this.open(ctx);
-    const c = ID.test(commentId) ? await net.job_comments.findOne({ _id: commentId }) : null;
-    if (!c) return;
-    if (c.authorId !== ctx.userId && c.jobCreatorId !== ctx.userId) throw notFound('Comment');
-    await this.takeComment(net, c);
-  }
-  private async takeComment(net: ScopedDb, c: JobCommentDoc) {
+  async takeComment(net: ScopedDb, c: JobCommentDoc) {
     const r = await net.job_comments.deleteMany({ $or: [{ _id: c._id }, { replyTo: c._id }] });
     if (r.deletedCount)
       await net.jobs.updateOne({ _id: c.jobId }, { $inc: { commentCount: -r.deletedCount } });
@@ -901,7 +1100,7 @@ export class JobsService {
   // ─── telling people ─────────────────────────────────────────────────────────
 
   /** In the bell and as a push: that something happened, never what somebody wrote. */
-  private async tell(
+  async tell(
     net: ScopedDb,
     kind: Extract<NotificationKind, `job_${string}`>,
     about: string,
@@ -918,6 +1117,9 @@ export class JobsService {
       job_match: `New job for you: ${title}`,
       job_application: `Is interested in your job: ${title}`,
       job_answer: `Answered your application: ${title}`,
+      job_sent: `Your application arrived: ${title}`,
+      job_share: `Shared a job with you: ${title}`,
+      job_interview: `Wrote about an interview: ${title}`,
       job_comment: `Wrote about ${title}`,
     }[kind];
     const { tenantId } = await this.network.ids();
@@ -939,6 +1141,10 @@ export class JobsService {
       .catch((e) => this.log.warn(`${kind}: ${String(e)}`));
   }
 
+  private alertSoon(net: ScopedDb, j: JobDoc, by: NetworkProfileDoc, s: JobSettings) {
+    if (stateOf(j) === 'open' && !j.alertedAt)
+      void this.alert(net, j, by, s).catch((e) => this.log.warn(`job alerts: ${String(e)}`));
+  }
   /**
    * People whose badge says that they look for work hear of a new job that fits: the kind of work,
    * the country (or remote) and at least one word of what they do. A few a day at most.
@@ -1034,10 +1240,12 @@ export class JobsService {
       const { j } = await this.visible(ctx, id);
       return {
         subjectUserId: j.creatorId,
-        snapshot: [j.title, j.company, j.description].filter(Boolean).join(' · '),
+        snapshot: [j.title, j.companyName, jobTextPlain(j.sections.overview ?? [])]
+          .filter(Boolean)
+          .join(' · '),
       };
     }
-    const c = ID.test(id) ? await net.job_comments.findOne({ _id: id }) : null;
+    const c = isId(id) ? await net.job_comments.findOne({ _id: id }) : null;
     if (!c) throw notFound('Comment');
     await this.visible(ctx, c.jobId);
     return { subjectUserId: c.authorId, snapshot: withoutContact(c.text) };
@@ -1076,7 +1284,15 @@ export class JobsService {
     const now = new Date();
     const by: Record<z.output<typeof JobAdminQuerySchema>['status'], Filter<JobDoc>> = {
       open: OPEN(),
-      closed: { removedAt: null, $or: [{ closedAt: { $ne: null } }, { closesAt: { $lte: now } }] },
+      review: { removedAt: null, closedAt: null, heldAt: { $ne: null } },
+      closed: {
+        removedAt: null,
+        $or: [
+          { closedAt: { $ne: null } },
+          { pausedAt: { $ne: null } },
+          { closesAt: { $lte: now } },
+        ],
+      },
       removed: { removedAt: { $ne: null } },
       reported: { removedAt: null, _id: { $in: [...told.keys()] } },
     };
@@ -1087,12 +1303,12 @@ export class JobsService {
       ],
     } as Filter<JobDoc>;
     const size = 25;
-    const [rows, total, open, closed, removed, reported] = await Promise.all([
+    const [rows, total, open, review, closed, removed, reported] = await Promise.all([
       net.jobs
         .find(where, { sort: { createdAt: -1 }, skip: (q.page - 1) * size, limit: size })
         .toArray(),
       net.jobs.countDocuments(where),
-      ...(['open', 'closed', 'removed', 'reported'] as const).map((k) =>
+      ...(['open', 'review', 'closed', 'removed', 'reported'] as const).map((k) =>
         net.jobs.countDocuments(by[k]),
       ),
     ]);
@@ -1110,13 +1326,22 @@ export class JobsService {
         ])
         .toArray(),
     ]);
+    const brands = await this.brands(
+      net,
+      rows.map((j) => j.companyId),
+    );
     const nameOf = new Map(names.map((p) => [p.userId, p.displayName]));
     const applied = new Map(counts.map((c) => [c._id, c.n]));
     return {
       items: rows.map((j) => ({
         jobId: j._id,
         title: j.title,
-        company: j.company,
+        company: j.companyName,
+        category: j.category,
+        verified: !!(j.companyId && brands.get(j.companyId)?.verifiedAt),
+        marks: j.marks,
+        featured: !!j.featuredAt,
+        views: j.views,
         place: [j.city, j.state, countryByCode(j.country)?.name].filter(Boolean).join(', '),
         type: j.type,
         by: { userId: j.creatorId, name: nameOf.get(j.creatorId) ?? 'Somebody' },
@@ -1129,14 +1354,20 @@ export class JobsService {
         removedReason: j.removedReason,
       })),
       total,
-      counts: { open: open!, closed: closed!, removed: removed!, reported: reported! },
+      counts: {
+        open: open!,
+        review: review!,
+        closed: closed!,
+        removed: removed!,
+        reported: reported!,
+      },
     };
   }
 
   async adminRemove(id: string, input: unknown, by: string): Promise<void> {
     const { reason } = parse(JobRemovalSchema, input);
     const net = await this.network.net();
-    const j = ID.test(id) ? await net.jobs.findOne({ _id: id }) : null;
+    const j = isId(id) ? await net.jobs.findOne({ _id: id }) : null;
     if (!j) throw notFound('Job');
     await this.takeDown(net, 'job', id, reason);
     await net.network_reports.updateMany(
@@ -1152,10 +1383,85 @@ export class JobsService {
   }
   async adminRestore(id: string, by: string): Promise<void> {
     const net = await this.network.net();
-    const r = ID.test(id)
+    const r = isId(id)
       ? await net.jobs.updateOne({ _id: id }, { $set: { removedAt: null, removedReason: null } })
       : null;
     if (!r?.matchedCount) throw notFound('Job');
     await this.record('jobs.restored', id, { by });
+  }
+  /** Our team looked at it: it goes online, and who looks for such work hears of it. */
+  async adminRelease(id: string, by: string): Promise<void> {
+    const { net, j } = await this.any(id);
+    if (!j.heldAt) return;
+    await net.jobs.updateOne({ _id: id }, { $set: { heldAt: null } });
+    const me = await net.network_profiles.findOne({ userId: j.creatorId });
+    if (me) this.alertSoon(net, { ...j, heldAt: null }, me, await this.settings());
+    await this.record('jobs.released', id, { by });
+  }
+  async adminFeature(id: string, input: unknown, by: string): Promise<void> {
+    const { on } = parse(OnSchema, input);
+    const { net } = await this.any(id);
+    await net.jobs.updateOne({ _id: id }, { $set: { featuredAt: on ? new Date() : null } });
+    await this.record(on ? 'jobs.featured' : 'jobs.unfeatured', id, { by });
+  }
+  private async any(id: string) {
+    const net = await this.network.net();
+    const j = isId(id) ? await net.jobs.findOne({ _id: id }) : null;
+    if (!j) throw notFound('Job');
+    return { net, j };
+  }
+  async adminCompanies(query: unknown): Promise<JobCompanyAdminPage> {
+    const q = parse(JobCompanyAdminQuerySchema, query);
+    const net = await this.network.net();
+    const size = 25;
+    const where = {
+      ...(q.q ? { name: new RegExp(escapeRe(q.q), 'i') } : {}),
+      ...(q.verified ? { verifiedAt: q.verified === 'true' ? { $ne: null } : null } : {}),
+    } as Filter<JobCompanyDoc>;
+    const [rows, total] = await Promise.all([
+      net.job_companies
+        .find(where, { sort: { createdAt: -1 }, skip: (q.page - 1) * size, limit: size })
+        .toArray(),
+      net.job_companies.countDocuments(where),
+    ]);
+    const [names, open] = await Promise.all([
+      net.network_profiles
+        .find(
+          { userId: { $in: rows.map((c) => c.ownerId) } },
+          { projection: { userId: 1, displayName: 1 } },
+        )
+        .toArray(),
+      net.jobs
+        .aggregate<{ _id: string; n: number }>([
+          { $match: { companyId: { $in: rows.map((c) => c._id) }, ...OPEN() } },
+          { $group: { _id: '$companyId', n: { $sum: 1 } } },
+        ])
+        .toArray(),
+    ]);
+    const nameOf = new Map(names.map((p) => [p.userId, p.displayName]));
+    const n = new Map(open.map((x) => [x._id, x.n]));
+    return {
+      items: rows.map((c) => ({
+        ...brandOf(c),
+        website: c.website,
+        by: { userId: c.ownerId, name: nameOf.get(c.ownerId) ?? 'Somebody' },
+        openJobs: n.get(c._id) ?? 0,
+        createdAt: c.createdAt.toISOString(),
+      })),
+      total,
+    };
+  }
+  /** Only by hand, after somebody of our team checked the company. */
+  async adminVerify(id: string, input: unknown, by: string): Promise<void> {
+    const { on } = parse(OnSchema, input);
+    const net = await this.network.net();
+    const r = isId(id)
+      ? await net.job_companies.updateOne(
+          { _id: id },
+          { $set: { verifiedAt: on ? new Date() : null } },
+        )
+      : null;
+    if (!r?.matchedCount) throw notFound('Company');
+    await this.record(on ? 'jobs.company_verified' : 'jobs.company_unverified', id, { by });
   }
 }

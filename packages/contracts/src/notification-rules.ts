@@ -27,6 +27,7 @@ const SOFT: ReadonlySet<string> = new Set<Kind>([
   'cpost_new',
   'job_application',
   'job_answer',
+  'job_interview',
   'job_comment',
   'benefit_order',
   'streak_reminder',
@@ -45,6 +46,7 @@ const BELL: ReadonlySet<string> = new Set<Kind>([
   'follow',
   'post_repost',
   'cpost_share',
+  'job_share',
   // Birthdays of others. A wish for you is heard.
   'birthday_today',
   'birthday_tomorrow',
@@ -76,6 +78,7 @@ const BELL: ReadonlySet<string> = new Set<Kind>([
   // Something to look at one day.
   'benefit_news',
   'job_match',
+  'job_sent',
   'account_status',
 ]);
 
@@ -213,6 +216,7 @@ const SAYS: Partial<Record<Kind, [byName: string, alone: string]>> = {
   cpost_new: ['has a new Community Post', 'New Community Post'],
   job_application: ['is interested in your job', 'Somebody is interested in your job'],
   job_answer: ['answered your application', 'News about your job application'],
+  job_interview: ['wrote about an interview', 'News about an interview'],
   job_comment: ['wrote about a job', 'A new comment on a job'],
   benefit_order: ['has news about your reward', 'News about your reward'],
   streak_reminder: ['', 'Your streak ends tonight'],

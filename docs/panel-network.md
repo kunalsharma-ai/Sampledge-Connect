@@ -129,8 +129,8 @@ When a feature changes what others can see or do, change the text with it. The s
 - **Chat look:** members change their chats as in the full app ([chat themes](chat-themes.md)): one theme for all chats or
   for one, their own themes, favourites, and a theme "for both of you". An own photo is only for oneself, because "for both"
   would send a picture to the other member.
-- **Files:** 1 MB for every upload, refused before the bytes are read. MADP can lower it. The exceptions are a status (10 MB) and,
-  in Jobs, a CV or a job's document (3 MB).
+- **Files:** 1 MB for every upload, refused before the bytes are read. MADP can lower it. The exception is a status (10 MB).
+  In Jobs only a company's logo can be uploaded (1 MB), no CV and no document.
   Types, programs and malware: [file sharing](file-sharing.md) and [security](security.md).
 - **No calls:** no route, no menu entry (`calls.*` is off and hidden).
 - **Teens:** games against the computer, the support team and settings. No people, messages, uploads, presence or live

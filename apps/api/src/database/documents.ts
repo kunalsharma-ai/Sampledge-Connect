@@ -22,13 +22,13 @@ import type {
   CpReaction,
   CpSettings,
   CpState,
-  JobExperience,
-  JobFile,
-  JobSalary,
+  JobCompanySize,
+  JobInterview,
+  JobMark,
+  JobValues,
+  JobWishes,
   JobSettings,
-  JobType,
   LearnBookInput,
-  WorkMode,
 } from '@sampledge/contracts';
 import type { CreativeMessage } from '@sampledge/contracts';
 import type { ReadyGroupId } from '@sampledge/contracts';
@@ -4970,6 +4970,11 @@ export interface TenantCollections {
   job_applications: JobApplicationDoc;
   job_comments: JobCommentDoc;
   job_files: JobFileDoc;
+  job_companies: JobCompanyDoc;
+  job_logos: JobLogoDoc;
+  job_drafts: JobDraftDoc;
+  job_marks: JobMarkDoc;
+  job_wishes: JobWishesDoc;
   job_settings: JobSettingsDoc;
   cp_communities: CpCommunityDoc;
   cp_posts: CpPostDoc;
@@ -5231,35 +5236,35 @@ export interface NetworkRecentSearchDoc extends TenantOwned {
   at: Date;
 }
 
-/** Jobs (docs/jobs.md). */
-export interface JobDoc extends TenantOwned {
+/** Jobs (docs/jobs.md): what was written in the form, and where the job stands. */
+export interface JobDoc extends TenantOwned, JobValues {
   creatorId: string;
-  title: string;
-  company: string;
-  description: string;
-  type: JobType;
-  mode: WorkMode;
-  country: string;
-  state: string;
-  city: string;
+  /** The company by name, also when it was only typed (jobs from before there were companies). */
+  companyName: string;
+  /** Of the company, for the filter. */
+  companyIndustry: string;
   /** Lower case, for the filters. */
   stateKey: string;
   cityKey: string;
-  experience: JobExperience;
-  openings: number;
-  skills: string[];
-  /** The last day to apply (YYYY-MM-DD), and when that day is over everywhere. */
-  deadline: string;
+  skillKeys: string[];
+  functionKey: string;
+  /** Pay of a year; null: unpaid or not told to others. */
+  payMin: number | null;
+  payMax: number | null;
   closesAt: Date;
-  salary: JobSalary | null;
-  commentsOn: boolean;
-  documents: JobFile[];
   commentCount: number;
+  views: number;
   /** What the search looks through. */
   words: string[];
   createdAt: Date;
   updatedAt: Date;
+  pausedAt: Date | null;
   closedAt: Date | null;
+  archivedAt: Date | null;
+  /** Waits for our team. */
+  heldAt: Date | null;
+  marks: JobMark[];
+  featuredAt: Date | null;
   /** Taken down by a moderator or in MADP. */
   removedAt: Date | null;
   removedReason: string | null;
@@ -5269,10 +5274,20 @@ export interface JobApplicationDoc extends TenantOwned {
   jobId: string;
   applicantId: string;
   jobCreatorId: string;
+  ref: string;
+  /** The answers, encrypted (cipher.ts); null once the application was taken back. */
+  sealed: string | null;
+  /** Words of an application from before there was a form. */
   note: string;
-  cv: JobFile | null;
+  /** Applications from before 2027-01-03 could have one. Never shown, never added any more. */
+  cv?: unknown;
   status: ApplicationStatus;
+  steps: { status: ApplicationStatus; at: Date }[];
   messages: { from: 'poster' | 'applicant'; text: string; at: Date }[];
+  interviews: (Omit<JobInterview, 'at'> & { at: Date })[];
+  /** Only for who posted the job. */
+  notes: { noteId: string; text: string; at: Date }[];
+  tags: string[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -5283,18 +5298,58 @@ export interface JobCommentDoc extends TenantOwned {
   text: string;
   interested: boolean;
   replyTo: string | null;
+  likes: string[];
+  pinnedAt: Date | null;
+  hiddenAt: Date | null;
   createdAt: Date;
 }
-/** A job's document, or somebody's CV (`jobId` null until the application is sent). */
+/** Documents and CVs from before 2027-01-03. Nothing reads or adds them; the owner decides about them. */
 export interface JobFileDoc extends TenantOwned {
   ownerId: string;
   jobId: string | null;
-  kind: 'document' | 'cv';
+}
+export interface JobCompanyDoc extends TenantOwned {
+  ownerId: string;
   name: string;
+  website: string;
+  industry: string;
+  size: JobCompanySize | null;
+  location: string;
+  about: string;
+  linkedin: string;
+  email: string;
+  /** `key` of a logo; null: the first letters. */
+  logoId: string | null;
+  verifiedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface JobLogoDoc extends TenantOwned {
+  ownerId: string;
+  /** Cannot be guessed: a logo is shown by its address alone, like a profile photo. */
+  key: string;
+  from: 'site' | 'upload';
   mimeType: string;
-  size: number;
   bytes: Buffer;
   createdAt: Date;
+}
+export interface JobDraftDoc extends TenantOwned {
+  ownerId: string;
+  step: number;
+  /** The form as JSON, as unfinished as it is. */
+  data: string;
+  updatedAt: Date;
+}
+/** What one person did with one job. */
+export interface JobMarkDoc extends TenantOwned {
+  userId: string;
+  jobId: string;
+  savedAt: Date | null;
+  seenAt: Date | null;
+}
+export interface JobWishesDoc extends TenantOwned {
+  userId: string;
+  wishes: JobWishes;
 }
 export interface JobSettingsDoc extends TenantOwned {
   settings: Partial<JobSettings>;

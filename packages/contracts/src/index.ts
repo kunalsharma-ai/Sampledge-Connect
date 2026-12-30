@@ -90,6 +90,8 @@ export * from './profile-basics.js';
 export * from './profile-attributes.js';
 export * from './profile-badge.js';
 export * from './people-search.js';
+export * from './job-text.js';
+export * from './job-company.js';
 export * from './jobs.js';
 export * from './community-posts.js';
 export * from './identity.js';

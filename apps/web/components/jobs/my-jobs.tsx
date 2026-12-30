@@ -1,16 +1,38 @@
 'use client';
 import * as React from 'react';
-import { ArrowLeft, Check, ChevronRight, Send, ThumbsDown, UsersRound } from 'lucide-react';
 import {
-  APPLICATION_STATUS,
+  Archive,
+  BriefcaseBusiness,
+  CalendarClock,
+  CirclePause,
+  Copy,
+  Eye,
+  Inbox,
+  Lock,
+  Pause,
+  Pencil,
+  PencilLine,
+  Play,
+  Plus,
+  Search,
+  Star,
+  Trash2,
+  UsersRound,
+  type LucideIcon,
+} from 'lucide-react';
+import {
   type ApplicationStatus,
-  type JobApplication,
+  type Job,
+  type JobCard,
+  type JobDraft,
+  type JobState,
+  type MyJob,
   type MyJobs as MyJobsData,
 } from '@sampledge/contracts';
-import { Avatar, Button, Skeleton, StateView, Textarea, cn, useToast } from '@sampledge/ui';
-import { toApiUrl } from '@/lib/config';
+import { Button, Skeleton, StateView, cn, useToast } from '@sampledge/ui';
 import {
-  STATE_TEXT,
+  dayText,
+  jobPlace,
   jobsChanged,
   sinceText,
   timeLeft,
@@ -18,46 +40,228 @@ import {
   useJobsChanged,
   useJobsData,
 } from '@/lib/jobs';
-import { useProfileViewer } from '../profile/profile-viewer';
-import { FileViewer } from './file-viewer';
-import { JobMark } from './job-card';
-import { FileRow } from './job-view';
+import { ConfirmDialog } from '../games/confirm-dialog';
+import { jobWith } from './job-card';
+import {
+  CompanyLogo,
+  Nothing,
+  NumberTile,
+  PageHead,
+  STATUS_COLOR,
+  StatePill,
+  TILES,
+  card,
+  catStyle,
+  field,
+  mainBtn,
+  sideBtn,
+} from './looks';
 
-const TONE: Record<ApplicationStatus, string> = {
-  sent: 'bg-surface-sunken text-text',
-  seen: 'bg-surface-sunken text-text',
-  shortlisted: 'bg-accent-soft text-text',
-  selected: 'bg-success/15 text-text',
-  not_selected: 'bg-surface-sunken text-text-muted',
-  withdrawn: 'bg-surface-sunken text-text-muted',
-};
-export function StatusPill({ status }: { status: ApplicationStatus }) {
+type Ask = { job: Pick<JobCard, 'jobId' | 'title' | 'applicants'>; what: 'closed' | 'delete' };
+const quiet =
+  'inline-flex min-h-11 items-center gap-2 rounded-full px-3.5 text-[15px] font-semibold text-text-muted transition-colors hover:bg-surface-sunken hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 [&_svg]:size-[18px]';
+
+/** Pause, open again, close, archive, delete: the same on the dashboard and on the job. */
+export function useJobActions() {
+  const { call } = useJobsApi();
+  const { toast } = useToast();
+  const [ask, setAsk] = React.useState<(Ask & { gone?: () => void }) | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const fail = (e: unknown) =>
+    toast({ title: 'That didn’t work', description: (e as Error).message, tone: 'danger' });
+  const to = async (id: string, state: 'open' | 'paused' | 'closed' | 'archived', done: string) => {
+    setBusy(true);
+    try {
+      await call('POST', `/${id}/state`, { to: state });
+      toast({ title: done, tone: 'success', durationMs: 2500 });
+      jobsChanged();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const buttons = (
+    j: Pick<JobCard, 'jobId' | 'title' | 'applicants' | 'status'>,
+    on: { onCopy: () => void; onGone?: () => void },
+  ) => {
+    const b = (label: string, Icon: LucideIcon, run: () => void, id?: string) => (
+      <button
+        key={label}
+        type="button"
+        className={quiet}
+        disabled={busy}
+        onClick={run}
+        data-testid={id}
+      >
+        <Icon aria-hidden /> {label}
+      </button>
+    );
+    const s = j.status;
+    return (
+      <>
+        {s === 'open'
+          ? b('Pause', Pause, () => void to(j.jobId, 'paused', 'The job is paused'), 'job-pause')
+          : null}
+        {s === 'paused' || s === 'closed' || s === 'archived'
+          ? b(
+              'Open again',
+              Play,
+              () => void to(j.jobId, 'open', 'The job is open again'),
+              'job-reopen',
+            )
+          : null}
+        {b('Duplicate', Copy, on.onCopy, 'job-copy')}
+        {s === 'open' || s === 'paused' || s === 'expired'
+          ? b('Close', Lock, () => setAsk({ job: j, what: 'closed' }), 'job-close')
+          : null}
+        {s === 'closed'
+          ? b('Archive', Archive, () => void to(j.jobId, 'archived', 'The job is archived'))
+          : null}
+        {s === 'archived' && j.applicants
+          ? null
+          : b(
+              'Delete',
+              Trash2,
+              () => setAsk({ job: j, what: 'delete', gone: on.onGone }),
+              'job-delete',
+            )}
+      </>
+    );
+  };
+  const kept = !!ask?.job.applicants;
+  return {
+    buttons,
+    busy,
+    dialog: (
+      <ConfirmDialog
+        open={!!ask}
+        title={
+          ask?.what === 'closed'
+            ? 'Close this job?'
+            : kept
+              ? 'Take this job off your list?'
+              : 'Delete this job?'
+        }
+        description={
+          ask?.what === 'closed'
+            ? 'Nobody finds it or applies any more. The applications stay, and you can open it again.'
+            : kept
+              ? 'People applied, so it goes to your archive with their applications. Nobody else sees it.'
+              : 'The job and its comments are gone for good.'
+        }
+        confirm={ask?.what === 'closed' ? 'Close it' : kept ? 'Move to archive' : 'Delete'}
+        tone={ask?.what === 'delete' && !kept ? 'danger' : 'primary'}
+        onClose={() => setAsk(null)}
+        onConfirm={async () => {
+          const a = ask!;
+          if (a.what === 'closed') await to(a.job.jobId, 'closed', 'The job is closed');
+          else
+            try {
+              const r = await call<{ deleted: boolean }>('DELETE', `/${a.job.jobId}`);
+              toast({
+                title: r.deleted ? 'The job is deleted' : 'The job is in your archive',
+                tone: 'success',
+              });
+              a.gone?.();
+              jobsChanged();
+            } catch (e) {
+              fail(e);
+            }
+          setAsk(null);
+        }}
+      />
+    ),
+  };
+}
+
+const STAGES: { label: string; of: ApplicationStatus[]; color: string }[] = [
+  { label: 'New', of: ['new'], color: STATUS_COLOR.new },
+  { label: 'In review', of: ['viewed', 'review'], color: STATUS_COLOR.review },
+  { label: 'Shortlisted', of: ['shortlisted', 'assessment'], color: STATUS_COLOR.shortlisted },
+  { label: 'Interview', of: ['interview', 'interviewed'], color: STATUS_COLOR.interview },
+  { label: 'Selected', of: ['selected'], color: STATUS_COLOR.selected },
+  { label: 'Not selected', of: ['rejected'], color: '#94a0b8' },
+];
+const sum = (j: MyJob, of: ApplicationStatus[]) => of.reduce((n, s) => n + (j.counts[s] ?? 0), 0);
+/** How many stand where, as one slim bar and in words. */
+function Pipeline({ job }: { job: MyJob }) {
+  const list = STAGES.map((s) => ({ ...s, n: sum(job, s.of) })).filter((s) => s.n);
+  if (!list.length) return null;
   return (
-    <span
-      className={cn('shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold', TONE[status])}
-      data-testid="application-status"
-    >
-      {APPLICATION_STATUS[status]}
-    </span>
+    <div>
+      <div className="flex h-2 gap-[3px] overflow-hidden rounded-full" aria-hidden>
+        {list.map((s, i) => (
+          <span
+            key={s.label}
+            className="jb-grow min-w-2"
+            style={{ flex: s.n, background: s.color, '--n': i } as React.CSSProperties}
+          />
+        ))}
+      </div>
+      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-text-muted">
+        {list.map((s) => (
+          <li key={s.label} className="inline-flex items-center gap-1.5">
+            <span className="size-2.5 rounded-full" style={{ background: s.color }} aria-hidden />
+            <strong className="text-text">{s.n}</strong> {s.label}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
-/** Yours: the jobs you posted with who applied, and where you applied. */
+const VIEWS: { id: string; label: string; of: JobState[] | null }[] = [
+  { id: 'all', label: 'All', of: ['open', 'review', 'paused', 'closed', 'expired', 'removed'] },
+  { id: 'open', label: 'Active', of: ['open', 'review'] },
+  { id: 'paused', label: 'Paused', of: ['paused'] },
+  { id: 'closed', label: 'Closed', of: ['closed', 'expired', 'removed'] },
+  { id: 'archived', label: 'Archive', of: ['archived'] },
+  { id: 'draft', label: 'Drafts', of: null },
+];
+const SORTS = {
+  newest: 'Newest',
+  applied: 'Most applicants',
+  waiting: 'Most new',
+  deadline: 'Closing soon',
+};
+
+/** Everything somebody hires for. */
 export function MyJobs({
-  onOpenJob,
-  onApplications,
-  onApplication,
+  onOpen,
+  onApplicants,
+  onEdit,
+  onCopy,
+  onDraft,
   onPost,
-  onJobs,
 }: {
-  onOpenJob: (jobId: string) => void;
-  onApplications: (jobId: string) => void;
-  onApplication: (applicationId: string) => void;
+  onOpen: (jobId: string) => void;
+  onApplicants: (jobId: string) => void;
+  onEdit: (job: Job) => void;
+  onCopy: (job: Job) => void;
+  onDraft: (d: JobDraft) => void;
   onPost: (() => void) | null;
-  onJobs: () => void;
 }) {
+  const { call } = useJobsApi();
+  const { toast } = useToast();
   const { data, error, reload } = useJobsData<MyJobsData>('/mine');
-  useJobsChanged(() => void reload());
+  const drafts = useJobsData<JobDraft[]>('/drafts');
+  const [view, setView] = React.useState('all');
+  const [find, setFind] = React.useState('');
+  const [sort, setSort] = React.useState<keyof typeof SORTS>('newest');
+  const [drop, setDrop] = React.useState<JobDraft | null>(null);
+  const actions = useJobActions();
+  useJobsChanged(() => {
+    void reload();
+    void drafts.reload();
+  });
+  const whole = async (id: string, run: (j: Job) => void) => {
+    try {
+      run(await call<Job>('GET', `/${id}`));
+    } catch (e) {
+      toast({ title: 'That didn’t work', description: (e as Error).message, tone: 'danger' });
+    }
+  };
   if (error && !data)
     return (
       <StateView
@@ -67,383 +271,298 @@ export function MyJobs({
         action={<Button onClick={() => void reload()}>Try again</Button>}
       />
     );
-  if (!data) return <Skeleton className="h-64 rounded-2xl" />;
-  const row =
-    'flex w-full min-w-0 items-center gap-3 rounded-2xl border border-border bg-surface p-3 text-start shadow-sm transition-colors hover:border-accent/60';
-  return (
-    <div className="grid items-start gap-6 lg:grid-cols-2" data-testid="my-jobs">
-      <section aria-label="Jobs you posted" className="flex min-w-0 flex-col gap-2">
-        <h2 className="px-1 text-label font-semibold text-text">
-          Jobs you posted{' '}
-          <span className="font-normal text-text-subtle">{data.posted.length || ''}</span>
-        </h2>
-        {data.posted.length ? (
-          data.posted.map((j) => (
-            <div key={j.jobId} className={cn(row, 'flex-wrap')} data-testid="my-posted">
-              <button
-                type="button"
-                onClick={() => onOpenJob(j.jobId)}
-                className="flex min-w-0 flex-1 basis-52 items-center gap-3 rounded-xl text-start"
-              >
-                <JobMark job={j} className="size-11" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-label font-semibold text-text">
-                    {j.title}
-                  </span>
-                  <span className="block truncate text-meta text-text-muted">
-                    {j.status === 'open' ? timeLeft(j).text : STATE_TEXT[j.status]}
-                  </span>
-                </span>
-              </button>
-              <Button
-                size="sm"
-                variant={j.waiting ? 'primary' : 'secondary'}
-                className="rounded-full"
-                onClick={() => onApplications(j.jobId)}
-              >
-                <UsersRound /> {j.applications} applied
-                {j.waiting ? (
-                  <span className="rounded-full bg-white/25 px-1.5 text-[11px]">
-                    {j.waiting} new
-                  </span>
-                ) : null}
-              </Button>
-            </div>
-          ))
-        ) : (
-          <Empty
-            text="You have not posted a job yet."
-            action={
-              onPost ? (
-                <Button className="rounded-full" onClick={onPost}>
-                  Post a job
-                </Button>
-              ) : null
-            }
-          />
-        )}
-      </section>
-      <section aria-label="Where you applied" className="flex min-w-0 flex-col gap-2">
-        <h2 className="px-1 text-label font-semibold text-text">
-          Where you applied{' '}
-          <span className="font-normal text-text-subtle">{data.applied.length || ''}</span>
-        </h2>
-        {data.applied.length ? (
-          data.applied.map((a) => (
-            <button
-              key={a.applicationId}
-              type="button"
-              onClick={() => onApplication(a.applicationId)}
-              className={row}
-              data-testid="my-applied"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-label font-semibold text-text">
-                  {a.job.title}
-                </span>
-                <span className="block truncate text-meta text-text-muted">
-                  {a.job.company || a.person.displayName} · {sinceText(a.at)}
-                </span>
-              </span>
-              <StatusPill status={a.status} />
-              <ChevronRight
-                className="size-4 shrink-0 text-text-subtle rtl:rotate-180"
-                aria-hidden
-              />
-            </button>
-          ))
-        ) : (
-          <Empty
-            text="Jobs you apply for appear here."
-            action={
-              <Button variant="secondary" className="rounded-full" onClick={onJobs}>
-                Look at jobs
-              </Button>
-            }
-          />
-        )}
-      </section>
-    </div>
-  );
-}
-const Empty = ({ text, action }: { text: string; action: React.ReactNode }) => (
-  <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border-strong px-4 py-8 text-center text-meta text-text-muted">
-    {text}
-    {action}
-  </div>
-);
-
-/** Who applied for one job. */
-export function Applications({
-  jobId,
-  onBack,
-  onOpen,
-}: {
-  jobId: string;
-  onBack: () => void;
-  onOpen: (applicationId: string) => void;
-}) {
-  const { data, error, reload } = useJobsData<JobApplication[]>(`/${jobId}/applications`);
-  useJobsChanged(() => void reload());
-  return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-3" data-testid="job-applicants">
-      <Back onClick={onBack} />
-      <h2 className="px-1 text-h2 text-text">
-        Who applied
-        {data?.[0] ? <span className="text-text-muted"> for {data[0].job.title}</span> : null}
-      </h2>
-      {error ? (
-        <StateView state="error" title="This could not load" description={error} />
-      ) : !data ? (
-        <Skeleton className="h-40 rounded-2xl" />
-      ) : data.length ? (
-        <ul className="flex flex-col gap-2">
-          {data.map((a) => (
-            <li key={a.applicationId}>
-              <button
-                type="button"
-                onClick={() => onOpen(a.applicationId)}
-                data-testid="applicant"
-                className="flex w-full min-w-0 items-center gap-3 rounded-2xl border border-border bg-surface p-3 text-start shadow-sm transition-colors hover:border-accent/60"
-              >
-                <Avatar
-                  name={a.person.displayName}
-                  who={a.person.userId}
-                  src={a.person.avatarUrl ? toApiUrl(a.person.avatarUrl) : null}
-                  size="md"
-                  profile={false}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-label font-semibold text-text">
-                    {a.person.displayName}
-                  </span>
-                  <span className="line-clamp-1 text-meta text-text-muted">
-                    {a.note || (a.cv ? 'Sent a CV' : '')}
-                  </span>
-                </span>
-                {a.status === 'sent' ? (
-                  <span className="shrink-0 rounded-full bg-accent px-2.5 py-1 text-[12px] font-semibold text-accent-fg">
-                    New
-                  </span>
-                ) : (
-                  <StatusPill status={a.status} />
-                )}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <StateView
-          state="empty"
-          title="Nobody applied yet"
-          description="You get a notification when somebody does."
-        />
-      )}
-    </div>
-  );
-}
-const Back = ({ onClick }: { onClick: () => void }) => (
-  <Button
-    variant="ghost"
-    className="-ms-2 self-start rounded-full"
-    onClick={onClick}
-    data-testid="job-back"
-  >
-    <ArrowLeft className="rtl:rotate-180" /> Back
-  </Button>
-);
-
-/** One application, for the two people it is about. Their words here open no chat. */
-export function ApplicationView({
-  applicationId,
-  onBack,
-  onOpenJob,
-}: {
-  applicationId: string;
-  onBack: () => void;
-  onOpenJob: (jobId: string) => void;
-}) {
-  const { call } = useJobsApi();
-  const { toast } = useToast();
-  const { openProfile } = useProfileViewer();
-  const path = `/applications/${applicationId}`;
-  const { data: a, setData, error } = useJobsData<JobApplication>(path);
-  const [text, setText] = React.useState('');
-  const [busy, setBusy] = React.useState(false);
-  const [cv, setCv] = React.useState(false);
-  const run = async (what: () => Promise<JobApplication>) => {
-    setBusy(true);
-    try {
-      setData(await what());
-      jobsChanged();
-      return true;
-    } catch (e) {
-      toast({ title: 'That didn’t work', description: (e as Error).message, tone: 'danger' });
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-  if (error && !a)
-    return (
-      <>
-        <Back onClick={onBack} />
-        <StateView
-          state="empty"
-          title="This application is not here any more"
-          description={error}
-        />
-      </>
-    );
-  if (!a)
-    return (
-      <>
-        <Back onClick={onBack} />
-        <Skeleton className="h-64 rounded-2xl" />
-      </>
-    );
-  const canWrite = a.poster || a.messages.some((m) => m.from === 'poster');
-  const mine = a.poster ? 'poster' : 'applicant';
-  return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-3" data-testid="application">
-      <Back onClick={onBack} />
-      <article className="flex flex-col gap-4 rounded-3xl border border-border bg-surface p-4 shadow-sm sm:p-6">
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => openProfile(a.person.userId)}
-            className="flex min-w-0 flex-1 basis-52 items-center gap-3 rounded-xl text-start"
-          >
-            <Avatar
-              name={a.person.displayName}
-              who={a.person.userId}
-              src={a.person.avatarUrl ? toApiUrl(a.person.avatarUrl) : null}
-              size="lg"
-              profile={false}
-            />
-            <span className="min-w-0">
-              <span className="block break-words text-body font-semibold text-text">
-                {a.person.displayName}
-              </span>
-              <span className="block text-meta text-text-muted">
-                {a.poster ? `Applied ${sinceText(a.at).toLowerCase()}` : 'Posted this job'}
-              </span>
-            </span>
-          </button>
-          <StatusPill status={a.status} />
-        </div>
-        <button
-          type="button"
-          onClick={() => onOpenJob(a.job.jobId)}
-          className="self-start text-start text-label font-semibold text-accent underline-offset-4 hover:underline"
-        >
-          {a.job.title}
-          {a.job.company ? ` · ${a.job.company}` : ''}
+  const head = (
+    <PageHead title="Your jobs" text="Who applied, and what to do next.">
+      {onPost && (data?.posted.length || drafts.data?.length) ? (
+        <button type="button" className={mainBtn} onClick={onPost} data-testid="my-jobs-post">
+          <Plus aria-hidden /> Post a job
         </button>
-        {a.note ? (
-          <p className="whitespace-pre-wrap break-words rounded-2xl bg-surface-sunken px-4 py-3 text-label font-normal text-text">
-            {a.note}
-          </p>
-        ) : null}
-        {a.cv ? (
-          <div className="max-w-md">
-            <FileRow file={a.cv} onOpen={() => setCv(true)} />
+      ) : null}
+    </PageHead>
+  );
+  if (!data || !drafts.data)
+    return (
+      <div className="flex flex-col gap-5">
+        {head}
+        <Skeleton className="h-20 rounded-[22px]" />
+        <Skeleton className="h-52 rounded-3xl" />
+      </div>
+    );
+  const jobs = data.posted;
+  const n = (of: JobState[]) => jobs.filter((j) => of.includes(j.status)).length;
+  const all = (of: ApplicationStatus[]) => jobs.reduce((t, j) => t + sum(j, of), 0);
+  const now = VIEWS.find((v) => v.id === view)!;
+  const seek = find.trim().toLowerCase();
+  const list = jobs
+    .filter((j) => now.of?.includes(j.status))
+    .filter((j) => !seek || `${j.title} ${j.company}`.toLowerCase().includes(seek))
+    .sort((a, b) =>
+      sort === 'applied'
+        ? b.applicants - a.applicants
+        : sort === 'waiting'
+          ? b.waiting - a.waiting
+          : sort === 'deadline'
+            ? a.deadline.localeCompare(b.deadline)
+            : b.postedAt.localeCompare(a.postedAt),
+    );
+  const shownDrafts =
+    view === 'draft' || view === 'all'
+      ? drafts.data.filter((d) => !seek || draftTitle(d).toLowerCase().includes(seek))
+      : [];
+  return (
+    <div className="flex min-w-0 flex-col gap-5" data-testid="my-jobs">
+      {head}
+      {!jobs.length && !drafts.data.length ? (
+        <Nothing
+          icon={BriefcaseBusiness}
+          title="You have not posted a job yet"
+          text="Seven short steps, and people who fit hear about it."
+        >
+          {onPost ? (
+            <button type="button" className={mainBtn} onClick={onPost} data-testid="my-jobs-post">
+              <Plus aria-hidden /> Post a job
+            </button>
+          ) : null}
+        </Nothing>
+      ) : (
+        <>
+          <div className={TILES}>
+            <NumberTile
+              n={n(['open', 'review'])}
+              label="Active"
+              color="#047857"
+              icon={BriefcaseBusiness}
+              on={view === 'open'}
+              onClick={() => setView(view === 'open' ? 'all' : 'open')}
+            />
+            <NumberTile
+              n={drafts.data.length}
+              label="Drafts"
+              color="#526077"
+              icon={PencilLine}
+              on={view === 'draft'}
+              onClick={() => setView(view === 'draft' ? 'all' : 'draft')}
+            />
+            <NumberTile
+              n={n(['paused'])}
+              label="Paused"
+              color="#b45309"
+              icon={CirclePause}
+              on={view === 'paused'}
+              onClick={() => setView(view === 'paused' ? 'all' : 'paused')}
+            />
+            <NumberTile
+              n={jobs.reduce((t, j) => t + j.applicants, 0)}
+              label="Applications"
+              color="#1d4ed8"
+              icon={UsersRound}
+            />
+            <NumberTile
+              n={jobs.reduce((t, j) => t + j.waiting, 0)}
+              label="New to read"
+              color="#be185d"
+              icon={Inbox}
+            />
+            <NumberTile
+              n={all(['shortlisted', 'assessment'])}
+              label="Shortlisted"
+              color="#0f766e"
+              icon={Star}
+            />
+            <NumberTile
+              n={all(['interview', 'interviewed'])}
+              label="Interviews"
+              color="#7c3aed"
+              icon={CalendarClock}
+            />
           </div>
-        ) : null}
-        {a.poster ? (
-          <div
-            className="flex flex-wrap gap-2 border-t border-border pt-4"
-            role="group"
-            aria-label="Your decision"
-          >
-            {(
-              [
-                ['shortlisted', 'Shortlist', Check],
-                ['selected', 'Select', Check],
-                ['not_selected', 'Not this time', ThumbsDown],
-              ] as const
-            ).map(([s, label, Icon]) => (
-              <Button
-                key={s}
-                size="sm"
-                variant={a.status === s ? 'primary' : 'secondary'}
-                aria-pressed={a.status === s}
-                disabled={busy}
-                className="rounded-full"
-                onClick={() => void run(() => call<JobApplication>('PATCH', path, { status: s }))}
-                data-testid={`answer-${s}`}
-              >
-                <Icon /> {label}
-              </Button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div role="group" aria-label="Which jobs" className="flex min-w-0 flex-wrap gap-2">
+              {VIEWS.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  aria-pressed={view === v.id}
+                  onClick={() => setView(v.id)}
+                  className={cn(
+                    'min-h-10 rounded-full border px-4 text-[14.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    view === v.id
+                      ? 'jb-main border-transparent font-semibold'
+                      : 'border-border bg-surface font-medium text-text hover:border-[var(--jm)]',
+                  )}
+                >
+                  {v.label}
+                </button>
+              ))}
+            </div>
+            {jobs.length > 3 ? (
+              <div className="ms-auto flex min-w-0 flex-1 basis-64 justify-end gap-2">
+                <label className="relative min-w-0 max-w-64 flex-1">
+                  <Search
+                    className="pointer-events-none absolute start-3.5 top-1/2 size-[17px] -translate-y-1/2 text-text-muted"
+                    aria-hidden
+                  />
+                  <input
+                    type="search"
+                    value={find}
+                    onChange={(e) => setFind(e.target.value)}
+                    aria-label="Search your jobs"
+                    placeholder="Search"
+                    className={cn(field, 'min-h-11 rounded-full ps-10')}
+                  />
+                </label>
+                <select
+                  aria-label="Order"
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as keyof typeof SORTS)}
+                  className="min-h-11 cursor-pointer rounded-full border border-border bg-surface px-3.5 text-[14.5px] text-text"
+                >
+                  {Object.entries(SORTS).map(([k, l]) => (
+                    <option key={k} value={k}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
           </div>
-        ) : null}
-      </article>
-      <section
-        aria-label="Messages about this application"
-        className="flex flex-col gap-3 rounded-3xl border border-border bg-surface p-4 shadow-sm sm:p-6"
-      >
-        <h3 className="text-label font-semibold text-text">Messages</h3>
-        {a.messages.length ? (
-          <ul className="flex flex-col gap-2">
-            {a.messages.map((m, i) => (
+          <ul className="flex flex-col gap-4">
+            {shownDrafts.map((d, i) => (
               <li
-                key={i}
+                key={d.draftId}
                 className={cn(
-                  'max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-label font-normal text-text',
-                  m.from === mine ? 'self-end bg-accent-soft' : 'self-start bg-surface-sunken',
+                  card,
+                  'jb-up flex min-w-0 flex-wrap items-center gap-x-3 gap-y-3 border-dashed p-4 sm:p-5',
                 )}
+                style={{ '--n': i } as React.CSSProperties}
+                data-testid="my-draft"
               >
-                {m.text}
-                <span className="mt-0.5 block text-[11px] text-text-muted">{sinceText(m.at)}</span>
+                <span className="grid size-[52px] shrink-0 place-items-center rounded-[26%] bg-surface-sunken text-text-muted">
+                  <PencilLine className="size-6" aria-hidden />
+                </span>
+                <div className="min-w-0 flex-1 basis-44">
+                  <h3 className="break-words font-display text-[18px] font-extrabold leading-snug text-text">
+                    {draftTitle(d)}
+                  </h3>
+                  <p className="text-[14.5px] text-text-muted">
+                    Draft, step {d.step + 1} of 7, {sinceText(d.updatedAt).toLowerCase()}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className={mainBtn}
+                    onClick={() => onDraft(d)}
+                    data-testid="draft-open"
+                  >
+                    <Pencil aria-hidden /> Go on
+                  </button>
+                  <button type="button" className={quiet} onClick={() => setDrop(d)}>
+                    <Trash2 aria-hidden /> Delete
+                  </button>
+                </div>
+              </li>
+            ))}
+            {list.map((j, i) => (
+              <li
+                key={j.jobId}
+                style={catStyle(j.category, i)}
+                className={cn(card, 'jb-up flex min-w-0 flex-col gap-4 p-4 sm:p-5')}
+                data-testid="my-posted"
+              >
+                <div className="flex min-w-0 flex-wrap items-start gap-3">
+                  <CompanyLogo brand={j.brand} name={jobWith(j)} />
+                  <div className="min-w-0 flex-1 basis-44">
+                    <h3 className="break-words font-display text-[18px] font-extrabold leading-snug">
+                      <button
+                        type="button"
+                        onClick={() => onOpen(j.jobId)}
+                        className="jb-ink text-start hover:underline focus-visible:underline focus-visible:outline-none"
+                      >
+                        {j.title}
+                      </button>
+                    </h3>
+                    <p className="break-words text-[14.5px] text-text-muted">
+                      {jobPlace(j)}. Posted {dayText(j.postedAt)}.{' '}
+                      {j.status === 'open' ? `${timeLeft(j).text}.` : ''}
+                    </p>
+                  </div>
+                  <StatePill state={j.status} />
+                </div>
+                {j.reason ? (
+                  <p className="rounded-2xl bg-warning/10 px-4 py-2.5 text-[14.5px] text-text">
+                    {j.reason}
+                  </p>
+                ) : null}
+                <p className="flex flex-wrap gap-x-5 gap-y-1 text-[15px] text-text">
+                  <span>
+                    <strong>{j.applicants.toLocaleString()}</strong> applied
+                  </span>
+                  <span>
+                    <strong>{j.waiting}</strong> new
+                  </span>
+                  <span>
+                    <strong>{j.views.toLocaleString()}</strong> looked at it
+                  </span>
+                  <span>
+                    <strong>{j.openings}</strong> {j.openings === 1 ? 'opening' : 'openings'}
+                  </span>
+                </p>
+                <Pipeline job={j} />
+                <div className="flex flex-wrap items-center gap-2 @max-[560px]/jb:[&>*]:flex-1 @max-[560px]/jb:[&>*]:px-3 @max-[560px]/jb:[&>:first-child]:basis-full">
+                  <button
+                    type="button"
+                    className={mainBtn}
+                    onClick={() => onApplicants(j.jobId)}
+                    data-testid="job-applicants"
+                  >
+                    <UsersRound aria-hidden /> Applicants
+                  </button>
+                  <button type="button" className={sideBtn} onClick={() => onOpen(j.jobId)}>
+                    <Eye aria-hidden /> View
+                  </button>
+                  {j.status === 'removed' ? null : (
+                    <button
+                      type="button"
+                      className={sideBtn}
+                      onClick={() => void whole(j.jobId, onEdit)}
+                      data-testid="my-job-edit"
+                    >
+                      <Pencil aria-hidden /> Edit
+                    </button>
+                  )}
+                  {actions.buttons(j, { onCopy: () => void whole(j.jobId, onCopy) })}
+                </div>
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="text-meta text-text-muted">
-            {a.poster
-              ? 'Ask something, or say what comes next. Only the two of you read it.'
-              : `You can write here as soon as ${a.person.displayName} answers.`}
-          </p>
-        )}
-        {canWrite && a.status !== 'withdrawn' ? (
-          <form
-            className="flex items-end gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const words = text.trim();
-              if (!words) return;
-              void run(() =>
-                call<JobApplication>('POST', `${path}/messages`, { text: words }),
-              ).then((ok) => ok && setText(''));
-            }}
-          >
-            <Textarea
-              rows={2}
-              value={text}
-              maxLength={1000}
-              aria-label="Your message"
-              placeholder="Your message"
-              onChange={(e) => setText(e.target.value)}
-              className="min-w-0 flex-1 rounded-2xl text-label font-normal"
-              data-testid="application-text"
-            />
-            <Button
-              type="submit"
-              aria-label="Send"
-              loading={busy}
-              disabled={!text.trim()}
-              className="size-11 shrink-0 rounded-full p-0"
-              data-testid="application-send"
-            >
-              {busy ? null : <Send />}
-            </Button>
-          </form>
-        ) : null}
-      </section>
-      {cv && a.cv ? (
-        <FileViewer file={a.cv} path={`${path}/cv`} onClose={() => setCv(false)} />
-      ) : null}
+          {!list.length && !shownDrafts.length ? (
+            <p className="px-1 py-6 text-center text-[16px] text-text-muted">
+              Nothing here right now.
+            </p>
+          ) : null}
+        </>
+      )}
+      {actions.dialog}
+      <ConfirmDialog
+        open={!!drop}
+        title="Delete this draft?"
+        description="What you wrote is gone."
+        confirm="Delete"
+        tone="danger"
+        onClose={() => setDrop(null)}
+        onConfirm={async () => {
+          try {
+            await call('DELETE', `/drafts/${drop!.draftId}`);
+            await drafts.reload();
+          } catch (e) {
+            toast({ title: 'That didn’t work', description: (e as Error).message, tone: 'danger' });
+          }
+          setDrop(null);
+        }}
+      />
     </div>
   );
 }
+const draftTitle = (d: JobDraft) =>
+  (typeof d.values.title === 'string' && d.values.title.trim()) || 'Job without a title';

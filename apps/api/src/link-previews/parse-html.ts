@@ -29,7 +29,7 @@ const clean = (s: string | undefined | null, max: number) => {
 };
 
 /** Attributes of one tag: `<meta property="og:title" content="x">` → {property, content}. */
-function attrs(tag: string): Record<string, string> {
+export function attrs(tag: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const m of tag.matchAll(/([a-zA-Z:-]+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/g))
     out[m[1]!.toLowerCase()] = m[3] ?? m[4] ?? m[5] ?? '';
