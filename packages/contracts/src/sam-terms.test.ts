@@ -17,6 +17,15 @@ describe('the SAM Network Terms say what the app does', () => {
     expect(part('jobs')).toContain(`up to ${JOB_FILE_MAX_BYTES / 1024 / 1024} MB`);
     expect(part('jobs')).toContain('Comments under a job are text only');
   });
+  it('community posts: who writes, who reads, what stays private', () => {
+    for (const said of [
+      'Members cannot post there or add files',
+      'Every adult member can read the posts of every community',
+      'We never show other members which ones you follow',
+      'Comments are text only, show your name and photo',
+    ])
+      expect(part('community-posts')).toContain(said);
+  });
   it('profile: contact details go to connections at most, as the fields allow', () => {
     expect(part('profile')).toContain('accepted connections at most');
     for (const id of ['email', 'mobile', 'dateOfBirth', 'address'] as const)

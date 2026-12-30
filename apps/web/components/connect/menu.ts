@@ -20,6 +20,7 @@ export const SECTION_MODULE: Record<ConnectSection, ModuleId> = {
   'brain-arena': 'brain',
   'learning-hub': 'learning',
   network: 'people',
+  'community-posts': 'community-posts',
   jobs: 'jobs',
   messages: 'messages',
 };
@@ -93,6 +94,7 @@ export function connectTarget(section: string | null): string {
 /** One line under the names that need it. */
 export const SECTION_HINT: Partial<Record<ModuleId, string>> = {
   people: 'Discover & connect',
+  'community-posts': 'News from our team',
   jobs: 'Find work or people',
   messages: 'Chat with your connections',
 };

@@ -61,6 +61,13 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'games', label: 'Games', side: 'social', features: ['games.hub'] },
   { id: 'brain', label: 'Brain Arena', side: 'social', features: ['brain.arena'] },
   { id: 'people', label: 'Network', side: 'social', features: ['professional.discovery'] },
+  // Community Posts (docs/community-posts.md): written in MADP, read by every adult.
+  {
+    id: 'community-posts',
+    label: 'Community Posts',
+    side: 'social',
+    features: ['professional.discovery'],
+  },
   // Jobs (docs/jobs.md): post, find, apply. MADP holds its switches.
   { id: 'jobs', label: 'Jobs', side: 'social', features: ['professional.discovery'] },
   // My Learning Hub (docs/learning-hub.md): the globe, every country, facts about the world.

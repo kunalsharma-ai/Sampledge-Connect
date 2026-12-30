@@ -115,6 +115,7 @@ test('opens signed in, with the sections in their groups and no other menus', as
     ...['My Space', 'My Calendar', 'My Journey', 'Streaks & Rewards'],
     ...['Avatar Studio', 'Celebration', 'Insights', 'Games'],
     ...['Brain Arena', 'Learning Hub', 'Network', 'Messages', 'Jobs'],
+    'Community Posts',
   ])
     await expect(menu.getByRole('button', { name: label }).first()).toBeAttached();
   // Messages first, Network second.
@@ -142,6 +143,7 @@ test('every section opens, without an error and without sideways scrolling', asy
   for (const s of [
     ...['network-home', 'my-calendy', 'journey', 'streaks', 'avatar'],
     ...['celebrations', 'insights', 'games', 'brain', 'learning', 'people'],
+    'community-posts',
     ...['messages', 'settings', 'profile', 'notifications'],
   ]) {
     await go(page, s);
@@ -463,6 +465,66 @@ test('Jobs: one posts, another writes and applies, and only the poster sees who'
   await boss.getByTestId('answer-shortlisted').click();
   await page.getByTestId('jobs-tab-mine').click();
   await expect(page.getByText('Shortlisted')).toBeVisible();
+});
+
+test('Community Posts: MADP writes, members react and comment, and a deleted post is gone', async ({
+  browser,
+}) => {
+  const posts = (path = '') => `admin/community-posts${path}`;
+  const all = await call<{ communityId: string; name: string; careful: boolean }[]>(
+    'GET',
+    posts('/communities'),
+    MADP,
+  );
+  const patient = all.find((c) => c.careful)!;
+  const title = `Demo news ${RUN}`;
+  const { postId } = await call<{ postId: string }>('POST', posts(), MADP, {
+    format: 'post',
+    everyone: false,
+    communityIds: [patient.communityId],
+    title,
+    text: 'Something new for everybody.',
+    media: [],
+    links: [{ label: 'Read more', url: 'https://example.com/news' }],
+    pinned: false,
+    comments: true,
+    alert: false,
+    when: 'now',
+  });
+
+  const page = await enter(browser, 'Max', LISTS, 'community-posts');
+  // Whoever it is for, every adult reads it, and nobody can write a post.
+  await expect(page.getByTestId('cp-communities')).toContainText(patient.name);
+  const post = page.getByTestId('cp-post').filter({ hasText: title });
+  await expect(post).toBeVisible();
+  await expect(post.getByTestId('cp-link')).toHaveAttribute('href', 'https://example.com/news');
+  await expect(page.locator('input[type=file]')).toHaveCount(0);
+  await post.getByTestId('cp-like').click();
+  await expect(post.getByTestId('cp-like')).toHaveAttribute('aria-pressed', 'true');
+  await post.getByTestId('cp-save').click();
+  // Here they are told first that their name shows.
+  await post.getByTestId('cp-comment-open').click();
+  await post.getByTestId('cp-comment-text').fill('Good to know');
+  await post.getByTestId('cp-comment-send').click();
+  await expect(post.getByTestId('cp-comment')).toHaveCount(0);
+  await post.getByTestId('cp-name-ok').click();
+  await expect(post.getByTestId('cp-comment')).toContainText('Good to know');
+  await page.getByTestId('cp-tab-saved').click();
+  await expect(page.getByTestId('cp-post').filter({ hasText: title })).toBeVisible();
+  await page.getByTestId('cp-tab-all').click();
+  await page.getByTestId('cp-search').fill(title);
+  await expect(page.getByTestId('cp-post')).toHaveCount(1);
+  await expect(page.getByTestId('cp-post')).toContainText(title);
+
+  const { comments, reactions } = await call<{
+    comments: number;
+    reactions: Record<string, number>;
+  }>('GET', posts(`/${postId}`), MADP);
+  expect({ comments, reactions }).toEqual({ comments: 1, reactions: { like: 1 } });
+  await call('POST', posts('/delete'), MADP, { ids: [postId] });
+  await page.reload();
+  await expect(page.getByTestId('community-posts-screen')).toBeVisible();
+  await expect(page.getByText(title)).toHaveCount(0);
 });
 
 test('SampConnect lists the members too, and connecting works from there', async ({ browser }) => {

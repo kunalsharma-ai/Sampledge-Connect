@@ -287,6 +287,10 @@ export const NOTIFICATION_KINDS = [
   'job_application',
   'job_answer',
   'job_comment',
+  // Community Posts (docs/community-posts.md). `messageId` is `cpost:<postId>` or `cpshare:<postId>`:
+  // a new post from us, or one a connection passed on to you.
+  'cpost_new',
+  'cpost_share',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;

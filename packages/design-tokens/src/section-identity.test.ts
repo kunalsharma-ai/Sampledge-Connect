@@ -64,6 +64,7 @@ describe('section identities', () => {
       'ai',
       'people',
       'jobs',
+      'community-posts',
       'communities',
     ] as const;
     for (const space of ['work', 'network'] as const) {

@@ -1,5 +1,12 @@
 import type {
   ApplicationStatus,
+  CpColor,
+  CpFormat,
+  CpIcon,
+  CpLink,
+  CpReaction,
+  CpSettings,
+  CpState,
   JobExperience,
   JobFile,
   JobSalary,
@@ -4547,6 +4554,13 @@ export interface TenantCollections {
   job_comments: JobCommentDoc;
   job_files: JobFileDoc;
   job_settings: JobSettingsDoc;
+  cp_communities: CpCommunityDoc;
+  cp_posts: CpPostDoc;
+  cp_media: CpMediaDoc;
+  cp_marks: CpMarkDoc;
+  cp_comments: CpCommentDoc;
+  cp_members: CpMemberDoc;
+  cp_settings: CpSettingsDoc;
   network_statuses: NetworkStatusDoc;
   network_status_views: NetworkStatusViewDoc;
   network_status_comments: NetworkStatusCommentDoc;
@@ -4853,6 +4867,96 @@ export interface JobFileDoc extends TenantOwned {
 }
 export interface JobSettingsDoc extends TenantOwned {
   settings: Partial<JobSettings>;
+}
+
+/** Community Posts (docs/community-posts.md): written in MADP only. */
+export interface CpCommunityDoc extends TenantOwned {
+  name: string;
+  /** Lower case: a name is there once. */
+  nameKey: string;
+  description: string;
+  icon: CpIcon;
+  color: CpColor;
+  careful: boolean;
+  groups: string[];
+  on: boolean;
+  order: number;
+  createdAt: Date;
+}
+export interface CpPostMediaDoc {
+  mediaId: string;
+  posterId: string | null;
+  alt: string;
+}
+export interface CpPostDoc extends TenantOwned {
+  format: CpFormat;
+  state: CpState;
+  everyone: boolean;
+  communityIds: string[];
+  title: string;
+  text: string;
+  media: CpPostMediaDoc[];
+  links: CpLink[];
+  pinned: boolean;
+  commentsOn: boolean;
+  alert: boolean;
+  /** What the search looks through. */
+  words: string[];
+  publishAt: Date | null;
+  publishedAt: Date | null;
+  editedAt: Date | null;
+  createdAt: Date;
+  createdBy: string;
+  /** Telling members: goes through them in order of their ids, one lot after the other. */
+  tell: { state: 'waiting' | 'done'; after: string; busyUntil: Date | null; told: number } | null;
+  reactions: Partial<Record<CpReaction, number>>;
+  views: number;
+  saves: number;
+  shares: number;
+  commentCount: number;
+  /** The same request again makes no second post. */
+  clientActionId?: string;
+}
+export interface CpMediaDoc extends TenantOwned {
+  postId: string | null;
+  kind: 'image' | 'video' | 'poster';
+  mimeType: string;
+  size: number;
+  width: number;
+  height: number;
+  seconds: number | null;
+  /** How many pieces it comes in, and which are here. Both are done with once `storageKey` is set. */
+  pieces: number;
+  got: number[];
+  storageKey: string | null;
+  createdAt: Date;
+}
+export interface CpMarkDoc extends TenantOwned {
+  postId: string;
+  userId: string;
+  seenAt: Date;
+  reaction: CpReaction | null;
+  savedAt: Date | null;
+  pinnedAt: Date | null;
+}
+export interface CpCommentDoc extends TenantOwned {
+  postId: string;
+  authorId: string;
+  text: string;
+  createdAt: Date;
+}
+export interface CpMemberDoc extends TenantOwned {
+  userId: string;
+  /** Communities they follow, and ones they switched off. */
+  yes?: string[];
+  no?: string[];
+  /** Agreed that their name shows where the subject is health or care. */
+  nameOkAt?: Date | null;
+}
+export interface CpSettingsDoc extends TenantOwned {
+  settings: Partial<CpSettings>;
+  /** The first five communities were made. */
+  startedAt?: Date;
 }
 
 /** A saved search (saved-searches.service.ts). */

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { SocialSideOf } from '@sampledge/contracts';
 import { AttachmentsService } from '../attachments/attachments.service.js';
 import { TenantDb, type ScopedDb } from '../database/tenant-db.js';
+import { CommunityPostsService } from '../community-posts/community-posts.service.js';
 import { JourneyFiles } from '../journey/journey-files.service.js';
 import { JourneySocial } from '../journey/journey-social.service.js';
 import { PostsService } from '../posts/posts.service.js';
@@ -210,6 +211,7 @@ export class SocialAccounts {
     private readonly live: LiveService,
     private readonly journey: JourneySocial,
     private readonly journeyFiles: JourneyFiles,
+    private readonly communityPosts: CommunityPostsService,
   ) {}
 
   isNetwork(tenantId: string) {
@@ -299,6 +301,7 @@ export class SocialAccounts {
     await this.live.forget(id);
     await this.journey.forget(`${tenantId}:${id}`);
     await this.journeyFiles.forget(tenantId, id);
+    await this.communityPosts.forget(net, id);
     for (const [field, tables] of THEIRS)
       for (const t of tables)
         await (net[t] as { deleteMany(f: object): Promise<unknown> }).deleteMany({ [field]: id });

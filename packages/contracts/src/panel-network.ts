@@ -18,6 +18,7 @@ import type { ModerationQueue, ModerationReport, PersonWithRelationship } from '
 export const CONNECT_SECTIONS = [
   { id: 'messages', label: 'Messages', group: 'communication' },
   { id: 'network', label: 'Network', group: 'communication' },
+  { id: 'community-posts', label: 'Community Posts', group: 'communication' },
   { id: 'jobs', label: 'Jobs', group: 'communication' },
   { id: 'my-space', label: 'My Space', group: 'personal' },
   { id: 'my-calendar', label: 'My Calendar', group: 'personal' },

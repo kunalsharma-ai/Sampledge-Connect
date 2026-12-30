@@ -35,6 +35,7 @@ export const SECTION_IONICON: Record<SectionKey, IconName> = {
   admin: 'shield-checkmark',
   platform: 'ribbon',
   people: 'person-add',
+  'community-posts': 'megaphone',
   jobs: 'briefcase',
   communities: 'people',
   vibe: 'pulse',
