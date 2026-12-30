@@ -1,9 +1,10 @@
-# My Library: Knowledge Hub and Discovery Hub
+# My Library: Knowledge Hub, My Notes and Discovery Hub
 
-Two sections of SampConnect, side by side under **My Library** in the menu, the same code in the full app,
+Three sections of SampConnect, side by side under **My Library** in the menu, the same code in the full app,
 on the phone and inside the panels:
 
 - **Knowledge Hub** (`reading`): Daily News, E-Books and My Reading. See [Knowledge Hub](#knowledge-hub).
+- **My Notes** (`my-notes`): everything somebody kept from their books. See [My Notes](#my-notes).
 - **Discovery Hub** (`learning`): Explore World, Explore Solar System, Amazing Facts and Interactive
   Exploration. The rest of this page is about it, unless it says otherwise.
 
@@ -180,10 +181,12 @@ than 80 years (`LEARN_PD_YEARS`), not only that it is free in the United States.
 
 #### The notepad (`notepad.tsx`)
 
-Beside the text on a wide screen, a sheet from below on a phone. A note belongs to a page, a chapter or the whole book
-and is kept as a `learn_notes` row like any other note, so it is in My Reading too. It saves itself 0.9 seconds after the
-last letter, when the page is left, and again every 5 seconds while the connection is away. Search, expand, minimise,
-and delete after a second question. Private like highlights: no admin address returns it.
+A card of its own beside the page where the reader is at least 720 px wide (`usePadRoom`): the page keeps its
+frame and nothing touches. On anything narrower it takes the whole screen, outside the reader (a portal, or the app's own
+bars would lie on it), and follows `visualViewport`, so a phone's keyboard never hides what is being written. A note belongs
+to a page, a chapter or the whole book and is kept as a `learn_notes` row like any other note, so it is in My Notes too. It
+saves itself 0.9 seconds after the last letter, when the page is left, and again every 5 seconds while the connection is away.
+Search, expand, minimise, and delete after a second question. Private like highlights: no admin address returns it.
 
 ### Quizzes, journeys and yours
 
@@ -309,6 +312,17 @@ the derived file stays open under the same licence.
 - **My Reading**: going on, saved, highlights, notes with search, history, how far, what one follows.
 - **Private**: every read and write carries the person's own id. No console or admin address returns any of it;
   a test asks for them and gets 404. Deleted with the account.
+
+### My Notes
+
+`my-notes.tsx`, `GET /v1/learning/kept`. Notes, highlights and bookmarks of all books as cards in one order, with search,
+one book, one colour, one kind, collections (the notebooks) and a page of 24 at a time. The server reads only places and
+dates of everything and the words only of the page that is shown. "A line from your past" is a highlight of an earlier
+day; the day chooses it, so it is the same until midnight UTC. A card opens the book at its place.
+
+What is kept in a book flies to the menu entry of My Notes (`fly.ts`), or to the notepad's button where the menu is not
+on screen; not with less movement. A panel switches the section off alone (`my-notes`), and it closes together with
+the Knowledge Hub, because without books there is nothing to go back to. Highlights and notes in My Reading stay as they were.
 
 ### Covers
 

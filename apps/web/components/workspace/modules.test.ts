@@ -59,6 +59,7 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'jobs',
       'voice',
       'reading',
+      'my-notes',
       'learning',
     ]);
   });

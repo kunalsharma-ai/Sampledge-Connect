@@ -33,6 +33,7 @@ export const CONNECT_SECTIONS = [
   { id: 'games', label: 'Games', group: 'activities' },
   { id: 'brain-arena', label: 'Brain Arena', group: 'activities' },
   { id: 'knowledge-hub', label: 'Knowledge Hub', group: 'library' },
+  { id: 'my-notes', label: 'My Notes', group: 'library' },
   { id: 'discovery-hub', label: 'Discovery Hub', group: 'library' },
 ] as const;
 export type ConnectSection = (typeof CONNECT_SECTIONS)[number]['id'];

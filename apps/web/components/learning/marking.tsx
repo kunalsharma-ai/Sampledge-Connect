@@ -19,6 +19,7 @@ import {
 import { cn } from '@sampledge/ui';
 import { useAsk } from './ask';
 import { useMine } from './me';
+import { useReading } from './reading';
 import './marking.css';
 
 /**
@@ -317,6 +318,7 @@ export function NoteSheet({
   onClose: () => void;
   onSaid: (s: string) => void;
 }) {
+  const { notes: toNotes } = useReading();
   const had = draft.note;
   const scope = had?.scope ?? (draft.note ? 'words' : draft.new.scope);
   const [text, setText] = React.useState(had?.text ?? '');
@@ -372,7 +374,7 @@ export function NoteSheet({
         draft.note
           ? notes.edit(draft.note.id, { text: text.trim(), book, ...(scope === 'words' ? { ink: ink ?? 'yellow' } : {}) })
           : notes.add({ ...draft.new, ink: scope === 'words' ? ink : null, text: text.trim(), book }),
-      'Kept in My Reading',
+      toNotes ? 'Kept in My Notes' : 'Kept in My Reading',
     ); // prettier-ignore
   const quote = had?.quote ?? (draft.note ? '' : draft.quote);
   return (
@@ -450,6 +452,10 @@ export function NoteSheet({
   ); // prettier-ignore
 }
 
+/** The colour of a card: its own ink, else one for what the note is about. */
+export const cardInk = (n: Pick<LearnNote, 'ink' | 'scope'>): LearnInk =>
+  n.ink ?? ({ words: 'yellow', page: 'blue', part: 'violet', all: 'green' } as const)[n.scope];
+
 /** All marks and notes of one text; a press goes to the words. */
 export function NoteList({
   notes,
@@ -467,10 +473,10 @@ export function NoteList({
   onEdit: (n: LearnNote) => void;
 }) {
   return (
-    <ul data-testid="note-list" className="space-y-1">
+    <ul data-testid="note-list" className="space-y-2.5">
       {notes.map((n) => (
-        <li key={n.id} className="flex items-start gap-1">
-          <button type="button" onClick={() => onOpen(n)} className="min-h-11 min-w-0 flex-1 rounded-lg px-2 py-2 text-left text-label font-normal hover:bg-current/10">
+        <li key={n.id} data-ink={cardInk(n)} className="lh-inkcard flex items-start gap-1 p-1.5">
+          <button type="button" onClick={() => onOpen(n)} className="min-h-11 min-w-0 flex-1 rounded-xl px-2.5 py-2 text-left text-label font-normal hover:bg-current/10 focus-visible:outline-2 focus-visible:outline-current">
             {n.scope === 'words' ? (
               <span className="line-clamp-3"><mark data-ink={n.ink ?? 'yellow'}>{n.quote}</mark></span>
             ) : (

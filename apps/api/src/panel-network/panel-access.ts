@@ -41,6 +41,8 @@ export const UPDATE_KINDS = (): NotificationKind[] =>
 export function sectionsFor(s: PanelNetworkSettings, m: PanelMember): ConnectSection[] {
   if (!s.enabled || (m.state !== 'listed' && m.state !== 'teen')) return [];
   const off = new Set([...s.sectionsOff, ...m.groups.flatMap((g) => s.sectionsOffFor[g] ?? [])]);
+  // My Notes leads back into the books: without the Knowledge Hub there are none to open.
+  if (off.has('knowledge-hub')) off.add('my-notes');
   return CONNECT_SECTION_IDS.filter(
     (x) => !off.has(x) && (m.state === 'listed' || TEEN_CONNECT_SECTIONS.includes(x)),
   );

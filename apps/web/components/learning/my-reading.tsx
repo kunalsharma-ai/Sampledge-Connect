@@ -173,19 +173,11 @@ function NoteLine({ n, onEdit }: { n: LearnNote; onEdit?: () => void }) {
     </li>
   ); // prettier-ignore
 }
-function NoteDesk({ only, notebook }: { only?: 'marks' | 'notes'; notebook?: string }) {
+/** The sheet of the reader needs notes to work on, also without a text around it. */
+export function useDeskNotes(again: () => void): Notes {
   const { call } = useMine();
-  const [word, setWord] = React.useState('');
-  const [ink, setInk] = React.useState<LearnInk | ''>('');
-  const [page, setPage] = React.useState(0);
-  const [edit, setEdit] = React.useState<LearnNote | null>(null);
-  const [said, setSaid] = React.useState('');
-  const q = useSettled(word.trim());
-  React.useEffect(() => setPage(0), [q, ink]);
-  const { data, error, stale, again } = useAsk<LearnNotePage>(`notes${query({ only, book: notebook, q, ink, page })}`); // prettier-ignore
   const lists = useAsk<LearnList[]>('lists');
-  // The sheet of the reader, without a text around it.
-  const notes: Notes = {
+  return {
     list: [],
     ready: true,
     notebooks: (lists.data ?? []).filter((l) => l.kind === 'notebook'),
@@ -205,6 +197,17 @@ function NoteDesk({ only, notebook }: { only?: 'marks' | 'notes'; notebook?: str
       return l;
     },
   };
+}
+function NoteDesk({ only, notebook }: { only?: 'marks' | 'notes'; notebook?: string }) {
+  const [word, setWord] = React.useState('');
+  const [ink, setInk] = React.useState<LearnInk | ''>('');
+  const [page, setPage] = React.useState(0);
+  const [edit, setEdit] = React.useState<LearnNote | null>(null);
+  const [said, setSaid] = React.useState('');
+  const q = useSettled(word.trim());
+  React.useEffect(() => setPage(0), [q, ink]);
+  const { data, error, stale, again } = useAsk<LearnNotePage>(`notes${query({ only, book: notebook, q, ink, page })}`); // prettier-ignore
+  const notes = useDeskNotes(again);
   const pages = Math.ceil((data?.total ?? 0) / LEARN_NOTE_PAGE);
   return (
     <div className="space-y-4" data-testid="note-desk">

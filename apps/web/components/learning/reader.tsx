@@ -37,6 +37,7 @@ import { byline } from './books';
 import { Cover, Opening } from './cover';
 import {
   Block,
+  cardInk,
   NoteSheet,
   PickedTools,
   starts as startsOf,
@@ -44,9 +45,11 @@ import {
   usePicked,
   type Draft,
 } from './marking';
+import { flyToNotes, middleOf, type Spot } from './fly';
 import { useMine } from './me';
+import { useReading } from './reading';
 import { useKit } from './kit';
-import { keepPad, keptPad, Notepad, PadPill, useSheets, type PadScope, type PadSize } from './notepad'; // prettier-ignore
+import { keepPad, keptPad, Notepad, PadPill, usePadRoom, useSheets, type PadScope, type PadSize } from './notepad'; // prettier-ignore
 import { DESIGNS, dropsCap, LOOKS, mix, pageDesign, pageVars, pictureSpots, toneOf, type Design, type Look } from './page-look'; // prettier-ignore
 import { PageReader } from './page-reader';
 import { ChapterEnd, ChapterOpening, Room, SmallPicture, useLeaf } from './pages';
@@ -158,6 +161,10 @@ function Open({
   const [now, setNow] = React.useState(start.at);
   const [full, setFull] = React.useState(false);
   const root = React.useRef<HTMLDivElement>(null);
+  /** Where on the screen the next thing that is kept comes from. */
+  const from_ = React.useRef<Spot | null>(null);
+  const { notes: toNotes } = useReading();
+  const home = toNotes ? 'My Notes' : 'My Reading';
   const page = React.useRef<HTMLDivElement>(null);
   const text = React.useRef<HTMLDivElement>(null);
   const got = React.useRef(new Map<number, Promise<LearnBookPart>>());
@@ -209,12 +216,24 @@ function Open({
   }, [shown, now, place.part]);
 
   // ── highlights and notes ──
-  const notes = useNotes('book', b.id);
+  const store = useNotes('book', b.id);
+  // Everything that is kept is seen going to its place.
+  const notes = {
+    ...store,
+    add: async (n: Parameters<typeof store.add>[0]) => {
+      const from = from_.current ?? middleOf(root.current?.querySelector('.np-lines'));
+      from_.current = null;
+      const made = await store.add(n);
+      if (motion === 'full') flyToNotes(from, cardInk(made));
+      return made;
+    },
+  };
   const ofPart = React.useMemo(() => notes.list.filter((n) => n.part === place.part), [notes.list, place.part]); // prettier-ignore
   const { picked, drop } = usePicked(text, shown);
   const [draft, setDraft] = React.useState<Draft | null>(null);
   const openNote = React.useCallback((note: LearnNote) => setDraft({ note }), []);
   const sheets = useSheets(notes);
+  const room = usePadRoom(root);
   const [pad, setPadSize] = React.useState<PadSize>('min');
   React.useEffect(() => setPadSize(keptPad(root.current?.clientWidth ?? 0)), []);
   /** Text, contents and notepad side by side need a wide screen; on others the last one opened stays. */
@@ -344,7 +363,7 @@ function Open({
     // A chapter read to its end counts, however fast somebody goes on.
     if (here.current.at >= 0.98 && n !== place.part) void save();
     setPanel((p) => (window.innerWidth < 1024 ? null : p));
-    if (window.innerWidth < 1024) setPadSize('min');
+    if (room === 'full') setPadSize('min');
     setPlace({ part: n, at: x, hit, letter });
   };
   const turn = (d: 1 | -1) => {
@@ -408,7 +427,9 @@ function Open({
     call?.<LearnMark>('POST', `${path}/marks`, { ...p, at: Math.min(1, p.at), text: first }).then(
       (m) => {
         setMarks((l) => [...l, m]);
-        setSaid('Bookmark kept');
+        setSaid(`Bookmark kept in ${home}`);
+        if (motion === 'full')
+          flyToNotes(middleOf(root.current?.querySelector('[data-testid="reader-mark"]')), 'green');
       },
       (e: Error) => setSaid(e.message),
     );
@@ -421,15 +442,17 @@ function Open({
   const highlight = (i: keyof typeof LEARN_INKS) => {
     if (!picked) return;
     const { from, to } = picked;
+    from_.current = { x: picked.x, y: picked.top };
     drop();
     notes.add({ part: place.part, scope: 'words', from, to, ink: i }).then(
-      () => setSaid('Highlight kept in My Reading'),
+      () => setSaid(`Highlight kept in ${home}`),
       (e: Error) => setSaid(e.message),
     );
   };
   const write = () => {
     if (!picked) return;
     const { from, to, text: quote } = picked;
+    from_.current = { x: picked.x, y: picked.top };
     drop();
     setDraft({ new: { part: place.part, scope: 'words', from, to }, quote });
   };
@@ -477,7 +500,7 @@ function Open({
         ) : null}
       </header>
 
-      <div className="relative flex min-h-0 flex-1">
+      <div className="rd-row" data-pad={pad === 'min' ? undefined : room}>
         <div className="rd-room flex min-w-0 flex-1 flex-col">
         {plain ? null : <Room arts={arts.slice(1)} />}
         <div
@@ -614,7 +637,7 @@ function Open({
             )}
           </Side>
         ) : null}
-        <Notepad title={b.title} notes={notes} sheets={sheets} size={pad} dark={set.look === 'dark'} here={spotOf} onSize={setPad} onEdit={openNote} onOpen={(n) => toPart(n.part, 0, undefined, n.from)} />
+        <Notepad vars={look_} room={room} title={b.title} notes={notes} sheets={sheets} size={pad} dark={set.look === 'dark'} here={spotOf} onSize={setPad} onEdit={openNote} onOpen={(n) => toPart(n.part, 0, undefined, n.from)} />
         {pad === 'min' && !panel ? <PadPill n={notes.list.filter((n) => n.text).length} onOpen={() => setPad('side')} /> : null}
         {said ? <p role="status" className="absolute bottom-4 left-1/2 z-30 max-w-[90%] truncate -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--rd-ink)] px-5 py-2 text-label text-[var(--rd-paper)]">{said}</p> : null}
       </div>

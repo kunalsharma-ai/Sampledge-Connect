@@ -123,6 +123,57 @@ export interface LearnNotePage {
   total: number;
 }
 
+// ─── My Notes ───────────────────────────────────────────────────────────────
+
+/** What My Notes holds. A highlight with a note written on it is a highlight. */
+export const LEARN_KEPT = {
+  notes: 'Notes',
+  marks: 'Highlights',
+  bookmarks: 'Bookmarks',
+} as const;
+export type LearnKeptKind = keyof typeof LEARN_KEPT;
+const KEPT_IDS = Object.keys(LEARN_KEPT) as [LearnKeptKind, ...LearnKeptKind[]];
+export const LEARN_KEPT_PAGE = 24;
+export const LearnKeptQuerySchema = z
+  .object({
+    only: z.enum(KEPT_IDS).optional(),
+    /** One book. */
+    item: Id.optional(),
+    ink: z.enum(INK_IDS).optional(),
+    /** One notebook. */
+    book: Id.optional(),
+    q: z.string().trim().max(80).optional(),
+    sort: z.enum(['new', 'old']).default('new'),
+    page: z.coerce.number().int().min(0).max(1000).default(0),
+  })
+  .strict();
+export interface LearnKeptMark {
+  id: string;
+  item: string;
+  title: string;
+  part: number;
+  partTitle: string;
+  /** 0 to 1 within the part. */
+  at: number;
+  /** Page of the book, from 1. */
+  page: number;
+  text: string;
+  on: string;
+}
+export type LearnKeptItem =
+  { is: 'notes' | 'marks'; note: LearnNote } | { is: 'bookmarks'; mark: LearnKeptMark };
+/** GET /v1/learning/kept: everything somebody kept from all their books, in one order. */
+export interface LearnKept {
+  items: LearnKeptItem[];
+  total: number;
+  /** Of everything, whatever is searched for. */
+  counts: Record<LearnKeptKind, number>;
+  /** Their books, the one with the most first. */
+  books: { book: LearnBook; n: number }[];
+  /** A highlight from an earlier day, another one each day. */
+  past: LearnNote | null;
+}
+
 /** Letters of a paragraph; one more between two of them, so places are the same for everybody. */
 export const learnBlockText = (b: LearnBlock) => b.s.join('');
 export const learnLetters = (b: LearnBlock) => learnBlockText(b).length + 1;
