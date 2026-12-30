@@ -65,11 +65,11 @@ import {
   MemoriesWidget,
   MessagesWidget,
   MissionWidget,
-  RadarWidget,
   StoriesWidget,
   StreaksWidget,
   type MySpaceEnv,
 } from './widgets';
+import { ActivityRadar } from './radar';
 import { RankCard } from '../rankings/rank-card';
 
 export interface MySpaceProps {
@@ -197,7 +197,19 @@ export function MySpaceScreen(p: MySpaceProps) {
       case 'feed':
         return <FeedWidget env={env} tab={feedTab} onTab={setFeedTab} />;
       case 'radar':
-        return <RadarWidget env={env} />;
+        return linked ? (
+          <ActivityRadar
+            name={look.profile.data?.displayName ?? me?.displayName ?? 'You'}
+            avatar={look.profile.data?.avatarUrl ?? me?.avatarUrl ?? null}
+            radar={extras.data?.radar}
+            loading={extras.loading}
+            rows={compact ? 3 : 5}
+            onOpenProfile={env.openProfile}
+            onOpenStatus={env.viewStatus}
+            onMessage={p.onMessage}
+            onOpenCommunities={() => p.onOpenModule('communities')}
+          />
+        ) : null;
       case 'friends':
         return <FriendsWidget env={env} />;
       case 'messages':

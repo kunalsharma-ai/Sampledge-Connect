@@ -6,7 +6,11 @@ import {
   moveMySpaceWidget,
   mySpaceFeedPath,
   mySpaceLayout,
+  RADAR_ME_SIZE,
+  RADAR_RINGS,
   RADAR_RING_CAPS,
+  RADAR_SWEEP_S,
+  radarPing,
   radarPlacement,
   radarPrimaryRel,
   type RadarPerson,
@@ -94,6 +98,32 @@ describe('radar', () => {
     expect(more).toBe(10 - RADAR_RING_CAPS[0]);
     // Order kept: the first people of a ring get a dot.
     expect(placed[0]?.p.person.userId).toBe('u0');
+  });
+
+  it('keeps faces apart, also on full rings and while the rings turn', () => {
+    const ring = [RADAR_RINGS[1], RADAR_RINGS[2], RADAR_RINGS[3]];
+    // 2% of the width: room for the coloured edge round an active face.
+    ring.forEach((r, i) => {
+      const next = 2 * r.radius * Math.sin(Math.PI / RADAR_RING_CAPS[i]!);
+      expect(next - r.size).toBeGreaterThan(0.02);
+      const inner = ring[i - 1] ?? { radius: 0, size: RADAR_ME_SIZE };
+      expect(r.radius - inner.radius - (r.size + inner.size) / 2).toBeGreaterThan(0.02);
+    });
+    expect(ring[2]!.radius + ring[2]!.size / 2).toBeLessThan(0.5);
+  });
+
+  it('knows when the light passes a face on a turning ring', () => {
+    for (const ring of [1, 2, 3] as const)
+      for (const angle of [-Math.PI / 2, 0, 1, 4]) {
+        const { every, first } = radarPing(ring, angle);
+        for (const t of [first, first + every]) {
+          const light = -0.25 + t / RADAR_SWEEP_S;
+          const face = angle / (2 * Math.PI) + t / RADAR_RINGS[ring].orbit;
+          expect(Math.abs(light - face - Math.round(light - face))).toBeLessThan(1e-9);
+        }
+        expect(first).toBeGreaterThanOrEqual(0);
+        expect(first).toBeLessThan(every);
+      }
   });
 
   it('colours by the closest relation', () => {

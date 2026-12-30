@@ -1989,28 +1989,13 @@ html[data-motion='reduced']
     120px 120px;
 }
 
-/* MySpace (docs/home.md → MySpace): the radar's sweep. Off with reduced motion or when the
-   person switches MySpace animations off (Customise MySpace). */
-.sc-myspace-sweep {
-  animation: sc-myspace-sweep 4s linear infinite;
-}
-@keyframes sc-myspace-sweep {
-  to {
-    transform: rotate(360deg);
-  }
-}
+/* MySpace with its animations switched off (Customise MySpace). */
 .sc-myspace-still *,
 .sc-myspace-still *::before,
 .sc-myspace-still *::after {
   animation: none !important;
   transition-duration: 0s !important;
 }
-@media (prefers-reduced-motion: reduce) {
-  .sc-myspace-sweep {
-    animation: none;
-  }
-}
-
 /*
  * Screen headers blur what is behind them (backdrop-filter), which makes each header its own
  * stacking layer. Without a z-index, the cards and lists below paint over any menu or panel
@@ -2121,24 +2106,243 @@ html[data-motion='reduced']
     display: none;
   }
 }
-/* Social Activity Radar: people active in the last 24 hours pulse in their relation colour. */
-.sc-radar-pulse {
-  box-shadow: 0 0 0 0 currentColor;
-  animation: sc-radar-pulse 2s ease-out infinite;
+/* Social Activity Radar (components/myspace/radar.tsx): a night-green disc in every theme. Everything
+   that repeats moves by transform and opacity only, stops off screen and with reduced motion. */
+.sc-radar {
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 50%;
+  container-type: inline-size;
+  background: radial-gradient(circle, #1fa37e 0, #0f766e 34%, #0b4f4a 68%, #083a3a 100%);
 }
-@keyframes sc-radar-pulse {
+.sc-radar i,
+.sc-radar-ring,
+.sc-radar-face,
+.sc-radar-me {
+  position: absolute;
+}
+.sc-radar i {
+  pointer-events: none;
+}
+.sc-radar-line {
+  border: 1px solid rgb(183 255 229 / 0.2);
+  border-radius: 50%;
+}
+.sc-radar-speck {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #d9fff0;
+  animation: sc-radar-speck 3.4s ease-in-out infinite;
+}
+.sc-radar-light {
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    transparent 0 74%,
+    rgb(94 242 200 / 0.03) 76%,
+    rgb(125 255 217 / 0.6) 99.6%,
+    #eafff7 100%
+  );
+  animation: sc-radar-turn linear infinite;
+}
+.sc-radar-wave {
+  inset: 0;
+  border: 2px solid #8dffdc;
+  border-radius: 50%;
+  animation: sc-radar-wave 4.8s ease-out infinite;
+}
+.sc-radar-ring {
+  inset: 0;
+  pointer-events: none;
+  animation: sc-radar-turn linear infinite;
+}
+.sc-radar-face {
+  translate: -50% -50%;
+  border-radius: 50%;
+  pointer-events: auto;
+  animation: sc-radar-turn linear infinite;
+  transition:
+    left 700ms ease,
+    top 700ms ease,
+    opacity 300ms;
+}
+/* A finger needs more room than the smallest faces. */
+.sc-radar-face::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+}
+.sc-radar-photo {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+.sc-radar-face:not([data-active]) .sc-radar-photo {
+  opacity: 0.6;
+}
+.sc-radar-face:hover .sc-radar-photo,
+.sc-radar-face[aria-pressed='true'] .sc-radar-photo {
+  opacity: 1;
+}
+.sc-radar-face[data-active] .sc-radar-photo {
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 4px var(--c);
+  animation: sc-radar-ping ease-out infinite;
+}
+.sc-radar-face[data-active] .sc-radar-photo::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 3px solid var(--c);
+  border-radius: 50%;
+  opacity: 0;
+  animation: sc-radar-ripple ease-out infinite;
+  animation-duration: inherit;
+  animation-delay: inherit;
+}
+.sc-radar-face[aria-pressed='true'] .sc-radar-photo {
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 5px #ffc94d;
+}
+.sc-radar-face:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 5px;
+}
+.sc-radar-me {
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 26px 8px #9dffdf;
+  animation: sc-radar-breathe 3.2s ease-in-out infinite;
+}
+.sc-radar-arrive {
+  animation: sc-radar-arrive 1.6s cubic-bezier(0.3, 0.1, 0.3, 1);
+}
+.sc-radar-burst {
+  inset: 0;
+  border: 5px solid #ffd773;
+  border-radius: 50%;
+  opacity: 0;
+  animation: sc-radar-burst 1.1s 1.4s ease-out;
+}
+.sc-radar-bit {
+  left: 50%;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: sc-radar-bit 1.2s 1.4s ease-out;
+}
+.sc-radar-paused,
+.sc-radar-paused *,
+.sc-radar-paused *::before {
+  animation-play-state: paused !important;
+}
+.sc-radar-still,
+.sc-radar-still *,
+.sc-radar-still *::before {
+  animation: none !important;
+  transition: none !important;
+}
+@keyframes sc-radar-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes sc-radar-speck {
+  50% {
+    opacity: 0.15;
+  }
+}
+@keyframes sc-radar-wave {
+  from {
+    transform: scale(0.18);
+    opacity: 0.55;
+  }
+  to {
+    transform: none;
+    opacity: 0;
+  }
+}
+@keyframes sc-radar-ping {
   0% {
-    box-shadow: 0 0 0 0 currentColor;
-    opacity: 0.9;
+    transform: scale(1.2);
+  }
+  14%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes sc-radar-ripple {
+  0% {
+    transform: none;
+    opacity: 1;
+  }
+  22%,
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+@keyframes sc-radar-breathe {
+  50% {
+    transform: scale(1.05);
+  }
+}
+@keyframes sc-radar-arrive {
+  0% {
+    transform: translate(300%, -330%) scale(0.3);
+    opacity: 0;
+  }
+  40% {
+    transform: translate(-190%, -200%) scale(0.8);
+    opacity: 1;
+  }
+  70% {
+    transform: translate(-150%, 120%) scale(1.1);
+  }
+  90% {
+    transform: scale(1.4);
   }
   100% {
-    box-shadow: 0 0 0 10px currentColor;
+    transform: none;
+  }
+}
+@keyframes sc-radar-burst {
+  from {
+    transform: scale(0.15);
+    opacity: 1;
+  }
+  to {
+    transform: none;
+    opacity: 0;
+  }
+}
+@keyframes sc-radar-bit {
+  from {
+    transform: none;
+    opacity: 1;
+  }
+  to {
+    transform: translate(var(--x), var(--y)) rotate(400deg);
     opacity: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sc-radar-pulse {
-    animation: none;
+  .sc-radar,
+  .sc-radar *,
+  .sc-radar *::before {
+    animation: none !important;
+    transition: none !important;
   }
 }
 

@@ -23,6 +23,7 @@ import {
   type PanelPersonInput,
   type ConnectPeoplePage,
   type MyNetworkProfile,
+  type MySpaceSummary,
   type PeopleShelves,
   type ProvisionResult,
   type RichProfile,
@@ -371,6 +372,30 @@ describe('messages', () => {
     } as never);
     expect(late.ok).toBe(false);
     sock.close();
+  });
+  it('put connections on the radar of My Space, without colleagues or a panel', async () => {
+    await provision(
+      person('sky'),
+      person('star', { accounts: [{ panel: 'mfr', externalUserId: 'demo-star' }] }),
+    );
+    const [x, y] = [await open('t2o', 'demo-t2o-sky'), await open('mfr', 'demo-star')];
+    const asked = await ask(x, y);
+    const path = `/v1/network/requests/${asked.body.requestId}/respond`;
+    const yes = { accept: true, clientActionId: randomUUID(), circle: 'friends' };
+    expect((await as(y, 'POST', path, yes)).status).toBeLessThan(300);
+    const s = await as<MySpaceSummary>(x, 'GET', '/v1/network/myspace');
+    expect(s.status).toBe(200);
+    const { radar } = s.body;
+    // Both came from panels, and more members did: only the connection is around, nothing says from where.
+    expect(radar.people).toHaveLength(1);
+    expect(radar.people[0]).toMatchObject({
+      person: { userId: y.user.userId },
+      ring: 1,
+      rels: ['friend'],
+      active: { what: 'connect' },
+    });
+    expect(radar.totals).toMatchObject({ all: 1, active: 1, friend: 1, colleague: 0 });
+    expect(JSON.stringify(radar)).not.toMatch(/t2o|mfr|mho|panel/i);
   });
   it('carry no file, picture or GIF, whichever way it is tried', async () => {
     const r = await ask(a, c);
