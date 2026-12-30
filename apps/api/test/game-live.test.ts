@@ -4,6 +4,7 @@ import {
   liveBot,
   uuidv7,
   type Difficulty,
+  type GridState,
   type LiveGameId,
   type LiveInput,
   type LiveSnap,
@@ -68,7 +69,7 @@ const start = async (game: string, state: object = {}) => {
 const player = (
   s: ClientSocket,
   roomId: string,
-  seat: 0 | 1,
+  seat: number,
   level: Difficulty,
   game: LiveGameId = 'roboring',
 ) => {
@@ -241,4 +242,70 @@ describe('live games', () => {
     pa.stop();
     a.close();
   }, 70_000);
+
+  it('three race on two servers; one leaves and one loses the connection, the last one wins', async () => {
+    const made = await api<RoomView & Err>(one, 'POST', '/v1/games/rooms', {
+      token: ana.accessToken,
+      body: { game: 'gridrivals', mode: 'group', clientId: uuidv7(), visibility: 'private', invite: [ben.user.userId, cai.user.userId] }, // prettier-ignore
+    });
+    expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+    const id = made.body.roomId;
+    for (const s of [ben, cai]) await act(one, s, id, { action: 'join' });
+    const began = await act(one, ana, id, { action: 'start' });
+    expect(began.body.status, JSON.stringify(began.body)).toBe('active');
+    const seatOf = (s: Session) => began.body.seats.indexOf(s.user.userId);
+    const [a, b, c] = await Promise.all([
+      connect(one, ana.accessToken),
+      connect(two, ben.accessToken),
+      connect(two, cai.accessToken),
+    ]);
+    const pa = player(a, id, seatOf(ana), 'hard', 'gridrivals');
+    const pb = player(b, id, seatOf(ben), 'hard', 'gridrivals');
+    const pc = player(c, id, seatOf(cai), 'hard', 'gridrivals');
+    const car = (s: Session) => (pa.got.at(-1)?.s as GridState | undefined)?.c[seatOf(s)];
+    await until(async () => [ana, ben, cai].every((s) => (car(s)?.v ?? 0) > 60));
+    // Ben presses Leave: the race goes on.
+    pb.stop();
+    expect((await act(two, ben, id, { action: 'leave' })).status).toBe(200);
+    await until(async () => !!car(ben)?.out);
+    expect((await see(ana, id)).status).toBe('active');
+    expect(car(cai)!.out).toBe(false);
+    // Cai's connection is gone for good: only Ana is left.
+    pc.stop();
+    const end = await until(async () => {
+      const r = await see(ana, id);
+      return r.status === 'finished' && r;
+    }, 40_000);
+    expect(end.result!.winners).toEqual([ana.user.userId]);
+    pa.stop();
+    for (const s of [a, b, c]) s.close();
+  }, 80_000);
+
+  it('last bot standing: three play to the end', async () => {
+    const made = await api<RoomView & Err>(one, 'POST', '/v1/games/rooms', {
+      token: ana.accessToken,
+      body: { game: 'lastbot', mode: 'group', clientId: uuidv7(), visibility: 'private', invite: [ben.user.userId, cai.user.userId] }, // prettier-ignore
+    });
+    const id = made.body.roomId;
+    for (const s of [ben, cai]) await act(one, s, id, { action: 'join' });
+    const began = await act(one, ana, id, { action: 'start' });
+    const seats = began.body.seats;
+    const on = await Promise.all(
+      [ana, ben, cai].map(async (s, i) => {
+        const socket = await connect(i ? two : one, s.accessToken);
+        const seat = seats.indexOf(s.user.userId);
+        return { socket, p: player(socket, id, seat, i ? 'beginner' : 'hard', 'lastbot') };
+      }),
+    );
+    const end = await until(async () => {
+      const r = await see(ben, id);
+      return r.status === 'finished' && r;
+    }, 90_000);
+    expect(end.result!.winners).toEqual([ana.user.userId]);
+    expect(on[1]!.p.got.length).toBeGreaterThan(100);
+    for (const x of on) {
+      x.p.stop();
+      x.socket.close();
+    }
+  }, 110_000);
 });

@@ -7,17 +7,23 @@ import {
   DIFFICULTY_EMOJI,
   DIFFICULTY_LABELS,
   levelName,
-  gameArt,
+  cardLabel,
+  gameArt3d,
+  prizeArt,
+  medalTone,
   type ArtShape,
   type Difficulty,
   type HubGame,
+  type Outcome,
 } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
+import { prefersReducedMotion } from '@/lib/motion-pref';
+import './games.css';
 
 /** The card picture of a game: its category look plus a small picture of how it plays. */
 export function GameArt({ game, className }: { game: HubGame; className?: string }) {
   const look = CATEGORY_LOOKS[game.category];
-  const shapes = React.useMemo(() => gameArt(game), [game]);
+  const art = React.useMemo(() => gameArt3d(game), [game]);
   const id = `ga-${game.id}`;
   return (
     <svg
@@ -33,9 +39,91 @@ export function GameArt({ game, className }: { game: HubGame; className?: string
         </linearGradient>
       </defs>
       <rect width="160" height="100" fill={`url(#${id})`} />
-      <g className="sc-game-art">{shapes.map((s, i) => drawShape(s, i))}</g>
+      <g className="sc-game-wall">{art.back.map(drawShape)}</g>
+      <g className="sc-game-art">
+        <Sides shapes={art.side} depth={art.depth} />
+        {art.front.map(drawShape)}
+      </g>
     </svg>
   );
+}
+
+/** The shadow and the thickness of a picture: its own shapes, darker and a little lower. */
+function Sides({ shapes, depth }: { shapes: ArtShape[]; depth: readonly number[] }) {
+  return (
+    <>
+      <g opacity={0.22} transform={`translate(${depth[0]! * 0.9} ${depth[0]! * 2})`}>
+        {shapes.map(drawShape)}
+      </g>
+      {depth.map((d) => (
+        <g key={d} transform={`translate(0 ${d})`}>
+          {shapes.map(drawShape)}
+        </g>
+      ))}
+    </>
+  );
+}
+
+/** The cup, the medal or the two coins of a finished game, on its light. */
+export function Prize({ outcome, className }: { outcome: Outcome; className?: string }) {
+  const p = prizeArt(outcome);
+  return (
+    <div
+      className={cn('sc-prize relative size-36', className)}
+      style={{ ['--prize' as string]: p.glow }}
+      data-outcome={outcome}
+      data-testid="prize"
+      aria-hidden
+    >
+      <span className="sc-prize-rays" />
+      <span className="sc-prize-floor" />
+      <svg viewBox="-4 -4 128 134" className="sc-prize-thing relative size-full">
+        <Sides shapes={p.side} depth={[6, 4.5, 3, 1.5]} />
+        {p.shapes.map(drawShape)}
+      </svg>
+    </div>
+  );
+}
+
+/** A badge as a medallion with a rim, a thickness and a shine. */
+export function Medal({ id, emoji, size = 44 }: { id: string; emoji: string; size?: number }) {
+  const t = medalTone(id);
+  return (
+    <span
+      className="sc-medal"
+      style={
+        {
+          '--rim': t.rim,
+          '--face': t.face,
+          '--light': t.light,
+          width: size,
+          height: size,
+          fontSize: size * 0.48,
+        } as React.CSSProperties
+      }
+      aria-hidden
+    >
+      {emoji}
+    </span>
+  );
+}
+
+/** Points, as a coin that turns once. */
+export const Coin = () => <span className="sc-coin" aria-hidden />;
+
+/** Leans a card towards the mouse. Touch screens and calm movement keep it still. */
+export function lean(e: React.PointerEvent<HTMLElement>) {
+  if (e.pointerType !== 'mouse' || prefersReducedMotion()) return;
+  const el = e.currentTarget;
+  const r = el.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width - 0.5;
+  const y = (e.clientY - r.top) / r.height - 0.5;
+  el.style.setProperty('--lx', x.toFixed(3));
+  el.style.setProperty('--ly', y.toFixed(3));
+}
+export function upright(e: React.PointerEvent<HTMLElement>) {
+  e.currentTarget.style.removeProperty('--lx');
+  e.currentTarget.style.removeProperty('--ly');
 }
 
 function drawShape(s: ArtShape, key: number): React.ReactNode {
@@ -99,8 +187,6 @@ function drawShape(s: ArtShape, key: number): React.ReactNode {
   }
 }
 
-const multiOf = (g: HubGame) => g.modes.some((m) => m === 'two' || m === 'group' || m === 'teams');
-
 /**
  * A game's card on the dashboard. `size` sm for grids, lg for the Featured row. The star adds
  * or removes it from Favourites without opening it.
@@ -132,6 +218,8 @@ export function GameCard({
         size === 'lg' ? 'w-72' : 'w-full',
       )}
       style={{ ['--game-glow' as string]: look.accent }}
+      onPointerMove={lean}
+      onPointerLeave={upright}
       data-testid={`game-tile-${g.id}`}
     >
       <button
@@ -141,10 +229,10 @@ export function GameCard({
         aria-label={`${g.title}: ${g.blurb}`}
       >
         <div className={cn('relative w-full overflow-hidden', size === 'lg' ? 'h-40' : 'h-28')}>
-          <GameArt game={g} className="transition duration-500 group-hover:scale-105" />
+          <GameArt game={g} />
+          <span className="sc-game-shine" aria-hidden />
           <span className="absolute left-2 top-2 rounded-full bg-black/30 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
-            {multiOf(g) ? 'Multiplayer' : 'Single player'}
-            {' · 3D + 2D'}
+            {cardLabel(g)}
           </span>
           {badge ? (
             <span className="sc-game-badge absolute bottom-2 left-2 rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-slate-900 shadow">

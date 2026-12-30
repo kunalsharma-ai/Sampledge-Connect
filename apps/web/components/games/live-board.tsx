@@ -1,16 +1,18 @@
 'use client';
 /**
- * The live games (docs/games-live.md): two players act at the same moment. The board sends what
+ * The live games (docs/games-live.md): all players act at the same moment. The board sends what
  * your hands do and shows what the server says; practice runs on this device only.
  */
 import * as React from 'react';
 import {
   isLiveGame,
+  practiceNames,
   type Difficulty,
   type HubGame,
   type LiveRoomState,
   type RoomView,
 } from '@sampledge/contracts';
+
 import type { LiveBoardOptions, LiveBoardView } from '@sampledge/game-boards';
 import { Dialog, DialogContent } from '@sampledge/ui';
 import { useEngine } from '@/lib/engine';
@@ -66,8 +68,8 @@ export function LiveRoomBoard({ room, names }: { room: RoomView; names: string[]
   return useLiveBoard(
     () => ({
       game,
-      seat: room.mySeat as 0 | 1,
-      names: [names[0]!, names[1]!],
+      seat: room.mySeat!,
+      names,
       send: (m) => engine.playLive({ roomId: room.roomId, ...m }),
     }),
     (v) => engine.onLiveGame((s) => s.roomId === room.roomId && v.snap(s)),
@@ -80,7 +82,7 @@ function PracticeBoard({ game, level }: { game: HubGame; level: Difficulty }) {
     () => ({
       game: isLiveGame(game.id) ? game.id : 'puckclash',
       seat: 0,
-      names: ['You', 'Computer'],
+      names: practiceNames(game.id),
       practice: { level, over: () => {} },
     }),
     () => {},

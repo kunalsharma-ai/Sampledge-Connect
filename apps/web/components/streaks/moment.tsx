@@ -221,7 +221,7 @@ function MomentCard({
       role="status"
       onMouseEnter={() => setHold(true)}
       onMouseLeave={() => setHold(false)}
-      className="sc-moment-in fixed bottom-20 left-1/2 z-[55] -ml-[min(190px,calc(50vw-1rem))] flex w-[min(380px,calc(100vw-2rem))] items-center gap-3 rounded-2xl p-3 pr-9 text-white shadow-2xl md:bottom-6"
+      className="sc-moment-in fixed bottom-36 left-1/2 z-[55] -ml-[min(190px,calc(50vw-1rem))] flex w-[min(380px,calc(100vw-2rem))] items-center gap-3 rounded-2xl p-3 pr-9 text-white shadow-2xl md:bottom-6"
       style={{ background: `linear-gradient(120deg, ${item.color}, #7c3aed)` }}
       data-testid="streak-moment"
     >

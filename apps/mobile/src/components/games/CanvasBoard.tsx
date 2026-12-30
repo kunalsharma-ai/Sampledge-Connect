@@ -1,3 +1,4 @@
+import { HUB_GAME_BY_ID } from '@sampledge/contracts';
 import { boardRuntimeHtml } from '@sampledge/game-boards/runtime';
 import { type ElementRef, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -291,7 +292,7 @@ export function LiveBoard({
   const [none] = useState<object>({});
   return (
     <BoardFrame
-      label={game === 'puckclash' ? 'Puck Clash table' : 'Robo Ring'}
+      label={HUB_GAME_BY_ID[game]!.title}
       testID="live-board"
       first={() => open}
       updates={none}

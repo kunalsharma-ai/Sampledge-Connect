@@ -12,11 +12,15 @@ import {
   LIVE_SNAP_HZ,
   LIVE_STEP_MS,
   LIVE_WAIT_MS,
+  NO_PAD,
   cleanLiveInput,
   liveCreate,
+  liveDuel,
+  liveOut,
   livePack,
   liveReason,
   liveStep,
+  liveWinners,
   type LiveInput,
   type LiveInputMessage,
   type LivePad,
@@ -41,6 +45,8 @@ const SAVE_MS = 8_000;
 const BEGUN_MS = 3_000;
 /** The end stays on the screens for a moment. */
 const LINGER_MS = 1_500;
+/** With more than two it begins without those who are not there by then. */
+const GATHER_MS = 6_000;
 const SNAP_EVERY = LIVE_HZ / LIVE_SNAP_HZ;
 /** After a stall the game goes on from where it was: it never runs faster to catch up. */
 const MAX_STEPS = 12;
@@ -57,10 +63,15 @@ interface Hand {
 interface Table {
   tenantId: string;
   roomId: string;
-  users: [string, string];
+  users: string[];
   room: LiveRoomState;
   s: LiveSim;
-  hands: [Hand, Hand];
+  hands: Hand[];
+  /** Seats that are gone for good. */
+  out: Set<number>;
+  begun: boolean;
+  /** Turns with somebody silent. */
+  quiet: number;
   /** Nothing moves before this: the 3, 2, 1 of the match is on the screens. */
   from: number;
   steps: number;
@@ -188,10 +199,19 @@ export class GameLiveService implements OnModuleInit, BeforeApplicationShutdown 
     this.tables.set(this.key(tenantId, roomId), {
       tenantId,
       roomId,
-      users: [now.seats[0]!, now.seats[1]!],
+      users: [...now.seats],
       room,
-      s: liveCreate(room.game, { score: [...room.scores] as [number, number], left: room.left }),
-      hands: [hand(), hand()],
+      s: liveCreate(room.game, {
+        score: [...room.scores],
+        left: room.left,
+        seats: now.seats.length,
+        track: room.track,
+        out: room.drop,
+      }),
+      hands: now.seats.map(hand),
+      out: new Set(room.drop),
+      begun: false,
+      quiet: 0,
       from,
       steps: 0,
       last: performance.now(),
@@ -245,24 +265,15 @@ export class GameLiveService implements OnModuleInit, BeforeApplicationShutdown 
       return;
     }
 
-    // Somebody's hands are gone: everything stands still for a while, then they lose.
-    const silent = g.hands.findIndex((h) => !h.now || at - h.at > LIVE_SILENT_MS);
-    if (silent >= 0) {
-      g.carry = 0;
-      for (const h of g.hands) if (!h.now || at - h.at > LIVE_SILENT_MS) h.waited += passed;
-      const out = g.hands.findIndex((h) => h.waited > LIVE_WAIT_MS);
-      if (out >= 0) return this.lost(g, out);
-      g.steps += 1;
-      if (g.steps % 12 === 0) this.show(g, silent);
-      // They may have left the game itself.
-      if (g.steps % (2 * LIVE_HZ) === 0) void this.check(g);
-      return;
-    }
+    if (!(liveDuel(g.room.game) ? this.both(g, at, passed) : this.gather(g, at, passed))) return;
 
     g.carry = Math.min(g.carry + passed, MAX_STEPS * LIVE_STEP_MS);
     while (g.carry >= LIVE_STEP_MS && g.s.phase !== 'over') {
       g.carry -= LIVE_STEP_MS;
-      const pads = g.hands.map((h): LivePad => ({ ...h.now!, hit: h.hit }));
+      // Who is away for a moment does nothing; who is out has nothing to say.
+      const pads = g.hands.map((h, i): LivePad =>
+        h.now && !g.out.has(i) && at - h.at <= LIVE_SILENT_MS ? { ...h.now, hit: h.hit } : NO_PAD,
+      );
       for (const h of g.hands) h.hit = 0;
       liveStep(g.room.game, g.s, pads);
       g.steps += 1;
@@ -273,30 +284,90 @@ export class GameLiveService implements OnModuleInit, BeforeApplicationShutdown 
         scores: [...g.s.score],
         left: 0,
         over: true,
-        winners: g.s.won === null ? [] : [g.s.won],
+        winners: liveWinners(g.s),
         reason: liveReason(g.room.game, g.s),
+        drop: [...g.out],
       });
       return;
     }
     if (!g.saving && (g.s.score.join() !== g.saved || at - g.savedAt > SAVE_MS)) void this.save(g);
   }
 
+  /** Two players. Somebody's hands are gone: everything stands still for a while, then they lose. */
+  private both(g: Table, at: number, passed: number): boolean {
+    const quiet = (h: Hand) => !h.now || at - h.at > LIVE_SILENT_MS;
+    const silent = g.hands.findIndex(quiet);
+    if (silent < 0) return true;
+    g.carry = 0;
+    for (const h of g.hands) if (quiet(h)) h.waited += passed;
+    const out = g.hands.findIndex((h) => h.waited > LIVE_WAIT_MS);
+    if (out >= 0) {
+      this.lost(g, out);
+      return false;
+    }
+    g.steps += 1;
+    if (g.steps % 12 === 0) this.show(g, silent);
+    // They may have left the game itself.
+    if (g.steps % (2 * LIVE_HZ) === 0) void this.check(g);
+    return false;
+  }
+
+  /** More than two play on without the one whose connection is gone; after a while that one is out. */
+  private gather(g: Table, at: number, passed: number): boolean {
+    const quiet = g.hands.map((h, i) => !g.out.has(i) && (!h.now || at - h.at > LIVE_SILENT_MS));
+    const silent = quiet.filter(Boolean).length;
+    if (!g.begun) {
+      if (silent && at - g.from < GATHER_MS) {
+        g.carry = 0;
+        g.steps += 1;
+        if (g.steps % 12 === 0) this.show(g, quiet.indexOf(true));
+        return false;
+      }
+      g.begun = true;
+    }
+    if (!silent) return true;
+    g.hands.forEach((h, i) => {
+      if (!quiet[i]) return;
+      h.waited += passed;
+      if (h.waited > LIVE_WAIT_MS) this.gone(g, [i]);
+    });
+    // Who presses Leave falls silent as well: the room knows.
+    if (++g.quiet % (2 * LIVE_HZ) === 0) void this.check(g);
+    // Nobody at all is there: it stands still.
+    if (g.s.phase !== 'over' && silent + g.out.size >= g.hands.length) {
+      g.carry = 0;
+      return false;
+    }
+    return true;
+  }
+  private gone(g: Table, seats: number[]) {
+    for (const i of seats) {
+      if (g.out.has(i)) continue;
+      g.out.add(i);
+      liveOut(g.room.game, g.s, i);
+    }
+  }
+
   private show(g: Table, waiting = -1) {
     this.realtime.toPlayers(g.tenantId, g.users, {
       roomId: g.roomId,
       s: livePack(g.s),
-      n: [g.hands[0].n, g.hands[1].n],
+      n: g.hands.map((h) => h.n),
       wait:
-        waiting < 0
-          ? null
-          : { seat: waiting, ms: Math.max(0, Math.round(LIVE_WAIT_MS - g.hands[waiting]!.waited)) },
+        waiting < 0 ? null : { seat: waiting, ms: Math.max(0, Math.round(this.waits(g, waiting))) },
     });
+  }
+
+  private waits(g: Table, seat: number) {
+    return liveDuel(g.room.game)
+      ? LIVE_WAIT_MS - g.hands[seat]!.waited
+      : GATHER_MS - (Date.now() - g.from);
   }
 
   private lost(g: Table, seat: number) {
     // Both gone: the score stands.
     const both = g.hands.every((h) => !h.now || Date.now() - h.at > LIVE_SILENT_MS);
-    const [a, b] = g.s.score;
+    const [a = 0, b = 0] = g.s.score;
     const winners = !both ? [1 - seat] : a === b ? [] : [a > b ? 0 : 1];
     this.finish(g, {
       scores: [...g.s.score],
@@ -326,12 +397,13 @@ export class GameLiveService implements OnModuleInit, BeforeApplicationShutdown 
       over: false,
       winners: [],
       reason: '',
+      drop: [...g.out],
     };
     try {
       const doc = await this.games.apply(
         g.tenantId,
         g.roomId,
-        g.users[0],
+        g.users[0]!,
         { action: 'tick' },
         true,
         { live },
@@ -340,6 +412,7 @@ export class GameLiveService implements OnModuleInit, BeforeApplicationShutdown 
         g.savedAt = Date.now();
         g.saved = end ? 'over' : scores.join();
         if (doc.status !== 'active' && !end) this.drop(g);
+        else this.gone(g, (doc.state as LiveRoomState).drop ?? []);
       }
     } catch (e) {
       this.log.warn(`live game ${g.roomId} not saved: ${String(e)}`);
@@ -351,9 +424,11 @@ export class GameLiveService implements OnModuleInit, BeforeApplicationShutdown 
   private async check(g: Table) {
     const doc = await this.db
       .for(g.tenantId)
-      .game_rooms.findOne({ _id: g.roomId }, { projection: { status: 1 } })
+      .game_rooms.findOne({ _id: g.roomId }, { projection: { status: 1, state: 1 } })
       .catch(() => undefined);
-    if (doc !== undefined && doc?.status !== 'active') this.drop(g);
+    if (doc === undefined || g.done || g.end) return;
+    if (doc?.status !== 'active') this.drop(g);
+    else this.gone(g, (doc.state as LiveRoomState).drop ?? []);
   }
 
   /** Still ours? Another process may have it after a long stall here. */

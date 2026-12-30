@@ -10,6 +10,7 @@ import { Text } from '../../Text';
 import { Sheet } from './Battle';
 import { STAGE, StageButton } from './MatchLayer';
 import { LABEL } from './Online';
+import { Medal } from '../Prize';
 import { PlayerFace, recordLine } from './PlayerFace';
 
 const RESULT = {
@@ -180,8 +181,9 @@ export function GamingProfileSheet({
                       accessible
                       accessibilityLabel={`${b.title}. ${b.description}`}
                     >
-                      <Text variant="label">
-                        {b.emoji} {b.title}
+                      <Medal id={b.id} emoji={b.emoji} />
+                      <Text variant="meta" style={{ textAlign: 'center', fontWeight: '600' }}>
+                        {b.title}
                       </Text>
                     </View>
                   ))}
@@ -258,6 +260,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  badge: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  badge: { width: 96, borderRadius: 16, padding: 10, gap: 6, alignItems: 'center' },
   result: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 2 },
 });

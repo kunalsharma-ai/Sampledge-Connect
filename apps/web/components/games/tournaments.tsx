@@ -444,7 +444,8 @@ function TournamentPage({
     <div className="flex flex-col gap-4" data-testid="tournament-page">
       {back}
       <section className="rounded-3xl bg-gradient-to-br from-[#B45309] via-[#7C3AED] to-[#0F172A] p-5 text-white shadow-lg">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+        {/* The buttons stay on the left: notices come in at the top right and would cover them. */}
+        <div className="flex flex-col items-start gap-4">
           <div className="min-w-0">
             <span
               className={cn('rounded-full px-2 py-0.5 text-meta font-bold', STATUS_CLASS[t.status])}

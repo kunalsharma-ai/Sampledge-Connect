@@ -1,4 +1,4 @@
-import { DIFFICULTIES, DIFFICULTY_LABELS, HUB_GAME_BY_ID, isLiveGame, type Difficulty } from '@sampledge/contracts'; // prettier-ignore
+import { DIFFICULTIES, DIFFICULTY_LABELS, HUB_GAME_BY_ID, isLiveGame, practiceNames, type Difficulty } from '@sampledge/contracts'; // prettier-ignore
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
@@ -52,7 +52,7 @@ function Practice() {
           key={level}
           game={game}
           seat={0}
-          names={['You', 'Computer']}
+          names={practiceNames(game)}
           practice={level}
           maxHeight={Math.round(height * 0.58)}
           onHold={(on) => setScrollOn(!on)}
