@@ -65,6 +65,7 @@ import {
 } from './stages';
 import { TournamentsTab, WeeklyCups } from '../games/tournaments';
 import { PlayerRankCard } from '../ranks/rank-card';
+import { GamingProfileScreen, ProfileButton } from '../gaming-profile/screen';
 import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from '../games/match/arena';
 import { useFinder, useSoloPresence } from '../games/match/finder';
 import { OnlinePlayersCard } from '../games/match/online';
@@ -91,6 +92,7 @@ type View =
   | { kind: 'battle'; roomId: string }
   | { kind: 'content' }
   | { kind: 'arena' }
+  | { kind: 'profile' }
   | { kind: 'cups'; id: string | null };
 
 const LEVEL_KEY = 'sc.brain.level';
@@ -204,6 +206,12 @@ export function BrainArenaScreen({
         />
       </div>
     );
+  else if (view.kind === 'profile')
+    body = (
+      <div className="mx-auto flex w-full max-w-6xl flex-col p-4 pb-10 sm:p-6">
+        <GamingProfileScreen back="Brain Arena" onBack={() => setView({ kind: 'landing' })} />
+      </div>
+    );
   else if (view.kind === 'cups')
     body = (
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-10 sm:p-6">
@@ -269,6 +277,7 @@ export function BrainArenaScreen({
           </>
         }
         data={data}
+        onProfile={() => setView({ kind: 'profile' })}
         onCategory={(id) => setView({ kind: 'category', id })}
         onGame={(id, from) => setView({ kind: 'game', id, from })}
         onExtra={(id) => setView({ kind: 'extra', id })}
@@ -335,6 +344,7 @@ export function BrainArenaScreen({
 function Landing({
   hero,
   data,
+  onProfile,
   onCategory,
   onGame,
   onExtra,
@@ -344,6 +354,7 @@ function Landing({
   /** Find an Opponent, above everything else. */
   hero: React.ReactNode;
   data: BrainOverview;
+  onProfile: () => void;
   onCategory: (id: BrainCategoryId) => void;
   onGame: (id: string, from: BrainCategoryId) => void;
   onExtra: (id: string) => void;
@@ -380,6 +391,7 @@ function Landing({
             score is checked by the server.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
+            <ProfileButton onClick={onProfile} />
             <WalletButton />
             <PointsNote onColour />
           </div>

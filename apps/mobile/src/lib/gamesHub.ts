@@ -10,6 +10,13 @@ import {
   type OnlinePlayers,
   type GamingProfile,
   type MyMatches,
+  type GamingNameCheck,
+  type MatchLog,
+  type MyGamingProfile,
+  type PlayerBoard,
+  type PlayerBoardId,
+  type PlayerCardPrefs,
+  type ProfileSection,
   type MyParty,
   type PartyInviteRequest,
   type PartyPlayRequest,
@@ -202,6 +209,22 @@ export function useGamesApi() {
         report: (id: string, b: { reason: string; details?: string; userId?: string }) =>
           call<{ ok: true }>('POST', `/v1/games/match/rooms/${id}/report`, b),
         /** Gaming Party (docs/multiplayer.md → Gaming Party). */
+        /** My Gaming Profile (docs/gaming-profile.md). */
+        me: () => call<MyGamingProfile>('GET', '/v1/games/match/me'),
+        checkName: (name: string) =>
+          call<GamingNameCheck>('GET', `/v1/games/match/me/name?${new URLSearchParams({ name })}`),
+        saveCard: (p: PlayerCardPrefs) =>
+          call<PlayerCardPrefs>('POST', '/v1/games/match/me/card', p),
+        log: (section: ProfileSection, before?: string | null) =>
+          call<MatchLog>(
+            'GET',
+            `/v1/games/match/me/log?${new URLSearchParams({ section, ...(before ? { before } : {}) })}`,
+          ),
+        board: (board: PlayerBoardId, game?: string) =>
+          call<PlayerBoard>(
+            'GET',
+            `/v1/games/match/boards?${new URLSearchParams({ board, ...(game ? { game } : {}) })}`,
+          ),
         party: () => call<MyParty>('GET', '/v1/games/match/party'),
         partyCreate: () => call<MyParty>('POST', '/v1/games/match/party', {}),
         partyInvite: (r: PartyInviteRequest) =>

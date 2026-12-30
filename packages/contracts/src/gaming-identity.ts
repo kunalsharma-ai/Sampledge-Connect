@@ -105,8 +105,8 @@ export function playerIdFrom(bytes: Uint8Array): string {
 
 export const CARD_LOOKS = [
   { id: 'night', title: 'Night', colors: ['#0f172a', '#3b2a8c'] },
-  { id: 'teal', title: 'Teal', colors: ['#053b3c', '#0f8a78'] },
-  { id: 'sunset', title: 'Sunset', colors: ['#7a1f3d', '#c2571a'] },
+  { id: 'teal', title: 'Teal', colors: ['#053b3c', '#0d7768'] },
+  { id: 'sunset', title: 'Sunset', colors: ['#7a1f3d', '#b84f14'] },
   { id: 'royal', title: 'Royal', colors: ['#3b0f6b', '#8b2fc9'] },
   { id: 'ocean', title: 'Ocean', colors: ['#0b2a5b', '#1173b8'] },
   { id: 'forest', title: 'Forest', colors: ['#10331f', '#3a7d3a'] },

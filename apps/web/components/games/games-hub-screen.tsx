@@ -3,7 +3,6 @@ import * as React from 'react';
 import { WalletButton } from '../coin/wallet';
 import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
 import { isConnect } from '@/lib/connect-mode';
-import { ShareButton, SharedLinks } from './share-dialog';
 import { ChessOptions, readChessChoice, type ChessChoice } from './chess-options';
 import { LookPicker } from './look-picker';
 import {
@@ -55,7 +54,6 @@ import {
   type InvitablePeople,
   type InvitablePerson,
   type LeaderboardRow,
-  type MyGames,
   type UnfinishedGame,
   type RoomView,
 } from '@sampledge/contracts';
@@ -74,12 +72,11 @@ import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { useGamesApi, useGamesHub, usePlayerName } from '@/lib/games-hub';
 import { avatarOf, avatarUrl, nameOf } from '../workspace/helpers';
-import { OutcomePill, PerGameRecords, RecordCard } from './my-record';
 import { LocalRunner, RoomScreen, SoloRunner, type SoloExtra } from './play';
 import { JigdiPicturePicker } from './jigdi-board';
 import { ContinuePlaying } from './continue-playing';
 import { ChallengesTab, CompetitionAdmin } from './challenges';
-import { GamingDashboardPanel, MissionsAdmin, MissionsTab } from './missions';
+import { MissionsAdmin, MissionsTab } from './missions';
 import { TeamsAdmin, TeamsTab } from './teams';
 import { TournamentsAdmin, TournamentsTab, WeeklyCups } from './tournaments';
 import { FameAdmin, HallOfFameTab, TrophiesTab } from './fame';
@@ -87,12 +84,12 @@ import { GamesControlCentre } from './control-centre';
 import { CompanyBoard, RewardTableCard } from './company-board';
 import { GameChatPanel } from './game-chat';
 import { DiscoverTab } from './discover';
-import { Achievements } from '../ranks/achievements';
 import { PlayerRankCard } from '../ranks/rank-card';
+import { GamingProfileScreen, ProfileButton } from '../gaming-profile/screen';
 import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from './match/arena';
 import { useFinder } from './match/finder';
 import { OnlinePlayersCard } from './match/online';
-import { PlayerNameCard, PlayerNamesAdmin } from './player-name';
+import { PlayerNamesAdmin } from './player-name';
 import { GameArt, LevelPicker } from './game-art';
 import { GuideButton, GuideTab } from './game-guide';
 import { RankCard } from '../rankings/rank-card';
@@ -314,10 +311,10 @@ export function GamesHubScreen({
                 <FloatingFind section="games" />
               </>
             ) : null}
-            <HubHeader hub={hub} tab={tab} setTab={setTab} isOwner={isOwner} />
-            {hub?.settings.enabled && (tab === 'play' || tab === 'me') ? (
-              <PlayerRankCard system="games" />
-            ) : null}
+            {tab === 'me' ? null : (
+              <HubHeader hub={hub} tab={tab} setTab={setTab} isOwner={isOwner} />
+            )}
+            {hub?.settings.enabled && tab === 'play' ? <PlayerRankCard system="games" /> : null}
             {hub?.settings.enabled && (tab === 'play' || tab === 'leaderboard') ? (
               <RankCard board="games" />
             ) : null}
@@ -333,8 +330,7 @@ export function GamesHubScreen({
               tab === 'teams' ||
               tab === 'challenges' ||
               tab === 'leaderboard' ||
-              tab === 'trophies' ||
-              tab === 'me') ? (
+              tab === 'trophies') ? (
               <PointsNote className="self-start" />
             ) : null}
             {hub && !hub.settings.enabled ? (
@@ -409,10 +405,12 @@ export function GamesHubScreen({
             ) : null}
             {hub && tab === 'leaderboard' ? <LeaderboardTab hub={hub} /> : null}
             {hub && tab === 'me' ? (
-              <>
-                <GamingDashboardPanel onMissions={() => setTab('missions')} />
-                <MeTab onResume={resume} />
-              </>
+              <GamingProfileScreen
+                back="Games"
+                onBack={() => setTab('play')}
+                onResume={resume}
+                onMissions={() => setTab('missions')}
+              />
             ) : null}
             {hub && hub.settings.enabled && tab === 'guide' ? (
               <GuideTab games={hub.games} onPlay={setDetail} />
@@ -475,7 +473,7 @@ function HubHeader({
     { id: 'fame', label: 'Hall of Fame', icon: <Landmark /> },
     { id: 'challenges', label: 'Challenges', icon: <Swords /> },
     { id: 'leaderboard', label: 'Leaderboard', icon: <Trophy /> },
-    { id: 'me', label: 'My dashboard', icon: <Medal /> },
+    { id: 'me', label: 'My Gaming Profile', icon: <Medal /> },
     { id: 'guide', label: 'Game guide', icon: <BookOpen /> },
     ...(isOwner ? [{ id: 'admin' as Tab, label: 'Game settings', icon: <Settings2 /> }] : []),
   ];
@@ -496,6 +494,7 @@ function HubHeader({
             {isConnect() ? 'your connections' : 'your colleagues and friends'}.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
+            <ProfileButton onClick={() => setTab('me')} />
             <WalletButton />
             <PointsNote onColour />
           </div>
@@ -1584,157 +1583,6 @@ function LeaderboardTab({ hub }: { hub: GamesHub }) {
           ))}
         </div>
       ) : null}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------- my stats
-
-function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
-  const pn = usePlayerName();
-  const api = useGamesApi();
-  const { directory } = useEngine();
-  const [me, setMe] = React.useState<MyGames | null>(null);
-  const load = React.useCallback(() => void api.me().then(setMe), [api]);
-  React.useEffect(load, [load]);
-  useEngineChange(['games'], load);
-  if (!me) return <div className="p-10 text-center text-text-muted">Loading…</div>;
-  const s = me.stats;
-  const earned = me.achievements.filter((a) => a.earnedAt).length;
-  const setPrefs = (p: Partial<MyGames['prefs']>) =>
-    void api.setPrefs({ ...me.prefs, ...p }).then((prefs) => setMe({ ...me, prefs }));
-  return (
-    <div className="flex flex-col gap-6">
-      <PlayerNameCard />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <BigStat label="SampCoins" value={s.points} accent="#6366F1" />
-        <BigStat label="Wins" value={s.wins} accent="#16A34A" />
-        <BigStat label="Played" value={s.played} accent="#0EA5E9" />
-        <BigStat label="Best daily streak" value={s.bestStreak} accent="#F59E0B" suffix=" days" />
-      </div>
-      <RecordCard stats={s} />
-      <div className="flex flex-wrap items-center gap-2" data-testid="share-mine">
-        <span className="text-label font-semibold">Share outside SampConnect</span>
-        <ShareButton kind="record" label="My record" disabled={!s.record.completed} />
-        <ShareButton
-          kind="streak"
-          label="My streak"
-          disabled={s.streak < 2 && s.record.winStreak < 2}
-        />
-        <ShareButton kind="rank" label="My place this week" disabled={!s.rankThisWeek} />
-        <SharedLinks />
-      </div>
-      <ContinuePlaying onResume={onResume} onStarted={onResume} />
-      <section>
-        <SectionTitle
-          icon={<Medal />}
-          title="Achievements"
-          sub={`${earned} of ${me.achievements.length} earned`}
-        />
-        <Achievements
-          items={me.achievements}
-          share={(a) => <ShareButton kind="achievement" refId={a.id} what={a.title} />}
-        />
-      </section>
-      {s.perGame.length ? (
-        <section>
-          <SectionTitle icon={<Trophy />} title="By game" />
-          <PerGameRecords stats={s} />
-        </section>
-      ) : null}
-      <section>
-        <SectionTitle icon={<Gamepad2 />} title="Recent games" />
-        {me.history.length ? (
-          <div className="overflow-hidden rounded-2xl border border-border bg-surface">
-            {me.history.slice(0, 20).map((h) => (
-              <div
-                key={h.id}
-                className="flex items-center gap-3 border-b border-border px-4 py-2.5 last:border-0"
-              >
-                <span className="text-xl">{anyGameById(h.game)?.emoji}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-label font-medium">
-                    {hubGameTitle(h.game)}
-                    {h.with.length ? (
-                      <span className="text-text-muted">
-                        {' '}
-                        with{' '}
-                        {h.with.map((u) => pn(u, nameOf(u, directory)).split(' ')[0]).join(', ')}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="block truncate text-meta text-text-muted">{h.summary}</span>
-                </span>
-                <OutcomePill outcome={h.outcome} />
-                <span className="w-14 text-right text-meta font-semibold tabular-nums">
-                  +{h.points}
-                </span>
-                {h.outcome === 'left' ? (
-                  <span className="w-9" />
-                ) : (
-                  <ShareButton kind="result" refId={h.id} what={hubGameTitle(h.game)} />
-                )}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <StateView state="empty" title="No games yet" description="Your results show here." />
-        )}
-      </section>
-      <section className="rounded-2xl border border-border bg-surface p-4">
-        <div className="mb-2 text-label font-semibold">Game privacy</div>
-        <label className="flex items-center gap-2 py-1 text-body">
-          <input
-            type="checkbox"
-            checked={me.prefs.leaderboards}
-            onChange={(e) => setPrefs({ leaderboards: e.target.checked })}
-          />
-          Show me on leaderboards
-        </label>
-        <label className="flex items-center gap-2 py-1 text-body">
-          <input
-            type="checkbox"
-            checked={me.prefs.invites === 'everyone'}
-            onChange={(e) => setPrefs({ invites: e.target.checked ? 'everyone' : 'nobody' })}
-          />
-          Let people invite me to games
-        </label>
-        <label className="flex items-center gap-2 py-1 text-body">
-          <input
-            type="checkbox"
-            checked={me.prefs.pointAlerts}
-            onChange={(e) => setPrefs({ pointAlerts: e.target.checked })}
-          />
-          Tell me what each game earned (quietly, in Notifications)
-        </label>
-        <label className="flex items-center gap-2 py-1 text-body">
-          <input
-            type="checkbox"
-            checked={me.prefs.rankAlerts}
-            onChange={(e) => setPrefs({ rankAlerts: e.target.checked })}
-          />
-          Tell me when I enter the top 10, reach #1 or someone overtakes me
-        </label>
-        <label className="flex items-center gap-2 py-1 text-body">
-          <input
-            type="checkbox"
-            checked={me.prefs.competitionAlerts}
-            onChange={(e) => setPrefs({ competitionAlerts: e.target.checked })}
-          />
-          Tell me about tournaments, team invites and team battles
-        </label>
-        <label className="flex items-center gap-2 py-1 text-body">
-          <input
-            type="checkbox"
-            checked={me.prefs.cheerAlerts}
-            onChange={(e) => setPrefs({ cheerAlerts: e.target.checked })}
-          />
-          Tell me when someone cheers for me
-        </label>
-        <div className="mt-1 text-meta text-text-muted">
-          Game notifications and their sound are in Settings → Notifications → Games.
-        </div>
-      </section>
     </div>
   );
 }

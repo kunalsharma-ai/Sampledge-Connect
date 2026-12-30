@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { CardButton } from '../../components/games/PlayerCard';
 import { WalletButton } from '../../components/coin/Wallet';
 import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../../components/rewards/Policy';
 import { OnlinePlayersCard } from '../../components/games/match/Online';
@@ -150,6 +151,14 @@ function Landing({ data }: { data: BrainOverview | null }) {
           <HeroStat label="SampCoins" value={data?.totals.points ?? '–'} />
           <HeroStat label="Days" value={data?.totals.days ?? '–'} />
           <HeroStat label="Streak" value={data ? `${data.totals.streak}🔥` : '–'} />
+        </View>
+        <View style={{ flexDirection: 'row', marginTop: space.sm }}>
+          <CardButton
+            title="My Gaming Profile"
+            icon="game-controller"
+            testID="open-gaming-profile"
+            onPress={() => router.push('/games/profile')}
+          />
         </View>
         <WalletButton style={{ marginTop: space.sm }} />
         <PointsNote onColour style={{ marginTop: space.sm }} />
