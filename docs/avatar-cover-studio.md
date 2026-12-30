@@ -1,0 +1,54 @@
+# Avatar & Cover Studio
+
+Click your photo or your cover on your profile, choose, see it, press **Apply**. The same window opens in the full app
+and for members of the panels: on the profile page, in the profile sheet and from Edit profile → Photos. It
+loads only when somebody opens it (`apps/web/components/look/look-studio.tsx`).
+
+## What is in it
+
+- **Photo**: more than 300 designs on shelves (anime style, 3D, cartoon, emoji art, gaming, artistic, animated),
+  your initials, your own picture with cropping, and a way into the [3D Avatar Studio](avatar-studio.md). Search, mood
+  and colour filters, favourites and recent. Colour, ten frames, and a movement.
+- **Cover**: 65 designs, or your own picture with [moving and zooming](profiles.md). Drawn covers take any of the ten
+  colours; every design takes up to 40 characters of text.
+- **Themes**: ten sets of cover, colour, frame and movement that go together. Your picture stays the one you chose.
+- **Wardrobe**: what you used before. The last 20 photos and 6 covers are kept, pinned ones longest. Only their owner
+  can load them.
+
+Nothing is sent before Apply. If saving fails, the window stays open with your choice.
+
+## How it works
+
+- `packages/contracts/src/profile-look.ts` has the ids, limits and themes; `apps/web/lib/look` draws. The browser makes a
+  normal picture (512 px photo under 160 KB, 1500×500 cover under 900 KB) and sends it to `PUT /v1/me/avatar` or
+  `PUT /v1/me/banner/image` with a `look` that says what was chosen. The frame is part of the picture, so it shows in
+  chats, lists and the phone app without any change there.
+- `apps/api/src/directory/look.service.ts` keeps the picture that is replaced. `GET /v1/me/look` answers with the
+  wardrobe, favourites and recent designs; see `look.controller.ts` for the rest. **Remove** photo or cover still deletes
+  it for good. Pictures from the 3D Avatar Studio aren't kept twice: that studio has its own list.
+- A frame on an uploaded photo is drawn into it. To change it later, upload the photo again.
+
+### Movement
+
+Float, breathe and glow are CSS on the photo of a profile page (`sc-look-*` in `globals.css`). Chats and lists show it
+still, and nobody who asked their device for less motion sees it move.
+
+## Safety
+
+An uploaded photo or cover goes through `MediaScreener` first: words in the picture, and copies of pictures that were
+blocked before. It does not understand what a picture shows; reports and moderation cover the rest.
+
+## Artwork and licences
+
+Only our own drawings and freely licensed art, listed with sources in
+[`apps/web/public/look/CREDITS.md`](../apps/web/public/look/CREDITS.md). No characters or logos of existing series. New
+artwork needs its licence there before it goes into `catalogue.ts`.
+
+## Not in the phone app
+
+The phone app shows the chosen photo, frame and cover. Choosing them there means opening SampConnect in the browser.
+
+## Checks
+
+`apps/web/lib/look/catalogue.test.ts`, `apps/api/test/profile-look.test.ts` and `apps/web/e2e/look-studio.spec.ts` (full app;
+panel members with `PANEL_NETWORK_KEY`, as in `connect.spec.ts`).

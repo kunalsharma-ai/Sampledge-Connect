@@ -16,6 +16,8 @@ Beyond the basics, a profile holds everything the big social apps ask for:
   up to 5 websites, skills (up to 50), languages with proficiency, interests (Facebook style),
   and personal details: gender, relationship status and hometown.
 
+Ready photos, covers, frames and the Wardrobe: [avatar-cover-studio.md](avatar-cover-studio.md).
+
 ## Opening a profile
 
 There is no separate "My profile" menu item (Kunal, 2026-12-10): profiles open from photos and

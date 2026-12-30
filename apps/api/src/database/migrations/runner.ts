@@ -124,6 +124,7 @@ import { gameBattlesMigration } from './203-game-battles.js';
 import { openCupsMigration } from './204-open-cups.js';
 import { gamePartiesMigration } from './205-game-parties.js';
 import { ownNewsMigration } from './206-own-news.js';
+import { wardrobeMigration } from './214-wardrobe.js';
 import { playerRanksMigration } from './216-player-ranks.js';
 import { gameMatchingMigration } from './192-game-matching.js';
 import { networkRedesignMigration } from './173-network-redesign.js';
@@ -351,6 +352,7 @@ export const MIGRATIONS: Migration[] = [
   openCupsMigration,
   gamePartiesMigration,
   ownNewsMigration,
+  wardrobeMigration,
   playerRanksMigration,
 ];
 
