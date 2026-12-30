@@ -97,7 +97,8 @@ its maker and licence stand under it. **Report a mistake** sends a correction to
 
 ### News
 
-Daily Global News shows the last 24 hours, and **no news is stored** (Kunal, 2026-12-30). Code:
+Daily Global News shows the last 7 days, the last 24 hours on top and "Earlier this week" below, and **no news is
+stored** (Kunal, 2026-12-30). Code:
 `packages/contracts/src/learning-news.ts`, `apps/api/src/learning/news.service.ts` (reading and answering),
 `news-store.ts` (memory), `news-feed.ts` (RSS and Atom), `news-country.ts`, `news-body.ts`, and on the web
 `news.tsx`, `news-country.tsx`, `news-photo.tsx`, `story.tsx` and `article.tsx`.
@@ -106,20 +107,23 @@ Daily Global News shows the last 24 hours, and **no news is stored** (Kunal, 202
   after a restart it reads the feeds again. Nothing goes to MongoDB, Redis or a disk: no headline, text, picture,
   list or reading history. News and pictures are answered with `Cache-Control: no-store`, and the browser keeps
   nothing about a story. MongoDB holds only the sources, their switches, the policy, a person's choices (country,
-  languages, follows) and, for two days, the bare id of a story that the console hid or put on top. Migration 203
+  languages, follows) and, for eight days, the bare id of a story that the console hid or put on top. Migration 203
   removes what earlier versions kept.
 - **Refresh**: each server reads the feeds every 30 minutes; the page asks again every 30 minutes while it is open,
-  and on the button. A story leaves when it is 24 hours old. A story without a date is not taken. The same address
-  or headline is shown once. A feed that fails keeps its stories until they are 24 hours old, and the console says why.
+  and on the button. A story leaves when it is 7 days old; "Breaking" is only of the last day. A story without a date is not taken. The same address
+  or headline is shown once. A feed that fails keeps its stories until they are 7 days old, and the console says why.
 - **Country**: found by rule from names in the headline and first lines, then from the source (`country`), then from
   the country a source mostly writes about (`mostly`). A country shows only its own stories; when there are none the
   page says so and fills nothing in. A default country is kept with the person.
 - **Categories** come from the source and from words in the headline: rules, no AI. Country, category, language,
-  publisher and search work together. Nothing is translated.
+  publisher and search work together. Nothing is translated: what answers the same question in languages
+  somebody did not choose stands in "In other languages" at the end of the page (`other=1`).
 - **Sources**: only free feeds whose terms allow this without asking anybody; `LEARN_NEWS_SOURCES` says which, under
-  which licence, where the terms are and when they were read. For India: BOOM, 360info, India Development Review and
-  Global Voices India. Left out: PIB and PMIndia (their servers refuse automated readers), RBI (links need written
-  permission), Google News, the BBC, UN News, WHO and most newspapers.
+  which licence, where the terms are and when they were read. For India: BOOM, Factly (English, Telugu), 360info, India
+  Development Review and Global Voices India. Public bodies: GOV.UK by department, the European Commission, and the US
+  State Department, Federal Reserve and FDA. Left out: PIB and PMIndia (their servers refuse automated readers), RBI (links need written
+  permission), Google News, the BBC, UN News, WHO and most newspapers. SciDev.Net allows it, but its feed answers our server with a check page; NIH
+  refuses to show its terms to one.
 - **Credit**: every story names its publisher, its time and a link to the original, and "Sources and credits" under the
   page lists every publisher with its licence. The whole text is here only where the licence allows it (`whole`).
 - **Pictures**: the publisher's own only where its licence allows it (`pictures`), fetched by the server and never
@@ -410,7 +414,7 @@ six continents, every category, a saved thing, a round and a path.
 
 `learning-covers.test.ts` checks the covers, `cover-type.test.ts` that every title fits, and
 `apps/api/test/learning-read.test.ts` highlights, notes, lists and who may see them.
-`apps/api/test/learning-news.test.ts` checks the country filter, the 24 hours, a failing feed, the host lock and that no
+`apps/api/test/learning-news.test.ts` checks the country filter, the 7 days, other languages, a failing feed, the host lock and that no
 headline is anywhere in MongoDB or Redis.
 
 ## Not yet
