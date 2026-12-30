@@ -7,6 +7,8 @@ import {
   type OpenCard,
   type PublicCard,
   type PublicWorldEvent,
+  AVATAR_CODE,
+  type PublicShownAvatar,
 } from '@sampledge/contracts';
 
 /**
@@ -40,6 +42,11 @@ export async function fetchPublicCard(code: string): Promise<PublicCard | null> 
 /** A shared score or achievement (docs/game-sharing.md). */
 export async function fetchGameShare(code: string): Promise<GameShareCard | null> {
   return GAME_SHARE_CODE.test(code) ? get<GameShareCard>(`/v1/game-share/${code}`) : null;
+}
+
+/** An avatar somebody shares by link (docs/avatar-cover-studio.md). */
+export async function fetchShownAvatar(code: string): Promise<PublicShownAvatar | null> {
+  return AVATAR_CODE.test(code) ? get<PublicShownAvatar>(`/v1/avatar-share/${code}`) : null;
 }
 
 /** A shared greeting card (docs/creative-studio.md); looking for a preview isn't counted. */

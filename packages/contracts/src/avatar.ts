@@ -865,8 +865,8 @@ export interface AvatarShot {
   expression: AvatarExpression;
   /** 'none' = a still picture. */
   motion: AvatarAnimation;
-  /** Head and shoulders, or from the waist up with room for effects (stickers). */
-  view: 'portrait' | 'sticker';
+  /** Head and shoulders, from the waist up with room for effects (stickers), or head to toe. */
+  view: 'portrait' | 'sticker' | 'full';
   hat?: 'party-hat' | 'santa-hat' | null;
 }
 /** Moves are for the whole body: small pictures keep the pose, and stay the same picture. */

@@ -13,7 +13,8 @@ export function backdropUrl(c: Pick<Character, 'scene' | 'palette'>, thumb = fal
 export const backdropCss = (c: Pick<Character, 'scene' | 'palette'>) =>
   c.scene === 'none' ? undefined : paletteCss(c.palette);
 
-async function backdrop(g: CanvasRenderingContext2D, c: Character, w: number, h: number) {
+/** Paints the scene over a whole canvas; nothing for a see-through character. */
+export async function backdrop(g: CanvasRenderingContext2D, c: Character, w: number, h: number) {
   if (c.scene === 'none') return;
   paintPalette(g, c.palette, Math.max(w, h));
   const d = coverDesign(c.scene);

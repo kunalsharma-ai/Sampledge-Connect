@@ -379,6 +379,13 @@ export class TenantDb {
     return this.db.collection<TenantCollections['messages']>('messages');
   }
 
+  /** A shared avatar by its public code (any tenant). */
+  shownAvatarByCode(code: string) {
+    return this.db
+      .collection<TenantCollections['shown_avatars']>('shown_avatars')
+      .findOne({ code });
+  }
+
   /** A shared score by its public code (any tenant). */
   gameShareByCode(code: string) {
     return this.db.collection<TenantCollections['game_shares']>('game_shares').findOne({ code });
@@ -574,6 +581,8 @@ export class TenantDb {
       search_history: c('search_history'),
       user_avatars: c('user_avatars'),
       user_characters: c('user_characters'),
+      shown_avatars: c('shown_avatars'),
+      shown_avatar_likes: c('shown_avatar_likes'),
       profile_endorsements: c('profile_endorsements'),
       social_spheres: c('social_spheres'),
       social_highlights: c('social_highlights'),

@@ -1,6 +1,7 @@
 'use client';
 import { StatusAvatarCard } from '@/components/avatar/status';
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import { isConnect } from '@/lib/connect-mode';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -62,6 +63,12 @@ import { useCallChoices } from '@/lib/features';
 import { Pills } from '../network/my-network';
 import { MutualButton } from '../network/person-card';
 import { AccountStatusCard } from '../safety/account-status';
+
+/** Its artwork loads with it, not with the app. */
+const AvatarShowcase = dynamic(
+  () => import('@/components/avatar/gallery').then((m) => m.AvatarShowcase),
+  { ssr: false },
+);
 
 export { bannerGradient } from './profile-cover';
 
@@ -632,6 +639,7 @@ function ProfileBody({
             {tab === 'about' ? (
               <div className="flex flex-col gap-4">
                 <AboutCards p={p} onEdit={mine ? onEdit : undefined} />
+                {open ? <AvatarShowcase userId={p.userId} mine={mine} /> : null}
                 {sphere.data?.linked ? (
                   <SocialSphereView
                     p={p}

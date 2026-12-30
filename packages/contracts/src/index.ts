@@ -294,3 +294,4 @@ export * from './benefit-art.js';
 export * from './benefits.js';
 export * from './profile-look.js';
 export * from './character.js';
+export * from './avatar-gallery.js';

@@ -2320,6 +2320,32 @@ export interface UserCharacterDoc extends TenantOwned {
   updatedAt: Date;
 }
 
+/** An avatar somebody shows to others (docs/avatar-cover-studio.md → Showing your avatars). */
+export interface ShownAvatarDoc extends TenantOwned {
+  userId: string;
+  kind: '2d' | '3d';
+  /** Its parts, by kind. */
+  look?: import('@sampledge/contracts').Character;
+  spec?: import('@sampledge/contracts').AvatarSpec;
+  name: string;
+  showcase: boolean;
+  gallery: boolean;
+  credit: boolean;
+  remix: boolean;
+  sound: string | null;
+  /** Its public page. */
+  code: string | null;
+  likes: number;
+  createdAt: Date;
+  /** Taken out by a moderator. */
+  removedAt?: Date | null;
+}
+export interface ShownAvatarLikeDoc extends TenantOwned {
+  avatarId: string;
+  userId: string;
+  createdAt: Date;
+}
+
 export interface UserAvatarDoc extends TenantOwned {
   userId: string;
   /** Set when this picture is a group's icon (userId is who uploaded it). */
@@ -4838,6 +4864,8 @@ export interface TenantCollections {
   search_history: SearchHistoryDoc;
   user_avatars: UserAvatarDoc;
   user_characters: UserCharacterDoc;
+  shown_avatars: ShownAvatarDoc;
+  shown_avatar_likes: ShownAvatarLikeDoc;
   profile_endorsements: ProfileEndorsementDoc;
   social_spheres: SocialSphereDoc;
   social_highlights: SocialHighlightDoc;

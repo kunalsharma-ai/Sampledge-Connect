@@ -2558,6 +2558,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
           selfId={me}
           onOpenMine={() => setModule('profile')}
           onOpenAvatar={() => setModule('avatar')}
+          directChat={(id) => dmWith(id, true)}
           onOpenSettings={() => setModule('settings')}
         >
           <AiContext.Provider value={ai}>

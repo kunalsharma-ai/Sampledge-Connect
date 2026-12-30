@@ -49,6 +49,7 @@ import { coverBlob, drawCover, drawPhoto, paletteCss, photoData, svgUrl } from '
 import { scene } from '@/lib/look/scenes';
 import { prepareCover, useMyProfile } from '@/lib/profile';
 import { CoverEditor } from '../profile/cover-editor';
+import { AvatarGallery } from '../avatar/gallery';
 import { ProfileCover } from '../profile/profile-cover';
 import type { CharacterArt } from './character-studio';
 import { Chip, Label, Row, Swatches, focus } from './parts';
@@ -58,13 +59,14 @@ import { Chip, Label, Row, Swatches, focus } from './parts';
  * on your profile, apply. Nothing is sent before Apply, and the picture that is replaced goes to
  * the Wardrobe.
  */
-export type LookTab = 'photo' | 'cover' | 'identity' | 'wardrobe';
+export type LookTab = 'photo' | 'cover' | 'identity' | 'wardrobe' | 'gallery';
 
 const TABS: { id: LookTab; label: string; icon: React.ReactNode }[] = [
   { id: 'photo', label: 'Photo', icon: <UserRound /> },
   { id: 'cover', label: 'Cover', icon: <ImagePlus /> },
   { id: 'identity', label: 'Themes', icon: <Sparkles /> },
   { id: 'wardrobe', label: 'Wardrobe', icon: <Shirt /> },
+  { id: 'gallery', label: 'Gallery', icon: <Heart /> },
 ];
 
 type CoverDraft =
@@ -368,7 +370,7 @@ export default function LookStudio({
             <div
               role="tablist"
               aria-label="What to change"
-              className="flex shrink-0 gap-1 px-4 pb-2 md:px-5"
+              className="flex shrink-0 gap-0.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none] sm:gap-1 md:px-5"
             >
               {TABS.map((x) => (
                 <button
@@ -379,7 +381,7 @@ export default function LookStudio({
                   onClick={() => (setTab(x.id), setStyling(false))}
                   data-testid={`look-tab-${x.id}`}
                   className={cn(
-                    'flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-1.5 text-label transition-colors md:flex-none md:px-4 [&>svg]:size-4 [&>svg]:shrink-0 max-[420px]:[&>svg]:hidden',
+                    'flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 text-label transition-colors md:flex-none md:px-4 [&>svg]:size-4 [&>svg]:shrink-0 max-[420px]:[&>svg]:hidden',
                     focus,
                     tab === x.id
                       ? 'bg-accent font-semibold text-accent-fg'
@@ -462,6 +464,8 @@ export default function LookStudio({
                     });
                   }}
                 />
+              ) : tab === 'gallery' ? (
+                <AvatarGallery />
               ) : (
                 <Wardrobe
                   look={look}

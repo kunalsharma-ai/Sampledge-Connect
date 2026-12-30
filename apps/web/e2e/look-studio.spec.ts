@@ -400,6 +400,124 @@ async function avatar3d(page: Page, tag: string) {
   await shot('d8-profile');
 }
 
+/** Sharing: who sees an avatar, the gallery, the public link, pictures and files. */
+async function sharing(page: Page, tag: string, network: boolean) {
+  const shot = async (n: string) => {
+    if (!SHOTS) return;
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `${SHOTS}/${tag}-${n}.png` });
+  };
+  const look = page.getByTestId('look-studio');
+  const flat = page.getByTestId('character-studio');
+  const solid = page.getByTestId('avatar3d-studio');
+  const share = page.getByTestId('share-avatar');
+  const mine = look.getByTestId('my-shown-avatar');
+  const camera = page.getByRole('button', { name: 'Change your photo', exact: true }).last();
+  const gallery = async () => {
+    await camera.click();
+    await look.getByTestId('look-tab-gallery').click();
+  };
+  const name = `Rooftop ${RUN}`;
+
+  await camera.click();
+  await look.getByTestId('look-open-2d').click();
+  await flat.locator('[data-testid^="character-ready-"]').first().click();
+  await flat.getByTestId('character-share').click();
+  await share.getByTestId('share-name').fill(name);
+  if (network) await share.getByTestId('share-gallery').click();
+  else await expect(share.getByTestId('share-gallery')).toHaveCount(0);
+  await share.getByTestId('share-remix').click();
+  await share.getByTestId('share-sound-tone-chime').click();
+  await fits(page, 'share-avatar');
+  await shot('s1-share');
+  await share.getByTestId('share-save').click();
+  await expect(share).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // A 3D one, in the middle of its move.
+  await camera.click();
+  await look.getByTestId('look-open-3d').click();
+  await solid.getByRole('radio', { name: 'Seraph', exact: true }).click();
+  await expect(solid.getByTestId('avatar-stage')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 }); // prettier-ignore
+  await solid.getByRole('tab', { name: 'Moves', exact: true }).click();
+  await solid.getByRole('button', { name: 'Hero stand', exact: true }).click();
+  await solid.getByTestId('avatar-share').click();
+  await share.getByTestId('share-name').fill('Hero me');
+  if (network) await share.getByTestId('share-gallery').click();
+  await expect(share.locator('img').first()).toBeVisible({ timeout: 60_000 });
+  await shot('s2-share-3d');
+  await share.getByTestId('share-save').click();
+  await expect(share).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(solid).toHaveCount(0);
+
+  // On the profile.
+  await expect(page.getByTestId('avatar-showcase').getByText(name)).toBeVisible();
+  await page.getByTestId('avatar-showcase').scrollIntoViewIfNeeded();
+  await shot('s3-profile');
+
+  await gallery();
+  if (network) {
+    const card = look.getByTestId('shown-avatar').filter({ hasText: name });
+    await card.getByTestId('shown-like').click();
+    await expect(card.getByTestId('shown-like')).toHaveText('1');
+    await shot('s4-gallery');
+    await look.getByTestId('gallery-mine-liked').click();
+    await expect(look.getByTestId('shown-avatar')).toHaveCount(1);
+  }
+  await look.getByTestId('gallery-mine').click();
+  await expect(mine).toHaveCount(2);
+  await fits(page);
+  await shot('s5-mine');
+
+  // A link that anyone can open, with nothing but the avatar and a first name.
+  await mine.filter({ hasText: name }).getByTestId('shown-change').click();
+  await share.getByTestId('share-tab-send').click();
+  await share.getByTestId('share-make-link').click();
+  const url = (await share.getByTestId('share-url').textContent())!.trim();
+  expect(url).toMatch(/\/avatar\/[\w-]{16}$/);
+  await fits(page, 'share-avatar');
+  await shot('s6-send');
+  const guest = await page.context().browser()!.newContext();
+  const visitor = await guest.newPage();
+  await visitor.goto(url);
+  await expect(visitor.getByTestId('shared-avatar')).toContainText(name);
+  await expect(visitor.getByTestId('shared-avatar')).toContainText('by Asha');
+  expect(await visitor.content()).not.toMatch(/Demo panel|Asha (Rao|Demo)/);
+  if (SHOTS) await visitor.screenshot({ path: `${SHOTS}/${tag}-s7-public.png` });
+
+  // Pictures and the avatar file.
+  await share.getByTestId('share-tab-keep').click();
+  await shot('s8-keep');
+  const got = async (id: string) => {
+    const file = page.waitForEvent('download');
+    await share.getByTestId(id).click();
+    return file;
+  };
+  expect((await got('keep-picture')).suggestedFilename()).toMatch(/^Rooftop-.*\.png$/);
+  if (SHOTS) await (await got('keep-picture')).saveAs(`${SHOTS}/${tag}-s9-card.png`);
+  await share.getByTestId('keep-jpeg').click();
+  expect((await got('keep-picture')).suggestedFilename()).toMatch(/\.jpg$/);
+  const saved = await (await got('keep-file')).path();
+  await page.keyboard.press('Escape');
+  await expect(share).toHaveCount(0);
+  await look.getByTestId('gallery-file').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"app":"other"}') }); // prettier-ignore
+  await expect(page.getByText('That is not a SampConnect avatar file').first()).toBeVisible();
+  await look.getByTestId('gallery-file').setInputFiles({ name: 'mine.avatar.json', mimeType: 'application/json', buffer: readFileSync(saved) }); // prettier-ignore
+  await expect(flat.getByTestId('character-preview')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Closed again: the page is gone.
+  await gallery();
+  await look.getByTestId('gallery-mine').click();
+  await mine.filter({ hasText: name }).getByTestId('shown-remove').click();
+  await mine.getByTestId('shown-remove-sure').click();
+  await expect(mine).toHaveCount(1);
+  await visitor.reload();
+  await expect(visitor.getByText('This link is closed')).toBeVisible();
+  await guest.close();
+}
+
 test('the full app: photo and cover from the studio', async ({ page }, info) => {
   test.skip(!!KEY, 'this server is for panel members');
   await enterFull(page, info.project.name);
@@ -439,4 +557,43 @@ for (const panel of ['t2o', 'mfr', 'mho'])
     test.slow();
     await enterPanel(page, `demo-3d-${panel}-${info.project.name}`, info.project.name);
     await avatar3d(page, `${panel}-${info.project.name}`);
+  });
+
+test('the full app: sharing an avatar', async ({ page }, info) => {
+  test.skip(!!KEY, 'this server is for panel members');
+  test.slow();
+  await enterFull(page, `s-${info.project.name}`);
+  await sharing(page, `full-${info.project.name}`, false);
+  // Into a chat.
+  await page.getByTestId('my-shown-avatar').getByTestId('shown-change').click();
+  const share = page.getByTestId('share-avatar');
+  await share.getByTestId('share-tab-send').click();
+  await share.getByTestId('share-make-link').click();
+  await share.getByText('general', { exact: true }).click();
+  await share.getByTestId('share-send').click();
+  await expect(share).toHaveCount(0);
+  await expect(page.getByText('Avatar sent').first()).toBeVisible();
+  await page.goto('/app?s=messages');
+  await page.getByText('general', { exact: true }).first().click();
+  await expect(page.getByText(/Look at my avatar “Hero me”: .*\/avatar\//).first()).toBeVisible();
+});
+
+for (const panel of ['t2o', 'mfr', 'mho'])
+  test(`a ${panel} member: sharing an avatar`, async ({ page }, info) => {
+    test.skip(!KEY, 'needs an installation for panel members (PANEL_NETWORK_KEY)');
+    test.slow();
+    await enterPanel(page, `demo-share-${panel}-${info.project.name}`, info.project.name);
+    await sharing(page, `${panel}-${info.project.name}`, true);
+    // Somebody else starts their own from one that allows it.
+    await page.getByTestId('look-tab-gallery').waitFor();
+    await page.getByTestId('my-shown-avatar').getByTestId('shown-change').click();
+    await page.getByTestId('share-remix').click();
+    await page.getByTestId('share-save').click();
+    const other = await (await page.context().browser()!.newContext()).newPage();
+    await enterPanel(other, `demo-other-${panel}-${info.project.name}`, `o${info.project.name}`);
+    await other.getByRole('button', { name: 'Change your photo', exact: true }).last().click();
+    await other.getByTestId('look-tab-gallery').click();
+    await other.getByTestId('shown-remix').first().click();
+    await expect(other.getByTestId('avatar-stage')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 }); // prettier-ignore
+    await expect(other.getByTestId('avatar-save')).toBeEnabled();
   });
