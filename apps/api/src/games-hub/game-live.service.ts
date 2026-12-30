@@ -29,6 +29,8 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
 import { GamesHubService } from './games-hub.service.js';
 
+/** The game's own "Get ready" runs under the end of the match's 3, 2, 1. */
+const UNDER_COUNT_MS = 1_200;
 const LOCK_MS = 3_500;
 const LOCK_EVERY_MS = 1_000;
 /** Not here: asked again after this long, so a wrong room can't keep the database busy. */
@@ -59,6 +61,8 @@ interface Table {
   room: LiveRoomState;
   s: LiveSim;
   hands: [Hand, Hand];
+  /** Nothing moves before this: the 3, 2, 1 of the match is on the screens. */
+  from: number;
   steps: number;
   last: number;
   carry: number;
@@ -179,7 +183,8 @@ export class GameLiveService implements OnModuleInit, BeforeApplicationShutdown 
     }
     const room = now.state as LiveRoomState;
     const at = Date.now();
-    const hand = (): Hand => ({ now: null, hit: 0, n: 0, at, waited: 0 });
+    const from = Math.max(at, Date.parse(now.startedAt ?? '') - UNDER_COUNT_MS || 0);
+    const hand = (): Hand => ({ now: null, hit: 0, n: 0, at: from, waited: 0 });
     this.tables.set(this.key(tenantId, roomId), {
       tenantId,
       roomId,
@@ -187,11 +192,12 @@ export class GameLiveService implements OnModuleInit, BeforeApplicationShutdown 
       room,
       s: liveCreate(room.game, { score: [...room.scores] as [number, number], left: room.left }),
       hands: [hand(), hand()],
+      from,
       steps: 0,
       last: performance.now(),
       carry: 0,
       // Written down soon after the start: from then on leaving is losing.
-      savedAt: at - SAVE_MS + BEGUN_MS,
+      savedAt: from - SAVE_MS + BEGUN_MS,
       saved: room.scores.join(),
       lockAt: at,
       saving: false,
@@ -230,6 +236,12 @@ export class GameLiveService implements OnModuleInit, BeforeApplicationShutdown 
     if (g.end) {
       if (!g.saving) void this.save(g);
       if (at - g.endAt > LINGER_MS && g.saved === 'over') this.drop(g);
+      return;
+    }
+
+    if (at < g.from) {
+      g.steps += 1;
+      if (g.steps % 12 === 0) this.show(g);
       return;
     }
 

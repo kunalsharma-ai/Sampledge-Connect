@@ -191,6 +191,29 @@ describe('live games', () => {
     b.close();
   }, 40_000);
 
+  it('nothing moves before the 3, 2, 1 of a match is over', async () => {
+    const { id, seat } = await start('puckclash');
+    const at = Date.now() + 4_000;
+    await one.app
+      .get(TenantDb)
+      .for(tenant)
+      .game_rooms.updateOne({ _id: id }, { $set: { startedAt: new Date(at).toISOString() } });
+    const a = await connect(one, ana.accessToken);
+    const b = await connect(one, ben.accessToken);
+    const [pa, pb] = [
+      player(a, id, seat, 'easy', 'puckclash'),
+      player(b, id, (1 - seat) as 0 | 1, 'easy', 'puckclash'),
+    ];
+    await until(async () => pa.got.length > 3);
+    expect(pa.got.at(-1)!.s).toMatchObject({ t: 0, phase: 'ready' });
+    expect(pa.got.at(-1)!.wait).toBeNull();
+    await until(async () => pa.got.at(-1)!.s.phase === 'play');
+    expect(Date.now()).toBeGreaterThan(at);
+    for (const x of [pa, pb]) x.stop();
+    a.close();
+    b.close();
+  }, 30_000);
+
   it('waits for a lost connection; who doesn’t come back loses', async () => {
     const { id, seat } = await start('roboring');
     const other = (1 - seat) as 0 | 1;

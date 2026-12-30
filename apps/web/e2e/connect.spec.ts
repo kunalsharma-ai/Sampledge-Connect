@@ -1149,6 +1149,7 @@ test('members play a live game against each other', async ({ browser }) => {
     await expect(p.getByTestId('live-board').locator('.t')).toHaveText(/^1:5\d$/);
     await expect(p.getByText(nameOf(p === a ? 'Bo' : 'Ana'))).toHaveCount(0);
   }
+  await a.getByTestId('match-countdown').waitFor({ state: 'detached' });
   if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/panel-puck.png` });
   await Promise.all([a, b].map((p) => p.context().close()));
 });

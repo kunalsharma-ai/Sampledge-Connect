@@ -17,7 +17,7 @@ on to it. Both players get a picture 20 times a second (`game-live:state`), only
 
 The room keeps the score, not the play: it is written 3 seconds after the start, at every goal or
 round, every 8 seconds and at the end. If the process stops, the next one goes on from that score
-and clock. From the first write on, leaving is losing.
+and clock. From the first write on, leaving is losing. Nothing moves before the 3, 2, 1 of a match is over.
 
 ## Slow or lost connections
 
