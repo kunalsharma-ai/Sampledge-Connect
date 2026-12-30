@@ -856,6 +856,14 @@ describe('teens', () => {
       expect.objectContaining({ externalUserId: 'demo-t2o-t2', state: 'guardian' }),
     );
     await provision(on());
+    // The terms are the parent's to accept, on the panel's page: never the teen's.
+    const none = await open('t2o', 'demo-t2o-t2', {});
+    const agree = await as<MyConnect>(none, 'POST', '/v1/panel-network/me/terms', {
+      version: SAM_TERMS_VERSION,
+      accepted: true,
+    });
+    expect([agree.status, reasonOf(agree)]).toEqual([403, 'guardian']);
+    expect((await as(none, 'GET', '/v1/games/solo')).status).toBe(403);
     const t = await open('t2o', 'demo-t2o-t2');
     const g = await open('t2o', 'demo-t2o-adult');
     const mine = (await as<MyConnect>(t, 'GET', '/v1/panel-network/me')).body;

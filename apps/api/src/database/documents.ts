@@ -5021,7 +5021,7 @@ export interface NetworkProfileDoc extends TenantOwned {
     /** MADP switched SampConnect on for this teen. */
     teenAccess?: boolean;
     groups: string[];
-    /** The version of the SAM Network Terms they agreed to. */
+    /** The version of the SampConnect Terms they agreed to. */
     terms?: string | null;
     /** When they were first listed ("Recently joined"). */
     listedAt?: Date | null;
