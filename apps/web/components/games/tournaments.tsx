@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import {
+  DEFAULT_TOURNAMENT_SETTINGS,
   BRAIN_GAMES,
   HUB_GAMES,
   STAKES,
@@ -926,8 +927,12 @@ export function TournamentsAdmin() {
             </select>
           </label>
           <div className="grid grid-cols-2 gap-2">
-            {num('Highest prize per place', d.maxPrize, 0, 10_000, (n) =>
-              setD({ ...d, maxPrize: n }),
+            {num(
+              'Highest prize per place',
+              d.maxPrize,
+              0,
+              DEFAULT_TOURNAMENT_SETTINGS.maxPrize,
+              (n) => setD({ ...d, maxPrize: n }),
             )}
             {num('Most players', d.maxPlayers, 4, 128, (n) => setD({ ...d, maxPlayers: n }))}
           </div>
@@ -964,14 +969,19 @@ export function TournamentsAdmin() {
           </label>
           <div className="grid grid-cols-4 gap-2">
             {d.seasons.prizes.map((p, i) =>
-              num(`${MEDALS[i]} prize`, p, 0, 10_000, (n) =>
-                setD({
-                  ...d,
-                  seasons: {
-                    ...d.seasons,
-                    prizes: d.seasons.prizes.map((x, j) => (j === i ? n : x)),
-                  },
-                }),
+              num(
+                `${MEDALS[i]} prize`,
+                p,
+                0,
+                DEFAULT_TOURNAMENT_SETTINGS.seasons.prizes[i] ?? 0,
+                (n) =>
+                  setD({
+                    ...d,
+                    seasons: {
+                      ...d.seasons,
+                      prizes: d.seasons.prizes.map((x, j) => (j === i ? n : x)),
+                    },
+                  }),
               ),
             )}
             {num('Board size', d.seasons.top, 3, 50, (n) =>

@@ -109,6 +109,10 @@ import {
   battleRulesId,
   isBrainGameId,
   type HubGame,
+  leftTooEarly,
+  noGameReward,
+  reallyPlayed,
+  PAID_MATCHES_PER_GROUP,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { PlayerMask } from './match-mask.js';
@@ -145,6 +149,9 @@ const SWEEP_MS = 10_000;
 const SEEN_EVERY_MS = 20_000;
 const DAY_MS = 86_400_000;
 /** Quick match only pairs you with games opened in the last 10 minutes. */
+/** Why a match paid nothing (the player reads it under the result). */
+const NOT_BEGUN = 'No points: a player left before the match really began.';
+const PAID_OUT = `No points: only the first ${PAID_MATCHES_PER_GROUP} matches in 24 hours between the same players pay. This one was for fun.`;
 const QUICK_WAIT_MS = 10 * 60_000;
 const PUZZLES = new Set([
   'sudoku',
@@ -2280,6 +2287,13 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     gameCap: number,
     row: Omit<GameScoreDoc, '_id' | 'tenantId'>,
   ) {
+    // Ended at once, skipped through or left: kept in the history, counts for nothing else.
+    row.real ??= reallyPlayed({
+      outcome: row.outcome ?? 'loss',
+      mode: row.mode,
+      score: row.score,
+      elapsedMs: row.elapsedMs ?? 0,
+    });
     Object.assign(row, await runsAfter(this.db, tenantId, row));
     try {
       await this.db.for(tenantId).game_scores.insertOne(row);
@@ -2289,12 +2303,45 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     }
     this.onScore?.(tenantId, row.game);
     // Games, brain and win streaks (docs/streaks.md). Never throws.
-    void this.streaks.trackGame(tenantId, { ...row, gameCap }).catch(() => undefined);
+    if (row.real !== false)
+      void this.streaks.trackGame(tenantId, { ...row, gameCap }).catch(() => undefined);
     // Company leaderboards refresh live; the player hears what the game earned (quietly).
     this.ranks.changed(tenantId);
     void this.prefs(tenantId, row.userId)
       .then((p) => this.ranks.pointsEarned(tenantId, row, p))
       .catch(() => undefined);
+  }
+
+  /**
+   * The same players already had their paid matches of the last 24 hours: this one is for fun and
+   * for the rating. Playing on is never blocked. Only matches among people count here.
+   */
+  private async paidOut(
+    tenantId: string,
+    doc: GameRoomDoc,
+    accounts: string[],
+    now: Date,
+  ): Promise<boolean> {
+    if (accounts.length < 2) return false;
+    const rows = await this.db
+      .for(tenantId)
+      .game_rooms.find(
+        {
+          _id: { $ne: doc._id },
+          memberIds: accounts[0]!,
+          activityAt: { $gte: new Date(now.getTime() - 2 * DAY_MS).toISOString() },
+          status: 'finished',
+          endedDate: { $gte: new Date(now.getTime() - DAY_MS) },
+          seats: { $all: accounts },
+        },
+        {
+          projection: { kind: 1, moves: 1, startedAt: 1, endedAt: 1, result: 1 },
+          limit: 50,
+        },
+      )
+      .toArray();
+    const paid = rows.filter((r) => !r.result?.unfinished && !leftTooEarly(r));
+    return paid.length >= PAID_MATCHES_PER_GROUP;
   }
 
   private async recordRoom(tenantId: string, doc: GameRoomDoc) {
@@ -2328,6 +2375,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const now = new Date();
     const config = await this.rewards.config(now);
     const elapsedMs = doc.startedAt ? now.getTime() - Date.parse(doc.startedAt) : 0;
+    // Points only for a match that really began, and a few a day among the same players.
+    const early = leftTooEarly(doc);
+    const paidOut = !early && (await this.paidOut(tenantId, doc, accounts, now));
     const outcomes = new Map(
       doc.seats.map((u) => [
         u,
@@ -2342,29 +2392,33 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       const defeated = won ? accounts.filter((x) => outcomes.get(x) === 'loss').length : 0;
       const quit =
         r.leftBy === u || doc.members.some((m) => m.userId === u && m.status !== 'joined');
-      const reward = quit
-        ? computeGameReward(config, {
-            game: doc.game,
-            ...scored,
-            done: false,
-            won: false,
-            draw: false,
-            accuracy: null,
-            elapsedMs,
-            defeated: 0,
-            at: now,
-          })
-        : computeGameReward(config, {
-            game: doc.game,
-            ...scored,
-            done: true,
-            won,
-            draw,
-            accuracy: null,
-            elapsedMs,
-            defeated,
-            at: now,
-          });
+      const reward = early
+        ? noGameReward(NOT_BEGUN, scored.difficulty)
+        : paidOut && !quit
+          ? noGameReward(PAID_OUT, scored.difficulty)
+          : quit
+            ? computeGameReward(config, {
+                game: doc.game,
+                ...scored,
+                done: false,
+                won: false,
+                draw: false,
+                accuracy: null,
+                elapsedMs,
+                defeated: 0,
+                at: now,
+              })
+            : computeGameReward(config, {
+                game: doc.game,
+                ...scored,
+                done: true,
+                won,
+                draw,
+                accuracy: null,
+                elapsedMs,
+                defeated,
+                at: now,
+              });
       const team =
         doc.mode === 'teams'
           ? (doc.teamNames[doc.members.find((m) => m.userId === u)?.team ?? 0] ?? null)
@@ -2401,7 +2455,10 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         lost: outcome === 'loss',
         outcome,
         elapsedMs,
+        // Given up, or over before it began: nobody's streak, mission or badge.
+        ...(quit || early ? { real: false } : {}),
       });
+      if (quit) void this.streaks.gameQuit(tenantId, u);
     }
     // Competitive rooms: win/loss points, once (docs/game-competition.md). Never blocks the result.
     const settled = doc.competition
@@ -2470,7 +2527,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
           $group: {
             _id: null,
             // Games left early don't count towards badges.
-            played: countIf({ $ne: [OUTCOME_EXPR, 'left'] }),
+            played: countIf({ $and: [{ $ne: [OUTCOME_EXPR, 'left'] }, { $ne: ['$real', false] }] }),
             wins: { $sum: { $cond: ['$won', 1, 0] } },
             soloWins: {
               $sum: { $cond: [{ $and: ['$won', { $in: ['$mode', ['solo', 'daily']] }] }, 1, 0] },
@@ -2495,7 +2552,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
                 $cond: [{ $and: ['$won', { $in: ['$mode', ['two', 'group', 'teams']] }] }, 1, 0],
               },
             },
-            multiPlayed: { $sum: { $cond: [{ $in: ['$mode', ['two', 'group', 'teams']] }, 1, 0] } },
+            multiPlayed: countIf({
+              $and: [{ $in: ['$mode', ['two', 'group', 'teams']] }, { $ne: ['$real', false] }],
+            }),
             teamWins: { $sum: { $cond: [{ $and: ['$won', { $eq: ['$mode', 'teams'] }] }, 1, 0] } },
             perfect: { $sum: { $cond: ['$perfect', 1, 0] } },
             puzzleWins: {

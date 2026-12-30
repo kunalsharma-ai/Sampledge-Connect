@@ -34,7 +34,7 @@ Tournaments inside a company stay as described above.
 
 ## Owner rules
 
-Games → Game settings → Tournaments and seasons (owner only): tournaments on/off, who can set them up, highest prize per place, most players, seasons on/off, length, the three season prizes and board size. `GET/PUT /v1/games/admin/tournaments`. Each save is versioned (`game_config_versions` area `tournaments`) and audited (`games.tournament_rules_changed`).
+Games → Game settings → Tournaments and seasons (owner only): tournaments on/off, who can set them up, highest prize per place (at most 500), most players, seasons on/off, length, the three season prizes (at most 500 / 300 / 150) and board size. `GET/PUT /v1/games/admin/tournaments`. Each save is versioned (`game_config_versions` area `tournaments`) and audited (`games.tournament_rules_changed`).
 
 ## API
 

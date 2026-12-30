@@ -56,6 +56,22 @@ export const TournamentSettingsSchema = z.object({
 export type TournamentSettings = z.infer<typeof TournamentSettingsSchema>;
 export const DEFAULT_TOURNAMENT_SETTINGS: TournamentSettings = TournamentSettingsSchema.parse({});
 
+/**
+ * An owner can make prizes smaller, never bigger than SampConnect's own, also for what was saved
+ * earlier: points can be used for vouchers. Pure.
+ */
+export const lockTournaments = (s: TournamentSettings): TournamentSettings => {
+  const d = DEFAULT_TOURNAMENT_SETTINGS;
+  return {
+    ...s,
+    maxPrize: Math.min(s.maxPrize, d.maxPrize),
+    seasons: {
+      ...s.seasons,
+      prizes: s.seasons.prizes.map((p, i) => Math.min(p, d.seasons.prizes[i] ?? 0)),
+    },
+  };
+};
+
 export const CreateTournamentSchema = z.object({
   clientId: ClientIdSchema,
   name: z.string().trim().min(3).max(40),

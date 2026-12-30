@@ -359,9 +359,20 @@ export function missionPeriod(
 /** Templates on for this workspace, with the owner's points. */
 export function activeTemplates(s: MissionSettings, period: MissionPeriod): MissionTemplate[] {
   return MISSION_TEMPLATES.filter((m) => m.period === period && !s.disabled.includes(m.id)).map(
-    (m) => (s.points[m.id] !== undefined ? { ...m, points: s.points[m.id]! } : m),
+    // An owner can pay less than the template, never more: points can be used for vouchers.
+    (m) =>
+      s.points[m.id] !== undefined ? { ...m, points: Math.min(m.points, s.points[m.id]!) } : m,
   );
 }
+
+/** What an owner may not go beyond, also for what was saved earlier. Pure. */
+export const lockMissions = (s: MissionSettings): MissionSettings => ({
+  ...s,
+  points: Object.fromEntries(
+    Object.entries(s.points).map(([id, p]) => [id, Math.min(p, MISSION_BY_ID[id]?.points ?? p)]),
+  ),
+  monthlyBudget: Math.min(s.monthlyBudget, DEFAULT_MISSION_SETTINGS.monthlyBudget),
+});
 
 /**
  * This person's missions for a period: a stable pick from the templates that are on. Today's

@@ -294,7 +294,7 @@ export function RewardTableCard({ gameId }: { gameId: string }) {
       <Text variant="meta" tone="muted">
         Bonus for accuracy and beating the clock (at least {t.minAccuracyPct}% accurate)
         {t.perDefeated ? `, +${t.perDefeated} per player beaten` : ''}.{' '}
-        {t.partialPct ? `Finishing without a win pays ${t.partialPct}%.` : 'Only wins pay.'}{' '}
+        {t.partialPct ? `Only a win pays; a draw pays ${t.partialPct}%.` : 'Only wins pay.'}{' '}
         Quitting pays nothing. Up to {t.dailyCap} a day.
       </Text>
     </View>

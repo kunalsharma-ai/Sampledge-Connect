@@ -1202,8 +1202,8 @@ export function TeamsAdmin() {
         </div>
       </div>
       <p className="mt-3 text-meta text-text-muted">
-        Battle points use the team-match row of the competitive rules above (stakes, deductions and
-        the zero-balance policy).
+        Battle points use the team-match row of the competitive rules above. A loss never takes
+        points.
       </p>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <span className="text-meta text-text-muted">

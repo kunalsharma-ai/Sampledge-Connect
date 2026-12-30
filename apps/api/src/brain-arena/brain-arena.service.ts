@@ -198,6 +198,7 @@ export class BrainArenaService {
     const byGame = new Map<string, GameScoreDoc[]>();
     const daysByGame = new Map<string, Set<string>>();
     for (const r of rows) {
+      if (r.real === false) continue; // ended at once or skipped through: not practice
       if (!byGame.has(r.game)) byGame.set(r.game, []);
       byGame.get(r.game)!.push(r);
       if (!daysByGame.has(r.game)) daysByGame.set(r.game, new Set());

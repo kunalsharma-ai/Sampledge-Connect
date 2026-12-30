@@ -508,7 +508,7 @@ export function FameAdmin() {
               <input
                 type="number"
                 min={0}
-                max={300}
+                max={100}
                 className="rounded-lg border border-border bg-surface px-2 py-1"
                 value={d.mystery.percent}
                 onChange={(e) =>
@@ -516,7 +516,7 @@ export function FameAdmin() {
                     ...d,
                     mystery: {
                       ...d.mystery,
-                      percent: Math.min(300, Math.max(0, Number(e.target.value) || 0)),
+                      percent: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
                     },
                   })
                 }

@@ -23,6 +23,7 @@ import {
 } from '@sampledge/contracts';
 import { BenefitsService } from '../src/benefits/benefits.service.js';
 import { TenantDb, type ScopedDb } from '../src/database/tenant-db.js';
+import { StreaksService } from '../src/streaks/streaks.service.js';
 import { api, device, registerTenant, startHarness, type Harness } from './harness.js';
 
 /** Rewards & Benefits: MADP sets it up, members take, scratch and spin (docs/rewards-benefits.md). */
@@ -236,6 +237,10 @@ describe('before it is opened', () => {
   it('counts what streaks bring, by where it came from', async () => {
     const s = await person();
     ok(await as(s, 'POST', '/v1/streaks/checkin'));
+    expect((await home(s)).wallet.usable).toBe(0); // opening the app pays nothing
+    await h.app
+      .get(StreaksService)
+      .track(s.tenant.tenantId, s.user.userId, { kind: 'status', key: uuidv7() });
     await expect.poll(async () => (await home(s)).wallet.usable).toBeGreaterThan(0);
     const w = (await home(s)).wallet;
     expect(w.sources.reduce((n, x) => n + x.points, 0)).toBe(w.earned);

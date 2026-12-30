@@ -157,7 +157,7 @@ describe('rewards wallet', () => {
     expect(one).toMatchObject({ id: won!.id });
     // Pending: the unfinished sudoku is waiting to be finished.
     expect(sum.pendingItems.some((p) => p.id.startsWith('game:'))).toBe(true);
-    expect(sum.pendingItems.find((p) => p.id.startsWith('game:'))!.reason).toContain('finish');
+    expect(sum.pendingItems.find((p) => p.id.startsWith('game:'))!.reason).toContain('win');
     expect(sum.expiryNote).toContain('never expire');
   });
 

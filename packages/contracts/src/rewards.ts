@@ -563,7 +563,11 @@ export function milestonesFor(
       kind: s.kind,
       days: m,
       badge,
-      points: (rank ? rank.points : milestoneBonus(m)) + (badge ? BADGE_POINTS[badge.rarity] : 0),
+      // The check-in streak pays nothing: opening the app never earns points.
+      points:
+        s.kind === 'login'
+          ? 0
+          : (rank ? rank.points : milestoneBonus(m)) + (badge ? BADGE_POINTS[badge.rarity] : 0),
       unlocks,
       earnedAt,
     };

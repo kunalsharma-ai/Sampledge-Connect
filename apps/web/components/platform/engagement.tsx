@@ -4,6 +4,7 @@ import {
   Award,
   Bell,
   CalendarClock,
+  Coins,
   Crown,
   Eye,
   Flag,
@@ -32,6 +33,8 @@ import {
   type EngagementPersonReport,
   type EngagementPersonRow,
   type EngagementText,
+  type PointSourcesReport,
+  POINT_SOURCES,
   streakName,
 } from '@sampledge/contracts';
 import { Avatar, Badge, Button, Input, StateView, Switch, cn, useToast } from '@sampledge/ui';
@@ -45,6 +48,7 @@ import { Line, Num, Title, box, field, type P } from './engagement-ui';
 
 type Pane =
   | 'overview'
+  | 'sources'
   | 'activities'
   | 'rules'
   | 'social'
@@ -58,6 +62,7 @@ type Pane =
   | 'people';
 const PANES: { id: Pane; label: string; icon: React.ReactNode }[] = [
   { id: 'overview', label: 'Overview', icon: <LayoutDashboard /> },
+  { id: 'sources', label: 'Where points came from', icon: <Coins /> },
   { id: 'activities', label: 'Activities & points', icon: <Zap /> },
   { id: 'rules', label: 'Streak rules', icon: <SlidersHorizontal /> },
   { id: 'social', label: 'Social & visibility', icon: <Eye /> },
@@ -222,6 +227,7 @@ export function EngagementTab({ online }: { online: boolean }) {
       {pane === 'activities' ? <ActivitiesPane {...p} /> : null}
       {pane === 'rules' ? <RulesPane {...p} /> : null}
       {pane === 'social' ? <SocialPane {...p} /> : null}
+      {pane === 'sources' ? <SourcesPane req={req} online={online} /> : null}
       {pane === 'categories' ? <CategoriesPane {...p} /> : null}
       {pane === 'levels' ? <LevelsPane {...p} /> : null}
       {pane === 'reports' ? <ReportsPane req={req} online={online} /> : null}
@@ -381,6 +387,116 @@ function OverviewPane({
   );
 }
 
+// ─── where points came from ───────────────────────────────────────────────────
+
+const SPANS: { days: number | null; label: string }[] = [
+  { days: 7, label: '7 days' },
+  { days: 30, label: '30 days' },
+  { days: 90, label: '90 days' },
+  { days: null, label: 'All time' },
+];
+
+/** Counts the rewards history by source, only when asked. Nobody's points are changed. */
+function SourcesPane({
+  req,
+  online,
+}: {
+  req: <T>(method: string, path?: string, body?: unknown) => Promise<T>;
+  online: boolean;
+}) {
+  const [days, setDays] = React.useState<number | null>(30);
+  const [report, setReport] = React.useState<PointSourcesReport | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setReport(await req<PointSourcesReport>('GET', `/sources${days ? `?days=${days}` : ''}`));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const pct = (n: number) => (report?.total ? Math.round((n / report.total) * 1000) / 10 : 0);
+  return (
+    <div className={box}>
+      <Title hint="Counts the points already credited, by what they were given for. It only counts: no balance is changed.">
+        Where points came from
+      </Title>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {SPANS.map((s) => (
+          <Button
+            key={s.label}
+            size="sm"
+            variant={days === s.days ? 'primary' : 'secondary'}
+            aria-pressed={days === s.days}
+            onClick={() => setDays(s.days)}
+          >
+            {s.label}
+          </Button>
+        ))}
+        <Button
+          size="sm"
+          loading={busy}
+          disabled={!online || busy}
+          onClick={() => void run()}
+          data-testid="count-sources"
+        >
+          Count now
+        </Button>
+      </div>
+      {error ? <p className="text-label text-danger">{error}</p> : null}
+      {report ? (
+        <>
+          <p className="mb-3 text-label text-text" data-testid="sources-total">
+            <b className="tabular-nums">{report.total.toLocaleString()}</b> points in total.{' '}
+            <b className="tabular-nums">{report.leaked.toLocaleString()}</b> of them (
+            {pct(report.leaked)}%) came without a real result, under the earlier rules.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[520px] text-left text-label">
+              <thead className="text-meta uppercase tracking-wide text-text-subtle">
+                <tr className="border-b border-border">
+                  <th className="py-2 pr-2">Given for</th>
+                  <th className="px-2 py-2 text-right">Points</th>
+                  <th className="px-2 py-2 text-right">Share</th>
+                  <th className="px-2 py-2 text-right">Times</th>
+                  <th className="px-2 py-2 text-right">People</th>
+                </tr>
+              </thead>
+              <tbody>
+                {POINT_SOURCES.map((s) => {
+                  const r = report.rows.find((x) => x.id === s.id);
+                  if (!r?.count) return null;
+                  return (
+                    <tr key={s.id} className="border-b border-border last:border-0">
+                      <td className="py-2 pr-2">
+                        {s.title} {s.leak ? <Badge tone="warning">Now pays 0</Badge> : null}
+                      </td>
+                      <td className="px-2 py-2 text-right tabular-nums">
+                        {r.points.toLocaleString()}
+                      </td>
+                      <td className="px-2 py-2 text-right tabular-nums">{pct(r.points)}%</td>
+                      <td className="px-2 py-2 text-right tabular-nums">
+                        {r.count.toLocaleString()}
+                      </td>
+                      <td className="px-2 py-2 text-right tabular-nums">
+                        {r.people.toLocaleString()}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 // ─── activities and points ────────────────────────────────────────────────────
 
 function ActivitiesPane({ draft, change }: P) {
@@ -421,7 +537,9 @@ function ActivitiesPane({ draft, change }: P) {
                     />
                   </td>
                   <td className="px-2 py-2">
-                    {a === 'games' ? (
+                    {a === 'login' ? (
+                      <span className="text-meta text-text-muted">0, always</span>
+                    ) : a === 'games' ? (
                       <span className="text-meta text-text-muted">Game rewards</span>
                     ) : (
                       <Num
