@@ -754,6 +754,10 @@ function OfferCard({
   const left = Math.max(0, Math.ceil((offer.expiresAt - now) / 1000));
   const total = React.useRef(Math.max(1, offer.expiresAt - state.serverNow)).current;
   useMatchRing(`match:${offer.offerId}`, !offer.accepted);
+  React.useEffect(() => {
+    document.body.dataset.matchOffer = 'on';
+    return () => void delete document.body.dataset.matchOffer;
+  }, []);
   const go = async (accept: boolean, swap = false) => {
     setBusy(true);
     try {

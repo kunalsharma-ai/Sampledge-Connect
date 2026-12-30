@@ -84,8 +84,9 @@ interface HandleOptions {
 const CHAT_SOUND_GAP_MS = 60_000;
 const GAME_CARD = /^(match|challenge|party):/;
 const SUPPORT_CHAT = '[data-testid=support-look]';
-/** A match with others runs on this screen (games/play.tsx). */
-const inMatch = () => document.body.dataset.liveMatch === 'on';
+/** A match with others runs on this screen (games/play.tsx), or an opponent waits for the answer (match/finder.tsx). */
+const inMatch = () =>
+  document.body.dataset.liveMatch === 'on' || document.body.dataset.matchOffer === 'on';
 
 /** Fired by the Notification studio's "Show a test pop-up" (detail: { category }). */
 export const TEST_POPUP_EVENT = 'sc-notification-test';
@@ -394,15 +395,27 @@ export function NotificationCenter({
   );
 
   React.useEffect(() => {
-    const over = new MutationObserver(() => {
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const show = () => {
       if (inMatch() || !held.current.size) return;
       // The newest three; the others are in the bell.
       const all = [...held.current.values()].slice(-3);
       held.current.clear();
       for (const h of all) void handle(h.keys, h.b, h.opts);
+    };
+    // Between the opponent's yes and the board is a moment that belongs to the match too.
+    const over = new MutationObserver(() => {
+      clearTimeout(wait);
+      if (held.current.size) wait = setTimeout(show, 2000);
     });
-    over.observe(document.body, { attributes: true, attributeFilter: ['data-live-match'] });
-    return () => over.disconnect();
+    over.observe(document.body, {
+      attributes: true,
+      attributeFilter: ['data-live-match', 'data-match-offer'],
+    });
+    return () => {
+      clearTimeout(wait);
+      over.disconnect();
+    };
   }, [handle]);
 
   // A SampForce card for a SampConnect notification was clicked: SampForce opened its panel, this opens the chat.

@@ -300,7 +300,7 @@ export class PanelSupportService {
   ): Promise<{ count: number; at: string; news: boolean } | null> {
     const c = await this.chats.findOne(
       { _id: accountId, memberUnread: { $gt: 0 } },
-      { projection: { memberUnread: 1, last: 1, news: 1 } },
+      { projection: { memberUnread: 1, last: 1, news: 1, quiet: 1 } },
     );
     if (!c) return null;
     // The newest is a message to everybody.

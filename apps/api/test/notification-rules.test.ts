@@ -295,5 +295,15 @@ describe('the Support Team', () => {
     for (let i = 0; i < 2; i++)
       await n.notifySupport(net, [s.user.userId], { news: true, once: 'demo-b1' });
     expect(pushes('two').map((p) => p.body)).toEqual(['Has news for you']);
+    // And the dashboard says the same of a real one, also to somebody who never wrote to the team.
+    const r = await admin('POST', 'support-broadcasts', {
+      clientId: randomUUID(),
+      panels: ['t2o'],
+      text: 'Demo news',
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    await expect
+      .poll(async () => (await news('two')).find((i) => i.kind === 'support')?.alert?.text)
+      .toBe('has news for you');
   });
 });
