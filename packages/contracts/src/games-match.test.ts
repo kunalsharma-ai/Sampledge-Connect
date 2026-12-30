@@ -383,6 +383,18 @@ describe('Battle Rooms', () => {
     expect(r).toMatchObject({ status: 'active', seats: ['a', 'b', 'c', 'd'] });
   });
 
+  it('the first turn has its whole time, and missing it costs a place, not the game', () => {
+    let r: RoomRecord = lobby('ludo', 3);
+    for (const u of ['b', 'c']) r = step(r, u, 'join', 0);
+    r = step(r, 'a', 'tick', BATTLE_FULL_MS);
+    expect(r.deadlineAt).toBe(r.turnAt);
+    const over = r.turnAt! - T0;
+    expect(step(r, 'b', 'tick', over - 1000)).toBe(r);
+    const next = step(r, 'b', 'tick', over);
+    expect(next.status).toBe('active');
+    expect(joined(next)).toEqual(['b', 'c']);
+  });
+
   it('free places: it waits a while, then begins with those who came', () => {
     let r: RoomRecord = step(lobby('ludo', 4), 'b', 'join', 0);
     r = step(r, 'c', 'join', 1000);
