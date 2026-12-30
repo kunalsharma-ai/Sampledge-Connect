@@ -949,7 +949,9 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
     const t = this.db.for(ctx.tenantId);
     const now = Date.now();
     const [online, blocked, seekers, rooms, prefs, last, cards] = await Promise.all([
-      this.online.pool(ctx.tenantId).then((p) => p.filter((x) => x.state !== 'offline').length),
+      this.online
+        .pool(ctx.tenantId)
+        .then((p) => p.filter((x) => x.state !== 'offline' && x.userId !== ctx.userId).length),
       this.people.blocked(ctx.tenantId, ctx.userId),
       t.game_seekers
         .find(

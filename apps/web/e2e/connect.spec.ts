@@ -868,3 +868,34 @@ test('without the dashboard a member gets no sign-in', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Open SampConnect again' })).toBeVisible();
   await expect(page.locator('input[type=password]')).toHaveCount(0);
 });
+
+test('two members who don’t know each other: seen online, challenged, in a game', async ({
+  browser,
+}) => {
+  const [a, b] = await Promise.all([enter(browser, 'Ana'), enter(browser, 'Bo')]);
+  for (const p of [a, b]) {
+    const policy = p.getByTestId('rewards-policy-ok');
+    await p.addLocatorHandler(policy, () => policy.click(), { noWaitAfter: true });
+  }
+  await b.goto('/app?s=brain');
+  await b.getByTestId('online-players').waitFor();
+  // Bo's own name in games, as others see it.
+  await b.getByTestId('open-arena').click();
+  const name = await b
+    .getByTestId('arena-prefs')
+    .getByText(/^\w+ \w+ \d{4}$/)
+    .innerText();
+  await go(a, 'games');
+  await a.getByTestId('player-search').fill(name);
+  const row = a.getByTestId('online-player').filter({ hasText: name });
+  await expect(row).toHaveAttribute('data-state', 'available');
+  await row.getByTestId('challenge-player').click();
+  await a.getByTestId('pick-tictactoe').first().click();
+  await b.getByTestId('challenge-card').waitFor();
+  await expect(b.getByText(nameOf('Ana'))).toHaveCount(0);
+  if (process.env.SHOTS) await b.screenshot({ path: `${process.env.SHOTS}/panel-challenge.png` });
+  await b.getByTestId('challenge-accept').click();
+  await Promise.all([a, b].map((p) => p.getByTestId('game-room').waitFor()));
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/panel-game.png` });
+  await Promise.all([a, b].map((p) => p.context().close()));
+});
