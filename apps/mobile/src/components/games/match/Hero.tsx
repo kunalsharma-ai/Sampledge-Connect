@@ -24,6 +24,7 @@ import {
 import { radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { Text } from '../../Text';
+import { PlayTiles, ResumeBar } from './Battle';
 import { STAGE, usePulse } from './MatchLayer';
 
 const CTA = ['#FACC15', '#FB923C', '#F87171'] as const;
@@ -59,97 +60,106 @@ export function FindOpponentHero({
   const g = last ? anyGameById(last) : null;
   const popular = (arena?.games ?? []).filter((x) => x.playing + x.searching > 0).slice(0, 3);
   return (
-    <LinearGradient
-      colors={STAGE}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.hero}
-      testID="find-opponent-hero"
-    >
-      <Text style={styles.swords} accessibilityElementsHidden>
-        ⚔️
-      </Text>
-      <Text variant="heading" style={[styles.white, styles.center]}>
-        Find someone online, challenge them, and see who wins!
-      </Text>
-      <View style={styles.ctaWrap}>
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.glow,
-            { opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.15, 0.5] }) },
-          ]}
-        />
-        <Pressable
-          onPress={start}
-          disabled={f.looking}
-          accessibilityRole="button"
-          accessibilityLabel="Find an opponent"
-          testID="find-opponent"
-          style={({ pressed }) => ({ opacity: f.looking ? 0.7 : pressed ? 0.9 : 1 })}
-        >
-          <LinearGradient
-            colors={CTA}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.cta}
-          >
-            <Text style={{ fontSize: 24, lineHeight: 30 }}>⚔️</Text>
-            <Text style={styles.ctaText}>{f.looking ? 'LOOKING…' : 'FIND AN OPPONENT'}</Text>
-          </LinearGradient>
-        </Pressable>
-      </View>
-      <Pressable
-        onPress={() => f.choose(section)}
-        accessibilityRole="button"
-        style={styles.choose}
-        testID="find-opponent-game"
+    <View style={{ gap: space.md }}>
+      <ResumeBar section={section} />
+      <LinearGradient
+        colors={STAGE}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.hero}
+        testID="find-opponent-hero"
       >
-        <Text variant="label" style={styles.white}>
-          {last === undefined ? 'Choose a game' : g ? `${g.emoji} ${g.title}` : '🎲 Any game'}
+        <Text style={styles.swords} accessibilityElementsHidden>
+          ⚔️
         </Text>
-        <Ionicons name="chevron-down" size={16} color="#fff" />
-      </Pressable>
-      {arena ? (
-        <View style={styles.row} testID="arena-numbers">
-          <Num dot text={`${arena.online} other player${arena.online === 1 ? '' : 's'} online`} />
-          <Num text={`${arena.searching} looking for a match`} />
-          <Num text={`${arena.playing} playing now`} />
-        </View>
-      ) : null}
-      {popular.length ? (
-        <View style={styles.row}>
-          {popular.map((x) => (
-            <Pressable
-              key={x.game}
-              onPress={() => void f.find({ game: x.game })}
-              accessibilityRole="button"
-              style={styles.num}
+        <Text variant="heading" style={[styles.white, styles.center]}>
+          Find someone online, challenge them, and see who wins!
+        </Text>
+        <View style={styles.ctaWrap}>
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.glow,
+              { opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.15, 0.5] }) },
+            ]}
+          />
+          <Pressable
+            onPress={start}
+            disabled={f.looking}
+            accessibilityRole="button"
+            accessibilityLabel="Find an opponent"
+            testID="find-opponent"
+            style={({ pressed }) => ({ opacity: f.looking ? 0.7 : pressed ? 0.9 : 1 })}
+          >
+            <LinearGradient
+              colors={CTA}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.cta}
             >
-              <Text variant="label" style={styles.white}>
-                {anyGameById(x.game)?.emoji} {hubGameTitle(x.game)} · {x.playing + x.searching}
-              </Text>
-            </Pressable>
-          ))}
+              <Text style={{ fontSize: 24, lineHeight: 30 }}>⚔️</Text>
+              <Text style={styles.ctaText}>{f.looking ? 'LOOKING…' : 'FIND AN OPPONENT'}</Text>
+            </LinearGradient>
+          </Pressable>
         </View>
-      ) : null}
-      {arenaLink ? (
         <Pressable
-          onPress={() => router.push({ pathname: '/games/arena', params: { section } })}
+          onPress={() => f.choose(section)}
           accessibilityRole="button"
-          hitSlop={8}
-          style={styles.link}
-          testID="open-arena"
+          style={styles.choose}
+          testID="find-opponent-game"
         >
           <Text variant="label" style={styles.white}>
-            Gaming Arena: players and rooms
+            {last === undefined ? 'Choose a game' : g ? `${g.emoji} ${g.title}` : '🎲 Any game'}
           </Text>
-          <Ionicons name="arrow-forward" size={16} color="#fff" />
+          <Ionicons name="chevron-down" size={16} color="#fff" />
         </Pressable>
-      ) : (
-        <PointsNote onColour style={{ alignSelf: 'center' }} />
-      )}
-    </LinearGradient>
+        {arena ? (
+          <View style={styles.row} testID="arena-numbers">
+            <Num dot text={`${arena.online} other player${arena.online === 1 ? '' : 's'} online`} />
+            <Num text={`${arena.searching} looking for a match`} />
+            <Num text={`${arena.playing} playing now`} />
+          </View>
+        ) : null}
+        {popular.length ? (
+          <View style={styles.row}>
+            {popular.map((x) => (
+              <Pressable
+                key={x.game}
+                onPress={() => void f.find({ game: x.game })}
+                accessibilityRole="button"
+                style={styles.num}
+              >
+                <Text variant="label" style={styles.white}>
+                  {anyGameById(x.game)?.emoji} {hubGameTitle(x.game)} · {x.playing + x.searching}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+        {arenaLink ? (
+          <Pressable
+            onPress={() => router.push({ pathname: '/games/arena', params: { section } })}
+            accessibilityRole="button"
+            hitSlop={8}
+            style={styles.link}
+            testID="open-arena"
+          >
+            <Text variant="label" style={styles.white}>
+              Gaming Arena: players and rooms
+            </Text>
+            <Ionicons name="arrow-forward" size={16} color="#fff" />
+          </Pressable>
+        ) : (
+          <PointsNote onColour style={{ alignSelf: 'center' }} />
+        )}
+      </LinearGradient>
+      <PlayTiles
+        section={section}
+        rooms={arena?.rooms ?? []}
+        serverNow={arena?.serverNow}
+        arenaLink={arenaLink}
+      />
+    </View>
   );
 }
 function Num({ text, dot }: { text: string; dot?: boolean }) {

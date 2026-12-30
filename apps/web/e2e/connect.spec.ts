@@ -489,7 +489,16 @@ test('Network: each look shows people its own way', async ({ browser }) => {
   const name = page.getByTestId('spotlight').getByRole('button', { name: 'View profile' });
   await expect(name).toBeVisible();
   const said = await page.getByTestId('spotlight').innerText();
-  await page.getByTestId('spotlight-next').click();
+  // The button says who is next, and brings exactly them.
+  const next = page.getByTestId('spotlight-next');
+  // Read and pressed in one go: suggestions that arrive in between may change who is next.
+  const coming = await next.evaluate((b: HTMLElement) => {
+    const label = b.getAttribute('aria-label')!;
+    b.click();
+    return label.replace('Next person: ', '');
+  });
+  await expect(page.getByTestId('spotlight').locator('[aria-live]')).toContainText(coming);
+  await expect(next).not.toHaveAttribute('aria-label', `Next person: ${coming}`);
   await expect.poll(() => page.getByTestId('spotlight').innerText()).not.toBe(said);
 
   await pickLook(page, 'deck');
@@ -1067,5 +1076,27 @@ test('two members who don’t know each other: seen online, challenged, in a gam
   await b.getByTestId('challenge-accept').click();
   await Promise.all([a, b].map((p) => p.getByTestId('game-room').waitFor()));
   if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/panel-game.png` });
+  await Promise.all([a, b].map((p) => p.context().close()));
+});
+
+test('members meet in a battle room and begin when both are ready', async ({ browser }) => {
+  const [a, b] = await Promise.all([enter(browser, 'Ana'), enter(browser, 'Bo')]);
+  for (const p of [a, b]) {
+    const policy = p.getByTestId('rewards-policy-ok');
+    await p.addLocatorHandler(policy, () => policy.click(), { noWaitAfter: true });
+    await go(p, 'games');
+    await p.getByTestId('tile-battle').click();
+    await p.getByTestId('battle-3').click();
+    await p.getByTestId('battle-game').click();
+    await p.getByTestId('pick-ludo').click();
+    await p.getByTestId('battle-go').click();
+    await p.getByTestId('battle-lobby').waitFor();
+  }
+  await expect(a.getByTestId('battle-count')).toHaveText('2 of 3 here');
+  await expect(a.getByText(nameOf('Bo'))).toHaveCount(0);
+  if (process.env.SHOTS) await a.screenshot({ path: `${process.env.SHOTS}/panel-lobby.png` });
+  await a.getByTestId('battle-ready').click();
+  await b.getByTestId('battle-ready').click();
+  await Promise.all([a, b].map((p) => p.getByTestId('match-countdown').waitFor()));
   await Promise.all([a, b].map((p) => p.context().close()));
 });

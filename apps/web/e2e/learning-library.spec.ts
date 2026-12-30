@@ -128,6 +128,8 @@ const NEWS: LearnNewsItem[] = [
   article('hi1', 'नया धूमकेतु मिला', { lang: 'hi', countries: ['IN'] }, 4),
   article('ke1', 'Kenya plants a million trees', { countries: ['KE'], cats: ['environment'] }, 6),
   ...Array.from({ length: 26 }, (_, n) => article(`w${n}`, `World story number ${n + 1}`, { cats: ['world'], sourceName: 'Other Publisher' }, 7 + n / 4)),
+  article('np1', 'Nepal opens a mountain school', { countries: ['NP'], cats: ['education'] }, 40),
+  article('fr1', 'Une école dans la montagne', { lang: 'fr', countries: ['NP'], cats: ['education'] }, 9),
 ]; // prettier-ignore
 
 const chapter = (n: number): LearnBlock[] =>
@@ -144,19 +146,22 @@ async function serve(page: Page) {
   const cats = LEARN_NEWS_CAT_IDS.map((id) => ({ id, name: LEARN_NEWS_CATS[id], n: NEWS.filter((a) => a.cats.includes(id)).length })); // prettier-ignore
   const start = (): LearnNewsStart => ({
     on: true, suggested: ['en', 'hi'], chosen, country, cats, topics: ['Comets'],
-    langs: [{ id: 'en', n: NEWS.length - 1 }, { id: 'hi', n: 1 }, { id: 'fr', n: 0 }],
+    langs: [{ id: 'en', n: NEWS.length - 2 }, { id: 'hi', n: 1 }, { id: 'fr', n: 1 }],
     countries: count(NEWS.flatMap((a) => a.countries)),
     sources: ['Other Publisher', 'Test Publisher'].map((name) => ({ id: name, name, n: NEWS.filter((a) => a.sourceName === name).length, home: 'https://example.org/', licence: 'CC BY 4.0', terms: 'https://example.org/terms' })),
     follow: LEARN_FOLLOW_NONE, updatedAt: new Date().toISOString(),
   }); // prettier-ignore
   const list = (q: URLSearchParams): LearnNewsPage => {
     const langs = q.get('langs')?.split(',') ?? ['en', 'hi'];
-    const here = NEWS.filter((a) => langs.includes(a.lang) && (!q.get('country') || a.countries.includes(q.get('country')!)));
+    const there = NEWS.filter((a) => (!q.get('country') || a.countries.includes(q.get('country')!)));
+    const here = there.filter((a) => langs.includes(a.lang));
     const cat = q.get('cat');
-    const found = here.filter((a) => (!cat || (cat === 'breaking' ? learnNewsJustIn(a) : a.cats.includes(cat as never))) && a.title.toLowerCase().includes((q.get('q') ?? '').toLowerCase()) && (!q.get('source') || a.sourceName === q.get('source')));
+    const asks = (a: LearnNewsItem) => (!cat || (cat === 'breaking' ? learnNewsJustIn(a) : a.cats.includes(cat as never))) && a.title.toLowerCase().includes((q.get('q') ?? '').toLowerCase()) && (!q.get('source') || a.sourceName === q.get('source'));
+    const others = there.filter((a) => !here.includes(a) && asks(a));
+    const found = q.get('other') ? others : here.filter(asks);
     const from = Number(q.get('page') ?? 0) * 24;
     return {
-      items: found.slice(from, from + 24), total: found.length, more: found.length > from + 24, all: here.length,
+      items: found.slice(from, from + 24), total: found.length, more: found.length > from + 24, others: others.length, all: here.length,
       cats: [{ id: 'breaking', n: here.filter((a) => learnNewsJustIn(a)).length }, ...LEARN_NEWS_CAT_IDS.map((id) => ({ id, n: here.filter((a) => a.cats.includes(id)).length }))],
       updatedAt: new Date().toISOString(), feeds: { read: 2, failed: 1 },
     };
@@ -358,7 +363,17 @@ test('news: a country, a category, a language and a search, without loading the 
   await sound(page, 'news');
   await expect(cards).toHaveCount(24);
   await page.getByTestId('news-more').click();
-  await expect(cards).toHaveCount(NEWS.length);
+  await expect(cards).toHaveCount(NEWS.length - 1);
+  // The days before stand below the last one, and other languages below both.
+  const week = page.getByTestId('news-week');
+  await expect(week).toContainText('Nepal opens a mountain school');
+  await expect(week.locator('article')).toHaveCount(1);
+  const others = page.getByTestId('news-others');
+  await expect(others).toContainText('Une école dans la montagne');
+  await expect(others.locator('article')).toHaveCount(1);
+  const top = async (l: typeof week) => (await l.boundingBox())!.y;
+  expect(await top(week)).toBeLessThan(await top(others));
+  await sound(page, 'news-week');
 
   // Only the country: nothing else stays on the page, and the page itself was not loaded again.
   await page.evaluate(() => Object.assign(window, { still: true }));
@@ -384,6 +399,16 @@ test('news: a country, a category, a language and a search, without loading the 
   await page.getByTestId('news-default').click();
   await expect(page.getByTestId('news-default')).toHaveCount(0);
   expect(asked.some((a) => a.startsWith('PATCH news/country'))).toBe(true);
+
+  // Nothing in the last day: the week is there, and says so.
+  await page.getByTestId('news-reset').click();
+  await page.getByTestId('news-country').click();
+  await page.getByRole('combobox', { name: 'Find a country' }).fill('Nepal');
+  await page.getByRole('option', { name: /Nepal/ }).click();
+  await expect(week).toContainText('Nothing new came out in the last 24 hours.');
+  await expect(cards).toHaveCount(1);
+  await expect(others.locator('article')).toHaveCount(1);
+  await sound(page, 'news-nepal');
 
   // A country without news says so, instead of showing other news.
   await page.getByTestId('news-country').click();
@@ -447,7 +472,9 @@ test('news: asks again after half an hour, and says when it can’t', async ({ p
   await greeted(page);
   await page.getByTestId('hub-go-news').click();
   await calm(page.getByTestId('news-list')).toBeVisible();
-  const n = () => asked.filter((a) => a.startsWith('GET news?')).length;
+  const count = (other: boolean) => asked.filter((a) => a.startsWith('GET news?') && a.includes('other=1') === other).length; // prettier-ignore
+  const n = () => count(false);
+  await expect.poll(() => count(true)).toBe(1);
   const was = n();
   // Minute by minute: in one jump the sign-in, which is renewed on the way, runs into its time limit.
   const minutes = async (m: number) => {
@@ -460,6 +487,7 @@ test('news: asks again after half an hour, and says when it can’t', async ({ p
   expect(n()).toBe(was);
   await minutes(12);
   await expect.poll(n).toBeGreaterThan(was);
+  await expect.poll(() => count(true)).toBeGreaterThan(1);
   await page.route(/\/v1\/learning\/news\?/, (r) => r.fulfill({ status: 503, json: { error: { code: 'X', message: 'The server is busy' } } })); // prettier-ignore
   await page.getByTestId('news-cats').getByRole('button', { name: /^Health|^Science/ }).first().click(); // prettier-ignore
   await calm(page.getByTestId('learn-page-news')).toContainText('The news could not be loaded');

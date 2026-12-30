@@ -164,7 +164,7 @@ export function PeopleScreen({
     );
   return (
     <main
-      className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0"
+      className="net-type flex min-w-0 flex-1 flex-col pb-16 text-text md:pb-0"
       style={useLookStyle(look.view)}
       data-look={look.view}
       data-testid="network-screen"

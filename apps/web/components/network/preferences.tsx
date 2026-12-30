@@ -66,7 +66,7 @@ function Part({
   return (
     <section aria-label={title} className="border-t border-border py-4 first:border-0 first:pt-0">
       <h3 className="text-label font-semibold text-text">{title}</h3>
-      {hint ? <p className="mt-0.5 text-[12px] text-text-subtle">{hint}</p> : null}
+      {hint ? <p className="mt-0.5 text-meta text-text-subtle">{hint}</p> : null}
       <div className="mt-2.5">{children}</div>
     </section>
   );
@@ -87,7 +87,7 @@ function Row({
     <div className="flex items-center gap-3 py-2">
       <div className="min-w-0 flex-1">
         <p className="text-label font-normal text-text">{label}</p>
-        {hint ? <p className="text-[12px] text-text-subtle">{hint}</p> : null}
+        {hint ? <p className="text-meta text-text-subtle">{hint}</p> : null}
       </div>
       <Switch checked={checked} onChange={onChange} label={label} />
     </div>
@@ -125,7 +125,7 @@ export function NetworkPreferences({
       <DialogContent
         title="Your Network, your way"
         description="Every choice is saved at once."
-        className={SHEET}
+        className={cn(SHEET, 'net-type')}
         bodyClassName="min-h-0 flex-1 overflow-y-auto pe-1"
         data-testid="network-preferences"
       >

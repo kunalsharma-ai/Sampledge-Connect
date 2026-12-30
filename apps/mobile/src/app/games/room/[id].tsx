@@ -10,6 +10,7 @@ import {
   useMatchHere,
   useMatchStart,
 } from '../../../components/games/match/MatchRoom';
+import { BattleLobby } from '../../../components/games/match/Battle';
 import { PlayerFace } from '../../../components/games/match/PlayerFace';
 import { confirmThen } from '../../../lib/confirm';
 import {
@@ -76,14 +77,18 @@ function RoomScreen() {
   const now = useCallback(() => Date.now() + offset.current, []);
   useEffect(() => setLocal({}), [room?.version]);
 
-  useMatchHere(room, setRoom, selfId);
+  useMatchHere(room, setRoom, selfId, (id) =>
+    router.replace({ pathname: '/games/room/[id]', params: { id } }),
+  );
   const starting = useMatchStart(room, now);
   const [scrollOn, setScrollOn] = useState(true);
   // Both pressed Play again: on to the next match.
   const next = room?.match?.nextRoomId;
+  // With more than two only those who pressed Play again go on.
+  const goOn = (room?.seats.length ?? 0) <= 2 || !!room?.match?.again.includes(selfId);
   useEffect(() => {
-    if (next) router.replace({ pathname: '/games/room/[id]', params: { id: next } });
-  }, [next]);
+    if (next && goOn) router.replace({ pathname: '/games/room/[id]', params: { id: next } });
+  }, [next, goOn]);
 
   // The same function for as long as the room is open: a run that is being played must not
   // start over because the room was refreshed.
@@ -139,6 +144,8 @@ function RoomScreen() {
   const strangers = !!match && match.source !== 'invite';
   const exit = () => (router.canGoBack() ? router.back() : router.replace('/games'));
   const host = room.hostId === selfId;
+  // A Battle Room goes on without its host.
+  const cancels = host && room.status === 'lobby' && !room.battle;
   const withGuests = !!room.guestLink || room.members.some((m) => m.kind === 'guest');
   const mine = room.members.find((m) => m.userId === selfId);
   const first = (u: string) => (u === selfId ? 'You' : (extra(u) ?? nameOf(u).split(' ')[0]!));
@@ -150,7 +157,14 @@ function RoomScreen() {
   };
 
   let body: React.ReactNode;
-  if (room.status === 'lobby') {
+  if (room.status === 'lobby' && room.battle) {
+    body = (
+      <>
+        <BattleLobby room={room} me={selfId} busy={busy} act={act} now={now} onExit={exit} />
+        <RoomCode room={room} game={g} />
+      </>
+    );
+  } else if (room.status === 'lobby') {
     const joined = room.members.filter((m) => m.status === 'joined');
     const open =
       room.max - room.members.filter((m) => m.status === 'joined' || m.status === 'invited').length;
@@ -399,7 +413,9 @@ function RoomScreen() {
               {room.result.draw
                 ? 'It’s a draw'
                 : room.result.winners.includes(selfId)
-                  ? 'You won!'
+                  ? room.mode === 'teams'
+                    ? 'Your team won!'
+                    : 'You won!'
                   : `${room.result.winners.map(first).join(' & ')} won`}
             </Text>
             <Text tone="muted">{room.result.reason}</Text>
@@ -495,13 +511,15 @@ function RoomScreen() {
               onPress={() => {
                 const go = () =>
                   void act({
-                    action: host && room.status === 'lobby' ? 'cancel' : 'leave',
+                    action: cancels ? 'cancel' : 'leave',
                     version: undefined,
                   }).then((r) => r && exit());
                 if (strangers && room.status === 'active')
                   confirmThen(
                     'Leave this match?',
-                    'Once the game has begun, the other player wins if you leave.',
+                    room.seats.length > 2
+                      ? 'The others play on without you.'
+                      : 'Once the game has begun, the other player wins if you leave.',
                     'Leave',
                     go,
                   );
@@ -511,7 +529,7 @@ function RoomScreen() {
               hitSlop={8}
             >
               <Text variant="label" style={{ color: '#fff' }}>
-                {host && room.status === 'lobby' ? 'Cancel' : 'Leave'}
+                {cancels ? 'Cancel' : 'Leave'}
               </Text>
             </Pressable>
           ) : null}

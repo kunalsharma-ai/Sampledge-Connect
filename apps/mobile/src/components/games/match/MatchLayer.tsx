@@ -258,7 +258,7 @@ function Searching({ state }: { state: MatchFinder }) {
         </View>
       </View>
       <Text variant="title" style={styles.white}>
-        {g?.title ?? 'Any game'}
+        {g?.title ?? (state.roulette ? 'Roulette' : 'Any game')}
       </Text>
       <Text style={[styles.white, styles.center]} accessibilityLiveRegion="polite">
         {state.note === 'declined'
@@ -433,7 +433,7 @@ function Side({ card, label, ready }: { card: PlayerCard; label: string; ready: 
 function Waiting({
   waiting: w,
 }: {
-  waiting: { game: string | null; name?: string; key?: string };
+  waiting: { game: string | null; name?: string; key?: string; roomId?: string };
 }) {
   const f = useMatchFinder()!;
   const { theme } = useTheme();
@@ -457,13 +457,21 @@ function Waiting({
     >
       <Text style={{ fontSize: 28 }}>{g?.emoji ?? '🎲'}</Text>
       <View style={{ flex: 1 }}>
-        <Text variant="bodyStrong">{w.name ?? 'A player'} is looking for an opponent</Text>
+        <Text variant="bodyStrong">
+          {w.name ?? 'A player'}{' '}
+          {w.roomId ? 'needs players for a battle' : 'is looking for an opponent'}
+        </Text>
         <Text variant="meta" tone="muted">
-          {g?.title ?? 'Any game'}. {f.solo ? 'Your game is saved. ' : ''}Play them now?
+          {g?.title ?? 'Any game'}. {f.solo ? 'Your game is saved. ' : ''}
+          {w.roomId ? 'Join now?' : 'Play them now?'}
         </Text>
         <View style={{ flexDirection: 'row', gap: 16, paddingTop: 6 }}>
           <Pressable
-            onPress={() => void f.find({ game: w.game, ...(w.key ? { wants: w.key } : {}) })}
+            onPress={() =>
+              void (w.roomId
+                ? f.join({ roomId: w.roomId })
+                : f.find({ game: w.game, ...(w.key ? { wants: w.key } : {}) }))
+            }
             accessibilityRole="button"
             hitSlop={8}
             testID="match-waiting-play"

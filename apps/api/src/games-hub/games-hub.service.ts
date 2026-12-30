@@ -183,10 +183,14 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
   private readonly log = new Logger('GamesHub');
   private timer: NodeJS.Timeout | null = null;
   readonly mask: PlayerMask;
-  /** Told when a match started or ended (game-match.service.ts). */
+  /** Told when somebody came or went before a match, and when it started or ended (game-match.service.ts). */
   onMatch:
-    ((tenantId: string, doc: GameRoomDoc, what: 'started' | 'finished') => Promise<void>) | null =
-    null;
+    | ((
+        tenantId: string,
+        doc: GameRoomDoc,
+        what: 'lobby' | 'started' | 'finished',
+      ) => Promise<void>)
+    | null = null;
 
   constructor(
     private readonly db: TenantDb,
@@ -941,11 +945,14 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     o: {
       clientId: string;
       game: HubGame;
-      mode: 'two' | 'group';
+      mode: 'two' | 'group' | 'teams';
       settings: Record<string, unknown>;
       max: number;
       match: RoomMatch;
       lobbyMs: number;
+      /** Three or more, or two teams: the room begins by itself (docs/multiplayer.md). */
+      battle?: { fill: boolean; ready: boolean };
+      id?: string;
     },
   ): Promise<GameRoomDoc> {
     const t = this.db.for(tenantId);
@@ -976,8 +983,16 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     record.match = o.match;
     record.turnMs = matchTurnMs(record.kind);
     record.deadlineAt = now.getTime() + o.lobbyMs;
+    if (o.battle)
+      record.battle = {
+        fill: o.battle.fill,
+        ready: o.battle.ready ? [hostId] : [],
+        startAt: null,
+        until: record.deadlineAt,
+      };
     try {
       const doc = await t.game_rooms.insertOne({
+        ...(o.id ? { _id: o.id } : {}),
         ...record,
         clientId: o.clientId,
         memberIds: [hostId],
@@ -1246,6 +1261,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     if (doc.match && events.includes('started')) await this.onMatch?.(tenantId, doc, 'started');
     // A match with people from anywhere is played on the spot: nothing goes to the bell.
     if (doc.match && doc.match.source !== 'invite') {
+      if (before.status === 'lobby') await this.onMatch?.(tenantId, doc, 'lobby');
       if (events.includes('finished') && before.status !== 'finished') {
         await this.onMatch?.(tenantId, doc, 'finished');
         await this.recordRoom(tenantId, doc);

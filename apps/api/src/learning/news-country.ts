@@ -11,7 +11,9 @@ const CODES = (() => {
   for (let a = 65; a < 91; a++)
     for (let b = 65; b < 91; b++) {
       const code = String.fromCharCode(a, b);
-      const n = /^(EU|EZ|UN|XA|XB|QO|ZZ)$/.test(code) ? undefined : names.of(code);
+      // "DD" also answers with Germany: a code that was given up is not a country's code today.
+      const now = new Intl.Locale(`und-${code}`).region === code;
+      const n = !now || /^(EU|EZ|UN|XA|XB|QO|ZZ)$/.test(code) ? undefined : names.of(code);
       if (n && !out.has(learnNorm(n))) out.set(learnNorm(n), code);
     }
   return out;
@@ -23,7 +25,7 @@ const MORE: Record<string, string> = {
   IN: 'indian|indians|bharat|new delhi|mumbai|kolkata|chennai|bengaluru|hyderabad', PK: 'pakistani|pakistanis', BD: 'bangladeshi|bangladeshis', NP: 'nepali|nepalese', LK: 'sri lankan|sri lankans',
   US: 'usa|u s|us|united states|america|white house|washington dc|us president|donald trump|california|texas|florida|new york', GB: 'uk|u k|britain|british|england|english channel|scotland|scottish|wales|welsh|northern ireland|london',
   CA: 'canadian|canadians|ontario|quebec|toronto', AU: 'australian|australians|sydney|melbourne', NZ: 'new zealander|new zealanders|aotearoa', IE: 'irish',
-  CN: 'chinese|beijing|xinjiang', TW: 'taiwanese', HK: 'hong kong|hongkong', JP: 'japanese|tokyo', KR: 'south korea|south korean|south koreans|seoul', KP: 'north korea|north korean|north koreans',
+  CN: 'chinese|beijing|xinjiang', TW: 'taiwanese', HK: 'hong kong|hongkong', JP: 'japanese|tokyo', KR: 'rok|south korea|south korean|south koreans|seoul', KP: 'north korea|north korean|north koreans',
   RU: 'russian|russians|kremlin|moscow', UA: 'ukrainian|ukrainians|kyiv', BY: 'belarusian|belarusians', KZ: 'kazakh|kazakhstani', KG: 'kyrgyz', UZ: 'uzbek', TJ: 'tajik', GE: 'tbilisi', AM: 'armenian|armenians', AZ: 'azerbaijani',
   FR: 'french|paris', DE: 'german|germans|berlin', IT: 'italian|italians', ES: 'spanish|spaniards|catalonia', PT: 'portuguese', NL: 'dutch|netherlands', BE: 'belgian', CH: 'swiss', AT: 'austrian', PL: 'polish', HU: 'hungarian|hungarians',
   CZ: 'czech republic|czech', SK: 'slovak', RO: 'romanian|romanians', BG: 'bulgarian|bulgarians', RS: 'serbian|serbians', BA: 'bosnia|bosnian', HR: 'croatian', SI: 'slovenian', GR: 'greek|greeks|athens', TR: 'turkish|turkiye|istanbul', MK: 'north macedonia|macedonian', AL: 'albanian|albanians',

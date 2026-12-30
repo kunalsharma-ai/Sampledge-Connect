@@ -187,7 +187,11 @@ export interface ServerToClientEvents {
     /** Who waits, as you know them. */
     name: string;
     key: string;
+    /** They wait in this Battle Room: join it, instead of looking for them. */
+    roomId?: string;
   }) => void;
+  /** Rooms or waiting players changed: a lobby on screen reads them again. */
+  'game-match:lobby': (e: { at: number }) => void;
   /** Your open challenges and the ones answered just now. */
   'game-match:challenges': (e: import('./games-match.js').MyChallenges) => void;
   /** Sketch and guess: new strokes (or a cleared canvas) from the drawer. */

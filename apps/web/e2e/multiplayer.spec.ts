@@ -274,3 +274,149 @@ test('a link opens a private room', async ({ browser, isMobile }) => {
   await Promise.all([a, b].map((p) => p.getByTestId('match-countdown').waitFor()));
   await Promise.all([a, b].map((p) => p.context().close()));
 });
+
+/** Signs in as many people as a Battle Room needs, two at a time. */
+async function people(browser: Browser, names: string[], isMobile: boolean): Promise<Page[]> {
+  const out: Page[] = [];
+  for (let i = 0; i < names.length; i += 2)
+    out.push(
+      ...(await Promise.all(names.slice(i, i + 2).map((n) => person(browser, n, isMobile)))),
+    );
+  return out;
+}
+/** Quick battle for this many, in this game. */
+async function battle(p: Page, section: 'games' | 'brain', kind: string, game: string) {
+  await p.goto(`/app?s=${section}`);
+  await p.getByTestId('tile-battle').click();
+  await p.getByTestId(`battle-${kind}`).click();
+  await p.getByTestId('battle-game').click();
+  await p.getByTestId(`pick-${game}`).click();
+  await p.getByTestId('battle-go').click();
+  await p.getByTestId('battle-lobby').waitFor();
+}
+/** Nothing sticks out of the page to the side. */
+async function fits(p: Page) {
+  const over = await p.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(over).toBeLessThanOrEqual(1);
+}
+
+test('Games: four strangers fill a battle room, play, and go on when one leaves', async ({
+  browser,
+  isMobile,
+}) => {
+  const all = await people(browser, ['Ana', 'Bo', 'Cid', 'Dee'], isMobile);
+  const [a, b, c, d] = all as [Page, Page, Page, Page];
+  await battle(a, 'games', '4', 'ludo');
+  await expect(a.getByTestId('battle-count')).toHaveText('1 of 4 here');
+  // Two press the button, one takes the free place from the list of open rooms, which is live.
+  await d.goto('/app?s=games');
+  await d.getByTestId('open-arena').click();
+  await battle(b, 'games', '4', 'ludo');
+  await battle(c, 'games', '4', 'ludo');
+  await expect(a.getByTestId('battle-count')).toHaveText('3 of 4 here');
+  await fits(a);
+  await d
+    .getByTestId('open-room')
+    .filter({ hasText: 'Ludo' })
+    .getByTestId('open-room-join')
+    .first()
+    .click();
+  await Promise.all(all.map((p) => p.getByTestId('match-countdown').waitFor({ timeout: 25_000 })));
+  await Promise.all(
+    all.map((p) =>
+      expect(p.getByTestId('match-players').getByTestId('player-face')).toHaveCount(4),
+    ),
+  );
+  for (const n of ['Bo', 'Cid', 'Dee']) await expect(a.getByText(`${n} Demo`)).toHaveCount(0);
+
+  // Back to the games by mistake: the running match is one press away.
+  await a.getByTestId('match-countdown').waitFor({ state: 'detached' });
+  await a.goto('/app?s=games');
+  if (
+    await a
+      .getByTestId('game-room')
+      .isVisible()
+      .catch(() => false)
+  )
+    await a.getByRole('button', { name: 'Back' }).first().click();
+  await a.getByTestId('match-resume-go').or(a.getByTestId('game-room')).first().waitFor();
+  if (await a.getByTestId('match-resume-go').isVisible())
+    await a.getByTestId('match-resume-go').click();
+  await a.getByTestId('game-room').waitFor();
+
+  await b.getByRole('button', { name: 'Leave game' }).click();
+  await b.getByRole('button', { name: 'Leave', exact: true }).click();
+  await expect(a.getByTestId('match-players').getByText('Left the game')).toBeVisible();
+  await expect(a.getByTestId('match-after')).toHaveCount(0);
+  await Promise.all(all.map((p) => p.context().close()));
+});
+
+test('Brain Arena: two against two, teams, ready, the result and again together', async ({
+  browser,
+  isMobile,
+}) => {
+  const all = await people(browser, ['Ana', 'Bo', 'Cid', 'Dee'], isMobile);
+  const [a, b, c, d] = all as [Page, Page, Page, Page];
+  await battle(a, 'brain', '4-teams', 'brain-quickcalc');
+  await battle(b, 'brain', '4-teams', 'brain-quickcalc');
+  await expect(a.getByTestId('battle-seat')).toHaveCount(2);
+  // One in each team; Bo comes over and goes back.
+  await b.getByTestId('battle-switch').first().click();
+  await expect(a.getByText('Both teams need the same number of players')).toBeVisible();
+  await b.getByTestId('battle-switch').first().click();
+  await battle(c, 'brain', '4-teams', 'brain-quickcalc');
+  await a.getByTestId('battle-ready').click();
+  await expect(c.locator('[data-testid="battle-seat"][data-ready="true"]')).toHaveCount(1);
+  await fits(a);
+  await battle(d, 'brain', '4-teams', 'brain-quickcalc').catch(() => undefined);
+  await Promise.all(all.map((p) => p.getByTestId('math-prompt').waitFor({ timeout: 40_000 })));
+  const prompts = await Promise.all(all.map((p) => p.getByTestId('math-prompt').innerText()));
+  expect(new Set(prompts).size).toBe(1);
+  await Promise.all(all.map((p) => p.getByRole('button', { name: /^Leave \(counts/ }).click()));
+  await Promise.all(all.map((p) => p.getByTestId('match-after').waitFor()));
+
+  await Promise.all(all.map((p) => p.getByTestId('match-again').click()));
+  await Promise.all(all.map((p) => p.getByTestId('battle-run').waitFor({ timeout: 40_000 })));
+  await Promise.all(all.map((p) => p.context().close()));
+});
+
+test('three play when three are in, and somebody who goes away gives the place back', async ({
+  browser,
+  isMobile,
+}) => {
+  const all = await people(browser, ['Ana', 'Bo', 'Cid'], isMobile);
+  const [a, b, c] = all as [Page, Page, Page];
+  // Two press at the same moment: they still end up in one room.
+  await Promise.all([a, b].map((p) => battle(p, 'games', '3', 'dominoes')));
+  await expect(a.getByTestId('battle-count')).toHaveText('2 of 3 here', { timeout: 25_000 });
+  await expect(b.getByTestId('battle-count')).toHaveText('2 of 3 here');
+  await b.getByRole('button', { name: 'Leave', exact: true }).click();
+  await expect(a.getByTestId('battle-count')).toHaveText('1 of 3 here');
+  await battle(b, 'games', '3', 'dominoes');
+  await battle(c, 'games', '3', 'dominoes');
+  await Promise.all(all.map((p) => p.getByTestId('match-countdown').waitFor({ timeout: 25_000 })));
+  await Promise.all(all.map((p) => p.context().close()));
+});
+
+test('roulette: a free player and a game by chance', async ({ browser, isMobile }) => {
+  const [a, b] = (await people(browser, ['Ana', 'Bo'], isMobile)) as [Page, Page];
+  await b.goto('/app?s=games');
+  await b.getByTestId('find-opponent').waitFor();
+  await a.goto('/app?s=games');
+  await a.getByTestId('tile-roulette').click();
+  await a.getByTestId('roulette-spin').click();
+  await a.getByTestId('roulette-ask').click();
+  await b.getByTestId('challenge-accept').click();
+  await Promise.all(
+    [a, b].map((p) =>
+      p
+        .getByTestId('game-room')
+        .or(p.getByTestId('battle-run'))
+        .first()
+        .waitFor({ timeout: 30_000 }),
+    ),
+  );
+  await Promise.all([a, b].map((p) => p.context().close()));
+});

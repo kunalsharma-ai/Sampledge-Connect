@@ -69,7 +69,10 @@ export class PlayerMask {
       code: seated && doc.status === 'lobby' ? m.code : null,
       listed: m.listed,
       rated: m.rated,
-      players: m.players,
+      // Only who is in it: somebody who came too late for the last place left their name here.
+      players: Object.fromEntries(
+        Object.entries(m.players).filter(([u]) => doc.members.some((x) => x.userId === u)),
+      ),
       chat: m.chat,
       again: m.again,
       // Never says that only the other one asked.

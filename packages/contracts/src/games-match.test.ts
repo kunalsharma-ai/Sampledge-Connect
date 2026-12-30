@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BATTLE_AGAIN_MS,
+  BATTLE_FULL_MS,
+  BATTLE_GONE_MS,
   BRAIN_GAMES,
   COUNTDOWN_MS,
   DIFFICULTIES,
@@ -12,6 +15,8 @@ import {
   ROOM_RULES,
   againstComputer,
   applyRoomAction,
+  battleGame,
+  battleWaitMs,
   computerScore,
   gamerNameProblem,
   listedHubGames,
@@ -25,6 +30,7 @@ import {
   roomGame,
   roomView,
   soloRules,
+  teamGame,
   type HubGame,
   type RoomMatch,
   type RoomRecord,
@@ -308,4 +314,156 @@ it('made-up player names are allowed names and always the same', () => {
   }
   expect(ratingWindow(0)).toBe(100);
   expect(ratingWindow(10_000)).toBe(600);
+});
+
+describe('Battle Rooms', () => {
+  const lobby = (id: string, max: number, mode: 'group' | 'teams' = 'group', fill = true) => ({
+    ...newRoom({
+      game: all.find((g) => g.id === id)!,
+      mode,
+      hostId: 'a',
+      visibility: 'private',
+      invite: [],
+      settings: { difficulty: 'easy', quick: true },
+      max,
+      teamNames: ['Blue', 'Orange'],
+      title: null,
+      seed: 7,
+      now: at(0),
+    }),
+    match: { ...match(), source: 'open' as const },
+    turnMs: 60_000,
+    deadlineAt: T0 + 30 * 60_000,
+    battle: { fill, ready: [], startAt: null, until: T0 + 30 * 60_000 },
+  });
+  const step = (
+    r: RoomRecord,
+    who: string,
+    action: 'join' | 'leave' | 'ready' | 'tick' | 'start',
+    ms: number,
+  ) => applyRoomAction(r, who, { action }, at(ms), { open: true }).room;
+  const joined = (r: RoomRecord) =>
+    r.members.filter((m) => m.status === 'joined').map((m) => m.userId);
+
+  it('which games are for three and more, and for teams', () => {
+    for (const g of all.filter(battleGame)) expect(matchableGame(g), g.id).toBe(true);
+    expect(battleGame(HUB_GAME_BY_ID.chess)).toBe(false);
+    expect(battleGame(HUB_GAME_BY_ID.ludo)).toBe(true);
+    expect(teamGame(HUB_GAME_BY_ID.ludo)).toBe(false);
+    expect(teamGame(HUB_GAME_BY_ID.sketch)).toBe(false);
+    expect(
+      all.filter((g) => teamGame(g) && !BRAIN_GAMES.includes(g as never)).length,
+    ).toBeGreaterThan(20);
+    expect(BRAIN_GAMES.some((g) => teamGame(g as HubGame))).toBe(true);
+  });
+
+  it('every one of them starts for four, two against two as well', () => {
+    for (const g of all.filter(battleGame)) {
+      let r: RoomRecord = lobby(g.id, Math.min(4, g.players.max), teamGame(g) ? 'teams' : 'group');
+      for (const u of ['b', 'c', 'd'].slice(0, r.max - 1)) r = step(r, u, 'join', 0);
+      r = step(r, 'a', 'tick', BATTLE_FULL_MS);
+      expect(r.status, g.id).toBe('active');
+      expect(r.seats, g.id).toHaveLength(r.max);
+      expect(roomView('x', r, 'd', at(6000)).board, g.id).toBeTruthy();
+    }
+  });
+
+  it('full: it begins by itself after a moment, and a fifth one is refused', () => {
+    let r: RoomRecord = lobby('ludo', 4);
+    expect(r.battle!.startAt).toBeNull();
+    r = step(r, 'b', 'join', 1000);
+    expect(r.battle!.startAt).toBe(T0 + 1000 + battleWaitMs(2));
+    r = step(r, 'c', 'join', 5000);
+    expect(r.battle!.startAt).toBe(T0 + 5000 + battleWaitMs(3));
+    r = step(r, 'd', 'join', 6000);
+    expect(r.deadlineAt).toBe(T0 + 6000 + BATTLE_FULL_MS);
+    expect(() => step(r, 'e', 'join', 6500)).toThrow(/full/);
+    expect(step(r, 'a', 'tick', 7000).status).toBe('lobby');
+    r = step(r, 'a', 'tick', 6000 + BATTLE_FULL_MS);
+    expect(r).toMatchObject({ status: 'active', seats: ['a', 'b', 'c', 'd'] });
+  });
+
+  it('the first turn has its whole time, and missing it costs a place, not the game', () => {
+    let r: RoomRecord = lobby('ludo', 3);
+    for (const u of ['b', 'c']) r = step(r, u, 'join', 0);
+    r = step(r, 'a', 'tick', BATTLE_FULL_MS);
+    expect(r.deadlineAt).toBe(r.turnAt);
+    const over = r.turnAt! - T0;
+    expect(step(r, 'b', 'tick', over - 1000)).toBe(r);
+    const next = step(r, 'b', 'tick', over);
+    expect(next.status).toBe('active');
+    expect(joined(next)).toEqual(['b', 'c']);
+  });
+
+  it('free places: it waits a while, then begins with those who came', () => {
+    let r: RoomRecord = step(lobby('ludo', 4), 'b', 'join', 0);
+    r = step(r, 'c', 'join', 1000);
+    // They are at their devices.
+    r = { ...r, members: r.members.map((m) => ({ ...m, seenAt: at(20_000).toISOString() })) };
+    r = step(r, 'a', 'tick', 1000 + battleWaitMs(3));
+    expect(r).toMatchObject({ status: 'active', seats: ['a', 'b', 'c'] });
+  });
+
+  it('everybody ready: at once', () => {
+    let r: RoomRecord = step(lobby('ludo', 4, 'group', false), 'b', 'join', 0);
+    // A room for people with the code waits for them.
+    expect(r.battle!.startAt).toBeNull();
+    r = step(r, 'a', 'ready', 100);
+    expect(r.status).toBe('lobby');
+    r = step(r, 'b', 'ready', 200);
+    expect(r.status).toBe('active');
+  });
+
+  it('a rematch waits a little for the rest, and begins at once when all came', () => {
+    const ready = (r: RoomRecord, who: string, ms: number) =>
+      applyRoomAction(r, who, { action: 'join' }, at(ms), { open: true, ready: true }).room;
+    let r: RoomRecord = lobby('vocab', 4, 'teams');
+    r.battle!.ready = ['a'];
+    r = ready(r, 'b', 100);
+    expect(r).toMatchObject({ status: 'lobby', deadlineAt: T0 + 100 + BATTLE_AGAIN_MS });
+    r = ready(r, 'c', 200);
+    expect(r.battle!.startAt).toBeNull();
+    expect(ready(r, 'd', 300).status).toBe('active');
+  });
+
+  it('the host goes: the room lives on. Who is not there loses the place', () => {
+    let r: RoomRecord = step(step(lobby('ludo', 4), 'b', 'join', 0), 'c', 'join', 0);
+    r = step(r, 'a', 'leave', 1000);
+    expect(r).toMatchObject({ status: 'lobby', hostId: 'b' });
+    r.members.find((m) => m.userId === 'c')!.seenAt = at(BATTLE_GONE_MS).toISOString();
+    r = step(r, 'c', 'tick', BATTLE_GONE_MS + 10);
+    expect(joined(r)).toEqual(['c']);
+    expect(r).toMatchObject({ hostId: 'c', status: 'lobby' });
+    expect(r.battle!.startAt).toBeNull();
+    expect(step(r, 'c', 'leave', 60_000).status).toBe('cancelled');
+  });
+
+  it('two teams: filled evenly, never uneven, scores added up', () => {
+    let r: RoomRecord = lobby('vocab', 4, 'teams');
+    r = step(r, 'b', 'join', 0);
+    r = step(r, 'c', 'join', 0);
+    expect(r.members.map((m) => m.team)).toEqual([0, 1, 0]);
+    expect(r.battle!.startAt).toBeNull();
+    expect(() => step(r, 'a', 'start', 10)).toThrow(/same number/);
+    expect(() => applyRoomAction(r, 'b', { action: 'team', team: 0 }, at(10))).toThrow(/full/);
+    r = step(r, 'd', 'join', 0);
+    r = step(r, 'a', 'tick', BATTLE_FULL_MS);
+    expect(r.seats).toEqual(['a', 'c', 'b', 'd']);
+    const s = r.state as { runs: unknown[] };
+    [10, 5, 9, 20].forEach((score, i) => {
+      if (i < 3) s.runs[i] = { score, won: true, summary: '' };
+    });
+    r = act(r, 'd', { forfeit: true }, 10_000);
+    expect(r.result).toMatchObject({ teamScores: [15, 9], winningTeams: [0], winners: ['a', 'c'] });
+  });
+
+  it('a team that leaves has lost; one missing player ends nothing', () => {
+    let r: RoomRecord = lobby('vocab', 4, 'teams');
+    for (const u of ['b', 'c', 'd']) r = step(r, u, 'join', 0);
+    r = step(r, 'a', 'tick', BATTLE_FULL_MS);
+    r = step(r, 'b', 'leave', 9000);
+    expect(r.status).toBe('active');
+    r = step(r, 'd', 'leave', 9500);
+    expect(r.result).toMatchObject({ winners: ['a', 'c'], winningTeams: [0] });
+  });
 });
