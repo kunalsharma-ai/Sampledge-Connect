@@ -153,6 +153,29 @@ than 80 years (`LEARN_PD_YEARS`), not only that it is free in the United States.
   Progress, bookmarks, saved, favourite, finished and history are kept with the person (`learn_reading`),
   seen by nobody else, and deleted with the account.
 
+#### The pages (`page-look.ts`, `pages.tsx`, `pages.css`)
+
+- **Every book has designed pages, old and new**, with nothing to set per book: colours and letters come from its cover
+  (`learnCover`), the pattern from its genre (`MOTIFS`), the pictures of a chapter from `learnChapterArt`. They are our
+  own renders. Books about grave subjects keep quiet pictures.
+- **The text is never touched.** The opening of a chapter, the small pictures between paragraphs and the end of a chapter
+  are drawn around the blocks and are hidden from screen readers where they only decorate.
+- A reader chooses the design (as the book, garden, ocean, sunset, royal, old paper, starry or plain) and the colour of
+  the page (light, warm, sepia, dark). `page-look.test.ts` holds every pair to a contrast of 4.5.
+- **Page numbers** are counted from the words (`learnPages`, 250 to a page), so they are the same on every screen.
+- Pages turn only where movement is set to full. A chapter read to its end gets a tick (`learn_reading.read`).
+- **Key points, words and a question** below a chapter are written by admins in MADP (`parts.aid`). A chapter without
+  them shows nothing; nothing is made up by a machine.
+- Books that open on their own site can't be designed here. Comics keep their own pages; the room around them has the
+  book's colours.
+
+#### The notepad (`notepad.tsx`)
+
+Beside the text on a wide screen, a sheet from below on a phone. A note belongs to a page, a chapter or the whole book
+and is kept as a `learn_notes` row like any other note, so it is in My Reading too. It saves itself 0.9 seconds after the
+last letter, when the page is left, and again every 5 seconds while the connection is away. Search, expand, minimise,
+and delete after a second question. Private like highlights: no admin address returns it.
+
 ### Quizzes, journeys and yours
 
 - A round is ten questions made from `bank.json` by `learnRound`: the same seed gives the same round.
@@ -306,6 +329,8 @@ collection, so nobody's bookmarks, highlights, notes or progress moved.
 - **Files** arrive in pieces of at most 1 MB, are put together, looked through for scripts and viruses' usual tricks, and
   only then replace the old file. Chapters and pages keep their places, and a reader whose place is gone starts at the
   nearest one. Everything is in MongoDB; nothing is written to the server's disk.
+- **Key points** of a chapter: `PUT books/:id/parts/:n/aid`, books made of chapters only. A replaced file keeps them, the
+  chapters read and the page of every note with the chapter of the same name.
 - **States**: draft, review, scheduled, published, hidden, archived, removed. `publishable` names what is missing.
 - **What comes with the app** (`apps/api/data`): complete Wikisource books whose authors died more than 80 years ago,
   the Pepper&Carrot comics (CC BY) and links to StoryWeaver (CC BY). A removed book does not come back with the next

@@ -3808,6 +3808,7 @@ export interface LearnNoteDoc {
   scope: import('@sampledge/contracts').LearnScope;
   from: number;
   to: number;
+  page?: number | null;
   quote: string;
   ink: import('@sampledge/contracts').LearnInk | null;
   text: string;
@@ -3916,6 +3917,8 @@ export interface LearnBookPartDoc {
   n: number;
   title: string;
   blocks: import('@sampledge/contracts').LearnBlock[];
+  /** Key points and more, written by the library's admins. */
+  aid?: import('@sampledge/contracts').LearnAid;
 }
 /** One person and one book. Only that person can read it. */
 export interface LearnReadingDoc {
@@ -3929,6 +3932,8 @@ export interface LearnReadingDoc {
   saved: boolean;
   favourite: boolean;
   marks: import('@sampledge/contracts').LearnMark[];
+  /** Chapters read to their end. */
+  read?: number[];
   openedAt: Date | null;
   updatedAt: Date;
 }
