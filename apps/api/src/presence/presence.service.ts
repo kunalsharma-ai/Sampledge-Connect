@@ -41,6 +41,8 @@ const PUB_TTL_S = 24 * 3600;
 const SWEEP_MS = 30_000;
 
 const socketsKey = (t: string, u: string) => `presence:${t}:${u}`;
+/** Everybody with an open connection, by when it was last heard of. */
+const onlineKey = (t: string) => `presence-online:${t}`;
 const seenKey = (t: string, u: string) => `presence:seen:${t}:${u}`;
 const pubKey = (t: string, u: string) => `presence:pub:${t}:${u}`;
 /** Set while the last device is gone but the offline grace period hasn't run out (a reload). */
@@ -279,6 +281,7 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
       // NX: an 'idle' the app sent while the connection was still being set up wins.
       .hsetnx(socketsKey(tenantId, userId), socketId, 'active')
       .expire(socketsKey(tenantId, userId), PRESENCE_TTL_S)
+      .zadd(onlineKey(tenantId), Date.now(), userId)
       .del(graceKey(tenantId, userId))
       .set(seenKey(tenantId, userId), String(Date.now()), 'EX', SEEN_TTL_S)
       .exec();
@@ -311,7 +314,11 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
   }
 
   async heartbeat(tenantId: string, userId: string) {
-    await this.redis.expire(socketsKey(tenantId, userId), PRESENCE_TTL_S);
+    await this.redis
+      .multi()
+      .expire(socketsKey(tenantId, userId), PRESENCE_TTL_S)
+      .zadd(onlineKey(tenantId), Date.now(), userId)
+      .exec();
   }
 
   async deviceDisconnected(ctx: TenantContext, socketId: string) {
@@ -323,6 +330,7 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
       m.set(seenKey(tenantId, userId), String(Date.now()), 'EX', SEEN_TTL_S);
     await m.exec();
     if ((await this.redis.hlen(key)) > 0) return void (await this.refresh(tenantId, userId));
+    await this.redis.zrem(onlineKey(tenantId), userId);
     // Last device gone: wait out the grace period before saying "offline", so a reload or a
     // flaky network doesn't flash grey or move the last-seen time. The marker makes every
     // replica answer lookups with the last published state meanwhile: a page that reloads
@@ -364,6 +372,24 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
     await this.db
       .for(tenantId)
       .users.updateOne({ _id: userId }, { $set: { lastSeenAt: new Date() } });
+  }
+
+  /** The people with the app open here, the latest first. Who may see it is up to the caller. */
+  async onlineIds(tenantId: string, limit: number): Promise<string[]> {
+    const key = onlineKey(tenantId);
+    await this.redis.zremrangebyscore(key, '-inf', Date.now() - PRESENCE_TTL_S * 1000);
+    const ids = await this.redis.zrevrange(key, 0, limit - 1);
+    const open = await this.connected(tenantId, ids);
+    return ids.filter((u) => open.has(u));
+  }
+
+  /** Which of these people have a connection open now, on any device. */
+  async connected(tenantId: string, userIds: string[]): Promise<Set<string>> {
+    if (!userIds.length) return new Set();
+    const p = this.redis.pipeline();
+    for (const id of userIds) p.hlen(socketsKey(tenantId, id));
+    const rows = await p.exec();
+    return new Set(userIds.filter((_, i) => Number(rows?.[i]?.[1]) > 0));
   }
 
   // ---------- state ----------
