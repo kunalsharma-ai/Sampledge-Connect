@@ -1335,6 +1335,8 @@ export interface RichProfile {
   bannerUrl: string | null;
   /** How to frame the cover (and its size), so every app shows the same 3:1 view. */
   bannerFraming: CoverInfo | null;
+  /** How their photo moves on the profile page (docs/avatar-cover-studio.md); null = still. */
+  photoMotion?: import('./profile-look.js').LookMotionId | null;
   headline: string | null;
   bio: string | null;
   mood: Mood | null;

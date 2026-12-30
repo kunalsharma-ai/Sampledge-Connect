@@ -1,5 +1,6 @@
 import { PresenceViewSchema } from './presence.js';
 import { z } from 'zod';
+import { PhotoLookSchema } from './profile-look.js';
 import { nameWithoutInternalRole, titleWithoutInternalRole } from './internal-roles.js';
 import { DndScheduleSchema, UserStatusSchema } from './status.js';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
@@ -308,6 +309,8 @@ export const SetAvatarRequestSchema = z.object({
     .string()
     .max(Math.ceil((MAX_AVATAR_BYTES * 4) / 3) + 64)
     .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Use a PNG, JPEG or WebP image'),
+  /** Made in the Avatar & Cover Studio: which design it is (docs/avatar-cover-studio.md). */
+  look: PhotoLookSchema.optional(),
 });
 export type SetAvatarRequest = z.input<typeof SetAvatarRequestSchema>;
 

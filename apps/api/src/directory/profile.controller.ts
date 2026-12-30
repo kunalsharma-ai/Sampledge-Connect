@@ -10,7 +10,6 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { randomBytes } from 'node:crypto';
 import type { Response } from 'express';
 import {
   MAX_AVATAR_BYTES,
@@ -31,6 +30,7 @@ import type { UserAvatarDoc } from '../database/documents.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { NetworkService } from '../network/network.service.js';
 import { SafetyService } from '../safety/safety.service.js';
+import { LookService, pictureBytes } from './look.service.js';
 import { DiscoveryIndexer } from '../network/discovery-index.js';
 
 /** Recognise the image from its bytes, not from what the client claims. */
@@ -62,6 +62,7 @@ export class ProfileController {
     private readonly network: NetworkService,
     private readonly indexer: DiscoveryIndexer,
     private readonly safety: SafetyService,
+    private readonly look: LookService,
   ) {}
 
   /** The SampConnect Network profile shows this photo too (issue #143). Best effort. */
@@ -127,28 +128,14 @@ export class ProfileController {
 
   @Put('me/avatar')
   async setAvatar(@Ctx() ctx: TenantContext, @Body() body: unknown): Promise<UserSummary> {
-    const { image } = parse(SetAvatarRequestSchema, body);
+    const { image, look } = parse(SetAvatarRequestSchema, body);
     const data = Buffer.from(image.slice(image.indexOf(',') + 1), 'base64');
     if (data.length > MAX_AVATAR_BYTES)
       throw new AppError('VALIDATION_FAILED', 'The photo must be 160 KB or smaller');
     const mimeType = sniff(data);
     if (!mimeType) throw new AppError('VALIDATION_FAILED', 'Use a PNG, JPEG or WebP image');
-    const t = this.db.for(ctx.tenantId);
-    const key = randomBytes(16).toString('hex');
-    await t.user_avatars.insertOne({
-      _id: key,
-      userId: ctx.userId,
-      mimeType,
-      data,
-      size: data.length,
-      createdAt: new Date(),
-    });
-    const prev = await t.users.findOne({ _id: ctx.userId }, { projection: { avatarKey: 1 } });
-    await t.users.updateOne({ _id: ctx.userId }, { $set: { avatarKey: key } });
-    if (prev?.avatarKey) await t.user_avatars.deleteMany({ _id: prev.avatarKey });
-    // A new photo is no longer the Avatar Studio one until the studio says so again, so saving
-    // an avatar never replaces a photo you uploaded later (docs/avatar-studio.md).
-    await t.avatar_studios.updateOne({ userId: ctx.userId }, { $set: { usedAsPhoto: false } });
+    await this.look.check(ctx, mimeType, data);
+    await this.look.setPhoto(ctx, { mimeType, data }, look ?? null);
     this.changed(ctx, ['avatar']);
     this.syncNetwork(ctx);
     return this.summary(ctx, ctx.userId);
@@ -159,7 +146,7 @@ export class ProfileController {
     const t = this.db.for(ctx.tenantId);
     const prev = await t.users.findOne({ _id: ctx.userId }, { projection: { avatarKey: 1 } });
     if (prev?.avatarKey) {
-      await t.users.updateOne({ _id: ctx.userId }, { $set: { avatarKey: null } });
+      await t.users.updateOne({ _id: ctx.userId }, { $set: { avatarKey: null, photoLook: null } });
       await t.user_avatars.deleteMany({ _id: prev.avatarKey });
       await t.avatar_studios.updateOne({ userId: ctx.userId }, { $set: { usedAsPhoto: false } });
       this.changed(ctx, ['avatar']);
@@ -183,10 +170,9 @@ export class AvatarsController {
   async get(@Param('tenantId') tenantId: string, @Param('key') key: string, @Res() res: Response) {
     if (!/^[a-f0-9]{24}$/.test(tenantId) || !/^[a-f0-9]{32}$/.test(key)) throw notFound('Photo');
     const a = await this.db.for(tenantId).user_avatars.findOne({ _id: key });
-    if (!a) throw notFound('Photo');
-    const data = Buffer.isBuffer(a.data)
-      ? a.data
-      : Buffer.from((a.data as unknown as { buffer: ArrayBuffer }).buffer);
+    // Kept in its owner's Wardrobe: only they can open it (LookController).
+    if (!a || a.kept) throw notFound('Photo');
+    const data = pictureBytes(a);
     res.setHeader('Content-Type', a.mimeType);
     res.setHeader('Content-Length', String(data.length));
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
