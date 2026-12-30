@@ -181,7 +181,15 @@ export interface ServerToClientEvents {
   /** Finding an opponent moved on: found, accepted, declined (docs/multiplayer.md). */
   'game-match:updated': (finder: import('./games-match.js').MatchFinder) => void;
   /** Somebody waits for an opponent in the game you are playing against the computer. */
-  'game-match:waiting': (e: { game: string }) => void;
+  'game-match:waiting': (e: {
+    /** null: any game. */
+    game: string | null;
+    /** Who waits, as you know them. */
+    name: string;
+    key: string;
+  }) => void;
+  /** Your open challenges and the ones answered just now. */
+  'game-match:challenges': (e: import('./games-match.js').MyChallenges) => void;
   /** Sketch and guess: new strokes (or a cleared canvas) from the drawer. */
   'game-room:draw': (e: {
     roomId: string;
