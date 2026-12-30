@@ -19,6 +19,7 @@ import {
   Settings2,
 } from 'lucide-react';
 import {
+  anyGameById,
   BRAIN_CATEGORIES,
   BRAIN_CATEGORY_BY_ID,
   BRAIN_GAME_BY_ID,
@@ -42,7 +43,7 @@ import {
   type Difficulty,
 } from '@sampledge/contracts';
 import { Avatar, Button, StateView, cn, PersonLink } from '@sampledge/ui';
-import { useBrainApi, useBrainOverview } from '@/lib/brain';
+import { ComputerContext, useBrainApi, useBrainOverview } from '@/lib/brain';
 import { CategoryBackdrop } from './patterns';
 import { boardFor } from './registry';
 import { LevelBadge, LineChart } from './run-frame';
@@ -60,6 +61,8 @@ import {
   packChoices,
   useIsArenaOwner,
 } from './stages';
+import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from '../games/match/arena';
+import { useFinder, useSoloPresence } from '../games/match/finder';
 import './brain.css';
 import { avatarUrl } from '../workspace/helpers';
 
@@ -74,19 +77,45 @@ type View =
       difficulty: Difficulty;
       variant: string | null;
       round: number;
+      /** Against the computer's score (docs/multiplayer.md → The computer). */
+      computer?: boolean;
     }
   | { kind: 'practice'; from: BrainCategoryId; difficulty: Difficulty }
   | { kind: 'extra'; id: string }
   | { kind: 'battle'; roomId: string }
-  | { kind: 'content' };
+  | { kind: 'content' }
+  | { kind: 'arena' };
 
 const LEVEL_KEY = 'sc.brain.level';
 const VARIANT_KEY = 'sc.brain.variant.';
 
 /** Brain & Skills Arena: a Connect section of its own, next to Games (docs/brain-arena.md). */
-export function BrainArenaScreen() {
+export function BrainArenaScreen({
+  openRoomId,
+  onRoomOpened,
+  otherAccount = null,
+}: {
+  /** A match or battle to open; `find:<game>` looks for an opponent. */
+  openRoomId?: string | null;
+  onRoomOpened?: () => void;
+  /** Your other account (work ↔ SampConnect), to play with everyone there. */
+  otherAccount?: { to: 'work' | 'network'; go: () => void } | null;
+} = {}) {
   const [view, setView] = React.useState<View>({ kind: 'landing' });
   const { data, error, reload } = useBrainOverview();
+  const finder = useFinder();
+  const findRef = React.useRef(finder);
+  findRef.current = finder;
+  React.useEffect(() => {
+    if (!openRoomId) return;
+    if (openRoomId.startsWith('find:')) {
+      setView({ kind: 'landing' });
+      void findRef.current?.find({ game: openRoomId.slice(5) || null, section: 'brain' });
+    } else setView({ kind: 'battle', roomId: openRoomId });
+    onRoomOpened?.();
+  }, [openRoomId, onRoomOpened]);
+  // Somebody waiting for this game can be offered while you play it alone.
+  useSoloPresence(view.kind === 'play' ? view.id : null);
   const top = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     // Element.scrollTo can return a promise: never return it from the effect.
@@ -104,17 +133,19 @@ export function BrainArenaScreen() {
     body = (
       <React.Suspense fallback={<StateView state="loading" title="Opening the game…" />}>
         <PackGate variant={view.variant}>
-          <Board
-            key={view.round}
-            game={game}
-            difficulty={view.difficulty}
-            variant={view.variant}
-            onExit={() => {
-              reload();
-              setView({ kind: 'game', id: view.id, from: view.from });
-            }}
-            onAgain={() => setView({ ...view, round: view.round + 1 })}
-          />
+          <ComputerContext.Provider value={!!view.computer}>
+            <Board
+              key={view.round}
+              game={game}
+              difficulty={view.difficulty}
+              variant={view.variant}
+              onExit={() => {
+                reload();
+                setView({ kind: 'game', id: view.id, from: view.from });
+              }}
+              onAgain={() => setView({ ...view, round: view.round + 1 })}
+            />
+          </ComputerContext.Provider>
         </PackGate>
       </React.Suspense>
     );
@@ -137,6 +168,24 @@ export function BrainArenaScreen() {
           setView({ kind: 'landing' });
         }}
       />
+    );
+  else if (view.kind === 'arena')
+    body = (
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-10 sm:p-6">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          onClick={() => setView({ kind: 'landing' })}
+        >
+          <ArrowLeft /> Brain Arena
+        </Button>
+        <GamingArenaPage
+          section="brain"
+          other={otherAccount}
+          onRoom={(roomId) => setView({ kind: 'battle', roomId })}
+        />
+      </div>
     );
   else if (view.kind === 'practice')
     body = (
@@ -176,6 +225,16 @@ export function BrainArenaScreen() {
   else if (view.kind === 'landing')
     body = (
       <Landing
+        hero={
+          <>
+            <FindOpponentHero
+              section="brain"
+              onArena={() => setView({ kind: 'arena' })}
+              other={otherAccount}
+            />
+            <FloatingFind section="brain" />
+          </>
+        }
         data={data}
         onCategory={(id) => setView({ kind: 'category', id })}
         onGame={(id, from) => setView({ kind: 'game', id, from })}
@@ -212,6 +271,17 @@ export function BrainArenaScreen() {
         onPlay={(difficulty, variant) =>
           setView({ kind: 'play', id: view.id, from: view.from, difficulty, variant, round: 0 })
         }
+        onComputer={(difficulty, variant) =>
+          setView({
+            kind: 'play',
+            id: view.id,
+            from: view.from,
+            difficulty,
+            variant,
+            round: 0,
+            computer: true,
+          })
+        }
         onPractice={(difficulty) => setView({ kind: 'practice', from: view.from, difficulty })}
         onRoom={(roomId) => setView({ kind: 'battle', roomId })}
       />
@@ -230,6 +300,7 @@ export function BrainArenaScreen() {
 // ---------------------------------------------------------------- landing
 
 function Landing({
+  hero,
   data,
   onCategory,
   onGame,
@@ -237,6 +308,8 @@ function Landing({
   onDaily,
   onContent,
 }: {
+  /** Find an Opponent, above everything else. */
+  hero: React.ReactNode;
   data: BrainOverview;
   onCategory: (id: BrainCategoryId) => void;
   onGame: (id: string, from: BrainCategoryId) => void;
@@ -249,6 +322,7 @@ function Landing({
   const recs = recommendations(data).filter((g) => !disabled.has(g.id));
   return (
     <div className="flex flex-col gap-6 pb-10">
+      <div className="px-5 pt-5 empty:hidden sm:px-8">{hero}</div>
       <section className="sc-brain-hero relative overflow-hidden px-5 pb-7 pt-8 text-white sm:px-8">
         <div
           className="pointer-events-none absolute -right-10 -top-10 text-[12rem] opacity-10"
@@ -612,6 +686,7 @@ function GamePage({
   data,
   onBack,
   onPlay,
+  onComputer,
   onPractice,
   onRoom,
 }: {
@@ -620,6 +695,8 @@ function GamePage({
   data: BrainOverview;
   onBack: () => void;
   onPlay: (d: Difficulty, variant: string | null) => void;
+  /** The computer's score on the same round is the one to beat. */
+  onComputer: (d: Difficulty, variant: string | null) => void;
   onPractice: (d: Difficulty) => void;
   onRoom: (roomId: string) => void;
 }) {
@@ -754,6 +831,16 @@ function GamePage({
             </section>
           ) : (
             <VariantPicker game={g} variant={variant} onChange={setVariant} />
+          )}
+
+          {blocked || packs ? null : (
+            <WaysToPlay
+              game={anyGameById(g.id)!}
+              difficulty={level}
+              onFriends={() => setChallenge(true)}
+              onComputer={() => onComputer(level, variant)}
+              onRoom={onRoom}
+            />
           )}
 
           <div className="flex flex-wrap gap-2">

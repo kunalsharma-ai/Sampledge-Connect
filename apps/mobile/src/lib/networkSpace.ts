@@ -51,6 +51,9 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/avatar-studio' },
   // GIF search, the privacy proxy and GIF settings work in both accounts (docs/gifs.md).
   { prefix: '/v1/gifs', methods: ['GET'] },
+  // Games, Find an Opponent and Brain Arena work in both accounts (docs/multiplayer.md).
+  { prefix: '/v1/games' },
+  { prefix: '/v1/brain' },
 ];
 
 export function networkAllows(method: string, path: string): boolean {

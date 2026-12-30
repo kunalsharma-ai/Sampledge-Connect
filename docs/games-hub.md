@@ -170,6 +170,8 @@ Five puzzles a run, three lives, points for speed. The server replays the moves,
 
 ## Quick match
 
+Playing with people you don't know, the Gaming Arena and room codes: see [multiplayer.md](multiplayer.md).
+
 **Quick match** (games with a Two players mode, when the owner allows public rooms) pairs you with
 anyone waiting for the same game: `POST /v1/games/quick {clientId, game}`. The server reuses your
 own waiting room, else joins the oldest open public two-player room for that game from the last

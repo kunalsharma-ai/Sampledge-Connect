@@ -29,7 +29,7 @@ const ARENA_GAMES: BrainGame[] = [
  */
 export const BRAIN_GAMES: BrainGame[] = ARENA_GAMES.map((g) => ({
   ...g,
-  modes: [...new Set([...g.modes, 'two', 'group'] as const)],
+  modes: [...new Set([...g.modes, 'computer', 'two', 'group'] as const)],
   players: { min: 2, max: 8 },
   room: 'brainbattle',
   settings: { ...(g.settings ?? {}), game: g.id },

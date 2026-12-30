@@ -1,0 +1,133 @@
+/* Find an Opponent (docs/multiplayer.md). Reduced motion is handled globally. */
+.sc-match-stage {
+  background:
+    radial-gradient(circle at 15% 0%, rgb(255 255 255 / 0.22), transparent 45%),
+    radial-gradient(circle at 90% 100%, rgb(250 204 21 / 0.28), transparent 45%),
+    linear-gradient(135deg, #4338ca, #7c3aed 50%, #db2777);
+}
+.sc-match-cta {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(100deg, #facc15, #fb923c 55%, #f43f5e);
+  color: #1f1147;
+  box-shadow:
+    0 12px 30px -8px rgb(0 0 0 / 0.45),
+    inset 0 2px 0 rgb(255 255 255 / 0.5);
+  animation: sc-match-breathe 2.2s ease-in-out infinite;
+}
+.sc-match-cta::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 -40%;
+  width: 30%;
+  transform: skewX(-20deg);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.4), transparent);
+  animation: sc-match-shine 3s ease-in-out infinite;
+}
+@keyframes sc-match-breathe {
+  50% {
+    box-shadow:
+      0 0 0 10px rgb(255 255 255 / 0.18),
+      0 12px 34px -6px rgb(0 0 0 / 0.5),
+      inset 0 2px 0 rgb(255 255 255 / 0.5);
+  }
+}
+@keyframes sc-match-shine {
+  0%,
+  55% {
+    left: -40%;
+  }
+  100% {
+    left: 130%;
+  }
+}
+.sc-match-radar {
+  position: relative;
+  display: grid;
+  width: 11rem;
+  height: 11rem;
+  place-items: center;
+}
+.sc-match-radar span {
+  position: absolute;
+  inset: 0;
+  border: 3px solid rgb(255 255 255 / 0.75);
+  border-radius: 999px;
+  animation: sc-match-ring 2.4s ease-out infinite;
+}
+.sc-match-radar span:nth-child(2) {
+  animation-delay: 0.8s;
+}
+.sc-match-radar span:nth-child(3) {
+  animation-delay: 1.6s;
+}
+.sc-match-radar b {
+  display: grid;
+  width: 5.5rem;
+  height: 5.5rem;
+  place-items: center;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.2);
+  font-size: 3rem;
+  line-height: 1;
+  backdrop-filter: blur(4px);
+}
+@keyframes sc-match-ring {
+  from {
+    opacity: 1;
+    transform: scale(0.45);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+.sc-match-in-left {
+  animation: sc-match-left 500ms cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+.sc-match-in-right {
+  animation: sc-match-right 500ms cubic-bezier(0.2, 1.2, 0.4, 1) both;
+}
+@keyframes sc-match-left {
+  from {
+    opacity: 0;
+    transform: translateX(-60px);
+  }
+}
+@keyframes sc-match-right {
+  from {
+    opacity: 0;
+    transform: translateX(60px);
+  }
+}
+.sc-match-vs {
+  animation: sc-game-pop 420ms 350ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.sc-match-go {
+  animation: sc-match-breathe 1.2s ease-in-out infinite;
+}
+.sc-match-dot {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 999px;
+  background: #fde047;
+  animation: sc-match-blink 1s ease-in-out infinite;
+}
+@keyframes sc-match-blink {
+  50% {
+    opacity: 0.3;
+  }
+}
+.sc-match-fly {
+  animation: sc-match-fly 1.8s ease-out both;
+}
+@keyframes sc-match-fly {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(0.7);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-9rem) scale(1.8);
+  }
+}

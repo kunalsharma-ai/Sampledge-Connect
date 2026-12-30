@@ -5,6 +5,7 @@ import {
   BOT_CANDIDATES,
   DIFFICULTIES,
   HUB_GAMES,
+  computerMoves,
   ROOM_RULES,
   botMove,
   botSeat,
@@ -98,7 +99,7 @@ const pct = (r: Row) => Math.round((100 * (r.w + r.d / 2)) / Math.max(1, r.round
 const wdl = (r: Row) => `${r.w}-${r.d}-${r.l} (${pct(r)}%)`;
 
 describe.skipIf(!OUT)('computer strength matrix', () => {
-  for (const g of HUB_GAMES.filter((x) => x.modes.includes('computer'))) {
+  for (const g of HUB_GAMES.filter(computerMoves)) {
     if (ONLY && !ONLY.includes(g.id)) continue;
     it(
       g.id,

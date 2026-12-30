@@ -1,8 +1,9 @@
 import { BRAIN_GAME_BY_ID, DIFFICULTIES, type Difficulty } from '@sampledge/contracts';
+import { useSoloPresence } from '../../lib/matchFinder';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 import { phoneBoardFor } from '../../components/brain/boards';
-import { usePackLoaded } from '../../lib/brain';
+import { ComputerContext, usePackLoaded } from '../../lib/brain';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { space } from '../../theme/themes';
@@ -10,11 +11,18 @@ import { withSection } from '../../ui/section';
 
 /** One arena round on the phone: the game's own board, or its scene for games without one. */
 function BrainPlay() {
-  const p = useLocalSearchParams<{ id: string; level?: string; variant?: string }>();
+  const p = useLocalSearchParams<{
+    id: string;
+    level?: string;
+    variant?: string;
+    computer?: string;
+  }>();
   const g = BRAIN_GAME_BY_ID[p.id ?? ''];
   const level: Difficulty = (DIFFICULTIES as readonly string[]).includes(p.level ?? '')
     ? (p.level as Difficulty)
     : 'medium';
+  // Somebody waiting for this game can be offered while you play it alone.
+  useSoloPresence(g?.id ?? null);
   const packReady = usePackLoaded(p.variant || null);
   const exit = () => (router.canGoBack() ? router.back() : router.replace('/brain'));
   if (!g)
@@ -35,7 +43,9 @@ function BrainPlay() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         {packReady ? (
-          <Board {...props} />
+          <ComputerContext.Provider value={p.computer === '1'}>
+            <Board {...props} />
+          </ComputerContext.Provider>
         ) : (
           <Text tone="muted" style={{ padding: space.xl }}>
             Loading the pack…

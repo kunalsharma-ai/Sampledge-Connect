@@ -7,6 +7,7 @@ import {
   SOCKET_READY_TIMEOUT_MS,
   SOCKET_RENEW_INTERVAL_MS,
   type Appearance,
+  type MatchFinder,
   type LanguageCode,
   type NotificationPrefs,
   type TranslationPrefs,
@@ -197,6 +198,9 @@ type RealtimeEvents = {
   gameDraw: { roomId: string; round: number; strokes: Stroke[]; clear?: boolean };
   games: { scope: 'me' | 'settings' | 'competition' | 'names' | 'brain' | 'teams' | 'tournaments' };
   gameRanks: { at: number };
+  /** Find an Opponent (docs/multiplayer.md): your search, and somebody waiting for your game. */
+  gameMatch: MatchFinder;
+  gameWaiting: { game: string };
   streaks: { scope: 'me' | 'friends' };
   avatar: { scope: 'me' };
   studio: { scope: 'designs' | 'prefs' };
@@ -379,6 +383,8 @@ export class RealtimeClient {
     socket.on('game-room:updated', (r) => this.events.emit('gameRoom', r));
     socket.on('game-room:draw', (e) => this.events.emit('gameDraw', e));
     socket.on('games:changed', (e) => this.events.emit('games', e));
+    socket.on('game-match:updated', (e) => this.events.emit('gameMatch', e));
+    socket.on('game-match:waiting', (e) => this.events.emit('gameWaiting', e));
     socket.on('games:ranks', (e) => this.events.emit('gameRanks', e));
     socket.on('streaks:changed', (e) => this.events.emit('streaks', e));
     socket.on('avatar:changed', (e) => this.events.emit('avatar', e));

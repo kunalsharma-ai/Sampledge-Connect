@@ -462,6 +462,60 @@ export class CompetitionService {
     return new Map(lines.map((l) => [l.userId, l]));
   }
 
+  /**
+   * The skill rating after a match with somebody from the Gaming Arena (docs/multiplayer.md): the
+   * same formula as competitive matches, without any points. Applied once per room.
+   */
+  async rateMatch(
+    tenantId: string,
+    game: string,
+    roomId: string,
+    [a, b]: [string, string],
+    score: 0 | 0.5 | 1,
+  ): Promise<Record<string, number>> {
+    const t = this.db.for(tenantId);
+    const [ra, rb] = await Promise.all([
+      this.rating(tenantId, a, game),
+      this.rating(tenantId, b, game),
+    ]);
+    const next = ratingUpdate(ra, rb, score);
+    const change: Record<string, number> = {};
+    for (const [u, before, after, s] of [
+      [a, ra.rating, next.a, score],
+      [b, rb.rating, next.b, 1 - score],
+    ] as const) {
+      const inc = {
+        games: 1,
+        wins: s === 1 ? 1 : 0,
+        losses: s === 0 ? 1 : 0,
+        draws: s === 0.5 ? 1 : 0,
+      };
+      change[u] = after - before;
+      const res = await t.game_ratings.updateOne(
+        { userId: u, game, recent: { $ne: roomId } },
+        {
+          $inc: { rating: after - before, ...inc },
+          $push: { recent: { $each: [roomId], $slice: -20 } },
+          $set: { updatedAt: new Date() },
+        },
+      );
+      if (!res.matchedCount)
+        await t.game_ratings
+          .insertOne({
+            userId: u,
+            game,
+            rating: after,
+            ...inc,
+            recent: [roomId],
+            updatedAt: new Date(),
+          })
+          .catch((e) => {
+            if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
+          });
+    }
+    return change;
+  }
+
   /** Finishes matches a crash left half-settled (called from the games sweep). */
   async sweep(tenantIds: string[]): Promise<number> {
     let n = 0;

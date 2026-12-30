@@ -67,7 +67,7 @@ export function SceneView({
         <View style={styles.row}>
           {scene.status ? (
             <View style={[styles.pill, { backgroundColor: alpha(tone, 0.15) }]}>
-              <Text variant="label" style={{ color: tone }}>
+              <Text variant="label" style={{ color: tone, textAlign: 'center' }}>
                 {scene.status}
               </Text>
             </View>
@@ -609,7 +609,7 @@ const styles = StyleSheet.create({
   },
   wrap: { alignItems: 'center', gap: space.md, alignSelf: 'stretch' },
   row: { flexDirection: 'row', justifyContent: 'center', gap: space.sm },
-  pill: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
+  pill: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 6, flexShrink: 1 },
   stat: {
     minWidth: 72,
     borderRadius: radius.md,

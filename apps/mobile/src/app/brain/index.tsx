@@ -1,5 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  NonRedeemable,
+  RewardsPolicyCard,
+  RewardsPolicyFirst,
+} from '../../components/rewards/Policy';
+import { FindOpponentHero, FloatingFind } from '../../components/games/match/Hero';
+import {
   BRAIN_CATEGORIES,
   BRAIN_CATEGORY_BY_ID,
   BRAIN_GAME_BY_ID,
@@ -61,6 +67,7 @@ function BrainArena() {
   const cat = category && category in BRAIN_CATEGORY_BY_ID ? (category as BrainCategoryId) : null;
   const { data, error, reload } = useBrainOverview();
   const [refreshing, setRefreshing] = useState(false);
+  const [away, setAway] = useState(false);
   const { theme } = useTheme();
   const c = theme.colors;
 
@@ -70,6 +77,8 @@ function BrainArena() {
         options={{ title: cat ? BRAIN_CATEGORY_BY_ID[cat].short : 'Brain & Skills Arena' }}
       />
       <ScrollView
+        onScroll={(e) => setAway(e.nativeEvent.contentOffset.y > 300)}
+        scrollEventThrottle={100}
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 96 }}
         refreshControl={
           <RefreshControl
@@ -93,8 +102,17 @@ function BrainArena() {
             </Pressable>
           </View>
         ) : null}
-        {cat ? <CategoryPage id={cat} data={data} /> : <Landing data={data} />}
+        {cat ? (
+          <CategoryPage id={cat} data={data} />
+        ) : (
+          <>
+            <FindOpponentHero section="brain" />
+            <Landing data={data} />
+            <RewardsPolicyFirst about="games" />
+          </>
+        )}
       </ScrollView>
+      <FloatingFind section="brain" show={!cat && away} />
     </Screen>
   );
 }
@@ -127,6 +145,7 @@ function Landing({ data }: { data: BrainOverview | null }) {
           <HeroStat label="Days" value={data?.totals.days ?? '–'} />
           <HeroStat label="Streak" value={data ? `${data.totals.streak}🔥` : '–'} />
         </View>
+        <NonRedeemable onColour style={{ marginTop: space.sm }} />
         <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.sm }}>
           <Pressable
             onPress={() => router.push({ pathname: '/brain', params: { category: 'battles' } })}
@@ -152,6 +171,7 @@ function Landing({ data }: { data: BrainOverview | null }) {
           ) : null}
         </View>
       </LinearGradient>
+      <RewardsPolicyCard about="games" />
 
       <DailyCard />
 

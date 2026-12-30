@@ -174,8 +174,8 @@ describe('games hub', () => {
     expect(second.body.matched).toBe(true);
     expect(second.body.roomId).toBe(first.body.roomId);
     expect(second.body.status).toBe('active');
-    // Games without a two-player mode can't be quick-matched.
-    const solo = await call(mia, 'POST', '/v1/games/quick', { clientId: uuidv7(), game: 'flood' });
+    // Games for a group only can't be quick-matched.
+    const solo = await call(mia, 'POST', '/v1/games/quick', { clientId: uuidv7(), game: 'sketch' });
     expect(solo.status).toBe(400);
   });
 

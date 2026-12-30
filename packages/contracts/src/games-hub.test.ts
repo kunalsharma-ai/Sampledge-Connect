@@ -3,6 +3,7 @@ import {
   BOTS,
   DIFFICULTIES,
   HUB_GAMES,
+  computerMoves,
   PARTY_RULES,
   ROOM_RULES,
   applyRoomAction,
@@ -35,10 +36,12 @@ describe('catalogue', () => {
     for (const g of HUB_GAMES) {
       expect(g.modes.length, g.id).toBeGreaterThan(0);
       if (g.modes.includes('solo')) expect(soloRules(g.solo!), g.id).not.toBeNull();
-      if (g.modes.includes('computer')) {
+      if (computerMoves(g)) {
         expect(BOTS[g.room!], g.id).toBeTypeOf('function');
         expect(soloRules(`vs:${g.id}`), g.id).not.toBeNull();
       }
+      // Otherwise the computer is a score to beat in the solo rules.
+      else if (g.modes.includes('computer')) expect(g.solo, g.id).toBeTruthy();
       if (g.modes.some((m) => m === 'two' || m === 'group' || m === 'teams'))
         expect(ROOM_RULES[g.room!], g.id).toBeDefined();
     }
@@ -168,7 +171,7 @@ describe('single-player games', () => {
 });
 
 describe('against the computer', () => {
-  for (const g of HUB_GAMES.filter((x) => x.modes.includes('computer')))
+  for (const g of HUB_GAMES.filter(computerMoves))
     it(`${g.id}: the computer plays legal moves to the end`, () => {
       const rules = versusRules(g.room!, 2);
       const rand = seededRandom(5);

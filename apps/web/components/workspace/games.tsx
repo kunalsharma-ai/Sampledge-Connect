@@ -827,7 +827,7 @@ function TicTacToe({ g, canPlay, onMove }: BoardProps) {
           disabled={!canPlay || c !== null}
           onClick={() => onMove({ cell: i })}
           className={cn(
-            'flex size-20 items-center justify-center rounded-lg bg-surface-raised text-5xl font-black transition',
+            'flex size-20 items-center justify-center rounded-lg border border-border bg-surface-raised text-5xl font-black transition',
             canPlay && c === null && 'hover:bg-accent/10',
             b.line?.includes(i) && 'bg-success/20',
             b.last === i && 'sc-pop-in',
