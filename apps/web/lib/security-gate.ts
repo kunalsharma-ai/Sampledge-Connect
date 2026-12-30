@@ -49,6 +49,17 @@ export function answerSecurity(sendAnyway: boolean) {
   s?.answer?.(sendAnyway);
 }
 
+/** Opens a website somebody wrote, through the same question as a link that is pressed. */
+export function openLink(url: string) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer nofollow';
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
+
 export const securityNoticeOf = (details: unknown): SecurityNotice | null =>
   isSecurityBlock(details) ? details.security : null;
 

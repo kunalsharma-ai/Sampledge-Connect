@@ -172,7 +172,7 @@ export const WORLD_ASIA_AFRICA = [
       'tao giết mày|tao sẽ giết mày|giết chết mày|tao chém mày|chém chết mày|tao đâm mày|đâm chết mày|tao bắn mày|cắt cổ mày|đánh chết mày|đánh gãy chân mày|bẻ gãy cổ mày|đốt nhà mày|%tao biết nhà mày|mày chết với tao|tạt axit mày|hiếp mày@5|tao hiếp mày@5|giết cả nhà mày@5|~đặt bom@5|tao giet may|giet chet may|dot nha may',
     hate: 'bắc kỳ chó|nam kỳ chó|trung cẩu|tàu khựa|bọn khựa|thằng mọi|bọn mọi|mọi đen|đồ bê đê|pê đê bệnh hoạn|cút về nước mày',
     fraud_scams:
-      'cho xin mã otp|đọc mã otp|gửi mã otp cho|bạn đã trúng thưởng|chúc mừng bạn đã trúng|lợi nhuận đảm bảo|việc nhẹ lương cao|đóng phí để nhận thưởng|nạp tiền để nhận thưởng',
+      'bạn đã trúng thưởng|chúc mừng bạn đã trúng|lợi nhuận đảm bảo|việc nhẹ lương cao|đóng phí để nhận thưởng|nạp tiền để nhận thưởng',
   }),
   ...world('th', {
     profanity:
@@ -184,8 +184,7 @@ export const WORLD_ASIA_AFRICA = [
     violence_threats:
       'ฆ่ามึง|กูจะฆ่า|จะฆ่าแก|จะฆ่าให้ตาย|ยิงหัวมึง|กูจะยิงมึง|กูจะแทงมึง|แทงมึง|กระทืบมึง|ปาดคอมึง|เชือดคอมึง|หักขามึง|เผาบ้านมึง|รู้ว่าบ้านมึงอยู่|มึงตายแน่|กูจะข่มขืน@5|ข่มขืนมึง@5|ฆ่าครอบครัวมึง@5|กูจะวางระเบิด@5',
     hate: 'ไอ้มืด|ไอ้แขก|ไอ้ลาว|อีลาว|ไอ้พม่า|ไอ้เจ๊ก|ไอ้ตุ๊ด|อีตุ๊ด|อีกะเทย|กะเทยควาย|กลับประเทศมึงไป',
-    fraud_scams:
-      'ขอรหัส otp|ส่งรหัส otp|บอกรหัส otp|คุณได้รับรางวัล|บัญชีม้า|รับซื้อบัญชีธนาคาร|กำไรแน่นอนทุกวัน|โอนค่าธรรมเนียมก่อน',
+    fraud_scams: 'คุณได้รับรางวัล|บัญชีม้า|รับซื้อบัญชีธนาคาร|กำไรแน่นอนทุกวัน|โอนค่าธรรมเนียมก่อน',
   }),
   ...world('id', {
     profanity:
@@ -200,7 +199,7 @@ export const WORLD_ASIA_AFRICA = [
       'gue bunuh lo|gua bunuh lu|gw bunuh lo|ku bunuh kau|aku bunuh kamu|saya bunuh kamu|akan kubunuh|gue bacok lo|gua bacok lu|gue tembak lo|gue tusuk lo|potong leher lo|gue patahin kaki lo|patahkan kakimu|gue bakar rumah lo|bakar rumahmu|%gue tau rumah lo|gue perkosa lo@5|perkosa lo@5|bunuh keluarga lo@5|bunuh keluargamu@5|~ada bom di@5|siram air keras',
     hate: 'cina babi|cina anjing|dasar cina|cina loleng|usir cina|ganyang cina@4|bunuh cina@5|kafir anjing|dasar kafir|kafir babi|bunuh kafir@5|darah kafir halal@5|yahudi babi|yahudi laknat|papua monyet|monyet papua|negro babi|bencong|dasar banci|homo anjing|dasar homo|bunuh lgbt@5|pulang ke negaramu',
     fraud_scams:
-      'kirim kode otp|minta kode otp|sebutkan kode otp|bacakan kode otp|kirim pin atm|minta pin atm|selamat anda mendapatkan hadiah|selamat anda menang undian|untung pasti setiap hari|penggandaan uang|gandakan uang|mama minta pulsa|jual rekening bank|beli rekening bank',
+      'kirim pin atm|minta pin atm|selamat anda mendapatkan hadiah|selamat anda menang undian|untung pasti setiap hari|penggandaan uang|gandakan uang|mama minta pulsa|jual rekening bank|beli rekening bank',
     extremism:
       '~gabung isis@5|~bergabung dengan isis@5|~dukung isis@5|~cara membuat bom@5|~cara merakit bom@5|~bunuh orang kafir@5',
     spam: 'slot gacor|situs judi|togel online|deposit judi',

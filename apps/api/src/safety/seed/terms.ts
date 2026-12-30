@@ -1264,13 +1264,13 @@ export const SEED_TERMS: SeedGroup[] = [
     'fraud_scams',
     3,
     'en',
-    'share your otp|send your otp|send me the otp|tell me the otp|what is the otp|forward the otp|share otp|give me otp|send the code you received|share your pin|send your pin|share your upi pin|enter your upi pin to receive|send your cvv|share your cvv|card number and cvv|card details and cvv|verify your password|send your password|share your password|confirm your password here|your account will be blocked|your account has been suspended click|kyc expired|kyc update link|pan card update link|aadhaar update link|your sim will be blocked|electricity will be disconnected tonight|electricity bill not paid disconnected|you have won a lottery|you won a lottery|~lottery winner|~claim your prize|claim your reward|won an iphone|lucky draw winner|gift card payment|pay with gift cards|buy google play cards|buy itunes cards|send amazon gift card|pay processing fee to receive|pay registration fee for job|job registration fee|security deposit for job|work from home earn daily|earn 5000 daily|earn 10000 daily|earn money from home daily|part time job like videos|youtube like job|task based job|telegram task job|prepaid task|double your money|money doubling|bitcoin doubling|crypto doubling|100% guaranteed profit|risk free profit|investment plan 10% daily|daily 2% profit|send usdt|recovery agent fee|refund processing fee|customs fee for parcel|parcel held at customs pay|courier held pay fee|~digital arrest|~you are under digital arrest|cbi officer calling|narcotics found in your parcel|inheritance fund transfer|beneficiary of a fund|loan approved pay fee|instant loan no documents pay fee|teamviewer install for refund@3|screen share for refund|remote access for refund|fullz|cc dumps|cvv shop|carding|carding method|bank logs|selling bank logs|fake id for sale|fake passport for sale|buy fake documents|fake aadhaar card|fake pan card|fake degree for sale|fake marksheet|ssn for sale|i have your video pay|pay me or i will expose|pay bitcoin or|i hacked your account|i hacked your camera|i will ruin your reputation unless@3|give me money or@3',
+    'share your upi pin|enter your upi pin to receive|send your cvv|share your cvv|card number and cvv|card details and cvv|verify your password|send your password|share your password|confirm your password here|your account will be blocked|your account has been suspended click|kyc expired|kyc update link|pan card update link|aadhaar update link|your sim will be blocked|electricity will be disconnected tonight|electricity bill not paid disconnected|you have won a lottery|you won a lottery|~lottery winner|~claim your prize|claim your reward|won an iphone|lucky draw winner|gift card payment|pay with gift cards|buy google play cards|buy itunes cards|send amazon gift card|pay processing fee to receive|pay registration fee for job|job registration fee|security deposit for job|work from home earn daily|earn 5000 daily|earn 10000 daily|earn money from home daily|part time job like videos|youtube like job|task based job|telegram task job|prepaid task|double your money|money doubling|bitcoin doubling|crypto doubling|100% guaranteed profit|risk free profit|investment plan 10% daily|daily 2% profit|send usdt|recovery agent fee|refund processing fee|customs fee for parcel|parcel held at customs pay|courier held pay fee|~digital arrest|~you are under digital arrest|cbi officer calling|narcotics found in your parcel|inheritance fund transfer|beneficiary of a fund|loan approved pay fee|instant loan no documents pay fee|teamviewer install for refund@3|screen share for refund|remote access for refund|fullz|cc dumps|cvv shop|carding|carding method|bank logs|selling bank logs|fake id for sale|fake passport for sale|buy fake documents|fake aadhaar card|fake pan card|fake degree for sale|fake marksheet|ssn for sale|i have your video pay|pay me or i will expose|pay bitcoin or|i hacked your account|i hacked your camera|i will ruin your reputation unless@3|give me money or@3',
   ),
   g(
     'fraud_scams',
     3,
     'hi-Latn',
-    'otp batao|otp bhejo|otp bata do|otp share karo|otp de do|aaya hua otp|pin batao|upi pin batao|upi pin bhejo|upi pin daalo paise milenge|atm pin batao|cvv batao|card ke peeche ka number|aapka account band ho jayega|account block ho jayega|kyc update karo|kyc expire|aadhaar link karo warna|sim band ho jayega|bijli kat jayegi|lottery lagi hai|lottery jeeti|kaun banega crorepati lottery|kbc lottery|job ke liye fees|ghar baithe kamao|roz 5000 kamao|paisa double|paise double|double paisa|task karo paise kamao|telegram task|customs fees bhejo|~digital arrest|cbi se bol raha|police se bol raha hoon paise bhejo|paise de warna|paise do warna|paise nahi diye to|badnaam kar dunga|izzat mitti mein mila dunga|account hack kar liya|anydesk download karo|teamviewer download karo|nakli aadhaar|farzi aadhaar|fake marksheet|fake degree',
+    'upi pin batao|upi pin bhejo|upi pin daalo paise milenge|atm pin batao|cvv batao|card ke peeche ka number|aapka account band ho jayega|account block ho jayega|kyc update karo|kyc expire|aadhaar link karo warna|sim band ho jayega|bijli kat jayegi|lottery lagi hai|lottery jeeti|kaun banega crorepati lottery|kbc lottery|job ke liye fees|ghar baithe kamao|roz 5000 kamao|paisa double|paise double|double paisa|task karo paise kamao|telegram task|customs fees bhejo|~digital arrest|cbi se bol raha|police se bol raha hoon paise bhejo|paise de warna|paise do warna|paise nahi diye to|badnaam kar dunga|izzat mitti mein mila dunga|account hack kar liya|anydesk download karo|teamviewer download karo|nakli aadhaar|farzi aadhaar|fake marksheet|fake degree',
   ),
   g(
     'fraud_scams',
@@ -1288,7 +1288,7 @@ export const SEED_TERMS: SeedGroup[] = [
     'fraud_scams',
     3,
     'ar',
-    'أرسل رمز التحقق|ارسل رمز otp|حسابك سيتم إيقافه|حسابك سيتم ايقافه|ربحت جائزة|مبروك لقد ربحت|ضاعف أموالك|أرباح مضمونة|ادفع وإلا فضحتك|اخترقت حسابك|بطاقة الهوية مزورة',
+    'حسابك سيتم إيقافه|حسابك سيتم ايقافه|ربحت جائزة|مبروك لقد ربحت|ضاعف أموالك|أرباح مضمونة|ادفع وإلا فضحتك|اخترقت حسابك|بطاقة الهوية مزورة',
   ),
   g(
     'fraud_scams',
@@ -1318,7 +1318,7 @@ export const SEED_TERMS: SeedGroup[] = [
     'fraud_scams',
     3,
     'id',
-    'kirim kode otp|kasih kode otp|bagikan otp|akun anda akan diblokir|selamat anda menang|klaim hadiah|bayar biaya pendaftaran|gandakan uang|untung pasti|bayar atau aku sebar|ktp palsu',
+    'akun anda akan diblokir|selamat anda menang|klaim hadiah|bayar biaya pendaftaran|gandakan uang|untung pasti|bayar atau aku sebar|ktp palsu',
   ),
   g(
     'fraud_scams',
@@ -1342,7 +1342,7 @@ export const SEED_TERMS: SeedGroup[] = [
     'fraud_scams',
     3,
     'vi',
-    'gửi mã otp|cho tôi mã otp|tài khoản của bạn sẽ bị khóa|bạn đã trúng thưởng|nhận thưởng|đóng phí đăng ký|việc nhẹ lương cao|nhân đôi tiền',
+    'tài khoản của bạn sẽ bị khóa|bạn đã trúng thưởng|nhận thưởng|đóng phí đăng ký|việc nhẹ lương cao|nhân đôi tiền',
   ),
   g(
     'fraud_scams',

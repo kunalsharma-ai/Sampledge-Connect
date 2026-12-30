@@ -43,6 +43,7 @@ import {
   type Conversation,
   type ForwardedSnapshot,
   type Receipt,
+  asksForSecret,
 } from '@sampledge/contracts';
 import {
   displayStatus,
@@ -59,6 +60,7 @@ import {
   cn,
   PersonLink,
 } from '@sampledge/ui';
+import { SecretReminder } from '@/components/security/link-safety';
 import { securityNoticeOf, showSecurityNotice } from '@/lib/security-gate';
 import type { ThreadSummary } from '@/lib/threads';
 import type { DirectoryEntry } from '@/lib/engine';
@@ -878,6 +880,9 @@ export function Timeline({
                                 own={own}
                               />
                             )}
+                            {!own && !m.deletedAt && asksForSecret(m.content.text) ? (
+                              <SecretReminder />
+                            ) : null}
                             {m.editedAt && !m.deletedAt ? (
                               <EditedMark onHistory={actions?.(m).onHistory} />
                             ) : null}

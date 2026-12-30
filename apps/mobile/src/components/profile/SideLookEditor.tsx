@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import {
   DEFAULT_MODE_LOOKS,
   MODE_CARD_LABELS,
@@ -25,6 +25,7 @@ import { Avatar } from '../Avatar';
 import { Button } from '../Button';
 import { Text } from '../Text';
 import { ProfileCover } from './ProfileCover';
+import { openAddress } from '../../lib/openAddress';
 
 /** The two links; stored where each always was, so nothing is lost. */
 const SIDES = ['social', 'career'] as const;
@@ -223,7 +224,7 @@ export function SideLookEditor({
               style={input}
             />
             {l.url.trim() ? (
-              <Pressable onPress={() => void Linking.openURL(l.url.trim())}>
+              <Pressable onPress={() => void openAddress(l.url.trim())}>
                 <Text variant="meta" tone="accent">
                   Test the link
                 </Text>

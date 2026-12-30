@@ -44,6 +44,7 @@ import { toApiUrl } from '@/lib/config';
 import { useChatLook } from '@/lib/chat-theme';
 import { useConnectApi } from '@/lib/connect';
 import { AvatarStickerView, StickerDialog, StickerView } from '../avatar/stickers';
+import { TextWithSigns } from '../security/link-safety';
 import { openAppearanceStudio } from '../workspace/appearance-studio';
 import { ChatBackdrop } from '../workspace/chat-background';
 import { EmojiButton } from '../workspace/emoji-picker';
@@ -268,7 +269,7 @@ function Words({ text }: { text: string }) {
         {part}
       </a>
     ) : (
-      part
+      <TextWithSigns key={i} text={part} />
     ),
   );
 }

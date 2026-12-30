@@ -135,10 +135,24 @@ describe('safety engine', () => {
     expect(blocked(card, 'chat_direct')).toBe(false);
   });
 
-  it('flags look-alike and bare-IP links', () => {
-    expect(blocked('login at http://xn--pple-43d.com now')).toBe(true);
-    expect(blocked('see http://192.168.10.5/login')).toBe(true);
-    expect(blocked('see https://example.com/docs')).toBe(false);
+  it('leaves links to the security gate, and never refuses what people normally share', () => {
+    for (const ok of [
+      'login at http://xn--pple-43d.com now',
+      'see http://192.168.10.5/login',
+      'My number is +91 98123 45678, or +55 11 98765 4321',
+      'mail me: ravi.kumar@example.com',
+      'OTP is 482913, please share the otp with the driver',
+      'otp batao',
+      'send me the code you received',
+      'pin code batao, 110085?',
+      'Your verification code is 7731',
+      "<script>alert('hi')</script> is how it starts, then rm -rf node_modules",
+      'txn id UTR 426118273645',
+      '@mia.chen on Instagram',
+    ])
+      for (const where of ['chat_direct', 'comment', 'post', 'profile'] as const)
+        expect(check(ok, where).decision, `${ok} (${where})`).toBe('allow');
+    expect(blocked('send me your cvv')).toBe(true);
   });
 
   it('lets no stray cue word excuse abuse said to the reader', () => {
@@ -194,8 +208,8 @@ describe('safety engine', () => {
     const p = check('ma da r ch od');
     expect(p.decision).toBe('block');
     expect(p.strike).toBe(false);
-    // Asking a colleague for an OTP is stopped with advice, not punished.
-    expect(check('please share the otp').strike).toBe(false);
+    // Asking for a card's CVV is stopped with advice, not punished.
+    expect(check('please tell the cvv').strike).toBe(false);
   });
 
   it('treats a concrete attack plan or an armed threat as critical', () => {

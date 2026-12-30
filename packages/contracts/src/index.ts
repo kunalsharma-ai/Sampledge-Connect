@@ -125,6 +125,7 @@ export * from './same-person.js';
 export * from './social-side.js';
 export * from './app-chats.js';
 export * from './links.js';
+export * from './link-safety.js';
 export * from './message-lifecycle.js';
 export * from './delete-controls.js';
 export * from './temporary-messages.js';

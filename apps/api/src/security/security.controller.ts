@@ -41,6 +41,11 @@ export class SecurityController {
   check(@Ctx() ctx: TenantContext, @Body() body: { url?: unknown }) {
     return this.admin.lookUp(ctx, body?.url);
   }
+  @Get('links/settings')
+  @Header('Cache-Control', 'no-store')
+  opening(@Ctx() ctx: TenantContext) {
+    return this.admin.opening(ctx);
+  }
   @Get('mine')
   @Header('Cache-Control', 'no-store')
   mine(@Ctx() ctx: TenantContext) {

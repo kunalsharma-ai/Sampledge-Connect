@@ -46,7 +46,10 @@ export class SecurityJobs implements OnModuleInit, OnModuleDestroy {
     };
     every(30_000, 'security.pending', () => this.retryWaiting());
     every(5 * 60_000, 'security.rescan', () => this.scanDelivered());
-    every(60 * 60_000, 'security.quarantine', () => this.incidents.sweep());
+    every(60 * 60_000, 'security.quarantine', async () => {
+      await this.incidents.sweep();
+      await this.incidents.forgetLinks((await this.settings.platform()).links.keepDays);
+    });
   }
   onModuleDestroy() {
     this.timers.forEach(clearInterval);

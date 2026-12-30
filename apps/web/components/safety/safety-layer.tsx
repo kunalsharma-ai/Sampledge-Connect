@@ -27,6 +27,8 @@ export function TopDialog({
   React.useEffect(() => {
     const d = ref.current!;
     if (!d.open) d.showModal();
+    // showModal() goes to the first button; React has no autofocus attribute that would tell it better.
+    d.querySelector<HTMLElement>('[data-focus]')?.focus();
     return () => d.close();
   }, []);
   return (

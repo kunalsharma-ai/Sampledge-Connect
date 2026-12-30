@@ -1,4 +1,4 @@
-import { isSecurityBlock, type SecurityNotice } from '@sampledge/contracts';
+import { isSecurityBlock, type LinkOpening, type SecurityNotice } from '@sampledge/contracts';
 
 /**
  * What the server's security gate said about a file or link you sent (docs/security.md).
@@ -13,9 +13,15 @@ interface Shown {
 interface State {
   shown: Shown | null;
   /** A link to another website the person wants to open. */
-  leaving: string | null;
+  leaving: { url: string; says: string | null; messageId?: string } | null;
+  /** What MADP decided about links. Until it is known, every link asks: the careful side. */
+  opening: LinkOpening;
 }
-let state: State = { shown: null, leaving: null };
+let state: State = {
+  shown: null,
+  leaving: null,
+  opening: { warn: true, reports: true, trusted: [] },
+};
 const listeners = new Set<() => void>();
 const set = (s: Partial<State>) => {
   state = { ...state, ...s };
@@ -43,7 +49,8 @@ export const securityGate = {
   finished(item: string) {
     if (state.shown?.notice.level === 'pending' && state.shown.notice.item === item) show(null);
   },
-  leave: (url: string | null) => set({ leaving: url }),
+  leave: (leaving: State['leaving']) => set({ leaving }),
+  settings: (opening: LinkOpening) => set({ opening }),
 };
 
 export const securityNoticeOf = (details: unknown): SecurityNotice | null =>

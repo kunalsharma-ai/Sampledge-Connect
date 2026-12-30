@@ -1366,34 +1366,9 @@ export function SafetySettingsTab({ me, online }: { me: PlatformMe; online: bool
             Same text to {s.duplicates.maxChats}+ chats in {s.duplicates.windowMinutes} min counts
             as spam
           </label>
-          <label className="flex items-center gap-2 text-meta text-text">
-            <Switch
-              size="sm"
-              disabled={!canEdit}
-              checked={s.links.blockLookalikeDomains}
-              onChange={(v) => setS({ ...s, links: { ...s.links, blockLookalikeDomains: v } })}
-              label="Look-alike links"
-            />
-            Block look-alike web addresses and bare IP links
-          </label>
-          <Textarea
-            rows={2}
-            disabled={!canEdit}
-            placeholder="Blocked web addresses, one per line"
-            value={s.links.blockedDomains.join('\n')}
-            onChange={(e) =>
-              setS({
-                ...s,
-                links: {
-                  ...s.links,
-                  blockedDomains: e.target.value
-                    .split('\n')
-                    .map((x) => x.trim())
-                    .filter(Boolean),
-                },
-              })
-            }
-          />
+          <p className="text-meta text-text-muted">
+            Links and websites have their own rules in the Security Command Center.
+          </p>
           <Input
             disabled={!canEdit}
             placeholder="File types that can’t be shared"

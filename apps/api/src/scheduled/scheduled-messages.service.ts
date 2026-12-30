@@ -30,6 +30,7 @@ import { REDIS } from '../redis/redis.module.js';
 import { runJob } from '../health/jobs.js';
 import { CreativeService } from '../creative/creative.service.js';
 import { GreetingsService } from '../greetings/greetings.controller.js';
+import { SecurityGate } from '../security/security-gate.service.js';
 import { SafetyService, chatSurface } from '../safety/safety.service.js';
 
 const SWEEP_MS = 10_000;
@@ -76,6 +77,7 @@ export class ScheduledMessagesService implements OnModuleInit, OnApplicationShut
     private readonly safety: SafetyService,
     private readonly creative: CreativeService,
     private readonly greetings: GreetingsService,
+    private readonly security: SecurityGate,
   ) {}
 
   onModuleInit() {
@@ -280,10 +282,16 @@ export class ScheduledMessagesService implements OnModuleInit, OnApplicationShut
     const key = { _id: d._id, tenantId: d.tenantId };
     try {
       const ctx = await this.contextFor(d);
+      // A website can become known as dangerous between writing and sending.
+      const text = await this.security.cleanText(ctx, d.content.text, {
+        surface: 'chat_direct',
+        conversationId: d.conversationId,
+        messageRef: d.clientMessageId,
+      });
       const ack = await this.messages.send(ctx, {
         conversationId: d.conversationId,
         clientMessageId: d.clientMessageId,
-        content: d.content,
+        content: { ...d.content, text },
         replyToMessageId: d.replyToMessageId,
         ...(d.creative ? { creative: d.creative } : {}),
       });

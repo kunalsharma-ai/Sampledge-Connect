@@ -7,7 +7,7 @@ import {
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { Image, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { useHubRead } from '../../state/useCommunityHub';
 import { fonts, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -19,6 +19,7 @@ import { Cover, FollowButton, HubCard, PillButton, count, openChannel } from './
 import { HubFeed } from './HubFeed';
 import { HubPostCard } from './HubPostCard';
 import { LogoLoader } from '../AnimatedLogo';
+import { openAddress } from '../../lib/openAddress';
 
 /**
  * The company's own page (docs/company-social.md): who it is, where to follow it here and on
@@ -89,7 +90,7 @@ export function HubBrandPage({ home }: { home: HubHome }) {
               variant="label"
               tone="accent"
               accessibilityRole="link"
-              onPress={() => void Linking.openURL(b.website)}
+              onPress={() => void openAddress(b.website)}
             >
               {b.website.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '')}
             </Text>
@@ -162,7 +163,7 @@ function SocialLinkCards({ links }: { links: HubBrandLink[] }) {
           <Pressable
             key={l.platform + (l.handle ?? l.name)}
             disabled={!l.url}
-            onPress={() => void Linking.openURL(l.url!)}
+            onPress={() => void openAddress(l.url!)}
             accessibilityRole={l.url ? 'link' : undefined}
             accessibilityLabel={`${l.name} on ${p.name}${l.connected ? ', confirmed' : ''}`}
             style={[styles.link, { backgroundColor: c.surface, borderColor: c.border }]}
@@ -240,7 +241,7 @@ export function HubHero({ home, onPage }: { home: HubHome; onPage: () => void })
             {links.map((l) => (
               <Pressable
                 key={l.platform + (l.handle ?? l.name)}
-                onPress={() => void Linking.openURL(l.url!)}
+                onPress={() => void openAddress(l.url!)}
                 hitSlop={4}
                 accessibilityRole="link"
                 accessibilityLabel={`${l.name} on ${SOCIAL_PLATFORM_BY_ID[l.platform].name}`}
