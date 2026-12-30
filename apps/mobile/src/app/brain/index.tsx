@@ -18,6 +18,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Block } from '../../components/games/Prize';
 import { ARENA_EXTRA_TILES } from '../../components/brain/arenaTiles';
 import { RankCard } from '../../components/rankings/RankCard';
 import { Screen } from '../../components/Screen';
@@ -223,7 +224,7 @@ function Landing({ data }: { data: BrainOverview | null }) {
                   end={{ x: 1, y: 1 }}
                   style={styles.rec}
                 >
-                  <Text style={{ fontSize: 28 }}>{g.emoji}</Text>
+                  <Block emoji={g.emoji} colors={g.colors} size={42} />
                   <Text variant="bodyStrong" style={{ color: '#fff' }} numberOfLines={2}>
                     {g.title}
                   </Text>
@@ -379,9 +380,7 @@ function CategoryPage({ id, data }: { id: BrainCategoryId; data: BrainOverview |
               style={[styles.gameRow, { backgroundColor: c.surface, borderColor: c.border }]}
               testID={`brain-game-${g.id}`}
             >
-              <LinearGradient colors={g.colors} style={styles.gameIcon}>
-                <Text style={{ fontSize: 26 }}>{g.emoji}</Text>
-              </LinearGradient>
+              <Block emoji={g.emoji} colors={g.colors} size={50} />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text variant="bodyStrong">{g.title}</Text>
                 <Text variant="meta" tone="muted" numberOfLines={2}>
@@ -440,7 +439,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingVertical: 8,
   },
-  rec: { width: 150, height: 130, borderRadius: radius.lg, padding: space.md, gap: 4 },
+  rec: { width: 150, height: 148, borderRadius: radius.lg, padding: space.md, gap: 4 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   cell: { width: '48.5%' },
   catTile: { borderRadius: radius.lg, padding: space.md, height: 128, gap: 4 },

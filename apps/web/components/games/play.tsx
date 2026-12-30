@@ -50,6 +50,7 @@ import { useGamesApi, useRoom, useServerNow, usePlayerName } from '@/lib/games-h
 import { RewardBreakdownView } from './company-board';
 import { ConfirmDialog } from './confirm-dialog';
 import { GameTable, isClassic, playerEntry, roomDirectory, useRoomNews } from './game-table';
+import { Coin, Prize } from './game-art';
 import { GuideButton } from './game-guide';
 import { ShareButton } from './share-dialog';
 import { GuestChat, GuestLinkPanel } from './guest-link';
@@ -648,8 +649,8 @@ export function SoloRunner({
       {!sess && !error ? <div className="p-10 text-center text-text-muted">Setting up…</div> : null}
       {result?.result ? (
         <ResultCard
-          game={game}
           won={result.result.won}
+          draw={!!versus && result.status !== 'abandoned' && result.result.score > 0}
           title={
             result.status === 'abandoned'
               ? 'Game ended'
@@ -866,8 +867,8 @@ export function LocalRunner({
       />
       {outcome ? (
         <ResultCard
-          game={game}
           won={outcome.winners.length === 1}
+          draw={outcome.winners.length !== 1}
           title={outcome.winners.length === 1 ? `${names[outcome.winners[0]!]} won!` : 'A draw'}
           summary={`${outcome.reason[0]!.toUpperCase()}${outcome.reason.slice(1)}. Games on one device earn no points.`}
           onAgain={again}
@@ -931,8 +932,8 @@ function HowTo({
 }
 
 function ResultCard({
-  game,
   won,
+  draw,
   title,
   summary,
   score,
@@ -944,8 +945,8 @@ function ResultCard({
   shareRef,
   after,
 }: {
-  game: HubGame;
   won: boolean;
+  draw?: boolean;
   title: string;
   summary: string;
   score?: number;
@@ -965,13 +966,21 @@ function ResultCard({
       data-testid="game-result"
     >
       {won ? <Confetti /> : null}
-      <div className={cn('text-6xl', won && 'sc-game-badge')}>{won ? '🏆' : game.emoji}</div>
-      <div className="text-heading font-bold">{title}</div>
+      <Prize outcome={won ? 'win' : draw ? 'draw' : 'loss'} />
+      <div className="relative text-heading font-bold">{title}</div>
       <div className="text-body text-text-muted">{summary}</div>
       <div className="flex flex-wrap justify-center gap-3">
         {score !== undefined ? <Stat label="Score" value={<CountUp to={score} />} /> : null}
         {points !== undefined ? (
-          <Stat label="Points" value={<CountUp to={points} prefix="+" />} />
+          <Stat
+            label="Points"
+            value={
+              <>
+                <Coin />
+                <CountUp to={points} prefix="+" />
+              </>
+            }
+          />
         ) : null}
         {rank ? <Stat label="Today’s rank" value={`#${rank}`} /> : null}
       </div>
@@ -1228,8 +1237,8 @@ export function RoomScreen({
         ) : null}
         {room.status === 'finished' && room.result ? (
           <ResultCard
-            game={game}
             won={room.result.winners.includes(me)}
+            draw={room.result.draw}
             title={
               room.result.draw
                 ? 'It’s a draw'
