@@ -180,6 +180,8 @@ describe('KhSaver', () => {
   });
 
   it('keeps trying for as long as the server is away', async () => {
+    // The waits differ at random: fixed here, or now and then a try is under way at 20 minutes.
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
     const s = saver();
     const p = page(s);
     server.down = true;
@@ -191,6 +193,7 @@ describe('KhSaver', () => {
     await vi.advanceTimersByTimeAsync(90_000);
     expect(s.state(ID)!.status).toBe('saved');
     expect(text()).toBe('start\nkept');
+    random.mockRestore();
   });
 
   it('offline: kept here, sent on reconnect', async () => {
