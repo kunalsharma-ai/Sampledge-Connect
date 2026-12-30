@@ -197,12 +197,9 @@ async function serve(page: Page) {
         const n = body as unknown as Required<LearnNoteInput>;
         const now = new Date().toISOString();
         const made: LearnNote = {
-        ...n, id: `n${notes.length + 1}`, part: n.part ?? 0, from: n.from ?? 0, to: n.to ?? 0, ink: n.ink ?? null, text: n.text ?? '', book: n.book ?? null,
+        ...n, id: `n${notes.length + 1}`, part: n.part ?? 0, from: n.from ?? 0, to: n.to ?? 0, ink: n.ink ?? null, page: 1, text: n.text ?? '', book: n.book ?? null,
         title: here.title, partTitle: `Chapter ${(n.part ?? 0) + 1}`,
         quote: learnSlice(chapter(n.part ?? 0), n.from ?? 0, n.to ?? 0), createdAt: now, updatedAt: now,
-        ...n, id: `n${notes.length + 1}`, part: n.part ?? 0, from: n.from ?? 0, to: n.to ?? 0, ink: n.ink ?? null, page: 1, text: n.text ?? '', book: n.book ?? null,
-        title: n.kind === 'news' ? news[0]!.title : here.title, partTitle: n.kind === 'news' ? '' : `Chapter ${(n.part ?? 0) + 1}`,
-        quote: learnSlice(n.kind === 'news' ? story : chapter(n.part ?? 0), n.from ?? 0, n.to ?? 0), createdAt: now, updatedAt: now,
       }; // prettier-ignore
         notes = [...notes, made];
         return json(made);
