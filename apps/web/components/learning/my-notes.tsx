@@ -114,9 +114,9 @@ function Wall({ booksOpen }: { booksOpen: boolean }) {
                   <Shelf label="Your books">
                     {d.books.slice(0, 40).map(({ book: b, n: k }) => (
                       <li key={b.id} className="w-[6.25rem]">
-                        <button type="button" aria-pressed={item === b.id} aria-label={`${b.title}, ${k} kept`} onClick={() => setItem(item === b.id ? '' : b.id)} data-testid="kept-book" className={cn('block w-full rounded-xl p-1.5 text-center outline-none focus-visible:ring-2 focus-visible:ring-ring', item === b.id ? 'bg-surface-raised ring-2 ring-ring' : 'hover:bg-surface-raised')}>
+                        <button type="button" aria-pressed={item === b.id} onClick={() => setItem(item === b.id ? '' : b.id)} data-testid="kept-book" className={cn('block w-full rounded-xl p-1.5 text-center outline-none focus-visible:ring-2 focus-visible:ring-ring', item === b.id ? 'bg-surface-raised ring-2 ring-ring' : 'hover:bg-surface-raised')}>
                           <Cover book={b} sizes="90px" />
-                          <span className="mt-1.5 block text-meta tabular-nums text-text">{k} kept</span>
+                          <span className="mt-1.5 block text-meta tabular-nums text-text"><span className="sr-only">{b.title}, </span>{k} kept</span>
                         </button>
                       </li>
                     ))}

@@ -170,7 +170,7 @@ async function serve(page: Page) {
     book: here, part: 0, at: 0, percent: 0, done: false, saved: false, favourite: false, marks: [], openedAt: null,
   }; // prettier-ignore
   await page.route(
-    /\/api\/v1\/learning\/(news|books|library|notes|lists|desk|follow)(\/|\?|$)/,
+    /\/api\/v1\/learning\/(news|books|library|notes|lists|desk|follow|kept)(\/|\?|$)/,
     async (route) => {
       const url = new URL(route.request().url());
       const path = decodeURIComponent(url.pathname.split('/v1/learning/')[1]!);
@@ -205,7 +205,7 @@ async function serve(page: Page) {
         const made: LearnNote = {
         ...n, id: `n${notes.length + 1}`, part: n.part ?? 0, from: n.from ?? 0, to: n.to ?? 0, ink: n.ink ?? null, page: 1, text: n.text ?? '', book: n.book ?? null,
         title: here.title, partTitle: `Chapter ${(n.part ?? 0) + 1}`,
-        quote: learnSlice(chapter(n.part ?? 0), n.from ?? 0, n.to ?? 0), createdAt: now, updatedAt: now,
+        quote: learnSlice(chapter(n.part ?? 0), n.from ?? 0, n.to ?? 0), at: now, changedAt: now,
       }; // prettier-ignore
         notes = [...notes, made];
         return json(made);
@@ -655,10 +655,11 @@ test('books: find, read, keep a place, and go on from there', async ({ page }, i
   await page.goto('/app?s=my-notes');
   const wall = page.getByTestId('kept-list');
   await calm(wall).toContainText('Ask about the lamp');
-  await expect(wall.getByRole('listitem')).toHaveCount(4);
+  await expect(wall.getByRole('listitem')).toHaveCount(3);
+  await expect(wall).not.toContainText('Invalid Date');
   await expect(page.getByTestId('kept-past')).toContainText('Line 2 of chapter 1');
   await sound(page, 'my-notes');
-  await page.getByTestId('kept-search').fill('LAMP');
+  await page.getByTestId('kept-search').fill('ASK ABOUT');
   await expect(wall.getByRole('listitem')).toHaveCount(1);
   await page.getByTestId('kept-search').fill('');
   await page.getByRole('tab', { name: 'Bookmarks 1' }).click();
