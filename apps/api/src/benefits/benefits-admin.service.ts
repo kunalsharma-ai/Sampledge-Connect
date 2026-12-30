@@ -40,6 +40,7 @@ import type { ScopedDb } from '../database/tenant-db.js';
 import { GameRewardsService } from '../games-hub/game-rewards.service.js';
 import { encryptSecret } from '../integration-settings/cipher.js';
 import { NetworkService } from '../network/network.service.js';
+import { PanelStore } from '../panel-network/panel-store.js';
 import { EngagementService } from '../streaks/engagement.service.js';
 import { BenefitsService, NO_LAST_DAY, isDuplicate, today } from './benefits.service.js';
 
@@ -66,6 +67,7 @@ export class BenefitsAdminService {
     private readonly audit: AuditService,
     private readonly engagement: EngagementService,
     private readonly gamePoints: GameRewardsService,
+    private readonly store: PanelStore,
   ) {}
 
   private async record(action: string, id: string, metadata: Record<string, unknown>) {
@@ -744,6 +746,21 @@ export class BenefitsAdminService {
       net.rb_brands.find({}).toArray(),
     ]);
     const name = new Map(people.map((p) => [p.userId, p.displayName]));
+    const members = await this.store.people
+      .find({ userId: { $in: rows.filter((r) => r.member).map((r) => r.userId) } })
+      .project<{ _id: string; userId: string }>({ userId: 1 })
+      .toArray();
+    const personOf = new Map(members.map((m) => [m._id, m.userId]));
+    const accounts = new Map<string, BenefitAdminOrders['items'][number]['accounts']>();
+    for (const a of await this.store.accounts
+      .find({ personId: { $in: [...personOf.keys()] } })
+      .toArray()) {
+      const u = personOf.get(a.personId)!;
+      accounts.set(u, [
+        ...(accounts.get(u) ?? []),
+        { panel: a.panel, externalUserId: a.externalUserId },
+      ]);
+    }
     const brand = new Map(brands.map((b) => [b._id, b.name]));
     return {
       total,
@@ -752,6 +769,7 @@ export class BenefitsAdminService {
         orderId: d._id,
         ref: d.ref,
         userId: d.userId,
+        accounts: accounts.get(d.userId) ?? [],
         name: name.get(d.userId) ?? 'Deleted account',
         member: d.member,
         country: d.country,

@@ -524,7 +524,9 @@ describe('taking a reward', () => {
     expect((await secret(s, a.orderId)).status).toBe(404);
     expect((await home(s)).wallet).toMatchObject({ usable: 0, pending: 200 });
     const list = ok(await rb<BenefitAdminOrders>('GET', '/orders?state=waiting'));
-    expect(list.items.find((x) => x.orderId === a.orderId)!.checks).toEqual(['manual']);
+    const row = list.items.find((x) => x.orderId === a.orderId)!;
+    expect(row.checks).toEqual(['manual']);
+    expect(row.accounts).toEqual([{ panel: 't2o', externalUserId: `demo-t2o-p${people}` }]);
     const decide = (o: string, body: object) =>
       rb<{ state: string }>('POST', `/orders/${o}/decide`, body);
     expect((await decide(a.orderId, { decision: 'deliver' })).status).toBe(400);

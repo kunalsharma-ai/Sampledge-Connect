@@ -841,8 +841,9 @@ export type BenefitAdminOrdersQuery = z.output<typeof BenefitAdminOrdersQuerySch
 export interface BenefitAdminOrder {
   orderId: string;
   ref: string;
-  /** MADP's person id for a member of a panel; else the account here. */
   userId: string;
+  /** Their accounts on the panels, so MADP can open the member. Empty: no panel member. */
+  accounts: { panel: string; externalUserId: string }[];
   name: string;
   member: boolean;
   country: string | null;
