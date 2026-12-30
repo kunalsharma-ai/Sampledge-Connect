@@ -2863,3 +2863,20 @@ html[data-call-screen] [data-testid='notification-banners'][data-position='botto
     box-shadow: 0 0 22px 4px var(--sc-color-accent);
   }
 }
+
+/* 2D character studio: a see-through scene, and a character that breathes. */
+.sc-clear {
+  background: repeating-conic-gradient(var(--sc-color-border) 0 25%, transparent 0 50%) 0 0 / 20px
+    20px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sc-idle {
+    transform-origin: 50% 92%;
+    animation: sc-idle 3.4s ease-in-out infinite;
+  }
+}
+@keyframes sc-idle {
+  50% {
+    transform: scale(1.004, 1.014);
+  }
+}

@@ -261,7 +261,7 @@ export class SessionService {
     /** How they signed in (DeviceDoc.signInMethod). */
     method?: string;
     /** A workplace session (DeviceDoc.context). */
-    context?: 'workplace';
+    context?: 'workplace' | 'panel';
     /** Opened inside this Samp app (DeviceDoc.viaApp). */
     viaApp?: PartnerProduct;
   }) {
@@ -455,6 +455,15 @@ export class SessionService {
     for (const s of sessions) await this.revoke(tenantId, s._id, reason);
   }
 
+  /** Only the sessions a panel opened: the person's own app stays signed in. */
+  async revokePanelSessions(tenantId: string, userId: string, reason: string) {
+    const rows = await this.db
+      .for(tenantId)
+      .devices.find({ userId, revokedAt: null, context: 'panel' })
+      .toArray();
+    for (const s of rows) await this.revoke(tenantId, s._id, reason);
+  }
+
   /** Every session of an organization at once (lockdown, termination, sign everyone out). */
   async revokeAllForTenant(tenantId: string, reason: string): Promise<number> {
     const t = this.db.for(tenantId);
@@ -485,7 +494,7 @@ export class SessionService {
       cached = active
         ? [
             s!.deviceId,
-            ...(s!.context === 'workplace' ? ['workplace'] : []),
+            ...(s!.context ? [s!.context] : []),
             ...(s!.viaApp ? [`via:${s!.viaApp}`] : []),
             ...(appOf(s!.platform) ? [`app:${appOf(s!.platform)}`] : []),
           ].join(' ')
@@ -508,6 +517,7 @@ export class SessionService {
       deviceId,
       ...(via ? { viaApp: via } : {}),
       ...(marks.includes('workplace') ? { context: 'workplace' as const } : {}),
+      ...(marks.includes('panel') ? { context: 'panel' as const } : {}),
       ...(app ? { app } : {}),
     };
   }

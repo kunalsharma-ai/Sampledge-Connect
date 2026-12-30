@@ -153,6 +153,7 @@ import { KhDraftSync } from '../knowledge/kh-draft-sync';
 import { khAccount, setKhAccount } from '@/lib/knowledge-account';
 import { PeopleScreen, type PeopleTab } from '../network/people';
 import { JobsScreen } from '../jobs/jobs-screen';
+import { LiveNowScreen } from '../live-now/live-now-screen';
 import { CommunityPostsScreen } from '../community-posts/community-posts-screen';
 import { cpFocusOf } from '@/lib/community-posts';
 import { jobFocusOf, useOpenJobs, type JobFocus } from '@/lib/jobs';
@@ -2745,6 +2746,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   }
                                 : undefined
                             }
+                          />
+                        ) : module === 'live-now' && network ? (
+                          <LiveNowScreen
+                            onMessage={
+                              connect && !connect.messaging ? null : (id) => void messagePerson(id)
+                            }
+                            onCall={connect ? null : (id) => void callPerson(id, 'audio')}
+                            onOpen={selectModule}
+                            canOpen={(id) => menuModules.some((m) => m.id === id)}
                           />
                         ) : module === 'community-posts' && network ? (
                           <CommunityPostsScreen

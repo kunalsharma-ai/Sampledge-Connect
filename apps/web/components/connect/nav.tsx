@@ -157,7 +157,7 @@ export function ConnectNav({ modules, active, onSelect, badges, userName, userAv
                             {m.label}
                           </span>
                           {SECTION_HINT[m.id] ? (
-                            <span className="block truncate text-[11.5px] leading-tight text-text-subtle">
+                            <span className="block truncate text-[11.5px] leading-tight text-text-muted">
                               {SECTION_HINT[m.id]}
                             </span>
                           ) : null}

@@ -590,7 +590,7 @@ export class AuthService {
     device: { deviceId: string; name: string; platform: string },
     meta: RequestMeta,
     method: string,
-    opts: { remember?: boolean; context?: 'workplace'; viaApp?: PartnerProduct } = {},
+    opts: { remember?: boolean; context?: 'workplace' | 'panel'; viaApp?: PartnerProduct } = {},
   ): Promise<Session> {
     const remember = opts.remember !== false;
     const t = this.db.for(tenantId);

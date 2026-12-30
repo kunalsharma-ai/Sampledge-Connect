@@ -38,6 +38,7 @@ import { ShortcutsSettings } from '../shortcuts/shortcuts-settings';
 import { PresencePrivacyCard, StatusCard } from '../workspace/status';
 import { StatusAlertSwitches } from '../network/status-duration';
 import { useProfileViewer } from '../profile/profile-viewer';
+import { LiveNowPrivacy } from '../live-now/live-now-privacy';
 import { Complaints } from './complaints';
 import { LookPage, NotificationPage, TeenNotificationPage } from './preferences';
 import { Questions, TermsSection } from './terms';
@@ -218,6 +219,12 @@ export function ConnectSettings({
             ) : page === 'status' ? (
               <div className="[&>*:first-child]:mt-0">
                 <StatusCard />
+                {connect.has('live-now') ? (
+                  <section className="mt-6 rounded-2xl border border-border bg-surface p-5">
+                    <h2 className="font-display text-h3 font-extrabold text-text">LIVE NOW</h2>
+                    <LiveNowPrivacy />
+                  </section>
+                ) : null}
                 <PresencePrivacyCard />
               </div>
             ) : page === 'safety' ? (

@@ -491,6 +491,8 @@ export interface UserDoc extends TenantOwned {
   archiveReason?: string | null;
   /** Permanently deleted: personal details erased, kept only so records still resolve. */
   deletedAt?: Date | null;
+  /** Joined into this account of the same person (docs/network.md → One e-mail, one account). */
+  mergedInto?: string | null;
   createdAt: Date;
   /** Profile (edited by the person on PATCH /v1/me/profile). */
   department?: string | null;
@@ -612,6 +614,9 @@ export interface UserDoc extends TenantOwned {
     /** Read receipts off: others see delivered, not seen (docs/presence.md). Absent = on. */
     readReceipts?: boolean;
     awayAfterMinutes: number;
+    /** LIVE NOW (docs/live-now.md). Absent = what holds for everybody. */
+    liveNow?: 'everyone' | 'connections' | 'nobody';
+    liveActivity?: boolean;
   } | null;
   /** People who don't see this person online, typing or reading (docs/network.md → Restrict). */
   restrictedIds?: string[];
@@ -1122,7 +1127,7 @@ export interface DeviceDoc extends TenantOwned {
    * `workplace`: opened from a partner's workplace view (SampCrew). The session reaches only the organization:
    * no Network, games or social routes (docs/sampcrew-partner.md → Workplace mode). Absent = the whole app.
    */
-  context?: 'workplace';
+  context?: 'workplace' | 'panel';
   /** Opened inside this Samp app: the session reaches only that app's chats (docs/app-chats.md). */
   viaApp?: import('@sampledge/contracts').PartnerProduct;
   refreshExpiresAt: Date;
@@ -2305,6 +2310,15 @@ export interface ProfileEndorsementDoc extends TenantOwned {
   skill: string;
   endorserId: string;
   createdAt: Date;
+}
+
+export interface UserCharacterDoc extends TenantOwned {
+  userId: string;
+  name: string;
+  /** Its parts; the browser draws it (docs/avatar-cover-studio.md → Characters). */
+  look: import('@sampledge/contracts').Character;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface UserAvatarDoc extends TenantOwned {
@@ -4835,6 +4849,7 @@ export interface TenantCollections {
   live_creators: LiveCreatorDoc;
   search_history: SearchHistoryDoc;
   user_avatars: UserAvatarDoc;
+  user_characters: UserCharacterDoc;
   profile_endorsements: ProfileEndorsementDoc;
   social_spheres: SocialSphereDoc;
   social_highlights: SocialHighlightDoc;

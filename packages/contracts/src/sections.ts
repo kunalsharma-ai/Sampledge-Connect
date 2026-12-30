@@ -65,6 +65,8 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'games', label: 'Games', side: 'social', features: ['games.hub'] },
   { id: 'brain', label: 'Brain Arena', side: 'social', features: ['brain.arena'] },
   { id: 'people', label: 'Network', side: 'social', features: ['professional.discovery'] },
+  // LIVE NOW (docs/live-now.md): who is online. The Console's Network settings switch it.
+  { id: 'live-now', label: 'LIVE NOW', side: 'social', features: ['professional.discovery'] },
   // Community Posts (docs/community-posts.md): written in MADP, read by every adult.
   {
     id: 'community-posts',

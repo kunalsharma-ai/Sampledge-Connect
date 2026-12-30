@@ -57,6 +57,12 @@ each state also has its own icon and a spoken/tooltip label, so colour is never 
 - Last seen is only sent while someone is offline, and "active N min ago" only while online, so
   the UI never shows contradicting information.
 
+## LIVE NOW
+
+[LIVE NOW](live-now.md) lists who is online, connected or not. Two choices of the same settings belong to it: `liveNow`
+(`everyone | connections | nobody`) and `liveActivity`. An app that doesn't know them leaves them out, and they stay as they are.
+`presence-left:{tenant}` keeps for an hour who closed their last device and when.
+
 ## Read receipts
 
 `readReceipts` in the same settings (default on; web: Settings → Status → Privacy & presence,
