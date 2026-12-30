@@ -90,6 +90,8 @@ test.beforeAll(async () => {
       adult('Lea'),
       adult('Max'),
       adult('Nia'),
+      adult('Uma'),
+      adult('Ivo'),
       adult('Mira', ASKS),
       {
         ...adult('Tim'),
@@ -904,7 +906,7 @@ test('a new survey of the panel is told in the bell and once as a pop-up, and op
       { kind: 'profile', count: 1, at: ago(3), isNew: true },
     ],
   };
-  const { page, app, sent } = await dashboard(browser, 'Nia', news);
+  const { page, app, sent } = await dashboard(browser, 'Uma', news);
   const popup = app.getByTestId('notification-banner');
   await expect(popup).toContainText('2 new surveys available', { timeout: 20_000 });
   await expect(popup).toContainText('new profile to complete');
@@ -941,13 +943,13 @@ test('the pop-up can be switched off, and says nothing where the panel has it of
   isMobile,
 }) => {
   const item = { kind: 'survey', count: 1, at: ago(1), isNew: true };
-  const off = await dashboard(browser, 'Max', { on: false, panel: null, items: [item] });
+  const off = await dashboard(browser, 'Ivo', { on: false, panel: null, items: [item] });
   await expect(off.app.getByTestId('notification-bell')).toBeVisible({ timeout: 20_000 });
   await off.page.waitForTimeout(4000);
   await expect(off.app.getByTestId('notification-banner')).toHaveCount(0);
   await expect(off.app.getByTestId('notification-bell')).toHaveAccessibleName('Notifications');
 
-  const on = await dashboard(browser, 'Max', { on: true, panel: null, items: [] });
+  const on = await dashboard(browser, 'Ivo', { on: true, panel: null, items: [] });
   await expect(on.app.getByTestId('notification-bell')).toBeVisible({ timeout: 20_000 });
   await on.page.frames()[1]!.goto('/app?s=settings');
   await on.app.getByTestId(`settings-${isMobile ? 'tab' : 'nav'}-notifications`).click();
