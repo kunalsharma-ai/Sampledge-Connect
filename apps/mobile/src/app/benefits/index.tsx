@@ -12,12 +12,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import {
-  AgreeBody,
-  MyRewards,
-  OrderBody,
-  TakeBody,
-} from '../../components/benefits/Orders';
+import { AgreeBody, MyRewards, OrderBody, TakeBody } from '../../components/benefits/Orders';
 import {
   Art,
   Bar,
