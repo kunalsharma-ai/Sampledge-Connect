@@ -587,12 +587,17 @@ test('a third one watches when both players allow it, and sees their gaming prof
   const all = await people(browser, ['Ana', 'Bo', 'Cid'], isMobile);
   const [a, b, c] = all as [Page, Page, Page];
   for (const p of [a, b]) {
+    // The offer to turn notifications on lies above the page's end on a phone.
+    await p.addLocatorHandler(p.getByTestId('push-prompt'), () =>
+      p.getByTestId('push-prompt').getByRole('button', { name: 'Not now' }).click(),
+    );
     await p.goto('/app?s=games');
     await p.getByTestId('open-arena').click();
     const box = p.getByTestId('pref-watchable');
     await expect(box).toBeEnabled();
     await expect(box).not.toBeChecked();
     const saved = p.waitForResponse((r) => r.url().endsWith('/games/me/prefs') && r.ok());
+    await box.evaluate((e) => e.scrollIntoView({ block: 'center' }));
     await box.check();
     await saved;
   }
