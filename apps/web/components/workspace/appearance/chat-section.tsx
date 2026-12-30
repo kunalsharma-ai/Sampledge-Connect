@@ -37,7 +37,7 @@ import { EMOJI_SETS } from '@sampledge/design-tokens';
 import { Button, cn, useTheme, useToast } from '@sampledge/ui';
 import { resolveLook, useChatTheme, type ChatLook } from '@/lib/chat-theme';
 import { prepareChatBackground } from '@/lib/chat-background';
-import { useAuth } from '@/lib/auth';
+import { isNetworkSession, useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
 import { ChatBackgroundEditor } from '../chat-background';
 import { ShareThemeDialog, useApplyChatTheme } from './share-theme';
@@ -49,6 +49,12 @@ const OLDER_CATEGORIES = new Set(['classic', 'office', 'pattern', 'color']);
 const libraryRank = (x: { id: string; category: string }) =>
   x.id === 'app' ? 0 : OLDER_CATEGORIES.has(x.category) ? 2 : 1;
 const nameOf = (id: string) => CHAT_THEMES.find((t) => t.id === id)?.name ?? id;
+
+/** A chat without other members: nobody to share its look with. */
+export interface OwnChat {
+  id: string;
+  title: string;
+}
 
 /** A theme being previewed: a library/My theme choice, or an unsaved design. */
 type Candidate = { choice: ChatThemeChoice } | { draft: CustomChatTheme };
@@ -65,6 +71,10 @@ function useLooks() {
     [t.mine, t.policy, theme, tenantId],
   );
 }
+
+const isPicture = (c: Candidate, mine: readonly CustomChatTheme[]) =>
+  ('draft' in c ? c.draft : isMyChatTheme(c.choice) ? myChatTheme(mine, c.choice) : null)
+    ?.background.kind === 'image';
 
 const draftOf = (
   background: CustomChatTheme['background'],
@@ -86,7 +96,10 @@ export function ChatThemesSection({
   setConversationId,
   conversations,
   titleOf,
+  ownChats = [],
 }: {
+  /** Chats whose theme is always just for you: the ones with a panel's Support Team. */
+  ownChats?: OwnChat[];
   tab: ChatTab;
   setTab: (t: ChatTab) => void;
   /** The chat the theme is for; null for all chats. */
@@ -104,13 +117,16 @@ export function ChatThemesSection({
   React.useEffect(() => setCandidate({ choice: scopeChoice }), [scopeChoice]);
   const applyChatTheme = useApplyChatTheme();
   const [asking, setAsking] = React.useState<Candidate | null>(null);
-  const scopeName = conv ? titleOf(conv) : 'all chats';
+  const own = ownChats.find((c) => c.id === conversationId) ?? null;
+  const scopeName = conv ? titleOf(conv) : (own?.title ?? 'all chats');
+  const connectSide = isNetworkSession(useAuth().session);
 
   const candidateChoice = 'choice' in candidate ? candidate.choice : null;
   const draft = 'draft' in candidate ? candidate.draft : null;
   const dirty = !!draft || candidateChoice !== scopeChoice;
 
-  const apply = async (c: Candidate = candidate, scope?: 'me' | 'both') => {
+  const apply = async (c: Candidate = candidate, to?: 'me' | 'both') => {
+    const scope = to ?? (own ? 'me' : undefined);
     // One chat: ask first whether it is just for me or for everyone in it.
     if (conversationId && !scope) {
       setAsking(c);
@@ -145,7 +161,9 @@ export function ChatThemesSection({
         scope === 'both'
           ? 'They see it on all their devices and got a notice.'
           : conversationId
-            ? 'Only you see it. The other people in this chat keep their own look.'
+            ? own
+              ? 'Only you see it.'
+              : 'Only you see it. The other people in this chat keep their own look.'
             : 'Only you see it. Chats with their own theme keep it.',
       tone: 'success',
     });
@@ -193,6 +211,7 @@ export function ChatThemesSection({
         conversation={conv}
         title={scopeName}
         themeName={askingName}
+        ownPicture={connectSide && !!asking && isPicture(asking, t.mine)}
         onChoose={(scope) => {
           const c = asking;
           setAsking(null);
@@ -227,6 +246,11 @@ export function ChatThemesSection({
             )}
           >
             <option value="">One chat…</option>
+            {ownChats.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title}
+              </option>
+            ))}
             {conversations.map((c) => (
               <option key={c.conversationId} value={c.conversationId}>
                 {titleOf(c)}
@@ -234,7 +258,7 @@ export function ChatThemesSection({
             ))}
           </select>
           <span className="ml-auto px-1 text-meta text-text-subtle">
-            {conversationId
+            {conversationId && !own
               ? 'You choose: just for you, or for everyone in the chat'
               : 'Personal: only you see it'}
           </span>
@@ -287,6 +311,7 @@ export function ChatThemesSection({
         ) : tab === 'chats' ? (
           <ChatsTab
             look={look}
+            ownChats={ownChats}
             conversations={conversations}
             titleOf={titleOf}
             onChange={(id) => {
@@ -1103,9 +1128,11 @@ function ChatsTab({
   look,
   conversations,
   titleOf,
+  ownChats,
   onChange,
 }: {
   look: Looks;
+  ownChats: OwnChat[];
   conversations: Conversation[];
   titleOf: (c: Conversation) => string;
   onChange: (conversationId: string) => void;
@@ -1137,6 +1164,7 @@ function ChatsTab({
         >
           {rows.map(([cid, choice]) => {
             const conv = conversations.find((c) => c.conversationId === cid);
+            const name = conv ? titleOf(conv) : ownChats.find((c) => c.id === cid)?.title;
             const l = look({ choice });
             return (
               <li key={cid} className="flex items-center gap-3 p-3">
@@ -1147,13 +1175,13 @@ function ChatsTab({
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-label text-text">
-                    {conv ? titleOf(conv) : 'A chat you’ve left'}
+                    {name ?? 'A chat you’ve left'}
                   </span>
                   <span className="block truncate text-meta text-text-subtle">
                     {nameOfChoice(choice)}
                   </span>
                 </span>
-                {conv ? (
+                {name ? (
                   <Button size="sm" variant="ghost" onClick={() => onChange(cid)}>
                     Change
                   </Button>
@@ -1162,7 +1190,7 @@ function ChatsTab({
                   size="sm"
                   variant="ghost"
                   onClick={() => void t.chooseForChat(cid, null)}
-                  aria-label={`Reset ${conv ? titleOf(conv) : 'this chat'}`}
+                  aria-label={`Reset ${name ?? 'this chat'}`}
                 >
                   <RotateCcw className="size-4" aria-hidden /> Reset
                 </Button>

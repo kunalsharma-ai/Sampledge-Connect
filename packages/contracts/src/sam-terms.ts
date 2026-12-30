@@ -63,7 +63,7 @@ export const SAM_TERMS: readonly TextSection[] = [
     title: 'Connection requests, messages and status',
     points: [
       'Someone can send you a message only after one of you sent a connection request and the other accepted it. Following somebody opens no chat. The only exception is a job you applied for, see Jobs.',
-      'Messages between members are text only. Photos, documents, voice notes and other files cannot be sent. You can send files only to your panel’s Support Team, and a CV with a job application.',
+      'Messages between members are words, stickers, greeting cards, polls and games. Photos, documents, voice notes and other files cannot be sent, and there are no calls. You can send files only to your panel’s Support Team, and a CV with a job application.',
       'You can post a status for 24 hours: words, a photo or a short video. A private status is shown to your accepted connections only, a public one to everyone who uses SampConnect. Private is chosen unless you change it. Photos and videos are checked automatically, and a status that is reported can be hidden or removed.',
       'You can decline a request, remove a connection, block a person or report them at any time.',
     ],
@@ -182,7 +182,7 @@ export const SAM_FAQ: readonly Faq[] = [
     id: 'attachments',
     question: 'Why are attachments restricted in member-to-member chats?',
     answer:
-      'To keep everyone safe. Files can carry viruses, unwanted pictures or private documents. That is why members write to each other in text only. You can still send a file to your Support Team, and a CV with a job application.',
+      'To keep everyone safe. Files can carry viruses, unwanted pictures or private documents. That is why members can send each other words, stickers, greeting cards, polls and games, but no files, photos or voice notes. You can still send a file to your Support Team, and a CV with a job application.',
   },
   {
     id: 'jobs',

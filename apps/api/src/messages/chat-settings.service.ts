@@ -102,6 +102,8 @@ export class ChatSettingsService {
     if (theme) {
       const policy = await this.themes.policy(ctx.tenantId);
       if (theme.background.kind === 'image') {
+        // On the Connect side a picture of one's own is for oneself: "for both" would send it.
+        await this.conversations.assertNoFiles(ctx, true);
         if (!customImagesAllowed(policy))
           throw forbidden('Your organization has turned off pictures in chats');
         const img = await t.chat_theme_images.findOne(

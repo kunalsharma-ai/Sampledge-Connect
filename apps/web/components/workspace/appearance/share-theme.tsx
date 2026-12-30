@@ -67,6 +67,7 @@ export function ShareThemeDialog({
   conversation,
   title,
   themeName,
+  ownPicture = false,
   onChoose,
 }: {
   open: boolean;
@@ -75,11 +76,13 @@ export function ShareThemeDialog({
   /** The chat's name. */
   title: string;
   themeName: string;
+  /** A picture of one's own on the Connect side: for oneself only, "for both" would send it. */
+  ownPicture?: boolean;
   onChoose: (scope: 'me' | 'both') => void;
 }) {
   const t = useT();
   const group = !!conversation && conversation.kind !== 'dm';
-  const allowed = canShareTheme(conversation);
+  const allowed = canShareTheme(conversation) && !ownPicture;
   const pick = (scope: 'me' | 'both') => {
     onOpenChange(false);
     onChoose(scope);
@@ -118,16 +121,18 @@ export function ShareThemeDialog({
                 {group ? t('Apply for everyone') : t('Apply for both')}
               </span>
               <span className="block text-meta text-text-subtle">
-                {!allowed
-                  ? t('Only group admins can change the theme for everyone.')
-                  : group
-                    ? t(
-                        'Everyone here sees it on all their devices and gets a notice. Anyone with their own theme for this chat keeps it.',
-                      )
-                    : t(
-                        '{name} sees it on all their devices and gets a notice. If they picked their own theme for this chat, they keep it.',
-                        { name: title },
-                      )}
+                {ownPicture
+                  ? t('Your own photo stays with you. Colours, gradients and emoji can be shared.')
+                  : !allowed
+                    ? t('Only group admins can change the theme for everyone.')
+                    : group
+                      ? t(
+                          'Everyone here sees it on all their devices and gets a notice. Anyone with their own theme for this chat keeps it.',
+                        )
+                      : t(
+                          '{name} sees it on all their devices and gets a notice. If they picked their own theme for this chat, they keep it.',
+                          { name: title },
+                        )}
               </span>
             </span>
           </button>

@@ -132,16 +132,9 @@ export class MessagesService {
       req.conversationId,
       'message.send',
     );
-    await this.conversations.assertTextOnly(
+    await this.conversations.assertNoFiles(
       ctx,
-      !!(
-        req.attachmentIds?.length ||
-        req.gif ||
-        req.sticker ||
-        req.avatarSticker ||
-        req.creative ||
-        req.greeting
-      ),
+      !!(req.attachmentIds?.length || req.gif || req.creative),
     );
     let replyParentSenderId: string | null = null;
     let threadRootId: string | null = null;
@@ -281,7 +274,7 @@ export class MessagesService {
       : null;
     if (ordered.length || gif) await this.conversations.assertCanSendFiles(ctx, conversation);
     if (forward)
-      await this.conversations.assertTextOnly(
+      await this.conversations.assertNoFiles(
         ctx,
         forward.copies.length > 0 || !!forward.gif || !!forward.creative,
       );

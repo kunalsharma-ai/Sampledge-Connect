@@ -88,7 +88,8 @@ const RECORD_TOOLS: { kind: ClipKind; icon: typeof Mic; label: string }[] = [
   { kind: 'screen', icon: MonitorUp, label: 'Record your screen' },
 ];
 
-export const TEXT_ONLY = 'Only text can be sent here, so everybody stays safe.';
+export const NO_FILES =
+  'Files, pictures and recordings can’t be sent here, so everybody stays safe.';
 
 const BAR_BTN =
   'flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text disabled:opacity-40 disabled:hover:bg-transparent';
@@ -141,13 +142,14 @@ export function Composer({
   draftKey,
   gifs: gifsProp,
   sendMark,
-  textOnly = false,
+  noFiles = false,
 }: {
   /**
-   * Words and emoji only: no files, voice notes, GIFs, stickers or cards. The server refuses them
-   * on the Connect side for everybody (docs/panel-network.md → Text only).
+   * No files, voice notes, recordings, GIFs or Creative Studio. The server refuses them on the
+   * Connect side for everybody; stickers, greeting cards, polls and games stay
+   * (docs/panel-network.md → No files).
    */
-  textOnly?: boolean;
+  noFiles?: boolean;
   /** On the Send button, in place of its arrow: the app this chat goes to (docs/app-chats.md). */
   sendMark?: React.ReactNode;
   placeholder: string;
@@ -210,13 +212,11 @@ export function Composer({
   const onSchedule = featureShown(features, 'messaging.scheduled') ? onScheduleProp : undefined;
   const onCreatePoll = featureShown(features, 'messaging.polls') ? onCreatePollProp : undefined;
   const onGames = featureShown(features, 'messaging.games') ? onGamesProp : undefined;
-  const onGreeting =
-    !textOnly && featureShown(features, 'messaging.greetings') ? onGreetingProp : undefined;
-  const [onAvatarSticker, onCreative, onAvatar, gifs] = textOnly
-    ? []
-    : ([onAvatarStickerProp, onCreativeProp, onAvatarProp, gifsProp] as const);
+  const onGreeting = featureShown(features, 'messaging.greetings') ? onGreetingProp : undefined;
+  const [onAvatarSticker, onAvatar] = [onAvatarStickerProp, onAvatarProp];
+  const [onCreative, gifs] = noFiles ? [] : ([onCreativeProp, gifsProp] as const);
   const onLoop = featureShown(features, 'messaging.loop') ? onLoopProp : undefined;
-  const voiceNotes = !textOnly && featureShown(features, 'messaging.voice_notes');
+  const voiceNotes = !noFiles && featureShown(features, 'messaging.voice_notes');
   const [scheduleOpen, setScheduleOpen] = React.useState(false);
   // Loop components: the editor takes the place of the box; a saved draft reopens it.
   const [loop, setLoop] = React.useState<{ type: LoopType | null } | null>(null);
@@ -320,7 +320,7 @@ export function Composer({
   /** Files from the picker, a paste or a drop: checked, de-duplicated, then queued. */
   const addFiles = React.useCallback(
     (files: Iterable<File>, asGif?: DraftAttachment['gif']) => {
-      if (textOnly) return setNotice(TEXT_ONLY);
+      if (noFiles) return setNotice(NO_FILES);
       const current = draftsRef.current;
       const seen = new Set(current.filter((d) => d.state !== 'failed').map((d) => d.fingerprint));
       let duplicates = 0;
@@ -369,13 +369,13 @@ export function Composer({
       setNotice(notes.length ? notes.join(' ') : null);
       if (next.length) setDrafts((ds) => [...ds, ...next]);
     },
-    [policy, textOnly],
+    [policy, noFiles],
   );
 
   /** A file dragged in from another chat: shared from there, no new upload. */
   const addShared = React.useCallback(
     (f: DraggedFile) => {
-      if (textOnly) return setNotice(TEXT_ONLY);
+      if (noFiles) return setNotice(NO_FILES);
       const current = draftsRef.current;
       const fingerprint = `shared:${f.attachmentId}`;
       if (current.some((d) => d.fingerprint === fingerprint)) {
@@ -412,7 +412,7 @@ export function Composer({
           }),
       );
     },
-    [conversationId, getAccessToken, textOnly],
+    [conversationId, getAccessToken, noFiles],
   );
 
   const [recordKind, setRecordKind] = React.useState<ClipKind | null>(null);
@@ -746,7 +746,7 @@ export function Composer({
 
   // "Attach a file" key: the chat box you are looking at (not one hidden behind another).
   const canAttach =
-    !textOnly && !disabled && !offline && drafts.length < MAX_ATTACHMENTS_PER_MESSAGE;
+    !noFiles && !disabled && !offline && drafts.length < MAX_ATTACHMENTS_PER_MESSAGE;
   useShortcut('chat.attach', () => fileInput.current?.click(), {
     available: () => canAttach && !!ref.current?.getClientRects().length,
   });
@@ -1187,7 +1187,7 @@ export function Composer({
                   </button>
                 </Tooltip>
               ) : null}
-              {textOnly ? null : (
+              {noFiles ? null : (
                 <Tooltip content={attachBlocked ?? 'Attach photos, videos and files'} side="top">
                   <span>
                     <button
@@ -1237,7 +1237,7 @@ export function Composer({
               })}
               <AddMenu
                 items={[
-                  ...RECORD_TOOLS.filter((t) => t.kind !== 'voice' && !textOnly).map((t) => ({
+                  ...RECORD_TOOLS.filter((t) => t.kind !== 'voice' && !noFiles).map((t) => ({
                     id: t.kind,
                     label: t.label,
                     icon: t.icon,

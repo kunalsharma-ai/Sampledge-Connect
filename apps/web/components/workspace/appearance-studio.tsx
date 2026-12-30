@@ -33,10 +33,11 @@ import {
 } from './appearance/trinity/studio';
 import { useZoneThemes } from '@/lib/zone-themes';
 import { cn } from '@sampledge/ui';
-import { ChatThemesSection, type ChatTab } from './appearance/chat-section';
+import { ChatThemesSection, type ChatTab, type OwnChat } from './appearance/chat-section';
 import { AppAppearanceSection, type AppTab } from './appearance/app-section';
 import { AppIcon, AppIconSection } from './appearance/icon-section';
 import { useAppearance } from '@/lib/appearance';
+import { isConnect } from '@/lib/connect-mode';
 import { useOnScreenEvent } from '@/lib/account-events';
 
 /**
@@ -134,8 +135,10 @@ const NAV: { title: string; items: NavItem[] }[] = [
 export function AppearanceStudioHost({
   conversations,
   titleOf,
+  ownChats,
   places,
 }: {
+  ownChats?: OwnChat[];
   conversations: Conversation[];
   titleOf: (c: Conversation) => string;
   /** The open section and the ones a panel look can be limited to. */
@@ -221,7 +224,7 @@ export function AppearanceStudioHost({
               aria-label="Appearance sections"
               className="flex shrink-0 gap-1 overflow-x-auto border-b border-border p-2 md:w-60 md:flex-col md:overflow-y-auto md:border-b-0 md:border-r md:p-3 scroll-fade-x"
             >
-              {NAV.map((g) => (
+              {(isConnect() ? NAV.filter((g) => g.items[0]!.section !== 'icon') : NAV).map((g) => (
                 <div key={g.title} className="flex shrink-0 gap-1 md:mb-3 md:flex-col">
                   <span className="hidden px-2 pb-1 pt-1 text-overline uppercase text-text-subtle md:block">
                     {g.title}
@@ -274,6 +277,7 @@ export function AppearanceStudioHost({
                   setConversationId={setConversationId}
                   conversations={conversations}
                   titleOf={titleOf}
+                  ownChats={ownChats}
                 />
               ) : section === 'app' ? (
                 <AppAppearanceSection tab={appTab} />

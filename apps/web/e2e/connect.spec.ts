@@ -232,7 +232,7 @@ test('the sections do their work: calendar, goals, avatar, a game, learning, own
   expect(refused).toEqual([]);
 });
 
-test('people connect first and write then; no calls; text only', async ({ browser }) => {
+test('people connect first and write then; no calls and no files', async ({ browser }) => {
   test.setTimeout(120_000);
   const ana = await enter(browser, 'Ana', LISTS, 'network');
   const search = ana.getByTestId('connect-search');
@@ -261,14 +261,15 @@ test('people connect first and write then; no calls; text only', async ({ browse
   await bo.locator('[data-conversation-item]', { hasText: nameOf('Ana') }).click();
   await expect(bo.getByText(`Hello from ${RUN}`).last()).toBeVisible();
 
-  // Words only: nothing offers a file, and one that is pasted or dropped goes nowhere.
-  for (const absent of ['Attach files', 'GIF', 'Stickers', 'Record a voice message'])
+  // Stickers yes; nothing offers a file, and one that is pasted or dropped goes nowhere.
+  await expect(ana.getByRole('button', { name: 'Stickers', exact: true })).toBeVisible();
+  for (const absent of ['Attach files', 'GIF', 'Record a voice message'])
     await expect(ana.getByRole('button', { name: absent, exact: true }), absent).toHaveCount(0);
   await ana
     .locator('input[type=file]')
     .first()
     .setInputFiles({ name: 'demo.txt', mimeType: 'text/plain', buffer: Buffer.from('demo') });
-  await expect(ana.getByText('Only text can be sent here')).toBeVisible();
+  await expect(ana.getByText(/Files, pictures and recordings can’t be sent here/)).toBeVisible();
 });
 
 test('the support team is asked without a connection and answers from MADP', async ({
