@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { NonRedeemable } from '../rewards/policy';
+import { PointsNote } from '../rewards/policy';
 import {
   AlertCircle,
   CalendarDays,
@@ -640,7 +640,7 @@ export function HistoryList({ initial }: { initial: RewardTxnQuery }) {
   };
   return (
     <div className="flex flex-col gap-3" data-testid="history-list">
-      <NonRedeemable about="all" className="self-start" />
+      <PointsNote about="all" className="self-start" />
       {!initial.day ? (
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Transaction type">
           {HISTORY_TABS.map((t) => (

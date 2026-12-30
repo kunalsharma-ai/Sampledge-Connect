@@ -43,7 +43,7 @@ import { ApiFailure } from '@/lib/api';
 import { useGamesApi, lastPlayed } from '@/lib/games-hub';
 import { avatarUrl } from '../../workspace/helpers';
 import { GamePicker, MATCH_GAMES, useFinder, type Section } from './finder';
-import { NonRedeemable } from '../../rewards/policy';
+import { PointsNote } from '../../rewards/policy';
 import { PlayerFace, recordLine } from './player-face';
 import './match.css';
 
@@ -166,7 +166,7 @@ export function FindOpponentHero({
               Gaming Arena: players and rooms <ArrowRight className="size-4" />
             </button>
           ) : (
-            <NonRedeemable onColour />
+            <PointsNote onColour />
           )}
           {other?.to === 'network' ? (
             <button

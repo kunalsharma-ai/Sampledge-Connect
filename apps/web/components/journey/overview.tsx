@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { NonRedeemable } from '../rewards/policy';
+import { PointsNote } from '../rewards/policy';
 import { ArrowRight, Plus } from 'lucide-react';
 import {
   JOURNEY_CARDS,
@@ -313,7 +313,7 @@ export function Overview({
                 label="Progress to the next level"
                 className="mt-1"
               />
-              <NonRedeemable about="all" onColour className="mt-2" />
+              <PointsNote about="all" onColour className="mt-2" />
             </div>
           </div>
           <div className="flex items-center gap-4">

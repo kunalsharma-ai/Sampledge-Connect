@@ -11,6 +11,8 @@ interface Section {
   name: string;
   /** Known once the Network has been opened here. */
   parts?: Record<NetworkPart, boolean>;
+  /** Rewards & Benefits is open (docs/rewards-benefits.md). */
+  benefits?: boolean;
 }
 const KEY = 'sampconnect.network-section';
 const DEFAULT: Section = { enabled: true, name: 'Network' };

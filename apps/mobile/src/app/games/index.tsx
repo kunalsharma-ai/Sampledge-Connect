@@ -1,9 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import {
-  NonRedeemable,
-  RewardsPolicyCard,
-  RewardsPolicyFirst,
-} from '../../components/rewards/Policy';
+import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../../components/rewards/Policy';
 import { FindOpponentHero, FloatingFind } from '../../components/games/match/Hero';
 import {
   CATEGORY_LOOKS,
@@ -120,7 +116,7 @@ function GamesHome() {
               <HeroStat label="Wins" value={String(me.wins)} />
             </View>
           ) : null}
-          <NonRedeemable onColour />
+          <PointsNote onColour />
           <View style={styles.tabs}>
             {(
               [

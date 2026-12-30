@@ -158,6 +158,11 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
     const game = n.messageId.replace(/^find:/, '');
     return sectionOfGame(game) === 'brain' ? '/brain' : '/games';
   }
+  // Rewards & Benefits (docs/rewards-benefits.md): the reward it is about, or the section.
+  if (n.kind.startsWith('benefit_')) {
+    const order = /^benefit:([0-9a-f]{24})$/.exec(n.messageId)?.[1];
+    return { pathname: '/benefits', params: order ? { order } : {} } as Href;
+  }
   if (n.messageId.startsWith('rankcheer:')) return '/rankings' as Href;
   if (n.kind.startsWith('game_') && !n.conversationId)
     return n.kind === 'game_points' || n.kind === 'game_rank' || n.kind === 'game_overtaken'

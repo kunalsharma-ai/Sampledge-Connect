@@ -1,4 +1,4 @@
-import { NonRedeemable } from '../../rewards/Policy';
+import { PointsNote } from '../../rewards/Policy';
 import { Ionicons } from '@expo/vector-icons';
 import {
   HERE_MS,
@@ -258,7 +258,7 @@ export function MatchAfter({
   };
   return (
     <View style={{ alignSelf: 'stretch', gap: 10 }} testID="match-after">
-      <NonRedeemable style={{ alignSelf: 'center' }} />
+      <PointsNote style={{ alignSelf: 'center' }} />
       <Text variant="heading" style={{ textAlign: 'center' }}>
         {theirs && !mine ? `${name} wants another round!` : 'Want another challenge?'}
       </Text>

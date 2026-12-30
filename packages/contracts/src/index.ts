@@ -282,3 +282,4 @@ export * from './community-moderation.js';
 export * from './community-search.js';
 export * from './company-social.js';
 export * from './social-studio.js';
+export * from './benefits.js';

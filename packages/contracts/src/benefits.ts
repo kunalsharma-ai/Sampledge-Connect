@@ -1,0 +1,993 @@
+import { z } from 'zod';
+
+/**
+ * Rewards & Benefits (docs/rewards-benefits.md): what SampConnect points can be used for. Kunal,
+ * 30 December 2026. MADP holds every brand, voucher, code, scratch card, wheel, offer, price and
+ * limit; nothing of it is written in the code. The server alone takes points, gives stock away and
+ * draws results. Points are no money: no cash, no withdrawing, no sending them to somebody else,
+ * and never mixed with the survey rewards of a panel.
+ */
+
+export const BENEFITS_TITLE = 'Rewards & Benefits';
+
+const plain = (max: number, min = 0) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Use at most ${max} characters`)
+    .refine((v) => v.length >= min, 'Fill this in')
+    // eslint-disable-next-line no-control-regex
+    .refine((v) => !/[\u0000-\u0008\u000b-\u001f\u202a-\u202e\u2066-\u2069]/.test(v), {
+      message: 'Use plain text',
+    });
+const Id = z.string().regex(/^[a-f0-9]{24}$/);
+const Colour = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Choose a colour');
+const Points = z.number().int().min(0).max(10_000_000);
+const Count = z.number().int().min(1).max(1_000_000);
+const When = z.string().datetime().nullable();
+const Emoji = z.string().trim().min(1).max(12);
+export const BenefitCountrySchema = z.string().regex(/^[A-Z]{2}$/, 'Use a two-letter country code');
+const Countries = z.array(BenefitCountrySchema).max(250);
+const Currency = z.string().regex(/^[A-Z]{3}$/, 'Use a three-letter currency code');
+const WebAddress = z
+  .string()
+  .trim()
+  .max(2000)
+  .refine((v) => {
+    try {
+      const u = new URL(v);
+      return u.protocol === 'https:' && !u.username && !u.password;
+    } catch {
+      return false;
+    }
+  }, 'Use a full address that starts with https://');
+const dates = (v: { from?: string | null; to?: string | null }) =>
+  !v.from || !v.to || Date.parse(v.to) > Date.parse(v.from);
+const DATES = { path: ['to'], message: 'The end is before the start' };
+
+// ─── settings ────────────────────────────────────────────────────────────────
+
+export const BenefitSettingsSchema = z
+  .object({
+    /** The whole section. Off: nobody sees it and nothing can be taken. */
+    enabled: z.boolean(),
+    /** Points can be used. Off: people can look, but take nothing. */
+    redeem: z.boolean(),
+    /**
+     * Scratch cards and wheels. A switch of its own, off until a lawyer has said yes for the
+     * countries it is opened in (docs/rewards-benefits.md → Spin and scratch).
+     */
+    chance: z.boolean(),
+    /** Who said so, and when: asked for when `chance` is switched on. */
+    chanceNote: plain(300),
+    /** Countries where scratch cards and wheels are open. Empty: nowhere. */
+    chanceCountries: Countries,
+    /** Places inside those countries where they stay closed, by name. */
+    chanceClosed: z
+      .array(
+        z
+          .object({
+            country: BenefitCountrySchema,
+            place: plain(60, 2),
+            /** Panels send the city only, so its cities are named too. */
+            cities: z.array(plain(60, 2)).max(100).default([]),
+          })
+          .strict(),
+      )
+      .max(100),
+    /** Fewest usable points before anything can be taken. */
+    minBalance: Points,
+    /** Most points one person uses in a day and in a month (0 = no limit). */
+    maxPointsDay: Points,
+    maxPointsMonth: Points,
+    /** Most rewards one person takes in a day (0 = no limit). */
+    maxOrdersDay: z.number().int().min(0).max(1000),
+    /** Days an account must exist before it can take something. */
+    minAccountDays: z.number().int().min(0).max(365),
+    /** How many of the points from before the start can be used here. */
+    oldPoints: Points,
+    /** Points not used within this many days run out, oldest first. null: never. */
+    expireAfterDays: z.number().int().min(30).max(3650).nullable(),
+    /** A reward that costs at least this many points waits for a yes in MADP (0 = never). */
+    reviewFrom: Points,
+    /** So many different people from one address in a day: the next one waits for a yes (0 = off). */
+    reviewSameAddress: z.number().int().min(0).max(100),
+    /** Somebody who comes in from another country than their profile says waits for a yes. */
+    reviewOtherCountry: z.boolean(),
+    /** Tell people days before a voucher of theirs runs out (0 = don't). */
+    remindDays: z.number().int().min(0).max(60),
+    /** MADP is told when this few are left of a reward. */
+    lowStock: z.number().int().min(0).max(100_000),
+    /** Shown before the first reward; a changed version is asked again. */
+    terms: plain(8000, 20),
+    /** The words of the notices. {reward}, {points} and {days} are filled in. */
+    texts: z
+      .object({
+        ready: plain(200, 3),
+        waiting: plain(200, 3),
+        failed: plain(200, 3),
+        won: plain(200, 3),
+        expiring: plain(200, 3),
+        fresh: plain(200, 3),
+      })
+      .strict(),
+  })
+  .strict();
+export type BenefitSettings = z.infer<typeof BenefitSettingsSchema>;
+/** Everything starts switched off. */
+export const DEFAULT_BENEFIT_SETTINGS: BenefitSettings = {
+  enabled: false,
+  redeem: false,
+  chance: false,
+  chanceNote: '',
+  chanceCountries: [],
+  chanceClosed: [
+    {
+      country: 'IN',
+      place: 'Tamil Nadu',
+      cities: [
+        'Chennai',
+        'Coimbatore',
+        'Madurai',
+        'Tiruchirappalli',
+        'Trichy',
+        'Salem',
+        'Tirunelveli',
+        'Tiruppur',
+        'Erode',
+        'Vellore',
+        'Thoothukudi',
+        'Hosur',
+      ],
+    },
+  ],
+  minBalance: 0,
+  maxPointsDay: 0,
+  maxPointsMonth: 0,
+  maxOrdersDay: 5,
+  minAccountDays: 7,
+  oldPoints: 5000,
+  expireAfterDays: null,
+  reviewFrom: 0,
+  reviewSameAddress: 3,
+  reviewOtherCountry: true,
+  remindDays: 7,
+  lowStock: 10,
+  terms:
+    'Points are earned in SampConnect and have no cash value. They can’t be withdrawn, sold or sent to somebody else.\n' +
+    'A reward is yours once it says “Ready”. If we can’t deliver it, your points come back.\n' +
+    'Vouchers follow the terms of the brand that issues them: where they can be used, until when, and on what.\n' +
+    'One person, one account. Rewards taken with more than one account, or with points that were not earned fairly, can be stopped.\n' +
+    'For adults only. Rewards for surveys are separate and follow the rules of your panel.',
+  texts: {
+    ready: '{reward} is ready. Open My Rewards to see it.',
+    waiting: 'We are checking your request for {reward}. We tell you as soon as it is ready.',
+    failed: '{reward} could not be delivered. {points} points are back in your wallet.',
+    won: 'You got {reward}. Open My Rewards to see it.',
+    expiring: '{reward} runs out in {days} days.',
+    fresh: 'New in Rewards & Benefits: {reward}',
+  },
+};
+export const UpdateBenefitSettingsSchema = BenefitSettingsSchema.partial().strict();
+
+// ─── categories and brands ───────────────────────────────────────────────────
+
+export const SaveBenefitCategorySchema = z
+  .object({
+    name: plain(40, 2),
+    description: plain(200).default(''),
+    emoji: Emoji.default('🎁'),
+    colors: z.tuple([Colour, Colour]).default(['#4F46E5', '#DB2777']),
+    /** A picture put up before (`BenefitPicture.pictureId`). */
+    iconId: Id.nullable().default(null),
+    bannerId: Id.nullable().default(null),
+    on: z.boolean().default(true),
+  })
+  .strict();
+export type SaveBenefitCategory = z.input<typeof SaveBenefitCategorySchema>;
+export type BenefitCategoryValues = z.output<typeof SaveBenefitCategorySchema>;
+export const SaveBenefitBrandSchema = z
+  .object({
+    name: plain(60, 1),
+    color: Colour.default('#334155'),
+    logoId: Id.nullable().default(null),
+    website: WebAddress.nullable().default(null),
+    /** We may show the logo: without it only the name is shown. */
+    logoAllowed: z.boolean().default(false),
+    on: z.boolean().default(true),
+  })
+  .strict();
+export type SaveBenefitBrand = z.input<typeof SaveBenefitBrandSchema>;
+export type BenefitBrandValues = z.output<typeof SaveBenefitBrandSchema>;
+export const BenefitOrderSchema = z.object({ ids: z.array(Id).max(500) }).strict();
+export interface BenefitCategory {
+  categoryId: string;
+  name: string;
+  description: string;
+  emoji: string;
+  colors: [string, string];
+  iconId: string | null;
+  bannerId: string | null;
+}
+export interface BenefitBrand {
+  brandId: string;
+  name: string;
+  color: string;
+  logoId: string | null;
+}
+export interface BenefitAdminCategory extends BenefitCategory {
+  on: boolean;
+  rewards: number;
+}
+export interface BenefitAdminBrand extends BenefitBrand {
+  website: string | null;
+  logoAllowed: boolean;
+  on: boolean;
+  rewards: number;
+}
+export const DEFAULT_BENEFIT_CATEGORIES: readonly z.output<typeof SaveBenefitCategorySchema>[] = [
+  ['Gift vouchers', 'Vouchers of brands you know.', '🎁', ['#7C3AED', '#DB2777']],
+  ['Shopping', 'Coupons and offers for shopping.', '🛍️', ['#2563EB', '#0E7490']],
+  ['Food & restaurants', 'Eating out and ordering in.', '🍽️', ['#C2410C', '#BE123C']],
+  ['Travel & hotels', 'Trips, stays and tickets.', '✈️', ['#0369A1', '#4338CA']],
+  ['Entertainment', 'Films, music and more.', '🎬', ['#6D28D9', '#1D4ED8']],
+  ['Learning', 'Courses, books and tools.', '🎓', ['#047857', '#0E7490']],
+].map(([name, description, emoji, colors]) => ({
+  name: name as string,
+  description: description as string,
+  emoji: emoji as string,
+  colors: colors as [string, string],
+  iconId: null,
+  bannerId: null,
+  on: true,
+}));
+
+// ─── rewards ─────────────────────────────────────────────────────────────────
+
+/**
+ * How a reward reaches the person.
+ * - codes: every person gets a code of their own out of the list put up in MADP.
+ * - shared: one coupon code for everybody.
+ * - link: an address of a partner (affiliate), opened from here.
+ * - manual: somebody of the team delivers it and says so in MADP.
+ */
+export const BENEFIT_DELIVERIES = ['codes', 'shared', 'link', 'manual'] as const;
+export type BenefitDelivery = (typeof BENEFIT_DELIVERIES)[number];
+export const BENEFIT_DELIVERY_LABELS: Record<BenefitDelivery, string> = {
+  codes: 'A code for each person',
+  shared: 'One coupon code for everybody',
+  link: 'A partner’s link',
+  manual: 'Delivered by the team',
+};
+
+export const SaveBenefitRewardSchema = z
+  .object({
+    categoryId: Id,
+    brandId: Id.nullable().default(null),
+    title: plain(80, 2),
+    description: plain(600).default(''),
+    /** What to do with it. */
+    how: plain(1500).default(''),
+    terms: plain(3000).default(''),
+    pictureId: Id.nullable().default(null),
+    delivery: z.enum(BENEFIT_DELIVERIES),
+    /** What it is worth, as printed on it. null for an offer without an amount. */
+    worth: z
+      .object({ amount: z.number().positive().max(10_000_000), currency: Currency })
+      .strict()
+      .nullable()
+      .default(null),
+    /** Price in points; 0 = free. */
+    points: Points,
+    /** Only given by a scratch card or a wheel, never shown in the shop. */
+    prizeOnly: z.boolean().default(false),
+    /** Coupon code for everybody (`shared`). Left out on an edit: stays as it is. */
+    code: plain(200).optional(),
+    /** The partner's address (`link`). `{click}` becomes the number of this click. */
+    url: WebAddress.nullable().default(null),
+    /** We may earn something from it: said beside the button. */
+    affiliate: z.boolean().default(false),
+    /** How many there are, for anything without codes of its own. null: no limit (not for manual). */
+    stock: z.number().int().min(0).max(1_000_000).nullable().default(null),
+    /** Two-letter codes. Empty: everywhere. */
+    countries: Countries.default([]),
+    from: When.default(null),
+    to: When.default(null),
+    /** Days it can be used after it was given, when the code has no date of its own. */
+    validDays: z.number().int().min(1).max(3650).nullable().default(null),
+    /** Most for one person, ever (0 = no limit). */
+    perPerson: z.number().int().min(0).max(1000).default(0),
+    /** Only for people with at least this many days in a row right now (0 = everybody). */
+    minStreak: z.number().int().min(0).max(3650).default(0),
+    featured: z.boolean().default(false),
+    on: z.boolean().default(false),
+  })
+  .strict()
+  .refine(dates, DATES)
+  .refine((v) => v.delivery !== 'link' || !!v.url, {
+    path: ['url'],
+    message: 'Add the address of the offer',
+  })
+  .refine((v) => v.delivery !== 'manual' || v.stock !== null, {
+    path: ['stock'],
+    message: 'Say how many you can deliver',
+  });
+export type SaveBenefitReward = z.input<typeof SaveBenefitRewardSchema>;
+export type BenefitRewardValues = z.output<typeof SaveBenefitRewardSchema>;
+
+/** Why somebody can't take it now. */
+export const BENEFIT_BLOCKS = [
+  'points',
+  'stock',
+  'limit',
+  'streak',
+  'balance',
+  'account',
+  'off',
+] as const;
+export type BenefitBlock = (typeof BENEFIT_BLOCKS)[number];
+export interface BenefitReward {
+  rewardId: string;
+  categoryId: string;
+  brand: BenefitBrand | null;
+  title: string;
+  description: string;
+  how: string;
+  terms: string;
+  pictureId: string | null;
+  delivery: BenefitDelivery;
+  worth: { amount: number; currency: string } | null;
+  points: number;
+  affiliate: boolean;
+  /** Only said when few are left. */
+  left: number | null;
+  out: boolean;
+  until: string | null;
+  validDays: number | null;
+  perPerson: number;
+  mine: number;
+  featured: boolean;
+  blocked: { why: BenefitBlock; text: string } | null;
+}
+export interface BenefitStock {
+  /** null: no limit. */
+  left: number | null;
+  given: number;
+  /** Codes that ran out before anybody got them. */
+  expired: number;
+}
+export interface BenefitAdminReward extends Omit<SaveBenefitReward, 'code'> {
+  rewardId: string;
+  brandName: string | null;
+  categoryName: string;
+  /** The end of the coupon code, never all of it. */
+  codeEnd: string | null;
+  state: BenefitRewardState;
+  stockNow: BenefitStock;
+  archivedAt: string | null;
+  createdAt: string;
+}
+export const BENEFIT_REWARD_STATES = [
+  'live',
+  'out',
+  'scheduled',
+  'ended',
+  'off',
+  'archived',
+] as const;
+export type BenefitRewardState = (typeof BENEFIT_REWARD_STATES)[number];
+
+/** What a reward is right now. The one rule for MADP, the shop, the scratch cards and the wheels. */
+export function benefitState(
+  r: {
+    on: boolean;
+    archivedAt?: Date | string | null;
+    from?: Date | string | null;
+    to?: Date | string | null;
+  },
+  left: number | null,
+  now: Date,
+): BenefitRewardState {
+  if (r.archivedAt) return 'archived';
+  if (!r.on) return 'off';
+  if (r.to && new Date(r.to) <= now) return 'ended';
+  if (r.from && new Date(r.from) > now) return 'scheduled';
+  return left === 0 ? 'out' : 'live';
+}
+export const inBenefitCountry = (countries: readonly string[], country: string | null): boolean =>
+  !countries.length || (!!country && countries.includes(country.toUpperCase()));
+
+/** Codes put up for a reward: one by one or out of a CSV. */
+export const BENEFIT_CODES_AT_ONCE = 1000;
+export const AddBenefitCodesSchema = z
+  .object({
+    codes: z
+      .array(
+        z
+          .object({
+            code: z
+              .string()
+              .trim()
+              .min(3)
+              .max(200)
+              .regex(
+                /^[\x21-\x7e]+( [\x21-\x7e]+)*$/,
+                'A code has no line breaks or odd characters',
+              ),
+            pin: z.string().trim().max(60).nullable().default(null),
+            /** Last day it can be used. */
+            expiresOn: z.iso.date().nullable().default(null),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(BENEFIT_CODES_AT_ONCE),
+    /** Where they were bought, for the list in MADP. */
+    batch: plain(80).default(''),
+    /** Only look, write nothing. */
+    dry: z.boolean().default(false),
+  })
+  .strict();
+export interface BenefitCodesAdded {
+  added: number;
+  /** In the list twice, or put up before (for any reward). */
+  twice: number;
+  /** Their last day has passed. */
+  old: number;
+}
+export interface BenefitCodeRow {
+  codeId: string;
+  /** Only the end of it. */
+  end: string;
+  hasPin: boolean;
+  expiresOn: string | null;
+  state: 'free' | 'given' | 'removed' | 'expired';
+  batch: string;
+  addedAt: string;
+}
+
+/** "CODE,PIN,2027-03-31" per line, with or without a heading. Pure; used by MADP before it sends. */
+export function readBenefitCodes(csv: string): {
+  codes: { code: string; pin: string | null; expiresOn: string | null }[];
+  wrong: { line: number; why: string }[];
+} {
+  const codes: { code: string; pin: string | null; expiresOn: string | null }[] = [];
+  const wrong: { line: number; why: string }[] = [];
+  csv
+    .replace(/^\ufeff/, '')
+    .split(/\r?\n/)
+    .forEach((row, i) => {
+      if (!row.trim()) return;
+      const [code = '', pin = '', day = ''] = row.split(/[,;\t]/).map((c) =>
+        c
+          .trim()
+          .replace(/^"(.*)"$/, '$1')
+          .trim(),
+      );
+      if (!codes.length && !wrong.length && /^(voucher ?)?code$/i.test(code)) return;
+      const shape = AddBenefitCodesSchema.shape.codes.element.safeParse({
+        code,
+        pin: pin || null,
+        expiresOn: day || null,
+      });
+      if (shape.success) codes.push(shape.data);
+      else
+        wrong.push({
+          line: i + 1,
+          why:
+            shape.error.issues[0]?.path[0] === 'expiresOn'
+              ? 'Write the last day as 2027-03-31'
+              : 'This is not a code',
+        });
+    });
+  return { codes, wrong };
+}
+
+// ─── scratch cards and wheels ────────────────────────────────────────────────
+
+export const BENEFIT_GAMES = ['scratch', 'wheel'] as const;
+export type BenefitGameKind = (typeof BENEFIT_GAMES)[number];
+/**
+ * milestone: a turn opens each time somebody has earned so many points; none are taken.
+ * points: a turn costs points.
+ */
+export const BENEFIT_TURNS = ['milestone', 'points'] as const;
+export type BenefitTurn = (typeof BENEFIT_TURNS)[number];
+
+export const BenefitPartSchema = z
+  .object({
+    /** Made by MADP and kept: the count of what is left hangs on it. */
+    id: z.string().regex(/^[a-z0-9]{4,24}$/),
+    label: plain(40, 1),
+    emoji: Emoji.default('🎁'),
+    color: Colour.default('#4F46E5'),
+    pictureId: Id.nullable().default(null),
+    /** null: nothing won, said openly. */
+    rewardId: Id.nullable().default(null),
+    /** Its chance, as a share of all the weights that are open. */
+    weight: z.number().int().min(0).max(1_000_000),
+    /** Most times it can be won in this campaign. null: as long as the reward has stock. */
+    most: Count.nullable().default(null),
+    on: z.boolean().default(true),
+  })
+  .strict();
+export type BenefitPart = z.infer<typeof BenefitPartSchema>;
+export const SaveBenefitGameSchema = z
+  .object({
+    kind: z.enum(BENEFIT_GAMES),
+    title: plain(60, 2),
+    description: plain(400).default(''),
+    terms: plain(3000).default(''),
+    colors: z.tuple([Colour, Colour]).default(['#7C3AED', '#DB2777']),
+    emoji: Emoji.default('🎉'),
+    pictureId: Id.nullable().default(null),
+    turn: z.enum(BENEFIT_TURNS).default('milestone'),
+    /** Points to earn for a turn, or its price. */
+    points: z.number().int().min(1).max(10_000_000),
+    /** milestone: again after the same number of points; else once. */
+    again: z.boolean().default(true),
+    /** Turns of one person (0 = no limit). */
+    perDay: z.number().int().min(0).max(100).default(1),
+    perWeek: z.number().int().min(0).max(500).default(0),
+    perMonth: z.number().int().min(0).max(2000).default(0),
+    countries: Countries.default([]),
+    from: When.default(null),
+    to: When.default(null),
+    parts: z.array(BenefitPartSchema).min(2, 'Add at least two results').max(16),
+    on: z.boolean().default(false),
+  })
+  .strict()
+  .refine(dates, DATES)
+  .refine((v) => new Set(v.parts.map((p) => p.id)).size === v.parts.length, {
+    path: ['parts'],
+    message: 'Two results have the same id',
+  })
+  .refine((v) => v.parts.some((p) => p.on && p.weight > 0), {
+    path: ['parts'],
+    message: 'At least one result needs a chance',
+  });
+export type SaveBenefitGame = z.input<typeof SaveBenefitGameSchema>;
+export type BenefitGameValues = z.output<typeof SaveBenefitGameSchema>;
+
+/** Chances in percent with two decimals, over the parts that can come up now. Pure. */
+export function benefitChances<T extends { weight: number }>(
+  open: readonly T[],
+): { part: T; percent: number }[] {
+  const all = open.reduce((n, p) => n + p.weight, 0);
+  return open.map((part) => ({
+    part,
+    percent: all ? Math.round((part.weight / all) * 10_000) / 100 : 0,
+  }));
+}
+/** The part a number from 0 up to the sum of the weights falls on. Pure; the server draws the number. */
+export function benefitPick<T extends { weight: number }>(
+  open: readonly T[],
+  roll: number,
+): T | null {
+  let left = roll;
+  for (const p of open) {
+    if (p.weight <= 0) continue;
+    if (left < p.weight) return p;
+    left -= p.weight;
+  }
+  return null;
+}
+/** Turns somebody has earned with so many points. */
+export const benefitTurns = (earned: number, mark: number, again: boolean): number => {
+  const n = Math.floor(Math.max(0, earned) / Math.max(1, mark));
+  return again ? n : Math.min(1, n);
+};
+
+export interface BenefitGame {
+  gameId: string;
+  kind: BenefitGameKind;
+  title: string;
+  description: string;
+  terms: string;
+  colors: [string, string];
+  emoji: string;
+  pictureId: string | null;
+  turn: BenefitTurn;
+  points: number;
+  again: boolean;
+  limits: { day: number; week: number; month: number };
+  until: string | null;
+  /** Everything that can come up now, with its real chance. */
+  parts: {
+    id: string;
+    label: string;
+    emoji: string;
+    color: string;
+    pictureId: string | null;
+    /** false: nothing won. */
+    prize: boolean;
+    percent: number;
+  }[];
+  /** Turns waiting (milestone), or how many the points and limits allow now (points). */
+  turns: number;
+  /** milestone: points earned towards the next turn. */
+  progress: { done: number; goal: number } | null;
+  blocked: { why: BenefitBlock | 'place' | 'none'; text: string } | null;
+}
+export interface BenefitAdminGame extends SaveBenefitGame {
+  gameId: string;
+  state: BenefitRewardState;
+  parts: (BenefitPart & {
+    won: number;
+    percent: number;
+    rewardTitle: string | null;
+    stock: number | null;
+  })[];
+  plays: number;
+  people: number;
+  wins: number;
+  archivedAt: string | null;
+  createdAt: string;
+}
+export const PlayBenefitSchema = z
+  .object({
+    clientId: z.string().uuid(),
+    /** "I don't live in …", asked where a place is closed. */
+    notClosedPlace: z.boolean().default(false),
+  })
+  .strict();
+export interface BenefitPlay {
+  playId: string;
+  gameId: string;
+  kind: BenefitGameKind;
+  title: string;
+  colors: [string, string];
+  emoji: string;
+  at: string;
+  /** A scratch card that wasn't scratched yet: no result is sent with it. */
+  sealed: boolean;
+  /** Which part came up; null while sealed. */
+  partId: string | null;
+  label: string | null;
+  won: boolean | null;
+  orderId: string | null;
+}
+
+// ─── orders: My Rewards ──────────────────────────────────────────────────────
+
+/**
+ * pending: on its way (seconds). waiting: somebody of the team checks or delivers it.
+ * ready: yours. used: you said so. expired: its last day passed.
+ * failed: couldn't be given; whatever it cost is back.
+ */
+export const BENEFIT_ORDER_STATES = [
+  'pending',
+  'waiting',
+  'ready',
+  'used',
+  'expired',
+  'failed',
+] as const;
+export type BenefitOrderState = (typeof BENEFIT_ORDER_STATES)[number];
+export const BENEFIT_ORDER_LABELS: Record<BenefitOrderState, string> = {
+  pending: 'On its way',
+  waiting: 'Being checked',
+  ready: 'Ready',
+  used: 'Used',
+  expired: 'Expired',
+  failed: 'Not delivered',
+};
+export const BENEFIT_SOURCES = ['points', 'free', 'scratch', 'wheel'] as const;
+export type BenefitSource = (typeof BENEFIT_SOURCES)[number];
+
+export const TakeBenefitSchema = z
+  .object({
+    clientId: z.string().uuid(),
+    /** The price the person saw: a changed price is asked again, never taken silently. */
+    points: Points,
+  })
+  .strict();
+export const BenefitUsedSchema = z.object({ used: z.boolean() }).strict();
+export const BenefitAgreeSchema = z
+  .object({ version: z.string().max(40), adult: z.literal(true) })
+  .strict();
+
+export interface BenefitOrder {
+  orderId: string;
+  /** "RB-7K3M-9QTX", for questions to the team. */
+  ref: string;
+  rewardId: string;
+  title: string;
+  brand: BenefitBrand | null;
+  pictureId: string | null;
+  delivery: BenefitDelivery;
+  worth: BenefitReward['worth'];
+  source: BenefitSource;
+  points: number;
+  state: BenefitOrderState;
+  at: string;
+  /** Last moment it can be used. */
+  until: string | null;
+  how: string;
+  terms: string;
+  /** What went wrong, or a word of the team. */
+  note: string | null;
+}
+/** The code or the address, asked for on its own and never part of a list. */
+export interface BenefitSecret {
+  code: string | null;
+  pin: string | null;
+  url: string | null;
+}
+
+export interface BenefitWallet {
+  /** What can be used here now. */
+  usable: number;
+  /** All points left. */
+  available: number;
+  /** Points from before the start that are over the limit for them. */
+  locked: number;
+  earned: number;
+  redeemed: number;
+  pending: number;
+  expired: number;
+  sources: {
+    id: 'games' | 'brain' | 'streaks' | 'activities' | 'badges' | 'other';
+    points: number;
+  }[];
+  /** When points run out, in plain words. */
+  expiry: string;
+}
+export const BENEFIT_SOURCE_LABELS: Record<BenefitWallet['sources'][number]['id'], string> = {
+  games: 'Games',
+  brain: 'Brain Arena',
+  streaks: 'Streaks',
+  activities: 'Daily activities',
+  badges: 'Badges',
+  other: 'Other',
+};
+
+export interface BenefitsHome {
+  enabled: boolean;
+  /** Points can be used right now. */
+  redeem: boolean;
+  /** The terms to agree to; null once this version was agreed to. */
+  terms: { version: string; text: string } | null;
+  termsText: string;
+  country: string | null;
+  wallet: BenefitWallet;
+  categories: BenefitCategory[];
+  rewards: BenefitReward[];
+  games: BenefitGame[];
+  /** Cards not scratched yet. */
+  cards: BenefitPlay[];
+  mine: { ready: number; waiting: number };
+  /** The nearest reward the points don't reach yet. */
+  next: { rewardId: string; title: string; points: number; missing: number } | null;
+  /** Places the person must not live in, asked before a turn. */
+  closedPlaces: string[];
+}
+export interface BenefitOrders {
+  items: BenefitOrder[];
+  next: string | null;
+}
+export const BenefitOrdersQuerySchema = z.object({
+  view: z.enum(['all', 'ready', 'waiting', 'used', 'expired', 'failed']).default('all'),
+  before: Id.optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export interface BenefitTaken {
+  order: BenefitOrder;
+  usable: number;
+}
+
+/** The nearest reward the points don't reach yet. Pure. */
+export function nextBenefit(
+  usable: number,
+  rewards: readonly Pick<BenefitReward, 'rewardId' | 'title' | 'points' | 'out'>[],
+): BenefitsHome['next'] {
+  const r = rewards
+    .filter((x) => !x.out && x.points > usable)
+    .sort((a, b) => a.points - b.points)[0];
+  return r
+    ? { rewardId: r.rewardId, title: r.title, points: r.points, missing: r.points - usable }
+    : null;
+}
+
+/** What of a balance can be used here: everything new, and old points up to MADP's limit. Pure. */
+export function usablePoints(p: {
+  available: number;
+  /** Earned since the start. */
+  fresh: number;
+  /** Left over from before the start, when it started. */
+  old: number;
+  oldLimit: number;
+  /** Used here so far (without what came back). */
+  used: number;
+}): { usable: number; allowance: number } {
+  const allowance = p.fresh + Math.min(Math.max(0, p.old), p.oldLimit);
+  return { usable: Math.max(0, Math.min(p.available, allowance - p.used)), allowance };
+}
+
+/** "₹100", "$5.50"; the code when the platform doesn't know the currency. */
+export function worthText(w: { amount: number; currency: string } | null): string {
+  if (!w) return '';
+  try {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: w.currency,
+      minimumFractionDigits: Number.isInteger(w.amount) ? 0 : 2,
+    }).format(w.amount);
+  } catch {
+    return `${w.currency} ${w.amount}`;
+  }
+}
+
+// ─── MADP ────────────────────────────────────────────────────────────────────
+
+export const BenefitAdminOrdersQuerySchema = z.object({
+  state: z.enum(BENEFIT_ORDER_STATES).optional(),
+  source: z.enum(BENEFIT_SOURCES).optional(),
+  rewardId: Id.optional(),
+  brandId: Id.optional(),
+  categoryId: Id.optional(),
+  gameId: Id.optional(),
+  country: BenefitCountrySchema.optional(),
+  /** Members of the panels, or everybody else. */
+  who: z.enum(['members', 'others']).optional(),
+  /** Reference, or a person's id. */
+  q: z.string().trim().max(60).optional(),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  limit: z.coerce.number().int().min(1).max(1000).default(25),
+});
+export type BenefitAdminOrdersQuery = z.output<typeof BenefitAdminOrdersQuerySchema>;
+export interface BenefitAdminOrder {
+  orderId: string;
+  ref: string;
+  userId: string;
+  /** Their accounts on the panels, so MADP can open the member. Empty: no panel member. */
+  accounts: { panel: string; externalUserId: string }[];
+  name: string;
+  member: boolean;
+  country: string | null;
+  title: string;
+  brandName: string | null;
+  worth: BenefitReward['worth'];
+  delivery: BenefitDelivery;
+  source: BenefitSource;
+  points: number;
+  state: BenefitOrderState;
+  /** Why it waits: the check that stopped it. */
+  checks: BenefitCheck[];
+  note: string | null;
+  at: string;
+  until: string | null;
+}
+export const BENEFIT_CHECKS = ['manual', 'cost', 'address', 'country'] as const;
+export type BenefitCheck = (typeof BENEFIT_CHECKS)[number];
+export const BENEFIT_CHECK_LABELS: Record<BenefitCheck, string> = {
+  manual: 'To be delivered by you',
+  cost: 'Costs many points',
+  address: 'Several people from one address',
+  country: 'Came in from another country',
+};
+export interface BenefitAdminOrders {
+  items: BenefitAdminOrder[];
+  total: number;
+  pages: number;
+}
+export const DecideBenefitOrderSchema = z
+  .object({
+    decision: z.enum(['deliver', 'refuse']),
+    /** Shown to the person. */
+    note: plain(300).default(''),
+    /** manual: the code or the words to hand over. */
+    code: plain(200).optional(),
+  })
+  .strict()
+  .refine((v) => v.decision !== 'refuse' || v.note.length >= 3, {
+    path: ['note'],
+    message: 'Say why, the person sees it',
+  });
+
+export const BenefitStatsQuerySchema = z.object({
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  country: BenefitCountrySchema.optional(),
+  who: z.enum(['members', 'others']).optional(),
+  categoryId: Id.optional(),
+  brandId: Id.optional(),
+  gameId: Id.optional(),
+  state: z.enum(BENEFIT_ORDER_STATES).optional(),
+});
+export type BenefitStatsQuery = z.output<typeof BenefitStatsQuerySchema>;
+export interface BenefitStats {
+  from: string;
+  to: string;
+  points: { earned: number; used: number; back: number };
+  people: number;
+  orders: Record<BenefitOrderState, number>;
+  days: { day: string; orders: number; points: number; plays: number }[];
+  top: {
+    rewardId: string;
+    title: string;
+    brandName: string | null;
+    orders: number;
+    points: number;
+  }[];
+  games: {
+    gameId: string;
+    title: string;
+    kind: BenefitGameKind;
+    plays: number;
+    people: number;
+    wins: number;
+  }[];
+  offers: {
+    rewardId: string;
+    title: string;
+    clicks: number;
+    people: number;
+    conversions: number;
+  }[];
+  countries: { country: string | null; orders: number }[];
+}
+/** What people hold against what there is to give. */
+export interface BenefitLiability {
+  people: number;
+  /** Points everybody holds, and the part that can be used here. */
+  held: number;
+  usable: number;
+  /** All rewards in stock, at their price in points. */
+  stockPoints: number;
+  /** usable points that the stock covers, in percent (100 = all). */
+  covered: number;
+  /** What the stock is worth, and what the held points would cost, per currency. */
+  money: { currency: string; stock: number; ifAllUsed: number | null }[];
+  /** Orders that wait, in points and pieces. */
+  waiting: { orders: number; points: number };
+  low: { rewardId: string; title: string; left: number }[];
+  unlimited: number;
+}
+export interface BenefitDesk {
+  settings: BenefitSettings;
+  /** When it was first switched on; points from before count up to `oldPoints`. */
+  startedAt: string | null;
+  categories: BenefitAdminCategory[];
+  brands: BenefitAdminBrand[];
+  rewards: BenefitAdminReward[];
+  games: BenefitAdminGame[];
+  waiting: number;
+  earning: BenefitEarning;
+}
+/** What brings points, as far as MADP sets it here. */
+export const BenefitEarningSchema = z
+  .object({
+    /** Most points a day from activities and streaks, and from games. */
+    activitiesDay: z.number().int().min(10).max(10_000),
+    gamesDay: z.number().int().min(10).max(100_000),
+    streakDay: z.number().int().min(0).max(1000),
+    weeklyBonus: z.number().int().min(0).max(1000),
+    monthlyBonus: z.number().int().min(0).max(1000),
+  })
+  .strict();
+export type BenefitEarning = z.infer<typeof BenefitEarningSchema>;
+
+/** A picture for a brand, a reward, a category or a campaign: PNG, JPEG or WebP. */
+export const BENEFIT_PICTURE_BYTES = 900 * 1024;
+export interface BenefitPicture {
+  pictureId: string;
+}
+
+/** Results a partner reports: "click,amount" lines, or one by one over the partner's own call. */
+export const BenefitConversionsSchema = z
+  .object({
+    clicks: z
+      .array(z.string().regex(/^[a-f0-9]{24}$/))
+      .min(1)
+      .max(5000),
+  })
+  .strict();
+export interface BenefitLogRow {
+  at: string;
+  by: string;
+  action: string;
+  title: string;
+}

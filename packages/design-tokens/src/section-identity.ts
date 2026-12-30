@@ -46,6 +46,7 @@ export type SectionKey =
   | 'help'
   | 'settings'
   | 'streaks'
+  | 'benefits'
   | 'rankings'
   | 'avatar'
   | 'brain'
@@ -345,6 +346,12 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     work: { from: '#C2410C', via: '#F97316', to: '#FACC15' },
     motion: 'pulse',
     scene: 'rings',
+  },
+  benefits: {
+    vibe: 'Violet to rose and gold, a present that opens',
+    work: { from: '#6D28D9', via: '#DB2777', to: '#F59E0B' },
+    motion: 'sparkle',
+    scene: 'confetti',
   },
   rankings: {
     vibe: 'Royal purple to trophy gold',

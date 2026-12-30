@@ -69,6 +69,16 @@ describe('where a notification opens on the phone', () => {
     ).toEqual({ pathname: '/business/contact/[id]', params: { id: 'x1' } });
   });
 
+  it('opens the reward a notification is about, or Rewards & Benefits', () => {
+    const id = 'a'.repeat(24);
+    expect(
+      notificationHref({ ...base, kind: 'benefit_order', messageId: `benefit:${id}` }, 'me'),
+    ).toEqual({ pathname: '/benefits', params: { order: id } });
+    expect(
+      pushHref({ kind: 'benefit_news', notificationId: 'n1', messageId: 'benefitnews:x' }, 'me'),
+    ).toEqual({ pathname: '/benefits', params: {} });
+  });
+
   it('opens what someone gave you in a Work section, also from its chat card', () => {
     const open = (more: object) =>
       pushHref({ type: 'work', kind: 'work_shared', notificationId: 'n1', ...more }, 'me');

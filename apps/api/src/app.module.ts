@@ -606,6 +606,13 @@ import {
   CommunityPostsController,
 } from './community-posts/community-posts.controller.js';
 import { CommunityPostsService } from './community-posts/community-posts.service.js';
+import {
+  BenefitsAdminController,
+  BenefitsController,
+  BenefitsOpenController,
+} from './benefits/benefits.controller.js';
+import { BenefitsAdminService } from './benefits/benefits-admin.service.js';
+import { BenefitsService } from './benefits/benefits.service.js';
 import { StatusService } from './network/status.service.js';
 import { SocialAccounts } from './network/social-accounts.service.js';
 import { CommunitiesService } from './network/communities.service.js';
@@ -659,6 +666,9 @@ export class AppModule {
         CommunityPostMediaController,
         CommunityPostsController,
         CommunityPostsAdminController,
+        BenefitsOpenController,
+        BenefitsController,
+        BenefitsAdminController,
         ContactsController,
         AppearanceController,
         LanguageController,
@@ -1173,6 +1183,8 @@ export class AppModule {
         SavedSearchesService,
         JobsService,
         CommunityPostsService,
+        BenefitsService,
+        BenefitsAdminService,
         RankingScores,
         RankingsService,
         MinutesService,

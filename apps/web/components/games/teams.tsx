@@ -1,5 +1,5 @@
 'use client';
-import { NonRedeemable } from '../rewards/policy';
+import { PointsNote } from '../rewards/policy';
 import * as React from 'react';
 import {
   ArrowLeft,
@@ -384,7 +384,7 @@ function TeamBoard({ onTeam }: { onTeam: (id: string) => void }) {
           No team has points yet {PERIOD_LABELS[period].toLowerCase()}.
         </p>
       )}
-      <NonRedeemable className="mt-3" />
+      <PointsNote className="mt-3" />
       <p className="mt-3 text-meta text-text-muted">
         Points are the verified game points members earned after joining. Ties go to{' '}
         {TEAM_TIE_BREAKS.join(', then ')}.

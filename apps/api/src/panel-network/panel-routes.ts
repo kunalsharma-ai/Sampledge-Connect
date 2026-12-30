@@ -119,7 +119,7 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/connect/people/options', section: 'network' },
   { methods: 'GET POST', path: '/v1/network/saved-searches' },
   { methods: 'DELETE', path: '/v1/network/saved-searches/:id' },
-  { methods: READ, path: '/v1/network/config', section: 'network' },
+  { methods: READ, path: '/v1/network/config', section: ['network', 'rewards-benefits'] },
 
   // Jobs: open to every member, text and two kinds of file (docs/jobs.md).
   { methods: 'GET POST', path: '/v1/jobs', section: 'jobs' },
@@ -160,6 +160,18 @@ const ROUTES: PanelRoute[] = [
   { methods: 'PATCH', path: '/v1/community-posts/:id/mine', section: 'community-posts' },
   { methods: 'GET POST', path: '/v1/community-posts/:id/comments', section: 'community-posts' },
   { methods: 'POST', path: '/v1/community-posts/:id/share', section: 'community-posts' },
+
+  // Rewards & Benefits: MADP puts everything there (docs/rewards-benefits.md). Adults only.
+  { methods: READ, path: '/v1/benefits', section: 'rewards-benefits' },
+  { methods: 'POST', path: '/v1/benefits/agree', section: 'rewards-benefits' },
+  { methods: 'POST', path: '/v1/benefits/rewards/:id/take', section: 'rewards-benefits' },
+  { methods: 'POST', path: '/v1/benefits/games/:id/play', section: 'rewards-benefits' },
+  // What somebody already has stays open to them.
+  { methods: READ, path: '/v1/benefits/plays' },
+  { methods: 'POST', path: '/v1/benefits/plays/:id/scratch' },
+  { methods: READ, path: '/v1/benefits/mine' },
+  { methods: 'POST', path: '/v1/benefits/mine/:id/open' },
+  { methods: 'PUT', path: '/v1/benefits/mine/:id/used' },
 
   { methods: READ, path: '/v1/network/active', section: 'network' },
   { methods: READ, path: '/v1/network/people/:id/mutual', section: 'network' },
@@ -276,6 +288,12 @@ const ROUTES: PanelRoute[] = [
   { methods: 'POST', path: '/v1/streaks/celebrations/seen', section: 'streaks-rewards' },
   { methods: 'PUT', path: '/v1/streaks/locker', section: 'streaks-rewards' },
   { methods: 'PUT', path: '/v1/streaks/prefs', section: 'streaks-rewards' },
+  // The wallet of Rewards & Benefits shows the same history.
+  {
+    methods: READ,
+    path: '/v1/rewards/transactions',
+    section: ['streaks-rewards', 'rewards-benefits'],
+  },
   { methods: READ, path: '/v1/rewards/**', section: 'streaks-rewards' },
   { methods: 'POST', path: '/v1/rewards/unlock', section: 'streaks-rewards' },
 
@@ -377,6 +395,8 @@ const PUBLIC: PanelRoute[] = [
   { methods: READ, path: '/v1/avatars/:tenant/:key' },
   { methods: READ, path: '/v1/files/:tenant/:id' },
   { methods: READ, path: '/v1/community-posts/media/:id' },
+  { methods: READ, path: '/v1/benefits/pictures/:id' },
+  { methods: READ, path: '/v1/benefits/partner/:key' },
   { methods: READ, path: '/v1/chat-theme-images/:tenant/:key' },
   { methods: READ, path: '/v1/learning/news/pictures/:id' },
   { methods: READ, path: '/v1/learning/books/pictures/:id' },

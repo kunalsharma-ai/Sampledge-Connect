@@ -46,7 +46,7 @@ One daily game of the Games hub (`DAILY_GAMES`), the same round for everybody, c
 
 ## Points
 
-The points have no value outside SampConnect: every place that shows them carries the Non-Redeemable label ([streaks.md](streaks.md)). Rankings give no points.
+Points have no cash value: every place that shows them says so ([streaks.md](streaks.md)). Rankings give no points.
 
 ## Switches
 

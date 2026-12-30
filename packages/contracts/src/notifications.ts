@@ -291,6 +291,10 @@ export const NOTIFICATION_KINDS = [
   // a new post from us, or one a connection passed on to you.
   'cpost_new',
   'cpost_share',
+  // Rewards & Benefits (docs/rewards-benefits.md). `messageId` is `benefit:<orderId>` for something of
+  // yours, `benefitnew:`, `benefitturn:` or `benefitreach:` for something you can have a look at.
+  'benefit_order',
+  'benefit_news',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;

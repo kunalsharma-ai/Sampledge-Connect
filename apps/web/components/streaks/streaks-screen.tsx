@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { NonRedeemable, RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
+import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
 import { inConnect, isConnect } from '@/lib/connect-mode';
 import {
   Award,
@@ -433,7 +433,7 @@ function Hero({
                   : 'Share a status, play a game or chat with a friend today to start a streak.'
                 : 'Loading…'}
             </p>
-            <NonRedeemable about="all" onColour className="mt-3" />
+            <PointsNote about="all" onColour className="mt-3" />
             {data?.breakMode ? (
               <span className="ms-2 mt-2 inline-flex items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-meta font-semibold">
                 <PauseCircle className="size-4" /> On a break until {fmtDay(data.breakMode.until)}

@@ -550,6 +550,16 @@ export const ICON_ART: IconArt[] = [
     ['l', 'M12 14.500V18M8 21h8M9.500 18h5v3h-5z'],
     ['d', 'M12 5.500v3.500M10.300 7.200h3.500', 'beat'],
   ]),
+  a('gift-open', 'Gift', 'games', 'reward voucher benefits present wallet', 'bounce', [
+    ['b', 'M4 11h16v8.500a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 19.500z'],
+    ['l', 'M12 11v10'],
+    ['b', 'M3 7h18v4H3z', 'bob'],
+    [
+      'l',
+      'M12 7C10.500 3 6.500 2.500 6.500 5c0 1.500 2 2 5.500 2zM12 7c1.500-4 5.500-4.500 5.500-2 0 1.500-2 2-5.500 2z',
+      'bob',
+    ],
+  ]),
   a('medal-shine', 'Medal', 'games', 'badge achievement award', 'ring', [
     ['l', 'M8 2l3 7M16 2l-3 7'],
     ['b', c(12, 15, 6.5)],

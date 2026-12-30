@@ -61,7 +61,7 @@ export const HUB_CATEGORIES: Record<'work' | 'social' | 'business', readonly Hub
       id: 'grow',
       title: 'Your days and growth',
       hint: 'Calendar, streaks and progress',
-      keys: ['my-calendy', 'journey', 'streaks', 'insights', 'day'],
+      keys: ['my-calendy', 'journey', 'streaks', 'benefits', 'insights', 'day'],
     },
   ],
   business: [

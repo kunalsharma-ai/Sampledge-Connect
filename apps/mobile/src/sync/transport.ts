@@ -1165,9 +1165,9 @@ export class HttpTransport implements ApiTransport {
   /** Games in chats (docs/games.md). */
   games<T = unknown>(method: NetworkMethod, path: string, body?: unknown): Promise<T> {
     // Games in chats, the Games hub (docs/games-hub.md), the Brain Arena (docs/brain-arena.md) and
-    // the rankings (docs/rankings.md).
+    // the rankings (docs/rankings.md), and Rewards & Benefits (docs/rewards-benefits.md).
     if (
-      !/^\/v1\/(conversations\/[^/]+\/games|messages\/[^/]+\/game|(?:games|brain|rankings)(\/[^?]*)?(\?.*)?)$/.test(
+      !/^\/v1\/(conversations\/[^/]+\/games|messages\/[^/]+\/game|(?:games|brain|rankings|benefits)(\/[^?]*)?(\?.*)?)$/.test(
         path,
       )
     )

@@ -1,5 +1,7 @@
-import { ENGAGEMENT_LEDGER } from '@sampledge/contracts';
 import type { Migration } from './runner.js';
+
+/** As it was on 29 December 2026; 200 changed the rule. */
+const ENGAGEMENT_LEDGER = { ledger: 'engagement', redeemable: false } as const;
 
 /**
  * SampConnect's rewards are never redeemable (docs/streaks.md → Not redeemable). Every row says so,

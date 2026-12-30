@@ -3,7 +3,7 @@ import { ERROR_CODES, REWARDS_POLICY_TEXT, isRewardWayOut } from '@sampledge/con
 import { AppError, toApiError } from '../common/errors.js';
 
 /**
- * No way out for rewards (docs/streaks.md → Not redeemable): an address that would redeem, withdraw,
+ * No way out for rewards (docs/streaks.md → What points are for): an address that would redeem, withdraw,
  * transfer or convert them is refused before any route is looked up, for everybody.
  */
 export const rewardsPolicyMiddleware = (req: Request, res: Response, next: NextFunction) => {

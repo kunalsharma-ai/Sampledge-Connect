@@ -56,6 +56,8 @@ const ALLOWED: { prefix: string; methods?: string[] }[] = [
   { prefix: '/v1/brain' },
   // Rankings of every section (docs/rankings.md).
   { prefix: '/v1/rankings' },
+  // Rewards & Benefits (docs/rewards-benefits.md).
+  { prefix: '/v1/benefits' },
 ];
 
 export function networkAllows(method: string, path: string): boolean {

@@ -256,6 +256,8 @@ export interface NetworkConfig {
   enabled: boolean;
   name: string;
   parts: Record<NetworkPart, boolean>;
+  /** Rewards & Benefits is open (docs/rewards-benefits.md): else no menu shows it. */
+  benefits: boolean;
   message: { min: number; max: number };
   audiences: ProfileAudience[];
   allowance: RequestAllowance;

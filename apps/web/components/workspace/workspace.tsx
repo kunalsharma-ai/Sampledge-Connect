@@ -3,6 +3,8 @@ import { useTranslationSync } from '@/lib/translation';
 import { sectionOfGame } from '@sampledge/contracts';
 import { MatchProvider } from '../games/match/finder';
 import { BrainArenaScreen } from '../brain/brain-arena-screen';
+import { BenefitsScreen } from '../benefits/benefits-screen';
+import { benefitFocusOf, type BenefitFocus } from '@/lib/benefits';
 import { RankingsScreen } from '../rankings/rankings-screen';
 import { RankingsNavContext, type RankingsNav, type RankingsTarget } from '@/lib/rankings';
 import { CallOutcomeScreen } from './call-outcome';
@@ -688,6 +690,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
       return setModule('business-inbox');
     }
     if (navModules.some((m) => m.id === module)) return;
+    // A link to Rewards & Benefits, before it is known whether it is open.
+    if (module === 'benefits' && network && section.benefits === undefined) return;
     const def = MODULES.find((m) => m.id === module);
     if (!network && def?.platformOnly && platformRole === undefined) return;
     if (!network && def?.complianceOnly && complianceMe === undefined) return;
@@ -700,7 +704,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
     }
     // The communication-only view has no MySpace: anything else falls back to Messages.
     setModule(network ? 'network-home' : isCommunicationOnly() ? 'messages' : 'home');
-  }, [module, navModules, network, platformRole, complianceMe, business.loaded, loadedAccess]);
+  }, [
+    module,
+    navModules,
+    network,
+    section,
+    platformRole,
+    complianceMe,
+    business.loaded,
+    loadedAccess,
+  ]);
   // The menu of the open side; tabs and the highlighted entry follow it (Files is a tab of
   // Community Hub in Work, its own entry in Social).
   // Your own order of the sections (docs/navigation.md → "Your menu order").
@@ -1252,6 +1265,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
     setPostFocus((f) => ({ at, n: f.n + 1 }));
     setModule('community-posts');
   };
+  /** Rewards & Benefits, opened at one of My Rewards by a notice. */
+  const [benefitFocus, setBenefitFocus] = React.useState<BenefitFocus>(null);
+  const clearBenefitFocus = React.useCallback(() => setBenefitFocus(null), []);
+  const openBenefitsAt = (messageId: string | null | undefined) => {
+    setBenefitFocus(benefitFocusOf(messageId));
+    setModule('benefits');
+  };
   // Celebrations: birthday reminders open that person's birthday page, wishes open yours.
   const [celebrationFocus, setCelebrationFocus] = React.useState<string | null>(null);
   const [celebrationTab, setCelebrationTab] = React.useState<'overview' | 'achievements'>(
@@ -1350,6 +1370,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       return setModule('publishing');
     }
     if (n.kind.startsWith('cpost_')) return openPostAt(cpFocusOf(n.messageId));
+    if (n.kind.startsWith('benefit_')) return openBenefitsAt(n.messageId);
     if (n.kind.startsWith('job_')) return openJobsAt(jobFocusOf(n.kind, n.messageId));
     // Streaks and rewards (docs/streaks.md): a friend streak opens its chat, the rest Streaks.
     if (/^(streak_|reward_|level_)/.test(n.kind)) {
@@ -1479,6 +1500,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
       return setModule('publishing');
     }
     if (str('kind')?.startsWith('cpost_')) return openPostAt(cpFocusOf(str('messageId')));
+    if (str('kind')?.startsWith('benefit_')) return openBenefitsAt(str('messageId'));
     if (str('kind')?.startsWith('job_'))
       return openJobsAt(jobFocusOf(str('kind')!, str('messageId')));
     if (t.type === 'journey') return openJourney(journeyTarget(str('messageId')));
@@ -2717,6 +2739,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             focus={jobFocus.at}
                             onFocused={() => setJobFocus((f) => (f.at ? { ...f, at: null } : f))}
                           />
+                        ) : module === 'benefits' && network ? (
+                          <BenefitsScreen focus={benefitFocus} onFocused={clearBenefitFocus} />
                         ) : connect && module === 'people' ? (
                           <PeopleScreen
                             key={peopleTab}

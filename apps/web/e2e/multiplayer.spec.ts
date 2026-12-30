@@ -100,7 +100,7 @@ test('Games: strangers meet, play to the result and play again', async ({ browse
   await press(y, 4);
   await press(x, 2);
   await Promise.all([a, b].map((p) => p.getByTestId('match-after').waitFor()));
-  await expect(x.getByTestId('match-after').getByTestId('non-redeemable')).toBeVisible();
+  await expect(x.getByTestId('match-after').getByTestId('points-note')).toBeVisible();
   await expect(x.getByText('You won!')).toBeVisible();
 
   await x.getByTestId('match-again').click();

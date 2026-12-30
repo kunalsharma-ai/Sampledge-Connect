@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { BOARD_LOOK, Face, scoreText } from '../../components/rankings/Kit';
-import { NonRedeemable } from '../../components/rewards/Policy';
+import { PointsNote } from '../../components/rewards/Policy';
 import { Screen } from '../../components/Screen';
 import { Panel, PillRow } from '../../components/streaks/SphereBits';
 import { Text } from '../../components/Text';
@@ -77,7 +77,7 @@ function Growth() {
                   </Text>
                 </View>
               </View>
-              <NonRedeemable onColour about="all" />
+              <PointsNote onColour about="all" />
             </LinearGradient>
             {p.me ? null : (
               <View style={styles.actions}>

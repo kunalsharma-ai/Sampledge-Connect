@@ -8,7 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useRanking } from '../../lib/rankings';
 import { space } from '../../theme/themes';
-import { NonRedeemable } from '../rewards/Policy';
+import { PointsNote } from '../rewards/Policy';
 import { Text } from '../Text';
 import { BOARD_LOOK, Face, PERIOD_WORD, hasPoints, openRankings, rankLine } from './Kit';
 
@@ -76,7 +76,7 @@ export function RankCard({
       </Pressable>
       {hasPoints(board) && !slim ? (
         <View style={styles.label}>
-          <NonRedeemable onColour about={board === 'games' ? 'games' : 'all'} />
+          <PointsNote onColour about={board === 'games' ? 'games' : 'all'} />
         </View>
       ) : null}
     </LinearGradient>
