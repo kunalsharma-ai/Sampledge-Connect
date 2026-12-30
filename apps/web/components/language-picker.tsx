@@ -234,7 +234,7 @@ export function LanguagePicker({
           ) : (
             <span
               lang={info.code}
-              className="text-[11px] font-semibold leading-none tracking-wide max-[359px]:hidden"
+              className="text-[11px] sc-lang-mark font-semibold leading-none tracking-wide max-[359px]:hidden"
             >
               {shortMark(info)}
             </span>

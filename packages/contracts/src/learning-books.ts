@@ -300,7 +300,46 @@ export interface LearnBookPart {
   n: number;
   title: string;
   blocks: LearnBlock[];
+  /** What the library's admins wrote for the end of this chapter; it is never in the text itself. */
+  aid?: LearnAid | null;
 }
+
+// ─── after a chapter ────────────────────────────────────────────────────────
+
+export const LEARN_AID_POINTS_MOST = 8;
+export const LEARN_AID_WORDS_MOST = 8;
+/** Key points, words worth knowing and one question: written by people, one chapter at a time. */
+export const LearnAidSchema = z
+  .object({
+    points: z.array(z.string().trim().min(1).max(300)).max(LEARN_AID_POINTS_MOST).default([]),
+    words: z
+      .array(
+        z
+          .object({ word: z.string().trim().min(1).max(80), means: z.string().trim().min(1).max(300) })
+          .strict(),
+      )
+      .max(LEARN_AID_WORDS_MOST)
+      .default([]),
+    question: z.string().trim().max(300).default(''),
+  })
+  .strict(); // prettier-ignore
+export type LearnAid = z.infer<typeof LearnAidSchema>;
+export const learnAidEmpty = (a: LearnAid) => !a.points.length && !a.words.length && !a.question;
+
+// ─── pages ──────────────────────────────────────────────────────────────────
+
+/** Words on a page. A page is counted, not cut, so it has the same number on every screen. */
+export const LEARN_PAGE_WORDS = 250;
+const pagesIn = (words: number) => Math.max(1, Math.ceil(words / LEARN_PAGE_WORDS));
+export const learnPages = (contents: readonly { words: number }[]) =>
+  contents.reduce((n, c) => n + pagesIn(c.words), 0);
+/** The page somebody is on: the chapter, and how far into its letters. */
+export function learnPageAt(contents: readonly { words: number }[], part: number, at: number) {
+  const own = pagesIn(contents[part]?.words ?? 0);
+  return learnPages(contents.slice(0, part)) + Math.min(own, Math.floor(at * own) + 1);
+}
+/** Minutes a chapter takes at a quiet pace. */
+export const learnMinutes = (words: number) => Math.max(1, Math.round(words / 200));
 
 export const LearnBookQuerySchema = z
   .object({
@@ -372,6 +411,8 @@ export interface LearnReadingRow {
   saved: boolean;
   favourite: boolean;
   marks: LearnMark[];
+  /** Chapters read to their end. */
+  read?: number[];
   /** Null: saved, never opened. */
   openedAt: string | null;
 }

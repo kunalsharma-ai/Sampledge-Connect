@@ -17,20 +17,24 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { learnChapterArt } from '@sampledge/contracts';
 import type {
   LearnBookPage as BookFull,
   LearnBookPart,
   LearnBookPic,
   LearnMark,
-  LearnNote,
 } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
 import { useAsk } from './ask';
 import { byline } from './books';
 import { bookPicture } from './cover';
-import { Block, NoteList, NoteSheet, useNotes, type Draft } from './marking';
+import { Block, useNotes } from './marking';
+import { useKit } from './kit';
 import { useMine } from './me';
-import { Find, LOOKS, Line, Side, type Place } from './reader';
+import { keepPad, keptPad, Notepad, PadPill, useSheets, type PadScope, type PadSize } from './notepad'; // prettier-ignore
+import { pageVars } from './page-look';
+import { Room, useLeaf } from './pages';
+import { Find, Line, Side, type Place } from './reader';
 
 /**
  * Comics, picture books and PDFs (docs/learning-hub.md → Digital library → Pages): one page at a
@@ -40,7 +44,7 @@ import { Find, LOOKS, Line, Side, type Place } from './reader';
 const ZOOMS = [1, 1.35, 1.75, 2.3, 3, 4];
 const KEY = 'sc.learn.pages';
 type Mode = 'page' | 'strip';
-type Panel = 'pages' | 'marks' | 'notes' | 'search' | 'text';
+type Panel = 'pages' | 'marks' | 'search' | 'text';
 const keptMode = (): Mode => {
   try {
     return localStorage.getItem(KEY) === 'strip' ? 'strip' : 'page';
@@ -90,6 +94,7 @@ export function PageReader({
   book: BookFull;
   start: Place;
   marks: LearnMark[];
+  read?: number[];
   onBack: () => void;
 }) {
   const { call } = useMine();
@@ -109,13 +114,28 @@ export function PageReader({
   const [marks, setMarks] = React.useState(had);
   const [said, setSaid] = React.useState('');
   const [full, setFull] = React.useState(false);
-  const [draft, setDraft] = React.useState<Draft | null>(null);
   const [box, setBox] = React.useState({ w: 0, h: 0 });
   const root = React.useRef<HTMLDivElement>(null);
   const page = React.useRef<HTMLDivElement>(null);
   const notes = useNotes('book', b.id);
   const guard = !b.rules.copy;
-  const [, paper, ink, soft, edge] = LOOKS.dark;
+  const vars = React.useMemo(() => pageVars(b, 'book', 'dark'), [b]);
+  const arts = React.useMemo(() => learnChapterArt(b, 0), [b]);
+  const { motion } = useKit();
+  const leaf = useLeaf(motion === 'full');
+  const sheets = useSheets(notes);
+  const [pad, setPadSize] = React.useState<PadSize>('min');
+  React.useEffect(() => setPadSize(keptPad(root.current?.clientWidth ?? 0)), []);
+  const narrow = () => (root.current?.clientWidth ?? 0) < 1360;
+  const setPad = (s: PadSize) => {
+    setPadSize(s);
+    keepPad(s);
+    if (s !== 'min' && narrow()) setPanel(null);
+  };
+  const openPanel = (p: Panel | null) => {
+    setPanel(p);
+    if (p && narrow()) setPadSize('min');
+  };
 
   React.useLayoutEffect(() => {
     const el = page.current!;
@@ -161,7 +181,11 @@ export function PageReader({
   const strip = React.useRef<(HTMLLIElement | null)[]>([]);
   const go = (to: number) => {
     const x = Math.min(last, Math.max(0, to));
-    if (window.innerWidth < 1024) setPanel(null);
+    if (window.innerWidth < 1024) {
+      setPanel(null);
+      setPadSize('min');
+    }
+    if (x !== n && mode === 'page') leaf.turn(x > n === !b.rtl ? 1 : -1);
     setN(x);
     if (mode === 'strip') strip.current[x]?.scrollIntoView({ block: 'start' });
     else page.current?.scrollTo({ top: 0, left: 0 });
@@ -300,14 +324,23 @@ export function PageReader({
       () => setMarks((l) => l.filter((x) => x.id !== m.id)),
       (e: Error) => setSaid(e.message),
     );
-  const openNote = React.useCallback((note: LearnNote) => setDraft({ note }), []);
-  const write = (scope: 'page' | 'all') =>
-    setDraft({ new: { part: scope === 'all' ? 0 : n, scope, from: 0, to: 0 }, quote: '' });
+  const spotOf = React.useCallback(
+    (scope: PadScope) => ({
+      spot: { part: scope === 'all' ? 0 : n, from: 0, to: 0 },
+      where: scope === 'all' ? 'The whole book' : `Page ${n + 1}`,
+    }),
+    [n],
+  );
+  const noteAt = (p: number) => {
+    go(p);
+    sheets.lay({ id: null, scope: 'page', spot: { part: p, from: 0, to: 0 }, where: `Page ${p + 1}`, text: '', sent: '', gone: false }); // prettier-ignore
+    setPad(pad === 'min' ? 'side' : pad);
+  };
   const alt = (i: number) => `Page ${i + 1} of ${b.pages.length} of ${b.title}`;
   const percent = Math.round((100 * (n + 1)) / b.pages.length);
   const tool = 'flex size-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-[var(--rd-edge)] aria-expanded:bg-[var(--rd-edge)] aria-pressed:bg-[var(--rd-edge)] focus-visible:outline-2 focus-visible:outline-current disabled:opacity-35 [&_svg]:size-5'; // prettier-ignore
   const Tool = (what: Panel, label: string, icon: React.ReactNode) => (
-    <button type="button" className={tool} aria-label={label} title={label} aria-expanded={panel === what} data-testid={`pages-${what}`} onClick={() => setPanel(panel === what ? null : what)}>{icon}</button>
+    <button type="button" className={tool} aria-label={label} title={label} aria-expanded={panel === what} data-testid={`pages-${what}`} onClick={() => openPanel(panel === what ? null : what)}>{icon}</button>
   ); // prettier-ignore
   const Turn = ({ d }: { d: 1 | -1 }) => {
     const left = d < 0 === !b.rtl;
@@ -325,7 +358,7 @@ export function PageReader({
       data-mode={mode}
       data-copy={b.rules.copy ? 'yes' : 'no'}
       className="lh-reader relative flex min-h-0 flex-1 flex-col"
-      style={{ '--rd-paper': paper, '--rd-ink': ink, '--rd-soft': soft, '--rd-edge': edge, background: paper, color: ink } as React.CSSProperties} // prettier-ignore
+      style={{ ...vars, background: 'var(--rd-paper)', color: 'var(--rd-ink)' } as React.CSSProperties} // prettier-ignore
     >
       <header className="flex items-center gap-1 border-b border-[var(--rd-edge)] px-2 py-1">
         <button type="button" className={tool} onClick={leave} aria-label="Close the book" title="Close the book"><ArrowLeft aria-hidden /></button>
@@ -337,7 +370,7 @@ export function PageReader({
         {b.words ? <span className="max-sm:hidden">{Tool('search', 'Search in this book', <Search aria-hidden />)}</span> : null}
         {b.words ? <span className="max-sm:hidden">{Tool('text', 'Words on this page', <FileText aria-hidden />)}</span> : null}
         <span className="max-sm:hidden">{Tool('marks', 'Bookmarks', <BookMarked aria-hidden />)}</span>
-        {Tool('notes', 'Notes', <NotebookPen aria-hidden />)}
+        <button type="button" className={tool} aria-label="My notepad" title="My notepad" aria-expanded={pad !== 'min'} data-testid="pages-notes" onClick={() => setPad(pad === 'min' ? 'side' : 'min')}><NotebookPen aria-hidden /></button>
         <button type="button" className={tool} onClick={() => void mark()} aria-label="Bookmark this page" title="Bookmark this page" data-testid="pages-mark"><Bookmark aria-hidden /></button>
         <button type="button" className={tool} aria-pressed={mode === 'strip'} aria-label="One long strip" title="One long strip" onClick={changeMode} data-testid="pages-strip"><Rows3 aria-hidden /></button>
         {typeof document !== 'undefined' && document.fullscreenEnabled ? (
@@ -346,7 +379,8 @@ export function PageReader({
       </header>
 
       <div className="relative flex min-h-0 flex-1">
-        <div className="relative min-w-0 flex-1">
+        <div className="rd-room min-w-0 flex-1">
+          <Room arts={arts} />
           {mode === 'page' ? <span className="max-sm:hidden"><Turn d={-1} /><Turn d={1} /></span> : null}
           <div ref={page} tabIndex={0} role="region" aria-label="Pages" onScroll={scrolled} {...hands} className={cn('absolute inset-0 overflow-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white', zoom && 'cursor-grab active:cursor-grabbing')} style={{ touchAction: zoom || mode === 'strip' ? 'pan-x pan-y' : 'pan-y' }}>
             {!box.w ? null : mode === 'page' ? (
@@ -359,9 +393,10 @@ export function PageReader({
               </ol>
             )}
           </div>
+          {leaf.view}
         </div>
         {panel ? (
-          <Side title={{ pages: 'All pages', marks: 'Bookmarks', notes: 'Notes', search: 'Search in this book', text: 'Words on this page' }[panel]} onClose={() => setPanel(null)}>
+          <Side title={{ pages: 'All pages', marks: 'Bookmarks', search: 'Search in this book', text: 'Words on this page' }[panel]} onClose={() => setPanel(null)}>
             {panel === 'pages' ? (
               <>
                 <div className="mb-2 flex flex-wrap gap-1 sm:hidden">
@@ -386,18 +421,12 @@ export function PageReader({
                   {[...marks].sort((x, y) => x.part - y.part).map((m) => (
                     <li key={m.id} className="flex items-center">
                       <Line onClick={() => go(m.part)}>Page {m.part + 1}</Line>
+                      <button type="button" className={tool} aria-label={`Write a note on page ${m.part + 1}`} title="Write a note here" onClick={() => noteAt(m.part)}><NotebookPen aria-hidden /></button>
                       <button type="button" className={tool} aria-label={`Remove the bookmark on page ${m.part + 1}`} onClick={() => void unmark(m)}><Trash2 aria-hidden /></button>
                     </li>
                   ))}
                 </ul>
               ) : <p className="p-2 text-label font-normal">Press the bookmark at the top to keep the page you are on.</p>
-            ) : panel === 'notes' ? (
-              <>
-                <div className="mb-3 grid grid-cols-2 gap-2 p-1">
-                  {([['page', 'Note on this page'], ['all', 'Note on the book']] as const).map(([scope, label]) => <button key={scope} type="button" data-testid={`note-on-${scope}`} onClick={() => write(scope)} className="min-h-11 rounded-xl border border-[var(--rd-edge)] px-2 py-1.5 text-label font-normal hover:bg-[var(--rd-edge)]">{label}</button>)}
-                </div>
-                {notes.list.length ? <NoteList notes={notes.list} soft="text-[var(--rd-soft)]" onEdit={openNote} onOpen={(x) => go(x.part)} /> : <p className="p-2 text-label font-normal">Only you can see your notes.</p>}
-              </>
             ) : panel === 'search' ? (
               <Find id={b.id} onOpen={(f) => go(f.part)} />
             ) : (
@@ -405,14 +434,14 @@ export function PageReader({
             )}
           </Side>
         ) : null}
+        <Notepad title={b.title} notes={notes} sheets={sheets} size={pad} dark comic here={spotOf} onSize={setPad} onEdit={() => undefined} onOpen={(x) => go(x.part)} />
+        {pad === 'min' && !panel ? <PadPill n={notes.list.filter((x) => x.text).length} onOpen={() => setPad('side')} /> : null}
         {said ? <p role="status" className="absolute bottom-4 left-1/2 z-30 max-w-[90%] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-[var(--rd-ink)] px-5 py-2 text-label text-[var(--rd-paper)]">{said}</p> : null}
       </div>
 
-      {draft ? <NoteSheet draft={draft} notes={notes} onClose={() => setDraft(null)} onSaid={setSaid} /> : null}
-
       <footer className="border-t border-[var(--rd-edge)]">
         <div role="progressbar" aria-label="How far you are in the book" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="h-1 bg-[var(--rd-edge)]">
-          <div className="h-full bg-[var(--rd-soft)]" style={{ width: `${percent}%` }} />
+          <div className="h-full rounded-e-full bg-[var(--rd-strong)]" style={{ width: `${percent}%` }} />
         </div>
         <div className="flex items-center justify-between gap-1 px-2 py-1">
           <span className="sm:hidden"><Turn d={b.rtl ? 1 : -1} /></span>

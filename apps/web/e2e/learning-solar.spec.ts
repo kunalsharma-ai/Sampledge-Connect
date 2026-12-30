@@ -80,6 +80,32 @@ async function tidy(page: Page, what: string) {
   expect(wrong, what).toEqual([]);
 }
 
+test.describe('while the search is still loading', () => {
+  test.use({ serviceWorkers: 'block' });
+  test('the row that was pressed opens, also when the list moves before the release', async ({
+    page,
+  }) => {
+    let free = () => {};
+    const gate = new Promise<void>((r) => (free = r));
+    await page.route(/\/learn\/data\/(cities|regions|search|subjects\/index)/, async (r) => {
+      await gate;
+      await r.continue().catch(() => {});
+    });
+    await openHub(page);
+    await page.getByTestId('learn-search').first().fill('sat');
+    const rows = page.getByRole('option');
+    const saturn = rows.filter({ hasText: /^Saturn/ }).first();
+    const top = async () => (await saturn.boundingBox())!.y;
+    await saturn.hover();
+    const before = await top();
+    await page.mouse.down();
+    free();
+    await expect.poll(top).toBeGreaterThan(before + 60);
+    await page.mouse.up();
+    await expect(page.getByTestId('solar-card')).toContainText('Saturn');
+  });
+});
+
 test('from the hub to the first planet, and back out', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
