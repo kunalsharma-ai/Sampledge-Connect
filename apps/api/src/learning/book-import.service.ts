@@ -19,6 +19,7 @@ import { assertFetchableUrl, getOnce, safeFetch } from '../link-previews/safe-fe
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
 import { GUTENBERG_CATALOG, csvRows, doabUrl, gutenbergText, readCatalogRow, readDoab, type FoundBook } from './book-sources.js'; // prettier-ignore
+import { LearnBookArtService } from './book-art.service.js';
 import { BookTextError, readBook } from './book-text.js';
 import { LearnBooksService, bookFind } from './books.service.js';
 
@@ -82,6 +83,7 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
     private readonly db: TenantDb,
     private readonly books: LearnBooksService,
     private readonly realtime: RealtimePublisher,
+    private readonly art: LearnBookArtService,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
@@ -129,6 +131,7 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
     if (await this.shipped()) return true;
     if (await this.seed()) return true;
     if (await this.fetchNext()) return true;
+    if (await this.pictures()) return true;
     const d = await this.c.settings.findOne({ _id: 'books' }, { projection: { lastRunAt: 1 } });
     if (!d?.lastRunAt || Date.now() - d.lastRunAt.getTime() > 7 * DAY) {
       await this.tidy();
@@ -141,12 +144,17 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
 
   /** Pages whose upload was never finished. */
   async tidy() {
-    const old = await this.c.bookPics.aggregate<{ _id: { book: string; set: string } }>([{ $match: { set: { $ne: 'cover' }, url: null, createdAt: { $lt: new Date(Date.now() - DAY) } } }, { $group: { _id: { book: '$book', set: '$set' } } }]).toArray(); // prettier-ignore
+    const old = await this.c.bookPics.aggregate<{ _id: { book: string; set: string } }>([{ $match: { set: { $nin: ['cover', 'art', 'photo'] }, url: null, createdAt: { $lt: new Date(Date.now() - DAY) } } }, { $group: { _id: { book: '$book', set: '$set' } } }]).toArray(); // prettier-ignore
     for (const { _id } of old) {
       const used = await this.c.bookPics.findOne({ ..._id }, { projection: { _id: 1 } });
       if (used && !(await this.c.books.countDocuments({ _id: _id.book, 'pages.id': used._id })))
         await this.c.bookPics.deleteMany({ ..._id });
     }
+    // Pictures for a text that were sent and never put in.
+    const art = await this.c.bookPics.find({ set: 'art', createdAt: { $lt: new Date(Date.now() - DAY) } }, { projection: { book: 1 } }).toArray(); // prettier-ignore
+    for (const p of art)
+      if (!(await this.c.bookParts.countDocuments({ book: p.book, 'art.pic': p._id })))
+        await this.c.bookPics.deleteOne({ _id: p._id });
   }
 
   // ─── the list that comes with the app ─────────────────────────────────────
@@ -334,18 +342,12 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
     try {
       const html = (await this.fetchBytes(gutenbergText(d._id), BOOK_BYTES)).toString('utf8');
       const t = readBook(html, d.lang, d.title);
+      const parts = await this.art.parts(d, t, gutenbergText(d._id));
       await this.c.bookParts.deleteMany({ book: d._id });
       // In pieces: a very long book is too much for one message to the database.
-      for (let i = 0; i < t.parts.length; i += 50)
-        await this.c.bookParts.insertMany(
-          t.parts.slice(i, i + 50).map((p, k) => ({
-            _id: `${d._id}:${i + k}`,
-            book: d._id,
-            n: i + k,
-            title: p.title,
-            blocks: p.blocks,
-          })),
-        );
+      for (let i = 0; i < parts.length; i += 50)
+        await this.c.bookParts.insertMany(parts.slice(i, i + 50));
+      await this.art.want(d._id);
       const free = d.starter && !t.doubt;
       await this.c.books.updateOne(
         { _id: d._id, state: 'waiting' },
@@ -357,6 +359,7 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
             level: d.level ?? t.level,
             year: d.year ?? t.year,
             note: t.doubt,
+            drawn: true,
             triedAt: new Date(),
             ...(free ? { addedAt: new Date() } : {}),
           },
@@ -378,6 +381,36 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
         // The source is busy or can't be reached: not again at once.
         this.restUntil = Date.now() + REST_MS;
       }
+    }
+    return true;
+  }
+  /** Pictures for the books that are here: one small step, and the source is asked for one thing. */
+  async pictures(): Promise<boolean> {
+    if (await this.art.illustrate()) return true;
+    if (await this.art.fetchOne()) return true;
+    return this.redrawNext();
+  }
+  /** Books that came in before their drawings were kept are read once more. */
+  async redrawNext(): Promise<boolean> {
+    const d = await this.c.books.findOne(
+      { _id: /^pg-/, 'parts.0': { $exists: true }, drawn: { $ne: true }, hash: { $exists: false }, state: { $nin: ['removed', 'failed'] } }, // prettier-ignore
+      { sort: { featured: -1, readers: -1, rank: 1 } },
+    );
+    if (!d) return false;
+    try {
+      const html = (await this.fetchBytes(gutenbergText(d._id), BOOK_BYTES)).toString('utf8');
+      const n = await this.art.redraw(d, readBook(html, d.lang, d.title), gutenbergText(d._id));
+      // Drawings take the places first; the list fills what is left.
+      await this.c.books.updateOne({ _id: d._id }, { $set: { drawn: true }, ...(n ? { $unset: { art: '' } } : {}) }); // prettier-ignore
+      if (n) await this.art.want(d._id);
+    } catch (e) {
+      if (e instanceof BookTextError) {
+        await this.c.books.updateOne({ _id: d._id }, { $set: { drawn: true } });
+        return true;
+      }
+      this.restUntil = Date.now() + REST_MS;
+      this.log.warn(`No drawings for ${d._id}: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
     }
     return true;
   }

@@ -12,6 +12,8 @@ import {
   LearnGenreSchema,
   isLearnBaseGenre,
   learnMayKeep,
+  type LearnBookPart,
+  type LearnPicture,
   type LearnBaseGenre,
   type LearnBookInput,
   type LearnBookPolicy,
@@ -299,11 +301,67 @@ export interface LibraryLogRow {
 }
 export interface LibraryBookPage extends LibraryRow {
   /** `aid`: key points, words or a question were written for this chapter. */
-  contents: { n: number; title: string; words: number; aid?: boolean }[];
+  contents: {
+    n: number;
+    title: string;
+    words: number;
+    aid?: boolean;
+    pictures?: number;
+    waiting?: number;
+  }[];
+  /** Quotation and date cards may stand in this book. */
+  cards: boolean;
   pages: { id: string; w: number; h: number }[];
   reports: LibraryReport[];
   log: LibraryLogRow[];
 }
+
+// ─── pictures in the text ───────────────────────────────────────────────────
+
+/** on: readers see it. off: hidden by the team. wait: the team should look at it first. */
+export const LIBRARY_PICTURE_STATES = { on: 'Shown', off: 'Hidden', wait: 'Please check' } as const;
+export type LibraryPictureState = keyof typeof LIBRARY_PICTURE_STATES;
+export interface LibraryPicture extends LearnPicture {
+  state: LibraryPictureState;
+  /** The words it was chosen by, or why somebody should look at it. */
+  why: string;
+}
+/** GET …/library/books/:id/parts/:n */
+export interface LibraryPart extends Omit<LearnBookPart, 'art'> {
+  art: LibraryPicture[];
+}
+/** What may stand in a book of ours: free for any use, or our own. */
+export const LIBRARY_PICTURE_LICENCES = ['pd', 'cc0', 'cc-by', 'cc-by-sa', 'owner'] as const satisfies readonly LearnLicence[]; // prettier-ignore
+const PictureWords = {
+  after: z.coerce.number().int().min(-1).max(20_000),
+  alt: z.string().trim().min(3, 'Say in a few words what it shows').max(300),
+  caption: z.string().trim().max(300).default(''),
+  credit: z.string().trim().min(2, 'Say who made it').max(200),
+  licence: z.enum(LIBRARY_PICTURE_LICENCES),
+  link: z.union([z.literal(''), z.url({ protocol: /^https$/ })]).default(''),
+};
+/** What stands with a picture the team puts in; they answer for the right to use it. */
+export const LibraryPictureInputSchema = z
+  .object({
+    /** What came back when the picture itself was sent. */
+    pic: z.uuid(),
+    kind: z.enum(['picture', 'diagram']),
+    ...PictureWords,
+    /** Id of the picture it takes the place of. */
+    instead: z.string().min(1).max(80).optional(),
+  })
+  .strict();
+export type LibraryPictureInput = z.infer<typeof LibraryPictureInputSchema>;
+export const LibraryPictureEditSchema = z
+  .object({
+    state: z.enum(['on', 'off']),
+    after: PictureWords.after,
+    alt: PictureWords.alt,
+    caption: z.string().trim().max(300),
+  })
+  .partial()
+  .strict();
+export type LibraryPictureEdit = z.infer<typeof LibraryPictureEditSchema>;
 
 /** GET …/library: the dashboard and everything the forms need. */
 export interface LibraryDesk {

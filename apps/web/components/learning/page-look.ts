@@ -18,6 +18,7 @@ import {
 
 /** Name, paper, ink, quiet ink, lines. */
 export const LOOKS = {
+  classic: ['Classic', '#faf6ec', '#14110d', '#4f4a41', '#ddd5c3'],
   light: ['Light', '#ffffff', '#1c1917', '#57534e', '#e7e5e4'],
   warm: ['Warm', '#fffaf0', '#221a14', '#5c5045', '#eee2cc'],
   sepia: ['Sepia', '#f6ecd6', '#3b2a1a', '#6b543b', '#dccba6'],

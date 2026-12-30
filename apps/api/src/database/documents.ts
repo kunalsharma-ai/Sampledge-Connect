@@ -3786,6 +3786,34 @@ export interface LearnNewsMark {
   featured: boolean;
   at: Date;
 }
+/** News our own team wrote in MADP: the only news that is saved (contracts: learning-own-news.ts). */
+export interface LearnOwnNewsDoc {
+  _id: string;
+  state: 'draft' | 'live' | 'hidden';
+  /** When it came out, or will. */
+  at: Date | null;
+  title: string;
+  text: string;
+  link: string;
+  lang: import('@sampledge/contracts').LearnLang;
+  cats: import('@sampledge/contracts').LearnNewsCat[];
+  countries: string[];
+  breaking: boolean;
+  pinned: boolean;
+  picture: { id: string; w: number; h: number; alt: string; credit: string } | null;
+  createdAt: Date;
+  createdBy: string;
+  updatedAt: Date;
+  updatedBy: string;
+}
+export interface LearnOwnNewsPicDoc {
+  _id: string;
+  type: string;
+  w: number;
+  h: number;
+  data: import('mongodb').Binary;
+  createdAt: Date;
+}
 /** A highlight or a note. Only its owner can read it: no console route opens this. */
 export interface LearnNoteDoc {
   _id: string;
@@ -3876,6 +3904,11 @@ export interface LearnBookDoc
   pages?: import('@sampledge/contracts').LearnBookPic[];
   /** Fingerprint of the file, so nobody adds it twice. */
   hash?: string;
+  /** Pictures in the text: version of the list it was looked through for; its own drawings are in. */
+  art?: number;
+  drawn?: boolean;
+  /** False: no quotation or date cards between its paragraphs. */
+  cards?: boolean;
 }
 /** A page of a comic or a cover. `data` is there once somebody has looked at it. */
 export interface LearnBookPicDoc {
@@ -3893,6 +3926,8 @@ export interface LearnBookPicDoc {
   tries: number;
   triedAt: Date | null;
   createdAt: Date;
+  /** A drawing readers wait for: it is fetched before anybody turns to it. */
+  want?: boolean;
 }
 /** What the admins did in the library (docs/learning-hub.md → Digital library). */
 export interface LearnLibraryLogDoc {
@@ -3912,6 +3947,8 @@ export interface LearnBookPartDoc {
   blocks: import('@sampledge/contracts').LearnBlock[];
   /** Key points and more, written by the library's admins. */
   aid?: import('@sampledge/contracts').LearnAid;
+  /** Pictures between its paragraphs (docs/learning-hub.md → Books → Pictures). */
+  art?: import('../learning/book-art.js').PartArt[];
 }
 /** One person and one book. Only that person can read it. */
 export interface LearnReadingDoc {

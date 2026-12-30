@@ -10,12 +10,17 @@ import {
   LEARN_NEWS_PAGE,
   LEARN_NEWS_REFRESH_MS,
   LEARN_NEWS_WINDOW_MS,
+  LEARN_OWN_LICENCE,
+  LEARN_OWN_NAME,
+  LEARN_OWN_SOURCE,
   LearnFollowSchema,
   LearnNewsCountrySchema,
   LearnNewsPolicySchema,
   LearnNewsPrefsSchema,
   LearnNewsQuerySchema,
   LearnNewsSourceSchema,
+  LearnNewsSourceAddSchema,
+  isOwnNews,
   learnBlockText,
   learnLooksEnglish,
   learnLooksFrench,
@@ -32,6 +37,7 @@ import {
   type LearnLang,
   type LearnNewsArticle,
   type LearnNewsCat,
+  type LearnNewsControl,
   type LearnNewsDesk,
   type LearnNewsDeskItem,
   type LearnNewsHome,
@@ -47,7 +53,7 @@ import { z } from 'zod';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
-import type { LearnNewsMark } from '../database/documents.js';
+import type { LearnNewsMark, LearnOwnNewsDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { runJob } from '../health/jobs.js';
 import { assertFetchableUrl, safeFetch } from '../link-previews/safe-fetch.js';
@@ -59,6 +65,7 @@ import { LearningService } from './learning.service.js';
 import type { FeedPicture } from './news-body.js';
 import { countriesOf, isCountryName } from './news-country.js';
 import { readFeed } from './news-feed.js';
+import { pictureType } from './news-picture.js';
 import { NewsStore, type NewsPictureBytes, type NewsStory } from './news-store.js';
 
 const HOUR = 3_600_000;
@@ -78,19 +85,11 @@ const wordsOf = (blocks: readonly LearnBlock[]) =>
   blocks.reduce((n, b) => n + learnBlockText(b).split(/\s+/).filter(Boolean).length, 0);
 const ItemPatchSchema = z.object({ hidden: z.boolean(), featured: z.boolean() }).partial().strict();
 
-/** What the first bytes say it is; what the publisher's server says is not believed. */
-export function pictureType(b: Buffer): string | null {
-  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
-  if (b.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
-  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp'; // prettier-ignore
-  if (/^ftypavi[fs]$/.test(b.toString('latin1', 4, 12))) return 'image/avif';
-  return null;
-}
-
 /**
  * Daily Global News (docs/learning-hub.md → News). Every half hour each server reads the feeds into
  * its own memory. Stories, their text and their pictures are never written anywhere: what stays in
- * the database is the console's settings, whether a feed answered, and what a person prefers.
+ * the database is the console's settings, whether a feed answered, and what a person prefers. News
+ * our own team wrote in MADP (own-news.service.ts) is saved, and stands among the others here.
  */
 @Injectable()
 export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
@@ -148,7 +147,17 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
 
   private async settings(): Promise<Settings> {
     if (this.saved && Date.now() - this.saved.at < TTL_MS) return this.saved;
-    const d = await this.c.settings.findOne({ _id: 'news' });
+    const now = Date.now();
+    const [d, own] = await Promise.all([
+      this.c.settings.findOne({ _id: 'news' }),
+      // Those of this week, and those that come out while these settings are in use.
+      this.c.ownNews
+        .find({
+          state: 'live',
+          at: { $gt: new Date(now - LEARN_NEWS_WINDOW_MS), $lte: new Date(now + TICK_MS) },
+        })
+        .toArray(),
+    ]);
     const r = LearnNewsPolicySchema.safeParse(d?.policy ?? {});
     const policy = r.success ? r.data : DEFAULT_LEARN_NEWS_POLICY;
     const sources = learnNewsSources(policy);
@@ -161,7 +170,11 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
       sources: new Map(sources.map((s) => [s.id, s])),
       on: new Set(sources.filter((s) => s.on).map((s) => s.id)),
       hidden: new Set(marks.filter((m) => m.hidden).map((m) => m.id)),
-      featured: new Set(marks.filter((m) => m.featured).map((m) => m.id)),
+      featured: new Set([
+        ...marks.filter((m) => m.featured).map((m) => m.id),
+        ...own.filter((x) => x.pinned).map((x) => x._id),
+      ]),
+      own: own.map(ownStory),
     });
   }
   /** What may be seen now, newest first: whatever the console switched off disappears at once. */
@@ -170,7 +183,7 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
     if (this.seen && this.seen.of === s && now - this.seen.at < TTL_MS) return this.seen.rows;
     const { policy } = s;
     const langs = new Set(policy.langs);
-    const rows = this.store
+    const theirs = this.store
       .all(now)
       .filter(
         (d) =>
@@ -180,6 +193,9 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
           d.cats.some((c) => !policy.hiddenCats.includes(c)) &&
           !learnNewsBlocked(`${d.title} ${d.text} ${d.topics.join(' ')}`, policy.blockedWords),
       );
+    // What our own team wrote was decided there: no word list or switched-off source hides it.
+    const ours = s.own.filter((d) => +d.at <= now && now - +d.at < LEARN_NEWS_WINDOW_MS);
+    const rows = ours.length ? [...ours, ...theirs].sort((a, b) => +b.at - +a.at) : theirs;
     this.seen = { at: now, of: s, rows };
     return rows;
   }
@@ -221,12 +237,16 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
     };
   }
   private publishers(rows: readonly NewsStory[], s: Settings): LearnNewsPublisher[] {
-    const n = count(rows, (d) => [s.sources.get(d.source)!.name]);
+    const n = count(rows, (d) => [nameOf(d, s)]);
     const out = new Map<string, LearnNewsPublisher>();
     for (const x of s.sources.values())
       if (s.on.has(x.id) && !out.has(x.name))
         out.set(x.name, { id: x.name, name: x.name, n: n.get(x.name) ?? 0, home: x.home, licence: x.licence, terms: x.terms }); // prettier-ignore
-    return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+    const list = [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+    const ours = n.get(LEARN_OWN_NAME);
+    return ours
+      ? [{ id: LEARN_OWN_NAME, name: LEARN_OWN_NAME, n: ours, home: '', licence: LEARN_OWN_LICENCE, terms: '' }, ...list] // prettier-ignore
+      : list;
   }
   private cats(rows: readonly NewsStory[], policy: LearnNewsPolicy) {
     const n = count(rows, (d) => d.cats);
@@ -246,13 +266,13 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
     const s = await this.settings();
     const empty: LearnNewsPage = { items: [], total: 0, more: false, others: 0, cats: [], all: 0, updatedAt: start.updatedAt, feeds: this.store.feeds };
     if (!start.on) return empty;
-    const here = this.visible(s).filter((d) => !q.country || d.countries.includes(q.country));
+    const here = this.visible(s).filter((d) => !q.country || isAbout(d, q.country));
     const { rows, instead } = this.inLangs(here, q.langs?.length ? q.langs : learnNewsLangs(start));
     const words = learnNorm(q.q ?? '').split(' ').filter(Boolean).slice(0, 6);
     const topic = q.topic && learnNorm(q.topic);
     const asked = (d: NewsStory) =>
       (!q.cat || (q.cat === 'breaking' ? hot(d) : d.cats.includes(q.cat))) &&
-      (!q.source || s.sources.get(d.source)!.name === q.source) &&
+      (!q.source || nameOf(d, s) === q.source) &&
       (!topic || d.topics.some((t) => learnNorm(t) === topic)) &&
       words.every((w) => d.find.includes(w));
     // What nobody translates is still there, in a list of its own.
@@ -275,15 +295,17 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
     };
   } // prettier-ignore
   private view(d: NewsStory, s: Settings): LearnNewsItem {
+    const own = isOwnNews(d);
     const from = s.sources.get(d.source);
+    const name = own ? LEARN_OWN_NAME : (from?.name ?? d.source);
     return {
       id: d.id,
       title: d.title,
       text: d.text,
       url: d.url,
       source: d.source,
-      sourceName: from?.name ?? d.source,
-      licence: from?.licence ?? '',
+      sourceName: name,
+      licence: own ? LEARN_OWN_LICENCE : (from?.licence ?? ''),
       terms: from?.terms ?? '',
       lang: d.lang,
       cats: d.cats,
@@ -292,7 +314,7 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
       topics: d.topics,
       whole: d.blocks.length > 0,
       minutes: Math.max(1, Math.round(d.words / 220)),
-      picture: d.picture && picture(d.picture, from?.name ?? ''),
+      picture: d.picture && picture(d.picture, name),
       publishedAt: d.at.toISOString(),
       breaking: d.breaking,
       featured: s.featured.has(d.id),
@@ -305,8 +327,9 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
     const s = await this.settings();
     if (!start.on) return { top: [], breaking: [], forYou: [], start, everywhere: false };
     const every = this.visible(s);
-    const own = start.country ? every.filter((d) => d.countries.includes(start.country!)) : every;
-    const everywhere = !!start.country && !own.length;
+    const own = start.country ? every.filter((d) => isAbout(d, start.country!)) : every;
+    // Our own story for everybody is no news of that country.
+    const everywhere = !!start.country && !own.some((d) => d.countries.length);
     const { rows, instead } = this.inLangs(everywhere ? every : own, learnNewsLangs(start));
     const now = Date.now();
     const age = (d: NewsStory) => (now - +d.at) / HOUR;
@@ -317,11 +340,11 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
       const times = new Map<string, number>();
       const out: NewsStory[] = [];
       while (out.length < n && left.length) {
-        const worth = (x: (typeof left)[number]) => x.s - 12 * (times.get(s.sources.get(x.d.source)!.name) ?? 0);
+        const worth = (x: (typeof left)[number]) => x.s - 12 * (times.get(nameOf(x.d, s)) ?? 0);
         let best = 0;
         for (let i = 1; i < left.length; i++) if (worth(left[i]!) > worth(left[best]!)) best = i;
         const { d } = left.splice(best, 1)[0]!;
-        const name = s.sources.get(d.source)!.name;
+        const name = nameOf(d, s);
         times.set(name, (times.get(name) ?? 0) + 1);
         used.add(d.id);
         out.push(d);
@@ -350,7 +373,7 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
     const rows = start.on ? this.visible(s) : [];
     const d = rows.find((x) => x.id === id);
     if (!d) throw notFound('Story');
-    const name = s.sources.get(d.source)!.name;
+    const name = nameOf(d, s);
     const same = rows.filter((x) => x.lang === d.lang && x.cats.includes(d.cats[0]!));
     const at = same.indexOf(d);
     const near = (x: NewsStory) =>
@@ -376,8 +399,18 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
    */
   async picture(id: string): Promise<NewsPictureBytes | null> {
     const s = await this.settings();
+    if (!s.policy.on) return null;
+    const ours = this.visible(s).find(
+      (d) => isOwnNews(d) && d.picture && pictureId(d.picture.url) === id,
+    );
+    if (ours) {
+      const p = await this.c.ownNewsPics.findOne({
+        _id: ours.picture!.url.slice(OWN_PICTURE.length),
+      });
+      return p && { type: p.type, data: Buffer.from(p.data.buffer) };
+    }
     const of = this.store.pictureOf(id);
-    if (!s.policy.on || !of || !s.on.has(of.story.source) || s.hidden.has(of.story.id)) return null;
+    if (!of || !s.on.has(of.story.source) || s.hidden.has(of.story.id)) return null;
     const had = this.store.picture(id);
     if (had) return had;
     if (this.store.broken(id)) return null;
@@ -521,7 +554,8 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
   private assert(ctx: TenantContext) {
     return this.admins.assert(ctx, 'content.manage');
   }
-  private changed() {
+  /** The console and MADP saved something: every open page and this server look again. */
+  changed() {
     this.saved = null;
     this.seen = null;
     this.realtime.toPlatform('platform:changed', { area: 'content' });
@@ -529,6 +563,9 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
   }
   async desk(ctx: TenantContext): Promise<LearnNewsDesk> {
     await this.assert(ctx);
+    return this.deskNow();
+  }
+  private async deskNow(): Promise<LearnNewsDesk> {
     const s = await this.settings();
     const f = new Map((await this.c.feeds.find({}).toArray()).map((x) => [x._id, x]));
     const n = count(this.store.all(), (d) => [d.source]);
@@ -549,11 +586,17 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
   }
   async setPolicy(ctx: TenantContext, body: unknown, ip: string | null): Promise<LearnNewsDesk> {
     await this.assert(ctx);
+    await this.savePolicy({ ctx, ip }, body);
+    return this.deskNow();
+  }
+  private async savePolicy({ ctx, by, ip }: Who, body: unknown) {
     const policy = parse(LearnNewsPolicySchema, body);
     const ids = learnNewsSources(policy).map((s) => s.id);
     if (new Set(ids).size !== ids.length)
       throw new AppError('VALIDATION_FAILED', 'Two news sources can’t have the same id');
     for (const s of policy.sources) {
+      if (s.id === LEARN_OWN_SOURCE || learnNorm(s.name) === learnNorm(LEARN_OWN_NAME))
+        throw new AppError('VALIDATION_FAILED', `“${LEARN_OWN_NAME}” is the name of our own news`);
       if (!s.checked)
         throw new AppError('VALIDATION_FAILED', `Nobody has confirmed the terms of “${s.name}” yet`); // prettier-ignore
       try {
@@ -567,21 +610,23 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
     const now = new Date();
     await this.c.settings.updateOne(
       { _id: 'news' },
-      { $set: { policy, updatedAt: now, updatedBy: ctx.userId, askedAt: now } },
+      { $set: { policy, updatedAt: now, updatedBy: ctx?.userId ?? by ?? null, askedAt: now } },
       { upsert: true },
     );
     await this.audit.record({
-      ctx,
+      ctx: ctx ?? null,
       action: 'platform.learning_news',
-      metadata: { before, after: policy },
-      ip,
+      metadata: { ...(by ? { by } : {}), before, after: policy },
+      ip: ip ?? null,
     });
     this.changed();
-    return this.desk(ctx);
   }
   /** Reads a feed once and shows what would come in; nothing is kept. */
   async tryFeed(ctx: TenantContext, body: unknown) {
     await this.assert(ctx);
+    return this.tryNow(body);
+  }
+  private async tryNow(body: unknown) {
     const s = parse(LearnNewsSourceSchema.pick({ feed: true, lang: true, category: true }), body);
     try {
       const allow = (h: string) => learnNewsHost({ feed: s.feed, home: s.feed, hosts: [] }, h);
@@ -602,7 +647,10 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
   }
   async run(ctx: TenantContext, ip: string | null) {
     await this.assert(ctx);
-    await this.audit.record({ ctx, action: 'platform.learning_news', metadata: { run: true }, ip });
+    return this.runNow({ ctx, ip });
+  }
+  private async runNow({ ctx, by, ip }: Who) {
+    await this.audit.record({ ctx: ctx ?? null, action: 'platform.learning_news', metadata: { ...(by ? { by } : {}), run: true }, ip: ip ?? null }); // prettier-ignore
     // The other servers see this within a minute.
     await this.c.settings.updateOne(
       { _id: 'news' },
@@ -615,6 +663,9 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
   }
   async items(ctx: TenantContext, q: string, page: number): Promise<LearnNewsDeskItem[]> {
     await this.assert(ctx);
+    return this.itemsNow(q, page);
+  }
+  private async itemsNow(q: string, page: number): Promise<LearnNewsDeskItem[]> {
     const s = await this.settings();
     const words = learnNorm(q.slice(0, 80)).split(' ').filter(Boolean);
     return this.store
@@ -626,6 +677,9 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
   /** Kept is only the number of the story, until it has left: not its headline and not its address. */
   async setItem(ctx: TenantContext, id: string, body: unknown, ip: string | null) {
     await this.assert(ctx);
+    return this.markItem({ ctx, ip }, id, body);
+  }
+  private async markItem({ ctx, by, ip }: Who, id: string, body: unknown) {
     const p = parse(ItemPatchSchema, body);
     if (!this.store.get(id)) throw notFound('Story');
     const d = await this.c.settings.findOne({ _id: 'news' }, { projection: { marks: 1 } });
@@ -640,10 +694,87 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
       { $set: { marks }, $setOnInsert: { policy: {}, updatedAt: null, updatedBy: null } },
       { upsert: true },
     );
-    await this.audit.record({ ctx, action: 'platform.learning_news', metadata: { id, ...p }, ip });
+    await this.audit.record({ ctx: ctx ?? null, action: 'platform.learning_news', metadata: { ...(by ? { by } : {}), id, ...p }, ip: ip ?? null }); // prettier-ignore
     this.changed();
     return { ok: true };
   }
+
+  // ─── MADP ─────────────────────────────────────────────────────────────────
+
+  /** What MADP shows of the sources; it may change which are read, and nothing else of the settings. */
+  async control(): Promise<LearnNewsControl> {
+    const { policy, running, lastRunAt, sources } = await this.deskNow();
+    const told = new Map(sources.map((x) => [x.id, x]));
+    const own = new Set(policy.sources.map((x) => x.id));
+    return {
+      on: policy.on,
+      running,
+      lastRunAt,
+      langs: policy.langs,
+      cats: LEARN_NEWS_CAT_IDS.filter((id) => !policy.hiddenCats.includes(id)).map((id) => ({ id, name: policy.names[id] ?? LEARN_NEWS_CATS[id] })), // prettier-ignore
+      sources: learnNewsSources(policy).map((x) => ({
+        ...x,
+        own: own.has(x.id),
+        ...told.get(x.id)!,
+      })),
+    };
+  }
+  private async policyNow() {
+    this.saved = null;
+    return structuredClone((await this.settings()).policy);
+  }
+  async switchSource(id: string, body: unknown, by: string) {
+    const { on } = parse(z.object({ on: z.boolean() }).strict(), body);
+    const p = await this.policyNow();
+    const own = p.sources.find((x) => x.id === id);
+    if (own) own.on = on;
+    else if (!learnNewsSources(p).some((x) => x.id === id)) throw notFound('Source');
+    else p.offSources = on ? p.offSources.filter((x) => x !== id) : [...new Set([...p.offSources, id])]; // prettier-ignore
+    await this.savePolicy({ by }, p);
+    return this.control();
+  }
+  /** Only with the word of whoever adds it that its terms were read; the address is read once first. */
+  async addSource(body: unknown, by: string) {
+    const { termsRead: _, ...x } = parse(LearnNewsSourceAddSchema, body);
+    const p = await this.policyNow();
+    const all = learnNewsSources(p);
+    if (all.some((s) => s.feed === x.feed)) throw new AppError('VALIDATION_FAILED', 'This feed is in the list already'); // prettier-ignore
+    const base = learnNorm(x.name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'source'; // prettier-ignore
+    let id = `own-${base}`;
+    for (let n = 2; all.some((s) => s.id === id); n++) id = `own-${base}-${n}`;
+    const { n } = await this.tryNow({ feed: x.feed, lang: x.lang, category: x.category });
+    if (!n) throw new AppError('VALIDATION_FAILED', 'There are no stories in this feed');
+    p.sources.push(LearnNewsSourceSchema.parse({ ...x, id, checked: new Date().toISOString().slice(0, 10) })); // prettier-ignore
+    if (!p.langs.includes(x.lang)) p.langs.push(x.lang);
+    await this.savePolicy({ by }, p);
+    return this.control();
+  }
+  async removeSource(id: string, by: string) {
+    const p = await this.policyNow();
+    if (!p.sources.some((x) => x.id === id)) throw notFound('Source');
+    p.sources = p.sources.filter((x) => x.id !== id);
+    await this.savePolicy({ by }, p);
+    return this.control();
+  }
+  tryFor(body: unknown) {
+    return this.tryNow(body);
+  }
+  runFor(by: string) {
+    return this.runNow({ by });
+  }
+  itemsFor(q: string, page: number) {
+    return this.itemsNow(q, page);
+  }
+  markFor(id: string, body: unknown, by: string) {
+    return this.markItem({ by }, id, body);
+  }
+}
+
+/** Who changed something: a Console Admin, or somebody in MADP by name. */
+interface Who {
+  ctx?: TenantContext;
+  by?: string;
+  ip?: string | null;
 }
 
 interface Settings {
@@ -656,7 +787,40 @@ interface Settings {
   on: Set<string>;
   hidden: Set<string>;
   featured: Set<string>;
+  /** What our own team wrote, of this week. */
+  own: NewsStory[];
 }
+const OWN_PICTURE = 'own:';
+const nameOf = (d: NewsStory, s: Settings) =>
+  isOwnNews(d) ? LEARN_OWN_NAME : s.sources.get(d.source)!.name;
+/** Our own story without a country is for every country. */
+const isAbout = (d: NewsStory, country: string) =>
+  d.countries.includes(country) || (isOwnNews(d) && !d.countries.length);
+/** Plain words: a new line starts a paragraph, and nothing in them is read as code. */
+function ownStory(d: LearnOwnNewsDoc): NewsStory {
+  const blocks = d.text.split(/\n+/).map((x) => x.trim()).filter(Boolean).map((x): LearnBlock => ({ t: 'p', s: [x] })); // prettier-ignore
+  const first = blocks[0]?.s[0] ?? '';
+  return {
+    id: d._id,
+    same: '',
+    title: d.title,
+    text: first.length > 260 ? `${first.slice(0, 260).replace(/\s+\S*$/, '')}…` : first,
+    url: d.link,
+    source: LEARN_OWN_SOURCE,
+    lang: d.lang,
+    cats: d.cats,
+    countries: d.countries,
+    at: d.at!,
+    author: '',
+    topics: [],
+    breaking: d.breaking,
+    blocks,
+    pictures: [],
+    words: wordsOf(blocks),
+    picture: d.picture && { url: `${OWN_PICTURE}${d.picture.id}`, w: d.picture.w, h: d.picture.h, alt: d.picture.alt, credit: d.picture.credit, from: null },
+    find: learnNorm(`${d.title} ${d.text}`),
+  };
+} // prettier-ignore
 /** Called breaking by its publisher today, or out in the last three hours. */
 const hot = (d: NewsStory) =>
   (d.breaking && learnNewsToday({ publishedAt: d.at.toISOString() })) ||

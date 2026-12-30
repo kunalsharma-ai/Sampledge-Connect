@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, Type } from 'lucide-react';
 import {
+  isOwnNews,
   learnRtl,
   type LearnNewsArticle,
   type LearnNewsItem,
@@ -35,13 +36,14 @@ export function ArticleView({ id, onBack }: { id: string; onBack: () => void }) 
 }
 const Credit = ({ p }: { p: LearnNewsPicture }) => (
   <figcaption className="mt-2 text-meta font-normal text-text-muted" dir="ltr">
-    {p.alt ? `${p.alt} ` : ''}
+    {p.alt ? `${p.alt} · ` : ''}
     {p.from ? <a href={p.from} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Photo: {p.credit}</a> : `Photo: ${p.credit}`}
   </figcaption>
 ); // prettier-ignore
 
 function Story({ a, onBack }: { a: LearnNewsArticle; onBack: () => void }) {
   const { item: i } = a;
+  const own = isOwnNews(i);
   const { cat, news, story } = useReading();
   const [set, setSet] = React.useState<Settings>(keptSettings);
   const [look, setLook] = React.useState(false);
@@ -65,7 +67,7 @@ function Story({ a, onBack }: { a: LearnNewsArticle; onBack: () => void }) {
         <div className="mx-auto flex max-w-5xl items-center gap-1 px-2 py-1 md:px-4">
           <Button size="sm" variant="ghost" onClick={onBack}><ArrowLeft aria-hidden /> Back</Button>
           <span className="flex-1" />
-          <Button asChild size="sm" variant="secondary"><a href={i.url} target="_blank" rel="noopener noreferrer">Read original <ExternalLink aria-hidden /></a></Button>
+          {i.url ? <Button asChild size="sm" variant="secondary"><a href={i.url} target="_blank" rel="noopener noreferrer">{own ? 'More about this' : 'Read original'} <ExternalLink aria-hidden /></a></Button> : null}
           <button type="button" className={tool} aria-expanded={look} aria-label="Letters and spacing" title="Letters and spacing" onClick={() => setLook(!look)}><Type aria-hidden /></button>
         </div>
         {look ? (
@@ -82,9 +84,9 @@ function Story({ a, onBack }: { a: LearnNewsArticle; onBack: () => void }) {
         <header className="mx-auto max-w-3xl px-4 pt-8 text-center md:pt-12">
           <button type="button" onClick={() => news({ cat: i.cats[0] ?? 'world' })} className="lh-text min-h-8 text-label hover:underline">{cat(i.cats[0] ?? 'world')}</button>
           <h1 className="mt-1 break-words font-display text-[2.1rem] font-extrabold leading-[1.16] text-text md:text-[2.7rem]">{i.title}</h1>
-          {i.text && a.whole ? <p className="mx-auto mt-4 line-clamp-4 max-w-2xl text-[1.1rem] leading-relaxed text-text-muted">{i.text}</p> : null}
+          {i.text && a.whole && !own ? <p className="mx-auto mt-4 line-clamp-4 max-w-2xl text-[1.1rem] leading-relaxed text-text-muted">{i.text}</p> : null}
           <p className="mt-4 text-label font-normal text-text-muted" dir="ltr">
-            {i.author ? <><span className="text-text">{i.author}</span>, </> : null}<a href={i.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-text underline underline-offset-4">{i.sourceName}</a> · <When item={i} />{a.whole ? ` · ${i.minutes} min read` : ''}
+            {i.author ? <><span className="text-text">{i.author}</span>, </> : null}{own ? <span className="font-semibold text-text">{i.sourceName}</span> : <a href={i.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-text underline underline-offset-4">{i.sourceName}</a>} · <When item={i} />{a.whole ? ` · ${i.minutes} min read` : ''}
           </p>
         </header>
         <figure className="mx-auto mt-7 max-w-5xl md:px-6">
@@ -105,7 +107,11 @@ function Story({ a, onBack }: { a: LearnNewsArticle; onBack: () => void }) {
           ))}
         </div>
         <footer dir="ltr" lang="en" className="mx-auto mt-8 max-w-2xl px-4">
-          {a.whole ? (
+          {own ? (
+            <p className="border-t border-border pt-4 text-meta font-normal text-text-muted" data-testid="article-own">
+              {i.licence}.{i.url ? <> More about this: <a href={i.url} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-2">{new URL(i.url).hostname}</a></> : null}
+            </p>
+          ) : a.whole ? (
             <p className="border-t border-border pt-4 text-meta font-normal text-text-muted">
               By {i.author || i.sourceName}, first published by <a href={i.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{i.sourceName}</a>. <a href={i.terms} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{i.licence}</a>. Set again for reading here, words unchanged.
             </p>

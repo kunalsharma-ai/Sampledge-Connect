@@ -416,55 +416,71 @@
   color: var(--cv-d);
 }
 
-/* ── turning a page ── */
+/* ── turning a page (leaf.ts) ── */
 .rd-turn {
   position: absolute;
   inset: 0;
   z-index: 10;
   overflow: hidden;
   pointer-events: none;
-  perspective: 1800px;
+  user-select: none;
 }
-.rd-leaf {
+.rd-air {
   position: absolute;
-  inset-block: 0;
-  inset-inline: 0;
-  margin-inline: auto;
-  max-width: 48rem;
-  background: linear-gradient(
-    90deg,
-    var(--rd-edge),
-    var(--rd-paper) 14%,
-    var(--rd-paper) 80%,
-    var(--rd-tint)
-  );
-  box-shadow: 0 0 40px rgb(0 0 0 / 0.25);
+  inset: 0;
+  perspective: 1700px;
+}
+.rd-leaf,
+.rd-still,
+.rd-cast {
+  position: absolute;
+}
+.rd-still {
+  overflow: hidden;
+  background: var(--rd-paper);
+}
+.rd-leaf,
+.rd-strip {
+  transform-style: preserve-3d;
+}
+.rd-strip {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  will-change: transform;
+}
+/* A hair wider than the strip, so no light falls through between two of them. */
+.rd-front,
+.rd-back {
+  position: absolute;
+  inset: 0 -0.6px;
+  overflow: hidden;
+  background: var(--rd-paper);
+  backface-visibility: hidden;
+}
+.rd-back {
+  background: color-mix(in srgb, var(--rd-paper) 96%, var(--rd-ink));
+  transform: rotateY(180deg);
+}
+.rd-slide {
+  position: absolute;
+  top: 0;
+  margin-left: 0.6px;
+}
+.rd-dim {
+  position: absolute;
+  inset: 0;
+  background: #1a0f0a;
+  opacity: 0;
+}
+.rd-cast {
+  opacity: 0;
   transform-origin: 0 50%;
-  animation: rd-turn 0.42s cubic-bezier(0.45, 0.05, 0.4, 1) both;
+  background: linear-gradient(90deg, rgb(20 10 5 / 0.24) 30%, transparent);
 }
-.rd-turn[data-to='left'] .rd-leaf {
+.rd-cast[data-side='left'] {
   transform-origin: 100% 50%;
-  animation-name: rd-turn-left;
-}
-@keyframes rd-turn {
-  from {
-    transform: rotateY(0);
-    opacity: 1;
-  }
-  to {
-    transform: rotateY(-96deg);
-    opacity: 0.75;
-  }
-}
-@keyframes rd-turn-left {
-  from {
-    transform: rotateY(0);
-    opacity: 1;
-  }
-  to {
-    transform: rotateY(96deg);
-    opacity: 0.75;
-  }
+  background: linear-gradient(270deg, rgb(20 10 5 / 0.24) 30%, transparent);
 }
 
 /* ── the notepad ── */

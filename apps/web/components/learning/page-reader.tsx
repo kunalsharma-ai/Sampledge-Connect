@@ -16,6 +16,8 @@ import {
   Trash2,
   ZoomIn,
   ZoomOut,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { learnChapterArt } from '@sampledge/contracts';
 import type {
@@ -27,7 +29,7 @@ import type {
 import { Button, cn } from '@sampledge/ui';
 import { useAsk } from './ask';
 import { byline } from './books';
-import { bookPicture } from './cover';
+import { bookPicture, Opening } from './cover';
 import { Block, cardInk, useNotes } from './marking';
 import { useKit } from './kit';
 import { flyToNotes, middleOf, type Spot } from './fly';
@@ -35,7 +37,9 @@ import { useMine } from './me';
 import { useReading } from './reading';
 import { keepPad, keptPad, Notepad, PadPill, usePadRoom, useSheets, type PadScope, type PadSize } from './notepad'; // prettier-ignore
 import { pageVars } from './page-look';
-import { Room, useLeaf } from './pages';
+import { FeelChoices, useFeel } from './feel';
+import { useLeaf } from './leaf';
+import { Room } from './pages';
 import { Find, Line, Side, type Place } from './reader';
 
 /**
@@ -46,7 +50,7 @@ import { Find, Line, Side, type Place } from './reader';
 const ZOOMS = [1, 1.35, 1.75, 2.3, 3, 4];
 const KEY = 'sc.learn.pages';
 type Mode = 'page' | 'strip';
-type Panel = 'pages' | 'marks' | 'search' | 'text';
+type Panel = 'feel' | 'pages' | 'marks' | 'search' | 'text';
 const keptMode = (): Mode => {
   try {
     return localStorage.getItem(KEY) === 'strip' ? 'strip' : 'page';
@@ -61,6 +65,7 @@ function Picture({
   width,
   eager,
   guard,
+  leaf,
   onSize,
 }: {
   pic: LearnBookPic & { known: boolean };
@@ -68,13 +73,15 @@ function Picture({
   width: number;
   eager?: boolean;
   guard: boolean;
+  /** Which page it is, for the one that turns. */
+  leaf?: number;
   onSize: (id: string, w: number, h: number) => void;
 }) {
   const [state, setState] = React.useState<'wait' | 'ok' | 'bad'>('wait');
   const [n, setN] = React.useState(0);
   const no = (e: React.SyntheticEvent) => guard && e.preventDefault();
   return (
-    <span className="relative mx-auto block bg-white shadow-xl" style={{ width, height: (width * pic.h) / pic.w }}>
+    <span data-leaf={leaf} className="relative mx-auto block bg-white shadow-xl" style={{ width, height: (width * pic.h) / pic.w }}>
       {state === 'ok' ? null : (
         <span role={state === 'bad' ? 'alert' : 'status'} className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-label text-[#1c1917]">
           {state === 'bad' ? <>This page could not be loaded. <Button size="sm" onClick={() => { setState('wait'); setN(n + 1); }}>Try again</Button></> : 'Loading the page…'}
@@ -139,7 +146,11 @@ export function PageReader({
   const vars = React.useMemo(() => pageVars(b, 'book', 'dark'), [b]);
   const arts = React.useMemo(() => learnChapterArt(b, 0), [b]);
   const { motion } = useKit();
-  const leaf = useLeaf(motion === 'full');
+  const book_ = useFeel();
+  const { sound, moves } = book_;
+  const leaf = useLeaf(moves, page);
+  const [cover, setCover] = React.useState<'open' | 'close' | null>(moves ? 'open' : null);
+  React.useEffect(() => sound('open'), [sound]);
   const sheets = useSheets(notes);
   const room = usePadRoom(root);
   const [pad, setPadSize] = React.useState<PadSize>('min');
@@ -192,8 +203,13 @@ export function PageReader({
       void save();
     };
   }, [save]);
-  const leave = () =>
-    void Promise.race([save(), new Promise((ok) => setTimeout(ok, 800))]).then(onBack);
+  const saved = React.useRef<Promise<unknown>>(Promise.resolve());
+  const leave = () => {
+    saved.current = Promise.race([save(), new Promise((ok) => setTimeout(ok, 800))]);
+    sound('close');
+    if (moves) setCover('close');
+    else void saved.current.then(onBack);
+  };
 
   // ── moving ──
   const strip = React.useRef<(HTMLLIElement | null)[]>([]);
@@ -201,10 +217,18 @@ export function PageReader({
     const x = Math.min(last, Math.max(0, to));
     if (window.innerWidth < 1024) setPanel(null);
     if (room === 'full') setPadSize('min');
-    if (x !== n && mode === 'page') leaf.turn(x > n === !b.rtl ? 1 : -1);
-    setN(x);
-    if (mode === 'strip') strip.current[x]?.scrollIntoView({ block: 'start' });
-    else page.current?.scrollTo({ top: 0, left: 0 });
+    if (mode === 'strip') {
+      setN(x);
+      return strip.current[x]?.scrollIntoView({ block: 'start' });
+    }
+    const show = () => {
+      setN(x);
+      page.current?.scrollTo({ top: 0, left: 0 });
+    };
+    if (x === n) return show();
+    sound('page');
+    const there = () => !!page.current?.querySelector<HTMLImageElement>(`[data-leaf="${x}"] img`)?.complete; // prettier-ignore
+    leaf.turn({ d: x > n ? 1 : -1, rtl: b.rtl }, show, there);
   };
   // Another width or another way of reading: the same page stays in front.
   React.useLayoutEffect(() => {
@@ -379,7 +403,7 @@ export function PageReader({
       style={{ ...vars, background: 'var(--rd-paper)', color: 'var(--rd-ink)' } as React.CSSProperties} // prettier-ignore
     >
       <header className="flex items-center gap-1 border-b border-[var(--rd-edge)] px-2 py-1">
-        <button type="button" className={tool} onClick={leave} aria-label="Close the book" title="Close the book"><ArrowLeft aria-hidden /></button>
+        <button type="button" className={tool} onClick={leave} disabled={cover === 'close'} aria-label="Close the book" title="Close the book"><ArrowLeft aria-hidden /></button>
         <div className="min-w-0 flex-1 px-1">
           <h1 lang={b.lang} dir="auto" className="truncate text-label">{b.title}</h1>
           <p className="truncate text-meta font-normal text-[var(--rd-soft)]">{byline(b)}</p>
@@ -388,6 +412,7 @@ export function PageReader({
         {b.words ? <span className="max-sm:hidden">{Tool('search', 'Search in this book', <Search aria-hidden />)}</span> : null}
         {b.words ? <span className="max-sm:hidden">{Tool('text', 'Words on this page', <FileText aria-hidden />)}</span> : null}
         <span className="max-sm:hidden">{Tool('marks', 'Bookmarks', <BookMarked aria-hidden />)}</span>
+        <span className="max-sm:hidden">{Tool('feel', 'Sound and movement', book_.feel.sound ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />)}</span>
         <button type="button" className={tool} aria-label="My notepad" title="My notepad" aria-expanded={pad !== 'min'} data-testid="pages-notes" onClick={() => setPad(pad === 'min' ? 'side' : 'min')}><NotebookPen aria-hidden /></button>
         <button type="button" className={tool} onClick={() => void mark()} aria-label="Bookmark this page" title="Bookmark this page" data-testid="pages-mark"><Bookmark aria-hidden /></button>
         <button type="button" className={tool} aria-pressed={mode === 'strip'} aria-label="One long strip" title="One long strip" onClick={changeMode} data-testid="pages-strip"><Rows3 aria-hidden /></button>
@@ -403,7 +428,7 @@ export function PageReader({
           <div ref={page} tabIndex={0} role="region" aria-label="Pages" onScroll={scrolled} {...hands} className={cn('absolute inset-0 overflow-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white', zoom && 'cursor-grab active:cursor-grabbing')} style={{ touchAction: zoom || mode === 'strip' ? 'pan-x pan-y' : 'pan-y' }}>
             {!box.w ? null : mode === 'page' ? (
               <div className="flex min-h-full w-max min-w-full items-center p-2">
-                <Picture key={b.pages[n]!.id} onSize={onSize} pic={pages[n]!} alt={alt(n)} width={widthOf(pages[n]!)} eager guard={guard} />
+                <Picture key={b.pages[n]!.id} leaf={n} onSize={onSize} pic={pages[n]!} alt={alt(n)} width={widthOf(pages[n]!)} eager guard={guard} />
               </div>
             ) : (
               <ol className="w-max min-w-full space-y-2 p-2">
@@ -411,14 +436,15 @@ export function PageReader({
               </ol>
             )}
           </div>
-          {leaf.view}
+          <div ref={leaf.host} aria-hidden className="rd-turn" />
         </div>
         {panel ? (
-          <Side title={{ pages: 'All pages', marks: 'Bookmarks', search: 'Search in this book', text: 'Words on this page' }[panel]} onClose={() => setPanel(null)}>
+          <Side title={{ pages: 'All pages', marks: 'Bookmarks', feel: 'Sound and movement', search: 'Search in this book', text: 'Words on this page' }[panel]} onClose={() => setPanel(null)}>
             {panel === 'pages' ? (
               <>
                 <div className="mb-2 flex flex-wrap gap-1 sm:hidden">
                   <Button size="sm" variant="ghost" className="text-inherit hover:bg-[var(--rd-edge)] hover:text-inherit" onClick={() => setPanel('marks')}>Bookmarks ({marks.length})</Button>
+                  <Button size="sm" variant="ghost" className="text-inherit hover:bg-[var(--rd-edge)] hover:text-inherit" onClick={() => setPanel('feel')}>Sound</Button>
                   {b.words ? <Button size="sm" variant="ghost" className="text-inherit hover:bg-[var(--rd-edge)] hover:text-inherit" onClick={() => setPanel('search')}>Search</Button> : null}
                   {b.words ? <Button size="sm" variant="ghost" className="text-inherit hover:bg-[var(--rd-edge)] hover:text-inherit" onClick={() => setPanel('text')}>Words on this page</Button> : null}
                 </div>
@@ -445,6 +471,8 @@ export function PageReader({
                   ))}
                 </ul>
               ) : <p className="p-2 text-label font-normal">Press the bookmark at the top to keep the page you are on.</p>
+            ) : panel === 'feel' ? (
+              <div className="p-2 text-label"><FeelChoices book={book_} /></div>
             ) : panel === 'search' ? (
               <Find id={b.id} onOpen={(f) => go(f.part)} />
             ) : (
@@ -456,6 +484,8 @@ export function PageReader({
         {pad === 'min' && !panel ? <PadPill n={notes.list.filter((x) => x.text).length} onOpen={() => setPad('side')} /> : null}
         {said ? <p role="status" className="absolute bottom-4 left-1/2 z-30 max-w-[90%] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-[var(--rd-ink)] px-5 py-2 text-label text-[var(--rd-paper)]">{said}</p> : null}
       </div>
+
+      {cover ? <Opening key={cover} book={b} way={cover} onDone={() => (cover === 'open' ? setCover(null) : void saved.current.then(onBack))} /> : null}
 
       <footer className="border-t border-[var(--rd-edge)]">
         <div role="progressbar" aria-label="How far you are in the book" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="h-1 bg-[var(--rd-edge)]">

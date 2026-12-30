@@ -1,0 +1,274 @@
+/*
+ * Pictures and cards between the paragraphs (docs/learning-hub.md → Books → Pictures, Cards).
+ * Colours are the page's own --rd-*, so every look and design fits; the frame is chosen by the
+ * pattern of the book's genre. A picture keeps its room before it arrives: nothing jumps.
+ */
+.pl {
+  --pl-r: 0.9rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.7rem;
+  margin: 1.8em 0 2em;
+  clear: both;
+}
+.pl-frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-height: 32rem;
+  padding: 0;
+  overflow: hidden;
+  border: 1.5px solid var(--rd-edge);
+  border-radius: var(--pl-r);
+  background: var(--rd-card);
+  cursor: zoom-in;
+}
+.pl-frame:focus-visible,
+.pl-name:focus-visible {
+  outline: 3px solid var(--rd-strong);
+  outline-offset: 3px;
+}
+.pl-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+}
+.pl-more {
+  position: absolute;
+  inset-inline-end: 0.6rem;
+  bottom: 0.6rem;
+  width: 2rem;
+  height: 2rem;
+  padding: 0.45rem;
+  border-radius: 999px;
+  background: var(--rd-strong);
+  color: var(--rd-on);
+}
+.pl[data-way='tall'] .pl-frame {
+  width: min(17rem, 78%);
+}
+.pl figcaption {
+  display: grid;
+  gap: 0.2rem;
+  max-width: 34rem;
+  text-align: center;
+}
+.pl-caption {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--rd-strong);
+}
+.pl-credit {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--rd-soft);
+}
+.pl-credit a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* A tall picture and its words side by side: a plate of a printed book. */
+@container (min-width: 700px) {
+  .pl[data-way='tall'] {
+    grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
+    align-items: center;
+    gap: 1.5rem;
+    padding: 1.25rem;
+    border-radius: 1.25rem;
+    background: var(--rd-tint);
+  }
+  .pl[data-way='tall'] .pl-frame {
+    width: 100%;
+  }
+  .pl[data-way='tall'] figcaption {
+    justify-self: start;
+    text-align: start;
+  }
+  .pl[data-way='tall'] .pl-caption {
+    font-family: var(--rd-face);
+    font-size: 1.4rem;
+    line-height: 1.3;
+  }
+}
+/* Line drawings are printed on the page itself, so their paper takes its colour. */
+.pl[data-kind='drawing'] .pl-frame,
+.pl[data-kind='diagram'] .pl-frame {
+  background: #fff;
+}
+.pl[data-kind='drawing'] .pl-frame {
+  padding: 0.75rem;
+}
+
+/* ── a frame for every kind of book ── */
+/* Classics, history, lives: a double line, like an engraving. */
+[data-motif='scroll'] .pl-frame {
+  border: 5px double var(--rd-strong);
+  border-radius: 3px;
+}
+/* Fiction, folktales, nature: two corners like a leaf. */
+[data-motif='leaf'] .pl-frame {
+  border: 3px solid var(--rd-strong);
+  border-radius: 2.75rem 0.35rem;
+}
+/* Children, fantasy, comics: a bright sticker. */
+[data-motif='star'] .pl-frame {
+  border: 5px solid #fff;
+  border-radius: 1.5rem;
+  box-shadow:
+    0 0 0 3px var(--rd-strong),
+    0 14px 26px -12px rgb(0 0 0 / 0.45);
+}
+/* Mystery, politics, culture: cut corners. */
+[data-motif='diamond'] .pl-frame {
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  clip-path: polygon(
+    1.4rem 0,
+    calc(100% - 1.4rem) 0,
+    100% 1.4rem,
+    100% calc(100% - 1.4rem),
+    calc(100% - 1.4rem) 100%,
+    1.4rem 100%,
+    0 calc(100% - 1.4rem),
+    0 1.4rem
+  );
+} /* prettier-ignore */
+[data-motif='diamond'] .pl {
+  border-block: 3px solid var(--rd-strong);
+  padding-block: 1.1rem;
+}
+/* Travel, adventure, arts: a photograph with a white rim. */
+[data-motif='wave'] .pl-frame {
+  border: 9px solid #fff;
+  border-radius: 3px;
+  box-shadow: 0 16px 30px -14px rgb(0 0 0 / 0.55);
+}
+/* Science, technology: a thin line and a bar to begin with, like a figure in a paper. */
+[data-motif='grid'] .pl-frame {
+  border: 1.5px solid var(--rd-strong);
+  border-top-width: 8px;
+  border-radius: 0.35rem;
+}
+[data-motif='bars'] .pl-frame {
+  border: 0;
+  border-inline-start: 9px solid var(--rd-strong);
+  border-radius: 0.35rem;
+}
+/* Poetry, philosophy, mythology: an arch. */
+[data-motif='lotus'] .pl-frame {
+  border: 3px solid var(--rd-strong);
+  border-radius: 50% 50% 0.75rem 0.75rem / 18% 18% 0.75rem 0.75rem;
+}
+[data-motif='drop'] .pl-frame {
+  border: 3px solid var(--rd-edge);
+  border-radius: 1.75rem;
+}
+
+/* ── a line of the book ── */
+.pl-quote {
+  position: relative;
+  margin: 2em 0;
+  padding: 2.4rem 1.5rem 1.4rem;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  background: var(--cv-d);
+  color: #fff;
+  text-align: center;
+  user-select: none;
+}
+.pl-quote::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--cv-a);
+  opacity: 0.12;
+  -webkit-mask: var(--rd-tile) 0 0 / 84px;
+  mask: var(--rd-tile) 0 0 / 84px;
+}
+.pl-quote > * {
+  position: relative;
+}
+.pl-quote-mark {
+  position: absolute;
+  inset-inline-start: 1.1rem;
+  top: 0.9rem;
+  width: 1.9rem;
+  height: 1.9rem;
+  fill: var(--cv-a);
+  color: var(--cv-a);
+}
+.pl-quote p {
+  font-family: var(--rd-face);
+  font-size: 1.35em;
+  font-weight: 700;
+  line-height: 1.42;
+  text-wrap: balance;
+}
+.pl-quote span {
+  display: block;
+  margin-top: 0.8rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--cv-a);
+}
+
+/* ── names and dates ── */
+.pl-facts {
+  display: grid;
+  gap: 1rem;
+  margin-top: 2.25rem;
+}
+.pl-name {
+  min-height: 2.75rem;
+  padding: 0.35rem 1rem;
+  border-radius: 999px;
+  background: var(--rd-tint);
+  color: var(--rd-strong);
+  font-weight: 700;
+}
+.pl-name:hover {
+  background: var(--rd-strong);
+  color: var(--rd-on);
+}
+.pl-years {
+  display: grid;
+  gap: 0;
+}
+.pl-years li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.6rem minmax(0, 1fr);
+  gap: 1.6rem;
+  padding: 0.45rem 0;
+}
+.pl-years b {
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1.4;
+  color: var(--rd-strong);
+}
+.pl-years li::before,
+.pl-years li::after {
+  content: '';
+  position: absolute;
+  background: var(--rd-strong);
+}
+.pl-years li::before {
+  inset-inline-start: 4.35rem;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  opacity: 0.4;
+}
+.pl-years li::after {
+  inset-inline-start: calc(4.35rem - 4px);
+  top: 1rem;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
