@@ -497,3 +497,130 @@ test('a cup of one’s own: sign up, play, and both see the same standings', asy
   await expect(row).toContainText('1 played');
   await Promise.all([a, b].map((p) => p.context().close()));
 });
+
+test('a party of three stays together from Games to Brain Arena', async ({ browser, isMobile }) => {
+  const all = await people(browser, ['Ana', 'Bo', 'Cid'], isMobile);
+  const [a, b, c] = all as [Page, Page, Page];
+  await b.goto('/app?s=games');
+  await b.getByTestId('find-opponent').waitFor();
+  await a.goto('/app?s=games');
+  await a.getByTestId('tile-party').click();
+  await a.getByTestId('party-create').click();
+  await a.getByTestId('party-invite').click();
+  await a.getByTestId('party-ask').first().click();
+  // The invitation shows wherever the other one is, under a player name.
+  await expect(b.getByTestId('party-invitation')).toBeVisible();
+  await expect(b.getByTestId('party-invitation')).not.toContainText('Ana Demo');
+  await b.getByTestId('party-accept').click();
+  await a.getByRole('dialog', { name: 'Invite to your party' }).press('Escape');
+  await expect(a.getByTestId('party-member')).toHaveCount(2);
+
+  // The third one comes with the code, from Brain Arena.
+  const code = await a.getByTestId('party-code-text').innerText();
+  await c.goto('/app?s=brain');
+  await c.getByTestId('tile-party').click();
+  await c.getByTestId('party-code').fill(code);
+  await c.getByTestId('party-code-join').click();
+  for (const p of [a, c]) await expect(p.getByTestId('party-member')).toHaveCount(3);
+  await expect(c.getByTestId('party')).not.toContainText('Demo');
+  await expect(c.getByTestId('party-play-games')).toHaveCount(0);
+
+  const play = async (section: 'games' | 'brain', game: string) => {
+    await a.getByTestId(`party-play-${section}`).click();
+    await a.getByTestId(`pick-${game}`).click();
+    await a.getByTestId('party-size-3').click();
+    await a.getByTestId('battle-lobby').waitFor();
+    for (const p of [b, c]) await p.getByTestId('party-call-join').click();
+    await expect(a.getByTestId('battle-count')).toHaveText('3 of 3 here');
+  };
+  await play('games', 'ludo');
+  await Promise.all(all.map((p) => p.getByTestId('match-countdown').waitFor({ timeout: 25_000 })));
+
+  // Out of that game, and into the next one with the same people.
+  for (const p of [c, b, a]) {
+    await p.getByTestId('match-countdown').waitFor({ state: 'detached' });
+    // The last one's game is over as soon as the others are gone.
+    if (p !== a) {
+      await p.getByRole('button', { name: 'Leave game' }).click();
+      await p.getByRole('button', { name: 'Leave', exact: true }).click();
+    } else await p.getByTestId('match-after').waitFor();
+  }
+  await a.goto('/app?s=brain');
+  await a.getByTestId('tile-party').click();
+  await expect(a.getByTestId('party-member')).toHaveCount(3);
+  await play('brain', 'brain-quickcalc');
+  await Promise.all(all.map((p) => p.getByTestId('math-prompt').waitFor({ timeout: 40_000 })));
+  await Promise.all(all.map((p) => p.context().close()));
+});
+
+test('free places of a party’s room go to others only when the host says so', async ({
+  browser,
+  isMobile,
+}) => {
+  const all = await people(browser, ['Ana', 'Bo', 'Cid'], isMobile);
+  const [a, b, c] = all as [Page, Page, Page];
+  await a.goto('/app?s=games');
+  await a.getByTestId('tile-party').click();
+  await a.getByTestId('party-create').click();
+  const code = await a.getByTestId('party-code-text').innerText();
+  await b.goto('/app?s=games');
+  await b.getByTestId('tile-party').click();
+  await b.getByTestId('party-code').fill(code);
+  await b.getByTestId('party-code-join').click();
+  await expect(a.getByTestId('party-member')).toHaveCount(2);
+  await a.getByTestId('party-play-games').click();
+  await a.getByTestId('pick-ludo').click();
+  await a.getByTestId('party-size-3').click();
+  await b.getByTestId('party-call-join').click();
+  await expect(a.getByTestId('battle-count')).toHaveText('2 of 3 here');
+  await a.getByTestId('battle-fill').click();
+  await expect(a.getByTestId('battle-fill')).toHaveCount(0);
+  await battle(c, 'games', '3', 'ludo');
+  await Promise.all(all.map((p) => p.getByTestId('match-countdown').waitFor({ timeout: 25_000 })));
+  await Promise.all(all.map((p) => p.context().close()));
+});
+
+test('a third one watches when both players allow it, and sees their gaming profile', async ({
+  browser,
+  isMobile,
+}) => {
+  const all = await people(browser, ['Ana', 'Bo', 'Cid'], isMobile);
+  const [a, b, c] = all as [Page, Page, Page];
+  for (const p of [a, b]) {
+    await p.goto('/app?s=games');
+    await p.getByTestId('open-arena').click();
+    const box = p.getByTestId('pref-watchable');
+    await expect(box).toBeEnabled();
+    await expect(box).not.toBeChecked();
+    const saved = p.waitForResponse((r) => r.url().endsWith('/games/me/prefs') && r.ok());
+    await box.check();
+    await saved;
+  }
+  await meet([a, b], 'games', 'tictactoe');
+  await Promise.all([a, b].map((p) => p.getByTestId('game-room').waitFor()));
+  await c.goto('/app?s=games');
+  await c.getByTestId('tile-watch').click();
+  await c.getByTestId('watch-go').first().click();
+  await expect(c.getByTestId('watch-seat')).toHaveCount(2);
+  await expect(c.getByTestId('watch')).not.toContainText('Demo');
+  await c.getByTestId('watch-cheer').first().click();
+  await expect(a.getByTestId('watched-by')).toContainText('1 watching');
+  // A move shows on the viewer's board, who can't move there.
+  const x = await Promise.any(
+    [a, b].map((p) =>
+      p
+        .getByText('Your turn ·')
+        .first()
+        .waitFor({ state: 'attached', timeout: 20_000 })
+        .then(() => p),
+    ),
+  );
+  await x.getByRole('button', { name: /^Square 1/ }).click();
+  await expect(c.getByTestId('watch').getByRole('button', { name: /^Square 1, / })).toBeVisible();
+  await c.keyboard.press('Escape');
+  await c.keyboard.press('Escape');
+  await c.getByTestId('player-profile').first().click();
+  await expect(c.getByTestId('gaming-profile')).toContainText('win rate');
+  await expect(c.getByTestId('gaming-profile')).not.toContainText('Demo');
+  await Promise.all(all.map((p) => p.context().close()));
+});
