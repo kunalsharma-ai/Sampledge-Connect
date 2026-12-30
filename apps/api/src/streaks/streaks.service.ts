@@ -933,7 +933,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         doneAt: null,
         doneLabel: null,
       });
-      this.realtime.toUser(o.tenantId, o.userId, 'notification:new', toNotification(d));
+      if (!(await this.notifications.tell(o.tenantId, d))) return;
       void this.notifications
         .pushToUsers(
           o.tenantId,

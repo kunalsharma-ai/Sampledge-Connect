@@ -73,10 +73,12 @@ export function dueForPopup(
   mem: PopupMemory,
   now: number,
   busy: boolean,
+  /** MADP's limit for surveys and profiles. */
+  perDay: number = POPUPS_A_DAY,
 ): PanelNewsItem[] {
   if (mem.muted || busy) return [];
   const today = (mem.shown ?? []).filter((t) => t <= now && now - t < 86_400_000);
-  if (today.length >= POPUPS_A_DAY || today.some((t) => now - t < POPUP_GAP)) return [];
+  if (today.length >= perDay || today.some((t) => now - t < POPUP_GAP)) return [];
   return items.filter((i) => i.isNew && !((mem.popped?.[i.kind] ?? '') >= i.at));
 }
 export const afterPopup = (mem: PopupMemory, shown: PanelNewsItem[], now: number): PopupMemory => ({

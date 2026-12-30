@@ -198,6 +198,7 @@ const ICON: Partial<Record<LocalNotification['kind'], keyof typeof Ionicons.glyp
   follow_request: 'lock-closed',
   follow_accepted: 'heart',
   cpost_new: 'megaphone',
+  support_message: 'headset',
   cpost_share: 'megaphone',
   job_match: 'briefcase',
   job_application: 'briefcase',

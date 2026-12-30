@@ -77,6 +77,8 @@ hand in MADP only.
 ## Notifications
 
 Category **Jobs** in the settings: `job_match`, `job_application`, `job_answer`, `job_comment`, `job_interview`, `job_sent`, `job_share`.
+An application, an answer, a comment and an interview are heard; a matching job, a shared job and the receipt of an own application
+wait in the bell ([notifications](notifications.md)).
 
 `job_match` goes to members whose status badge says that they look for work ([profiles](profiles.md) → Status badge) when the job fits.
 Three a day at most; MADP can change the number or switch it off.

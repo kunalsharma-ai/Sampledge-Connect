@@ -1278,6 +1278,8 @@ export interface NotificationDoc extends TenantOwned {
   doneAt?: Date | null;
   /** Why it's done, shown as a chip (game invites: Accepted, Declined, Game over). */
   doneLabel?: string | null;
+  /** Only in the bell: no pop-up, sound or push (contracts notification-rules.ts). */
+  quiet?: boolean;
 }
 
 // ---- Games hub (docs/games-hub.md) ----

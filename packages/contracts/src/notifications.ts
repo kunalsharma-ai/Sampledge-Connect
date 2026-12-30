@@ -299,6 +299,9 @@ export const NOTIFICATION_KINDS = [
   // yours, `benefitnew:`, `benefitturn:` or `benefitreach:` for something you can have a look at.
   'benefit_order',
   'benefit_news',
+  // The Support Team wrote to you (docs/panel-network.md). `messageId` is `support`: one per person,
+  // replaced by the next, and never what the team wrote.
+  'support_message',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -363,6 +366,8 @@ export const NotificationSchema = z.object({
   doneAt: z.string().datetime().nullable().optional(),
   /** When you archived it: out of the list, kept until you delete it. */
   archivedAt: z.string().datetime().nullable().optional(),
+  /** Only in the bell: no pop-up and no sound (notification-rules.ts). */
+  quiet: z.boolean().optional(),
 });
 export type Notification = z.infer<typeof NotificationSchema>;
 

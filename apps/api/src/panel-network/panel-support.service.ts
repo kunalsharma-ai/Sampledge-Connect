@@ -111,6 +111,8 @@ const iso = (d: Date | null | undefined) => d?.toISOString() ?? null;
 export class PanelSupportService {
   /** Told when the team wrote, so the member hears of it with the dashboard closed (PanelAlertsService). */
   answered: (accountId: string) => void = () => undefined;
+  /** Told when the member opened the chat: its line in their bell is read too. */
+  read: (userId: string) => void = () => undefined;
 
   readonly chats: Collection<SupportChatDoc>;
   readonly messages: Collection<SupportMessageDoc>;
@@ -206,12 +208,14 @@ export class PanelSupportService {
     const a = await this.mineOn(ctx, panel);
     const c = await this.chats.findOne({ _id: a._id });
     const page = await this.page(a._id, before);
-    if (c?.memberUnread && !before)
+    if (c?.memberUnread && !before) {
+      this.read(ctx.userId);
       await this.chats.updateOne(
         // Not what came in after this page was read.
         { _id: a._id, 'last.at': c.last.at, 'news.at': c.news?.at ?? null } as never,
         { $set: { memberUnread: 0, memberSeenAt: new Date() } },
       );
+    }
     return {
       ...this.forMember(a.panel, c),
       seenAt: iso(c?.teamSeenAt),
@@ -291,14 +295,18 @@ export class PanelSupportService {
   }
 
   /** For the bell of the panel's dashboard: how many answers wait, and since when. */
-  async waitingFor(accountId: string): Promise<{ count: number; at: string } | null> {
+  async waitingFor(
+    accountId: string,
+  ): Promise<{ count: number; at: string; news: boolean } | null> {
     const c = await this.chats.findOne(
       { _id: accountId, memberUnread: { $gt: 0 } },
-      { projection: { memberUnread: 1, last: 1, news: 1 } },
+      { projection: { memberUnread: 1, last: 1, news: 1, quiet: 1 } },
     );
     if (!c) return null;
-    const at = c.news && c.news.at > c.last.at ? c.news.at : c.last.at;
-    return { count: c.memberUnread, at: at.toISOString() };
+    // The newest is a message to everybody.
+    const news = !!c.news && (!!c.quiet || c.news.at > c.last.at);
+    const at = news && c.news ? c.news.at : c.last.at;
+    return { count: c.memberUnread, at: at.toISOString(), news };
   }
 
   // ─── MADP ───────────────────────────────────────────────────────────────────

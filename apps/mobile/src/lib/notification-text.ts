@@ -20,6 +20,7 @@ const VERB: Record<NotificationKind, string> = {
   follow_request: 'asked to follow you',
   follow_accepted: 'accepted your follow request',
   cpost_new: 'has a new post',
+  support_message: 'sent you a message',
   cpost_share: 'shared a post with you',
   job_match: 'posted a job that fits you',
   job_application: 'is interested in your job',

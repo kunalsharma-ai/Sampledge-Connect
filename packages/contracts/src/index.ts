@@ -104,6 +104,7 @@ export * from './iconverse-svg.js';
 export * from './iconverse-edit.js';
 export * from './appearance.js';
 export * from './notification-prefs.js';
+export * from './notification-rules.js';
 export * from './notification-style.js';
 export * from './social-icons.js';
 export * from './scan-profile.js';

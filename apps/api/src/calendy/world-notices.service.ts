@@ -153,13 +153,13 @@ export class WorldNotices {
         })),
       );
       const own = new Map(rows.map((r) => [r.userId, r]));
-      for (const r of rows)
-        this.realtime.toUser(tenantId, r.userId, 'notification:new', toNotification(r));
+      const heard: string[] = [];
+      for (const r of rows) if (await this.notifications.tell(tenantId, r)) heard.push(r.userId);
       const reminder = kind === 'calendar_reminder';
       await this.notifications
         .pushToUsers(
           tenantId,
-          ids,
+          heard,
           pushTitle,
           reminder ? t : `${e.title}: ${t}`,
           { type: 'calendy', kind, ...target },

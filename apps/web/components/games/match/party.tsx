@@ -4,6 +4,7 @@
  * one game to the next. Who is in it, who leads and what it plays is always the server's word.
  */
 import * as React from 'react';
+import { useMatchRing } from './ring';
 import {
   Ban,
   Check,
@@ -630,6 +631,7 @@ export function PartyInviteCard({
   onLater: () => void;
 }) {
   const { answer, busy } = useInviteAnswer();
+  useMatchRing(`party:${i.id}`);
   return (
     <div
       className={corner}

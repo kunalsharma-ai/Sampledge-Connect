@@ -196,6 +196,22 @@ describe('team status (network)', () => {
     expect(r.members.map((m) => m.userId)).toEqual([bob.user.userId]);
     expect(r.members.map((m) => m.userId)).not.toContain(cat.user.userId);
 
+    // Nobody is told that a connection came online: the list shows it.
+    const heard: unknown[] = [];
+    const seen = await connect(h, ann.accessToken);
+    seen.on('presence:online', (e: unknown) => heard.push(e));
+    const online = nextEvent(
+      seen,
+      'presence:update',
+      (x: PresenceView) => x.userId === bob.user.userId && x.status !== 'offline',
+    );
+    const there = await connect(h, bob.accessToken);
+    await online;
+    await sleep(500);
+    expect(heard).toEqual([]);
+    there.disconnect();
+    seen.disconnect();
+
     await api(h, 'PUT', `/v1/network/blocks/${bob.user.userId}`, { token: ann.accessToken });
     expect((await team(ann)).members).toEqual([]);
   });

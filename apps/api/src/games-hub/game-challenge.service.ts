@@ -212,6 +212,20 @@ export class GameChallengeService implements OnModuleInit, OnApplicationShutdown
           preview: `${hubGameTitle(game.id)}: tap to answer in the next 10 minutes`,
         })
         .catch((e) => this.log.warn(`notify ${doc._id}: ${String(e)}`));
+    } else {
+      // They are here, maybe in another tab: the card is on the screen already, this is heard outside it.
+      const card = (await this.people.cards(ctx.tenantId, [ctx.userId], null)).get(ctx.userId)!;
+      const id = `challenge:${doc._id}`;
+      void this.notifications
+        .pushToUsers(
+          ctx.tenantId,
+          [them],
+          `⚔️ ${card.name} challenges you`,
+          `${hubGameTitle(game.id)}: tap to answer`,
+          { type: 'game', kind: 'game_waiting', messageId: id, roomId: id },
+          { category: 'games' },
+        )
+        .catch((e) => this.log.warn(`push ${doc._id}: ${String(e)}`));
     }
     return this.mine(ctx);
   }

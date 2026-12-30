@@ -28,6 +28,7 @@ import {
 import { PALETTES, THEMES, paletteTheme, type PaletteId } from '@sampledge/design-tokens';
 import { Button, Switch, TimeSelect, cn, useToast } from '@sampledge/ui';
 import { useAppearance } from '@/lib/appearance';
+import { useTeenPrefs } from './teen-prefs';
 import { usePreview } from '@/lib/call-sounds';
 import { useConnect, useDashboardAlerts } from '@/lib/connect';
 import { useAuth } from '@/lib/auth';
@@ -67,16 +68,17 @@ function Row({
 
 /** What a member of a panel can hear about, by the section it comes from. */
 const KINDS: { id: NotificationCategory; label: string; from?: ConnectSection }[] = [
+  { id: 'support', label: 'Support Team' },
   { id: 'messages', label: 'Messages', from: 'messages' },
   { id: 'mentions', label: 'Replies to you', from: 'messages' },
   { id: 'connections', label: 'Connection requests', from: 'network' },
-  { id: 'followers', label: 'New followers', from: 'network' },
-  { id: 'reactions', label: 'Likes on your status', from: 'network' },
-  { id: 'celebrations', label: 'Birthdays and wishes', from: 'celebration' },
+  { id: 'celebrations', label: 'Birthday wishes for you', from: 'celebration' },
   { id: 'reminders', label: 'Calendar reminders', from: 'my-calendar' },
   { id: 'games', label: 'Games', from: 'games' },
+  { id: 'community_posts', label: 'New Community Posts', from: 'community-posts' },
+  { id: 'jobs', label: 'Jobs', from: 'jobs' },
+  { id: 'benefits', label: 'Your rewards', from: 'rewards-benefits' },
   { id: 'streaks', label: 'Streaks', from: 'streaks-rewards' },
-  { id: 'achievements', label: 'Achievements and rewards', from: 'streaks-rewards' },
 ];
 
 /** Shown where the dashboard passes its news on; off stops the pop-ups, the bell keeps them. */
@@ -86,7 +88,7 @@ function PanelNewsSwitch() {
   return (
     <Row
       label="New surveys and profiles"
-      hint="A small pop-up when your panel has something new for you, a few times a day at most. Off: it only waits in the bell. This is for this browser."
+      hint="A small pop-up with a soft sound when your panel has something new for you, a few times a day at most and never at night. Off: it only waits in the bell. This is for this browser."
     >
       <Switch
         label="New surveys and profiles"
@@ -97,17 +99,32 @@ function PanelNewsSwitch() {
   );
 }
 
-/** Teens play alone and hear from nobody, so the news of their panel is all there is to set. */
+/** Teens play alone and hear from nobody else: the news of their panel and the answers of the Support Team. */
 export function TeenNotificationPage() {
-  const news = usePanelNews(useAuth().session!.user.userId);
-  return news.on ? (
-    <ul className={cn(box, 'py-1 sm:py-1')} data-testid="connect-notifications">
+  const { prefs, save } = useTeenPrefs();
+  const { toast } = useToast();
+  const c = prefs.categories.support;
+  return (
+    <ul
+      className={cn(box, 'divide-y divide-border py-1 sm:py-1')}
+      data-testid="connect-notifications"
+    >
+      <Row
+        label="Support Team"
+        hint="A pop-up with a sound when the team answers you. Off: the answer waits for you under Support."
+      >
+        <Switch
+          label="Support Team"
+          checked={c.inApp || c.push}
+          onChange={(on) =>
+            void save({ categories: { support: { inApp: on, push: on } } }).catch((e: Error) =>
+              toast({ title: 'That didn’t work', description: e.message, tone: 'danger' }),
+            )
+          }
+        />
+      </Row>
       <PanelNewsSwitch />
     </ul>
-  ) : (
-    <p className={cn(box, 'text-label font-normal text-text-muted')}>
-      There is nothing to set here. Answers from the support team wait for you under Support.
-    </p>
   );
 }
 
@@ -322,7 +339,9 @@ export function NotificationPage() {
       <section className={box} aria-label="What you hear about">
         <h3 className="text-label font-semibold text-text">What you hear about</h3>
         <p className="mt-0.5 text-meta text-text-muted">
-          News about the safety of your account always reaches you.
+          News about the safety of your account always reaches you. New posts, jobs, rewards and
+          streaks make a sound only a few times a day and never at night. Likes, followers,
+          birthdays and results wait in the bell.
         </p>
         <ul className="mt-1 divide-y divide-border">
           {kinds.map(({ id, label }) => {

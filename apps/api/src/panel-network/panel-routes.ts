@@ -83,7 +83,7 @@ const ROUTES: PanelRoute[] = [
   { methods: 'GET PUT', path: '/v1/me/status' },
   { methods: 'PUT', path: '/v1/me/dnd-schedule' },
   { methods: 'GET PUT', path: '/v1/me/presence-settings' },
-  { methods: 'GET PUT', path: '/v1/me/notification-prefs' },
+  { methods: 'GET PUT', path: '/v1/me/notification-prefs', open: 'teen' },
   { methods: 'GET PUT', path: '/v1/me/chat-prefs' },
   // How chats and the whole app look: for all chats, for one, one's own themes and pictures.
   { methods: 'GET PUT DELETE', path: '/v1/me/chat-theme' },

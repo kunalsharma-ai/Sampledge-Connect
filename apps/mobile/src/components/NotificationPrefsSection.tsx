@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
 import { router } from 'expo-router';
 import {
+  NETWORK_SILENT_CATEGORIES,
   NOTIFICATION_CATEGORIES,
   NOTIFICATION_PREVIEW_INFO,
   NOTIFICATION_PREVIEW_MODES,
@@ -34,7 +35,9 @@ export function NotificationPrefsSection({ work }: { work: boolean }) {
   const [prefs, save] = useNotificationPrefs();
   const { engine } = useWorkspace();
   const [open, setOpen] = useState<NotificationCategory | null>(null);
-  const categories = NOTIFICATION_CATEGORIES.filter((x) => !x.workOnly || work);
+  const categories = NOTIFICATION_CATEGORIES.filter((x) =>
+    work ? x.id !== 'support' : !x.workOnly && !NETWORK_SILENT_CATEGORIES.includes(x.id),
+  );
   const toggle = (label: string, value: boolean, onChange: (v: boolean) => void, hint?: string) => (
     <View style={styles.row} key={label}>
       <View style={{ flex: 1, gap: 2 }}>
