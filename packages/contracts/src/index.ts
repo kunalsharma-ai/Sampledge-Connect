@@ -141,6 +141,7 @@ export * from './feature-control.js';
 export * from './platform-directory.js';
 export * from './platform-clients.js';
 export * from './email.js';
+export * from './email-key.js';
 export * from './team-status.js';
 export * from './compliance.js';
 export * from './games.js';

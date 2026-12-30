@@ -64,6 +64,7 @@ import * as insight from '../insights/insight-events.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 import { sendSms } from '../integration-settings/sms.js';
 import { NetworkTenant } from './network-tenant.js';
+import { EmailKeys } from './email-keys.service.js';
 import { NetworkPolicyService } from './network-policy.service.js';
 import { NetworkGate, closedReason } from './network-gate.js';
 import { SafetyService } from '../safety/safety.service.js';
@@ -128,6 +129,7 @@ export class NetworkService {
     private readonly mailer: MailerService,
     private readonly panel: PanelAccess,
     private readonly console: NetworkSettingsService,
+    private readonly emails: EmailKeys,
   ) {}
 
   // ─── helpers ────────────────────────────────────────────────────────────────
@@ -530,6 +532,7 @@ export class NetworkService {
         net.network_profiles.deleteMany({ _id: own._id }),
         net.memberships.deleteMany({ userId: own.userId }),
         net.users.deleteMany({ _id: own.userId }),
+        this.emails.move(own.userId, personal.userId),
       ]);
     }
     const tenant = await this.db.tenants.findOne({ _id: ctx.tenantId });
@@ -591,6 +594,15 @@ export class NetworkService {
     });
     if (!profile) {
       if (req.handle) await this.assertHandleFree(net, req.handle);
+      const key = await this.emails.keyOf(user.email);
+      const owner = await this.emails.owner(key);
+      // They have an account of their own with this e-mail: that one is opened, not a second one.
+      if (owner && owner.source !== 'work')
+        throw new AppError(
+          'CONFLICT',
+          'You already have a SampConnect account with this email. Join it to your work account instead of opening a second one.',
+          { reason: 'same_person' },
+        );
       const handle = req.handle ?? (await this.uniqueHandle(net, user.displayName));
       const now = new Date();
       const netUser = await net.users.insertOne({
@@ -657,6 +669,7 @@ export class NetworkService {
           profile = raced;
         } else throw e;
       }
+      await this.emails.claim(key, profile.userId, 'work');
       await this.auditBoth(
         profile,
         'network.linked',
@@ -735,6 +748,22 @@ export class NetworkService {
           'An account with that email already exists. Sign in instead.',
         );
       throw e;
+    }
+    // The same mailbox in another spelling is the same account. After the row, so of two sign-ups at
+    // the same moment one always sees the other.
+    const key = await this.emails.keyOf(a.email);
+    const taken = await this.emails.claim(key, user._id, 'signup').catch(async (e: unknown) => {
+      await net.users.deleteMany({ _id: user._id });
+      throw e;
+    });
+    if (taken) {
+      await net.users.deleteMany({ _id: user._id });
+      // Never says what kind of account it is: whoever types an address must not learn that.
+      throw new AppError(
+        'CONFLICT',
+        'An account with that email already exists. Sign in instead.',
+        { reason: 'account_exists' },
+      );
     }
     await net.memberships.insertOne({
       userId: user._id,
