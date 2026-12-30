@@ -1,3 +1,4 @@
+import { useMatchRing } from './useMatchRing';
 import { Ionicons } from '@expo/vector-icons';
 import {
   anyGameById,
@@ -349,9 +350,7 @@ function OfferCard({
   const total = useRef(Math.max(1, offer.expiresAt - state.serverNow)).current;
   const left = Math.max(0, offer.expiresAt - now);
   const secs = Math.ceil(left / 1000);
-  useEffect(() => {
-    if (Platform.OS !== 'web') Vibration.vibrate([0, 80, 60, 80]);
-  }, []);
+  useMatchRing(`match:${offer.offerId}`, !offer.accepted);
   const go = async (accept: boolean, swap = false) => {
     setBusy(true);
     try {

@@ -605,7 +605,7 @@ export class JourneyStore {
         createdAt: new Date(),
         readAt: null,
       });
-      this.realtime.toUser(o.tenantId, o.userId, 'notification:new', toNotification(d));
+      if (!(await this.notifications.tell(o.tenantId, d))) return;
       void this.notifications
         .pushToUsers(
           o.tenantId,

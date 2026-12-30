@@ -585,6 +585,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
       await free([order[0]!]);
       return order[1] === me.userId ? 'busy-me' : 'busy';
     }
+    let offerId: string;
     try {
       if (
         !(await this.people.mayPair(tenantId, me.userId, them.userId, game)) ||
@@ -608,6 +609,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
         expiresAt: new Date(Date.now() + OFFER_MS),
         createdAt: at,
       });
+      offerId = doc._id;
       const took = await t.game_seekers.updateMany(
         { userId: { $in: order }, state: 'claimed', claimedAt: at },
         { $set: { state: 'offered', offerId: doc._id, claimedAt: null, note: null } },
@@ -622,6 +624,23 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
       throw e;
     }
     await this.tell(tenantId, order);
+    // The search goes on in the background: whoever looks at something else hears it there. A tab in
+    // front shows its own card instead (notification-center.tsx).
+    void this.notifications
+      .pushToUsers(
+        tenantId,
+        order,
+        '⚔️ Opponent found',
+        `${hubGameTitle(game)}: tap to accept`,
+        {
+          type: 'game',
+          kind: 'game_waiting',
+          messageId: `match:${offerId}`,
+          roomId: `match:${offerId}`,
+        },
+        { category: 'games' },
+      )
+      .catch((e) => this.log.warn(`offer push ${offerId}: ${String(e)}`));
     return 'offered';
   }
 

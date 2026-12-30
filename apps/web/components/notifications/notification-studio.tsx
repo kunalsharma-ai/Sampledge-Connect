@@ -30,6 +30,7 @@ import {
   NOTIFICATION_ACCENTS,
   NOTIFICATION_APPEAR_DELAYS,
   NOTIFICATION_BACKGROUNDS,
+  NETWORK_SILENT_CATEGORIES,
   NOTIFICATION_CATEGORIES,
   NOTIFICATION_CATEGORY_GROUPS,
   NOTIFICATION_CORNERS,
@@ -1425,7 +1426,11 @@ function KindsTab({ onPreview }: { onPreview: (c: NotificationCategory) => void 
       </p>
       {NOTIFICATION_CATEGORY_GROUPS.map((g) => {
         const list = NOTIFICATION_CATEGORIES.filter(
-          (c) => c.group === g.id && (!c.workOnly || space === 'work'),
+          (c) =>
+            c.group === g.id &&
+            (space === 'work'
+              ? c.id !== 'support'
+              : !c.workOnly && !NETWORK_SILENT_CATEGORIES.includes(c.id)),
         );
         if (!list.length) return null;
         return (

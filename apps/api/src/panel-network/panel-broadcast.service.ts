@@ -82,7 +82,7 @@ const onlyTwice = (e: unknown) => {
 @Injectable()
 export class PanelBroadcastService implements OnModuleInit, OnApplicationShutdown {
   /** Told after each batch, for the browsers of these members (PanelAlertsService). */
-  announced: (userIds: string[]) => Promise<void> = async () => undefined;
+  announced: (userIds: string[], broadcastId: string) => Promise<void> = async () => undefined;
 
   private readonly broadcasts: Collection<BroadcastDoc>;
   private timer: NodeJS.Timeout | null = null;
@@ -323,7 +323,7 @@ export class PanelBroadcastService implements OnModuleInit, OnApplicationShutdow
       await this.write(b, accounts);
       cursor = rows.at(-1)!._id;
       if (!(await this.keep(b, claim, { cursor }, accounts.length))) return;
-      if (users.length) await this.announced(users).catch(() => undefined);
+      if (users.length) await this.announced(users, b._id).catch(() => undefined);
     }
   }
 

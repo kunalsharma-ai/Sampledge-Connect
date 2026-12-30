@@ -30,8 +30,10 @@ show. Nobody is put into such a community because of the panel they come from.
 
 The bell, category **Community posts** in the settings (`cpost_new`, `cpost_share`). MADP chooses for each post whether to tell.
 
-- Members who follow one of its communities.
-- Members of the member types that MADP gave to a community, unless they unfollowed it. A `careful` community has no member types.
+- Every adult who can open the section, except who stopped following the community.
+- Of a `careful` community (Patient, Caregiver) only who follows it, and the notification says no more than "New post in a community you
+  follow".
+- It is heard three times a day at most and not at night; the rest waits in the bell ([notifications](notifications.md)).
 - Nobody twice, not when a post is changed, and nobody after it is hidden or deleted.
 
 ## Files

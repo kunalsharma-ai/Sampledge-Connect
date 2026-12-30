@@ -111,6 +111,7 @@ export const NOTIFICATION_CATEGORY_IDS = [
   'achievements',
   'communities',
   'announcements',
+  'support',
   'security',
 ] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORY_IDS)[number];
@@ -399,6 +400,14 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     // On outside the app by default too (Kunal 2026-12-16: every kind reaches the browser).
   },
   {
+    id: 'support',
+    group: 'app',
+    generic: 'Support Team',
+    name: 'Support Team',
+    description: 'The Support Team answers you or has news for everybody.',
+    tone: 'tone-chime',
+  },
+  {
     id: 'security',
     group: 'app',
     generic: 'Security alert',
@@ -596,6 +605,7 @@ const SPLIT_FROM: Partial<Record<NotificationCategory, NotificationCategory>> = 
   stories: 'posts',
   achievements: 'celebrations',
   streaks: 'games',
+  support: 'messages',
 };
 
 function withSplitCategories(raw: unknown): unknown {
@@ -746,6 +756,7 @@ const KIND_CATEGORY: Partial<
   social_failed: 'publishing',
   social_action: 'publishing',
   social_review: 'publishing',
+  support_message: 'support',
   security_sign_in: 'security',
   safety_notice: 'security',
   account_status: 'security',
@@ -1247,10 +1258,17 @@ export interface InAppPlan {
 export function planInAppNotification(
   prefs: NotificationPrefs,
   input: InAppNotificationInput,
-  opts: { dnd?: boolean; now?: Date; test?: boolean } = {},
+  opts: {
+    dnd?: boolean;
+    now?: Date;
+    test?: boolean;
+    /** Safety of the account: heard whatever is switched off or muted. */
+    always?: boolean;
+  } = {},
 ): InAppPlan {
   const cat = prefs.categories[input.category];
-  const priorityPerson = !!input.actorId && prefs.priorityUserIds.includes(input.actorId);
+  const priorityPerson =
+    !!opts.always || (!!input.actorId && prefs.priorityUserIds.includes(input.actorId));
   const priority: NotificationPriority = priorityPerson ? 'high' : cat.priority;
   const mode = previewModeFor(prefs, input.category, { isGroup: input.isGroup });
   const text = shapePreview(mode, input, prefs.content);
@@ -1283,7 +1301,7 @@ export function planInAppNotification(
   }
   if (!priorityPerson && input.actorId && prefs.content.hiddenSenderIds.includes(input.actorId))
     return { ...base, reason: 'hidden-person' };
-  if (!cat.inApp) return { ...base, reason: 'kind-off' };
+  if (!cat.inApp && !opts.always) return { ...base, reason: 'kind-off' };
   const now = opts.now ?? new Date();
   if (!priorityPerson && muteCovers(prefs, input.category)) {
     if (prefs.mutedUntil && Date.parse(prefs.mutedUntil) > now.getTime())
@@ -1291,7 +1309,7 @@ export function planInAppNotification(
     if (isMutedNow(prefs, now)) return { ...base, reason: 'quiet' };
   }
   const quietByDnd = !!opts.dnd && !priorityPerson;
-  const banner = prefs.popups && priority !== 'low';
+  const banner = opts.always || (prefs.popups && priority !== 'low');
   return {
     ...base,
     banner,

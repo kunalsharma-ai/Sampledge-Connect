@@ -181,6 +181,10 @@ export function NotificationBanner() {
   useEffect(
     () =>
       engine.events.on('notification', (n) => {
+        // Only for the bell (contracts notification-rules.ts).
+        if (n.quiet) return;
+        // An opponent, a challenge or an invitation has its own card, with its own sound.
+        if (/^(match|challenge|party):/.test(n.messageId)) return;
         if (n.conversationId && path.current === `/conversation/${n.conversationId}`) return;
         // You are in it already; the broadcast itself asks, with its own buttons.
         if (liveToJoin(n) && path.current === `/live/${n.liveId}`) return;

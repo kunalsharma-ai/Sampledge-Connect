@@ -811,7 +811,7 @@ export class CalendyService implements OnModuleInit, OnModuleDestroy {
       createdAt: new Date(),
       readAt: null,
     });
-    this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+    if (!(await this.notifications.tell(tenantId, d))) return;
     const fromSomeone = kind === 'calendar_invite' || kind === 'calendar_update';
     void this.notifications
       .pushToUsers(
