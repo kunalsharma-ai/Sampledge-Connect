@@ -47,13 +47,14 @@ export const SAM_TERMS: readonly TextSection[] = [
     title: 'Your profile: what is shown and how it is used',
     points: [
       'Your profile starts with your name, photo, city and country from your panel account.',
-      'The other basic details you gave your panel, such as your birthday, contact details, education and occupation, are copied into My Profile when you join, so you do not type them again. Only you see them, until you open a line to others yourself. You can change them there.',
+      'The other basic details you gave your panel, such as your birthday, contact details, education and work, are copied into My Profile when you join, so you do not type them again. Only you see them, until you open a line to others yourself. You can change them there.',
+      'If you are a member as a business or healthcare professional, your career details, such as your job title, company, department, industry, speciality and experience, are shown to everyone on SampConnect from the start, and people can find you by them. You can hide or change each of them in My Profile at any time. The career details of all other members stay hidden until they open them.',
       'Everything else, such as a headline, skills or interests, is there only if you add it.',
       'Everyone on SampConnect can find your name and what you choose to show. You decide who sees each part.',
       'Your interests, skills, industry and place are used to suggest people to you, and you to them.',
       'A blue tick means that a member’s Work, Social and Spare time profile is complete. It is not a check of who somebody is.',
       'A job title or profession on a profile is what the member says about themselves, unless it is marked as checked.',
-      'Your email address, phone number, birthday and home address can be opened to your accepted connections at most, and only by you. They are never open to everyone.',
+      'Your email addresses, also the one from work, your phone number, birthday and home address can be opened to your accepted connections at most, and only by you. They are never open to everyone.',
       'If you care for somebody or live with a condition, this is shown only if you say yes to it yourself, and you can take it back at any time.',
       'Your survey answers and your survey rewards are never copied to SampConnect, and neither are your health answers. Which panel you belong to is not shown to other members.',
     ],
@@ -216,7 +217,7 @@ export const SAM_FAQ: readonly Faq[] = [
     id: 'basics',
     question: 'Why is my profile already partly filled in?',
     answer:
-      'The basic details you gave your panel are copied into My Profile when you join, so you do not type them again. Only you see them until you open a line to others. Survey answers and health answers are never copied.',
+      'The basic details you gave your panel are copied into My Profile when you join, so you do not type them again. Only you see them until you open a line to others. The exception is the career of business and healthcare professionals (job title, company, department and so on): everyone sees it until you hide it. Survey answers and health answers are never copied.',
   },
   {
     id: 'status',

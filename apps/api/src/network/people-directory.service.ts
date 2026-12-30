@@ -63,7 +63,12 @@ const OPTION_SOURCE: Record<PeopleOptionsQuery['field'], [string, string, string
   countries: [':n:', 'discovery.country', 'discovery.country'],
   regions: [':r:', 'discovery.region', 'discovery.d.region'],
   cities: [':c:', 'discovery.city', 'discovery.d.city'],
-  industries: [':ind:', 'discovery.industry', 'discovery.d.industry'],
+  industries: [':ind:', 'discovery.career.industry', 'discovery.career.industry'],
+  titles: [':jt:', 'discovery.career.title', 'discovery.career.title'],
+  departments: [':dep:', 'discovery.career.department', 'discovery.career.department'],
+  sectors: [':sec:', 'discovery.basics.sector', 'discovery.basics.sector'],
+  professions: [':prof:', 'discovery.basics.profession', 'discovery.basics.profession'],
+  specialities: [':spec:', 'discovery.basics.specialisation', 'discovery.basics.specialisation'],
   experience: [':e:', 'discovery.basics.experience', 'discovery.basics.experience'],
   languages: [':l:', 'discovery.basics.preferredLanguage', 'discovery.basics.preferredLanguage'],
   skills: [':k:', '', ''],
@@ -109,7 +114,12 @@ function filtersOf(q: z.output<typeof ConnectPeopleQuerySchema>): object[] {
     ...within(':c:', q.cities),
     ...mark(':a:', q.attributes),
     ...(q.status.length ? [statusFilter(q.status)] : []),
+    ...mark(':jt:', q.titles),
+    ...mark(':dep:', q.departments),
     ...mark(':ind:', q.industries),
+    ...mark(':sec:', q.sectors),
+    ...mark(':prof:', q.professions),
+    ...mark(':spec:', q.specialities),
     ...mark(':e:', q.experience),
     ...mark(':k:', q.skills),
     ...mark(':l:', q.languages),
@@ -375,6 +385,8 @@ export class PeopleDirectoryService {
     if ((q.field === 'regions' || q.field === 'cities') && !cc.length) return [];
     const [prefix, value, label] = OPTION_SOURCE[q.field];
     const many = q.field === 'skills';
+    // The same words in capitals and in small letters are one value.
+    const same = /^discovery\.(career|basics)\./.test(value);
     const marks = cc.length && prefix.length === 3 ? cc.map((c) => `${prefix}${c}:`) : [prefix];
     const rows = await net.network_profiles
       .aggregate<{ _id: string; label: string; n: number }>([
@@ -400,7 +412,15 @@ export class PeopleDirectoryService {
               { $match: { w: /^:k:/ } },
               { $group: { _id: { $substrCP: ['$w', 3, 80] }, n: { $sum: 1 } } },
             ]
-          : [{ $group: { _id: `$${value}`, label: { $first: `$${label}` }, n: { $sum: 1 } } }]),
+          : [
+              {
+                $group: {
+                  _id: same ? { $toLower: `$${value}` } : `$${value}`,
+                  label: { $first: `$${label}` },
+                  n: { $sum: 1 },
+                },
+              },
+            ]),
         ...(q.q ? [{ $match: { _id: new RegExp(`(^|\\s)${escapeRe(q.q)}`, 'i') } }] : []),
         { $sort: { n: -1, _id: 1 } },
         { $limit: 300 },
