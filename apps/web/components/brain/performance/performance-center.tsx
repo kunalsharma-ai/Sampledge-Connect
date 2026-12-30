@@ -2,7 +2,10 @@
 import * as React from 'react';
 import { BarChart3, Info, Settings2, Trophy } from 'lucide-react';
 import {
-  BRAIN_LEVELS,
+  BRAIN_RATING_MAX_LOSS,
+  BRAIN_RATING_TOP,
+  DIFFICULTIES,
+  rankColors,
   CHALLENGE_LENGTHS,
   PERF_CATEGORY_INFO,
   PERF_LEVELS,
@@ -15,6 +18,8 @@ import {
   type PerfMode,
 } from '@sampledge/contracts';
 import { Dialog, DialogContent, StateView, cn } from '@sampledge/ui';
+import { PlayerRankCard } from '../../ranks/rank-card';
+import { rankStep } from '@/lib/player-ranks';
 import { useBrainPerfApi, useBrainPerfLive } from '@/lib/brain-performance';
 import {
   CategoryCard,
@@ -28,7 +33,7 @@ import {
 } from './parts';
 import { PerfLeaderboard } from './leaderboard';
 import { PerfAdmin } from './admin';
-import { LevelLadder, SkillGrid } from './progress';
+import { SkillGrid } from './progress';
 import './performance.css';
 
 type Tab = 'overview' | 'leaderboard' | 'admin';
@@ -121,7 +126,9 @@ function Overview({
   onGame?: (id: string) => void;
 }) {
   const s = data.snapshot;
-  const lvl = BRAIN_LEVELS[data.progress.level.level - 1]!;
+  const lvl = rankStep('brain', data.progress.level.level);
+  const [from, to] = rankColors('brain', lvl.art);
+  const colors: [string, string] = [from, to];
   const form = PERF_LEVEL_INFO[s.level.level];
   const index = useCountUp(s.index);
   const [period, setPeriod] = React.useState<'weekly' | 'monthly'>('weekly');
@@ -132,7 +139,7 @@ function Overview({
       {/* 1. Personal performance overview */}
       <section
         className="bp-hero rounded-[2rem] border border-border p-5 md:p-8"
-        style={{ ['--bp-a' as string]: lvl.colors[0], ['--bp-b' as string]: lvl.colors[1] }}
+        style={{ ['--bp-a' as string]: colors[0], ['--bp-b' as string]: colors[1] }}
         data-testid="bp-hero"
       >
         <div className="relative grid items-center gap-6 lg:grid-cols-[1fr_auto_1fr]">
@@ -159,7 +166,7 @@ function Overview({
             <div className="text-meta font-bold uppercase tracking-[0.25em] text-text-muted">
               Game-based brain performance
             </div>
-            <ScoreRing id="hero" value={s.index} colors={lvl.colors} size={250} stroke={18}>
+            <ScoreRing id="hero" value={s.index} colors={colors} size={250} stroke={18}>
               <div>
                 <div
                   className="text-[2.6rem] font-black leading-none tabular-nums"
@@ -170,18 +177,18 @@ function Overview({
                 </div>
                 <div
                   className="mt-1 text-meta font-extrabold uppercase tracking-widest"
-                  style={{ color: lvl.colors[0] }}
+                  style={{ color: colors[0] }}
                 >
-                  {lvl.label}
+                  {lvl.title}
                 </div>
               </div>
             </ScoreRing>
             <div className="flex flex-wrap items-center justify-center gap-2">
               <span
                 className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-label font-bold text-white shadow"
-                style={{ background: `linear-gradient(90deg, ${lvl.colors[0]}, ${lvl.colors[1]})` }}
+                style={{ background: `linear-gradient(90deg, ${colors[0]}, ${colors[1]})` }}
               >
-                {lvl.badge} {data.progress.xp.toLocaleString('en')} Brain XP
+                {data.progress.xp.toLocaleString('en')} Brain XP
               </span>
               <span
                 className="rounded-full border border-border bg-surface px-3 py-1 text-label"
@@ -254,7 +261,7 @@ function Overview({
           </div>
         </div>
         <div className="mt-6">
-          <LevelLadder progress={data.progress} />
+          <PlayerRankCard system="brain" />
         </div>
       </section>
 
@@ -509,31 +516,21 @@ function HowItWorks({ data }: { data: BrainPerfMe }) {
         <b>not a validated IQ result</b>.
       </p>
       <p>
-        <b>5. Brain XP and the ten levels.</b> Every verified game adds XP for correct answers,
-        accuracy and pace, multiplied by difficulty, plus bonuses for wins in a row, daily
-        challenges and beating your own best (at most {data.progress.dailyCap} a day). Higher levels
-        also ask you to try more of the eight skills. XP never goes down.
+        <b>5. Rank.</b> Your rating goes from 0 to 1,000. Every checked round moves it a part of the
+        way towards what that round was worth: at most{' '}
+        {DIFFICULTIES.map((d, i) => (
+          <React.Fragment key={d}>
+            {i ? ', ' : ''}
+            {BRAIN_RATING_TOP[d]} on {d}
+          </React.Fragment>
+        ))}
+        . A miss costs up to {BRAIN_RATING_MAX_LOSS}, only on a level as high as your rating.
+        Different games open the higher ranks.
       </p>
-      <table className="w-full text-meta">
-        <thead>
-          <tr className="text-left text-text-muted">
-            <th>Level</th>
-            <th>Brain XP</th>
-            <th>Skills tried</th>
-          </tr>
-        </thead>
-        <tbody>
-          {BRAIN_LEVELS.map((l) => (
-            <tr key={l.id}>
-              <td>
-                {l.badge} {l.label}
-              </td>
-              <td>{l.minXp.toLocaleString('en')}+</td>
-              <td>{l.minSkills || '–'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <p>
+        <b>Brain XP</b> counts every correct answer (at most {data.progress.dailyCap} a day) and
+        never goes down.
+      </p>
       <p>
         <b>6. Recent form</b> looks only at the last {r.windowDays} days and needs every threshold
         at once, so it can go up and down:

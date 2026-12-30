@@ -1,5 +1,5 @@
 import {
-  BRAIN_LEVELS,
+  rankColors,
   PERF_BOARDS,
   PERF_CATEGORY_INFO,
   PERF_LEVEL_INFO,
@@ -26,7 +26,9 @@ import { useTheme } from '../../../theme/ThemeProvider';
 import { PersonAvatar } from '../../Avatar';
 import { PersonLink } from '../../PersonLink';
 import { Text } from '../../Text';
-import { LevelLadder, SkillList } from './Progress';
+import { SkillList } from './Progress';
+import { rankStep } from '../../../lib/playerRanks';
+import { PlayerRankCard } from '../../ranks/PlayerRankCard';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -233,7 +235,9 @@ function Overview({
   const { theme } = useTheme();
   const c = theme.colors;
   const s = data.snapshot;
-  const lvl = BRAIN_LEVELS[data.progress.level.level - 1]!;
+  const lvl = rankStep('brain', data.progress.level.level);
+  const [from, to] = rankColors('brain', lvl.art);
+  const colors: [string, string] = [from, to];
   const T = s.totals;
   const [period, setPeriod] = useState<'weekly' | 'monthly'>('weekly');
   const stats: [string, string, string][] = [
@@ -256,33 +260,33 @@ function Overview({
   return (
     <>
       <LinearGradient
-        colors={[`${lvl.colors[0]}44`, `${lvl.colors[1]}11`, c.surface]}
+        colors={[`${colors[0]}44`, `${colors[1]}11`, c.surface]}
         style={[styles.hero, { borderColor: c.border }]}
         testID="bp-hero"
       >
         <Text variant="overline" tone="muted" style={{ textAlign: 'center' }}>
           GAME-BASED BRAIN PERFORMANCE
         </Text>
-        <Ring id="hero" value={s.index} size={210} stroke={16} colors={lvl.colors}>
+        <Ring id="hero" value={s.index} size={210} stroke={16} colors={colors}>
           <Text style={{ fontSize: 48, fontWeight: '900', color: c.text }}>
             {s.index == null ? '–' : Math.round(s.index)}
             <Text variant="heading" tone="muted">
               /100
             </Text>
           </Text>
-          <Text variant="label" style={{ color: lvl.colors[0], fontWeight: '800' }}>
-            {lvl.label.toUpperCase()}
+          <Text variant="label" style={{ color: colors[0], fontWeight: '800' }}>
+            {lvl.title.toUpperCase()}
           </Text>
         </Ring>
         <View style={styles.row}>
           <LinearGradient
-            colors={lvl.colors}
+            colors={colors}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={styles.pill}
           >
             <Text variant="label" style={{ color: '#fff', fontWeight: '700' }}>
-              {lvl.badge} {data.progress.xp.toLocaleString('en')} Brain XP
+              {data.progress.xp.toLocaleString('en')} Brain XP
             </Text>
           </LinearGradient>
           <View style={[styles.pill, { borderColor: c.border, borderWidth: 1 }]}>
@@ -293,7 +297,7 @@ function Overview({
           {data.iqStyleLabel}
           {s.provisional ? ' · early estimate' : ''}
         </Text>
-        <LevelLadder progress={data.progress} />
+        <PlayerRankCard system="brain" />
       </LinearGradient>
 
       <View style={styles.grid}>
@@ -633,8 +637,7 @@ function Board({ me, onPrefs }: { me: BrainPerfMe; onPrefs: () => void }) {
               {e.me ? ' (you)' : ''}
             </PersonLink>
             <Text variant="meta" tone="muted">
-              {e.department ?? '—'} · {BRAIN_LEVELS[e.brainLevel - 1]!.badge}{' '}
-              {BRAIN_LEVELS[e.brainLevel - 1]!.label} · {e.games} games
+              {e.department ?? '—'} · {rankStep('brain', e.brainLevel).title} · {e.games} games
             </Text>
           </View>
           <Text variant="heading">{e.score}</Text>

@@ -2,6 +2,7 @@ import { anyGameById, hubGameTitle, type GamingProfile } from '@sampledge/contra
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { rankStep } from '../../../lib/playerRanks';
 import { lastPlayed, useGamesApi } from '../../../lib/gamesHub';
 import { useMatchFinder, type MatchSection } from '../../../lib/matchFinder';
 import { radius, space } from '../../../theme/themes';
@@ -18,7 +19,6 @@ const RESULT = {
   loss: { name: 'Lost', color: '#B91C1C' },
   draw: { name: 'Draw', color: '#475569' },
 };
-const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 /** The gaming profile (docs/multiplayer.md → Gaming profile): what a player did, by player name. */
 export function GamingProfileSheet({
@@ -90,7 +90,7 @@ export function GamingProfileSheet({
               {p.name}
             </Text>
             <Text variant="label" style={styles.white}>
-              {[p.tier ? cap(p.tier) : null, p.state ? LABEL[p.state] : null]
+              {[p.tier ? rankStep('games', p.tier).title : null, p.state ? LABEL[p.state] : null]
                 .filter(Boolean)
                 .join(' · ')}
             </Text>
@@ -148,7 +148,7 @@ export function GamingProfileSheet({
                         {hubGameTitle(g.game)}
                       </Text>
                       <Text variant="meta" tone="muted" numberOfLines={1}>
-                        {cap(g.tier)} · {recordLine(g)}
+                        {rankStep('games', g.tier).title} · {recordLine(g)}
                       </Text>
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>

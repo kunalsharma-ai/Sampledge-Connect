@@ -9,7 +9,9 @@ import {
   type OnlinePlayer,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
+import { rankStep } from '@/lib/player-ranks';
 import { lastPlayed, useGamesApi } from '@/lib/games-hub';
+import { Emblem } from '../../ranks/emblem';
 import { useFinder, type Section } from './finder';
 import { Medal } from '../game-art';
 import { PLAYER_LOOK } from './online';
@@ -105,7 +107,10 @@ function Profile({
           <div className="break-words text-heading font-black">{p.name}</div>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-label font-semibold">
             {p.tier ? (
-              <span className="rounded-full bg-black/25 px-3 py-1 capitalize">{p.tier}</span>
+              <span className="flex items-center gap-1.5 rounded-full bg-black/25 py-1 pl-1.5 pr-3">
+                <Emblem system="games" art={rankStep('games', p.tier).art} size={24} />
+                {rankStep('games', p.tier).title}
+              </span>
             ) : null}
             {p.state ? (
               <span className="flex items-center gap-1.5 rounded-full bg-black/25 px-3 py-1">
@@ -171,7 +176,7 @@ function Profile({
                           {hubGameTitle(g.game)}
                         </span>
                         <span className="block truncate text-meta text-text-muted">
-                          <span className="capitalize">{g.tier}</span> · {recordLine(g)}
+                          {rankStep('games', g.tier).title} · {recordLine(g)}
                         </span>
                       </span>
                       <span className="text-right">

@@ -42,6 +42,8 @@ import { ShareResult } from '../../components/games/ShareResult';
 import { PerGameRecords, RecordCard } from '../../components/games/MyRecord';
 import { PlayerNameCard } from '../../components/games/PlayerName';
 import { PerformanceDashboard } from '../../components/brain/performance/PerformanceDashboard';
+import { Achievements } from '../../components/ranks/Achievements';
+import { PlayerRankCard } from '../../components/ranks/PlayerRankCard';
 import { RankCard } from '../../components/rankings/RankCard';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -102,6 +104,7 @@ function GamesHome() {
             <WeeklyCups section="games" />
           </>
         ) : null}
+        {tab === 'play' && hub?.settings.enabled ? <PlayerRankCard system="games" /> : null}
         {hub?.settings.enabled && (tab === 'play' || tab === 'board') ? (
           <RankCard board="games" />
         ) : null}
@@ -723,6 +726,7 @@ function Me() {
   return (
     <View style={{ gap: space.lg }}>
       <PlayerNameCard />
+      <PlayerRankCard system="games" />
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         {[
           ['SampCoins', s.points, '#6366F1'],
@@ -770,30 +774,13 @@ function Me() {
       ) : null}
       <ContinuePlaying />
       <Section
-        title="Badges"
+        title="Achievements"
         sub={`${me.achievements.filter((a) => a.earnedAt).length} of ${me.achievements.length}`}
       >
-        <View style={styles.grid}>
-          {me.achievements.map((a) => (
-            <View
-              key={a.id}
-              style={[
-                styles.badge,
-                {
-                  backgroundColor: a.earnedAt ? alpha('#F59E0B', 0.14) : theme.colors.surfaceRaised,
-                  borderColor: a.earnedAt ? alpha('#F59E0B', 0.5) : theme.colors.border,
-                  opacity: a.earnedAt ? 1 : 0.5,
-                },
-              ]}
-            >
-              <Text style={{ fontSize: 26 }}>{a.emoji}</Text>
-              <Text variant="label" style={{ textAlign: 'center' }}>
-                {a.title}
-              </Text>
-              {a.earnedAt ? <ShareResult kind="achievement" refId={a.id} what={a.title} /> : null}
-            </View>
-          ))}
-        </View>
+        <Achievements
+          items={me.achievements}
+          share={(a) => <ShareResult kind="achievement" refId={a.id} what={a.title} />}
+        />
       </Section>
       <Section title="Recent games">
         {me.history.slice(0, 12).map((h) => (
@@ -943,13 +930,5 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderTopWidth: 3,
     padding: 12,
-  },
-  badge: {
-    width: '30%',
-    alignItems: 'center',
-    gap: 4,
-    padding: 10,
-    borderRadius: radius.lg,
-    borderWidth: 1,
   },
 });

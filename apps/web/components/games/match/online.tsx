@@ -14,6 +14,7 @@ import {
   type PlayerState,
 } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
+import { rankStep } from '@/lib/player-ranks';
 import { useEngineChange } from '@/lib/engine';
 import { useGamesApi } from '@/lib/games-hub';
 import { useClock } from './clock';
@@ -275,8 +276,8 @@ export function ChallengeCard({
           <div className="text-label">
             challenges you to {anyGameById(c.game)?.emoji} {hubGameTitle(c.game)}
           </div>
-          <div className="text-meta capitalize opacity-90">
-            {c.them.record.tier} · <span className="normal-case">{recordLine(c.them.record)}</span>
+          <div className="text-meta opacity-90">
+            {rankStep('games', c.them.record.tier).title} · {recordLine(c.them.record)}
           </div>
         </div>
         <span className="self-start rounded-full bg-black/25 px-2.5 py-1 text-label font-bold tabular-nums">

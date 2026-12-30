@@ -23,6 +23,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { rankStep } from '../../../lib/playerRanks';
 import {
   MATCH_GAMES,
   clockText,
@@ -437,7 +438,7 @@ function Side({ card, label, ready }: { card: PlayerCard; label: string; ready: 
       <Text variant="heading" style={[styles.white, styles.center]} numberOfLines={2}>
         {label}
       </Text>
-      <Fact text={`${card.record.tier[0]!.toUpperCase()}${card.record.tier.slice(1)}`} />
+      <Fact text={rankStep('games', card.record.tier).title} />
       <Text variant="meta" style={[styles.white, styles.center]}>
         {recordLine(card.record)}
       </Text>

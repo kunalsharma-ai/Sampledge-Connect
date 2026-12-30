@@ -17,6 +17,7 @@ import {
   type PeriodStats,
 } from '@sampledge/contracts';
 import { Button, StateView, Switch, cn, useToast, PersonLink } from '@sampledge/ui';
+import { rankStep } from '@/lib/player-ranks';
 import { useCompetitionLive } from '@/lib/game-competition';
 import { PerformanceDashboard } from '../brain/performance/progress';
 import { useMissionsApi, type MissionsAdminView } from '@/lib/game-missions';
@@ -453,7 +454,7 @@ export function GamingDashboardPanel({ onMissions }: { onMissions: () => void })
               <ul className="mt-1 flex flex-wrap gap-2">
                 {d.suggested.map((s) => (
                   <li key={s.userId} className="rounded-full bg-surface-raised px-3 py-1 text-meta">
-                    {s.name} · {s.tier}
+                    {s.name} · {rankStep('games', s.tier).title}
                   </li>
                 ))}
               </ul>

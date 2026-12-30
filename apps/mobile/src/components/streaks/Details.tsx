@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   BADGE_POINTS,
+  STREAK_RANKS,
   LOCKER_ITEMS,
   REWARD_CATEGORIES,
   STREAK_INFO,
@@ -29,6 +30,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Emblem } from '../ranks/Emblem';
 import { confirmThen } from '../../lib/confirm';
 import { useGamesApi } from '../../lib/gamesHub';
 import { useStreaksApi } from '../../lib/streaks';
@@ -1120,6 +1122,10 @@ function WeeklyBonusDetail() {
 
 // ─── badges, levels ───────────────────────────────────────────────────────────
 
+/** Which of the seven flames `rank-30` wears. */
+const titlePlace = (id: string) =>
+  STREAK_RANKS.filter((r) => r.days <= Number(id.slice(5))).length || 1;
+
 function BadgeDetail({ id }: { id: string }) {
   const api = useStreaksApi();
   const { open } = useDetail();
@@ -1131,16 +1137,20 @@ function BadgeDetail({ id }: { id: string }) {
       .catch(() => setD(null));
   }, [api, id]);
   // Ranks and challenge badges come from the server, as they were when earned.
-  const info = badgeInfo(id) ?? d?.badge;
+  const info = d?.badge ?? badgeInfo(id);
   if (!info) return <Loading />;
   const unlocks = LOCKER_ITEMS.filter((i) => 'badge' in i.unlock && i.unlock.badge === id);
   const m = /^streak-(\w+)-(\d+)$/.exec(id);
   return (
     <>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-        <View style={[styles.badgeBig, { backgroundColor: alpha(info.color, 0.16) }]}>
-          <Text style={{ fontSize: 36 }}>{info.emoji}</Text>
-        </View>
+        {info.group === 'ranks' ? (
+          <Emblem system="streak" art={titlePlace(id)} size={76} />
+        ) : (
+          <View style={[styles.badgeBig, { backgroundColor: alpha(info.color, 0.16) }]}>
+            <Text style={{ fontSize: 36 }}>{info.emoji}</Text>
+          </View>
+        )}
         <View style={{ gap: 4, alignItems: 'flex-start' }}>
           <StateChip state={d?.earnedAt ? 'completed' : 'locked'} />
           <Text variant="meta" tone="muted" style={{ textTransform: 'capitalize' }}>
@@ -1153,7 +1163,7 @@ function BadgeDetail({ id }: { id: string }) {
       <Facts
         rows={[
           ['Earned', d?.earnedAt ? fmtAt(d.earnedAt) : 'Not yet'],
-          ['SampCoins', `${BADGE_POINTS[info.rarity]}${d?.txn ? ' (credited)' : ''}`],
+          ['SampCoins', `${d?.points ?? BADGE_POINTS[info.rarity]}${d?.txn ? ' (credited)' : ''}`],
           ...(unlocks.length
             ? ([['Unlocks', unlocks.map((u) => `${u.emoji} ${u.title}`).join(', ')]] as [
                 string,
@@ -1429,8 +1439,10 @@ function MilestoneDetail({ id }: { id: string }) {
       ) : null}
       <H>Rewards</H>
       <Text variant="meta" tone="muted">
-        🎁 {m.points} SC ({m.points - badgePts} milestone bonus
-        {m.badge ? ` + ${badgePts} for the badge` : ''})
+        🎁 {m.points} SC
+        {m.badge && m.badge.group !== 'ranks'
+          ? ` (${m.points - badgePts} milestone bonus + ${badgePts} for the badge)`
+          : ''}
       </Text>
       {m.badge ? (
         <Text

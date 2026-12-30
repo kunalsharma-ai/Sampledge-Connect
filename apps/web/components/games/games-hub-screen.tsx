@@ -87,6 +87,8 @@ import { GamesControlCentre } from './control-centre';
 import { CompanyBoard, RewardTableCard } from './company-board';
 import { GameChatPanel } from './game-chat';
 import { DiscoverTab } from './discover';
+import { Achievements } from '../ranks/achievements';
+import { PlayerRankCard } from '../ranks/rank-card';
 import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from './match/arena';
 import { useFinder } from './match/finder';
 import { OnlinePlayersCard } from './match/online';
@@ -313,6 +315,9 @@ export function GamesHubScreen({
               </>
             ) : null}
             <HubHeader hub={hub} tab={tab} setTab={setTab} isOwner={isOwner} />
+            {hub?.settings.enabled && (tab === 'play' || tab === 'me') ? (
+              <PlayerRankCard system="games" />
+            ) : null}
             {hub?.settings.enabled && (tab === 'play' || tab === 'leaderboard') ? (
               <RankCard board="games" />
             ) : null}
@@ -1623,28 +1628,13 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
       <section>
         <SectionTitle
           icon={<Medal />}
-          title="Badges"
+          title="Achievements"
           sub={`${earned} of ${me.achievements.length} earned`}
         />
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {me.achievements.map((a) => (
-            <div
-              key={a.id}
-              className={cn(
-                'flex flex-col items-center gap-1 rounded-2xl border p-3 text-center',
-                a.earnedAt
-                  ? 'border-warning/50 bg-warning/10'
-                  : 'border-border bg-surface opacity-60 grayscale',
-              )}
-              title={a.description}
-            >
-              <div className="text-3xl">{a.emoji}</div>
-              <div className="text-label font-bold">{a.title}</div>
-              <div className="text-[11px] text-text-muted">{a.description}</div>
-              {a.earnedAt ? <ShareButton kind="achievement" refId={a.id} what={a.title} /> : null}
-            </div>
-          ))}
-        </div>
+        <Achievements
+          items={me.achievements}
+          share={(a) => <ShareButton kind="achievement" refId={a.id} what={a.title} />}
+        />
       </section>
       {s.perGame.length ? (
         <section>

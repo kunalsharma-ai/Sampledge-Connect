@@ -21,6 +21,7 @@ import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Block } from '../../components/games/Prize';
 import { ARENA_EXTRA_TILES } from '../../components/brain/arenaTiles';
+import { PlayerRankCard } from '../../components/ranks/PlayerRankCard';
 import { RankCard } from '../../components/rankings/RankCard';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
@@ -110,6 +111,7 @@ function BrainArena() {
             <FindOpponentHero section="brain" />
             <OnlinePlayersCard section="brain" />
             <WeeklyCups section="brain" />
+            <PlayerRankCard system="brain" />
             <RankCard board="brain" />
             <Landing data={data} />
             <RewardsPolicyFirst about="games" />

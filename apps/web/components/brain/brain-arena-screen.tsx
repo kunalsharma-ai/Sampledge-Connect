@@ -64,6 +64,7 @@ import {
   useIsArenaOwner,
 } from './stages';
 import { TournamentsTab, WeeklyCups } from '../games/tournaments';
+import { PlayerRankCard } from '../ranks/rank-card';
 import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from '../games/match/arena';
 import { useFinder, useSoloPresence } from '../games/match/finder';
 import { OnlinePlayersCard } from '../games/match/online';
@@ -356,6 +357,7 @@ function Landing({
     <div className="flex flex-col gap-6 pb-10">
       <div className="flex flex-col gap-4 px-5 pt-5 empty:hidden sm:px-8">
         {hero}
+        <PlayerRankCard system="brain" />
         <RankCard board="brain" />
       </div>
       <section className="sc-brain-hero relative overflow-hidden px-5 pb-7 pt-8 text-white sm:px-8">

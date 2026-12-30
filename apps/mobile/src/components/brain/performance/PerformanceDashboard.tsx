@@ -1,4 +1,10 @@
-import { BRAIN_LEVELS, COGNITIVE_SKILL_INFO, brainGame, type PlayWeek } from '@sampledge/contracts';
+import {
+  RANK_COUNT,
+  rankColors,
+  COGNITIVE_SKILL_INFO,
+  brainGame,
+  type PlayWeek,
+} from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { radius, space } from '../../../theme/themes';
@@ -6,7 +12,10 @@ import { useTheme } from '../../../theme/ThemeProvider';
 import { PersonAvatar } from '../../Avatar';
 import { Text } from '../../Text';
 import { useBrainPerf, useLive } from './PerformanceCenter';
-import { LevelLadder, SkillList } from './Progress';
+import { SkillList } from './Progress';
+import { rankStep } from '../../../lib/playerRanks';
+import { Emblem } from '../../ranks/Emblem';
+import { PlayerRankCard } from '../../ranks/PlayerRankCard';
 
 const num = (v: number) => v.toLocaleString('en');
 const BRAIN = '#D946EF';
@@ -66,7 +75,8 @@ export function PerformanceDashboard({ onGame }: { onGame: (id: string) => void 
     );
   if (!d) return <Text tone="muted">Loading your performance…</Text>;
   const p = d.progress;
-  const level = BRAIN_LEVELS[p.level.level - 1]!;
+  const level = rankStep('brain', p.level.level);
+  const colors = rankColors('brain', level.art);
   const best = p.strongest ? COGNITIVE_SKILL_INFO[p.strongest] : null;
   const card = [styles.card, { backgroundColor: c.surface, borderColor: c.border }];
   const tiles: [string, string][] = [
@@ -78,20 +88,18 @@ export function PerformanceDashboard({ onGame }: { onGame: (id: string) => void 
   return (
     <View style={{ gap: space.md }} testID="performance-dashboard">
       <LinearGradient
-        colors={[`${level.colors[0]}44`, `${level.colors[1]}11`, c.surface]}
+        colors={[`${colors[0]}44`, `${colors[1]}11`, c.surface]}
         style={[styles.hero, { borderColor: c.border }]}
       >
         <View style={styles.row}>
-          <LinearGradient colors={level.colors} style={styles.badge}>
-            <Text style={{ fontSize: 30 }}>{level.badge}</Text>
-          </LinearGradient>
+          <Emblem system="brain" art={level.art} size={72} />
           <View style={{ flex: 1 }}>
             <Text variant="meta" tone="muted">
               Gaming &amp; Brain Performance
             </Text>
-            <Text variant="title">{level.label}</Text>
+            <Text variant="title">{level.title}</Text>
             <Text variant="meta" tone="muted">
-              Level {level.n} of {BRAIN_LEVELS.length} · {num(p.xp)} Brain XP
+              Rank {p.level.level} of {RANK_COUNT} · {num(p.xp)} Brain XP
             </Text>
           </View>
         </View>
@@ -110,7 +118,7 @@ export function PerformanceDashboard({ onGame }: { onGame: (id: string) => void 
             </View>
           ))}
         </View>
-        <LevelLadder progress={p} />
+        <PlayerRankCard system="brain" />
       </LinearGradient>
 
       <Text variant="heading">Skill scores</Text>
@@ -209,13 +217,6 @@ export function PerformanceDashboard({ onGame }: { onGame: (id: string) => void 
 const styles = StyleSheet.create({
   hero: { borderRadius: 24, borderWidth: 1, padding: space.md, gap: space.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  badge: {
-    width: 60,
-    height: 60,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   tile: {
     width: '47%',

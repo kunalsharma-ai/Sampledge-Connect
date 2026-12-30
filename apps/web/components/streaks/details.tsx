@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import {
   BADGE_POINTS,
+  STREAK_RANKS,
   LOCKER_ITEMS,
   REWARD_CATEGORIES,
   STREAK_INFO,
@@ -44,6 +45,7 @@ import {
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
 import { useStreaksApi } from '@/lib/streaks';
+import { Emblem } from '../ranks/emblem';
 import { restoreText } from './flame';
 import { ConfirmDialog } from '../games/confirm-dialog';
 
@@ -141,6 +143,10 @@ export function DetailProvider({
     </DetailContext.Provider>
   );
 }
+
+/** Which of the seven flames `rank-30` wears. */
+const titlePlace = (id: string) =>
+  STREAK_RANKS.filter((r) => r.days <= Number(id.slice(5))).length || 1;
 
 function titleOf(d: Detail, c: Ctx): string {
   switch (d.kind) {
@@ -1130,23 +1136,27 @@ function BadgeDetail({ id }: { id: string }) {
       .then(setD)
       .catch(() => setD(null));
   }, [api, id]);
-  // Ranks and challenge badges come from the server, as they were when earned.
-  const info = badgeInfo(id) ?? d?.badge;
+  // Titles and challenge badges come from the server, as the Console set them.
+  const info = d?.badge ?? badgeInfo(id);
   if (!info) return <Loading />;
   const unlocks = LOCKER_ITEMS.filter((i) => 'badge' in i.unlock && i.unlock.badge === id);
   const m = /^streak-(\w+)-(\d+)$/.exec(id);
   return (
     <>
       <div className="flex items-center gap-4">
-        <span
-          className={cn(
-            'flex size-16 items-center justify-center rounded-full text-4xl',
-            d?.earnedAt && 'sc-badge-shine',
-          )}
-          style={{ background: `${info.color}26` }}
-        >
-          {info.emoji}
-        </span>
+        {info.group === 'ranks' ? (
+          <Emblem system="streak" art={titlePlace(id)} size={76} />
+        ) : (
+          <span
+            className={cn(
+              'flex size-16 items-center justify-center rounded-full text-4xl',
+              d?.earnedAt && 'sc-badge-shine',
+            )}
+            style={{ background: `${info.color}26` }}
+          >
+            {info.emoji}
+          </span>
+        )}
         <div>
           {d?.earnedAt ? <StateChip state="completed" /> : <StateChip state="locked" />}
           <p className="mt-1 text-meta capitalize text-text-muted">{info.rarity} badge</p>
@@ -1161,7 +1171,7 @@ function BadgeDetail({ id }: { id: string }) {
       <Facts
         rows={[
           ['Earned', d?.earnedAt ? fmtAt(d.earnedAt) : 'Not yet'],
-          ['SampCoins', `${BADGE_POINTS[info.rarity]}${d?.txn ? ' (credited)' : ''}`],
+          ['SampCoins', `${d?.points ?? BADGE_POINTS[info.rarity]}${d?.txn ? ' (credited)' : ''}`],
           ...(unlocks.length
             ? ([['Unlocks', unlocks.map((u) => `${u.emoji} ${u.title}`).join(', ')]] as [
                 string,
@@ -1420,8 +1430,10 @@ function MilestoneDetail({ id }: { id: string }) {
         <p className="text-label font-semibold text-text">Rewards</p>
         <ul className="mt-1 flex flex-col gap-1 text-meta text-text-muted">
           <li>
-            🎁 {m.points} SC ({m.points - (m.badge ? BADGE_POINTS[m.badge.rarity] : 0)} milestone
-            bonus{m.badge ? ` + ${BADGE_POINTS[m.badge.rarity]} for the badge` : ''})
+            🎁 {m.points} SC
+            {m.badge && m.badge.group !== 'ranks'
+              ? ` (${m.points - BADGE_POINTS[m.badge.rarity]} milestone bonus + ${BADGE_POINTS[m.badge.rarity]} for the badge)`
+              : ''}
           </li>
           {m.badge ? (
             <li>
