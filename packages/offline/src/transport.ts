@@ -215,7 +215,8 @@ export type ChangeEvent =
   /** Finding an opponent moved on (docs/multiplayer.md). */
   | { type: 'gameMatch'; finder: MatchFinder }
   /** Somebody waits for an opponent in the game you are playing alone. */
-  | { type: 'gameWaiting'; game: string }
+  | { type: 'gameWaiting'; game: string | null; name?: string; key?: string }
+  | { type: 'gameChallenges'; mine: import('@sampledge/contracts').MyChallenges }
   /** Sketch and guess: new strokes for a room you're in. */
   | { type: 'gameDraw'; roomId: string; round: number; strokes: Stroke[]; clear?: boolean }
   /** Your games (scores, saved puzzles, prefs) or the workspace's game settings changed. */
@@ -611,6 +612,9 @@ export class HttpSocketTransport implements Transport {
       this.handlers?.onChange?.({ type: 'gameMatch', finder }),
     );
     s.on('game-match:waiting', (e) => this.handlers?.onChange?.({ type: 'gameWaiting', ...e }));
+    s.on('game-match:challenges', (mine) =>
+      this.handlers?.onChange?.({ type: 'gameChallenges', mine }),
+    );
     s.on('game-room:draw', (e) => this.handlers?.onChange?.({ type: 'gameDraw', ...e }));
     s.on('games:changed', (e) => this.handlers?.onChange?.({ type: 'games', scope: e.scope }));
     s.on('games:ranks', () => this.handlers?.onChange?.({ type: 'gameRanks' }));

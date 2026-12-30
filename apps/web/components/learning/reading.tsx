@@ -18,10 +18,15 @@ import { useAsk } from './ask';
  * books are set up for this person, the names the console gave, and the ways from page to page.
  */
 export interface ReadingWays {
-  story: (id: string, letter?: number) => void;
+  story: (id: string) => void;
   book: (id: string) => void;
   read: (id: string, part?: number, at?: number, letter?: number) => void;
-  news: (find?: { cat?: LearnNewsCat; q?: string; topic?: string; country?: string }) => void;
+  news: (find?: {
+    cat?: LearnNewsCat | 'breaking';
+    q?: string;
+    topic?: string;
+    country?: string;
+  }) => void;
   books: (find?: Partial<Pick<LearnBookQuery, 'genre' | 'q' | 'author' | 'lang' | 'region' | 'age' | 'form'>>) => void; // prettier-ignore
   collection: (id: string) => void;
   mine: (tab?: string) => void;

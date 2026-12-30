@@ -34,7 +34,7 @@ import { StatusBadge } from '../profile/status-badge';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
-import { useNetworkConfig } from '@/lib/network';
+import { useNetworkConfig, useNetworkOptional } from '@/lib/network';
 import { useConnect } from '@/lib/connect';
 import { openJobs } from '@/lib/jobs';
 import { ConfirmDialog } from '../games/confirm-dialog';
@@ -99,7 +99,8 @@ export function Place({ card, className }: { card?: DiscoverCard; className?: st
  */
 export function MoreActions({
   person,
-  relation,
+  relation: given,
+  lookUp = false,
   onChanged,
   className,
   size = 'icon-sm',
@@ -108,6 +109,8 @@ export function MoreActions({
 }: {
   person: NetworkPerson;
   relation: Relationship;
+  /** The list knows little about them (Connections): ask when the menu opens. */
+  lookUp?: boolean;
   onChanged?: () => void;
   className?: string;
   size?: 'icon-sm' | 'icon';
@@ -117,6 +120,9 @@ export function MoreActions({
 }) {
   const act = useAct();
   const config = useNetworkConfig();
+  const net = useNetworkOptional();
+  const [known, setKnown] = React.useState<Relationship | null>(null);
+  const relation = known ?? given;
   const [at, setAt] = React.useState<React.CSSProperties | null>(null);
   const [ask, setAsk] = React.useState<'block' | 'remove' | 'restrict' | 'report' | 'share' | null>(
     null,
@@ -148,7 +154,6 @@ export function MoreActions({
     };
   }, [open]);
   const first = person.displayName.split(' ')[0] ?? person.displayName;
-  const follow = relation.following || relation.followRequested;
   const quiet = (kind: 'muted' | 'restricted', on: boolean, done: string) =>
     act(
       on ? 'PUT' : 'DELETE',
@@ -158,7 +163,10 @@ export function MoreActions({
       undefined,
       done,
     ).then(onChanged);
-  const items: { label: string; icon: LucideIcon; run: () => void; line?: boolean }[] = [
+  const itemsFor = (
+    relation: Relationship,
+    follow = relation.following || relation.followRequested,
+  ): { label: string; icon: LucideIcon; run: () => void; line?: boolean }[] => [
     ...(withFollow && (relation.canFollow || follow)
       ? [
           {
@@ -204,12 +212,23 @@ export function MoreActions({
     { label: 'Report', icon: Flag, run: () => setAsk('report'), line: true },
     ...(relation.blocked ? [] : [{ label: 'Block', icon: Ban, run: () => setAsk('block') }]),
   ];
-  const toggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const items = itemsFor(relation);
+  const toggle = async (e: React.MouseEvent<HTMLButtonElement>) => {
     if (open) return close();
+    const button = e.currentTarget;
+    let now = relation;
+    if (lookUp && net) {
+      const path = `/v1/network/people/${person.userId}`;
+      await net.refresh(path);
+      const p = (await net.db.cache.get(path))?.value as
+        { relationship?: Relationship } | undefined;
+      if (p?.relationship) setKnown((now = p.relationship));
+      if (!button.isConnected) return;
+    }
     // Fixed to the button and drawn outside the card (`fixed` measures from a card that moves or
     // blurs, which put the menu past the screen), so no card or list around it cuts it off.
-    const r = e.currentTarget.getBoundingClientRect();
-    const height = items.length * 40 + 24;
+    const r = button.getBoundingClientRect();
+    const height = itemsFor(now).length * 40 + 24;
     setAt({
       insetInlineEnd: Math.max(
         8,
@@ -251,7 +270,7 @@ export function MoreActions({
         aria-expanded={open}
         aria-label={`More for ${person.displayName}`}
         className={cn('rounded-full', className)}
-        onClick={toggle}
+        onClick={(e) => void toggle(e)}
         data-testid="more-actions"
       >
         <EllipsisVertical />
@@ -354,6 +373,7 @@ export function FollowIcon({
   className?: string;
 }) {
   const act = useAct();
+  const [busy, setBusy] = React.useState(false);
   const on = r.following || r.followRequested;
   if (!r.canFollow && !on) return null;
   return (
@@ -364,7 +384,13 @@ export function FollowIcon({
       aria-pressed={!!on}
       aria-label={`${r.following ? 'Following' : r.followRequested ? 'Asked to follow' : 'Follow'} ${person.displayName}`}
       title={r.following ? 'Following' : r.followRequested ? 'Asked to follow' : 'Follow'}
-      onClick={() => void followAction(act, person, r).then(onChanged)}
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void followAction(act, person, r)
+          .then(onChanged)
+          .finally(() => setBusy(false));
+      }}
     >
       {on ? <Check /> : <Plus />}
     </Button>

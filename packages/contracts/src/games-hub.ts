@@ -3439,6 +3439,8 @@ export const GamePrefsSchema = z.object({
    * you as available, and you are asked when somebody is waiting for the game you are playing.
    */
   available: z.boolean().default(true),
+  /** Not on the list of online players, and nobody can challenge you (docs/multiplayer.md). */
+  hidden: z.boolean().default(false),
   /** Players who don't know you see your photo instead of your avatar. */
   showPhoto: z.boolean().default(false),
   /** Everybody sees my real name on boards, not only my connections (docs/rankings.md). */
@@ -3601,6 +3603,8 @@ export const GamesSettingsSchema = z.object({
   sharing: z.boolean().default(true),
   leaderboards: z.boolean().default(true),
   dailyChallenges: z.boolean().default(true),
+  /** Seconds somebody has to answer a challenge (docs/multiplayer.md). */
+  challengeSeconds: z.number().int().min(15).max(300).default(45),
 });
 export type GamesSettings = z.infer<typeof GamesSettingsSchema>;
 export const DEFAULT_GAMES_SETTINGS: GamesSettings = GamesSettingsSchema.parse({});

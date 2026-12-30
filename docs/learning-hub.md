@@ -97,30 +97,39 @@ its maker and licence stand under it. **Report a mistake** sends a correction to
 
 ### News
 
-Daily Global News (`packages/contracts/src/learning-news.ts`, `apps/api/src/learning/news.service.ts`,
-`news-feed.ts`, `components/learning/news.tsx`). One server at a time reads free RSS and Atom feeds every
-few hours and keeps the headline, the publisher, its date, the feed's own first lines and the link, and the
-whole text where the licence allows it by rule (`whole`: Global Voices and NASA today; `news-body.ts` cleans it).
-Of all others only the headline and first lines are shown, with a button to the publisher.
+Daily Global News shows the last 24 hours, and **no news is stored** (Kunal, 2026-12-30). Code:
+`packages/contracts/src/learning-news.ts`, `apps/api/src/learning/news.service.ts` (reading and answering),
+`news-store.ts` (memory), `news-feed.ts` (RSS and Atom), `news-country.ts`, `news-body.ts`, and on the web
+`news.tsx`, `news-country.tsx`, `news-photo.tsx`, `story.tsx` and `article.tsx`.
 
-- **Pictures**: only those with a free licence named in their caption, or of a publisher that owns none
-  (`pictures`). They are fetched once by the server, made smaller and served from here, never hot-linked; maker
-  and licence stand under them. Every other story gets our own artwork, chosen by rule from its category and words.
-- **The front page** (`news/home`): top stories, just in (really from the last day), trending (only when
-  enough people opened a story), recommended (from what somebody follows, else what they open, and it says
-  which), their countries, and the categories, each in its own arrangement.
-
-- Only feeds whose terms allow this on a company's site come with the app (`LEARN_NEWS_SOURCES` says
-  which and where the terms are). BBC, UN News, WHO and most newspapers are left out for that reason.
-- Categories come from the source and from words in the headline: rules, no AI. Nothing is translated;
-  an English article in another language's feed is filed under English.
-- The same headline or address is kept once. Older than the days set, blocked words, sexual content and
-  pages that are gone (404) are not shown. **Most opened** counts different people, never invented.
+- **Way of the data**: publisher's feed, our server, its memory, the browser. Every API process has its own memory;
+  after a restart it reads the feeds again. Nothing goes to MongoDB, Redis or a disk: no headline, text, picture,
+  list or reading history. News and pictures are answered with `Cache-Control: no-store`, and the browser keeps
+  nothing about a story. MongoDB holds only the sources, their switches, the policy, a person's choices (country,
+  languages, follows) and, for two days, the bare id of a story that the console hid or put on top. Migration 203
+  removes what earlier versions kept.
+- **Refresh**: each server reads the feeds every 30 minutes; the page asks again every 30 minutes while it is open,
+  and on the button. A story leaves when it is 24 hours old. A story without a date is not taken. The same address
+  or headline is shown once. A feed that fails keeps its stories until they are 24 hours old, and the console says why.
+- **Country**: found by rule from names in the headline and first lines, then from the source (`country`), then from
+  the country a source mostly writes about (`mostly`). A country shows only its own stories; when there are none the
+  page says so and fills nothing in. A default country is kept with the person.
+- **Categories** come from the source and from words in the headline: rules, no AI. Country, category, language,
+  publisher and search work together. Nothing is translated.
+- **Sources**: only free feeds whose terms allow this without asking anybody; `LEARN_NEWS_SOURCES` says which, under
+  which licence, where the terms are and when they were read. For India: BOOM, 360info, India Development Review and
+  Global Voices India. Left out: PIB and PMIndia (their servers refuse automated readers), RBI (links need written
+  permission), Google News, the BBC, UN News, WHO and most newspapers.
+- **Credit**: every story names its publisher, its time and a link to the original, and "Sources and credits" under the
+  page lists every publisher with its licence. The whole text is here only where the licence allows it (`whole`).
+- **Pictures**: the publisher's own only where its licence allows it (`pictures`), fetched by the server and never
+  hot-linked. Otherwise a free-licence photo of a place in the country, marked "File photo" with its maker
+  (`news-photos.json`, made by `scripts/learning/build-news-photos.mjs`), or our own artwork.
+- **Safety**: only the source's own hosts are fetched, and every redirect is checked like the first address
+  (`safe-fetch.ts`). A feed that declares entities is refused, and publishers' HTML is reduced to plain blocks.
 - **Language**: `panel-network/ip-country.ts` looks the country up in a file that comes with the image
-  (`apps/api/assets/geo`), offers the languages of that country and forgets it. No
-  address is stored, sent on or logged, and nobody is told where they seem to be. A choice always wins,
-  is kept with the person and works on all devices. Nothing in those languages: English is shown and
-  the page says so.
+  (`apps/api/assets/geo`), offers the languages of that country and forgets it. No address is stored, sent on or
+  logged. A choice always wins and works on all devices.
 
 ### Books
 
@@ -152,6 +161,29 @@ than 80 years (`LEARN_PD_YEARS`), not only that it is free in the United States.
 - A place is a chapter and the share of its letters, so it is the same on every screen and letter size.
   Progress, bookmarks, saved, favourite, finished and history are kept with the person (`learn_reading`),
   seen by nobody else, and deleted with the account.
+
+#### The pages (`page-look.ts`, `pages.tsx`, `pages.css`)
+
+- **Every book has designed pages, old and new**, with nothing to set per book: colours and letters come from its cover
+  (`learnCover`), the pattern from its genre (`MOTIFS`), the pictures of a chapter from `learnChapterArt`. They are our
+  own renders. Books about grave subjects keep quiet pictures.
+- **The text is never touched.** The opening of a chapter, the small pictures between paragraphs and the end of a chapter
+  are drawn around the blocks and are hidden from screen readers where they only decorate.
+- A reader chooses the design (as the book, garden, ocean, sunset, royal, old paper, starry or plain) and the colour of
+  the page (light, warm, sepia, dark). `page-look.test.ts` holds every pair to a contrast of 4.5.
+- **Page numbers** are counted from the words (`learnPages`, 250 to a page), so they are the same on every screen.
+- Pages turn only where movement is set to full. A chapter read to its end gets a tick (`learn_reading.read`).
+- **Key points, words and a question** below a chapter are written by admins in MADP (`parts.aid`). A chapter without
+  them shows nothing; nothing is made up by a machine.
+- Books that open on their own site can't be designed here. Comics keep their own pages; the room around them has the
+  book's colours.
+
+#### The notepad (`notepad.tsx`)
+
+Beside the text on a wide screen, a sheet from below on a phone. A note belongs to a page, a chapter or the whole book
+and is kept as a `learn_notes` row like any other note, so it is in My Reading too. It saves itself 0.9 seconds after the
+last letter, when the page is left, and again every 5 seconds while the connection is away. Search, expand, minimise,
+and delete after a second question. Private like highlights: no admin address returns it.
 
 ### Quizzes, journeys and yours
 
@@ -268,26 +300,26 @@ the derived file stays open under the same licence.
 
 `knowledge.tsx` (landing page), `news.tsx`, `article.tsx`, `books.tsx`, `reader.tsx` and `my-reading.tsx`.
 
-- **Highlights and notes** (`marking.tsx`): choose words in an article or a book, take one of five colours, add
+- **Highlights and notes** (`marking.tsx`): choose words in a book, take one of five colours, add
   a note. A highlight is kept as a place in the text (chapter, first and last letter), never as a browser
   selection, so it is there on every device. The server cuts the quoted words from its own copy. The same
   words marked again change the one that is there. A note can also be about a page, a chapter or all of it.
 - **Copying stays off** in our books and it still works: words can be chosen, the copy event is stopped.
-- **Notebooks and reading lists** hold notes, or articles and books, in an order of one's own.
+- **Notebooks and reading lists** hold notes, or books, in an order of one's own.
 - **My Reading**: going on, saved, highlights, notes with search, history, how far, what one follows.
 - **Private**: every read and write carries the person's own id. No console or admin address returns any of it;
   a test asks for them and gets 404. Deleted with the account.
 
 ### Covers
 
-No publisher's cover is copied and no picture is made by AI. 158 objects and 29 backgrounds are modelled and
+No publisher's cover is copied and no picture is made by AI. 163 objects and 29 backgrounds are modelled and
 rendered by our own scripts (Blender); `learnCover()` puts them together by rule: the title's words, then the
 subjects, then the genre choose the objects; the genre gives the colours and letters; the book's id the rest.
 A test makes the covers of all 5,374 books of the first list and allows no two alike. The best known have a cover
 chosen by hand (`PICKED`). The title is drawn as text, measured with the font's real widths (`cover-type.ts`), so
 it is never cut and stays sharp; movement is CSS only and stops when less movement is asked for.
 
-To add an object: a function in `o4.py`, its name in `LEARN_ART`, its words in `WORDS`; then
+To add an object: a function in `o5.py`, its name in `LEARN_ART`, its words in `WORDS`; then
 
 ```
 cd scripts/learning/covers && python run.py out 600 30 name && python pack.py out ../../../apps/web/public/learning/covers/art
@@ -306,6 +338,8 @@ collection, so nobody's bookmarks, highlights, notes or progress moved.
 - **Files** arrive in pieces of at most 1 MB, are put together, looked through for scripts and viruses' usual tricks, and
   only then replace the old file. Chapters and pages keep their places, and a reader whose place is gone starts at the
   nearest one. Everything is in MongoDB; nothing is written to the server's disk.
+- **Key points** of a chapter: `PUT books/:id/parts/:n/aid`, books made of chapters only. A replaced file keeps them, the
+  chapters read and the page of every note with the chapter of the same name.
 - **States**: draft, review, scheduled, published, hidden, archived, removed. `publishable` names what is missing.
 - **What comes with the app** (`apps/api/data`): complete Wikisource books whose authors died more than 80 years ago,
   the Pepper&Carrot comics (CC BY) and links to StoryWeaver (CC BY). A removed book does not come back with the next
@@ -313,6 +347,24 @@ collection, so nobody's bookmarks, highlights, notes or progress moved.
 - **For children**: the Kids' Story World shows books with a children's age group only. Teens stay without the hub unless
   the panel rules allow it.
 - `apps/api/test/digital-library.test.ts` and the last tests of `learning-library.spec.ts` cover it.
+
+### Great books of India
+
+The Bhagavad Gita, the Ramayan (Ramcharitmanas), the Mahabharat, the Ashtavakra Gita and Chanakya Niti in Hindi, and
+the last two in English; the English Gita, Ramayan and Mahabharat were in the first library already. The shelf "Bharat
+ke Mahan Granth" (`LEARN_GREAT_BOOKS`) shows Hindi and English side by side, first on the home page; migration 203 adds
+it where the shelves were saved before.
+
+- **Only old editions**: the texts come from books of 1890 to 1925, read from Hindi Wikisource and Internet Archive
+  scans. No Gita Press, ISKCON, Osho or Gandhi translation is used: those are not free here. Tilak, Sapre, Dwivedi and
+  Surendranath Tagore died more than 80 years ago. When Raghunathji, Baijnath, Jalim Singh and Meharchand died is not
+  known; their editions are more than 120 years old and were accepted by the owner on 30 December 2026.
+- **Checked by rule**: verse numbers without a gap (700 in the Gita, 298 in the Ashtavakra Gita, every doha of the seven
+  kaands), the beats of every line of the Ramcharitmanas, and words no scan confirms. Nobody has read all of it.
+- **What is ours**: the short Hindi meanings of the Ashtavakra Gita. What is left out is said in the book and in its credit.
+- **Covers**: a chariot, a conch, a bow, a peacock feather and a palm-leaf book. No face of a god or a hero is drawn.
+- To change a text: `scripts/learning/build-epics.mjs`. A running app only adds books it does not have; a book it has
+  keeps its text.
 
 ## Console
 
@@ -332,7 +384,7 @@ challenges, journeys' quiz step and the leaderboard), for everybody, a plan or o
 
 - **Knowledge Hub**: order and visibility of the landing page's rows, banners with their dates and where they
   lead, and book collections by genre and words or chosen one by one (`LearnKnowledgePolicySchema`).
-- **News**: other names and more words for the categories, countries without news, on or off, how often the feeds are read, days an article stays, languages, categories,
+- **News**: other names and more words for the categories, countries without news, on or off, languages, categories,
   languages offered per country, sources (each with its state, the console's own ones after trying the
   feed), blocked words, and every article to hide or to put on top.
 - **E-books**: other names for the genres, countries without the library, on or off, new books a week, languages looked for, genres people see, chapters one person
@@ -357,7 +409,9 @@ six continents, every category, a saved thing, a round and a path.
 `apps/web/e2e/learning-library.spec.ts` the screens and the reader, with an accessibility check of each.
 
 `learning-covers.test.ts` checks the covers, `cover-type.test.ts` that every title fits, and
-`apps/api/test/learning-read.test.ts` articles, highlights, notes, lists and who may see them.
+`apps/api/test/learning-read.test.ts` highlights, notes, lists and who may see them.
+`apps/api/test/learning-news.test.ts` checks the country filter, the 24 hours, a failing feed, the host lock and that no
+headline is anywhere in MongoDB or Redis.
 
 ## Not yet
 

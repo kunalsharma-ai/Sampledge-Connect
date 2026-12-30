@@ -21,7 +21,7 @@ type El = Extract<Node, { attribs: Record<string, string> }>;
 const PART_MOST = 6000;
 const PARTS_MOST = 400;
 const WORDS_LEAST = 1500;
-const WORDS_MOST = 700_000;
+const WORDS_MOST = 1_000_000;
 const DROP_TAGS = /^(script|style|head|figure|figcaption|iframe|svg|audio|video|button|form|map|object|noscript)$/; // prettier-ignore
 const DROP_CLASS =
   /\b(pagenum|page-?num(ber)?|pgheader|pg-boilerplate|pg-?footer|caption|figcenter|figleft|figright|figcaption|illustration|toc|transnote|tnote|transcriber\w*|fnanchor|linenum|ln|covernote|x-ebookmaker\w*)\b/i;

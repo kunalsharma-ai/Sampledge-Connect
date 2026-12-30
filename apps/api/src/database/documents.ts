@@ -1306,8 +1306,12 @@ export interface GameSeekerDoc extends TenantOwned {
   offerId: string | null;
   roomId: string | null;
   note: 'declined' | 'expired' | null;
-  /** Blocked either way, and people declined in this search. */
+  /** The section they asked from, when they named no game. */
+  home?: 'games' | 'brain' | null;
+  /** Blocked either way, and people the rules keep apart. */
   skip: string[];
+  /** Turned down (either way), and until when they are not offered again. */
+  passed?: { userId: string; until: Date }[];
   /** Played not long ago: only when nobody else comes. */
   recent: string[];
   since: Date;
@@ -1320,11 +1324,27 @@ export interface GameOfferDoc extends TenantOwned {
   users: [string, string];
   game: string;
   difficulty: import('@sampledge/contracts').Difficulty | null;
+  /** What each of them asked for (null: any game). */
+  wants?: Record<string, string | null>;
+  /** How often the game on the table was changed. */
+  swaps?: number;
   accepted: string[];
   status: 'open' | 'starting' | 'started' | 'declined' | 'expired';
   roomId: string | null;
   expiresAt: Date;
   createdAt: Date;
+}
+/** Somebody asked a player from the list for a game (docs/multiplayer.md → Challenges). */
+export interface GameChallengeDoc extends TenantOwned {
+  /** The one who asked first, then the one who was asked. */
+  users: [string, string];
+  game: string;
+  difficulty: import('@sampledge/contracts').Difficulty | null;
+  status: 'open' | 'starting' | 'accepted' | 'declined' | 'cancelled' | 'expired';
+  roomId: string | null;
+  expiresAt: Date;
+  createdAt: Date;
+  answeredAt: Date | null;
 }
 /** Who met whom in a match: history, no repeats, and the daily limit for ratings. */
 export interface GameMeetDoc extends TenantOwned {
@@ -3681,6 +3701,8 @@ export interface LearnMeDoc extends Omit<
   owner?: { tenantId: string; userId: string };
   /** Languages for the news, when the person chose them. */
   news?: import('@sampledge/contracts').LearnNewsPrefs | null;
+  /** The country the news opens with; null or not set = all of them. */
+  newsCountry?: string | null;
   /** Categories, countries, topics and genres they follow. */
   follow?: import('@sampledge/contracts').LearnFollow;
   /** The last day with an answer, for the console's totals. */
@@ -3738,69 +3760,12 @@ export interface LearnReportDoc {
   createdAt: Date;
 }
 
-/** News (docs/learning-hub.md → News): what is shown of an article, never the article itself. */
-export interface LearnNewsDoc {
-  _id: string;
-  /** Language and headline: the same news is kept once. */
-  same: string;
-  title: string;
-  text: string;
-  url: string;
-  source: string;
-  lang: import('@sampledge/contracts').LearnLang;
-  cats: import('@sampledge/contracts').LearnNewsCat[];
-  country: string | null;
-  publishedAt: Date | null;
-  seenAt: Date;
-  /** `publishedAt`, or `seenAt` for a feed without dates: what the list is sorted by. */
-  at: Date;
-  featured: boolean;
+/** The console's word on one story, by its number alone. News itself is never stored. */
+export interface LearnNewsMark {
+  id: string;
   hidden: boolean;
-  /** The publisher's page is gone. */
-  gone: boolean;
-  /** When its link was last tried. */
-  triedAt: Date | null;
-  opens: number;
-  /** Headline and lines without accents, for search. */
-  find: string;
-  author: string;
-  topics: string[];
-  /** Words that can be read here: in `learn_news_texts` when `whole`, else `text`. */
-  words: number;
-  whole: boolean;
-  picture: import('../learning/news-body.js').FeedPicture | null;
-}
-/** A whole article under a free licence, one with an article. */
-export interface LearnNewsTextDoc {
-  _id: string;
-  blocks: import('@sampledge/contracts').LearnBlock[];
-  pictures: { after: number; picture: import('../learning/news-body.js').FeedPicture }[];
-}
-/** A free picture of an article, kept here so that no reader's address goes to the publisher. */
-export interface LearnPictureDoc {
-  _id: string;
-  url: string;
-  /** Empty until somebody looks at it. */
-  type: string;
-  data: import('mongodb').Binary | null;
-  tries: number;
-  triedAt: Date | null;
-  usedAt: Date;
-}
-/** One person and one article. Only that person can read it. */
-export interface LearnNewsMineDoc {
-  _id: string;
-  owner: string;
-  news: string;
-  title: string;
-  cats: import('@sampledge/contracts').LearnNewsCat[];
-  words: number;
-  saved: boolean;
-  at: number;
-  percent: number;
-  done: boolean;
-  openedAt: Date | null;
-  updatedAt: Date;
+  featured: boolean;
+  at: Date;
 }
 /** A highlight or a note. Only its owner can read it: no console route opens this. */
 export interface LearnNoteDoc {
@@ -3814,6 +3779,7 @@ export interface LearnNoteDoc {
   scope: import('@sampledge/contracts').LearnScope;
   from: number;
   to: number;
+  page?: number | null;
   quote: string;
   ink: import('@sampledge/contracts').LearnInk | null;
   text: string;
@@ -3844,6 +3810,9 @@ export interface LearnSettingsDoc {
   policy: unknown;
   updatedAt: Date | null;
   updatedBy: string | null;
+  /** News only: when the console last asked every server to read the feeds, and its marks. */
+  askedAt?: Date | null;
+  marks?: LearnNewsMark[];
   lastRunAt?: Date | null;
   lastFetchAt?: Date | null;
   error?: string;
@@ -3922,6 +3891,8 @@ export interface LearnBookPartDoc {
   n: number;
   title: string;
   blocks: import('@sampledge/contracts').LearnBlock[];
+  /** Key points and more, written by the library's admins. */
+  aid?: import('@sampledge/contracts').LearnAid;
 }
 /** One person and one book. Only that person can read it. */
 export interface LearnReadingDoc {
@@ -3935,6 +3906,8 @@ export interface LearnReadingDoc {
   saved: boolean;
   favourite: boolean;
   marks: import('@sampledge/contracts').LearnMark[];
+  /** Chapters read to their end. */
+  read?: number[];
   openedAt: Date | null;
   updatedAt: Date;
 }
@@ -4613,6 +4586,7 @@ export interface TenantCollections {
   game_solo: GameSoloDoc;
   game_seekers: GameSeekerDoc;
   game_offers: GameOfferDoc;
+  game_challenges: GameChallengeDoc;
   game_meets: GameMeetDoc;
   game_scores: GameScoreDoc;
   game_matches: GameMatchDoc;

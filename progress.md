@@ -6,6 +6,14 @@ Docs: discovery.md → Looks.
 Decisions (Kunal 2026-12-30): few colours; the member chooses; Spotlight is the default; no points for it.
 Tests: contracts/network-look, e2e/connect; looked at in the full app and in a panel, computer and phone size, light and dark.
 Pending: the phone app (its Network is a screen of its own).
+# Progress: Daily News, country filter and no stored news (branch claude/project-thread-m7pypi)
+
+Done, web (full app and panels): country filter with flags and search, default country, 14 categories, language, publisher and
+search together, 30-minute refresh, strict 24 hours, credits for every publisher. Nothing about news is stored; saved news, news
+notes and news history ended. Migration 203. Docs: learning-hub.md → News.
+Tests: api/test/learning-news, contracts learning-online, e2e learning-library (news).
+Decisions (Kunal 2026-12-30): zero storage; only sources that are free and need no permission, always named; PIB stays off.
+Pending: Global Voices in other languages and NASA pictures could not be reached from the workspace; look at Console, News, Sources.
 
 # Progress: Network, the redesign of People (branch claude/project-thread-l4st38)
 

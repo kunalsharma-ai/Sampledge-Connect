@@ -759,7 +759,6 @@ export class AccountManagementService {
       this.db.learning.me.deleteOne({ _id: userId }),
       this.db.learning.rounds.deleteMany({ owner: userId }),
       this.db.learning.reading.deleteMany({ owner: userId }),
-      this.db.learning.newsMine.deleteMany({ owner: userId }),
       this.db.learning.notes.deleteMany({ owner: userId }),
       this.db.learning.lists.deleteMany({ owner: userId }),
       this.db.learning.reports.updateMany({ userId }, { $set: { userId: '' } }),

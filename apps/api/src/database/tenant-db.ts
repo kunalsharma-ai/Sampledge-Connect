@@ -36,10 +36,6 @@ import type {
   LearnLibraryLogDoc,
   LearnFeedDoc,
   LearnMeDoc,
-  LearnNewsDoc,
-  LearnNewsTextDoc,
-  LearnPictureDoc,
-  LearnNewsMineDoc,
   LearnNoteDoc,
   LearnListDoc,
   LearnPolicyDoc,
@@ -297,16 +293,12 @@ export class TenantDb {
       articles: this.db.collection<LearnArticleDoc>('learn_articles'),
       reports: this.db.collection<LearnReportDoc>('learn_reports'),
       settings: this.db.collection<LearnSettingsDoc>('learn_settings'),
-      news: this.db.collection<LearnNewsDoc>('learn_news'),
       feeds: this.db.collection<LearnFeedDoc>('learn_feeds'),
       books: this.db.collection<LearnBookDoc>('learn_books'),
       bookParts: this.db.collection<LearnBookPartDoc>('learn_book_parts'),
       bookPics: this.db.collection<LearnBookPicDoc>('learn_book_pics'),
       libraryLog: this.db.collection<LearnLibraryLogDoc>('learn_library_log'),
       reading: this.db.collection<LearnReadingDoc>('learn_reading'),
-      newsTexts: this.db.collection<LearnNewsTextDoc>('learn_news_texts'),
-      pictures: this.db.collection<LearnPictureDoc>('learn_pictures'),
-      newsMine: this.db.collection<LearnNewsMineDoc>('learn_news_mine'),
       notes: this.db.collection<LearnNoteDoc>('learn_notes'),
       lists: this.db.collection<LearnListDoc>('learn_lists'),
     };
@@ -391,6 +383,9 @@ export class TenantDb {
   /** Finding an opponent, across tenants (sweep). */
   get gameOffersDue(): Collection<TenantCollections['game_offers']> {
     return this.db.collection<TenantCollections['game_offers']>('game_offers');
+  }
+  get gameChallengesDue(): Collection<TenantCollections['game_challenges']> {
+    return this.db.collection<TenantCollections['game_challenges']>('game_challenges');
   }
   get gameSeekersAll(): Collection<TenantCollections['game_seekers']> {
     return this.db.collection<TenantCollections['game_seekers']>('game_seekers');
@@ -679,6 +674,7 @@ export class TenantDb {
       rank_follows: c('rank_follows'),
       rank_cheers: c('rank_cheers'),
       game_offers: c('game_offers'),
+      game_challenges: c('game_challenges'),
       game_meets: c('game_meets'),
       game_scores: c('game_scores'),
       game_matches: c('game_matches'),

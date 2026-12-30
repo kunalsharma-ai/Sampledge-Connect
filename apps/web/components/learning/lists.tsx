@@ -8,12 +8,11 @@ import { BookCard, GRID } from './books';
 import { Waiting } from './kit';
 import { INK_LIST } from './marking';
 import { useMine } from './me';
-import { StoryTile } from './story';
 
 /** Reading lists and notebooks of one's own (docs/learning-hub.md → Highlights and notes). */
 const FIELD = 'h-10 min-w-0 rounded-xl border border-input-border bg-input px-3 text-label font-normal text-text placeholder:text-text-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'; // prettier-ignore
 
-/** Puts an article or a book on reading lists. */
+/** Puts a book on reading lists. */
 export function ListPicker({
   kind,
   item,
@@ -129,7 +128,7 @@ export function ListShelf({
           ))}
         </ul>
       ) : (
-        <p className="text-body text-text-muted">{notebook ? 'No notebook yet. Make one here, or while you write a note.' : 'No reading list yet. Make one here, or with the folder button on a story or a book.'}</p>
+        <p className="text-body text-text-muted">{notebook ? 'No notebook yet. Make one here, or while you write a note.' : 'No reading list yet. Make one here, or with the folder button on a book.'}</p>
       )}
     </div>
   ); // prettier-ignore
@@ -140,11 +139,8 @@ function OneList({ id, onBack }: { id: string; onBack: () => void }) {
     <div className="space-y-7">
       <div className="flex items-center gap-2"><Button size="sm" variant="ghost" onClick={onBack}><ArrowLeft aria-hidden /> All lists</Button><h2 className="text-h3 text-text">{l?.name}</h2></div>
       {error ? <p role="alert" className="text-label text-danger">{error}</p> : null}
-      {!l ? <Waiting className="h-60" /> : l.news.length + l.books.length ? (
-        <>
-          {l.news.length ? <ul className="grid gap-x-6 gap-y-9 sm:grid-cols-2 lg:grid-cols-4">{l.news.map((x) => <li key={x.id} className="flex"><StoryTile item={x} /></li>)}</ul> : null}
-          {l.books.length ? <ul className={GRID}>{l.books.map((b) => <li key={b.id} className="min-w-0"><BookCard book={b} /></li>)}</ul> : null}
-        </>
+      {!l ? <Waiting className="h-60" /> : l.books.length ? (
+        <ul className={GRID}>{l.books.map((b) => <li key={b.id} className="min-w-0"><BookCard book={b} /></li>)}</ul>
       ) : <p className="text-body text-text-muted">Nothing on this list yet.</p>}
     </div>
   ); // prettier-ignore

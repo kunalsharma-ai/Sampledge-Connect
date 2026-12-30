@@ -34,6 +34,7 @@ type Item = ConnectPeoplePage['items'][number];
 const CHANGES: Parameters<typeof useNet>[1] = [
   'connections',
   'requests',
+  'follows',
   'blocks',
   'profile',
   'config',

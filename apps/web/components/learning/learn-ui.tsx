@@ -227,6 +227,17 @@ export function LearnSearch({
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
   }, [open]);
+  /**
+   * The row under the finger. More rows arrive while files load and can move the list between press and
+   * release: then the click belongs to the row that was pressed, not to what lies there now.
+   */
+  const pressed = React.useRef<{ hit: Hit; x: number; y: number } | null>(null);
+  const release = (e: React.MouseEvent) => {
+    const p = pressed.current;
+    pressed.current = null;
+    // Pulled away before letting go: no choice was made.
+    if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 12) pick(p.hit);
+  };
   const pick = (h: Hit) => {
     setOpen(false);
     setQ('');
@@ -304,6 +315,7 @@ export function LearnSearch({
         <div
           id={`${id}-list`}
           role="listbox"
+          onClick={release}
           aria-label="Search results"
           className="absolute inset-x-0 top-full z-40 mt-2 max-h-[min(26rem,60vh)] overflow-y-auto rounded-xl border border-border bg-surface p-2 text-left text-text shadow-xl"
         >
@@ -333,7 +345,9 @@ export function LearnSearch({
               aria-selected={i === at}
               type="button"
               onPointerMove={() => setAt(i)}
-              onClick={() => pick(h)}
+              onPointerDown={(e) => (pressed.current = { hit: h, x: e.clientX, y: e.clientY })}
+              // From the keyboard or a screen reader (no count of clicks); else `release` takes it.
+              onClick={(e) => e.detail === 0 && pick(h)}
               className={cn(
                 'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left',
                 i === at && 'bg-surface-raised',

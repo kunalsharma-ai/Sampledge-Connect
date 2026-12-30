@@ -37,10 +37,16 @@ export const roomGame = (g: Playable | null | undefined, open: boolean): boolean
 // ---------------------------------------------------------------- the clock of a match
 
 /** Time to accept a match that was found. */
-export const OFFER_MS = 15_000;
+export const OFFER_MS = 30_000;
 /** The device says "still looking" this often, and is taken off the list after SEEK_GONE_MS. */
 export const SEEK_BEAT_MS = 3_000;
 export const SEEK_GONE_MS = 12_000;
+/** A tab in the background may only speak once a minute: with an open connection it stays this long. */
+export const SEEK_HIDDEN_MS = 75_000;
+/** Nobody for the same game after this long: somebody who waits for another game will do. */
+export const WIDEN_MS = 5_000;
+/** After "someone else" the two are not offered to each other for this long. */
+export const PASS_MS = 60_000;
 /** In a match the device says "still here" this often. */
 export const HERE_MS = 10_000;
 /** Shown as reconnecting after this, and out of the match after MATCH_GONE_MS. */
@@ -129,6 +135,10 @@ export type FindOpponentRequest = z.input<typeof FindOpponentRequestSchema>;
 export const AnswerOfferRequestSchema = z.object({
   offerId: ServerIdSchema,
   accept: z.boolean(),
+  /** The game you saw when you pressed: it may have been changed in that moment. */
+  game: z.string().max(40).optional(),
+  /** Yes, but the game you asked for. The other one is asked again. */
+  swap: z.boolean().optional(),
 });
 
 export interface MatchOffer {
@@ -139,6 +149,10 @@ export interface MatchOffer {
   them: PlayerCard;
   accepted: boolean;
   theyAccepted: boolean;
+  /** You named another game than the one on the table: you may ask them to play yours. */
+  yourGame: string | null;
+  /** They named another game (they are playing yours). */
+  theirGame: string | null;
 }
 /** Where you are in finding an opponent. The same on all your devices. */
 export interface MatchFinder {
@@ -149,6 +163,8 @@ export interface MatchFinder {
   since: number | null;
   /** Other players waiting now for a game you would play. */
   waiting: number;
+  /** Players waiting for something else: you are offered to each other after WIDEN_MS. */
+  others: number;
   offer: MatchOffer | null;
   /** The room, once both accepted. */
   roomId: string | null;
@@ -241,6 +257,65 @@ export const JoinRoomRequestSchema = z.union([
   z.object({ code: z.string().trim().min(4).max(12) }),
 ]);
 export type JoinRoomRequest = z.input<typeof JoinRoomRequestSchema>;
+
+// ---------------------------------------------------------------- online players and challenges
+
+/** Free to play, looking for somebody, in a game, or here but not to be asked. */
+export const PLAYER_STATES = ['available', 'searching', 'playing', 'busy', 'offline'] as const;
+export type PlayerState = (typeof PLAYER_STATES)[number];
+export interface OnlinePlayer {
+  /** Means this person to you only; opens no profile. */
+  key: string;
+  name: string;
+  avatar: PlayerAvatar;
+  state: PlayerState;
+  /** What they play or look for now; null while looking = any game. */
+  game: string | null;
+  /** What they played last. */
+  likes: string[];
+  /** You may challenge them now. */
+  open: boolean;
+}
+export interface OnlinePlayers {
+  /** Counted at this moment, without you. */
+  online: number;
+  available: number;
+  searching: number;
+  playing: number;
+  busy: number;
+  players: OnlinePlayer[];
+  serverNow: number;
+}
+/** One person asks another for a game. The one who asked is ready; the other one decides. */
+export interface GameChallenge {
+  id: string;
+  game: string;
+  /** You asked. */
+  mine: boolean;
+  status: 'open' | 'accepted' | 'declined' | 'cancelled' | 'expired';
+  them: PlayerCard;
+  createdAt: number;
+  expiresAt: number;
+  roomId: string | null;
+}
+export interface MyChallenges {
+  challenges: GameChallenge[];
+  serverNow: number;
+}
+/** Somebody who is away gets a notification and has this long. */
+export const CHALLENGE_AWAY_MS = 10 * 60_000;
+export const MUTE_CHALLENGES_S = 3600;
+export const ChallengeRequestSchema = z.object({
+  key: z.string().regex(/^p[a-f0-9]{31}$/),
+  game: z.string().min(1).max(40),
+  difficulty: z.enum(DIFFICULTIES).optional(),
+});
+export type ChallengeRequest = z.input<typeof ChallengeRequestSchema>;
+export const AnswerChallengeRequestSchema = z.object({
+  id: ServerIdSchema,
+  action: z.enum(['accept', 'decline', 'cancel', 'block']),
+});
+export type AnswerChallengeRequest = z.input<typeof AnswerChallengeRequestSchema>;
 
 /** Letters and digits nobody mixes up when reading them out. */
 export const ROOM_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
