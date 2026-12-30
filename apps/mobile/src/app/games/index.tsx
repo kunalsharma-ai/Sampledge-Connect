@@ -1,9 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import {
-  PointsNote,
-  RewardsPolicyCard,
-  RewardsPolicyFirst,
-} from '../../components/rewards/Policy';
+import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../../components/rewards/Policy';
 import { FindOpponentHero, FloatingFind } from '../../components/games/match/Hero';
 import {
   CATEGORY_LOOKS,
