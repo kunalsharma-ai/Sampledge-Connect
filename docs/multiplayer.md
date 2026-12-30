@@ -178,6 +178,41 @@ per game are on the same screen.
 
 Both sections have cups for everybody: docs/game-tournaments.md → Open cups.
 
+## Gaming Party
+
+A group that stays together from one game to the next, until its people leave: up to 8, one party per
+person. `game-party.service.ts`, collection `game_parties`, routes `/v1/games/match/party…`.
+
+- Come in by an invitation (a player from a list, or a connection; open for 24 hours) or with the
+  party's seven-character code. "Who may challenge or invite me" and blocks count here too.
+- The first member leads: picks the game, takes people out, hands the lead over. When the leader
+  leaves, the one who has been in it longest leads.
+- Play makes a room for the party (`source: code`) and calls the others: a card above every screen,
+  and a notification (`party:<id>`) to those who are away. Games for two need a party of two.
+- With more places than people the host can press "Let others in" in the lobby
+  (`POST rooms/:id/fill`): free places then go to players who look for a battle. Never by itself.
+- Members see each other's player name and avatar, as everywhere in games. A party nobody used for 60
+  days is deleted; deleting an account takes the person out.
+
+## Gaming profile
+
+`GET /v1/games/match/profile` (yours) and `profile/:key` (somebody from one of your lists): matches,
+won, lost, win rate, favourite games with rating and rank, best tier, cups, badges and the last
+matches, without who they were against. Opens from any player in a list or in a party. "Show me on
+leaderboards" off hides all but name and avatar.
+
+## Watching
+
+`GET watch` (matches of a section), `watch/:id`, `watch/:id/cheer`. A match can be watched only when
+
+- it is a match between players from anywhere (found by the search or an open room), and
+- **everybody** in it has "Others may watch my matches" on (`prefs.watchable`, off by default), and
+- the game hides nothing: boards in `WATCH_BOARDS` are shown, races and quizzes (`WATCH_SCORES`) show
+  the scores only, all others can't be watched.
+
+A viewer asks every 2.5 seconds; who stops is not counted any more. Players see how many watch and
+now and then a cheer beside it, never who. Blocked people don't see each other's matches.
+
 ## Points
 
 Matches use the points Games already gives; there is no stake and nothing moves from one player to
@@ -204,6 +239,7 @@ Nobody was in two matches in any run.
 
 Contracts `games-match.ts`, `games-race.ts`. API `games-hub/game-match.*`, `match-people.ts`,
 `match-mask.ts`, `match-online.ts`, `game-challenge.service.ts`, `game-battle.service.ts`,
-migrations 192, 202 and 203. Web `components/games/match/`. Phone `src/lib/matchFinder.ts`,
+`game-party.service.ts`, `game-watch.service.ts`, `gaming-profile.service.ts`, migrations 192, 202, 203
+and 205. Contracts of the party, profile and watching: `gaming-party.ts`. Web `components/games/match/`. Phone `src/lib/matchFinder.ts`,
 `src/components/games/match/`, `src/app/games/arena.tsx`. Tests `games-match.test.ts`,
 `apps/api/test/game-match.test.ts`, `apps/web/e2e/multiplayer.spec.ts`.

@@ -748,6 +748,7 @@ const styles = StyleSheet.create({
   icon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   code: {
     flex: 1,
+    minWidth: 0,
     height: 48,
     borderWidth: 1,
     borderRadius: radius.md,
