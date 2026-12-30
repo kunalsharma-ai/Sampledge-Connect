@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState, type ElementRef } from 'react';
 import { BackHandler } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { RankCard } from '../../components/rankings/RankCard';
 import { Screen } from '../../components/Screen';
 import { useFeatureShown } from '../../lib/features';
 import { learnAnswer, readLearnAsk } from '../../lib/learnBridge';
@@ -83,7 +84,7 @@ function LearningHub() {
       style={full ? { backgroundColor: SPACE } : undefined}
     >
       <Stack.Screen options={{ headerShown: !full, title: name }} />
-      {full ? <StatusBar style="light" /> : null}
+      {full ? <StatusBar style="light" /> : knowledge ? null : <RankCard board="learning" slim />}
       <WebView
         ref={web}
         source={{

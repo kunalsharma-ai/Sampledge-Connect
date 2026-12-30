@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import type { Redis } from 'ioredis';
 import {
   DEFAULT_STREAK_PREFS,
   OVERALL,
@@ -17,6 +18,9 @@ import {
 import type { TenantContext } from '../common/tenant-context.js';
 import type { NetworkProfileDoc, RewardProfileDoc, StreakDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
+import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { MASK_TTL_S, PlayerMask, maskKey } from '../games-hub/match-mask.js';
+import { REDIS } from '../redis/redis.module.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { toPerson } from '../network/discovery-index.js';
 import { EngagementService } from './engagement.service.js';
@@ -53,6 +57,11 @@ export interface PersonCard {
   name: string;
   avatarUrl: string | null;
   handle: string | null;
+  /**
+   * On the Network: the name strangers see on boards and in the feed (docs/rankings.md → Names).
+   * Null when everybody may see the real one.
+   */
+  player: string | null;
   /** Their account in an organization, when they have one. */
   home: Owner | null;
   privateAccount: boolean;
@@ -83,6 +92,8 @@ export interface Viewer {
   follows: Set<string>;
   /** Blocked by them, or they blocked the viewer. */
   hidden: Set<string>;
+  /** Opened by their own account id, so the viewer already sees who they are. */
+  named: Set<string>;
 }
 
 /** Everyone a person can be connected to is read at most this far. */
@@ -98,7 +109,12 @@ export class StreakPeople {
     private readonly db: TenantDb,
     private readonly network: NetworkTenant,
     private readonly engagement: EngagementService,
-  ) {}
+    @Inject(APP_CONFIG) cfg: AppConfig,
+    @Inject(REDIS) private readonly redis: Redis,
+  ) {
+    this.mask = new PlayerMask(cfg);
+  }
+  private readonly mask: PlayerMask;
 
   /** Someone's choices, with the Console's default for what they never chose. */
   prefsOf(p: Pick<RewardProfileDoc, 'prefs'> | null): StreakPrefs {
@@ -140,6 +156,7 @@ export class StreakPeople {
       connected: new Set(),
       follows: new Set(),
       hidden: new Set(),
+      named: new Set(),
     };
     if (owner.tenantId === netId) {
       const net = await this.network.scoped();
@@ -199,7 +216,7 @@ export class StreakPeople {
     await Promise.all(
       [...byTenant].map(async ([tenantId, ids]) => {
         const t = this.db.for(tenantId);
-        const [rewards, streaks, profiles, users] = await Promise.all([
+        const [rewards, streaks, profiles, users, games] = await Promise.all([
           t.reward_profiles
             .find(
               { userId: { $in: ids } },
@@ -256,7 +273,19 @@ export class StreakPeople {
                   },
                 )
                 .toArray(),
+          tenantId === netId
+            ? t.game_prefs
+                .find(
+                  {
+                    userId: { $in: ids },
+                    $or: [{ gamerKey: { $gt: '' } }, { 'prefs.realName': true }],
+                  },
+                  { projection: { userId: 1, gamerName: 1, 'prefs.realName': 1 } },
+                )
+                .toArray()
+            : [],
         ]);
+        const gameOf = new Map(games.map((g) => [g.userId, g]));
         const rewardOf = new Map(rewards.map((r) => [r.userId, r]));
         const streakOf = new Map(streaks.map((s) => [s.userId, s]));
         const add = (
@@ -274,6 +303,10 @@ export class StreakPeople {
             ...who,
             key: ownerKey(owner),
             owner,
+            player:
+              tenantId !== netId || gameOf.get(userId)?.prefs?.realName
+                ? null
+                : (gameOf.get(userId)?.gamerName ?? this.mask.madeUp(userId).name),
             outside: true,
             reward,
             prefs: this.prefsOf(reward),
@@ -376,8 +409,55 @@ export class StreakPeople {
     return c.prefs.interactions === 'everyone' || f.connected || f.colleague;
   }
 
+  /** Does this viewer see only the player? People who know each other see their names. */
+  stranger(v: Viewer, c: PersonCard): boolean {
+    if (!c.player || v.key === c.key || v.named.has(c.key)) return false;
+    const f = this.facts(v, c);
+    return !f.connected && !f.colleague;
+  }
+
+  /** An id that means this person only to one viewer; it can be opened for two days. */
+  private masked(tenantId: string, viewer: string, id: string): string {
+    const out = this.mask.id(viewer, id);
+    const key = maskKey(tenantId, viewer);
+    void this.redis
+      .multi()
+      .hset(key, out, id)
+      .expire(key, MASK_TTL_S)
+      .exec()
+      .catch(() => undefined);
+    return out;
+  }
+
+  /** Who somebody is in a notification to `to`: the same rule as on the boards. */
+  async asSeenBy(
+    c: PersonCard,
+    to: Owner,
+  ): Promise<{ userId: string; displayName: string; avatarUrl: string | null }> {
+    const real = { userId: c.owner.userId, displayName: c.name, avatarUrl: c.avatarUrl };
+    if (!c.player) return real;
+    const card = await this.card(to);
+    const v = await this.viewer({ ...to, role: 'member' } as TenantContext, to);
+    if (c.home && card?.home?.tenantId === c.home.tenantId) return real;
+    if (!this.stranger(v, c)) return real;
+    return {
+      userId: this.masked(to.tenantId, to.userId, c.owner.userId),
+      displayName: c.player,
+      avatarUrl: null,
+    };
+  }
+
   /** The person with an id this viewer can open (see `AchievementPerson.userId`). */
   person(v: Viewer, c: PersonCard): AchievementPerson {
+    if (this.stranger(v, c))
+      return {
+        userId: this.masked(v.ctx.tenantId, v.ctx.userId, c.owner.userId),
+        name: c.player!,
+        avatarUrl: null,
+        handle: null,
+        me: false,
+        outside: true,
+      };
     const me = v.key === c.key;
     const colleague = !!v.home && c.home?.tenantId === v.home;
     const here = me

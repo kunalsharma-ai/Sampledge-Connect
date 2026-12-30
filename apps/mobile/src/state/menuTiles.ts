@@ -68,6 +68,7 @@ export const TILE_LOOK: Record<string, string> = {
   team: 'team-status',
   avatar: 'avatar',
   streaks: 'streaks',
+  rankings: 'rankings',
   brain: 'brain',
   reading: 'reading',
   learning: 'learning',
@@ -320,6 +321,13 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       icon: 'flame',
       section: 'statuses',
       href: '/streaks' as Href,
+    },
+    {
+      key: 'rankings',
+      title: 'Rankings',
+      icon: 'trophy',
+      section: 'statuses',
+      href: '/rankings' as Href,
     },
     {
       key: 'games',

@@ -30,6 +30,7 @@ import {
   View,
 } from 'react-native';
 import { PersonAvatar } from '../../components/Avatar';
+import { RankCard } from '../../components/rankings/RankCard';
 import { Screen } from '../../components/Screen';
 import {
   DetailProvider,
@@ -165,6 +166,9 @@ function StreaksBody({
             Streaks are paused for everyone right now. Nothing counts and nothing is lost until they
             are back.
           </Text>
+        ) : null}
+        {tab === 'sphere' || tab === 'today' || tab === 'boards' ? (
+          <RankCard board="streaks" />
         ) : null}
         {data && tab === 'sphere' ? (
           <SphereTab

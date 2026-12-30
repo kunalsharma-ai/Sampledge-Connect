@@ -302,6 +302,12 @@ const ROUTES: PanelRoute[] = [
   { methods: 'PUT', path: '/v1/games/trophies/showcase', section: 'games' },
   { methods: 'POST', path: '/v1/games/tournaments/:id/:action', section: 'games' },
 
+  // Rankings (docs/rankings.md). Strangers stay players to each other; nothing here carries a text.
+  { methods: READ, path: '/v1/rankings', section: 'rankings' },
+  { methods: READ, path: '/v1/rankings/**', section: 'rankings' },
+  { methods: 'PUT', path: '/v1/rankings/prefs', section: 'rankings' },
+  { methods: 'PUT', path: '/v1/rankings/people/:id/follow', section: 'rankings' },
+  { methods: 'POST', path: '/v1/rankings/people/:id/cheer', section: 'rankings' },
   { methods: READ, path: '/v1/brain/overview', section: 'brain-arena' },
   { methods: READ, path: '/v1/brain/daily', section: 'brain-arena' },
   { methods: 'POST', path: '/v1/brain/daily/claim', section: 'brain-arena' },

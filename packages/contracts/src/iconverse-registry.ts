@@ -55,6 +55,7 @@ const CONNECT: Nav[] = [
   ['feed', 'Feed', 'newspaper', 'feed-scroll', 'newspaper'],
   ['live', 'Vibe Live', 'radio', 'video-live', 'radio'],
   ['streaks', 'Streaks & Rewards', 'flame', 'flame-streak', 'flame'],
+  ['rankings', 'Rankings', 'trophy', 'trophy-win', 'trophy'],
   ['avatar', '3D Avatar Studio', 'face-slightly-smiling', 'people-wave', 'happy'],
   ['publishing', 'Social Studio', 'send', 'plane-send', 'megaphone'],
   ['celebrations', 'Celebrations', 'cake-slice', 'cake-candle', 'balloon'],

@@ -12,6 +12,8 @@ import {
   type StreakAudience,
   type StreakId,
   type StreakSocialConfig,
+  RANKING_SWITCHES,
+  RANKING_SWITCH_LABELS,
 } from '@sampledge/contracts';
 import { Badge, Button, Input, Switch, cn, useToast } from '@sampledge/ui';
 import { errorText } from './api';
@@ -121,6 +123,24 @@ export function SocialPane({ draft, change }: P) {
               onChange={(v) => change((c) => void (c.boards.everyone = v))}
             />
           </Line>
+          {/* The Rankings page and its cards (docs/rankings.md → Switches). */}
+          {RANKING_SWITCHES.map((x) => (
+            <Line key={x} title={RANKING_SWITCH_LABELS[x]}>
+              <Switch
+                label={RANKING_SWITCH_LABELS[x]}
+                checked={!draft.boards.off.includes(x)}
+                disabled={!draft.boards.enabled}
+                onChange={(on) =>
+                  change(
+                    (c) =>
+                      void (c.boards.off = on
+                        ? c.boards.off.filter((y) => y !== x)
+                        : [...c.boards.off, x]),
+                  )
+                }
+              />
+            </Line>
+          ))}
           <Line title="Lowest score shown">
             <Num
               label="Lowest score shown"

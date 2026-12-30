@@ -3441,6 +3441,10 @@ export const GamePrefsSchema = z.object({
   available: z.boolean().default(true),
   /** Players who don't know you see your photo instead of your avatar. */
   showPhoto: z.boolean().default(false),
+  /** Everybody sees my real name on boards, not only my connections (docs/rankings.md). */
+  realName: z.boolean().default(false),
+  /** I am on the ranking of my country. */
+  countryBoard: z.boolean().default(false),
   /** Tell me, at most once a day, when players are waiting for a game. */
   matchNudges: z.boolean().default(true),
   /** Tell me what each finished game earned (quiet, no pop-up on the phone). */

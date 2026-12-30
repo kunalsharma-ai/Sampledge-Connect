@@ -1,6 +1,7 @@
 import { PeopleFilterShape } from './people-search.js';
 import { z } from 'zod';
 import { nameWithoutInternalRole } from './internal-roles.js';
+import { RANKING_SWITCHES, RankingSwitchSchema } from './rankings.js';
 import type { DiscoverCard } from './discovery.js';
 import type { ModerationQueue, ModerationReport, PersonWithRelationship } from './network.js';
 
@@ -23,6 +24,7 @@ export const CONNECT_SECTIONS = [
   { id: 'my-calendar', label: 'My Calendar', group: 'personal' },
   { id: 'my-journey', label: 'My Journey', group: 'personal' },
   { id: 'streaks-rewards', label: 'Streaks & Rewards', group: 'engagement' },
+  { id: 'rankings', label: 'Rankings', group: 'engagement' },
   { id: 'avatar-studio', label: 'Avatar Studio', group: 'personal' },
   { id: 'celebration', label: 'Celebration', group: 'engagement' },
   { id: 'insights', label: 'Insights', group: 'personal' },
@@ -290,6 +292,8 @@ export const PanelNetworkSettingsSchema = z.object({
   sectionsOff: SectionList.default([]),
   /** Sections switched off for one group of people (docs: neutral codes). */
   sectionsOffFor: z.record(GroupCode, SectionList).default({}),
+  /** Rankings switched off for the members of the panels (docs/rankings.md → Switches). */
+  rankingsOff: z.array(RankingSwitchSchema).max(RANKING_SWITCHES.length).default([]),
   /** No longer used: teens get TEEN_CONNECT_SECTIONS. Kept because an older MADP still sends it. */
   teenSections: SectionList.default([]),
   connectionRequests: z.boolean().default(true),
@@ -312,6 +316,7 @@ export const UpdatePanelNetworkSettingsSchema = z
     enabled: z.boolean(),
     sectionsOff: SectionList,
     sectionsOffFor: z.record(GroupCode, SectionList),
+    rankingsOff: z.array(RankingSwitchSchema).max(RANKING_SWITCHES.length),
     teenSections: SectionList,
     connectionRequests: z.boolean(),
     messaging: z.boolean(),

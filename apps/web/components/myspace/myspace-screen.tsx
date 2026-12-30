@@ -70,6 +70,7 @@ import {
   StreaksWidget,
   type MySpaceEnv,
 } from './widgets';
+import { RankCard } from '../rankings/rank-card';
 
 export interface MySpaceProps {
   me: string;
@@ -315,6 +316,8 @@ export function MySpaceScreen(p: MySpaceProps) {
               </>
             }
           />
+
+          <RankCard board="overall" />
 
           {!linked ? <JoinCard onJoin={p.onJoinNetwork} /> : null}
 

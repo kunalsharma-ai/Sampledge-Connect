@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { addDays } from './insights.js';
 import { FREEZE_COST, WEEKLY_BONUS_DAYS, WEEKLY_BONUS_POINTS, weekOf } from './rewards.js';
+import { RANKING_SWITCHES, RankingSwitchSchema } from './rankings.js';
 import {
   ACTIVITY_IDS,
   DEFAULT_STREAK_RULES,
@@ -448,6 +449,8 @@ export const EngagementConfigSchema = z
         everyone: z.boolean(),
         /** Smallest score that is listed. */
         minScore: z.number().int().min(1).max(10_000),
+        /** Rankings that are switched off (docs/rankings.md → Switches). */
+        off: z.array(RankingSwitchSchema).max(RANKING_SWITCHES.length).default([]),
       })
       .strict(),
     challenges: z.array(ChallengeSchema).max(60),
@@ -565,7 +568,7 @@ export const DEFAULT_ENGAGEMENT_CONFIG: EngagementConfig = {
     redeem: true,
   },
   ranks: STREAK_RANKS.map((r) => ({ ...r })),
-  boards: { enabled: true, everyone: true, minScore: 1 },
+  boards: { enabled: true, everyone: true, minScore: 1, off: [] },
   challenges: DEFAULT_CHALLENGES.map((c) => ({ ...c })),
   events: [],
   texts: DEFAULT_TEXTS,
