@@ -1,22 +1,28 @@
+import Storage from 'expo-sqlite/kv-store';
 import {
   GameMoveError,
   HUB_GAME_BY_ID,
   soloRules,
   type ArenaRun,
   type Difficulty,
+  type JigdiState,
   type RoomActionRequest,
   type RoomView,
 } from '@sampledge/contracts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Button } from '../Button';
 import { Text } from '../Text';
 import { CanvasBoard } from './CanvasBoard';
+import { JigdiBoard } from './JigdiBoard';
+import { SceneView } from './SceneView';
 
 interface ArenaView {
   game: string;
+  /** In a race `game` is the game itself and these are its rules (docs/multiplayer.md). */
+  rules?: string;
   seed: number;
   difficulty: Difficulty;
   runs: (ArenaRun | null)[];
@@ -31,13 +37,23 @@ interface ArenaView {
 export function ArenaRunPanel({
   room,
   act,
+  auto,
+  onDragging,
 }: {
   room: RoomView;
   act: (body: RoomActionRequest, quiet?: boolean) => Promise<RoomView | null>;
+  /** A match: the run begins by itself when this turns true (after its 3-2-1). */
+  auto?: boolean;
+  /** A piece is being dragged: the page must not scroll under it. */
+  onDragging?: (on: boolean) => void;
 }) {
   const { theme } = useTheme();
   const v = room.board as ArenaView;
-  const rules = soloRules(v.game)!;
+  const seat = room.mySeat;
+  const rulesId = v.rules ?? v.game;
+  const rules = useMemo(() => soloRules(rulesId)!, [rulesId]);
+  const inMatch = auto !== undefined;
+  const store = `sc.run.${room.roomId}`;
   const [phase, setPhase] = useState<'ready' | 'counting' | 'playing' | 'sending'>('ready');
   const [count, setCount] = useState(3);
   const [state, setState] = useState<unknown>(null);
@@ -52,6 +68,55 @@ export function ArenaRunPanel({
       actRef.current({ action: 'move', move: m, version: undefined }, quiet),
     [],
   );
+
+  /** A match goes on after the app was closed: the run so far and its clock stay on the phone. */
+  const keep = useCallback(() => {
+    void Storage.setItem(store, JSON.stringify({ at: clock.current, log: log.current })).catch(
+      () => undefined,
+    );
+  }, [store]);
+  useEffect(() => {
+    if (!inMatch || seat === null || v.runs[seat] || v.over) return;
+    let live = true;
+    void Storage.getItem(store)
+      .catch(() => null)
+      .then((raw) => {
+        if (!live) return;
+        let saved = null as { at?: number; log?: unknown[] } | null;
+        try {
+          saved = JSON.parse(raw ?? 'null') as typeof saved;
+        } catch {
+          // a fresh run
+        }
+        // The board stands ready under the countdown.
+        let st = rules.create(v.seed, v.difficulty);
+        if (saved?.at) {
+          for (const a of saved.log ?? []) {
+            try {
+              st = rules.apply(st, a);
+              log.current.push(a);
+            } catch {
+              break;
+            }
+          }
+          clock.current = saved.at;
+          setPhase('playing');
+        }
+        stateRef.current = st;
+        setState(st);
+      });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!auto || phase !== 'ready' || seat === null || stateRef.current === null) return;
+    clock.current = Date.now();
+    keep();
+    setPhase('playing');
+    void move({ begin: true }, true);
+  }, [auto, phase, seat, state, keep, move]);
 
   const begin = () => {
     const st = rules.create(v.seed, v.difficulty);
@@ -73,19 +138,23 @@ export function ArenaRunPanel({
     return () => clearTimeout(id);
   }, [phase, count]);
   const apply = useCallback(
-    (action: unknown) => {
+    (raw: unknown) => {
       const cur = stateRef.current;
       if (cur === null || rules.status(cur).done) return;
+      // The animated boards say when their move was made (they run on their own clock).
+      const own = (raw as { t?: number }).t;
+      const action = { ...(raw as Record<string, unknown>), t: own ?? Math.round(elapsed()) };
       try {
         const next = rules.apply(cur, action);
         log.current.push(action);
         stateRef.current = next;
         setState(next);
+        if (inMatch) keep();
       } catch (e) {
         if (!(e instanceof GameMoveError)) throw e;
       }
     },
-    [rules],
+    [rules, elapsed, inMatch, keep],
   );
   const done = state !== null && rules.status(state).done;
   useEffect(() => {
@@ -105,16 +174,37 @@ export function ArenaRunPanel({
     return () => clearInterval(id);
   }, [phase, rules, move]);
 
-  if (room.mySeat === null || v.runs[room.mySeat] || v.over) return null;
+  const board = HUB_GAME_BY_ID[room.game]?.board;
+  const drawn = board === 'webgl' || board === 'canvas';
+  const [beat, redraw] = useReducer((x: number) => x + 1, 0);
+  const scene = useMemo(
+    () => (state !== null && !drawn ? rules.scene(state, elapsed()) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state, drawn, rules, elapsed, beat],
+  );
+  // Timers inside the game and running clocks (the animated boards keep their own).
+  useEffect(() => {
+    if (!scene || phase !== 'playing' || done) return;
+    if (scene.tickMs !== undefined && scene.tickAction !== undefined) {
+      const id = setTimeout(() => apply(scene.tickAction), Math.max(16, scene.tickMs));
+      return () => clearTimeout(id);
+    }
+    if (scene.clock) {
+      const id = setTimeout(redraw, 500);
+      return () => clearTimeout(id);
+    }
+  }, [scene, phase, done, apply]);
+
+  if (seat === null || v.runs[seat] || v.over) return null;
   const g = HUB_GAME_BY_ID[room.game];
   const card = [styles.card, { backgroundColor: theme.colors.surfaceRaised }];
-  if (phase === 'ready')
+  if (phase === 'ready' && !inMatch)
     return (
       <View style={card} testID="arena-ready">
         <Text variant="title">Your run</Text>
         <Text tone="muted" style={{ textAlign: 'center' }}>
-          Everyone plays the same course. You get one go: the server checks your run and the best
-          score wins.
+          Everyone plays the same {drawn ? 'course' : 'puzzle'}. You get one go: the server checks
+          your run and the best score wins.
         </Text>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Button title="Start my run" icon="play" onPress={begin} />
@@ -122,16 +212,34 @@ export function ArenaRunPanel({
         </View>
       </View>
     );
+  if (state === null) return null;
+  const locked = phase !== 'playing' || done;
   return (
-    <View style={{ width: '100%' }}>
-      <CanvasBoard
-        rules={v.game}
-        label={g?.title ?? 'Game'}
-        state={state}
-        elapsed={elapsed}
-        onAction={apply}
-        locked={phase !== 'playing' || done}
-      />
+    <View style={{ width: '100%' }} testID="arena-run">
+      {scene && rulesId.startsWith('jigdi') ? (
+        <JigdiBoard
+          state={state as JigdiState}
+          onAction={apply}
+          disabled={locked}
+          photo={null}
+          stats={scene.stats}
+          onDragging={onDragging}
+        />
+      ) : scene ? (
+        <SceneView game={room.game} scene={scene} onAction={apply} disabled={locked} />
+      ) : (
+        <CanvasBoard
+          rules={rulesId}
+          label={g?.title ?? 'Game'}
+          state={state}
+          elapsed={elapsed}
+          onAction={apply}
+          locked={locked}
+        />
+      )}
+      {inMatch && phase === 'playing' && !done ? (
+        <Button title="Give up" kind="quiet" onPress={() => void move({ forfeit: true })} />
+      ) : null}
       {phase === 'counting' ? (
         <View style={styles.count} pointerEvents="none">
           <Text style={styles.countText}>{count}</Text>

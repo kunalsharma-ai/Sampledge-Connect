@@ -17,7 +17,11 @@ import {
   soloRules,
   type HubGame,
   type RoomKind,
+  computerMoves,
 } from './games-hub.js';
+import { matchableGame } from './games-match.js';
+import { computerScore } from './games-computer.js';
+import { RACE_KINDS, RACE_MS } from './games-race.js';
 import { BRAIN_GAMES } from './brain-registry.js';
 import { BATTLE_MS } from './brain-battle.js';
 import { ARENA_MS } from './games-3d.js';
@@ -1381,10 +1385,14 @@ function multiplayerOf(g: HubGame): string[] {
       ? 'Two players.'
       : `${min} to ${max} players in one game${modes.includes('teams') ? ', alone or in teams' : ''}.`,
   ];
-  const same = g.room === 'arena' || g.room === 'brainbattle';
+  const same = RACE_KINDS.includes(g.room);
   if (same)
     out.push(
-      `Everyone plays the same course at the same time on their own screen, one try each. The best checked score wins. The match stays open for ${secs(g.room === 'arena' ? ARENA_MS : BATTLE_MS)}.`,
+      `Everyone plays the same ${g.room === 'race' ? 'puzzle' : 'course'} at the same time on their own screen, one try each. The best checked score wins. The match stays open for ${secs(g.room === 'arena' ? ARENA_MS : g.room === 'race' ? RACE_MS : BATTLE_MS)}.`,
+    );
+  if (matchableGame(g))
+    out.push(
+      'Find an Opponent looks for somebody who wants to play now, also when you don’t know each other. They see your player name, avatar and results, nothing else.',
     );
   out.push(
     'The same top score is a draw. Leaving before the end counts as a loss.',
@@ -1398,6 +1406,10 @@ function multiplayerOf(g: HubGame): string[] {
   return out;
 }
 
+/** The rules the computer's score is read from: the game's first way to play. */
+const markRules = (g: HubGame) =>
+  g.variants && !g.id.startsWith('brain-') ? `${g.solo}/${g.variants[0]!.id}` : g.solo!;
+
 function computerOf(g: HubGame): string[] {
   if (!g.modes.includes('computer'))
     return [
@@ -1405,6 +1417,13 @@ function computerOf(g: HubGame): string[] {
         ? 'No computer player: practise on your own, or play with people.'
         : 'You play against the game itself, not against a computer player.',
     ].map((x) => (g.modes.includes('solo') ? x : 'No computer player: this one needs people.'));
+  if (!computerMoves(g))
+    return [
+      'The computer has a score to beat on the same game you play. It goes up with every level.',
+      computerScore(markRules(g), 'medium') === null
+        ? 'In this game its mark is the goal of the game itself: reach it and you win.'
+        : 'You see its score before you start. Beat it and you win.',
+    ];
   const most = maxComputers(g);
   return [
     most > 1 ? `Play against 1 to ${most} computers.` : 'Play against one computer.',
@@ -1426,8 +1445,18 @@ export function gameGuide(id: string): GameGuide | null {
     for (const [label, read] of Object.entries(e.facts ?? {}))
       if (fresh || read.length > 1)
         levels.push({ label, values: DIFFICULTIES.map((d, i) => String(read(fresh?.[i], d))) });
-    const bot = g.modes.includes('computer') && g.room ? COMPUTER[g.room] : null;
+    const bot = computerMoves(g) && g.room ? COMPUTER[g.room] : null;
     if (bot) levels.push({ label: 'The computer', values: bot });
+    else if (g.modes.includes('computer') && g.solo) {
+      const id = markRules(g);
+      levels.push({
+        label: 'The computer',
+        values: DIFFICULTIES.map((d) => {
+          const mark = computerScore(id, d);
+          return mark === null ? 'The game’s goal' : `${mark} points`;
+        }),
+      });
+    }
   }
   const perLevel = levels.filter((l) => /^(Time|First challenge)/.test(l.label));
   return {

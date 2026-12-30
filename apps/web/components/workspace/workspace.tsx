@@ -1,5 +1,7 @@
 'use client';
 import { useTranslationSync } from '@/lib/translation';
+import { sectionOfGame } from '@sampledge/contracts';
+import { MatchProvider } from '../games/match/finder';
 import { BrainArenaScreen } from '../brain/brain-arena-screen';
 import { CallOutcomeScreen } from './call-outcome';
 import { PendingCallScreen } from './call-pending';
@@ -1235,6 +1237,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   );
   const clearCelebrationFocus = React.useCallback(() => setCelebrationFocus(null), []);
   const [gameRoomId, setGameRoomId] = React.useState<string | null>(null);
+  const [brainRoomId, setBrainRoomId] = React.useState<string | null>(null);
+  const clearBrainRoom = React.useCallback(() => setBrainRoomId(null), []);
   // A call recording to open in Recordings & transcripts (a note reminder, a link).
   const [callRecordId, setCallRecordId] = React.useState<string | null>(null);
   const openCallRecord = (id: string) => {
@@ -1333,7 +1337,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
       // Points and rank changes open the company leaderboard.
       if (n.kind === 'game_points' || n.kind === 'game_rank' || n.kind === 'game_overtaken')
         setGameRoomId('leaderboard');
-      else if (
+      else if (n.kind === 'game_waiting') {
+        // Players are waiting: look for one in that game (docs/multiplayer.md).
+        const id = n.messageId.replace(/^find:/, '');
+        if (id && sectionOfGame(id) === 'brain') {
+          setBrainRoomId(`find:${id}`);
+          return setModule('brain');
+        }
+        setGameRoomId(`find:${id}`);
+      } else if (
         n.kind !== 'game_daily' &&
         (n.kind !== 'game_achievement' || /^(season|cheer):/.test(n.messageId))
       )
@@ -2417,6 +2429,21 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Section name for the Select all pill ("All text in Calls selected"); translated there.
   const selectLabel =
     sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ?? mod?.label ?? 'MySpace';
+  /** A match was found or a room opened, from anywhere in the app (docs/multiplayer.md). */
+  const openMatch = (roomId: string, game: string) => {
+    const brain = sectionOfGame(game) === 'brain';
+    if (brain) setBrainRoomId(roomId);
+    else setGameRoomId(roomId);
+    setModule(brain ? 'brain' : 'games');
+  };
+  /** Games and Brain Arena in your other account: more people to play with. */
+  const gamesAccount = (at: 'games' | 'brain') =>
+    network && !view.dual
+      ? null
+      : {
+          to: network ? ('work' as const) : ('network' as const),
+          go: () => openTarget({ space: network ? 'work' : 'network', type: 'module', module: at }),
+        };
   const withCardActions = (page: React.ReactNode) => (
     <CardActionsProvider
       conversations={conversations ?? []}
@@ -2429,7 +2456,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
         return false;
       }}
     >
-      {page}
+      <MatchProvider
+        section={view.visible && (module === 'games' || module === 'brain') ? module : null}
+        onRoom={openMatch}
+      >
+        {page}
+      </MatchProvider>
     </CardActionsProvider>
   );
   return withCardActions(
@@ -2732,7 +2764,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             />
                           </div>
                         ) : module === 'brain' ? (
-                          <BrainArenaScreen />
+                          <BrainArenaScreen
+                            openRoomId={brainRoomId}
+                            onRoomOpened={clearBrainRoom}
+                            otherAccount={gamesAccount('brain')}
+                          />
                         ) : module === 'games' ? (
                           <GamesHubScreen
                             openRoomId={gameRoomId}
@@ -2743,29 +2779,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             onSessionOpened={clearGameSession}
                             isOwner={isOwner}
                             onOpenChat={openConversation}
-                            otherAccount={
-                              network
-                                ? view.dual
-                                  ? {
-                                      to: 'work',
-                                      go: () =>
-                                        openTarget({
-                                          space: 'work',
-                                          type: 'module',
-                                          module: 'games',
-                                        }),
-                                    }
-                                  : null
-                                : {
-                                    to: 'network',
-                                    go: () =>
-                                      openTarget({
-                                        space: 'network',
-                                        type: 'module',
-                                        module: 'games',
-                                      }),
-                                  }
-                            }
+                            otherAccount={gamesAccount('games')}
                           />
                         ) : module === 'communities' && network ? (
                           <CommunitiesScreen onOpenConversation={openConversation} />

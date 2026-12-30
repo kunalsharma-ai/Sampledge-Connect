@@ -9,6 +9,7 @@ import {
   Put,
   Query,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -20,6 +21,7 @@ import { TeamsService } from './teams.service.js';
 import { TournamentsService } from './tournaments.service.js';
 import { FameService } from './fame.service.js';
 import { GamesControlService } from './control.service.js';
+import { StrangersInterceptor } from './strangers.interceptor.js';
 import { GamesHubService } from './games-hub.service.js';
 
 /**
@@ -28,6 +30,7 @@ import { GamesHubService } from './games-hub.service.js';
  */
 @Controller('v1/games')
 @UseGuards(AuthGuard)
+@UseInterceptors(StrangersInterceptor)
 export class GamesHubController {
   constructor(
     private readonly games: GamesHubService,

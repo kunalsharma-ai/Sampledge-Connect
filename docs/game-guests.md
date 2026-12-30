@@ -3,6 +3,8 @@
 A host can invite friends without an account to one game room by link. They open it in a browser, type
 a name and play. Computers can fill the other seats.
 
+For players who have an account but don't know each other, see [multiplayer.md](multiplayer.md).
+
 ## What a guest can do
 
 Join that one room, play their own turns, use that room's chat, practise against the computer while

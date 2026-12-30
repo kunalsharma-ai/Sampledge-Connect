@@ -4,6 +4,7 @@ import * as React from 'react';
 import { NonRedeemable } from '../rewards/policy';
 import { ArrowLeft, RotateCcw, Trophy, Medal } from 'lucide-react';
 import {
+  computerScore,
   BRAIN_CATEGORY_BY_ID,
   DIFFICULTY_COLORS,
   DIFFICULTY_EMOJI,
@@ -12,7 +13,7 @@ import {
   type Difficulty,
 } from '@sampledge/contracts';
 import { Button, StateView, cn } from '@sampledge/ui';
-import type { BrainRun } from '@/lib/brain';
+import { ComputerContext, type BrainRun } from '@/lib/brain';
 import { CategoryBackdrop } from './patterns';
 import './brain.css';
 
@@ -65,6 +66,8 @@ export function RunFrame<S>({
   const cat = BRAIN_CATEGORY_BY_ID[game.arena];
   const [count, setCount] = React.useState<number | null>(null);
   const { phase, begin } = run;
+  const computer = React.useContext(ComputerContext);
+  const mark = computer ? computerScore(game.solo ?? game.id, difficulty) : null;
   React.useEffect(() => {
     if (phase !== 'ready') return;
     if (!countdown) {
@@ -112,6 +115,14 @@ export function RunFrame<S>({
             <div className="text-meta opacity-85">{cat.short}</div>
           </div>
           <LevelBadge d={difficulty} className="bg-black/20" />
+          {computer ? (
+            <span
+              className="rounded-full bg-black/25 px-2.5 py-0.5 text-meta font-semibold"
+              data-testid="brain-computer"
+            >
+              🤖 {mark === null ? 'Reach the computer’s mark' : `Beat ${mark.toLocaleString()}`}
+            </span>
+          ) : null}
           <div className="ml-auto text-h3 font-bold tabular-nums">
             {run.phase === 'playing' ? clock : null}
           </div>
@@ -172,6 +183,7 @@ function ResultPanel<S>({
   children?: React.ReactNode;
 }) {
   const r = run.result;
+  const computer = React.useContext(ComputerContext);
   if (!r) return null;
   const won = r.won;
   return (
@@ -190,7 +202,15 @@ function ResultPanel<S>({
         >
           {won ? <Trophy className="size-10" /> : <Medal className="size-10" />}
         </div>
-        <h2 className="text-h2 font-bold">{won ? 'Level passed!' : 'Round complete'}</h2>
+        <h2 className="text-h2 font-bold">
+          {computer
+            ? won
+              ? 'You beat the computer!'
+              : 'The computer wins this one'
+            : won
+              ? 'Level passed!'
+              : 'Round complete'}
+        </h2>
         <p className="text-body text-text-muted">{r.summary}</p>
         {r.points > 0 ? (
           <div className="rounded-full bg-accent/10 px-3 py-1 text-label font-semibold text-accent">

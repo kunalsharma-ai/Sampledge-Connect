@@ -111,6 +111,7 @@ import { digitalLibraryMigration } from './178-digital-library.js';
 import { panelGrievancesMigration } from './175-panel-grievances.js';
 import { publicStatusesMigration } from './189-public-statuses.js';
 import { rewardsPolicyMigration } from './190-rewards-policy.js';
+import { gameMatchingMigration } from './192-game-matching.js';
 import { networkRedesignMigration } from './173-network-redesign.js';
 import { liveSocialMigration } from './172-live-social.js';
 import { securityMigration } from './170-security.js';
@@ -319,6 +320,7 @@ export const MIGRATIONS: Migration[] = [
   publicStatusesMigration,
   rewardsPolicyMigration,
   internalRolesMigration,
+  gameMatchingMigration,
   profileBasicsMigration,
   savedSearchesMigration,
   jobsMigration,

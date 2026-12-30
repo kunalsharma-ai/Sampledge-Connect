@@ -1,4 +1,13 @@
-import { Controller, Get, HttpCode, Injectable, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  Injectable,
+  Post,
+  Query,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
 import {
   BRAIN_GAMES,
   DAILY_BONUS,
@@ -24,6 +33,7 @@ import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { NetworkTenant } from '../network/network-tenant.js';
 import { StreaksService } from '../streaks/streaks.service.js';
 import { BrainPacksService } from './brain-packs.service.js';
+import { StrangersInterceptor } from '../games-hub/strangers.interceptor.js';
 import { nameOf, photoOf } from '../common/shown-user.js';
 
 const DAY_MS = 86_400_000;
@@ -384,6 +394,7 @@ export class BrainArenaService {
 
 @Controller('v1/brain')
 @UseGuards(AuthGuard)
+@UseInterceptors(StrangersInterceptor)
 export class BrainArenaController {
   constructor(private readonly brain: BrainArenaService) {}
 

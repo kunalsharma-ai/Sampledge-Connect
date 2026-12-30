@@ -90,6 +90,8 @@ export const NOTIFICATION_KINDS = [
   'game_turn',
   'game_result',
   'game_daily',
+  // Players are looking for an opponent (docs/multiplayer.md); `messageId` is `find:<game>`.
+  'game_waiting',
   'game_achievement',
   // Game rewards and company ranks (docs/games-hub.md → Rewards, Company leaderboard).
   // game_points: what a finished game earned (`messageId` `pts:<score>`, read on arrival);

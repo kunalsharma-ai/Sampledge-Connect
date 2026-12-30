@@ -6,7 +6,7 @@ import {
   type RoomView,
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { BattleSourceContext, usePackLoaded, type BattleSource } from '../../lib/brain';
 import { radius, space } from '../../theme/themes';
@@ -22,15 +22,29 @@ import { phoneBoardFor } from './boards';
 export function BrainBattlePanel({
   room,
   act,
+  auto,
 }: {
   room: RoomView;
   act: (body: RoomActionRequest, quiet?: boolean) => Promise<RoomView | null>;
+  /** A match found by the app: the round opens by itself. */
+  auto?: boolean;
 }) {
   const v = room.board as BrainBattleView;
   const seat = room.mySeat;
   const g = brainGame(v.game);
   const [playing, setPlaying] = useState(false);
   const packReady = usePackLoaded(v.rules);
+  const opened = useRef(false);
+  const inIt = seat !== null && !v.runs[seat] && !v.over;
+  useEffect(() => {
+    if (!auto || !packReady || !inIt || opened.current) return;
+    opened.current = true;
+    setPlaying(true);
+  }, [auto, packReady, inIt]);
+  // The run is in: back to the match, where the other one is still playing.
+  useEffect(() => {
+    if (auto && !inIt) setPlaying(false);
+  }, [auto, inIt]);
   const variant = brainVariantOf(v.rules);
   const source = useMemo<BattleSource>(
     () => ({

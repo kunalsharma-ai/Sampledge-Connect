@@ -710,6 +710,7 @@ const KIND_CATEGORY: Partial<
   game_turn: 'games',
   game_result: 'games',
   game_daily: 'games',
+  game_waiting: 'games',
   game_achievement: 'achievements',
   game_points: 'games',
   game_rank: 'games',

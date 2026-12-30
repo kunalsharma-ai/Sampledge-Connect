@@ -19,6 +19,7 @@ import {
   localGameOk,
   type ChessClockId,
 } from '@sampledge/contracts';
+import { WaysToPlay } from '../../../components/games/match/Hero';
 import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'react-native';
 import { JIGDI_IMAGES } from '../../../../assets/games/jigdi';
@@ -250,7 +251,30 @@ function GameDetail() {
         />
       </View>
       {g.resumable ? <ContinuePlaying game={g.id} title="You have an unfinished game" /> : null}
-      <Text variant="label">How do you want to play?</Text>
+      <WaysToPlay
+        game={g}
+        difficulty={difficulty}
+        onFriends={() => {
+          setHere(false);
+          setMode('two');
+        }}
+        onComputer={
+          g.modes.includes('computer')
+            ? () =>
+                router.replace({
+                  pathname: '/games/play',
+                  params: {
+                    game: g.id,
+                    mode: 'computer',
+                    difficulty,
+                    ...(variant && variant !== 'custom' ? { variant } : {}),
+                    ...(g.id === 'chess' ? { side, clock: timer } : {}),
+                  },
+                })
+            : null
+        }
+      />
+      <Text variant="label">All ways to play</Text>
       <View style={styles.row}>
         {g.modes.map((m) =>
           chip(

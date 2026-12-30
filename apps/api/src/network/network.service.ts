@@ -1513,6 +1513,34 @@ export class NetworkService {
     return this.toConnection(myCircle, now, other);
   }
 
+  /** Would the organizations of these two let them meet (NetworkPolicyService)? */
+  async mayMeet(a: string, b: string): Promise<boolean> {
+    const [x, y] = await Promise.all([this.profileOf(a), this.profileOf(b)]);
+    return !!x && !!y && !(await this.policy.pairBlockedReason(x, y));
+  }
+
+  /**
+   * Two players who both pressed Connect after their match (docs/multiplayer.md): the same rules
+   * as an accepted request. Throws when one of them may not connect.
+   */
+  async connectPlayers(a: string, b: string): Promise<void> {
+    await this.panel.assertMayAsk(a, b);
+    const [x, y] = await Promise.all([this.requireProfile(a), this.requireProfile(b)]);
+    if ((await this.hiddenFor(a)).has(b)) throw notFound('Person');
+    const reason = await this.policy.pairBlockedReason(x, y);
+    if (reason) throw forbidden(reason);
+    const net = await this.net();
+    const now = new Date();
+    await this.connect(a, b, 'friends', 'friends', now);
+    await net.network_requests.updateMany(
+      { pairKey: pairKey(a, b), status: 'pending' },
+      { $set: { status: 'accepted', respondedAt: now } },
+    );
+    await this.auditBoth(x, 'network.request_accepted', { type: 'user', id: b });
+    await this.changed([a, b], { scope: 'connections' });
+    await this.changed([a, b], { scope: 'requests' });
+  }
+
   /** Both directions; idempotent. */
   private async connect(
     a: string,
