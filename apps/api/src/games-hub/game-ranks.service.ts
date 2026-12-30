@@ -28,6 +28,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import type { GameScoreDoc } from '../database/documents.js';
 import { OUTCOME_EXPR, isOutcome } from './stats.js';
 import { TenantDb } from '../database/tenant-db.js';
+import { NetworkTenant } from '../network/network-tenant.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
@@ -118,6 +119,7 @@ export class GameRanksService {
     private readonly db: TenantDb,
     private readonly realtime: RealtimePublisher,
     private readonly notifications: NotificationsService,
+    private readonly network: NetworkTenant,
     @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
@@ -620,6 +622,7 @@ export class GameRanksService {
       .filter((r) => r.points > 0)
       .slice(0, 10);
     if (!top.length) return;
+    const network = await this.network.isNetwork(tenantId);
     const t = this.db.for(tenantId);
     const prefs = await t.game_prefs.find({ userId: { $in: top.map((r) => r.userId) } }).toArray();
     const prefBy = new Map(prefs.map((p) => [p.userId, p]));
@@ -647,13 +650,21 @@ export class GameRanksService {
       if (last !== null && r.rank > last) {
         const above = top[r.rank - 2];
         if (!above) continue;
+        // One a day at most: a busy board must not nag (docs/rankings.md → News).
+        const day = new Date().toISOString().slice(0, 10);
+        const first = await this.redis
+          .set(`grk:passed:${tenantId}:${r.userId}:${day}`, '1', 'EX', 2 * 86_400, 'NX')
+          .catch(() => null);
+        if (!first) continue;
+        // On the Network they may be a stranger: who it was is on the board, as everybody sees it.
+        const who = network ? 'Another player' : above.name;
         await this.notifications.notifyGame(tenantId, [r.userId], {
           kind: 'game_overtaken',
           roomId: `over-${r.userId}-${week}`,
-          actorId: above.userId,
-          actorName: above.name,
-          title: `${above.name} overtook you`,
-          preview: `${above.name} passed you on this week's games leaderboard. You're #${r.rank} with ${r.points} points.`,
+          actorId: network ? 'sampconnect' : above.userId,
+          actorName: network ? 'Rankings' : above.name,
+          title: `${who} overtook you`,
+          preview: `${who} passed you on this week's games leaderboard. You're #${r.rank} with ${r.points} points.`,
           push: false,
         });
       } else if (last === null || r.rank < last) {
@@ -663,7 +674,11 @@ export class GameRanksService {
           roomId: `rank-${r.userId}-${week}`,
           actorId: 'sampconnect',
           actorName: 'Games',
-          title: first ? '👑 You lead the company!' : `🏅 You're #${r.rank} this week`,
+          title: first
+            ? network
+              ? '👑 You lead this week!'
+              : '👑 You lead the company!'
+            : `🏅 You're #${r.rank} this week`,
           preview: first
             ? `You're #1 on this week's games leaderboard with ${r.points} points.`
             : `You're in this week's top 10: #${r.rank} with ${r.points} points.`,

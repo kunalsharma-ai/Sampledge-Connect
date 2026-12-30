@@ -12,6 +12,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 import { ConnectivityBanner } from '../../components/Connectivity';
 import { useFeatureShown } from '../../lib/features';
+import { RankCard } from '../../components/rankings/RankCard';
 import { Screen } from '../../components/Screen';
 import { Rise } from '../../components/home/Dashboard';
 import { usePhoneAttention } from '../../components/home/HomeDashboard';
@@ -157,6 +158,7 @@ export default function Home() {
         chips={chips}
       />
       <Shortcuts />
+      {demo ? null : <RankCard board="overall" />}
       {!demo && !linked && summary.data ? <JoinNetworkCard theme={look.theme} /> : null}
     </View>
   );

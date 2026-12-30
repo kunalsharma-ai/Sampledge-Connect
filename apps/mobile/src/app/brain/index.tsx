@@ -21,6 +21,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { ARENA_EXTRA_TILES } from '../../components/brain/arenaTiles';
+import { RankCard } from '../../components/rankings/RankCard';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { BattleList, DailyCard } from '../../components/brain/Stages';
@@ -107,6 +108,7 @@ function BrainArena() {
         ) : (
           <>
             <FindOpponentHero section="brain" />
+            <RankCard board="brain" />
             <Landing data={data} />
             <RewardsPolicyFirst about="games" />
           </>
@@ -343,6 +345,7 @@ function CategoryPage({ id, data }: { id: BrainCategoryId; data: BrainOverview |
         </Text>
         <Text style={{ color: 'rgba(255,255,255,0.9)' }}>{cat.tagline}</Text>
       </LinearGradient>
+      {id === 'battles' ? null : <RankCard board="brain" skill={id} />}
       {id === 'daily' ? <DailyCard full /> : null}
       {id === 'battles' ? (
         <>

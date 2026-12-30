@@ -164,6 +164,7 @@ export * from './games-hub.js';
 export * from './games-race.js';
 export * from './games-computer.js';
 export * from './games-match.js';
+export * from './rankings.js';
 export * from './games-3d.js';
 export * from './games-adventure.js';
 export * from './games-style.js';

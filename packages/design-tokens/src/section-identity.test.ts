@@ -83,6 +83,7 @@ describe('section identities', () => {
   it('gives every section of a menu its own look, never the grey of Settings', () => {
     for (const id of [
       'streaks',
+      'rankings',
       'avatar',
       'brain',
       'team-status',

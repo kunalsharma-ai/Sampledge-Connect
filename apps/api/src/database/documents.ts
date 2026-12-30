@@ -1554,6 +1554,33 @@ export interface GameShareDoc extends TenantOwned {
   card: import('@sampledge/contracts').GameShareCard;
   createdAt: Date;
 }
+/** Rankings (docs/rankings.md): somebody's league of one week. */
+export interface RankLeagueDoc extends TenantOwned {
+  userId: string;
+  week: string;
+  tier: number;
+  /** `rank_groups` id. */
+  group: string;
+  last: { rank: number; up: boolean } | null;
+  at: Date;
+}
+export interface RankGroupDoc extends TenantOwned {
+  week: string;
+  tier: number;
+  size: number;
+  at: Date;
+}
+export interface RankFollowDoc extends TenantOwned {
+  userId: string;
+  targetId: string;
+  at: Date;
+}
+export interface RankCheerDoc extends TenantOwned {
+  userId: string;
+  targetId: string;
+  week: string;
+  at: Date;
+}
 export interface GamePrefsDoc extends TenantOwned {
   userId: string;
   prefs: import('@sampledge/contracts').GamePrefs;
@@ -4364,6 +4391,10 @@ export interface TenantCollections {
   game_achievements: GameAchievementDoc;
   game_shares: GameShareDoc;
   game_prefs: GamePrefsDoc;
+  rank_leagues: RankLeagueDoc;
+  rank_groups: RankGroupDoc;
+  rank_follows: RankFollowDoc;
+  rank_cheers: RankCheerDoc;
   brain_snapshots: BrainSnapshotDoc;
   brain_history: BrainHistoryDoc;
   brain_packs: BrainPackDoc;

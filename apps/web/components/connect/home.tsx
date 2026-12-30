@@ -31,6 +31,7 @@ import type { ModuleDef, ModuleId } from '../workspace/modules';
 import { relativeShort } from '../workspace/helpers';
 import { actorOf, iconOf, verbOf } from '../workspace/notifications-screen';
 import { StatusDialog } from '../workspace/status';
+import { RankCard } from '../rankings/rank-card';
 
 const card = 'min-w-0 rounded-3xl border border-border bg-surface p-4 sm:p-5';
 
@@ -131,6 +132,7 @@ export function ConnectHome({
             />
           ) : null}
         </div>
+        <RankCard board="overall" />
         {network ? <Statuses onMessage={onMessage} /> : null}
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
           <Activity

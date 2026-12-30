@@ -170,6 +170,8 @@ Five puzzles a run, three lives, points for speed. The server replays the moves,
 
 ## Quick match
 
+The Rankings page with the boards of all sections: see [rankings.md](rankings.md).
+
 Playing with people you don't know, the Gaming Arena and room codes: see [multiplayer.md](multiplayer.md).
 
 **Quick match** (games with a Two players mode, when the owner allows public rooms) pairs you with

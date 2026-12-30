@@ -118,7 +118,7 @@ until then, and a new version of the text asks everybody again.
 
 ## The 13 sections
 
-Messages, Network, [Jobs](jobs.md), My Space, My Calendar, My Journey, Streaks & Rewards, Avatar Studio, Celebration, Insights, Games, Brain
+Messages, Network, [Jobs](jobs.md), My Space, My Calendar, My Journey, Streaks & Rewards, [Rankings](rankings.md), Avatar Studio, Celebration, Insights, Games, Brain
 Arena and Learning Hub. Names, order and groups are in `packages/contracts/src/panel-network.ts`; the groups are headings only.
 MADP switches sections for everybody and per group of members; a switched-off section also closes its routes. Each section
 stands in the menu once. Live, Vibe, Publish, Communities, My Personal Space and the tour are gone.
