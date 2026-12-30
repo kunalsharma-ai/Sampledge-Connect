@@ -3,6 +3,8 @@ import * as React from 'react';
 import {
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Columns2,
   Globe,
   Layers,
@@ -33,6 +35,8 @@ interface Look {
   /** The one colour with the words on it, on light and on dark. */
   light: [string, string];
   dark: [string, string];
+  /** Names and headings on light: a deep tone of the colour, softer than near-black. */
+  ink: string;
 }
 export const LOOKS: Look[] = [
   {
@@ -42,6 +46,7 @@ export const LOOKS: Look[] = [
     icon: Star,
     light: ['#c22f4e', '#ffffff'],
     dark: ['#ff8a78', '#33100b'],
+    ink: '#6d1f38',
   },
   {
     id: 'gallery',
@@ -50,6 +55,7 @@ export const LOOKS: Look[] = [
     icon: LayoutGrid,
     light: ['#111827', '#ffffff'],
     dark: ['#f3f4f6', '#111827'],
+    ink: '#3b4458',
   },
   {
     id: 'split',
@@ -58,6 +64,7 @@ export const LOOKS: Look[] = [
     icon: Columns2,
     light: ['#0f6b5c', '#ffffff'],
     dark: ['#5fd0b8', '#06251f'],
+    ink: '#0f5a4e',
   },
   {
     id: 'classic',
@@ -66,6 +73,7 @@ export const LOOKS: Look[] = [
     icon: Rows3,
     light: ['#1f4fd8', '#ffffff'],
     dark: ['#8fb0ff', '#0a1a45'],
+    ink: '#243f8f',
   },
   {
     id: 'orbit',
@@ -74,6 +82,7 @@ export const LOOKS: Look[] = [
     icon: Orbit,
     light: ['#6b3fa0', '#ffffff'],
     dark: ['#c3a5f0', '#26103f'],
+    ink: '#4f2f7c',
   },
   {
     id: 'deck',
@@ -82,6 +91,7 @@ export const LOOKS: Look[] = [
     icon: Layers,
     light: ['#b0430d', '#ffffff'],
     dark: ['#ffa574', '#391402'],
+    ink: '#7a3310',
   },
   {
     id: 'world',
@@ -90,6 +100,7 @@ export const LOOKS: Look[] = [
     icon: Globe,
     light: ['#16325c', '#ffffff'],
     dark: ['#a9c8ff', '#0b1c38'],
+    ink: '#234a80',
   },
   {
     id: 'story',
@@ -98,6 +109,7 @@ export const LOOKS: Look[] = [
     icon: Route,
     light: ['#7a5a00', '#ffffff'],
     dark: ['#e9c55a', '#2b2000'],
+    ink: '#5c4608',
   },
   {
     id: 'quick',
@@ -106,6 +118,7 @@ export const LOOKS: Look[] = [
     icon: List,
     light: ['#0b6584', '#ffffff'],
     dark: ['#7cc7e2', '#06222d'],
+    ink: '#0d4f66',
   },
 ];
 export const lookOf = (id: NetworkView) => LOOKS.find((l) => l.id === id) ?? LOOKS[0]!;
@@ -114,7 +127,9 @@ export const lookOf = (id: NetworkView) => LOOKS.find((l) => l.id === id) ?? LOO
 export function useLookStyle(view: NetworkView): React.CSSProperties {
   const dark = useTheme().theme.mode === 'dark';
   return React.useMemo(() => {
-    const [c, on] = lookOf(view)[dark ? 'dark' : 'light'];
+    const { ink, ...look } = lookOf(view);
+    const [c, on] = look[dark ? 'dark' : 'light'];
+    const quiet = `color-mix(in srgb, ${ink} 40%, #5f6675)`;
     const soft = `color-mix(in srgb, ${c} ${dark ? 15 : 10}%, var(--sc-color-surface))`;
     const hover = `color-mix(in oklab, ${c} 88%, ${dark ? '#fff' : '#000'})`;
     return {
@@ -130,6 +145,13 @@ export function useLookStyle(view: NetworkView): React.CSSProperties {
       '--sc-color-badge': c,
       '--sc-color-badge-fg': on,
       '--sc-color-ring': c,
+      ...(dark
+        ? {}
+        : {
+            '--sc-color-text': ink,
+            '--sc-color-text-muted': quiet,
+            '--sc-color-text-subtle': quiet,
+          }),
     } as React.CSSProperties;
   }, [view, dark]);
 }
@@ -142,11 +164,14 @@ export function Face({
   person,
   className,
   presence = true,
+  strong,
 }: {
   person: Pick<NetworkPerson, 'userId' | 'displayName' | 'avatarUrl'>;
   /** Size, corners and the size of the initials. */
   className?: string;
   presence?: boolean;
+  /** On a stage of its own: without a photo the initials stand on the full colour. */
+  strong?: boolean;
 }) {
   return (
     // The name always stands beside it.
@@ -158,11 +183,79 @@ export function Face({
         profile={false}
         size="lg"
         className={cn(
-          'size-14 [&>span:first-child]:size-full [&>span:first-child]:rounded-[inherit] [&>span:first-child]:bg-accent-soft [&>span:first-child]:bg-none! [&>span:first-child]:text-[length:inherit] [&>span:first-child]:text-accent',
+          'size-14 [&>span:first-child]:size-full [&>span:first-child]:rounded-[inherit] [&>span:first-child]:bg-none! [&>span:first-child]:text-[length:inherit]',
+          strong
+            ? '[&>span:first-child]:bg-accent [&>span:first-child]:text-accent-fg'
+            : '[&>span:first-child]:bg-accent-soft [&>span:first-child]:text-accent',
           className,
         )}
       />
     </span>
+  );
+}
+
+/** Where to go from here: back, and who is next with their face and name. */
+export function NextPerson({
+  next,
+  place,
+  onBack,
+  onNext,
+  className,
+  testId,
+}: {
+  /** Null when nobody follows (any more). */
+  next: Pick<NetworkPerson, 'userId' | 'displayName' | 'avatarUrl'> | null;
+  /** "2 of 12". */
+  place?: string;
+  /** Null at the first one. */
+  onBack: (() => void) | null;
+  onNext: () => void;
+  className?: string;
+  testId: string;
+}) {
+  const press =
+    'transition-[transform,box-shadow] duration-200 hover:shadow-md active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface';
+  return (
+    <div className={cn('flex w-full min-w-0 items-center gap-2.5', className)}>
+      <button
+        type="button"
+        aria-label="Back"
+        title="Back"
+        disabled={!onBack}
+        onClick={() => onBack?.()}
+        className={cn(
+          'grid size-14 shrink-0 place-items-center rounded-full bg-surface text-accent shadow-sm disabled:pointer-events-none disabled:opacity-45',
+          press,
+        )}
+      >
+        <ChevronLeft className="size-6 stroke-[2.6] rtl:-scale-x-100" aria-hidden />
+      </button>
+      <button
+        type="button"
+        onClick={onNext}
+        aria-label={next ? `Next person: ${next.displayName}` : 'Next'}
+        data-testid={testId}
+        className={cn(
+          'group flex h-16 min-w-0 flex-1 items-center gap-3 rounded-full bg-surface p-1.5 text-start shadow-sm',
+          press,
+        )}
+      >
+        {next ? (
+          <Face person={next} presence={false} className="size-13 rounded-full text-h3" />
+        ) : null}
+        <span className={cn('min-w-0 flex-1', !next && 'ps-4')}>
+          <span className="block truncate text-meta text-text-muted">
+            {place ? `Next, ${place}` : 'Next'}
+          </span>
+          <span className="block truncate font-display text-body font-bold leading-tight text-text">
+            {next ? next.displayName : 'See what comes'}
+          </span>
+        </span>
+        <span className="grid size-13 shrink-0 place-items-center rounded-full bg-accent text-accent-fg transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:group-hover:translate-x-0 rtl:group-hover:-translate-x-0.5">
+          <ChevronRight className="size-6 stroke-[2.6] rtl:-scale-x-100" aria-hidden />
+        </span>
+      </button>
+    </div>
   );
 }
 
@@ -315,7 +408,7 @@ export function LookChooser({
         title="Pick your look"
         description="Your people stay the same. Change it any time."
         titleClassName="font-display font-extrabold"
-        className="max-h-[90dvh] w-[min(720px,calc(100vw-2rem))] rounded-3xl max-sm:bottom-0 max-sm:left-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:p-4 max-sm:pb-6 max-sm:data-[state=open]:animate-[sc-fade-in_180ms_ease-out]"
+        className="net-type max-h-[90dvh] w-[min(720px,calc(100vw-2rem))] rounded-3xl max-sm:bottom-0 max-sm:left-0 max-sm:top-auto max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:p-4 max-sm:pb-6 max-sm:data-[state=open]:animate-[sc-fade-in_180ms_ease-out]"
         data-testid="look-chooser"
       >
         <div role="group" aria-label="Looks" className="grid grid-cols-3 gap-2 sm:gap-3.5">
@@ -356,9 +449,7 @@ export function LookChooser({
                     </span>
                   ) : null}
                 </span>
-                <span className="mt-0.5 hidden text-[13px] leading-4 text-text-muted sm:block">
-                  {l.line}
-                </span>
+                <span className="mt-0.5 hidden text-meta text-text-muted sm:block">{l.line}</span>
               </button>
             );
           })}

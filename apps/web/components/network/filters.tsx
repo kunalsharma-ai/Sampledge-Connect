@@ -478,7 +478,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (v: string) =
         data-testid="connect-search"
         data-shortcut="app.findHere"
         maxLength={80}
-        className="h-11 w-full rounded-full border border-border bg-surface pe-3 ps-11 text-label font-normal text-text shadow-sm transition-shadow placeholder:text-text-subtle focus-visible:border-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/15"
+        className="h-11 w-full rounded-full border border-border bg-surface pe-3 ps-11 text-label font-normal text-ellipsis text-text shadow-sm transition-shadow placeholder:text-text-subtle focus-visible:border-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/15"
       />
     </div>
   );
@@ -524,7 +524,7 @@ function FiltersPanel({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         title="Filters"
-        className={SHEET}
+        className={cn(SHEET, 'net-type')}
         bodyClassName="flex min-h-0 flex-1 flex-col"
         data-testid="filters-panel"
       >

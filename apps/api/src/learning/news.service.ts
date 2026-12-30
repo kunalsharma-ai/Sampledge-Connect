@@ -5,6 +5,7 @@ import {
   LEARN_FOLLOW_NONE,
   LEARN_NEWS_CATS,
   LEARN_NEWS_CAT_IDS,
+  LEARN_NEWS_DAY_MS,
   LEARN_NEWS_JUST_IN_MS,
   LEARN_NEWS_PAGE,
   LEARN_NEWS_REFRESH_MS,
@@ -17,11 +18,13 @@ import {
   LearnNewsSourceSchema,
   learnBlockText,
   learnLooksEnglish,
+  learnLooksFrench,
   learnNewsBlocked,
   learnNewsCats,
   learnNewsHost,
   learnNewsLangs,
   learnNewsSources,
+  learnNewsToday,
   learnNorm,
   learnSuggestLangs,
   type LearnBlock,
@@ -241,19 +244,21 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
     const q = parse(LearnNewsQuerySchema, query);
     const start = await this.start(ctx, ip, accept);
     const s = await this.settings();
-    const empty: LearnNewsPage = { items: [], total: 0, more: false, cats: [], all: 0, updatedAt: start.updatedAt, feeds: this.store.feeds };
+    const empty: LearnNewsPage = { items: [], total: 0, more: false, others: 0, cats: [], all: 0, updatedAt: start.updatedAt, feeds: this.store.feeds };
     if (!start.on) return empty;
     const here = this.visible(s).filter((d) => !q.country || d.countries.includes(q.country));
     const { rows, instead } = this.inLangs(here, q.langs?.length ? q.langs : learnNewsLangs(start));
     const words = learnNorm(q.q ?? '').split(' ').filter(Boolean).slice(0, 6);
     const topic = q.topic && learnNorm(q.topic);
-    const found = rows.filter(
-      (d) =>
-        (!q.cat || (q.cat === 'breaking' ? hot(d) : d.cats.includes(q.cat))) &&
-        (!q.source || s.sources.get(d.source)!.name === q.source) &&
-        (!topic || d.topics.some((t) => learnNorm(t) === topic)) &&
-        words.every((w) => d.find.includes(w)),
-    );
+    const asked = (d: NewsStory) =>
+      (!q.cat || (q.cat === 'breaking' ? hot(d) : d.cats.includes(q.cat))) &&
+      (!q.source || s.sources.get(d.source)!.name === q.source) &&
+      (!topic || d.topics.some((t) => learnNorm(t) === topic)) &&
+      words.every((w) => d.find.includes(w));
+    // What nobody translates is still there, in a list of its own.
+    const shown = new Set(rows);
+    const others = here.filter((d) => !shown.has(d) && asked(d));
+    const found = q.other ? others : rows.filter(asked);
     // Pinned by the console first, then strictly newest first.
     const order = [...found.filter((d) => s.featured.has(d.id)), ...found.filter((d) => !s.featured.has(d.id))];
     const from = q.page * LEARN_NEWS_PAGE;
@@ -261,6 +266,7 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
       items: order.slice(from, from + LEARN_NEWS_PAGE).map((d) => this.view(d, s)),
       total: order.length,
       more: order.length > from + LEARN_NEWS_PAGE,
+      others: others.length,
       cats: [{ id: 'breaking', n: rows.filter(hot).length }, ...this.cats(rows, s.policy)],
       all: rows.length,
       ...(instead ? { instead } : {}),
@@ -449,7 +455,7 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
         added += await this.readOne(x, s.policy, now);
         await this.told(x.id, now, null);
       } catch (e) {
-        // What it sent before stays until it is a day old; the other feeds go on.
+        // What it sent before stays until it is a week old; the other feeds go on.
         failed++;
         await this.told(x.id, now, e instanceof Error ? e.message : String(e));
       }
@@ -475,13 +481,14 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
     const entries = readFeed(await this.fetchFeed(s.feed, allow), s.home, s.lang, s);
     let added = 0;
     for (const e of entries) {
-      // Without the publisher's own time nobody can say that it is from today.
+      // Without the publisher's own time nobody can say how old it is.
       if (!e.at || !allow(new URL(e.url).hostname)) continue;
       const text = s.summary ? e.text : '';
       const { cover, blocks } = e.body;
       const pics = e.body.pictures.filter((p) => allow(new URL(p.picture.url).hostname));
       const topics = e.labels.filter((l) => l.length < 41 && !DULL.test(l)).slice(0, 10); // prettier-ignore
-      const lang = learnLooksEnglish(`${e.title} ${text}`) ? 'en' : s.lang;
+      const said = `${e.title} ${text}`;
+      const lang = learnLooksEnglish(said) ? 'en' : s.lang === 'en' && learnLooksFrench(said) ? 'fr' : s.lang; // prettier-ignore
       added += +this.store.put(
         {
           id: e.id,
@@ -616,14 +623,16 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
       .slice(page * 50, page * 50 + 50)
       .map((d) => ({ ...this.view(d, s), hidden: s.hidden.has(d.id) }));
   }
-  /** Kept is only the number of the story, for two days: not its headline and not its address. */
+  /** Kept is only the number of the story, until it has left: not its headline and not its address. */
   async setItem(ctx: TenantContext, id: string, body: unknown, ip: string | null) {
     await this.assert(ctx);
     const p = parse(ItemPatchSchema, body);
     if (!this.store.get(id)) throw notFound('Story');
     const d = await this.c.settings.findOne({ _id: 'news' }, { projection: { marks: 1 } });
     const now = new Date();
-    const was = (d?.marks ?? []).filter((m) => +now - +m.at < 2 * LEARN_NEWS_WINDOW_MS);
+    const was = (d?.marks ?? []).filter(
+      (m) => +now - +m.at < LEARN_NEWS_WINDOW_MS + LEARN_NEWS_DAY_MS,
+    );
     const mark: LearnNewsMark = { hidden: false, featured: false, ...was.find((m) => m.id === id), ...p, id, at: now }; // prettier-ignore
     const marks = [...was.filter((m) => m.id !== id), ...(mark.hidden || mark.featured ? [mark] : [])]; // prettier-ignore
     await this.c.settings.updateOne(
@@ -648,8 +657,10 @@ interface Settings {
   hidden: Set<string>;
   featured: Set<string>;
 }
-/** Called breaking by its publisher, or out in the last three hours. */
-const hot = (d: NewsStory) => d.breaking || Date.now() - +d.at < LEARN_NEWS_JUST_IN_MS;
+/** Called breaking by its publisher today, or out in the last three hours. */
+const hot = (d: NewsStory) =>
+  (d.breaking && learnNewsToday({ publishedAt: d.at.toISOString() })) ||
+  Date.now() - +d.at < LEARN_NEWS_JUST_IN_MS;
 const count = <K extends string>(rows: readonly NewsStory[], of: (d: NewsStory) => readonly K[]) => {
   const n = new Map<K, number>();
   for (const d of rows) for (const k of of(d)) n.set(k, (n.get(k) ?? 0) + 1);

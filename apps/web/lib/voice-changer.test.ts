@@ -114,7 +114,8 @@ describe('voice engine (worklet)', () => {
         // The old two-head shifter blurred the voice: this one repeats period after period.
         expect(p.clear).toBeGreaterThan(0.85);
       }
-  });
+    // Eight voices are pure computing: 2 s as a rule, over the usual 5 s on a busy CI machine.
+  }, 30_000);
 
   it('changes the size of the speaker without touching the pitch', () => {
     const own = brightness(he);

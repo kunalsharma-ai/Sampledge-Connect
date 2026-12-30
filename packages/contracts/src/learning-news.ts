@@ -5,12 +5,14 @@ import { learnNorm } from './learning-search.js';
 /**
  * Daily Global News (docs/learning-hub.md → News): which free feeds are read, in which languages,
  * and what is shown of a story: its headline, who published it and when, a few lines, and the link.
- * Stories are held in the memory of the server for a day and never written to a database, a cache
+ * Stories are held in the memory of the server for a week and never written to a database, a cache
  * or a disk. Sorting is done by rules; nothing is translated and nothing is written by a machine.
  */
 
-/** Only what came out in the last day is news here, by the publisher's own clock. */
-export const LEARN_NEWS_WINDOW_MS = 24 * 3_600_000;
+/** What came out in the last day, by the publisher's own clock, stands on top. */
+export const LEARN_NEWS_DAY_MS = 24 * 3_600_000;
+/** The days before stand below it; anything older is not held at all. */
+export const LEARN_NEWS_WINDOW_MS = 7 * LEARN_NEWS_DAY_MS;
 /** How often the feeds are read, and an open page asks again. */
 export const LEARN_NEWS_REFRESH_MS = 30 * 60_000;
 /** Marked "Just in" until it is this old. */
@@ -135,15 +137,23 @@ export function learnLangOf(tag: string): LearnLang | null {
   if (isLearnLang(base)) return base;
   return ISO3[base] ?? null;
 }
-/** Publishers sometimes put an English article into the feed of another language: told by its small words. */
+/**
+ * Publishers sometimes put an English article into the feed of another language, or a French one
+ * into an English feed: told by its small words.
+ */
 export function learnLooksEnglish(text: string): boolean {
+  return smallWords(text, ENGLISH);
+}
+export const learnLooksFrench = (text: string) => smallWords(text, FRENCH);
+function smallWords(text: string, of: ReadonlySet<string>): boolean {
   const letters = text.match(/\p{L}/gu)?.length ?? 0;
   if ((text.match(/\p{Script=Latin}/gu)?.length ?? 0) < letters * 0.9) return false;
   const words = learnNorm(text).split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean); // prettier-ignore
-  const n = words.filter((w) => ENGLISH.has(w)).length;
+  const n = words.filter((w) => of.has(w)).length;
   return n > 1 && n >= words.length * 0.12;
 }
 const ENGLISH = new Set('the and with that this for from how why what when who which their they are were have has been not but could would should about'.split(' ')); // prettier-ignore
+const FRENCH = new Set('les des une dans pour est aux du le la et sur que qui pas ses avec cette plus comment'.split(' ')); // prettier-ignore
 const ISO3: Record<string, LearnLang> = {
   eng: 'en', hin: 'hi', ben: 'bn', tam: 'ta', tel: 'te', mar: 'mr', guj: 'gu', pan: 'pa', ori: 'or',
   urd: 'ur', nep: 'ne', ara: 'ar', fas: 'fa', per: 'fa', fra: 'fr', fre: 'fr', deu: 'de', ger: 'de',
@@ -365,6 +375,92 @@ const INDIA: readonly LearnNewsSource[] = [
     summary: false,
   },
 ];
+/** Governments and public bodies whose own rules let anybody use what they publish. Text only. */
+const open = (s: Pick<LearnNewsSource, 'id' | 'name' | 'feed' | 'home' | 'licence' | 'terms' | 'category'> & Partial<LearnNewsSource>): LearnNewsSource => ({
+  lang: 'en', country: null, mostly: null, hosts: [], checked: '2026-12-30', summary: true, whole: false, pictures: 'none', on: true, ...s,
+}); // prettier-ignore
+/** One department each: its news, and not every notice of every office. */
+const uk = (id: string, department: string, category: LearnNewsCat) =>
+  open({
+    id: `uk-${id}`,
+    name: 'GOV.UK',
+    feed: `https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=${department}`,
+    home: 'https://www.gov.uk/search/news-and-communications',
+    category,
+    mostly: 'GB',
+    licence: 'Open Government Licence v3.0, © Crown copyright',
+    terms: 'https://www.gov.uk/help/reuse-govuk-content',
+  });
+const US_WORK = 'US government work, in the public domain';
+const PUBLIC: readonly LearnNewsSource[] = [
+  uk('foreign', 'foreign-commonwealth-development-office', 'world'),
+  uk('treasury', 'hm-treasury', 'finance'),
+  uk('trade', 'department-for-business-and-trade', 'business'),
+  uk('tech', 'department-for-science-innovation-and-technology', 'technology'),
+  uk('health', 'department-of-health-and-social-care', 'health'),
+  uk('ukhsa', 'uk-health-security-agency', 'health'),
+  uk('education', 'department-for-education', 'education'),
+  uk('environment', 'department-for-environment-food-rural-affairs', 'environment'),
+  uk('energy', 'department-for-energy-security-and-net-zero', 'environment'),
+  uk('culture', 'department-for-culture-media-and-sport', 'culture'),
+  uk('work', 'department-for-work-pensions', 'careers'),
+  uk('transport', 'department-for-transport', 'national'),
+  uk('space', 'uk-space-agency', 'space'),
+  open({
+    id: 'eu-commission',
+    name: 'European Commission',
+    feed: 'https://ec.europa.eu/commission/presscorner/api/rss?language=en&pagesize=50',
+    home: 'https://ec.europa.eu/commission/presscorner/home/en',
+    category: 'politics',
+    licence: 'Creative Commons Attribution (CC BY 4.0)',
+    terms: 'https://commission.europa.eu/legal-notice_en',
+  }),
+  open({
+    id: 'us-state',
+    name: 'US Department of State',
+    feed: 'https://www.state.gov/rss-feed/collected-department-releases/feed/',
+    home: 'https://www.state.gov/',
+    category: 'world',
+    mostly: 'US',
+    licence: US_WORK,
+    terms: 'https://www.state.gov/copyright-information/',
+    // Its first lines are the page's own heading again.
+    summary: false,
+  }),
+  open({
+    id: 'us-fed',
+    name: 'Federal Reserve',
+    feed: 'https://www.federalreserve.gov/feeds/press_all.xml',
+    home: 'https://www.federalreserve.gov/',
+    category: 'finance',
+    country: 'US',
+    licence: US_WORK,
+    terms: 'https://www.federalreserve.gov/disclaimer.htm',
+  }),
+  open({
+    id: 'us-fda',
+    name: 'US Food and Drug Administration',
+    feed: 'https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/press-releases/rss.xml',
+    home: 'https://www.fda.gov/',
+    category: 'health',
+    country: 'US',
+    licence: US_WORK,
+    terms: 'https://www.fda.gov/about-fda/about-website/website-policies',
+  }),
+];
+/** Fact checks from India. Its videos are not under the licence, and pictures in it are often others'. */
+const factly = (lang: LearnLang, path: string) =>
+  open({
+    id: `factly-${lang}`,
+    name: 'Factly',
+    feed: `https://factly.in/category/${path}/feed/`,
+    home: 'https://factly.in/',
+    lang,
+    category: 'national',
+    mostly: 'IN',
+    licence: 'Creative Commons Attribution (CC BY 4.0)',
+    terms: 'https://factly.in/about/',
+  });
 /**
  * The feeds that come with the app. The reuse terms of each were read on the day in `checked` and
  * allow what is shown here on a company's site without asking anybody; feeds that want a yes first,
@@ -379,7 +475,7 @@ export const LEARN_NEWS_SOURCES: readonly LearnNewsSource[] = [
   gv('it', 'it'), gv('nl', 'nl'), gv('pl', 'pl'), gv('ru', 'ru'), gv('uk', 'uk'), gv('tr', 'tr'),
   gv('el', 'el'), gv('sw', 'sw'), gv('id', 'id'), gv('ja', 'jp'), gv('ko', 'ko'), gv('zh', 'zhs'),
   gv('zh-Hant', 'zht'),
-  ...INDIA,
+  ...INDIA, factly('en', 'english'), factly('te', 'telugu'),
   tc('world', 'global', 'world'),
   tc('india', 'topics/india-1429', 'national', 'en', 'IN'),
   tc('tech', 'uk/technology', 'technology'), tc('tech-us', 'us/technology', 'technology'),
@@ -393,9 +489,17 @@ export const LEARN_NEWS_SOURCES: readonly LearnNewsSource[] = [
   tc('tourism', 'topics/tourism-471', 'travel'), tc('marketing', 'topics/marketing-13', 'marketing'),
   tc('investing', 'topics/investing-1273', 'finance'), tc('employment', 'topics/employment-700', 'careers'),
   tc('history', 'topics/history-180', 'culture'),
+  // Whole editions, for what stands in none of the sections above.
+  tc('au', 'au', 'world'), tc('nz', 'nz', 'world'), tc('ca', 'ca', 'world'), tc('africa', 'africa', 'world'),
+  tc('us', 'us', 'world'), tc('uk', 'uk', 'world'), tc('europe', 'europe', 'world'),
+  tc('au-tech', 'au/technology', 'technology'), tc('au-health', 'au/health', 'health'), tc('au-business', 'au/business', 'business'),
+  tc('au-education', 'au/education', 'education'), tc('au-environment', 'au/environment', 'environment'),
+  tc('au-politics', 'au/politics', 'politics'), tc('au-culture', 'au/arts', 'culture'),
+  tc('ai', 'topics/artificial-intelligence-ai-90', 'technology'), tc('climate', 'topics/climate-change-27', 'environment'),
   tc('fr', 'fr', 'world', 'fr'), tc('ca-fr', 'ca-fr', 'world', 'fr'), tc('es', 'es', 'world', 'es'),
   tc('br', 'br', 'world', 'pt'), tc('id', 'id', 'world', 'id'),
   nasa('', '', 'space'), nasa('-tech', 'technology/', 'technology'),
+  ...PUBLIC,
 ]; // prettier-ignore
 
 // ─── what the console decides ───────────────────────────────────────────────
@@ -443,7 +547,7 @@ export function learnNewsHost(s: Pick<LearnNewsSource, 'feed' | 'home' | 'hosts'
  * English words, so a story in another language never gets a file photo.
  */
 const HARD =
-  /\b(war|wars|attack(s|ed)?|bomb\w*|airstrikes?|strikes?|missiles?|shoot\w*|shot|crash\w*|accidents?|fires?|floods?|cyclones?|hurricanes?|landslides?|storms?|demise|condol\w*|mourn\w*|funeral|tributes?|dies|died|dying|kill\w*|deadly|fatal\w*|arrest\w*|crimes?|militias?|executions?|outbreaks?|epidemic|cancer|hunger|hostages?|protests?|riots?|corruption|fraud|scams?|trafficking|threats?|crisis|missing|injur\w*|ways to die)\b/i;
+  /\b(war|wars|attack(s|ed)?|bomb\w*|airstrikes?|strikes?|missiles?|shoot\w*|shot|crash\w*|accidents?|fires?|floods?|cyclones?|hurricanes?|landslides?|storms?|demise|condol\w*|mourn\w*|funeral|tributes?|dies|died|dying|kill\w*|deadly|fatal\w*|arrest\w*|crimes?|militias?|executions?|outbreaks?|epidemic|cancer|hunger|hostages?|protests?|riots?|corruption|fraud|scams?|trafficking|threats?|crisis|missing|injur\w*|ways to die|beat(en|ing)|assault\w*|violen\w*|rap(e|ed|ist)|offensives?|invasions?|troops|abus\w*|terror\w*|murder\w*|victims?)\b/i;
 export const learnNewsHard = (text: string) => HARD.test(text);
 /** A photo of a place in the story's country: Wikidata number, its name, maker, licence and file. */
 export type LearnFilePhoto = [q: string, name: string, by: string, licence: string, file: string];
@@ -508,6 +612,9 @@ export interface LearnNewsItem {
   breaking: boolean;
   featured: boolean;
 }
+/** Out in the last day: these stand above the rest of the week. */
+export const learnNewsToday = (i: Pick<LearnNewsItem, 'publishedAt'>, now = Date.now()) =>
+  now - Date.parse(i.publishedAt) < LEARN_NEWS_DAY_MS;
 export const learnNewsJustIn = (i: Pick<LearnNewsItem, 'publishedAt'>, now = Date.now()) =>
   now - Date.parse(i.publishedAt) < LEARN_NEWS_JUST_IN_MS;
 
@@ -572,15 +679,19 @@ export const LearnNewsQuerySchema = z
     topic: z.string().trim().max(60).optional(),
     source: z.string().max(80).optional(),
     q: z.string().trim().max(80).optional(),
+    /** The same question, answered with the stories in the languages not asked for. */
+    other: z.literal('1').optional(),
     page: z.coerce.number().int().min(0).max(100).default(0),
   })
   .strict(); // prettier-ignore
 export type LearnNewsQuery = z.infer<typeof LearnNewsQuerySchema>;
-export const LEARN_NEWS_PAGE = 24;
+export const LEARN_NEWS_PAGE = 36;
 export interface LearnNewsPage {
   items: LearnNewsItem[];
   total: number;
   more: boolean;
+  /** Stories that answer the same question in other languages: ask for them with `other=1`. */
+  others: number;
   /** Stories by category for this country and these languages, whatever category is chosen. */
   cats: { id: LearnNewsCat | 'breaking'; n: number }[];
   /** Stories of this country in all categories. */
@@ -600,7 +711,7 @@ export interface LearnNewsDesk {
   lastRunAt: string | null;
   sources: {
     id: string;
-    /** Stories of the last day held now by the server that answers. */
+    /** Stories of the last week held now by the server that answers. */
     items: number;
     lastOkAt: string | null;
     lastTryAt: string | null;

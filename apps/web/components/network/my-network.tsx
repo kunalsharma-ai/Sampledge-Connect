@@ -195,7 +195,7 @@ export function RequestsView({
                 testId="incoming-request"
                 detail={
                   <>
-                    <p className="text-[12px] text-text-subtle">
+                    <p className="text-meta text-text-subtle">
                       Wants to connect · {agoText(r.createdAt)}
                     </p>
                     <RequestMessage text={r.message} />
@@ -238,7 +238,7 @@ export function RequestsView({
                 testId="sent-request"
                 detail={
                   <>
-                    <p className="text-[12px] text-text-subtle">Sent · {agoText(r.createdAt)}</p>
+                    <p className="text-meta text-text-subtle">Sent · {agoText(r.createdAt)}</p>
                     <RequestMessage text={r.message} />
                   </>
                 }
@@ -272,7 +272,7 @@ export function RequestsView({
               testId={`${tab}-request`}
               detail={
                 <>
-                  <p className="text-[12px] text-text-subtle">
+                  <p className="text-meta text-text-subtle">
                     {tab === 'declined' ? 'You declined' : 'You withdrew'} ·{' '}
                     {agoText(r.respondedAt ?? r.createdAt)}
                   </p>
@@ -392,7 +392,7 @@ export function ConnectionsView({
               person={c.person}
               testId="connection"
               detail={
-                <p className="text-[12px] text-text-subtle">
+                <p className="text-meta text-text-subtle">
                   Connected {agoText(c.connectedAt).toLowerCase()}
                   {panel ? null : (
                     <>

@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { ChevronLeft, ChevronRight, Shuffle } from 'lucide-react';
+import { Shuffle } from 'lucide-react';
 import type {
   Connection,
   ConnectPeoplePage,
@@ -15,7 +15,7 @@ import { useNet, useNetworkConfig } from '@/lib/network';
 import { BlueTick } from '../profile/blue-tick';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { MainAction } from './connect';
-import { Face } from './look';
+import { Face, NextPerson } from './look';
 import {
   FaceButton,
   NameButton,
@@ -131,28 +131,9 @@ export function SpotlightHome({
         >
           <div className="order-2 flex min-w-0 flex-col items-start @2xl:order-1">
             <div className="flex w-full items-center gap-1">
-              <h2 className="min-w-0 flex-1 truncate text-label font-bold text-accent">
+              <h2 className="min-w-0 flex-1 truncate text-body font-bold text-accent">
                 Meet someone new
               </h2>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-11 rounded-full"
-                aria-label="Person before"
-                onClick={() => move(-1)}
-              >
-                <ChevronLeft className="rtl:-scale-x-100" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-11 rounded-full"
-                aria-label="Next person"
-                onClick={() => move(1)}
-                data-testid="spotlight-next"
-              >
-                <ChevronRight className="rtl:-scale-x-100" />
-              </Button>
               {suggestions.data?.some((s) => s.person.userId === m.person.userId) ? (
                 <DismissButton
                   name={m.person.displayName}
@@ -168,7 +149,7 @@ export function SpotlightHome({
               aria-live="polite"
               className="w-full min-w-0 animate-[sc-fade-in_260ms_ease-out] motion-reduce:animate-none"
             >
-              <p className="line-clamp-2 break-words font-display text-[clamp(2rem,6cqi,3.5rem)] font-extrabold leading-[1.05] tracking-tight text-text">
+              <p className="line-clamp-2 break-words font-display text-[clamp(2.25rem,6.5cqi,4rem)] font-extrabold leading-[1.05] tracking-tight text-text">
                 {m.person.displayName}
                 <BlueTick userId={m.person.userId} />
               </p>
@@ -176,11 +157,20 @@ export function SpotlightHome({
                 {headlineOf(m.person, m.card) || `@${m.person.handle}`}
               </p>
               <Place card={m.card} className="mt-1.5" />
-              <p className="mt-3 line-clamp-2 text-body font-semibold text-text">
-                {both.length ? `You both like ${inWords(both.slice(0, 3))}.` : m.reason}
-              </p>
+              {/* Once: the reason of a suggestion is often the same number of people. */}
+              {both.length || !m.relation.mutualConnections ? (
+                <p className="mt-3 line-clamp-2 text-body font-semibold text-text">
+                  {both.length ? `You both like ${inWords(both.slice(0, 3))}.` : m.reason}
+                </p>
+              ) : null}
               {m.relation.mutualConnections ? (
-                <p className="mt-0.5 text-meta text-text-muted">
+                <p
+                  className={
+                    both.length
+                      ? 'mt-0.5 text-label text-text-muted'
+                      : 'mt-3 text-body font-semibold text-text'
+                  }
+                >
                   <MutualButton person={m.person} count={m.relation.mutualConnections} />
                 </p>
               ) : null}
@@ -191,32 +181,43 @@ export function SpotlightHome({
               ) : null}
             </div>
             <div className="mt-5 flex w-full flex-wrap gap-2">
-              <span className="flex min-w-36 max-@2xl:flex-1">
+              <span className="flex min-w-36 @max-2xl:flex-1">
                 <MainAction
                   key={m.person.userId}
                   person={m.person}
                   relation={m.relation}
                   onMessage={onMessage}
                   size="md"
-                  className="h-11 w-full rounded-xl px-6 font-bold"
+                  className="h-13 w-full rounded-full px-7 text-body font-bold"
                 />
               </span>
               <Button
                 variant="outline"
-                className="h-11 rounded-xl px-5 font-bold max-@2xl:flex-1"
+                className="h-13 rounded-full border-transparent bg-surface px-6 text-body font-bold @max-2xl:flex-1"
                 onClick={() => openProfile(m.person.userId)}
               >
                 View profile
               </Button>
             </div>
           </div>
-          <div className="order-1 @2xl:order-2">
+          <div className="order-1 min-w-0 @2xl:order-2">
             <FaceButton
               key={m.person.userId}
               person={m.person}
+              strong
               className="w-full animate-[sc-fade-in_260ms_ease-out] motion-reduce:animate-none"
               face="h-56 w-full rounded-2xl text-[4.5rem] font-extrabold @2xl:aspect-[6/5] @2xl:h-auto [&>span:last-child:not(:first-child)]:bottom-3 [&>span:last-child:not(:first-child)]:right-3"
             />
+            {stage.length > 1 ? (
+              <NextPerson
+                next={stage[(i + 1) % stage.length]!.person}
+                place={`${((i + 1) % stage.length) + 1} of ${stage.length}`}
+                onBack={() => move(-1)}
+                onNext={() => move(1)}
+                className="mt-3"
+                testId="spotlight-next"
+              />
+            ) : null}
           </div>
         </section>
       ) : loading ? (
@@ -260,7 +261,7 @@ export function SpotlightHome({
                 className={cn('block w-full rounded-2xl text-center', openRing)}
               >
                 <Face person={p} className="size-[72px] text-h2" />
-                <span className="mt-2 block truncate text-meta text-text">
+                <span className="mt-2 block truncate text-meta font-medium text-text">
                   {first(p.displayName)}
                 </span>
               </button>
@@ -330,7 +331,7 @@ export function OrbitHome({
   );
   const node = 'absolute z-[1] -translate-x-1/2 text-center';
   const label =
-    'mt-1 inline-block max-w-full truncate rounded-md bg-surface/90 px-1.5 text-[12px] font-bold leading-[1.35] text-text';
+    'mt-1 inline-block max-w-full truncate rounded-md bg-surface/90 px-1.5 text-meta font-bold text-text';
   return (
     <section ref={ref} aria-label="Your orbit" data-testid="orbit" className="flex flex-col gap-3">
       <div
@@ -468,7 +469,7 @@ export function OrbitHome({
             {picked.card?.country ? (
               <Place card={picked.card} className="mt-0.5" />
             ) : (
-              <p className="truncate text-[12px] text-text-subtle">{picked.reason}</p>
+              <p className="truncate text-meta text-text-subtle">{picked.reason}</p>
             )}
           </div>
           <MainAction

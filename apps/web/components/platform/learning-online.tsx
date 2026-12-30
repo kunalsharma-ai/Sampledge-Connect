@@ -399,7 +399,7 @@ export function NewsDesk({ call, online }: Props) {
               Free public feeds only. The whole article is shown here where its licence allows that;
               for all others the headline, a few lines and the link to the original. Every server
               reads the feeds each half hour into its memory; no story is stored, and each leaves
-              after 24 hours.{' '}
+              after 7 days.{' '}
               {desk.lastRunAt ? `Last read ${when(desk.lastRunAt)}.` : 'Not read yet.'}
             </Text>
           </div>
@@ -893,8 +893,8 @@ function Articles({ call, online }: Props) {
     <section className={card}>
       <h2 className="text-h3 text-text">Articles</h2>
       <Text>
-        The last 24 hours, as this server holds them. Hide one that should not be here, or put one
-        at the top.
+        The last 7 days, as this server holds them. Hide one that should not be here, or put one at
+        the top.
       </Text>
       <Input
         type="search"
@@ -913,7 +913,7 @@ function Articles({ call, online }: Props) {
           description={
             word || page
               ? undefined
-              : 'Nothing came out in the last 24 hours, or the feeds are being read.'
+              : 'Nothing came out in the last 7 days, or the feeds are being read.'
           }
         />
       ) : (

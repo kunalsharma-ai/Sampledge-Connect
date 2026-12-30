@@ -96,7 +96,7 @@ export function KnowledgeHome() {
         {w?.banners.length ? <ul className="grid gap-4">{w.banners.map((b) => <li key={b.id}><Banner b={b} onOpen={() => go(b)} /></li>)}</ul> : null}
         <Instead lang={h?.instead} />
         <div className={cn('grid gap-5', newsOn && booksOn && 'lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]')}>
-          {newsOn ? (lead ? <StoryLead item={lead} /> : front.error ? <StateView state="error" title="The news could not be loaded" description={front.error} action={<Button onClick={front.again}>Try again</Button>} /> : h ? <StateView state="empty" title="No news right now" description="Nothing came out in the last 24 hours, or the feeds are being read. Look again in a minute." /> : <Waiting className="h-[25rem] lg:h-[31rem]" />) : null}
+          {newsOn ? (lead ? <StoryLead item={lead} /> : front.error ? <StateView state="error" title="The news could not be loaded" description={front.error} action={<Button onClick={front.again}>Try again</Button>} /> : h ? <StateView state="empty" title="No news right now" description="Nothing came out in the last 7 days, or the feeds are being read. Look again in a minute." /> : <Waiting className="h-[25rem] lg:h-[31rem]" />) : null}
           {booksOn ? <BookDoor n={lib?.total} books={picks.slice(0, 3)} onOpen={() => books()} /> : null}
         </div>
       </div>

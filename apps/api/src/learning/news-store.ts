@@ -6,7 +6,7 @@ import {
 } from '@sampledge/contracts';
 import type { FeedPicture } from './news-body.js';
 
-/** A story as it is held for a day. */
+/** A story as it is held for a week. */
 export interface NewsStory {
   id: string;
   /** Language and headline: the same news is held once. */
@@ -43,12 +43,14 @@ const LIKE = 0.8;
 /**
  * The news, in the memory of this process and nowhere else: no database, no Redis, no file
  * (docs/learning-hub.md → News → Nothing is stored). A story leaves with its text and its pictures
- * when it is a day old, and all of them when the server stops.
+ * when it is a week old, and all of them when the server stops.
  */
 export class NewsStore {
   private readonly stories = new Map<string, NewsStory>();
   private readonly bytes = new Map<string, NewsPictureBytes>();
   private readonly failed = new Map<string, number>();
+  /** The words of each headline, so that a week of them is not taken apart for every new one. */
+  private readonly words = new WeakMap<NewsStory, Set<string>>();
   private size = 0;
   /** When the feeds were last read, and how that went. */
   lastAt: Date | null = null;
@@ -74,8 +76,13 @@ export class NewsStore {
       this.stories.set(s.id, { ...s, cats: [...new Set([...was.cats, ...s.cats])].slice(0, 4), countries: [...new Set([...was.countries, ...s.countries])].slice(0, 3) }); // prettier-ignore
       return false;
     }
+    const wordsIn = (x: NewsStory) => {
+      let w = this.words.get(x);
+      if (!w) this.words.set(x, (w = wordsOf(x.title)));
+      return w;
+    };
     for (const x of this.stories.values())
-      if (x.same === s.same || (x.lang === s.lang && alike(x.title, s.title))) return false;
+      if (x.same === s.same || (x.lang === s.lang && alike(x.title, s.title, wordsIn(x), wordsIn(s)))) return false; // prettier-ignore
     if (this.stories.size >= MOST) return false;
     this.stories.set(s.id, s);
     return true;
@@ -149,9 +156,7 @@ export class NewsStore {
 
 const wordsOf = (s: string) => new Set(learnNorm(s).split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w.length > 1)); // prettier-ignore
 /** The same headline with a word more or less. */
-export function alike(a: string, b: string): boolean {
-  const x = wordsOf(a);
-  const y = wordsOf(b);
+export function alike(a: string, b: string, x = wordsOf(a), y = wordsOf(b)): boolean {
   if (Math.min(x.size, y.size) < 6) return false;
   // "272 deaths" and "72 deaths" are two pieces of news.
   const digits = (s: string) => (s.match(/\d+/g) ?? []).join(' ');

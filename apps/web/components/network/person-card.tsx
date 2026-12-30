@@ -80,10 +80,7 @@ export function Place({ card, className }: { card?: DiscoverCard; className?: st
   return (
     <span
       data-testid="person-place"
-      className={cn(
-        'flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-text-muted',
-        className,
-      )}
+      className={cn('flex min-w-0 items-center gap-1.5 text-meta text-text-muted', className)}
     >
       <CountryFlag code={card.country} className="h-3 w-[18px]" />
       <span className="min-w-0 truncate">
@@ -413,7 +410,7 @@ export function Common({
   className?: string;
 }) {
   return (
-    <div className={cn('min-h-4 text-[12px] leading-4 text-text-muted', className)}>
+    <div className={cn('min-h-4 text-meta text-text-muted', className)}>
       {relation.mutualConnections ? (
         <MutualButton person={person} count={relation.mutualConnections} short />
       ) : reason ? (
@@ -490,12 +487,12 @@ export function PersonTile({
           className="transition-transform duration-200 group-hover:scale-105 motion-reduce:group-hover:scale-100 [&>span:first-child]:size-14 [&>span:first-child]:text-body"
         />
         {card?.badge ? <StatusBadge badge={card.badge} small className="mt-1.5" /> : null}
-        <span className="mt-2 line-clamp-1 max-w-full break-all text-label font-semibold text-text">
+        <span className="mt-2 line-clamp-1 max-w-full break-all text-body font-semibold leading-snug text-text">
           {person.displayName}
           <BlueTick userId={person.userId} />
         </span>
         {main ? (
-          <span className="line-clamp-1 max-w-full break-words text-[12px] font-semibold leading-4 text-accent">
+          <span className="line-clamp-1 max-w-full break-words text-meta font-semibold text-accent">
             {main.label}
             {main.credential === 'self_declared' ? (
               <span className="font-normal text-text-muted"> (self-declared)</span>
@@ -503,7 +500,7 @@ export function PersonTile({
           </span>
         ) : null}
         {main && says.toLowerCase().startsWith(main.label.toLowerCase()) ? null : (
-          <span className="line-clamp-1 max-w-full break-words text-[12px] leading-4 text-text-muted">
+          <span className="line-clamp-1 max-w-full break-words text-meta text-text-muted">
             {says || `@${person.handle}`}
           </span>
         )}
@@ -585,7 +582,7 @@ export function PersonItem({
         <button
           type="button"
           onClick={() => openProfile(person.userId)}
-          className="block max-w-full truncate text-start text-label font-semibold text-text hover:underline"
+          className="block max-w-full truncate text-start text-body font-semibold leading-snug text-text hover:underline"
         >
           {person.displayName}
           <BlueTick userId={person.userId} />
@@ -601,7 +598,7 @@ export function PersonItem({
           </span>
         ) : null}
         {relation?.mutualConnections ? (
-          <p className="text-[12px] text-text-subtle">
+          <p className="text-meta text-text-subtle">
             <MutualButton person={person} count={relation.mutualConnections} />
           </p>
         ) : null}
@@ -766,7 +763,7 @@ function MutualDialog({
                   testId="mutual-person"
                   detail={
                     x.relationship.connection === 'connected' ? (
-                      <p className="flex items-center gap-1 text-[12px] text-text-subtle">
+                      <p className="flex items-center gap-1 text-meta text-text-subtle">
                         <Check className="size-3" aria-hidden /> Connected
                       </p>
                     ) : null

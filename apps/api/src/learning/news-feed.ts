@@ -102,7 +102,9 @@ export function readFeed(
     const title = short(plain(get('title')), 240);
     if (!url || title.length < 6) continue;
     const at = new Date(get('pubDate', 'published', 'dc:date', 'updated').replace(/ Z$/, ' GMT'));
-    const text = plain(get('description', 'summary', 'content:encoded', 'content'));
+    const text = plain(get('description', 'summary', 'content:encoded', 'content'))
+      // What the European Commission puts above each of its texts.
+      .replace(/^European Commission [A-Z][\w ]{2,40} [A-Z][a-z]+, \d{1,2} \w{3} \d{4} /, '');
     const who = kids
       .filter((k) => k.name === 'dc:creator' || k.name === 'author')
       .map((k) => {

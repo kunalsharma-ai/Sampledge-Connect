@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { ArrowLeft, ArrowRight, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import type {
   DiscoverCard,
   MyNetworkProfile,
@@ -16,7 +16,7 @@ import { useProfileViewer } from '../profile/profile-viewer';
 import { AttributeTags, StatusBadge } from '../profile/status-badge';
 import { MainAction } from './connect';
 import { SHEET } from './filters';
-import { Face } from './look';
+import { Face, NextPerson } from './look';
 import {
   Common,
   FollowIcon,
@@ -100,7 +100,7 @@ export function NameButton({ person, className }: { person: NetworkPerson; class
       type="button"
       onClick={() => openProfile(person.userId)}
       className={cn(
-        'block max-w-full truncate rounded text-start font-display text-label font-extrabold text-text hover:underline',
+        'block max-w-full truncate rounded text-start font-display text-h3 font-bold leading-snug text-text hover:underline',
         openRing,
         className,
       )}
@@ -115,10 +115,12 @@ export function FaceButton({
   person,
   className,
   face,
+  strong,
 }: {
   person: NetworkPerson;
   className?: string;
   face?: string;
+  strong?: boolean;
 }) {
   const { openProfile } = useProfileViewer();
   return (
@@ -129,7 +131,7 @@ export function FaceButton({
       onClick={() => openProfile(person.userId)}
       className={cn('block shrink-0', className)}
     >
-      <Face person={person} className={face} />
+      <Face person={person} className={face} strong={strong} />
     </button>
   );
 }
@@ -147,10 +149,7 @@ export function RowCards({ items, onMessage }: ListProps) {
             data-testid="connect-person"
             className="flex h-full min-w-0 items-center gap-3 py-2 @2xl:rounded-2xl @2xl:border @2xl:border-border @2xl:bg-surface @2xl:p-3 @2xl:transition-colors @2xl:hover:border-border-strong"
           >
-            <FaceButton
-              person={m.person}
-              face="size-16 rounded-2xl text-h3 @2xl:size-[76px] @2xl:rounded-xl"
-            />
+            <FaceButton person={m.person} face="size-[72px] rounded-2xl text-h2 @2xl:size-[84px]" />
             <div className="min-w-0 flex-1">
               <NameButton person={m.person} />
               <p className="truncate text-meta text-text-muted">{workOf(m)}</p>
@@ -275,7 +274,7 @@ export function QuickRows({
           return (
             <React.Fragment key={m.person.userId}>
               {starts ? (
-                <li className="bg-surface-sunken px-2.5 py-1 text-[12px] font-bold text-text-muted">
+                <li className="bg-surface-sunken px-2.5 py-1 text-meta font-bold text-text-muted">
                   {head}
                 </li>
               ) : null}
@@ -289,7 +288,7 @@ export function QuickRows({
               >
                 <FaceButton person={m.person} face="size-10 text-meta" />
                 <div className="min-w-0">
-                  <NameButton person={m.person} />
+                  <NameButton person={m.person} className="text-body" />
                   <p className="truncate text-meta text-text-muted @3xl:hidden">
                     {[workOf(m), m.card?.city || m.card?.region].filter(Boolean).join(' · ')}
                   </p>
@@ -461,7 +460,7 @@ function Detail({
                   <span className="mt-1.5 block truncate text-meta font-semibold text-text">
                     {o.person.displayName}
                   </span>
-                  <span className="block truncate text-[12px] text-text-muted">{workOf(o)}</span>
+                  <span className="block truncate text-meta text-text-muted">{workOf(o)}</span>
                 </button>
               </li>
             ))}
@@ -512,7 +511,7 @@ export function SplitList({ items, onMessage, foot }: ListProps & { foot: React.
                     aria-haspopup={wide ? undefined : 'dialog'}
                     onClick={() => pick(m)}
                     className={cn(
-                      'block max-w-full truncate rounded text-start font-display text-label font-extrabold text-text after:absolute after:inset-0 after:rounded-2xl',
+                      'block max-w-full truncate rounded text-start font-display text-body font-extrabold leading-snug text-text after:absolute after:inset-0 after:rounded-2xl',
                       openRing,
                     )}
                   >
@@ -556,7 +555,7 @@ export function SplitList({ items, onMessage, foot }: ListProps & { foot: React.
           <DialogContent
             title={fresh.person.displayName}
             titleClassName="sr-only"
-            className={SHEET}
+            className={cn(SHEET, 'net-type')}
             bodyClassName="mt-3 min-h-0 flex-1 overflow-y-auto pe-1"
           >
             <Detail
@@ -611,7 +610,7 @@ export function Deck({
   const next = items.slice(at + 1, at + 5);
   return (
     <div
-      className="grid items-center gap-x-12 gap-y-8 overflow-hidden rounded-3xl bg-accent-soft p-5 @3xl:grid-cols-2 @3xl:px-10 @3xl:py-10"
+      className="grid items-center gap-x-12 gap-y-5 overflow-hidden rounded-3xl bg-accent-soft p-4 @3xl:grid-cols-2 @3xl:px-10 @3xl:py-10"
       data-testid="deck"
     >
       <div className="relative mx-auto h-[376px] w-full max-w-[290px] @3xl:h-[500px] @3xl:max-w-[380px]">
@@ -654,6 +653,7 @@ export function Deck({
               <span className={cn('block min-h-0 flex-1', k && 'opacity-35')}>
                 <Face
                   person={x.person}
+                  strong
                   presence={!k}
                   className="pointer-events-none size-full rounded-none text-[5rem] font-extrabold [&>span:last-child:not(:first-child)]:bottom-3 [&>span:last-child:not(:first-child)]:right-3"
                 />
@@ -672,66 +672,56 @@ export function Deck({
           );
         })}
       </div>
-      <div className="min-w-0">
-        <h3 className="text-label font-semibold text-text-muted">
-          {both.length ? 'What you share' : likes.length ? 'What they enjoy' : 'Say hello'}
-        </h3>
-        <p className="mt-1 line-clamp-2 break-words font-display text-h1 font-extrabold leading-tight text-accent @3xl:text-display">
-          {both.length
-            ? inWords(both.slice(0, 3))
-            : likes.length
-              ? inWords(likes)
-              : `Get to know ${m.person.displayName.split(' ')[0]}`}
-        </p>
-        <div className="mt-2 min-h-5 text-label font-normal text-text-muted">
-          {m.relation.mutualConnections ? (
-            <MutualButton person={m.person} count={m.relation.mutualConnections} />
-          ) : (
-            m.reason || 'Nobody in common yet'
-          )}
-        </div>
-        {m.card?.openJobs ? (
-          <div className="mt-2">
-            <JobsLink person={m.person} card={m.card} />
+      {/* Under each other on a phone, with "Next" above the card, so it is always in sight. */}
+      <div className="min-w-0 @max-3xl:contents">
+        <div className="min-w-0">
+          <h3 className="text-label font-semibold text-text-muted">
+            {both.length ? 'What you share' : likes.length ? 'What they enjoy' : 'Say hello'}
+          </h3>
+          <p className="mt-1 line-clamp-2 break-words font-display text-h1 font-extrabold leading-tight text-accent @3xl:text-display">
+            {both.length
+              ? inWords(both.slice(0, 3))
+              : likes.length
+                ? inWords(likes)
+                : `Get to know ${m.person.displayName.split(' ')[0]}`}
+          </p>
+          <div className="mt-2 min-h-5 text-label font-normal text-text-muted">
+            {m.relation.mutualConnections ? (
+              <MutualButton person={m.person} count={m.relation.mutualConnections} />
+            ) : (
+              m.reason || 'Nobody in common yet'
+            )}
           </div>
-        ) : null}
-        <div className="mt-5 flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            aria-label="Back"
-            title="Back"
-            className="size-11 rounded-xl p-0"
-            disabled={!at}
-            onClick={() => move(-1)}
-          >
-            <ArrowLeft className="rtl:-scale-x-100" />
-          </Button>
-          <Button
-            variant="secondary"
-            className="h-11 flex-1 rounded-xl px-5 font-bold @3xl:flex-none"
-            onClick={() => move(1)}
-            data-testid="deck-next"
-          >
-            Next <ArrowRight className="rtl:-scale-x-100" />
-          </Button>
-          <span className="flex min-w-32 flex-1 @3xl:flex-none">
+          {m.card?.openJobs ? (
+            <div className="mt-2">
+              <JobsLink person={m.person} card={m.card} />
+            </div>
+          ) : null}
+        </div>
+        <NextPerson
+          next={next[0]?.person ?? null}
+          onBack={at ? () => move(-1) : null}
+          onNext={() => move(1)}
+          className="@max-3xl:order-first @3xl:mt-5 @3xl:max-w-md"
+          testId="deck-next"
+        />
+        <div className="flex flex-wrap items-center gap-2 @3xl:mt-3">
+          <span className="flex min-w-36 @max-3xl:flex-1">
             <MainAction
               key={m.person.userId}
               person={m.person}
               relation={m.relation}
               onMessage={onMessage}
               size="md"
-              className="h-11 w-full rounded-xl px-5 font-bold"
+              className="h-13 w-full rounded-full px-7 text-body font-bold"
             />
           </span>
-        </div>
-        <div className="mt-2 flex items-center gap-1">
           <Button
-            variant="ghost"
-            className="rounded-xl px-2"
+            variant="outline"
+            className="h-13 rounded-full border-transparent bg-surface px-6 text-body font-bold @max-3xl:flex-1"
             onClick={() => openProfile(m.person.userId)}
           >
-            View full profile
+            View profile
           </Button>
           <MoreActions person={m.person} relation={m.relation} />
         </div>
@@ -746,7 +736,10 @@ export function Deck({
                     onClick={() => setAt(at + 1 + i)}
                     className={cn('block w-full rounded-2xl text-center', openRing)}
                   >
-                    <Face person={x.person} className="size-16 rounded-2xl text-body" />
+                    <Face
+                      person={x.person}
+                      className="size-16 rounded-2xl text-body [&>span:first-child]:bg-surface"
+                    />
                     <span className="mt-1.5 block truncate text-meta text-text">
                       {x.person.displayName.split(' ')[0]}
                     </span>
