@@ -168,6 +168,12 @@ SampConnect has no admin of its own here. MADP reads `reports` and acts on them,
 - My Space has the same Social Activity Radar as the full app ([home](home.md) → MySpace), without colleagues
   (the server gives members none) and with friends named Connections.
 - Insights counts only what exists here (`components/insights/here.ts`): no calls or posts.
+- News of the dashboard (`connect:panel`, `lib/panel-news.ts`, `components/connect/panel-news.tsx`): the frame asks once
+  (`ask: 'state'`) and the dashboard passes `{on, panel, items [{kind: survey | profile, count, at, isNew}]}` whenever it
+  changes. They stand on top of the bell and of Alert; a click (`ask: 'open'`) opens Surveys or Profiles in the dashboard.
+  One small pop-up joins what is new: at most one in half an hour and three a day, without a sound, never over a live match
+  or an open window, and off in Settings → Notifications (per browser). Only general words; `panel: null` is said as "your
+  panel". It stays in the browser: this server is told nothing and nothing is stored in it. MADP switches it on per panel.
 - `lib/connect-mode.ts` says whether a page is Connect.
 - The page says `connect:ready` once it is drawn; until then the dashboard shows its opening animation.
 - `components/network/suggestions.tsx`: People you may know, on My Space and Network (docs/discovery.md).

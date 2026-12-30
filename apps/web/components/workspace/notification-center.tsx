@@ -4,6 +4,7 @@ import * as React from 'react';
 import { AnimatePresence } from 'motion/react';
 import { BellOff, ExternalLink } from 'lucide-react';
 import {
+  activeMute,
   notificationCategoryOf,
   planInAppNotification,
   ringtoneFor,
@@ -28,6 +29,8 @@ import {
 import { LiveAlert, liveAlertOf, type LiveAlertData } from '../notifications/live-alert';
 import { cn } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
+import { usePanelNews } from '@/lib/panel-news';
+import { usePanelPopup } from '../connect/panel-news';
 import { useMyBlockedIds } from '@/lib/my-safety';
 import { useCallSounds } from '@/lib/call-sounds';
 import { useEngine, useEngineChange } from '@/lib/engine';
@@ -616,6 +619,12 @@ export function NotificationCenter({
     return () => navigator.serviceWorker.removeEventListener('message', onMsg);
   }, [handle, pushBanner]);
 
+  // New surveys and profiles of the dashboard around this frame, in the person's own look, without a sound.
+  const panelNews = usePanelNews(me);
+  usePanelPopup(me, dnd || !prefs.popups || !!activeMute(prefs), ({ kind, ...popup }) =>
+    pushBanner({ ...popup, target: { type: 'panel-news', kind }, durationMs: 8000 }),
+  );
+
   const look = prefs.look;
   const [hoverPile, setHoverPile] = React.useState(false);
   const pile = look.stacking === 'pile' && !hoverPile;
@@ -653,7 +662,9 @@ export function NotificationCenter({
             onClose={() => dismiss(b.id)}
             onOpen={() => {
               dismiss(b.id);
-              live.current.onOpen(b.target);
+              if (b.target.type === 'panel-news')
+                panelNews.open(b.target.kind === 'profile' ? 'profile' : 'survey');
+              else live.current.onOpen(b.target);
             }}
             onMute={() => {
               dismiss(b.id);

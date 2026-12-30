@@ -863,6 +863,123 @@ test('teens, where MADP has them on, get games and no other people', async ({ br
   await expect(page.getByRole('button', { name: 'Publish' })).toHaveCount(0);
 });
 
+/** A stand-in for a panel's dashboard: the frame, and the numbers its own server gave it (Connect.jsx there). */
+async function dashboard(browser: Browser, who: string, news: object) {
+  const { url } = await call<{ url: string }>('POST', 'launch', keys[LISTS]!, {
+    externalUserId: id(who),
+    terms: { version: SAM_TERMS_VERSION, acceptedAt: new Date().toISOString() },
+  });
+  // The dashboard's address is made up, and SampConnect may run on this machine: Chrome asks before that.
+  const context = await browser.newContext({ permissions: ['local-network-access'] });
+  const page = await context.newPage();
+  await page.route('https://panel.example.invalid/**', (r) =>
+    r.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><title>Demo dashboard</title><style>body{margin:0}iframe{border:0;width:100vw;height:100vh}</style>
+        <iframe src="${url}"></iframe><script>
+        window.news = ${JSON.stringify(news)}; window.asked = [];
+        window.tell = () => frames[0].postMessage({ type: 'connect:panel', ...window.news }, '*');
+        addEventListener('message', (e) => { if (e.data?.type !== 'connect:panel') return; asked.push(e.data);
+          if (e.data.ask === 'read') news.items.forEach((i) => { i.isNew = false; });
+          window.tell(); });</script>`,
+    }),
+  );
+  const sent: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/api/')) sent.push(`${r.url()} ${r.postData() ?? ''}`);
+  });
+  await page.goto('https://panel.example.invalid/');
+  return { page, app: page.frameLocator('iframe'), sent };
+}
+const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+
+test('a new survey of the panel is told in the bell and once as a pop-up, and opens in the panel', async ({
+  browser,
+}) => {
+  const news = {
+    on: true,
+    panel: 'Demo panel',
+    items: [
+      { kind: 'survey', count: 2, at: ago(1), isNew: true },
+      { kind: 'profile', count: 1, at: ago(3), isNew: true },
+    ],
+  };
+  const { page, app, sent } = await dashboard(browser, 'Nia', news);
+  const popup = app.getByTestId('notification-banner');
+  await expect(popup).toContainText('2 new surveys available', { timeout: 20_000 });
+  await expect(popup).toContainText('new profile to complete');
+  await expect(popup).toHaveCount(1);
+  await popup.getByRole('button', { name: 'Dismiss' }).click();
+
+  const bell = app.getByTestId('notification-bell');
+  await expect(bell).toHaveAccessibleName(/2 unread/);
+  await bell.click();
+  const rows = app.getByTestId('panel-news');
+  await expect(rows).toHaveCount(2);
+  await rows.first().getByRole('button').click();
+  const asked = () => page.evaluate(() => (window as unknown as { asked: object[] }).asked);
+  await expect.poll(asked).toContainEqual({ type: 'connect:panel', ask: 'open', kind: 'survey' });
+
+  // Another one within half an hour waits in the bell.
+  await page.evaluate((at) => {
+    const w = window as unknown as { news: typeof news; tell(): void };
+    w.news.items[0] = { kind: 'survey', count: 3, at, isNew: true };
+    w.tell();
+  }, new Date().toISOString());
+  await bell.click();
+  await expect(rows.first()).toContainText('3 new surveys available');
+  await app.getByRole('button', { name: 'Mark all read' }).first().click();
+  await expect(bell).toHaveAccessibleName('Notifications');
+  await page.waitForTimeout(4000);
+  await expect(popup).toHaveCount(0);
+  // Nothing about it went to SampConnect's server.
+  expect(sent.join(' ')).not.toMatch(/panel-news|connect:panel|new surveys/);
+});
+
+test('the pop-up can be switched off, and says nothing where the panel has it off', async ({
+  browser,
+  isMobile,
+}) => {
+  const item = { kind: 'survey', count: 1, at: ago(1), isNew: true };
+  const off = await dashboard(browser, 'Max', { on: false, panel: null, items: [item] });
+  await expect(off.app.getByTestId('notification-bell')).toBeVisible({ timeout: 20_000 });
+  await off.page.waitForTimeout(4000);
+  await expect(off.app.getByTestId('notification-banner')).toHaveCount(0);
+  await expect(off.app.getByTestId('notification-bell')).toHaveAccessibleName('Notifications');
+
+  const on = await dashboard(browser, 'Max', { on: true, panel: null, items: [] });
+  await expect(on.app.getByTestId('notification-bell')).toBeVisible({ timeout: 20_000 });
+  await on.page.frames()[1]!.goto('/app?s=settings');
+  await on.app.getByTestId(`settings-${isMobile ? 'tab' : 'nav'}-notifications`).click();
+  await on.app.getByRole('switch', { name: 'New surveys and profiles' }).click();
+  await on.page.evaluate((i) => {
+    const w = window as unknown as { news: { items: object[] }; tell(): void };
+    w.news.items = [i];
+    w.tell();
+  }, item);
+  await expect(on.app.getByTestId('notification-bell')).toHaveAccessibleName(/1 unread/);
+  await on.page.waitForTimeout(4000);
+  await expect(on.app.getByTestId('notification-banner')).toHaveCount(0);
+  // A panel with health data is never named.
+  await on.app.getByTestId('notification-bell').click();
+  await expect(on.app.getByTestId('panel-news')).toContainText('your panel');
+});
+
+test('a teen hears of it too, above the games, and has a switch for it', async ({ browser }) => {
+  const { app } = await dashboard(browser, 'Tim', {
+    on: true,
+    panel: 'Demo panel',
+    items: [{ kind: 'survey', count: 1, at: ago(1), isNew: true }],
+  });
+  await expect(app.getByTestId('connect-teen')).toBeVisible({ timeout: 20_000 });
+  await expect(app.getByTestId('panel-news')).toContainText('New survey available');
+  await expect(app.getByTestId('notification-banner')).toContainText('New survey available', {
+    timeout: 10_000,
+  });
+  await app.getByRole('button', { name: 'Settings' }).click();
+  await expect(app.getByRole('switch', { name: 'New surveys and profiles' })).toBeChecked();
+});
+
 test('without the dashboard a member gets no sign-in', async ({ page }) => {
   await page.goto('/app?connect=1');
   await expect(page.getByRole('heading', { name: 'Open SampConnect again' })).toBeVisible();

@@ -35,6 +35,8 @@ import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
 import { useAccountView } from '@/lib/auth';
 import { useAppearance } from '@/lib/appearance';
 import { useLanguageSync } from '@/lib/language-sync';
+import { usePanelNews } from '@/lib/panel-news';
+import { PanelNewsRows } from '../connect/panel-news';
 import { FullScreenButton } from '../connect/full-screen';
 import { OrgLogo, useOrgBranding } from '@/lib/org-branding';
 import { AnimatedLogo, BrandFoot, Wordmark } from '../brand';
@@ -514,10 +516,11 @@ function MuteButton({ onOpenSettings }: { onOpenSettings?: () => void }) {
 }
 
 /** Unread notifications of both accounts: the bell's count, also shown when the header is hidden. */
-function useBellCount(api: NotificationsApi): number {
+function useBellCount(api: NotificationsApi, me: string): number {
   const account = useAccountView();
   const other = useAccountEntry(account.dual ? otherSpaceOf(account.space) : null);
-  return api.unreadCount + (other?.notificationUnread ?? 0);
+  // New surveys and profiles of the dashboard, when this is a panel's frame.
+  return api.unreadCount + (other?.notificationUnread ?? 0) + usePanelNews(me).unread;
 }
 
 /** Every kind of notification in one place, with the newest on top. */
@@ -565,7 +568,9 @@ function NotificationBell({
   /** External unless it came from the network account and the person is a colleague. */
   const isExternal = (n: Notification, own: boolean) =>
     (own ? account.space : other?.space) === 'network' && !networkEntry?.colleagues.has(n.actorId);
-  const count = useBellCount(api);
+  const count = useBellCount(api, me);
+  const panelNews = usePanelNews(me);
+  const panelRows = panelNews.items.some((i) => filter === 'all' || i.isNew);
   // Ring the bell when something new arrives.
   const [ring, setRing] = React.useState(0);
   const last = React.useRef(count);
@@ -661,7 +666,10 @@ function NotificationBell({
           <button
             type="button"
             disabled={count === 0 || !api.online}
-            onClick={() => void api.markRead({ all: true })}
+            onClick={() => {
+              void api.markRead({ all: true });
+              if (panelNews.unread) panelNews.readAll();
+            }}
             className="ms-auto flex items-center gap-1 rounded-md px-2 py-1 text-meta text-text-muted hover:bg-surface hover:text-text disabled:opacity-40"
           >
             <CheckCheck className="size-3.5" /> {t('Mark all read')}
@@ -709,7 +717,8 @@ function NotificationBell({
           ))}
         </div>
         <ul className="min-h-0 flex-1 overflow-y-auto p-2">
-          {items.length === 0 ? (
+          <PanelNewsRows userId={me} onlyNew={filter === 'unread'} onOpened={close} />
+          {items.length === 0 && panelRows ? null : items.length === 0 ? (
             <li className="px-4 py-10 text-center">
               <Bell className="mx-auto size-6 text-text-subtle" />
               <p className="mt-2 text-label text-text">
@@ -859,7 +868,7 @@ export function TopBar({
   // SampConnect in a panel starts with it: the bell is how a member sees what is new.
   const connect = useConnect();
   const [shown, setShown] = React.useState(!!connect);
-  const count = useBellCount(notifications);
+  const count = useBellCount(notifications, me);
   if (!shown)
     return (
       <div className="relative z-30 flex h-6 w-full shrink-0 items-start">

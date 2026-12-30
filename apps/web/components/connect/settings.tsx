@@ -39,7 +39,7 @@ import { PresencePrivacyCard, StatusCard } from '../workspace/status';
 import { StatusAlertSwitches } from '../network/status-duration';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { Complaints } from './complaints';
-import { LookPage, NotificationPage } from './preferences';
+import { LookPage, NotificationPage, TeenNotificationPage } from './preferences';
 import { Questions, TermsSection } from './terms';
 
 export type ConnectSettingsPage =
@@ -204,7 +204,11 @@ export function ConnectSettings({
             ) : page === 'requests' ? (
               <RequestSettings />
             ) : page === 'notifications' ? (
-              <NotificationPage />
+              teen ? (
+                <TeenNotificationPage />
+              ) : (
+                <NotificationPage />
+              )
             ) : page === 'look' ? (
               <LookPage menu={menu} onIcons={teen ? undefined : () => open('icons')} />
             ) : page === 'icons' ? (
