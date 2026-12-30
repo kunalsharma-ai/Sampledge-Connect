@@ -93,6 +93,7 @@ as closed accounts (`accountOff`), and a moderator of SampConnect can't lift it.
 Before anything opens, the member agrees to the **SAM Network Terms** (`packages/contracts/src/sam-terms.ts`): at sign-up on the
 panel, or the next time they open SampConnect. The box is never ticked for them, every route of the network refuses
 until then, and a new version of the text asks everybody again.
+When a feature changes what others can see or do, change the text with it. The same words stand on `/terms`.
 
 ## What the server enforces
 
