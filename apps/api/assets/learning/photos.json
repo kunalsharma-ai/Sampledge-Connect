@@ -135,6 +135,19 @@
       "link": "https://commons.wikimedia.org/wiki/File:Notre-Dame_de_Paris_2013-07-24.jpg"
     },
     {
+      "key": "jerusalem",
+      "kind": "place",
+      "en": ["Jerusalem"],
+      "hi": ["यरूशलेम", "येरुशलम"],
+      "w": 900,
+      "h": 578,
+      "alt": "The walls and domes of Jerusalem beyond a valley with olive trees",
+      "caption": "Jerusalem from the Mount of Olives, 1870",
+      "credit": "Frederic Edwin Church",
+      "licence": "Public domain",
+      "link": "https://commons.wikimedia.org/wiki/File:Frederic_Edwin_Church_-_Jerusalem_from_the_Mount_of_Olives_-_Google_Art_Project.jpg"
+    },
+    {
       "key": "pyramids",
       "kind": "place",
       "en": ["Pyramids", "pyramids"],
@@ -297,6 +310,19 @@
       "link": "https://commons.wikimedia.org/wiki/File:Independence_Hall_10.jpg"
     },
     {
+      "key": "oxford",
+      "kind": "place",
+      "en": ["Oxford"],
+      "without": "Oxford[ -][Ss]treet|(?:Earl|Lord|Lady) (?:of )?Oxford|Oxford University Press",
+      "w": 585,
+      "h": 860,
+      "alt": "The round library called the Radcliffe Camera",
+      "caption": "The Radcliffe Camera in Oxford",
+      "credit": "Diliff",
+      "licence": "CC BY-SA 3.0",
+      "link": "https://commons.wikimedia.org/wiki/File:Radcliffe_Camera%2C_Oxford_-_Oct_2006.jpg"
+    },
+    {
       "key": "tower",
       "kind": "place",
       "en": ["Tower of London"],
@@ -357,6 +383,19 @@
       "link": "https://commons.wikimedia.org/wiki/File:Umayyad_Mosque%2C_Damascus.jpg"
     },
     {
+      "key": "taj",
+      "kind": "place",
+      "en": ["Taj Mahal"],
+      "hi": ["ताजमहल", "ताज महल"],
+      "w": 900,
+      "h": 623,
+      "alt": "The white Taj Mahal with its garden and water",
+      "caption": "The Taj Mahal in Agra",
+      "credit": "Yann, King of Hearts",
+      "licence": "CC BY-SA 3.0",
+      "link": "https://commons.wikimedia.org/wiki/File:Taj_Mahal%2C_Agra%2C_India_edit3.jpg"
+    },
+    {
       "key": "parthenon",
       "kind": "place",
       "en": ["Parthenon"],
@@ -379,6 +418,20 @@
       "credit": "Diliff",
       "licence": "CC BY-SA 2.5",
       "link": "https://commons.wikimedia.org/wiki/File:Colosseum_in_Rome%2C_Italy_-_April_2007.jpg"
+    },
+    {
+      "key": "cairo",
+      "kind": "place",
+      "en": ["Cairo"],
+      "hi": ["काहिरा"],
+      "with": "Egypt\\w*|Nile|Pasha|Khedive|Caliph|Sultan|Turk\\w*|Arab\\w*|Mosques?|mosques?|bazaars?|pyramids?|Pyramids?|Alexandria",
+      "w": 675,
+      "h": 860,
+      "alt": "Men look at a great red carpet hanging in a courtyard",
+      "caption": "A carpet merchant in Cairo, about 1887",
+      "credit": "Jean-Léon Gérôme",
+      "licence": "Public domain",
+      "link": "https://commons.wikimedia.org/wiki/File:Jean-L%C3%A9on_G%C3%A9r%C3%B4me_-_The_Carpet_Merchant_-_Google_Art_Project.jpg"
     },
     {
       "key": "alexander",
@@ -512,6 +565,19 @@
       "link": "https://commons.wikimedia.org/wiki/File:Portrait_of_a_Man%2C_Said_to_be_Christopher_Columbus.jpg"
     },
     {
+      "key": "voltaire",
+      "kind": "person",
+      "en": ["Voltaire"],
+      "hi": ["वोल्टेयर"],
+      "w": 685,
+      "h": 860,
+      "alt": "Portrait of young Voltaire with a long wig",
+      "caption": "Voltaire as a young man, about 1724",
+      "credit": "Nicolas de Largillière",
+      "licence": "Public domain",
+      "link": "https://commons.wikimedia.org/wiki/File:Nicolas_de_Largilli%C3%A8re%2C_Fran%C3%A7ois-Marie_Arouet_dit_Voltaire_adjusted.png"
+    },
+    {
       "key": "beethoven",
       "kind": "person",
       "en": ["Beethoven"],
@@ -534,6 +600,43 @@
       "credit": "Rembrandt van Rijn",
       "licence": "Public domain",
       "link": "https://commons.wikimedia.org/wiki/File:Rembrandt_van_Rijn_-_Self-Portrait_-_Google_Art_Project.jpg"
+    },
+    {
+      "key": "cromwell",
+      "kind": "person",
+      "en": ["Oliver Cromwell", "Cromwell"],
+      "with": "Oliver|Protector|Parliament|Puritans?|Charles|Ironsides|Commonwealth|Royalists?",
+      "w": 700,
+      "h": 850,
+      "alt": "Portrait of Cromwell in armour",
+      "caption": "Oliver Cromwell, after a miniature of 1656",
+      "credit": "After Samuel Cooper",
+      "licence": "Public domain",
+      "link": "https://commons.wikimedia.org/wiki/File:Oliver_Cromwell_by_Samuel_Cooper.jpg"
+    },
+    {
+      "key": "antoinette",
+      "kind": "person",
+      "en": ["Marie Antoinette"],
+      "w": 603,
+      "h": 860,
+      "alt": "Marie Antoinette in a wide white dress with feathers in her hair",
+      "caption": "Marie Antoinette, 1778",
+      "credit": "Élisabeth Vigée Le Brun",
+      "licence": "Public domain",
+      "link": "https://commons.wikimedia.org/wiki/File:Marie_Antoinette_Adult.jpg"
+    },
+    {
+      "key": "robespierre",
+      "kind": "person",
+      "en": ["Robespierre"],
+      "w": 696,
+      "h": 860,
+      "alt": "Portrait of Robespierre with a powdered wig",
+      "caption": "Robespierre, about 1790",
+      "credit": "Unknown painter",
+      "licence": "CC0",
+      "link": "https://commons.wikimedia.org/wiki/File:Robespierre.jpg"
     },
     {
       "key": "akbar",
@@ -563,6 +666,20 @@
       "link": "https://commons.wikimedia.org/wiki/File:Sarnath_capital.jpg"
     },
     {
+      "key": "sita",
+      "kind": "person",
+      "en": ["Jatayu", "Jatayus"],
+      "hi": ["जटायु"],
+      "wait": "Sacred figures: please look first",
+      "w": 597,
+      "h": 860,
+      "alt": "The great bird Jatayu falls before Ravana holding Sita",
+      "caption": "Jatayu fights Ravana, who carries Sita away, 1895",
+      "credit": "Raja Ravi Varma",
+      "licence": "Public domain",
+      "link": "https://commons.wikimedia.org/wiki/File:Ravi_Varma-Ravana_Sita_Jathayu.jpg"
+    },
+    {
       "key": "shakuntala",
       "kind": "person",
       "en": ["Sakuntala", "Shakuntala", "Śakuntalā"],
@@ -574,6 +691,59 @@
       "credit": "Raja Ravi Varma",
       "licence": "Public domain",
       "link": "https://commons.wikimedia.org/wiki/File:Raja_Ravi_Varma_-_Mahabharata_-_Shakuntala.jpg"
+    },
+    {
+      "key": "zeus",
+      "kind": "person",
+      "en": ["Zeus", "Jupiter"],
+      "without": "[Bb]y Jupiter|planets?|satellites?|Saturn",
+      "wait": "A god: please look first",
+      "w": 413,
+      "h": 860,
+      "alt": "Marble statue of Zeus with a thunderbolt",
+      "caption": "Zeus, a statue of about the year 250",
+      "credit": "Louvre, photograph from Wikimedia Commons",
+      "licence": "Public domain",
+      "link": "https://commons.wikimedia.org/wiki/File:Jupiter_Smyrna_Louvre_Ma13.jpg"
+    },
+    {
+      "key": "athena",
+      "kind": "person",
+      "en": ["Athena", "Athene", "Minerva", "Pallas"],
+      "wait": "A goddess: please look first",
+      "w": 430,
+      "h": 860,
+      "alt": "Marble statue of Athena with a helmet",
+      "caption": "Athena, a statue in the Louvre",
+      "credit": "Photograph by Jastrow",
+      "licence": "Public domain",
+      "link": "https://commons.wikimedia.org/wiki/File:Mattei_Athena_Louvre_Ma530_n2.jpg"
+    },
+    {
+      "key": "neptune",
+      "kind": "person",
+      "en": ["Neptune", "Poseidon"],
+      "wait": "A god, or the planet: please look first",
+      "w": 900,
+      "h": 598,
+      "alt": "A great fountain with a statue of the sea god between columns",
+      "caption": "The sea god on the Trevi Fountain in Rome",
+      "credit": "Diliff",
+      "licence": "CC BY 3.0",
+      "link": "https://commons.wikimedia.org/wiki/File:Trevi_Fountain%2C_Rome%2C_Italy_2_-_May_2007.jpg"
+    },
+    {
+      "key": "diana",
+      "kind": "person",
+      "en": ["Artemis"],
+      "wait": "A goddess: please look first",
+      "w": 644,
+      "h": 860,
+      "alt": "Marble statue of Diana with a deer",
+      "caption": "Diana the huntress, a statue in the Louvre",
+      "credit": "After Leochares, photograph from Wikimedia Commons",
+      "licence": "CC BY-SA 2.5",
+      "link": "https://commons.wikimedia.org/wiki/File:Diane_de_Versailles_Leochares_2.jpg"
     },
     {
       "key": "constantinople",
@@ -651,6 +821,20 @@
       "credit": "Peter Trimming",
       "licence": "CC BY-SA 2.0",
       "link": "https://commons.wikimedia.org/wiki/File:Tyto_alba_-British_Wildlife_Centre%2C_Surrey%2C_England-8a_%281%29.jpg"
+    },
+    {
+      "key": "crocodile",
+      "kind": "thing",
+      "en": ["crocodile", "crocodiles"],
+      "hi": ["मगरमच्छ", "मगर मच्छ"],
+      "in": ["children", "folktales", "adventure", "science", "geography"],
+      "w": 900,
+      "h": 706,
+      "alt": "Two crocodiles on the sand",
+      "caption": "Nile crocodiles",
+      "credit": "Dewet",
+      "licence": "CC BY-SA 2.0",
+      "link": "https://commons.wikimedia.org/wiki/File:NileCrocodile.jpg"
     },
     {
       "key": "bear",
