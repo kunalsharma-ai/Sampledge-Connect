@@ -4,7 +4,10 @@ import {
   type FindOpponentRequest,
   type GamingArena,
   type JoinRoomRequest,
+  type ChallengeRequest,
   type MatchFinder,
+  type MyChallenges,
+  type OnlinePlayers,
   type MyMatches,
   type OpenRoomRequest,
   type PlayFriend,
@@ -144,8 +147,23 @@ export function useGamesApi() {
         find: (r: FindOpponentRequest) => call<MatchFinder>('POST', '/v1/games/match/find', r),
         beat: () => call<MatchFinder>('POST', '/v1/games/match/beat', {}),
         cancel: () => call<MatchFinder>('POST', '/v1/games/match/cancel', {}),
-        answer: (offerId: string, accept: boolean) =>
-          call<MatchFinder>('POST', '/v1/games/match/offer', { offerId, accept }),
+        answer: (offerId: string, accept: boolean, game?: string, swap?: boolean) =>
+          call<MatchFinder>('POST', '/v1/games/match/offer', {
+            offerId,
+            accept,
+            ...(game ? { game } : {}),
+            ...(swap ? { swap } : {}),
+          }),
+        players: (section: 'games' | 'brain', q = '') =>
+          call<OnlinePlayers>(
+            'GET',
+            `/v1/games/match/players?section=${section}${q ? `&q=${encodeURIComponent(q)}` : ''}`,
+          ),
+        challenges: () => call<MyChallenges>('GET', '/v1/games/match/challenges'),
+        challenge: (r: ChallengeRequest) =>
+          call<MyChallenges>('POST', '/v1/games/match/challenges', r),
+        answerChallenge: (id: string, action: 'accept' | 'decline' | 'cancel' | 'block') =>
+          call<MyChallenges>('POST', '/v1/games/match/challenges/answer', { id, action }),
         ping: (game: string | null) =>
           call<{ ok: true }>('POST', '/v1/games/match/ping', game ? { game } : {}),
         arena: (section: 'games' | 'brain') =>

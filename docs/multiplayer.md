@@ -72,6 +72,7 @@ starts the room at once for both and ends every other search and challenge of th
   one who is asked. Nobody can challenge a player who is in a game.
 - One open question per player; five at most in front of anybody; after three without a yes, that
   player can't be asked again within the hour.
+- The card shows above every screen of the app, for the one who asked with the time that is left.
 - Both asked each other for the same game: it starts. The one who asked has left: it doesn't.
 
 ## Available to play
@@ -131,7 +132,8 @@ own bot or scoring. Reach it and you win. The screen says it is the computer.
 ## Gaming Arena
 
 `GET /v1/games/match/arena`: people online in games, looking and playing now, open rooms, who is
-waiting and for what. Rooms are open (listed) or private with a six-character code. A code can be
+waiting and for what. Rooms are open (listed) or private with a
+six-character code; `/app?s=games&room=CODE` is a link straight into one, also after signing in. A code can be
 tried 10 times a minute. A room nobody joins closes after 30 minutes. History and the best players
 per game are on the same screen.
 

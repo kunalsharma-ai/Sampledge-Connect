@@ -131,3 +131,15 @@
     transform: translateY(-9rem) scale(1.8);
   }
 }
+/* Somebody is really there: a quiet pulse. */
+.sc-match-live {
+  animation: sc-match-live 1.8s ease-out infinite;
+}
+@keyframes sc-match-live {
+  from {
+    box-shadow: 0 0 0 0 rgb(16 185 129 / 0.55);
+  }
+  to {
+    box-shadow: 0 0 0 8px rgb(16 185 129 / 0);
+  }
+}

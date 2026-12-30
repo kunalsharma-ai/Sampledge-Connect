@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../../components/rewards/Policy';
+import { OnlinePlayersCard } from '../../components/games/match/Online';
 import { FindOpponentHero, FloatingFind } from '../../components/games/match/Hero';
 import {
   CATEGORY_LOOKS,
@@ -92,7 +93,12 @@ function GamesHome() {
         }
         testID="games-hub"
       >
-        {tab === 'play' && hub?.settings.enabled ? <FindOpponentHero section="games" /> : null}
+        {tab === 'play' && hub?.settings.enabled ? (
+          <>
+            <FindOpponentHero section="games" />
+            <OnlinePlayersCard section="games" />
+          </>
+        ) : null}
         {hub?.settings.enabled && (tab === 'play' || tab === 'board') ? (
           <RankCard board="games" />
         ) : null}
