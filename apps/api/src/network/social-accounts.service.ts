@@ -128,6 +128,9 @@ const THEIRS: [field: string, tables: Table[]][] = [
       'network_prospects',
       'network_status_lists',
       'job_files',
+      'job_companies',
+      'job_logos',
+      'job_drafts',
     ],
   ],
   ['creatorId', ['jobs']],
@@ -137,6 +140,8 @@ const THEIRS: [field: string, tables: Table[]][] = [
   [
     'userId',
     [
+      'job_marks',
+      'job_wishes',
       'live_viewers',
       'live_comments',
       'live_suspensions',

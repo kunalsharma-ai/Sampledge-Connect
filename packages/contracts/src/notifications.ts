@@ -282,10 +282,13 @@ export const NOTIFICATION_KINDS = [
   'hub_social_update',
   // Jobs (docs/jobs.md). `messageId` is `job:<jobId>:<what>`. job_match: a new job fits what your
   // badge says you look for; job_application: somebody applied to your job; job_answer: news about
-  // your application, or an answer on one; job_comment: a comment on your job, or its answer.
+  // your application, or an answer on one; job_sent: your application arrived; job_interview: an
+  // interview was proposed or answered; job_comment: a comment on your job, or its answer.
   'job_match',
   'job_application',
   'job_answer',
+  'job_sent',
+  'job_interview',
   'job_comment',
   // Community Posts (docs/community-posts.md). `messageId` is `cpost:<postId>` or `cpshare:<postId>`:
   // a new post from us, or one a connection passed on to you.

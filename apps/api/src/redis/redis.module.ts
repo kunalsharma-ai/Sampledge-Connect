@@ -107,6 +107,8 @@ const POLICIES = {
   achievement_report: { points: 30, duration: 3600 },
   /** Link previews in chat: pages fetched for someone (cached ones are free). */
   link_preview: { points: 60, duration: 60 },
+  /** Looks at a company's own website for its logo (docs/jobs.md). */
+  job_company_look: { points: 20, duration: 3600 },
   /** GIF searches that reach the provider (cached pages are free; docs/gifs.md). */
   gif_search: { points: 90, duration: 60 },
   /** GIF reports per user per hour. */

@@ -15,32 +15,45 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { JOB_FILE_MAX_BYTES } from '@sampledge/contracts';
+import { JOB_LOGO_MAX_BYTES, OnSchema } from '@sampledge/contracts';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
+import { parse } from '../common/errors.js';
 import { readRawBody } from '../common/raw-body.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { MadpKeyGuard, actor } from '../panel-network/panel-network.controller.js';
+import { JobApplicationsService } from './job-applications.service.js';
+import { JobCommentsService } from './job-comments.service.js';
+import { JobCompaniesService } from './job-companies.service.js';
 import { JobsService } from './jobs.service.js';
 
-/** Shown on the page that asked for it, never kept by a browser or a proxy on the way. */
-function show(res: Response, f: { name: string; mimeType: string; bytes: Buffer }) {
-  const bytes = Buffer.isBuffer(f.bytes)
-    ? f.bytes
-    : Buffer.from((f.bytes as never as { buffer: Buffer }).buffer);
-  res
-    .set('Content-Type', f.mimeType)
-    .set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(f.name)}`)
-    .set('X-Content-Type-Options', 'nosniff')
-    .set('Content-Security-Policy', "default-src 'none'; sandbox")
-    .set('Cache-Control', 'private, no-store')
-    .end(bytes);
+/** The logo of a company, by an address nobody can guess, like a profile photo. */
+@Controller('v1/jobs/logos')
+export class JobLogosController {
+  constructor(private readonly companies: JobCompaniesService) {}
+
+  @Get(':key')
+  async logo(@Param('key') key: string, @Res() res: Response) {
+    const l = await this.companies.logo(key);
+    res
+      .set('Content-Type', l.mimeType)
+      .set('Cache-Control', 'public, max-age=604800, immutable')
+      .set('X-Content-Type-Options', 'nosniff')
+      .set('Content-Security-Policy', "default-src 'none'")
+      .set('Cross-Origin-Resource-Policy', 'cross-origin')
+      .end(l.bytes);
+  }
 }
 
 /** Jobs (docs/jobs.md). */
 @Controller('v1/jobs')
 @UseGuards(AuthGuard)
 export class JobsController {
-  constructor(private readonly svc: JobsService) {}
+  constructor(
+    private readonly svc: JobsService,
+    private readonly companies: JobCompaniesService,
+    private readonly sent: JobApplicationsService,
+    private readonly talk: JobCommentsService,
+  ) {}
 
   @Get()
   list(@Ctx() ctx: TenantContext, @Query() q: unknown) {
@@ -55,41 +68,145 @@ export class JobsController {
   setup(@Ctx() ctx: TenantContext) {
     return this.svc.setup(ctx);
   }
+  @Get('home')
+  home(@Ctx() ctx: TenantContext) {
+    return this.svc.home(ctx);
+  }
+  @Get('recommended')
+  recommended(@Ctx() ctx: TenantContext) {
+    return this.svc.recommended(ctx);
+  }
+  @Get('wishes')
+  wishes(@Ctx() ctx: TenantContext) {
+    return this.svc.wishes(ctx);
+  }
+  @Put('wishes')
+  saveWishes(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.svc.saveWishes(ctx, body);
+  }
   @Get('options')
   options(@Ctx() ctx: TenantContext, @Query() q: unknown) {
     return this.svc.options(ctx, q);
   }
   @Get('mine')
   mine(@Ctx() ctx: TenantContext) {
-    return this.svc.mine(ctx);
+    return this.sent.mine(ctx);
   }
 
-  @Post('cv')
+  // What somebody who hires keeps.
+  @Get('companies')
+  myCompanies(@Ctx() ctx: TenantContext) {
+    return this.companies.list(ctx);
+  }
+  @Post('companies')
   @HttpCode(200)
-  async addCv(@Ctx() ctx: TenantContext, @Query('name') name: unknown, @Req() req: Request) {
-    return this.svc.addCv(ctx, name, await readRawBody(req, JOB_FILE_MAX_BYTES));
+  addCompany(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.companies.save(ctx, null, body);
+  }
+  @Post('companies/look')
+  @HttpCode(200)
+  look(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.companies.look(ctx, body);
+  }
+  @Post('companies/logo')
+  @HttpCode(200)
+  async addLogo(@Ctx() ctx: TenantContext, @Req() req: Request) {
+    return this.companies.upload(ctx, await readRawBody(req, JOB_LOGO_MAX_BYTES));
+  }
+  @Put('companies/:id')
+  saveCompany(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.companies.save(ctx, id, body);
+  }
+  @Delete('companies/:id')
+  @HttpCode(204)
+  removeCompany(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.companies.remove(ctx, id);
+  }
+  @Get('drafts')
+  drafts(@Ctx() ctx: TenantContext) {
+    return this.companies.drafts(ctx);
+  }
+  @Put('drafts')
+  saveDraft(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.companies.saveDraft(ctx, body);
+  }
+  @Delete('drafts/:id')
+  @HttpCode(204)
+  dropDraft(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.companies.dropDraft(ctx, id);
+  }
+
+  // Applications, for the two people they are between.
+  @Get('applications')
+  applications(@Ctx() ctx: TenantContext, @Query() q: unknown) {
+    return this.sent.list(ctx, q);
+  }
+  @Patch('applications')
+  answerMany(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.sent.answerMany(ctx, body);
   }
   @Get('applications/:id')
   application(@Ctx() ctx: TenantContext, @Param('id') id: string) {
-    return this.svc.openApplication(ctx, id);
+    return this.sent.get(ctx, id);
   }
   @Patch('applications/:id')
   answer(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
-    return this.svc.answer(ctx, id, body);
+    return this.sent.answer(ctx, id, body);
   }
   @Post('applications/:id/messages')
   @HttpCode(200)
   write(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
-    return this.svc.write(ctx, id, body);
+    return this.sent.write(ctx, id, body);
   }
-  @Get('applications/:id/cv')
-  async cv(@Ctx() ctx: TenantContext, @Param('id') id: string, @Res() res: Response) {
-    show(res, await this.svc.cv(ctx, id));
+  @Put('applications/:id/tags')
+  tags(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.sent.setTags(ctx, id, body);
+  }
+  @Post('applications/:id/notes')
+  @HttpCode(200)
+  addNote(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.sent.addNote(ctx, id, body);
+  }
+  @Delete('applications/:id/notes/:note')
+  dropNote(@Ctx() ctx: TenantContext, @Param('id') id: string, @Param('note') note: string) {
+    return this.sent.dropNote(ctx, id, note);
+  }
+  @Post('applications/:id/interviews')
+  @HttpCode(200)
+  invite(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.sent.invite(ctx, id, body);
+  }
+  @Patch('applications/:id/interviews/:interview')
+  replyInvite(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Param('interview') interview: string,
+    @Body() body: unknown,
+  ) {
+    return this.sent.replyInvite(ctx, id, interview, body);
+  }
+  @Delete('applications/:id/interviews/:interview')
+  cancelInvite(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Param('interview') interview: string,
+  ) {
+    return this.sent.cancelInvite(ctx, id, interview);
+  }
+
+  @Post('comments/:id/like')
+  @HttpCode(200)
+  like(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.talk.like(ctx, id, body);
+  }
+  @Patch('comments/:id')
+  moderate(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.talk.moderate(ctx, id, body);
   }
   @Delete('comments/:id')
   @HttpCode(204)
   dropComment(@Ctx() ctx: TenantContext, @Param('id') id: string) {
-    return this.svc.dropComment(ctx, id);
+    return this.talk.drop(ctx, id);
   }
 
   @Get(':id')
@@ -101,69 +218,46 @@ export class JobsController {
     return this.svc.edit(ctx, id, body);
   }
   @Delete(':id')
-  @HttpCode(204)
   remove(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.svc.remove(ctx, id);
   }
-  @Post(':id/close')
+  @Post(':id/state')
   @HttpCode(200)
-  close(@Ctx() ctx: TenantContext, @Param('id') id: string) {
-    return this.svc.setOpen(ctx, id, false);
+  state(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.svc.setState(ctx, id, body);
   }
-  @Post(':id/reopen')
-  @HttpCode(200)
-  reopen(@Ctx() ctx: TenantContext, @Param('id') id: string) {
-    return this.svc.setOpen(ctx, id, true);
-  }
-  @Post(':id/documents')
-  @HttpCode(200)
-  async addDocument(
-    @Ctx() ctx: TenantContext,
-    @Param('id') id: string,
-    @Query('name') name: unknown,
-    @Req() req: Request,
-  ) {
-    return this.svc.addDocument(ctx, id, name, await readRawBody(req, JOB_FILE_MAX_BYTES));
-  }
-  @Get(':id/documents/:file')
-  async document(
-    @Ctx() ctx: TenantContext,
-    @Param('id') id: string,
-    @Param('file') file: string,
-    @Res() res: Response,
-  ) {
-    show(res, await this.svc.document(ctx, id, file));
-  }
-  @Delete(':id/documents/:file')
-  dropDocument(@Ctx() ctx: TenantContext, @Param('id') id: string, @Param('file') file: string) {
-    return this.svc.dropDocument(ctx, id, file);
+  @Post(':id/save')
+  @HttpCode(204)
+  save(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.svc.save(ctx, id, parse(OnSchema, body).on);
   }
   @Post(':id/apply')
   @HttpCode(200)
   apply(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
-    return this.svc.apply(ctx, id, body);
+    return this.sent.apply(ctx, id, body);
   }
   @Delete(':id/apply')
   @HttpCode(204)
   withdraw(@Ctx() ctx: TenantContext, @Param('id') id: string) {
-    return this.svc.withdraw(ctx, id);
-  }
-  @Get(':id/applications')
-  applications(@Ctx() ctx: TenantContext, @Param('id') id: string) {
-    return this.svc.applications(ctx, id);
+    return this.sent.withdraw(ctx, id);
   }
   @Get(':id/comments')
   comments(@Ctx() ctx: TenantContext, @Param('id') id: string, @Query('before') before?: string) {
-    return this.svc.comments(ctx, id, before);
+    return this.talk.list(ctx, id, before);
   }
   @Post(':id/comments')
   @HttpCode(200)
   comment(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
-    return this.svc.comment(ctx, id, body);
+    return this.talk.write(ctx, id, body);
+  }
+  @Post(':id/comments/open')
+  @HttpCode(200)
+  openComments(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.talk.setOpen(ctx, id, body);
   }
 }
 
-/** MADP's side: the switches and limits, every job, and taking one down. */
+/** MADP's side: the switches and limits, every job and company, and taking a job down. */
 @Controller('v1/panel-network/admin/jobs')
 @UseGuards(MadpKeyGuard)
 export class JobsAdminController {
@@ -180,6 +274,25 @@ export class JobsAdminController {
   @Patch('settings')
   save(@Body() body: unknown, @Headers('x-madp-actor') by?: string) {
     return this.svc.saveSettings(body, actor(by));
+  }
+  @Get('companies')
+  companies(@Query() q: unknown) {
+    return this.svc.adminCompanies(q);
+  }
+  @Post('companies/:id/verify')
+  @HttpCode(204)
+  verify(@Param('id') id: string, @Body() body: unknown, @Headers('x-madp-actor') by?: string) {
+    return this.svc.adminVerify(id, body, actor(by));
+  }
+  @Post(':id/release')
+  @HttpCode(204)
+  release(@Param('id') id: string, @Headers('x-madp-actor') by?: string) {
+    return this.svc.adminRelease(id, actor(by));
+  }
+  @Post(':id/feature')
+  @HttpCode(204)
+  feature(@Param('id') id: string, @Body() body: unknown, @Headers('x-madp-actor') by?: string) {
+    return this.svc.adminFeature(id, body, actor(by));
   }
   @Post(':id/remove')
   @HttpCode(204)
