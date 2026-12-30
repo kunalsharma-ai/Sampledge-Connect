@@ -2,6 +2,7 @@ import type { Href } from 'expo-router';
 import {
   WORK_CARD_REF,
   journeyTarget,
+  sectionOfGame,
   workKindOf,
   type Notification,
   type WorkCardKind,
@@ -152,6 +153,11 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
       params: { id: n.kind === 'birthday_wish' ? selfId : n.actorId },
     };
   // Games hub: invites, turns and results open the room; points/ranks the ranks; the rest the hub.
+  // Players are waiting (docs/multiplayer.md): on to the section the game is in.
+  if (n.kind === 'game_waiting') {
+    const game = n.messageId.replace(/^find:/, '');
+    return sectionOfGame(game) === 'brain' ? '/brain' : '/games';
+  }
   if (n.kind.startsWith('game_') && !n.conversationId)
     return n.kind === 'game_points' || n.kind === 'game_rank' || n.kind === 'game_overtaken'
       ? ({ pathname: '/games/ranks' } as Href)

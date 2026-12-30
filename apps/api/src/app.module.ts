@@ -230,6 +230,9 @@ import {
 } from './games-hub/game-shares.controller.js';
 import { GameSharesService } from './games-hub/game-shares.service.js';
 import { GameGuestsService } from './games-hub/game-guests.service.js';
+import { GameMatchController } from './games-hub/game-match.controller.js';
+import { GameMatchService } from './games-hub/game-match.service.js';
+import { MatchPeople } from './games-hub/match-people.js';
 import { GamesHubController } from './games-hub/games-hub.controller.js';
 import { BrainArenaController, BrainArenaService } from './brain-arena/brain-arena.service.js';
 import { BrainPacksController, BrainPacksService } from './brain-arena/brain-packs.service.js';
@@ -688,6 +691,8 @@ export class AppModule {
         GamesController,
         LoopController,
         BrainPerformanceController,
+        // Before the hub: /v1/games/match/... is its own.
+        GameMatchController,
         GamesHubController,
         GameGuestLinksController,
         GameGuestsController,
@@ -934,6 +939,8 @@ export class AppModule {
         LoopService,
         BrainPerformanceService,
         GamesHubService,
+        MatchPeople,
+        GameMatchService,
         GameGuestsService,
         GameSharesService,
         CompetitionService,

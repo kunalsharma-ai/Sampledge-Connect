@@ -22,6 +22,14 @@ import {
   type MyGames,
   type RoomActionRequest,
   type RoomView,
+  type ArenaTopRow,
+  type FindOpponentRequest,
+  type GamingArena,
+  type JoinRoomRequest,
+  type MatchFinder,
+  type MyMatches,
+  type OpenRoomRequest,
+  type PlayFriend,
   type SoloProgress,
   type SoloSession,
   type StartSoloRequest,
@@ -148,6 +156,39 @@ export function useGamesApi() {
         roomId: string,
         b: { messageId: string; reason: 'spam' | 'abuse' | 'cheating' | 'other'; note?: string },
       ) => call<{ ok: true }>('POST', `/v1/games/rooms/${roomId}/chat/report`, b),
+      /** Find an Opponent and the Gaming Arena (docs/multiplayer.md). */
+      match: {
+        state: () => call<MatchFinder>('GET', '/v1/games/match'),
+        find: (r: FindOpponentRequest) => call<MatchFinder>('POST', '/v1/games/match/find', r),
+        beat: () => call<MatchFinder>('POST', '/v1/games/match/beat', {}),
+        cancel: () => call<MatchFinder>('POST', '/v1/games/match/cancel', {}),
+        answer: (offerId: string, accept: boolean) =>
+          call<MatchFinder>('POST', '/v1/games/match/offer', { offerId, accept }),
+        ping: (game: string | null) =>
+          call<{ ok: true }>('POST', '/v1/games/match/ping', game ? { game } : {}),
+        arena: (section: 'games' | 'brain') =>
+          call<GamingArena>('GET', `/v1/games/match/arena?section=${section}`),
+        friends: () =>
+          call<{ people: PlayFriend[]; notTakingInvites: number }>(
+            'GET',
+            '/v1/games/match/friends',
+          ),
+        history: () => call<MyMatches>('GET', '/v1/games/match/history'),
+        top: (game: string) =>
+          call<{ rows: ArenaTopRow[] }>('GET', `/v1/games/match/top/${encodeURIComponent(game)}`),
+        open: (r: Omit<OpenRoomRequest, 'clientId'>) =>
+          call<RoomView>('POST', '/v1/games/match/rooms', { clientId: uuidv7(), ...r }),
+        join: (r: JoinRoomRequest) => call<RoomView>('POST', '/v1/games/match/join', r),
+        here: (id: string) => call<RoomView>('POST', `/v1/games/match/rooms/${id}/here`, {}),
+        chat: (id: string, text: string) =>
+          call<RoomView>('POST', `/v1/games/match/rooms/${id}/chat`, { text }),
+        vote: (id: string, what: 'again' | 'connect') =>
+          call<RoomView>('POST', `/v1/games/match/rooms/${id}/vote`, { what }),
+        block: (id: string, userId: string) =>
+          call<{ ok: true }>('POST', `/v1/games/match/rooms/${id}/block`, { userId }),
+        report: (id: string, b: { reason: string; details?: string; userId?: string }) =>
+          call<{ ok: true }>('POST', `/v1/games/match/rooms/${id}/report`, b),
+      },
       handleReport: (id: string, action: 'dismiss' | 'close-room' | 'remove-message') =>
         call<{ ok: true }>('POST', `/v1/games/admin/reports/${id}`, { action }),
     };

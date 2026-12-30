@@ -178,6 +178,10 @@ export interface ServerToClientEvents {
   'network:changed': (e: NetworkChangedEvent) => void;
   /** A game room you're in or invited to changed (your own view: hidden hands stay hidden). */
   'game-room:updated': (room: RoomView) => void;
+  /** Finding an opponent moved on: found, accepted, declined (docs/multiplayer.md). */
+  'game-match:updated': (finder: import('./games-match.js').MatchFinder) => void;
+  /** Somebody waits for an opponent in the game you are playing against the computer. */
+  'game-match:waiting': (e: { game: string }) => void;
   /** Sketch and guess: new strokes (or a cleared canvas) from the drawer. */
   'game-room:draw': (e: {
     roomId: string;

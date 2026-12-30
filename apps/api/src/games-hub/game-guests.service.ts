@@ -79,6 +79,7 @@ export class GameGuestsService {
     const { settings, game } = await this.games.assertGame(ctx, doc.game);
     if (!settings.guestLinks) throw forbidden('Guest links are switched off in this workspace');
     if (!guestGameOk(game)) throw forbidden(`${game.title} needs an account to play`);
+    if (doc.match) throw forbidden('This game has a code to share instead');
     if (doc.competition) throw forbidden('Guests can’t play in competitive matches');
     if (doc.status !== 'lobby')
       throw new AppError('CONFLICT', 'Invite guests before the game starts');

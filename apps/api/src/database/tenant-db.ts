@@ -155,6 +155,9 @@ export class TenantCollection<T extends Owned> {
 
 export type ScopedDb = { [K in keyof TenantCollections]: TenantCollection<TenantCollections[K]> };
 
+/** Tenants whose collections are kept ready. */
+const MAX_SCOPES = 500;
+
 export class TenantDb {
   constructor(private readonly db: Db) {}
 
@@ -381,6 +384,14 @@ export class TenantDb {
     return this.db.collection<TenantCollections['game_shares']>('game_shares').findOne({ code });
   }
 
+  /** Finding an opponent, across tenants (sweep). */
+  get gameOffersDue(): Collection<TenantCollections['game_offers']> {
+    return this.db.collection<TenantCollections['game_offers']>('game_offers');
+  }
+  get gameSeekersAll(): Collection<TenantCollections['game_seekers']> {
+    return this.db.collection<TenantCollections['game_seekers']>('game_seekers');
+  }
+
   get gameRoomsDue(): Collection<TenantCollections['game_rooms']> {
     return this.db.collection<TenantCollections['game_rooms']>('game_rooms');
   }
@@ -470,6 +481,18 @@ export class TenantDb {
    */
   for(tenantId: string): ScopedDb {
     if (!tenantId) throw new Error('tenantId required');
+    // It holds no state besides the tenant's id, so one is kept per tenant: making some 250
+    // collections for every call was a sixth of all the API's work.
+    const kept = this.scopes.get(tenantId);
+    if (kept) return kept;
+    if (this.scopes.size >= MAX_SCOPES) this.scopes.clear();
+    const made = this.scoped(tenantId);
+    this.scopes.set(tenantId, made);
+    return made;
+  }
+
+  private readonly scopes = new Map<string, ScopedDb>();
+  private scoped(tenantId: string): ScopedDb {
     const c = <K extends keyof TenantCollections>(name: K) =>
       new TenantCollection<TenantCollections[K]>(
         this.db.collection<TenantCollections[K]>(name),
@@ -627,6 +650,9 @@ export class TenantDb {
       personal_plans: c('personal_plans'),
       game_rooms: c('game_rooms'),
       game_solo: c('game_solo'),
+      game_seekers: c('game_seekers'),
+      game_offers: c('game_offers'),
+      game_meets: c('game_meets'),
       game_scores: c('game_scores'),
       game_matches: c('game_matches'),
       game_teams: c('game_teams'),

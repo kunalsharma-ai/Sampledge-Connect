@@ -13,6 +13,7 @@ import { brainGame, brainRules, BRAIN_GAMES } from './brain-registry.js';
 import type { ArenaRun } from './games-3d.js';
 import type { RoomRules } from './games-party.js';
 import { GameMoveError, topSeats, type GameOutcome } from './games-rules.js';
+import { raceAfterRun, raceDeadline, raceTick } from './games-race.js';
 import { SCENE, type Scene } from './games-scene.js';
 import { DIFFICULTIES, clone, isInt, tOf, type Difficulty } from './games-solo.js';
 
@@ -55,6 +56,8 @@ export interface BrainBattleState {
   began: (number | null)[];
   out: number[];
   over: boolean;
+  /** Made by Find an Opponent: the short clock of games-race.ts. */
+  quick?: boolean;
 }
 /** What every device sees (the room's `board`). */
 export type BrainBattleView = Pick<
@@ -85,6 +88,7 @@ export const brainbattle: RoomRules<BrainBattleState> = {
       began: Array(seats).fill(null),
       out: [],
       over: false,
+      ...(opts?.settings?.quick ? { quick: true } : {}),
     };
   },
   toMove: (s) => (s.over ? [] : waiting(s)),
@@ -103,7 +107,7 @@ export const brainbattle: RoomRules<BrainBattleState> = {
     }
     if (move?.forfeit) {
       n.runs[seat] = { score: 0, won: false, summary: 'Gave up' };
-      if (!waiting(n).length) n.over = true;
+      raceAfterRun(n, at);
       return n;
     }
     if (move?.live !== undefined) {
@@ -132,16 +136,11 @@ export const brainbattle: RoomRules<BrainBattleState> = {
       fail('This run can’t be scored: it was started over');
     n.runs[seat] = { score: status.score, won: status.won, summary: status.summary };
     n.live[seat] = status.score;
-    if (!waiting(n).length) n.over = true;
+    raceAfterRun(n, at);
     return n;
   },
-  deadline: (s) => (s.over ? null : s.ends),
-  tick(s, now) {
-    if (s.over || now < s.ends) return s;
-    const n = clone(s);
-    n.over = true;
-    return n;
-  },
+  deadline: raceDeadline,
+  tick: raceTick,
   drop(s, seat) {
     const n = clone(s);
     n.out.push(seat);

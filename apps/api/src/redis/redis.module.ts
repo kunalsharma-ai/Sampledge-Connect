@@ -121,6 +121,14 @@ const POLICIES = {
   game_guest_join: { points: 20, duration: 600 },
   /** Messages in a room with guests, per person. */
   game_guest_chat: { points: 12, duration: 20 },
+  /** Find an Opponent: starting, accepting, rooms (docs/multiplayer.md). */
+  game_match: { points: 60, duration: 60 },
+  /** "Still looking" and "still here", every few seconds on each device. */
+  game_match_beat: { points: 120, duration: 60 },
+  /** Lines to somebody you don't know. */
+  game_match_chat: { points: 8, duration: 10 },
+  /** Guessing room codes. */
+  game_match_code: { points: 10, duration: 60 },
   /** Sketch and guess: stroke batches from the drawer. */
   game_draw: { points: 60, duration: 10 },
   // Changing your gaming name (docs/games-hub.md → Player names).

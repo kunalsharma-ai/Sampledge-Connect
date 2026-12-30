@@ -1,5 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  NonRedeemable,
+  RewardsPolicyCard,
+  RewardsPolicyFirst,
+} from '../../components/rewards/Policy';
+import { FindOpponentHero, FloatingFind } from '../../components/games/match/Hero';
+import {
   CATEGORY_LOOKS,
   OUTCOME_LABELS,
   anyGameById,
@@ -49,6 +55,7 @@ import { withSection } from '../../ui/section';
 const heroWidth = Dimensions.get('window').width - 32;
 type Tab =
   | 'play'
+  | 'arena'
   | 'rooms'
   | 'missions'
   | 'teams'
@@ -67,12 +74,15 @@ function GamesHome() {
   const { hub, error, reload } = useGamesHub();
   const [tab, setTab] = useState<Tab>('play');
   const [refreshing, setRefreshing] = useState(false);
+  const [away, setAway] = useState(false);
   const me = hub?.me;
 
   return (
     <Screen edges={[]}>
       <Stack.Screen options={{ title: 'Games' }} />
       <ScrollView
+        onScroll={(e) => setAway(e.nativeEvent.contentOffset.y > 300)}
+        scrollEventThrottle={100}
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 96 }}
         refreshControl={
           <RefreshControl
@@ -85,6 +95,7 @@ function GamesHome() {
         }
         testID="games-hub"
       >
+        {tab === 'play' && hub?.settings.enabled ? <FindOpponentHero section="games" /> : null}
         <LinearGradient
           colors={['#4F46E5', '#7C3AED', '#DB2777']}
           start={{ x: 0, y: 0 }}
@@ -105,10 +116,12 @@ function GamesHome() {
               <HeroStat label="Wins" value={String(me.wins)} />
             </View>
           ) : null}
+          <NonRedeemable onColour />
           <View style={styles.tabs}>
             {(
               [
                 ['play', 'Play'],
+                ['arena', 'Gaming Arena'],
                 ['rooms', `My games${hub?.rooms.length ? ` (${hub.rooms.length})` : ''}`],
                 ['missions', 'Missions'],
                 ['teams', 'Teams'],
@@ -124,21 +137,23 @@ function GamesHome() {
               <Pressable
                 key={id}
                 onPress={() =>
-                  id === 'challenges'
-                    ? router.push('/games/challenges')
-                    : id === 'missions'
-                      ? router.push('/games/missions')
-                      : id === 'teams'
-                        ? router.push('/games/teams')
-                        : id === 'tournaments'
-                          ? router.push('/games/tournaments')
-                          : id === 'trophies'
-                            ? router.push('/games/trophies')
-                            : id === 'fame'
-                              ? router.push('/games/fame')
-                              : id === 'guide'
-                                ? router.push('/games/guide')
-                                : setTab(id)
+                  id === 'arena'
+                    ? router.push('/games/arena')
+                    : id === 'challenges'
+                      ? router.push('/games/challenges')
+                      : id === 'missions'
+                        ? router.push('/games/missions')
+                        : id === 'teams'
+                          ? router.push('/games/teams')
+                          : id === 'tournaments'
+                            ? router.push('/games/tournaments')
+                            : id === 'trophies'
+                              ? router.push('/games/trophies')
+                              : id === 'fame'
+                                ? router.push('/games/fame')
+                                : id === 'guide'
+                                  ? router.push('/games/guide')
+                                  : setTab(id)
                 }
                 style={[
                   styles.tab,
@@ -158,7 +173,10 @@ function GamesHome() {
           <Text tone="muted">Your workspace owner has turned games off.</Text>
         ) : null}
         {hub && hub.settings.enabled && tab === 'play' ? (
-          <PlayTab hubGames={hub.games} hub={hub} />
+          <>
+            <RewardsPolicyCard about="games" />
+            <PlayTab hubGames={hub.games} hub={hub} />
+          </>
         ) : null}
         {hub && tab === 'rooms' ? <Rooms rooms={[...hub.rooms, ...hub.openRooms]} /> : null}
         {hub && tab === 'board' ? <Board /> : null}
@@ -171,6 +189,8 @@ function GamesHome() {
           </>
         ) : null}
       </ScrollView>
+      <RewardsPolicyFirst about="games" />
+      <FloatingFind section="games" show={tab === 'play' && away && !!hub?.settings.enabled} />
     </Screen>
   );
 }

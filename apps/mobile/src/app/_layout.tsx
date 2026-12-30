@@ -1,4 +1,6 @@
 import '../lib/region';
+import { MatchLayer } from '../components/games/match/MatchLayer';
+import { MatchFinderHost } from '../lib/matchFinder';
 import { PresenceReporter } from '../components/PresenceReporter';
 import '../lib/platformRandom';
 import {
@@ -405,6 +407,7 @@ function RootStack() {
                 {/* Games hub (docs/games-hub.md). */}
                 <Stack.Screen name="games/index" options={{ title: 'Games' }} />
                 <Stack.Screen name="games/game/[id]" options={{ title: 'Game' }} />
+                <Stack.Screen name="games/arena" options={{ title: 'Gaming Arena' }} />
                 <Stack.Screen name="games/play" options={{ title: 'Play' }} />
                 <Stack.Screen name="games/room/[id]" options={{ title: 'Game room' }} />
                 {/* Brain & Skills Arena (docs/brain-arena.md), Connect side next to Games. */}
@@ -527,6 +530,8 @@ function RootStack() {
             <SeasonLayer />
             <SystemNoticesSync />
             <SideBurst />
+            <MatchFinderHost />
+            <MatchLayer />
             <NotificationBanner />
             <OnlineAlertBanner />
             <MeetingReminderBanner />

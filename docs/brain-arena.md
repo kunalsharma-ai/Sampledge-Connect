@@ -53,6 +53,8 @@ Phone links: `/brain`, `/brain?category=<id>`, `/brain/game?id=<brain-id>`, `/br
 
 Every arena game can be played as a battle: room kind `brainbattle` in the Games rooms (two players or a group up to 8, invites, room chat, rematch, standings all come from Games). Settings `{ game, difficulty, variant }` fix one rules id and one seed, so everyone gets exactly the same round. Moves: `{begin}` (server notes the start), `{live}` (progress for standings), `{log}` (the whole run, once), `{forfeit}`. The server replays each log with the same `brainRules` the solo pipeline uses and refuses a run that is faster than its own clock allows (`BATTLE_SLACK_MS`), a second run, or a run that "started over". The room ends when everyone has played, given up, or after 15 minutes; the best checked score wins. Battle rounds give no solo points (the room result counts in Games as any room does). On web and phone the run plays on the game's own board through `BattleSourceContext` in `useBrainRun`; boards did not change.
 
+Find an Opponent uses these battles too, with a shorter clock and for people who don't know each other: [multiplayer.md](multiplayer.md).
+
 ## Content packs (`brain-packs.ts`)
 
 Workspace owners (`tenant.manage`) write their own **Company Quiz** (5+ questions, 2-6 answers, optional explanation) and **Company Typing Test** (passages of 20-1,500 characters, 15-600 s) under Arena → Manage arena content (web: full editor; phone: list, publish, unpublish). Rules:

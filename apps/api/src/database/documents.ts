@@ -1267,6 +1267,58 @@ export interface GameRoomDoc extends TenantOwned, RoomRecord {
   /** The rematch of a room with guests. */
   nextRoomId?: string | null;
 }
+/** Somebody looking for an opponent now (docs/multiplayer.md). One per person. */
+export interface GameSeekerDoc extends TenantOwned {
+  userId: string;
+  /** null: any game. */
+  game: string | null;
+  difficulty: import('@sampledge/contracts').Difficulty | null;
+  /** Sections they may play in, narrowed to the one they asked from. */
+  sections: ('games' | 'brain')[];
+  /** Their rating per game (missing = the starting one). */
+  ratings: Record<string, number>;
+  /** What to play when neither names a game: their last ones first. */
+  lately: string[];
+  state: 'waiting' | 'claimed' | 'offered' | 'matched';
+  claimedAt: Date | null;
+  offerId: string | null;
+  roomId: string | null;
+  note: 'declined' | 'expired' | null;
+  /** Blocked either way, and people declined in this search. */
+  skip: string[];
+  /** Played not long ago: only when nobody else comes. */
+  recent: string[];
+  since: Date;
+  beatAt: Date;
+  /** People who play this game were told that somebody waits. */
+  told: number;
+}
+/** Two people found for each other; both have to accept. */
+export interface GameOfferDoc extends TenantOwned {
+  users: [string, string];
+  game: string;
+  difficulty: import('@sampledge/contracts').Difficulty | null;
+  accepted: string[];
+  status: 'open' | 'starting' | 'started' | 'declined' | 'expired';
+  roomId: string | null;
+  expiresAt: Date;
+  createdAt: Date;
+}
+/** Who met whom in a match: history, no repeats, and the daily limit for ratings. */
+export interface GameMeetDoc extends TenantOwned {
+  roomId: string;
+  users: string[];
+  /** The two of them, sorted: "a:b". */
+  pair: string;
+  game: string;
+  rated: boolean;
+  at: Date;
+  endedAt: Date | null;
+  winner: string | null;
+  draw: boolean;
+  change: Record<string, number>;
+  cards: Record<string, { name: string; avatar: import('@sampledge/contracts').PlayerAvatar }>;
+}
 export interface GameSoloDoc extends TenantOwned {
   userId: string;
   clientId: string;
@@ -1310,6 +1362,8 @@ export interface GameScoreDoc extends TenantOwned {
   team: string | null;
   daily: string | null;
   with: string[];
+  /** Player names of the ones in `with` this person did not know (their ids are made up). */
+  withNames?: Record<string, string>;
   sourceId: string;
   summary: string;
   perfect: boolean;
@@ -4457,6 +4511,9 @@ export interface TenantCollections {
   notifications: NotificationDoc;
   game_rooms: GameRoomDoc;
   game_solo: GameSoloDoc;
+  game_seekers: GameSeekerDoc;
+  game_offers: GameOfferDoc;
+  game_meets: GameMeetDoc;
   game_scores: GameScoreDoc;
   game_matches: GameMatchDoc;
   game_teams: GameTeamDoc;

@@ -1,17 +1,19 @@
+import { NonRedeemable } from '../rewards/Policy';
 import { Ionicons } from '@expo/vector-icons';
 import {
   BRAIN_CATEGORY_BY_ID,
   DIFFICULTY_COLORS,
   DIFFICULTY_EMOJI,
   DIFFICULTY_LABELS,
+  computerScore,
   type BrainGame,
   type Difficulty,
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Polyline } from 'react-native-svg';
-import type { BrainRun } from '../../lib/brain';
+import { ComputerContext, type BrainRun } from '../../lib/brain';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Text } from '../Text';
@@ -199,6 +201,8 @@ export function RunFrame<S>({
   const { theme } = useTheme();
   const c = theme.colors;
   const cat = BRAIN_CATEGORY_BY_ID[game.arena];
+  const computer = useContext(ComputerContext);
+  const mark = computer ? computerScore(game.solo ?? game.id, difficulty) : null;
   const [count, setCount] = useState<number | null>(null);
   const { phase, begin } = run;
   useEffect(() => {
@@ -243,7 +247,9 @@ export function RunFrame<S>({
             {game.title}
           </Text>
           <Text variant="meta" style={{ color: 'rgba(255,255,255,0.85)' }} numberOfLines={1}>
-            {cat.short}
+            {computer
+              ? `🤖 ${mark === null ? 'Reach the computer’s mark' : `Beat ${mark.toLocaleString('en-US')}`}`
+              : cat.short}
           </Text>
         </View>
         <LevelBadge d={difficulty} />
@@ -322,6 +328,7 @@ function ResultPanel<S>({
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
+  const computer = useContext(ComputerContext);
   const r = run.result;
   if (!r) return null;
   const cat = BRAIN_CATEGORY_BY_ID[game.arena];
@@ -334,7 +341,15 @@ function ResultPanel<S>({
         >
           <Ionicons name={r.won ? 'trophy' : 'medal'} size={40} color="#fff" />
         </LinearGradient>
-        <Text variant="title">{r.won ? 'Level passed!' : 'Round complete'}</Text>
+        <Text variant="title">
+          {computer
+            ? r.won
+              ? 'You beat the computer!'
+              : 'The computer wins this one'
+            : r.won
+              ? 'Level passed!'
+              : 'Round complete'}
+        </Text>
         <Text tone="muted" style={{ textAlign: 'center' }}>
           {r.summary}
         </Text>
@@ -345,6 +360,7 @@ function ResultPanel<S>({
             </Text>
           </View>
         ) : null}
+        {r.points > 0 ? <NonRedeemable style={{ alignSelf: 'center' }} /> : null}
         {r.reward?.lines.map((l) => (
           <Text key={l} variant="meta" tone="muted">
             {l}

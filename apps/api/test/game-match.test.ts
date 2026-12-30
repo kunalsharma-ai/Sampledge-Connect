@@ -1,0 +1,672 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  SAM_TERMS_VERSION,
+  uuidv7,
+  type GamerNames,
+  type GamingArena,
+  type LeaderboardRow,
+  type MatchFinder,
+  type MyGames,
+  type MyMatches,
+  type NotificationPage,
+  type PanelLaunchTicket,
+  type PanelPersonInput,
+  type RoomView,
+  type Session,
+  type SoloSession,
+} from '@sampledge/contracts';
+import { GameMatchService } from '../src/games-hub/game-match.service.js';
+import { TenantDb } from '../src/database/tenant-db.js';
+import {
+  api,
+  connect,
+  device,
+  inviteAndLogin,
+  nextEvent,
+  registerTenant,
+  startHarness,
+  type Harness,
+} from './harness.js';
+
+/**
+ * Find an Opponent (docs/multiplayer.md) with accounts that have nothing to do with each other:
+ * members of MADP's panels and people of two companies.
+ */
+const MADP = 'demo-madp-key-for-tests-only-0123456789';
+const DAY = 86_400_000;
+let h: Harness;
+let db: TenantDb;
+let key = '';
+/** ana, ben, cai: panel members. gus: somebody else's company. kid: a teen MADP let in. */
+let ana: Session, ben: Session, cai: Session, gus: Session, kid: Session;
+let acme: Session, ravi: Session;
+let net = '';
+
+type Err = { error?: { message: string } };
+const as = <T = Err>(s: Session, method: string, path: string, body?: unknown) =>
+  api<T>(h, method, path, { token: s.accessToken, body });
+const post = <T = Err>(s: Session, path: string, body: unknown = {}) =>
+  as<T>(s, 'POST', `/v1/games/match/${path}`, body);
+const get = <T>(s: Session, path = '') => as<T>(s, 'GET', `/v1/games/match${path && `/${path}`}`);
+const find = async (s: Session, body: Record<string, unknown> = {}) => {
+  const r = await post<MatchFinder>(s, 'find', body);
+  expect(r.status, JSON.stringify(r.body)).toBe(200);
+  return r.body;
+};
+const accept = (s: Session, f: MatchFinder, yes = true) =>
+  post<MatchFinder>(s, 'offer', { offerId: f.offer!.offerId, accept: yes });
+const room = async (s: Session, id: string) =>
+  (await as<RoomView>(s, 'GET', `/v1/games/rooms/${id}`)).body;
+const act = (s: Session, id: string, body: Record<string, unknown>) =>
+  as<RoomView & Err>(s, 'POST', `/v1/games/rooms/${id}/actions`, body);
+const until = async <T>(fn: () => Promise<T | null | undefined | false>): Promise<T> => {
+  for (let i = 0; i < 60; i++) {
+    const v = await fn();
+    if (v) return v;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error('It never happened');
+};
+/** Both press Find, both accept: the room, seen by each. */
+const meet = async (a: Session, b: Session, game: string | null, extra = {}) => {
+  await Promise.all([a, b].map((s) => post(s, 'cancel')));
+  // They may have met before: that only takes longer.
+  await db.for(net).game_meets.updateMany({}, { $set: { at: new Date(Date.now() - DAY) } });
+  // Results of earlier tests must not keep them apart.
+  await db.for(net).game_ratings.deleteMany({});
+  await find(a, { game, ...extra });
+  const f = await find(b, { game, ...extra });
+  expect(f.status, JSON.stringify(f)).toBe('offered');
+  expect((await accept(a, f)).body.status).toBe('offered');
+  const done = (await accept(b, f)).body;
+  expect(done.status, JSON.stringify(done)).toBe('matched');
+  const id = done.roomId!;
+  return { id, a: await room(a, id), b: await room(b, id) };
+};
+/** Plays until the game is over; the first to move wins at tic-tac-toe. */
+const playOut = async (id: string, a: Session, b: Session) => {
+  const v = await room(a, id);
+  const [x, y] = v.toMove[0] === v.seats[v.mySeat!] ? [a, b] : [b, a];
+  for (const [s, cell] of [
+    [x, 0],
+    [y, 3],
+    [x, 1],
+    [y, 4],
+    [x, 2],
+  ] as const) {
+    const r = await act(s, id, { action: 'move', move: { cell } });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+  }
+  return { winner: x, loser: y };
+};
+
+const person = (id: string, over: Partial<PanelPersonInput> = {}): PanelPersonInput => ({
+  personId: `demo-${id}`,
+  displayName: `Demo Secret${id}`,
+  audience: 'adult',
+  accounts: [{ panel: 't2o', externalUserId: `demo-t2o-${id}` }],
+  noticeAt: new Date(Date.now() - 20 * DAY).toISOString(),
+  ...over,
+});
+const admin = <T>(method: string, path: string, body?: unknown) =>
+  api<T>(h, method, `/v1/panel-network/admin/${path}`, { token: MADP, body });
+const open = async (id: string): Promise<Session> => {
+  const t = await api<PanelLaunchTicket>(h, 'POST', '/v1/panel-network/launch', {
+    token: key,
+    body: {
+      externalUserId: `demo-t2o-${id}`,
+      terms: { version: SAM_TERMS_VERSION, acceptedAt: '2026-12-29T00:00:00.000Z' },
+    },
+  });
+  expect(t.status, JSON.stringify(t.body)).toBe(200);
+  const s = await api<Session>(h, 'POST', '/v1/auth/launch/exchange', {
+    body: { code: t.body.code, device: device('Browser') },
+  });
+  expect(s.status, JSON.stringify(s.body)).toBe(200);
+  return s.body;
+};
+
+beforeAll(async () => {
+  h = await startHarness({ PANEL_NETWORK: 'true', PANEL_NETWORK_KEY: MADP });
+  db = h.app.get(TenantDb);
+  expect((await admin('PATCH', 'settings', { enabled: true })).status).toBe(200);
+  const p = await admin('PUT', 'panels/t2o', {
+    name: 'T2O',
+    origins: ['https://t2o.example.invalid'],
+    enabled: true,
+    listing: 'notice',
+  });
+  expect(p.status, JSON.stringify(p.body)).toBe(200);
+  key = (await admin<{ key: string }>('POST', 'panels/t2o/key')).body.key;
+  const r = await admin('POST', 'people', {
+    people: [
+      person('ana'),
+      person('ben'),
+      person('cai'),
+      person('kid', {
+        audience: 'teen',
+        teenAccess: true,
+        guardianConsentAt: new Date(Date.now() - 20 * DAY).toISOString(),
+      }),
+    ],
+  });
+  expect(r.status, JSON.stringify(r.body)).toBe(200);
+  [ana, ben, cai, kid] = [
+    await open('ana'),
+    await open('ben'),
+    await open('cai'),
+    await open('kid'),
+  ];
+  net = ana.tenant.tenantId;
+  const globex = await registerTenant(h, 'Globex Panels');
+  const l = await api<Session>(h, 'POST', '/v1/network/link', {
+    token: globex.session.accessToken,
+    body: { device: device('Gus') },
+  });
+  gus = l.body;
+  const a = await registerTenant(h, 'Acme Research');
+  acme = a.session;
+  ravi = await inviteAndLogin(h, acme, a.slug, 'Ravi Kumar');
+}, 90_000);
+afterAll(() => h?.close());
+
+describe('finding an opponent', () => {
+  it('Games: two people who don’t know each other, from the search to the result', async () => {
+    const waiting = await find(ana, { game: 'tictactoe' });
+    expect(waiting).toMatchObject({ status: 'searching', game: 'tictactoe', waiting: 0 });
+
+    const f = await find(gus, { game: 'tictactoe' });
+    expect(f.status).toBe('offered');
+    expect(f.offer).toMatchObject({ game: 'tictactoe', accepted: false, theyAccepted: false });
+    const mine = (await get<MatchFinder>(ana)).body;
+    expect(mine.status).toBe('offered');
+    // Each sees the other's player card, and nothing about who they are.
+    expect(mine.offer!.them.name).toBe(f.offer!.me.name);
+    expect(mine.offer!.them.name).toMatch(/^\w+ \w+ \d{4}$/);
+    const all = JSON.stringify([f, mine]);
+    for (const secret of ['Secret', 'Demo', 'T2O', 't2o', ana.user.userId, gus.user.userId])
+      expect(all).not.toContain(secret);
+
+    expect((await accept(ana, f)).body).toMatchObject({
+      status: 'offered',
+      offer: { accepted: true, theyAccepted: false },
+    });
+    const done = (await accept(gus, f)).body;
+    expect(done.status).toBe('matched');
+    expect((await get<MatchFinder>(ana)).body.roomId).toBe(done.roomId);
+
+    const v = await room(ana, done.roomId!);
+    expect(v.status).toBe('active');
+    expect(Date.parse(v.startedAt!)).toBeGreaterThan(v.serverNow); // 3-2-1
+    expect(v.match).toMatchObject({ source: 'random', rated: true, connect: 'none', code: null });
+    const them = v.members.find((m) => m.userId !== ana.user.userId)!;
+    expect(them).toMatchObject({ kind: 'player', name: f.offer!.me.name });
+    expect(JSON.stringify(v)).not.toContain(gus.user.userId);
+    expect(JSON.stringify(await room(gus, done.roomId!))).not.toContain(ana.user.userId);
+    // The id they got opens nothing.
+    expect((await as(ana, 'GET', `/v1/network/people/${them.userId}`)).status).toBe(404);
+
+    const { winner } = await playOut(done.roomId!, ana, gus);
+    const end = await room(winner, done.roomId!);
+    expect(end.status).toBe('finished');
+    expect(end.result!.winners).toEqual([winner.user.userId]);
+
+    // Statistics, history and rating of the match; nothing in the bell.
+    const h1 = await until(async () => {
+      const x = (await get<MyMatches>(winner, 'history')).body;
+      return x.history[0]?.ratingChange ? x : null;
+    });
+    expect(h1.history[0]).toMatchObject({ game: 'tictactoe', result: 'win' });
+    expect(h1.history[0]!.ratingChange).toBeGreaterThan(0);
+    expect(h1.games[0]).toMatchObject({ game: 'tictactoe', wins: 1, played: 1 });
+    const other = winner === ana ? gus : ana;
+    expect(JSON.stringify(h1)).not.toContain(other.user.userId);
+    const mineNow = await until(async () => {
+      const x = (await as<MyGames>(winner, 'GET', '/v1/games/me')).body;
+      return x.history?.length ? x : null;
+    });
+    expect(mineNow.history[0]!.won).toBe(true);
+    expect(JSON.stringify(mineNow)).not.toContain(other.user.userId);
+    expect(Object.values(mineNow.history[0]!.withNames ?? {})).toHaveLength(1);
+    const bell = (await as<NotificationPage>(other, 'GET', '/v1/notifications')).body.items;
+    expect(bell.filter((n) => /^game_(result|start|joined)/.test(n.kind))).toEqual([]);
+  });
+
+  it('Brain Arena: the same engine, and the same questions for both', async () => {
+    const m = await meet(ana, ben, 'brain-quickcalc', { difficulty: 'easy' });
+    expect(m.a).toMatchObject({ kind: 'brainbattle', status: 'active', game: 'brain-quickcalc' });
+    expect(m.a.settings.difficulty).toBe('easy');
+    // Both give up their run: the race is over at once, with a result for both.
+    for (const s of [ana, ben]) await act(s, m.id, { action: 'move', move: { forfeit: true } });
+    const end = await room(ana, m.id);
+    expect(end.status).toBe('finished');
+  });
+
+  it('a solo game is a race on the same puzzle', async () => {
+    const m = await meet(ana, ben, 'sudoku');
+    expect(m.a.kind).toBe('race');
+    expect((m.a.board as { seed: number }).seed).toBe((m.b.board as { seed: number }).seed);
+    await act(ana, m.id, { action: 'leave' });
+  });
+
+  it('“any game” finds somebody who asked for one, and one section stays in it', async () => {
+    await Promise.all([ana, ben, gus].map((s) => post(s, 'cancel')));
+    await find(ana, { game: null, section: 'brain' });
+    expect((await find(ben, { game: 'fourinrow' })).status).toBe('searching');
+    const f = await find(gus, { game: null, section: 'games' });
+    expect(f.status).toBe('offered');
+    expect(f.offer!.game).toBe('fourinrow');
+    await Promise.all([ana, ben, gus].map((s) => post(s, 'cancel')));
+  });
+
+  it('declining keeps the other one searching, and those two are not offered again', async () => {
+    await find(ana, { game: 'dots' });
+    const f = await find(gus, { game: 'dots' });
+    expect(f.status).toBe('offered');
+    expect((await accept(gus, f, false)).body.status).toBe('searching');
+    const a = (await get<MatchFinder>(ana)).body;
+    expect(a).toMatchObject({ status: 'searching', note: 'declined', game: 'dots' });
+    expect((await post<MatchFinder>(ana, 'beat')).body.status).toBe('searching');
+    // The next one is found at once.
+    expect((await find(cai, { game: 'dots' })).status).toBe('offered');
+    await Promise.all([ana, gus, cai].map((s) => post(s, 'cancel')));
+  });
+
+  it('an offer nobody answers runs out: who accepted keeps looking', async () => {
+    await find(ana, { game: 'dots' });
+    const f = await find(cai, { game: 'dots' });
+    expect(f.status).toBe('offered');
+    await accept(ana, f);
+    await db
+      .for(net)
+      .game_offers.updateOne({ _id: f.offer!.offerId }, { $set: { expiresAt: new Date(0) } });
+    await h.app.get(GameMatchService).sweep();
+    expect((await get<MatchFinder>(ana)).body).toMatchObject({
+      status: 'searching',
+      note: 'expired',
+    });
+    expect((await get<MatchFinder>(cai)).body.status).toBe('idle');
+    // Too late to say yes.
+    expect((await accept(cai, f)).body.status).toBe('idle');
+    await post(ana, 'cancel');
+  });
+
+  it('cancelling a found match lets the other one search on', async () => {
+    await find(ana, { game: 'flip' });
+    expect((await find(gus, { game: 'flip' })).status).toBe('offered');
+    expect((await post<MatchFinder>(gus, 'cancel')).body.status).toBe('idle');
+    expect((await get<MatchFinder>(ana)).body.status).toBe('searching');
+    expect((await post<MatchFinder>(ana, 'cancel')).body.status).toBe('idle');
+  });
+
+  it('nobody is ever in two matches, however many press at once', async () => {
+    const all = [ana, ben, cai, gus];
+    await db.for(net).game_meets.updateMany({}, { $set: { at: new Date(Date.now() - DAY) } });
+    for (let round = 0; round < 4; round++) {
+      await Promise.all(all.map((s) => post(s, 'cancel')));
+      await Promise.all(all.map((s) => find(s, { game: 'fourinrow' })));
+      const got = await until(async () => {
+        const st = await Promise.all(
+          all.map(async (s) => (await post<MatchFinder>(s, 'beat')).body),
+        );
+        return st.every((x) => x.status === 'offered') ? st : null;
+      });
+      const offers = got.map((x) => x.offer!.offerId);
+      expect(new Set(offers).size).toBe(2);
+      for (const o of new Set(offers)) expect(offers.filter((x) => x === o)).toHaveLength(2);
+    }
+    await Promise.all(all.map((s) => post(s, 'cancel')));
+  });
+
+  it('close ratings first; somebody far apart only after a while', async () => {
+    const t = db.for(net);
+    await t.game_ratings.updateOne(
+      { userId: cai.user.userId, game: 'chess' },
+      {
+        $set: {
+          rating: 2000,
+          games: 30,
+          wins: 30,
+          losses: 0,
+          draws: 0,
+          recent: [],
+          updatedAt: new Date(),
+        },
+      } as never,
+      { upsert: true },
+    );
+    await find(cai, { game: 'chess' });
+    expect((await find(ana, { game: 'chess' })).status).toBe('searching');
+    expect((await find(ben, { game: 'chess' })).offer?.them).toBeTruthy();
+    expect((await get<MatchFinder>(cai)).body.status).toBe('searching');
+    await post(ben, 'cancel');
+    await t.game_seekers.updateMany({}, { $set: { since: new Date(Date.now() - 60_000) } });
+    expect((await post<MatchFinder>(ana, 'beat')).body.status).toBe('offered');
+    await Promise.all([ana, ben, cai].map((s) => post(s, 'cancel')));
+  });
+
+  it('games for people who know each other are not for strangers', async () => {
+    for (const game of ['sketch', 'guesswho', 'brain-orgquiz'])
+      expect((await post(ana, 'find', { game })).status, game).toBeGreaterThanOrEqual(400);
+  });
+});
+
+describe('who may meet whom', () => {
+  it('a teen never, whatever MADP switched on', async () => {
+    expect((await as(kid, 'GET', '/v1/games/solo')).status).toBe(200); // the teen side is open
+    for (const [m, p] of [
+      ['POST', 'find'],
+      ['GET', 'arena'],
+      ['POST', 'rooms'],
+      ['POST', 'join'],
+    ])
+      expect(
+        (await as(kid, m!, `/v1/games/match/${p}`, m === 'POST' ? {} : undefined)).status,
+      ).toBe(403);
+  });
+
+  it('MADP’s switches hold here too, also for somebody who is already looking', async () => {
+    await find(ana, { game: 'dots' });
+    expect((await admin('PATCH', 'settings', { sectionsOff: ['games'] })).status).toBe(200);
+    try {
+      await until(async () => (await post(ben, 'find', { game: 'dots' })).status === 403);
+      expect((await post<MatchFinder>(ana, 'beat')).body.status).toBe('idle');
+      expect((await post(ben, 'find', { game: 'brain-quickcalc' })).status).toBe(200);
+      await post(ben, 'cancel');
+    } finally {
+      await admin('PATCH', 'settings', { sectionsOff: [] });
+    }
+    await until(async () => (await post(ben, 'find', { game: 'dots' })).status === 200);
+    await post(ben, 'cancel');
+  });
+
+  it('blocked people never meet, and one press blocks a player in a match', async () => {
+    const m = await meet(ben, cai, 'tictactoe');
+    const them = m.a.members.find((x) => x.userId !== ben.user.userId)!.userId;
+    expect((await post(ben, `rooms/${m.id}/block`, { userId: them })).status).toBe(200);
+    expect((await room(ben, m.id)).status).toBe('finished');
+    await find(ben, { game: 'dots' });
+    expect((await find(cai, { game: 'dots' })).status).toBe('searching');
+    const a = (await get<GamingArena>(cai, 'arena')).body;
+    expect(a.seekers).toEqual([]);
+    await Promise.all([ben, cai].map((s) => post(s, 'cancel')));
+    await db.for(net).network_blocks.deleteMany({});
+  });
+
+  it('a company without the Network plays among its own people', async () => {
+    await find(ana, { game: 'dots' });
+    expect((await find(acme, { game: 'dots' })).status).toBe('searching');
+    const f = await find(ravi, { game: 'dots' });
+    expect(f.status).toBe('offered');
+    expect((await get<MatchFinder>(ana)).body.status).toBe('searching');
+    await accept(ravi, f);
+    const done = (await accept(acme, f)).body;
+    // Colleagues know each other.
+    expect((await room(ravi, done.roomId!)).members.map((m) => m.userId)).toContain(
+      acme.user.userId,
+    );
+    await post(ana, 'cancel');
+  });
+});
+
+describe('inside a match', () => {
+  it('chat both ways, without contact details, links or rude words', async () => {
+    const m = await meet(ana, gus, 'fourinrow');
+    const say = (s: Session, text: string) =>
+      post<RoomView & Err>(s, `rooms/${m.id}/chat`, { text });
+    expect((await say(ana, 'Good luck!')).status).toBe(200);
+    expect((await say(gus, '🔥')).status).toBe(200);
+    for (const bad of ['call me 98765 43210', 'www.example.com', 'insta pe aao', 'f u c k'])
+      expect([400, 422], bad).toContain((await say(ana, bad)).status);
+    const v = await room(gus, m.id);
+    expect(v.match!.chat.map((c) => c.text)).toEqual(['Good luck!', '🔥']);
+    expect(v.match!.chat[1]!.big).toBe(true);
+    // A move doesn't lose a message that was sent at the same time.
+    const first = v.toMove[0] === gus.user.userId ? gus : ana;
+    await Promise.all([
+      act(first, m.id, { action: 'move', move: { col: 3 } }),
+      say(ana, 'Nice move!'),
+    ]);
+    const after = await room(gus, m.id);
+    expect(after.moves).toBe(1);
+    expect(after.match!.chat).toHaveLength(3);
+    // Nobody else reads or writes there.
+    expect((await say(cai, 'hello')).status).toBe(404);
+    expect((await as(cai, 'GET', `/v1/games/rooms/${m.id}`)).status).toBe(404);
+
+    // Reported with what they wrote.
+    const them = after.members.find((x) => x.userId !== gus.user.userId)!.userId;
+    expect(
+      (await post(gus, `rooms/${m.id}/report`, { reason: 'offensive', userId: them })).status,
+    ).toBe(200);
+    const rep = await db.for(net).network_reports.findOne({ reporterId: gus.user.userId });
+    expect(rep).toMatchObject({ targetId: ana.user.userId, reason: 'inappropriate' });
+    expect(rep!.details).toContain('Nice move!');
+  });
+
+  it('leaving ends it for the other one at once', async () => {
+    const m = await meet(ana, gus, 'tictactoe');
+    const first = m.a.toMove[0] === ana.user.userId ? ana : gus;
+    const second = first === ana ? gus : ana;
+    await act(first, m.id, { action: 'move', move: { cell: 0 } });
+    await act(second, m.id, { action: 'move', move: { cell: 1 } });
+    await act(second, m.id, { action: 'leave' });
+    const v = await room(first, m.id);
+    expect(v.status).toBe('finished');
+    expect(v.result!.winners).toEqual([first.user.userId]);
+    expect((await post(first, `rooms/${m.id}/vote`, { what: 'again' })).status).toBe(409);
+  });
+
+  it('a lost connection is noticed, and a turn has a time', async () => {
+    const m = await meet(ana, gus, 'tictactoe');
+    const first = m.a.toMove[0] === ana.user.userId ? ana : gus;
+    const second = first === ana ? gus : ana;
+    await act(first, m.id, { action: 'move', move: { cell: 0 } });
+    await act(second, m.id, { action: 'move', move: { cell: 1 } });
+    expect((await post<RoomView>(first, `rooms/${m.id}/here`)).body.status).toBe('active');
+    const seen = (u: Session, ms: number) =>
+      db
+        .for(net)
+        .game_rooms.updateOne(
+          { _id: m.id },
+          { $set: { 'members.$[m].seenAt': new Date(Date.now() - ms).toISOString() } } as never,
+          { arrayFilters: [{ 'm.userId': u.user.userId }] },
+        );
+    await seen(second, 30_000);
+    const away = (await post<RoomView>(first, `rooms/${m.id}/here`)).body;
+    expect(away.status).toBe('active');
+    expect(away.members.find((x) => x.userId !== first.user.userId)!.away).toBe(true);
+    // They come back: everything is as it was.
+    expect((await post<RoomView>(second, `rooms/${m.id}/here`)).body.moves).toBe(2);
+    await seen(second, 120_000);
+    const v = (await post<RoomView>(first, `rooms/${m.id}/here`)).body;
+    expect(v.status).toBe('finished');
+    expect(v.result).toMatchObject({ winners: [first.user.userId], reason: 'lost the connection' });
+
+    const n = await meet(ana, gus, 'tictactoe');
+    await db
+      .for(net)
+      .game_rooms.updateOne(
+        { _id: n.id },
+        { $set: { turnAt: Date.now() - 1, deadlineAt: Date.now() - 1, moves: 4 } },
+      );
+    const w = await room(ana, n.id);
+    expect(w.status).toBe('finished');
+    expect(w.result!.reason).toBe('ran out of time');
+  });
+
+  it('play again and connect happen when both want it', async () => {
+    const m = await meet(ana, gus, 'tictactoe');
+    await playOut(m.id, ana, gus);
+    const vote = (s: Session, what: string) => post<RoomView>(s, `rooms/${m.id}/vote`, { what });
+    // One wish to connect stays with who has it.
+    expect((await vote(ana, 'connect')).body.match!.connect).toBe('mine');
+    expect((await room(gus, m.id)).match!.connect).toBe('none');
+    const links = () => db.for(net).network_connections.countDocuments({ userId: ana.user.userId });
+    expect(await links()).toBe(0);
+
+    expect((await vote(ana, 'again')).body.match!.nextRoomId).toBeNull();
+    expect((await room(gus, m.id)).match!.again).toHaveLength(1);
+    const next = (await vote(gus, 'again')).body.match!.nextRoomId!;
+    expect((await room(ana, m.id)).match!.nextRoomId).toBe(next);
+    expect((await room(ana, next)).status).toBe('active');
+
+    const both = (await vote(gus, 'connect')).body;
+    expect(both.match!.connect).toBe('both');
+    expect(await links()).toBe(1);
+    // Now they know each other.
+    expect(both.members.map((x) => x.userId)).toContain(ana.user.userId);
+    await db.for(net).network_connections.deleteMany({});
+    await act(ana, next, { action: 'leave' });
+  });
+});
+
+describe('the Gaming Arena', () => {
+  it('shows real numbers, who is looking and open rooms, by player name', async () => {
+    const before = (await get<GamingArena>(ana, 'arena?section=games')).body;
+    expect(before.searching).toBe(0);
+    await find(gus, { game: 'chess' });
+    const r = await post<RoomView>(ben, 'rooms', {
+      clientId: uuidv7(),
+      game: 'ludo',
+      mode: 'group',
+      open: true,
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const a = (await get<GamingArena>(ana, 'arena?section=games')).body;
+    expect(a.searching).toBe(1);
+    expect(a.online).toBeGreaterThanOrEqual(2);
+    expect(a.seekers).toHaveLength(1);
+    expect(a.seekers[0]).toMatchObject({ game: 'chess' });
+    expect(a.rooms).toHaveLength(1);
+    expect(a.rooms[0]).toMatchObject({ game: 'ludo', players: 1, status: 'lobby' });
+    expect(a.rooms[0]!.host.name).toBe(r.body.match!.players[ben.user.userId]!.name);
+    const text = JSON.stringify(a);
+    for (const s of [gus, ben]) expect(text).not.toContain(s.user.userId);
+    expect((await get<GamingArena>(ana, 'arena?section=brain')).body.seekers).toEqual([]);
+
+    // Play next to somebody's name.
+    const f = await find(ana, { game: null, wants: a.seekers[0]!.key });
+    expect(f.status).toBe('offered');
+    expect(f.offer!.game).toBe('chess');
+    await Promise.all([ana, gus].map((s) => post(s, 'cancel')));
+
+    // Join, start, leave.
+    const j = await post<RoomView>(ana, 'join', { roomId: r.body.roomId });
+    expect(j.status, JSON.stringify(j.body)).toBe(200);
+    expect(j.body.members.map((x) => x.kind)).toEqual(['player', undefined]);
+    expect((await act(ben, r.body.roomId, { action: 'start' })).body.status).toBe('active');
+    await act(ben, r.body.roomId, { action: 'leave' });
+    expect((await room(ana, r.body.roomId)).status).toBe('finished');
+  });
+
+  it('a private room opens with its code only', async () => {
+    const r = await post<RoomView>(ana, 'rooms', { clientId: uuidv7(), game: 'fourinrow' });
+    const code = r.body.match!.code!;
+    expect(code).toMatch(/^[A-Z2-9]{6}$/);
+    expect((await get<GamingArena>(gus, 'arena')).body.rooms).toEqual([]);
+    expect((await post(gus, 'join', { roomId: r.body.roomId })).status).toBe(404);
+    expect((await post(gus, 'join', { code: 'ZZZZZZ' })).status).toBe(404);
+    const j = await post<RoomView>(gus, 'join', {
+      code: ` ${code.toLowerCase().slice(0, 3)}-${code.slice(3)} `,
+    });
+    expect(j.status, JSON.stringify(j.body)).toBe(200);
+    expect(j.body.status).toBe('active');
+    expect(j.body.match!.code).toBeNull();
+    // Friends count games in a room, not ratings.
+    expect(j.body.match!.rated).toBe(false);
+    await act(gus, r.body.roomId, { action: 'leave' });
+  });
+
+  it('a gaming name is what strangers see, and it never leads to the person', async () => {
+    expect((await as(ben, 'PUT', '/v1/games/me/name', { name: 'Night Rider' })).status).toBe(200);
+    await find(ben, { game: 'dots' });
+    const a = (await get<GamingArena>(ana, 'arena')).body;
+    expect(a.seekers.map((s) => s.name)).toEqual(['Night Rider']);
+    await post(ben, 'cancel');
+    const names = (await as<GamerNames>(ana, 'GET', '/v1/games/names')).body;
+    expect(JSON.stringify(names)).not.toContain('Night Rider');
+    const board = (
+      await as<{ rows: LeaderboardRow[] }>(ana, 'GET', '/v1/games/leaderboard?period=all')
+    ).body;
+    expect(board.rows.map((x) => x.name)).toContain('Night Rider');
+    expect(JSON.stringify(board)).not.toContain(ben.user.userId);
+    const ranks = (await as(ana, 'GET', '/v1/games/ranks?period=all')).body;
+    expect(JSON.stringify(ranks)).not.toContain(ben.user.userId);
+    const top = (await get<{ rows: { name: string }[] }>(ana, 'top/tictactoe')).body;
+    expect(top.rows.length).toBeGreaterThan(0);
+    expect(JSON.stringify(top)).not.toContain(gus.user.userId);
+  });
+
+  it('asks somebody playing the computer when a player waits, unless they switched it off', async () => {
+    const [sa, sb] = [await connect(h, ana.accessToken), await connect(h, ben.accessToken)];
+    try {
+      await db.for(net).game_meets.deleteMany({});
+      await db.for(net).game_ratings.deleteMany({});
+      await as(ben, 'PUT', '/v1/games/me/prefs', { available: false });
+      for (const s of [ana, ben]) await post(s, 'ping', { game: 'chess' });
+      let wrong = 0;
+      sb.on('game-match:waiting', () => wrong++);
+      const heard = nextEvent(sa, 'game-match:waiting');
+      await find(gus, { game: 'chess' });
+      await post(gus, 'beat');
+      expect(await heard).toEqual({ game: 'chess' });
+      expect(wrong).toBe(0);
+      expect((await find(ana, { game: 'chess' })).status).toBe('offered');
+    } finally {
+      sa.close();
+      sb.close();
+      await as(ben, 'PUT', '/v1/games/me/prefs', {});
+      await Promise.all([ana, gus].map((s) => post(s, 'cancel')));
+    }
+  });
+
+  it('tells people who like the game once a day that somebody waits', async () => {
+    // ben played chess last week and isn't here now.
+    const t = db.for(net);
+    const one = (await t.game_scores.findOne({ userId: ana.user.userId }))!;
+    const { _id, tenantId: _t, ...rest } = one;
+    await t.game_scores.insertOne({
+      ...rest,
+      userId: ben.user.userId,
+      game: 'checkers',
+      sourceId: uuidv7(),
+      at: new Date(Date.now() - 5 * DAY),
+    });
+    const { Redis } = await import('ioredis');
+    const redis = new Redis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379');
+    await redis.zrem(`gm:here:${net}`, ben.user.userId);
+    redis.disconnect();
+    for (let i = 0; i < 2; i++) {
+      await find(gus, { game: 'checkers' });
+      await t.game_seekers.updateMany({}, { $set: { since: new Date(Date.now() - 30_000) } });
+      await post(gus, 'beat');
+      await post(gus, 'cancel');
+    }
+    const bell = (await as<NotificationPage>(ben, 'GET', '/v1/notifications')).body.items.filter(
+      (n) => n.kind === 'game_waiting',
+    );
+    expect(bell).toHaveLength(1);
+    expect(bell[0]).toMatchObject({ messageId: 'find:checkers' });
+    expect(JSON.stringify(bell)).not.toContain(gus.user.userId);
+  });
+});
+
+describe('against the computer', () => {
+  it('a solo game has a mark to beat', async () => {
+    const s = await as<SoloSession & Err>(ana, 'POST', '/v1/games/solo', {
+      clientId: uuidv7(),
+      game: 'merge',
+      mode: 'computer',
+      difficulty: 'easy',
+    });
+    expect(s.status, JSON.stringify(s.body)).toBe(200);
+    expect(s.body.rules.startsWith('vs:')).toBe(false);
+    const done = await as<SoloSession>(ana, 'POST', `/v1/games/solo/${s.body.sessionId}/finish`, {
+      log: [],
+      elapsedMs: 1000,
+      abandon: true,
+    });
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+  });
+});

@@ -25,15 +25,29 @@ import './brain.css';
 export function BrainBattlePanel({
   room,
   act,
+  auto,
 }: {
   room: RoomView;
   act: (body: RoomActionRequest, quiet?: boolean) => Promise<RoomView | null>;
+  /** A match found by the app: the round opens by itself. */
+  auto?: boolean;
 }) {
   const v = room.board as BrainBattleView;
   const seat = room.mySeat;
   const g = brainGame(v.game);
-  const [playing, setPlaying] = React.useState(false);
   const packReady = usePackLoaded(v.rules);
+  const [playing, setPlaying] = React.useState(false);
+  const opened = React.useRef(false);
+  const inIt = seat !== null && !v.runs[seat] && !v.over;
+  React.useEffect(() => {
+    if (!auto || !packReady || !inIt || opened.current) return;
+    opened.current = true;
+    setPlaying(true);
+  }, [auto, packReady, inIt]);
+  // The run is in: back to the match, where the other one is still playing.
+  React.useEffect(() => {
+    if (auto && !inIt) setPlaying(false);
+  }, [auto, inIt]);
   const variant = brainVariantOf(v.rules);
 
   const source = React.useMemo<BattleSource>(

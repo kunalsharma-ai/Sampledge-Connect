@@ -86,6 +86,8 @@ import { GamesControlCentre } from './control-centre';
 import { CompanyBoard, RewardTableCard } from './company-board';
 import { GameChatPanel } from './game-chat';
 import { DiscoverTab } from './discover';
+import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from './match/arena';
+import { useFinder } from './match/finder';
 import { PlayerNameCard, PlayerNamesAdmin } from './player-name';
 import { GameArt, LevelPicker } from './game-art';
 import { GuideButton, GuideTab } from './game-guide';
@@ -105,6 +107,7 @@ type View =
   | { kind: 'room'; roomId: string };
 type Tab =
   | 'play'
+  | 'arena'
   | 'rooms'
   | 'missions'
   | 'teams'
@@ -153,10 +156,19 @@ export function GamesHubScreen({
   const [detail, setDetail] = React.useState<HubGame | null>(null);
   const [inviteTo, setInviteTo] = React.useState<RoomView | null>(null);
   const { hub, error, reload } = useGamesHub();
+  const finder = useFinder();
+  const findRef = React.useRef(finder);
+  findRef.current = finder;
 
   React.useEffect(() => {
     if (!openRoomId) return;
-    if (openRoomId === 'leaderboard') {
+    if (openRoomId.startsWith('find:')) {
+      // "Players are waiting" (docs/multiplayer.md): straight to finding one.
+      setView({ kind: 'hub' });
+      setTab('play');
+      const game = openRoomId.slice(5) || null;
+      void findRef.current?.find({ game, section: 'games' });
+    } else if (openRoomId === 'leaderboard') {
       setView({ kind: 'hub' });
       setTab('leaderboard');
     } else if (openRoomId.startsWith('cheer:')) {
@@ -271,6 +283,16 @@ export function GamesHubScreen({
           />
         ) : (
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
+            {tab === 'play' && hub?.settings.enabled ? (
+              <>
+                <FindOpponentHero
+                  section="games"
+                  onArena={() => setTab('arena')}
+                  other={otherAccount}
+                />
+                <FloatingFind section="games" />
+              </>
+            ) : null}
             <HubHeader hub={hub} tab={tab} setTab={setTab} isOwner={isOwner} />
             {error && !hub ? (
               <StateView state="error" title="Games didn’t load" description={error} />
@@ -323,6 +345,13 @@ export function GamesHubScreen({
                     daily: true,
                   })
                 }
+                onRoom={(roomId) => setView({ kind: 'room', roomId })}
+              />
+            ) : null}
+            {hub && hub.settings.enabled && tab === 'arena' ? (
+              <GamingArenaPage
+                section="games"
+                other={otherAccount}
                 onRoom={(roomId) => setView({ kind: 'room', roomId })}
               />
             ) : null}
@@ -400,6 +429,7 @@ function HubHeader({
 }) {
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'play', label: 'Play', icon: <Gamepad2 /> },
+    { id: 'arena', label: 'Gaming Arena', icon: <Swords /> },
     {
       id: 'rooms',
       label: `My games${hub?.rooms.length ? ` (${hub.rooms.length})` : ''}`,
@@ -599,6 +629,7 @@ function GameDetail({
   const [visibility, setVisibility] = React.useState<'private' | 'public'>('private');
   const [busy, setBusy] = React.useState(false);
   const [chat, setChat] = React.useState(false);
+  const options = React.useRef<HTMLDivElement>(null);
   const [board, setBoard] = React.useState(false);
   // Computers at the table, and friends without an account (docs/game-guests.md).
   const [computers, setComputers] = React.useState(mode === 'computer' ? 1 : 0);
@@ -749,8 +780,32 @@ function GameDetail({
             onResume={onResume}
             onStarted={onResume}
           />
-          <div>
-            <div className="mb-1.5 text-label font-semibold">How do you want to play?</div>
+          <WaysToPlay
+            game={g}
+            difficulty={difficulty}
+            onRoom={onRoom}
+            onFriends={() => {
+              setHere(false);
+              setMode('two');
+              setTimeout(
+                () => options.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+                50,
+              );
+            }}
+            onComputer={
+              g.modes.includes('computer')
+                ? () =>
+                    onSolo('computer', difficulty, {
+                      variant,
+                      art: null,
+                      photo: null,
+                      ...(g.id === 'chess' ? { chess } : {}),
+                    })
+                : null
+            }
+          />
+          <div ref={options}>
+            <div className="mb-1.5 text-label font-semibold">All ways to play</div>
             <div className="flex flex-wrap gap-2">
               {g.modes.map((m) => (
                 <Chip
