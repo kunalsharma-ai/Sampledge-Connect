@@ -15,19 +15,12 @@ import {
   type MySpacePerson,
   type MySpaceSummary,
   type MySpaceWidgetId,
-  RADAR_REL_COLORS,
-  RADAR_REL_LABELS,
-  compactCount,
-  radarPlacement,
-  radarPrimaryRel,
-  type RadarBlip,
-  type RadarRelation,
   type StatusList,
   type SuggestedPerson,
 } from '@sampledge/contracts';
 import { router, type Href } from 'expo-router';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Alert, Animated, Easing, StyleSheet, View } from 'react-native';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Alert, StyleSheet, View } from 'react-native';
 import { isUnjoinedChannel } from '../../lib/access';
 import { AvatarArt, useAvatarStudio } from '../../lib/avatar';
 import { useGamesHub } from '../../lib/gamesHub';
@@ -47,6 +40,7 @@ import { Text } from '../Text';
 import { NeedsYouCard, type PhoneAttention } from '../home/HomeDashboard';
 import type { HomeLook } from '../home/MoodHome';
 import { PostCard } from '../posts/PostCard';
+import { RadarWidget } from './Radar';
 import {
   ago,
   CardEmpty,
@@ -328,248 +322,6 @@ export function FeedWidget({ env }: P) {
               : 'Nothing here yet. Share something or follow more people.'
           }
         />
-      )}
-    </MyCard>
-  );
-}
-
-// ─── Social Activity Radar ─────────────────────────────────────────────────
-
-const WHAT: Record<RadarBlip['what'], string> = {
-  status: 'shared a status',
-  post: 'posted',
-  follow: 'followed you',
-  connect: 'connected with you',
-};
-const RADAR_RINGS = { 1: 0.38, 2: 0.66, 3: 0.92 } as const;
-
-/** A soft ring that grows and fades round someone active in the last 24 hours. */
-function Pulse({ color, size }: { color: string; size: number }) {
-  const v = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    let loop: Animated.CompositeAnimation | null = null;
-    let live = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
-      if (!live || reduce) return;
-      loop = Animated.loop(
-        Animated.timing(v, {
-          toValue: 1,
-          duration: 1800,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-      );
-      loop.start();
-    });
-    return () => {
-      live = false;
-      loop?.stop();
-    };
-  }, [v]);
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={{
-        position: 'absolute',
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        borderWidth: 2,
-        borderColor: color,
-        opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.8, 0] }),
-        transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.7] }) }],
-      }}
-    />
-  );
-}
-
-export function RadarWidget({ env }: P) {
-  const { theme } = useTheme();
-  if (!env.linked) return null;
-  const radar = env.extras?.radar;
-  const blips = radar?.blips ?? [];
-  const people = radar?.people ?? [];
-  const totals = radar?.totals;
-  const size = 228;
-  const { placed, more } = radarPlacement(people);
-  const openRadar = (filter?: RadarRelation) =>
-    router.push({ pathname: '/myspace/radar', params: filter ? { filter } : {} });
-  const relOf = (userId: string, ring: 1 | 2 | 3) =>
-    radarPrimaryRel(
-      people.find((p) => p.person.userId === userId)?.rels ?? [
-        ring === 1 ? 'friend' : ring === 2 ? 'following' : 'follower',
-      ],
-    );
-  return (
-    <MyCard
-      tone="radar"
-      icon="radio"
-      title="Social Activity Radar"
-      subtitle={
-        totals?.all
-          ? `${totals.all} people · ${totals.active} active today`
-          : 'Everyone around you, and who’s active'
-      }
-      count={totals?.all || null}
-      action={people.length ? { label: 'See everyone', run: () => openRadar() } : undefined}
-      testID="myspace-radar"
-    >
-      {env.extrasFailed && !env.extras ? (
-        <CardError text="Radar didn’t load." retry={env.reloadExtras} />
-      ) : !env.extras ? (
-        <CardLoading />
-      ) : !people.length && !blips.length ? (
-        <CardEmpty
-          emoji="📡"
-          text="No one here yet. Connect with friends, follow people or invite colleagues."
-        />
-      ) : (
-        <>
-          {people.length ? (
-            <View
-              style={{ alignSelf: 'center', width: size, height: size }}
-              accessibilityLabel={`${totals?.all ?? people.length} people around you, ${totals?.active ?? 0} active`}
-            >
-              {([3, 2, 1] as const).map((ring) => {
-                const d = size * RADAR_RINGS[ring];
-                return (
-                  <View
-                    key={ring}
-                    style={{
-                      position: 'absolute',
-                      width: d,
-                      height: d,
-                      left: (size - d) / 2,
-                      top: (size - d) / 2,
-                      borderRadius: size,
-                      borderWidth: 1,
-                      borderColor: alpha(MYSPACE_COLORS.radar[0], 0.35),
-                      backgroundColor: alpha(MYSPACE_COLORS.radar[0], ring === 1 ? 0.12 : 0.04),
-                    }}
-                  />
-                );
-              })}
-              {placed.map(({ p, angle }) => {
-                const r = (size * RADAR_RINGS[p.ring]) / 2;
-                const dot = p.ring === 3 ? 22 : 28;
-                const color = RADAR_REL_COLORS[radarPrimaryRel(p.rels)];
-                return (
-                  <PressableScale
-                    key={p.person.userId}
-                    onPress={() => openPerson(p.person.userId)}
-                    accessibilityLabel={
-                      p.active
-                        ? `${p.person.displayName} ${WHAT[p.active.what]}`
-                        : p.person.displayName
-                    }
-                    style={[
-                      styles.blip,
-                      {
-                        width: dot,
-                        height: dot,
-                        borderRadius: dot / 2,
-                        left: size / 2 + r * Math.cos(angle) - dot / 2,
-                        top: size / 2 + r * Math.sin(angle) - dot / 2,
-                        borderColor: p.active ? color : theme.colors.border,
-                      },
-                    ]}
-                  >
-                    {p.active && env.animate !== false ? <Pulse color={color} size={dot} /> : null}
-                    {/* Quiet people stay dim (PressableScale owns the outer opacity). */}
-                    <View style={{ opacity: p.active ? 1 : 0.4 }}>
-                      <PersonAvatar
-                        userId={p.person.userId}
-                        name={p.person.displayName}
-                        uri={p.person.avatarUrl}
-                        size={dot - 4}
-                        presence={false}
-                      />
-                    </View>
-                  </PressableScale>
-                );
-              })}
-              <View
-                style={[
-                  styles.blipMe,
-                  { left: size / 2 - 7, top: size / 2 - 7, backgroundColor: theme.colors.accent },
-                ]}
-              />
-              {more > 0 ? (
-                <PressableScale
-                  onPress={() => openRadar()}
-                  accessibilityLabel={`See ${more} more people`}
-                  style={[
-                    styles.radarMore,
-                    {
-                      backgroundColor: theme.colors.surfaceRaised,
-                      borderColor: theme.colors.border,
-                    },
-                  ]}
-                >
-                  <Text variant="meta" style={{ fontWeight: '700' }}>
-                    +{compactCount(more)}
-                  </Text>
-                </PressableScale>
-              ) : null}
-            </View>
-          ) : null}
-          {blips.slice(0, env.compact ? 3 : 5).map((b) => (
-            <Row
-              key={b.person.userId}
-              lead={
-                <PersonAvatar
-                  userId={b.person.userId}
-                  name={b.person.displayName}
-                  uri={b.person.avatarUrl}
-                  size={32}
-                />
-              }
-              title={b.person.displayName}
-              detail={`${WHAT[b.what]} · ${ago(b.at)}`}
-              onPress={() => openPerson(b.person.userId)}
-              right={
-                <View
-                  style={[
-                    styles.dot,
-                    { backgroundColor: RADAR_REL_COLORS[relOf(b.person.userId, b.ring)] },
-                  ]}
-                />
-              }
-            />
-          ))}
-          {env.extras.radar.communities.slice(0, 2).map((c) => (
-            <Row
-              key={c.communityId}
-              lead={<Emoji tint={c.avatarColor}>💬</Emoji>}
-              title={c.name}
-              detail={`${c.activeGroups} busy group${c.activeGroups === 1 ? '' : 's'} · ${ago(c.lastAt)}`}
-              onPress={() =>
-                router.push({
-                  pathname: '/network/communities/[id]',
-                  params: { id: c.communityId },
-                })
-              }
-            />
-          ))}
-          {totals ? (
-            <View style={styles.radarLegend}>
-              {(['friend', 'colleague', 'following', 'follower'] as const).map((rel) => (
-                <PressableScale
-                  key={rel}
-                  onPress={() => openRadar(rel)}
-                  disabled={!totals[rel]}
-                  accessibilityLabel={`${RADAR_REL_LABELS[rel]} ${totals[rel]}`}
-                  style={styles.radarLegendItem}
-                >
-                  <View style={[styles.dot, { backgroundColor: RADAR_REL_COLORS[rel] }]} />
-                  <Text variant="meta" tone="subtle">
-                    {RADAR_REL_LABELS[rel]} {compactCount(totals[rel])}
-                  </Text>
-                </PressableScale>
-              ))}
-            </View>
-          ) : null}
-        </>
       )}
     </MyCard>
   );
@@ -1464,28 +1216,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  blip: {
-    position: 'absolute',
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  blipMe: { position: 'absolute', width: 14, height: 14, borderRadius: 7 },
-  radarMore: {
-    position: 'absolute',
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  radarLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, marginTop: space.xs },
-  radarLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
   stat: { flex: 1, alignItems: 'center', paddingVertical: space.sm, borderRadius: radius.md },
   small: {
     paddingHorizontal: 12,

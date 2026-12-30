@@ -111,10 +111,14 @@ Stories, Quick actions (post, story, message, find friends, join community, game
 share streak, poll, Avatar Studio), For you now (birthdays to wish, requests, mentions; a wished
 birthday still leaves), Today's Social Mission (streak daily missions), Your feed (For You,
 Friends, Following, Trending, Videos, Photos, Discussions), Social Activity Radar (everyone
-around you: friends ring 1, people you follow and colleagues ring 2, followers ring 3; people
-active in the last 24 h glow and pulse in their relation colour, quiet people stay dim; each ring
-holds a set number of dots (`RADAR_RING_CAPS`), the rest go to "+N"; "See everyone" and the legend
-counts open the full list with search and filters; blocked and suspended people never show;
+around you: you in the middle, friends on ring 1, people you follow and colleagues on ring 2,
+followers on ring 3. The rings turn slowly, a light goes round, and people active in the last 24 h
+glow in their relation colour when it passes them; quiet people stay dim. Somebody who connects
+while you look, or since your last visit, flies in. Tapping a face shows what they did and a button; the
+relation chips light up one kind. Each ring holds a set number of faces (`RADAR_RING_CAPS`) that
+never touch, the rest go to "+N"; "See everyone" opens the full list with search and filters;
+blocked, closed and suspended people never show and don't count; nothing moves off screen or with
+reduced motion; "active" comes from statuses, posts, follows and connections, never from being online;
 busy communities), Friends & connections
 (counts, requests, new people, suggestions), Messages, Games & challenges, Streak Centre, Avatar
 Studio, Communities (yours, busy now, popular to join), Discover (shortcuts, trending tags),
@@ -133,7 +137,9 @@ FlatList windowing).
 
 Radar data: `radar.people` (up to `RADAR_PEOPLE_MAX` = 300, active first, then closest, then by
 name) and `radar.totals` (counts per relation, uncapped). Colleagues are Network profiles with the
-same home workspace. Placement is shared by web and phone (`radarPlacement` in contracts).
+same home workspace. Placement, sizes and speeds are shared by web and phone (`radarPlacement`,
+`RADAR_RINGS`, `radarPing` in contracts). The web card is `components/myspace/radar.tsx`, also on My
+Space of MADP's panels ([panel-network](panel-network.md)); the phone's is `myspace/Radar.tsx`.
 
 Server load: one extra endpoint, `GET /v1/network/myspace` (`MySpaceController`,
 `apps/api/src/insights/myspace.controller.ts`) returns radar, memories, events, trending tags

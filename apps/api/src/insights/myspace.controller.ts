@@ -73,6 +73,21 @@ export class MySpaceService {
       this.colleagues(net, ownerId),
       net.community_members.find({ userId: ownerId, status: 'active' }, { limit: 500 }).toArray(),
     ]);
+    // Closed and suspended people are in nobody's circle, so they don't count on the radar either.
+    const known = [
+      ...connections.map((c) => c.otherUserId),
+      ...following.map((f) => f.targetId),
+      ...followedBy.map((f) => f.followerId),
+      ...colleagueRows,
+    ];
+    const closed = known.length
+      ? await net.network_profiles
+          .find({ userId: { $in: [...new Set(known)] }, suspendedAt: { $type: 'date' } } as never, {
+            projection: { userId: 1 },
+          })
+          .toArray()
+      : [];
+    for (const c of closed) hidden.add(c.userId);
     const visible = (ids: string[]) =>
       new Set(ids.filter((id) => id !== ownerId && !hidden.has(id)));
     const friends = visible(connections.map((c) => c.otherUserId));
@@ -265,13 +280,16 @@ export class MySpaceService {
     return { blips, communities, people: everyone, totals };
   }
 
-  /** Your organisation's people who also joined SampConnect Network (same home workspace). */
+  /**
+   * Your organisation's people who also joined SampConnect Network (same home workspace). Members of
+   * MADP's panels have no colleagues here: it would tell who shares a panel.
+   */
   private async colleagues(net: ScopedDb, me: string): Promise<string[]> {
     const mine = await net.network_profiles.findOne(
       { userId: me },
-      { projection: { homeTenantId: 1 } },
+      { projection: { homeTenantId: 1, panel: 1 } },
     );
-    if (!mine?.homeTenantId) return [];
+    if (!mine?.homeTenantId || mine.panel) return [];
     const rows = await net.network_profiles
       .find({ homeTenantId: mine.homeTenantId, userId: { $ne: me } } as never, {
         projection: { userId: 1 },
