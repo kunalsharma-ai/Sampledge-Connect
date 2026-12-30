@@ -198,10 +198,13 @@ export class RealtimeGateway
     return this.server?.engine?.clientsCount ?? 0;
   }
 
-  /** Drop sockets before Redis/Mongo close, so disconnect handlers don't hit closed connections. */
+  /**
+   * Drop sockets before Redis/Mongo close, so disconnect handlers don't hit closed connections.
+   * Only this process's own (`local`): without it Redis tells every other process to drop theirs too.
+   */
   beforeApplicationShutdown() {
     this.shuttingDown = true;
-    this.server?.disconnectSockets(true);
+    this.server?.local.disconnectSockets(true);
   }
 
   async handleDisconnect(socket: AppSocket) {

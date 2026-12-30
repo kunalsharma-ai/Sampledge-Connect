@@ -94,10 +94,11 @@ const player = (
   };
 };
 
+let keys: Record<string, string>;
 beforeAll(async () => {
   // The same signing keys on both, as in production.
   const kp = generateKeyPairSync('ed25519');
-  const keys = {
+  keys = {
     JWT_PRIVATE_KEY: kp.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
     JWT_PUBLIC_KEY: kp.publicKey.export({ type: 'spki', format: 'pem' }).toString(),
   };
@@ -115,6 +116,19 @@ afterAll(async () => {
 });
 
 describe('live games', () => {
+  it('a server that stops takes only its own connections with it', async () => {
+    const three = await startHarness(keys, { dbName: one.dbName });
+    const stays = await connect(one, ana.accessToken);
+    const goes = await connect(three, ben.accessToken);
+    let cut = false;
+    stays.on('disconnect', () => (cut = true));
+    await three.close(false);
+    await until(async () => !goes.connected);
+    await new Promise((r) => setTimeout(r, 500));
+    expect([cut, stays.connected]).toEqual([false, true]);
+    stays.close();
+  }, 60_000);
+
   it('two accounts on two servers play, both see the same, and the better one wins', async () => {
     const { id, seat } = await start('roboring', { scores: [1, 1] });
     const [a, b] = await Promise.all([
