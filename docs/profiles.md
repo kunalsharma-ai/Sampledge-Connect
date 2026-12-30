@@ -91,7 +91,15 @@ A profile with all three parts complete has a blue tick behind the name: in list
 `packages/contracts/src/profile-basics.ts`. Names, birthday, contact, place, education and work, as a panel's basic profile asks for them.
 Members of MADP's panels never type them again: MADP sends them when somebody has joined. Others fill them in.
 
-- Every line starts as **Only me** and is opened one by one. Ways to reach somebody, the full names, the birthday, the
+- **Career lines** (job title, company and its website, healthcare profession, speciality, department, industry, sector, level,
+  experience and more) stand in the **Professional** card and are filled in the same way; the person adds experience, skills and
+  education there. They are values of their own, so [people search](discovery.md) can filter by them.
+- Who joined as a business or healthcare professional: their career lines are open to **everyone** from the start (Kunal,
+  2026-12-30), once they agreed to terms that say so (`SAM_TERMS_VERSION`). A line they hid stays hidden. MADP says per line
+  whether it may open (`open`); `firstAudience` decides. Consumers, patients and caregivers open them themselves.
+- The **work e-mail** starts as Only me and can go to connections at most.
+- Not in the phone app yet.
+- Every other line starts as **Only me** and is opened one by one. Ways to reach somebody, the full names, the birthday, the
   children and the address can go to connections at most, never to everyone.
 - What the person writes here wins over the panel until they take the panel's answer back.
 - Stored encrypted, and not used by search unless the line is open to everyone.

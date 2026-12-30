@@ -17,6 +17,7 @@ import {
   type VerificationRequest,
 } from '@sampledge/contracts';
 import { NetworkTenant } from '../src/network/network-tenant.js';
+import { PanelStore } from '../src/panel-network/panel-store.js';
 import { api, device, registerTenant, startHarness, type Harness } from './harness.js';
 
 /**
@@ -241,6 +242,87 @@ describe('basic information from a panel', () => {
     });
     expect(JSON.stringify(await look())).not.toContain('9000000009');
     expect((await look()).birthday).toBeNull();
+  });
+});
+
+describe('the career from the panel', () => {
+  const open = (value: string) => ({ ...val(value), open: true });
+  const CAREER = {
+    occupation: open('Consultant Cardiologist'),
+    company: open('Demo Heart Clinic'),
+    companyWebsite: open('https://www.demo-heart.example/'),
+    profession: open('Medical Doctors'),
+    specialisation: open('Cardiology'),
+    department: open('Cardiology Unit'),
+    industry: open('Healthcare'),
+    // a panel cannot open a way to reach somebody
+    workEmail: open('dev@demo-heart.example'),
+    gender: open('Male'),
+  };
+  let dev: Session;
+  const mine = async () => (await as<MyBasics>(dev, 'GET', '/v1/me/basics')).body;
+  const seen = async () =>
+    (await as<RichProfile>(bela, 'GET', `/v1/profiles/${dev.user.userId}`)).body.basics;
+
+  it('waits for the current terms before a line opens by itself', async () => {
+    await member('dev');
+    dev = await enter('dev');
+    const old = await h.app
+      .get(PanelStore)
+      .people.updateOne({ _id: 'demo-dev' }, { $set: { 'terms.version': '2026-12-31' } });
+    expect(old.matchedCount).toBe(1);
+    await push('dev', CAREER);
+    expect(line(await mine(), 'occupation')).toMatchObject({ audience: 'nobody' });
+    expect(await seen()).toEqual([]);
+    dev = await enter('dev');
+    expect((await admin<PanelBasicsWanted>('GET', 'basics/wanted')).body.personIds).toContain(
+      'demo-dev',
+    );
+    expect((await push('dev', CAREER)).body.outcomes[0]!.result).toBe('saved');
+  });
+
+  it('is filled in and open to everyone, the contact lines are not', async () => {
+    const b = await mine();
+    expect(line(b, 'company')).toMatchObject({ value: 'Demo Heart Clinic', audience: 'everyone' });
+    expect(line(b, 'companyWebsite').value).toBe('www.demo-heart.example');
+    expect(line(b, 'workEmail')).toMatchObject({
+      value: 'dev@demo-heart.example',
+      audience: 'nobody',
+    });
+    expect((await seen()).map((x) => x.id).sort()).toEqual([
+      'company',
+      'companyWebsite',
+      'department',
+      'industry',
+      'occupation',
+      'profession',
+      'specialisation',
+    ]);
+    const wide = await as(dev, 'PATCH', '/v1/me/basics', { audiences: { workEmail: 'everyone' } });
+    expect(wide.status).toBe(400);
+  });
+
+  it('stays hidden once the member hid it, also after a new answer', async () => {
+    await as(dev, 'PATCH', '/v1/me/basics', { audiences: { company: 'nobody' } });
+    await push('dev', { ...CAREER, company: open('Demo City Hospital') });
+    expect(line(await mine(), 'company')).toMatchObject({
+      value: 'Demo City Hospital',
+      audience: 'nobody',
+    });
+    expect(JSON.stringify(await seen())).not.toContain('Demo City');
+  });
+
+  it('closes again when the panel no longer opens it', async () => {
+    const { department: _, ...rest } = CAREER;
+    await push('dev', { ...rest, department: val('Cardiology Unit') });
+    expect(line(await mine(), 'department').audience).toBe('nobody');
+  });
+
+  it('takes only a web address as company website', async () => {
+    for (const companyWebsite of ['javascript:alert(1)', 'not a site', 'https://a:b@demo.example'])
+      expect([400, 422], companyWebsite).toContain(
+        (await as(dev, 'PATCH', '/v1/me/basics', { values: { companyWebsite } })).status,
+      );
   });
 });
 

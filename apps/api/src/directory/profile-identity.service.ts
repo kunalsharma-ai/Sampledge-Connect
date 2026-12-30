@@ -15,6 +15,7 @@ import {
   basicProblem,
   cleanBasic,
   countryByCode,
+  firstAudience,
   headlineFrom,
   isSensitiveGroup,
   profilePrivacyOf,
@@ -307,7 +308,7 @@ export class ProfileIdentityService {
       const value = own ? own.v : (panel?.value ?? old);
       const source = own || old ? (value === null ? null : 'you') : panel ? 'panel' : null;
       const widest = BASIC_FIELDS[id].widest;
-      let audience = chosen ?? (old ? simple(olderAudience[id]!) : 'nobody');
+      let audience = chosen ?? (old ? simple(olderAudience[id]!) : firstAudience(id, panel));
       if (audience === 'everyone' && widest === 'connections') audience = 'connections';
       return {
         id,
@@ -346,11 +347,10 @@ export class ProfileIdentityService {
   openBasics(user: UserDoc, rel: { self: boolean; connection: boolean }): ShownBasic[] {
     if (!user.profileBasics?.sealed) return [];
     const audiences = user.profileBasics.audiences;
-    if (!rel.self && !Object.values(audiences).some((a) => a && a !== 'nobody')) return [];
     const sealed = open(user.profileBasics);
     return BASIC_FIELD_IDS.flatMap((id) => {
       if (id === 'country' || id === 'city' || id === 'dateOfBirth') return [];
-      let a: BasicAudience = audiences[id] ?? 'nobody';
+      let a: BasicAudience = audiences[id] ?? firstAudience(id, sealed.panel[id]);
       if (a === 'everyone' && BASIC_FIELDS[id].widest === 'connections') a = 'connections';
       const value = sealed.own[id] ? sealed.own[id].v : sealed.panel[id]?.value;
       return value && sees(a, rel) ? [{ id, value }] : [];
@@ -520,12 +520,17 @@ export class ProfileIdentityService {
         !got.verified &&
         old.value !== v &&
         !(got.at && old.at && Date.parse(got.at) > Date.parse(old.at));
-      next[id] = stale ? old : { value: v, verified: got.verified, at: got.at ?? old?.at ?? null };
+      next[id] = {
+        ...(stale
+          ? { value: old.value, verified: old.verified, at: old.at }
+          : { value: v, verified: got.verified, at: got.at ?? old?.at ?? null }),
+        ...(got.open ? { open: true } : {}),
+      };
       // Only when the answer is another one: the date alone is not news.
       if (next[id].value !== old?.value && !next[id].at) next[id].at = at.toISOString();
     }
     const plain = (p: Sealed['panel']) =>
-      JSON.stringify(BASIC_FIELD_IDS.map((id) => [p[id]?.value, p[id]?.verified]));
+      JSON.stringify(BASIC_FIELD_IDS.map((id) => [p[id]?.value, p[id]?.verified, !!p[id]?.open]));
     const same = plain(next) === plain(sealed.panel);
     if (same && user.profileBasics?.panelAt) {
       await net.users.updateOne({ _id: userId }, { $set: { 'profileBasics.panelAt': at } });
@@ -626,6 +631,7 @@ export class ProfileIdentityService {
     const texts = [
       job?.title,
       lines.get('occupation'),
+      lines.get('profession'),
       lines.get('specialisation'),
       lines.get('department'),
       ...(lines.get('hobbies') ?? '').split(/[,;/]/),

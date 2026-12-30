@@ -60,6 +60,8 @@ also followers, invites, blocked people and privacy.
   Professionals, Education, Location, New members, Mutual connections; several at once), and a
   **More filters** panel with order, interest or skill, role, school, city, industry and country. Filters
   in use stand below as chips that take themselves away.
+- **Career filters**: job title, department, industry, sector, healthcare profession and speciality, each a list of what somebody
+  really shows to everyone, from the panel's answers or their own profile.
 - **Tabs and filters** MADP chooses: everyday life, work, healthcare, and caregivers and patients who said yes themselves. A filter
   that MADP took away is closed on the server too.
 - **Results** have the tabs All, People, Jobs, Hiring and Services & Freelancers. Hiring is what somebody says about

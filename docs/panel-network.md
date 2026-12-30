@@ -112,10 +112,12 @@ When a feature changes what others can see or do, change the text with it. The s
   connection, and nobody finds them. MADP can give less, never more.
 - **Members don't publish:** no posts, communities, broadcasts, live videos or groups. A 24-hour status is all.
   [Community Posts](community-posts.md) are written by MADP alone; members react and comment in words.
-- **Profiles:** no e-mail, phone, websites or outside accounts, neither shown nor stored. Free text (headline, about) is the
+- **Profiles:** no links to websites or outside accounts, neither shown nor stored; contact lines only in the basic information,
+  and the company website there is plain text. Free text (headline, about) is the
   member's own; the content safety filter reads it like everywhere else.
 - **Basic information:** what somebody answered in their panel's basic profile comes to **My Profile** by itself, for people who
-  joined only, stored encrypted and set to "Only me" ([profiles](profiles.md) → Basic information). Survey and health answers never do.
+  joined only, stored encrypted and set to "Only me" ([profiles](profiles.md) → Basic information). Career lines that MADP sends with
+  `open: true` start visible to everyone, for members who agreed to the current terms. Survey and health answers never do.
 - **No panel in the directory:** members can't filter by panel, because that would tell who uses the health panel.
 
 ## The 16 sections
