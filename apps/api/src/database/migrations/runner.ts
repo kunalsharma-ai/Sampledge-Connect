@@ -118,6 +118,7 @@ import { smartLinksMigration } from './199-smart-links.js';
 import { rewardsBenefitsMigration } from './200-rewards-benefits.js';
 import { premiumRewardsMigration } from './201-premium-rewards.js';
 import { greatBooksMigration } from './203-great-books.js';
+import { gameChallengesMigration } from './202-game-challenges.js';
 import { gameMatchingMigration } from './192-game-matching.js';
 import { networkRedesignMigration } from './173-network-redesign.js';
 import { liveSocialMigration } from './172-live-social.js';
@@ -338,6 +339,7 @@ export const MIGRATIONS: Migration[] = [
   rewardsBenefitsMigration,
   premiumRewardsMigration,
   greatBooksMigration,
+  gameChallengesMigration,
 ];
 
 /**
