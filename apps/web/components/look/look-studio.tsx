@@ -747,7 +747,7 @@ function CoverStyle({
               {look.text ? (
                 COVER_TEXT_ALIGNS.map((a) => (
                   <Chip key={a} on={look.align === a} onClick={() => onLook({ ...look, align: a })}>
-                    {a[0]!.toUpperCase() + a.slice(1)}
+                    {{ left: 'Left', center: 'Centre', right: 'Right' }[a]}
                   </Chip>
                 ))
               ) : (
