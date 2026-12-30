@@ -8,6 +8,7 @@ import {
   availablePoints,
   usablePoints,
   type BenefitWallet,
+  type PointsBalance,
   type RewardTxnType,
   HUB_GAME_BY_ID,
   REDEEMABLE_ITEMS,
@@ -66,7 +67,7 @@ const PENDING_AFTER_MS = 2 * 60_000;
 /** `availablePoints` (contracts) as a MongoDB expression, for the atomic redeem check. */
 const AVAILABLE_EXPR = {
   $subtract: [
-    { $add: ['$xp', { $ifNull: ['$comp.earned', 0] }] },
+    { $add: ['$xp', { $ifNull: ['$comp.earned', 0] }, { $ifNull: ['$prizes', 0] }] },
     {
       $add: [
         { $ifNull: ['$spent', 0] },
@@ -85,9 +86,17 @@ const FRESH_TYPES: RewardTxnType[] = [
   'match_loss',
   'match_hold',
   'match_reversal',
+  'prize',
 ];
 const freshSign = (type: RewardTxnType, sign: number | null): number =>
   sign ?? (type === 'corrected' || type === 'match_loss' ? -1 : 1);
+
+/** What the ledger says about the balance around one change. */
+const balanceOf = (after: PointsBalance | null, change: number) => {
+  if (!after) return {};
+  const n = availablePoints(after);
+  return { balance: { before: Math.max(0, n - change), after: n } };
+};
 
 @Injectable()
 export class RewardsService {
@@ -115,6 +124,7 @@ export class RewardsService {
       detail: r.detail.replace(/^Redeemed for/, 'Unlocked for'),
       reason: r.reason,
       ref: r.ref,
+      ...(r.balance ? { balance: r.balance } : {}),
       day: r.day,
       at: r.at.toISOString(),
       ...ENGAGEMENT_LEDGER,
@@ -145,7 +155,7 @@ export class RewardsService {
         {
           $match: {
             userId: o.userId,
-            type: 'earned',
+            type: { $in: ['earned', 'prize'] },
             status: 'completed',
             day: { $gt: addDays(today, -afterDays) },
           },
@@ -155,7 +165,7 @@ export class RewardsService {
       .toArray();
     const p = await this.streaks.profile(o);
     // What was spent came out of the oldest points.
-    const old = p.xp - (recent?.points ?? 0) - (p.spent ?? 0) - (p.lapsed ?? 0);
+    const old = p.xp + (p.prizes ?? 0) - (recent?.points ?? 0) - (p.spent ?? 0) - (p.lapsed ?? 0);
     const amount = Math.min(Math.max(0, old), availablePoints(p));
     const claimed = await t.reward_profiles.updateOne(
       { userId: o.userId, v: p.v },
@@ -491,7 +501,8 @@ export class RewardsService {
     const q = parse(RewardTxnQuerySchema, query);
     const { o, t } = await this.me(ctx);
     const f: Filter<RewardLedgerDoc> = { userId: o.userId };
-    if (q.type === 'earned') Object.assign(f, { type: 'earned', status: 'completed' });
+    if (q.type === 'earned')
+      Object.assign(f, { type: { $in: ['earned', 'prize'] }, status: 'completed' });
     if (q.type === 'redeemed') Object.assign(f, { type: { $in: ['redeemed', 'refunded'] } });
     if (q.type === 'pending') Object.assign(f, { status: 'pending' });
     if (q.type === 'expired') Object.assign(f, { type: { $in: ['over_cap', 'lapsed'] } });
@@ -808,6 +819,7 @@ export class RewardsService {
         },
       ])
       .toArray();
+    const won = rows.reduce((n, r) => n + (r._id.type === 'prize' ? r.n : 0), 0);
     const fresh = Math.max(
       0,
       rows.reduce((n, r) => n + freshSign(r._id.type, r._id.sign) * r.n, 0),
@@ -823,7 +835,8 @@ export class RewardsService {
     }
     const used = p.benefitUsed ?? 0;
     const u = usablePoints({ available, fresh, old, oldLimit, used });
-    return { ...u, p, available, fresh, old, used, today };
+    // Points that were won never open a turn: only earned ones do.
+    return { ...u, reached: Math.max(0, u.allowance - won), p, available, fresh, old, used, today };
   }
 
   /**
@@ -861,7 +874,7 @@ export class RewardsService {
       row = (await t.reward_ledger.findOne({ userId: o.userId, key: x.key }))!;
       if (row.status !== 'pending') return row.status === 'completed';
     }
-    const debit = await t.reward_profiles.updateOne(
+    const debit = await t.reward_profiles.findOneAndUpdate(
       {
         userId: o.userId,
         suspended: null,
@@ -877,14 +890,14 @@ export class RewardsService {
         $inc: { spent: x.amount, benefitUsed: x.amount, v: 1 },
         $push: { recentKeys: { $each: [x.key], $slice: -100 } },
       },
+      { returnDocument: 'after' },
     );
-    const paid =
-      debit.modifiedCount === 1 || !!(await this.streaks.profile(o)).recentKeys?.includes(x.key);
+    const paid = !!debit || !!(await this.streaks.profile(o)).recentKeys?.includes(x.key);
     await t.reward_ledger.updateOne(
       { _id: row._id },
       {
         $set: paid
-          ? { status: 'completed', reason: null }
+          ? { status: 'completed', reason: null, ...balanceOf(debit, -x.amount) }
           : { status: 'failed', detail: 'Nothing was charged.', reason: 'Not enough points.' },
       },
     );
@@ -921,16 +934,65 @@ export class RewardsService {
       });
     if ((await t.reward_ledger.findOne({ userId: o.userId, key: back }))?.status !== 'pending')
       return row.amount;
-    await t.reward_profiles.updateOne({ userId: o.userId, recentKeys: { $ne: back } }, {
-      $inc: { spent: -row.amount, benefitUsed: -row.amount, v: 1 },
-      $push: { recentKeys: { $each: [back], $slice: -100 } },
-    } as never);
+    const after = await t.reward_profiles.findOneAndUpdate(
+      { userId: o.userId, recentKeys: { $ne: back } },
+      {
+        $inc: { spent: -row.amount, benefitUsed: -row.amount, v: 1 },
+        $push: { recentKeys: { $each: [back], $slice: -100 } },
+      } as never,
+      { returnDocument: 'after' },
+    );
     await t.reward_ledger.updateOne(
       { userId: o.userId, key: back },
-      { $set: { status: 'completed' } },
+      { $set: { status: 'completed', ...balanceOf(after, row.amount) } },
     );
     await this.streaks.ping(o);
     return row.amount;
+  }
+
+  /** Points won on a wheel or a scratch card: added once per key, and never XP. */
+  async prizeBenefit(
+    o: Owner,
+    x: { key: string; amount: number; title: string; ref: string },
+  ): Promise<void> {
+    const t = this.db.for(o.tenantId);
+    const p = await this.streaks.profile(o);
+    await t.reward_ledger
+      .insertOne({
+        ...ENGAGEMENT_LEDGER,
+        userId: o.userId,
+        key: x.key,
+        type: 'prize',
+        category: 'bonus',
+        amount: x.amount,
+        wanted: null,
+        status: 'pending',
+        title: x.title,
+        detail: `Won ${x.amount} points in Rewards & Benefits.`,
+        reason: null,
+        ref: null,
+        item: `benefit:${x.ref}`,
+        day: localDayHour(new Date(), p.tz).day,
+        at: new Date(),
+      })
+      .catch((e) => {
+        if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
+      });
+    const row = await t.reward_ledger.findOne({ userId: o.userId, key: x.key });
+    if (row?.status !== 'pending') return;
+    const after = await t.reward_profiles.findOneAndUpdate(
+      { userId: o.userId, recentKeys: { $ne: x.key } },
+      {
+        $inc: { prizes: x.amount, v: 1 },
+        $push: { recentKeys: { $each: [x.key], $slice: -100 } },
+      } as never,
+      { returnDocument: 'after' },
+    );
+    await t.reward_ledger.updateOne(
+      { _id: row._id },
+      { $set: { status: 'completed', ...balanceOf(after, x.amount) } },
+    );
+    await this.streaks.ping(o);
   }
 
   /** Points by where they came from, all time. */
@@ -941,14 +1003,14 @@ export class RewardsService {
         {
           $match: {
             userId: o.userId,
-            type: { $in: ['earned', 'match_win'] },
+            type: { $in: ['earned', 'match_win', 'prize'] },
             status: 'completed',
           },
         },
         {
           $group: {
             _id: {
-              c: '$category',
+              c: { $cond: [{ $eq: ['$type', 'prize'] }, 'prize', '$category'] },
               brain: { $eq: [{ $substrCP: [{ $ifNull: ['$ref.id', ''] }, 0, 5] }, 'brain'] },
             },
             n: { $sum: '$amount' },
@@ -969,6 +1031,7 @@ export class RewardsService {
                 daily: 'activities',
                 bonus: 'activities',
                 achievement: 'badges',
+                prize: 'prizes',
               } as const
             )[r._id.c] ?? 'other');
       sum.set(id, (sum.get(id) ?? 0) + r.n);

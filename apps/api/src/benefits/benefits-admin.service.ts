@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { Binary, type Filter } from 'mongodb';
 import {
   AddBenefitCodesSchema,
+  AnswerBenefitHelpSchema,
   BENEFIT_ORDER_STATES,
   BENEFIT_PICTURE_BYTES,
   BenefitAdminOrdersQuerySchema,
@@ -11,13 +12,16 @@ import {
   BenefitOrderSchema,
   BenefitSettingsSchema,
   BenefitStatsQuerySchema,
+  ConfirmBenefitsSchema,
   DEFAULT_BENEFIT_CATEGORIES,
   DecideBenefitOrderSchema,
   SaveBenefitBrandSchema,
+  SaveBenefitCampaignSchema,
   SaveBenefitCategorySchema,
   SaveBenefitGameSchema,
   SaveBenefitRewardSchema,
   UpdateBenefitSettingsSchema,
+  availablePoints,
   benefitChances,
   benefitState,
   cpMediaType,
@@ -35,14 +39,22 @@ import {
 } from '@sampledge/contracts';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError, notFound, parse } from '../common/errors.js';
-import type { RbGameDoc, RbOrderDoc, RbRewardDoc } from '../database/documents.js';
+import type { RbCodeDoc, RbGameDoc, RbOrderDoc, RbRewardDoc } from '../database/documents.js';
 import type { ScopedDb } from '../database/tenant-db.js';
 import { GameRewardsService } from '../games-hub/game-rewards.service.js';
 import { encryptSecret } from '../integration-settings/cipher.js';
 import { NetworkService } from '../network/network.service.js';
 import { PanelStore } from '../panel-network/panel-store.js';
 import { EngagementService } from '../streaks/engagement.service.js';
-import { BenefitsService, NO_LAST_DAY, isDuplicate, today } from './benefits.service.js';
+import {
+  BenefitsService,
+  NO_LAST_DAY,
+  eventsOf,
+  helpOf,
+  isDuplicate,
+  lookOf,
+  today,
+} from './benefits.service.js';
 
 const DAY = 86_400_000;
 const ID = /^[a-f0-9]{24}$/;
@@ -50,6 +62,10 @@ const low = (v: string) => v.trim().toLowerCase();
 const endOf = (v: string) => (v.length > 6 ? `…${v.slice(-4)}` : '…');
 const field = (path: string, message: string) =>
   new AppError('VALIDATION_FAILED', message, { fieldErrors: { [path]: [message] } });
+const HELP_OPEN = { 'help.at': { $exists: true }, 'help.answer': null } as Filter<RbOrderDoc>;
+type Steps = { reserved: number; issued: number; viewed: number; used: number; confirmed: number };
+const NO_STEPS: Steps = { reserved: 0, issued: 0, viewed: 0, used: 0, confirmed: 0 };
+const one = (when: object) => ({ $sum: { $cond: [when, 1, 0] } });
 const dateOf = (v: string | null) => (v ? new Date(v) : null);
 
 /**
@@ -104,24 +120,53 @@ export class BenefitsAdminService {
     const net = await this.network.net();
     await this.begin(net);
     this.benefits.forgetSettings();
-    const [{ value: settings, startedAt }, categories, brands, rewards, games, waiting, earning] =
-      await Promise.all([
-        this.benefits.state(),
-        net.rb_categories.find({}, { sort: { order: 1, _id: 1 } }).toArray(),
-        net.rb_brands.find({}, { sort: { nameKey: 1 } }).toArray(),
-        net.rb_rewards.find({}, { sort: { order: 1, _id: 1 } }).toArray(),
-        net.rb_games.find({}, { sort: { _id: -1 } }).toArray(),
-        net.rb_orders.countDocuments({ state: 'waiting' }),
-        this.earning(),
-      ]);
+    const [
+      { value: settings, startedAt },
+      categories,
+      brands,
+      rewards,
+      games,
+      waiting,
+      earning,
+      campaigns,
+      helpOpen,
+      steps,
+    ] = await Promise.all([
+      this.benefits.state(),
+      net.rb_categories.find({}, { sort: { order: 1, _id: 1 } }).toArray(),
+      net.rb_brands.find({}, { sort: { nameKey: 1 } }).toArray(),
+      net.rb_rewards.find({}, { sort: { order: 1, _id: 1 } }).toArray(),
+      net.rb_games.find({}, { sort: { _id: -1 } }).toArray(),
+      net.rb_orders.countDocuments({ state: 'waiting' }),
+      this.earning(),
+      net.rb_campaigns.find({}, { sort: { _id: -1 } }).toArray(),
+      net.rb_orders.countDocuments(HELP_OPEN),
+      net.rb_orders
+        .aggregate<{ _id: string } & Steps>([
+          { $match: { state: { $ne: 'failed' } } },
+          {
+            $group: {
+              _id: '$rewardId',
+              reserved: one({ $in: ['$state', ['pending', 'waiting']] }),
+              issued: one({ $in: ['$state', ['ready', 'used', 'expired']] }),
+              viewed: one({ $gt: ['$events.viewedAt', null] }),
+              used: one({ $eq: ['$state', 'used'] }),
+              confirmed: one({ $gt: ['$events.confirmedAt', null] }),
+            },
+          },
+        ])
+        .toArray(),
+    ]);
+    const stepsOf = new Map(steps.map(({ _id, ...x }) => [_id, x]));
     const left = await this.benefits.stock(net, rewards);
     const [codes, plays] = await Promise.all([
       net.rb_codes
-        .aggregate<{ _id: string; given: number; expired: number }>([
+        .aggregate<{ _id: string; given: number; expired: number; removed: number }>([
           {
             $group: {
               _id: '$rewardId',
               given: { $sum: { $cond: [{ $eq: ['$state', 'given'] }, 1, 0] } },
+              removed: { $sum: { $cond: [{ $eq: ['$state', 'removed'] }, 1, 0] } },
               expired: {
                 $sum: {
                   $cond: [
@@ -190,6 +235,16 @@ export class BenefitsAdminService {
         minStreak: r.minStreak,
         featured: r.featured,
         on: r.on,
+        ...lookOf(r),
+        tag: r.tag,
+        teaser: r.teaser,
+        audience: r.audience,
+        campaignId: r.campaignId,
+        notify: r.notify,
+        useFrom: r.useFrom?.toISOString() ?? null,
+        useTo: r.useTo?.toISOString() ?? null,
+        told: r.tell?.told ?? null,
+        publishedAt: r.publishedAt?.toISOString() ?? null,
         brandName: (r.brandId && brandName.get(r.brandId)) ?? null,
         categoryName: categoryName.get(r.categoryId) ?? '',
         codeEnd: r.codeEnd,
@@ -198,6 +253,8 @@ export class BenefitsAdminService {
           left: n,
           given: r.delivery === 'codes' ? (c?.given ?? 0) : r.given,
           expired: c?.expired ?? 0,
+          cancelled: c?.removed ?? 0,
+          ...(stepsOf.get(r._id) ?? NO_STEPS),
         },
         archivedAt: r.archivedAt?.toISOString() ?? null,
         createdAt: r.createdAt.toISOString(),
@@ -231,7 +288,22 @@ export class BenefitsAdminService {
       })),
       rewards: rewards.map(out),
       games: games.map((g) => this.gameOut(g, byReward, left, playOf.get(g._id))),
+      campaigns: campaigns.map(({ _id, title, description, colors, art, pictureId, ...c }) => ({
+        campaignId: _id,
+        title,
+        description,
+        colors,
+        art,
+        pictureId,
+        on: c.on,
+        from: c.from?.toISOString() ?? null,
+        to: c.to?.toISOString() ?? null,
+        state: benefitState(c, null, now),
+        rewards: live.filter((r) => r.campaignId === _id).length,
+        games: games.filter((g) => g.campaignId === _id && !g.archivedAt).length,
+      })),
       waiting,
+      helpOpen,
       earning,
     };
   }
@@ -248,6 +320,8 @@ export class BenefitsAdminService {
       return (
         x.on &&
         x.weight > 0 &&
+        !(x.from && new Date(x.from) > now) &&
+        !(x.to && new Date(x.to) <= now) &&
         (x.most === null || x.won < x.most) &&
         (!x.rewardId || (!!r && benefitState(r, stockOf(r._id), now) === 'live'))
       );
@@ -267,6 +341,12 @@ export class BenefitsAdminService {
       turn: g.turn,
       points: g.points,
       again: g.again,
+      every: g.every,
+      needs: g.needs,
+      bonus: g.bonus,
+      teaser: g.teaser,
+      audience: g.audience,
+      campaignId: g.campaignId,
       perDay: g.perDay,
       perWeek: g.perWeek,
       perMonth: g.perMonth,
@@ -468,11 +548,46 @@ export class BenefitsAdminService {
     return { type: d.mimeType, bytes: Buffer.from(d.bytes.buffer) };
   }
 
+  // ─── campaigns ──────────────────────────────────────────────────────────────
+
+  private async campaignThere(net: ScopedDb, id: string | null) {
+    if (id && !(await net.rb_campaigns.findOne({ _id: id })))
+      throw field('campaignId', 'This campaign is gone. Choose again.');
+  }
+  async saveCampaign(id: string | null, body: unknown, by: string): Promise<BenefitDesk> {
+    const { from, to, ...v } = parse(SaveBenefitCampaignSchema, body);
+    const net = await this.network.net();
+    await this.pictures(net, [v.pictureId]);
+    const doc = { ...v, from: dateOf(from), to: dateOf(to) };
+    if (id) {
+      await this.one(id, () => net.rb_campaigns.findOne({ _id: id! }), 'Campaign');
+      await net.rb_campaigns.updateOne({ _id: id }, { $set: doc });
+    } else id = (await net.rb_campaigns.insertOne({ ...doc, createdAt: new Date() }))._id;
+    await this.record('campaign_saved', id, { by, title: v.title, on: v.on });
+    return this.desk();
+  }
+  async dropCampaign(id: string, by: string): Promise<BenefitDesk> {
+    const net = await this.network.net();
+    const c = await this.one(id, () => net.rb_campaigns.findOne({ _id: id! }), 'Campaign');
+    if (
+      (await net.rb_rewards.findOne({ campaignId: id })) ||
+      (await net.rb_games.findOne({ campaignId: id }))
+    )
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'There are rewards or games in this campaign. Switch the campaign off instead.',
+      );
+    await net.rb_campaigns.deleteMany({ _id: id });
+    await this.record('campaign_deleted', id, { by, title: c.title });
+    return this.desk();
+  }
+
   // ─── rewards and codes ──────────────────────────────────────────────────────
 
   async saveReward(id: string | null, body: unknown, by: string): Promise<BenefitDesk> {
-    const { code, from, to, ...v } = parse(SaveBenefitRewardSchema, body);
+    const { code, from, to, useFrom, useTo, ...v } = parse(SaveBenefitRewardSchema, body);
     const net = await this.network.net();
+    await this.campaignThere(net, v.campaignId);
     await this.pictures(net, [v.pictureId]);
     if (!(await net.rb_categories.findOne({ _id: v.categoryId })))
       throw field('categoryId', 'Choose a category');
@@ -496,6 +611,9 @@ export class BenefitsAdminService {
       stock: v.delivery === 'codes' ? null : v.stock,
       from: dateOf(from),
       to: dateOf(to),
+      useFrom: dateOf(useFrom),
+      useTo: dateOf(useTo),
+      publishedAt: before?.publishedAt ?? (v.on ? new Date() : null),
       ...(code ? { codeEnc: encryptSecret(code), codeEnd: endOf(code) } : {}),
     };
     if (before) await net.rb_rewards.updateOne({ _id: before._id }, { $set: doc });
@@ -520,6 +638,8 @@ export class BenefitsAdminService {
       points: v.points,
       stock: v.stock,
       on: v.on,
+      audience: { ...v.audience, people: v.audience.people.length },
+      notify: v.notify.on,
       before: before ? { points: before.points, stock: before.stock, on: before.on } : null,
     });
     return this.desk();
@@ -622,6 +742,24 @@ export class BenefitsAdminService {
         .toArray(),
       net.rb_codes.countDocuments({ rewardId: id }),
     ]);
+    const orders = new Map(
+      (
+        await net.rb_orders
+          .find(
+            { _id: { $in: rows.flatMap((c) => (c.orderId ? [c.orderId] : [])) } },
+            { projection: { ref: 1, state: 1, events: 1 } },
+          )
+          .toArray()
+      ).map((o) => [o._id, o]),
+    );
+    const stateOf = (c: RbCodeDoc): BenefitCodeRow['state'] => {
+      if (c.state === 'removed') return 'cancelled';
+      if (c.state === 'free') return c.lastDay < day ? 'expired' : 'available';
+      const o = c.orderId ? orders.get(c.orderId) : undefined;
+      if (o && ['pending', 'waiting'].includes(o.state)) return 'reserved';
+      if (o?.events?.confirmedAt) return 'redeemed';
+      return o?.state === 'expired' ? 'expired' : 'issued';
+    };
     return {
       total,
       items: rows.map((c) => ({
@@ -629,7 +767,8 @@ export class BenefitsAdminService {
         end: c.end,
         hasPin: !!c.pinEnc,
         expiresOn: c.lastDay === NO_LAST_DAY ? null : c.lastDay,
-        state: c.state === 'free' && c.lastDay < day ? 'expired' : c.state,
+        state: stateOf(c),
+        ref: (c.orderId && orders.get(c.orderId)?.ref) || null,
         batch: c.batch,
         addedAt: c.createdAt.toISOString(),
       })),
@@ -660,6 +799,7 @@ export class BenefitsAdminService {
   async saveGame(id: string | null, body: unknown, by: string): Promise<BenefitDesk> {
     const { parts, from, to, ...v } = parse(SaveBenefitGameSchema, body);
     const net = await this.network.net();
+    await this.campaignThere(net, v.campaignId);
     await this.pictures(net, [v.pictureId, ...parts.map((p) => p.pictureId)]);
     const want = [...new Set(parts.map((p) => p.rewardId).filter((x): x is string => !!x))];
     if (
@@ -697,7 +837,14 @@ export class BenefitsAdminService {
       kind: v.kind,
       on: v.on,
       points: v.points,
-      parts: parts.map((p) => ({ label: p.label, weight: p.weight, most: p.most, on: p.on })),
+      turn: v.turn,
+      parts: parts.map((p) => ({
+        label: p.label,
+        weight: p.weight,
+        most: p.most,
+        points: p.points,
+        on: p.on,
+      })),
     });
     return this.desk();
   }
@@ -722,6 +869,8 @@ export class BenefitsAdminService {
       ...this.range(q),
       ...(q.state ? { state: q.state } : {}),
       ...(q.source ? { source: q.source } : {}),
+      ...(q.offer ? { 'look.offer': q.offer } : {}),
+      ...(q.help ? HELP_OPEN : {}),
       ...(q.rewardId ? { rewardId: q.rewardId } : {}),
       ...(q.brandId ? { brandId: q.brandId } : {}),
       ...(q.categoryId ? { categoryId: q.categoryId } : {}),
@@ -782,6 +931,8 @@ export class BenefitsAdminService {
         state: d.state,
         checks: d.checks,
         note: d.note,
+        events: eventsOf(d),
+        help: helpOf(d),
         at: d.at.toISOString(),
         until: d.until?.toISOString() ?? null,
       })),
@@ -809,6 +960,34 @@ export class BenefitsAdminService {
     return { state: v.decision === 'refuse' ? 'failed' : 'ready' };
   }
 
+  async answer(id: string, body: unknown, by: string): Promise<{ ok: true }> {
+    const { answer } = parse(AnswerBenefitHelpSchema, body);
+    const net = await this.network.net();
+    const d = await this.one(id, () => net.rb_orders.findOne({ _id: id! }), 'Order');
+    if (!d.help) throw notFound('Question');
+    await this.benefits.answer(net, d, answer, by);
+    await this.record('help_answered', id, { by, ref: d.ref });
+    return { ok: true };
+  }
+  /** Used at the shop: only when the shop or the partner said so. Counts once. */
+  private async confirmRefs(net: ScopedDb, refs: string[]): Promise<number> {
+    const r = await net.rb_orders.updateMany(
+      {
+        ref: { $in: refs },
+        state: { $in: ['ready', 'used', 'expired'] },
+        'events.confirmedAt': { $exists: false },
+      } as never,
+      { $set: { state: 'used', 'events.confirmedAt': new Date() } } as never,
+    );
+    return r.modifiedCount;
+  }
+  async confirm(body: unknown, by: string): Promise<{ counted: number }> {
+    const { refs } = parse(ConfirmBenefitsSchema, body);
+    const counted = await this.confirmRefs(await this.network.net(), [...new Set(refs)]);
+    await this.record('confirmed', 'orders', { by, sent: refs.length, counted });
+    return { counted };
+  }
+
   // ─── partners ───────────────────────────────────────────────────────────────
 
   private async convert(net: ScopedDb, ids: string[]) {
@@ -824,13 +1003,18 @@ export class BenefitsAdminService {
     await this.record('conversions_added', 'offers', { by, sent: clicks.length, counted });
     return { counted };
   }
-  /** Called by a partner's server with the number of the click. Says nothing about anybody. */
-  async partnerSaid(key: string, click: unknown): Promise<void> {
+  /**
+   * Called by a partner's server: with the number of the click, or with the reference of a voucher
+   * that was used at the till. Says nothing about anybody.
+   */
+  async partnerSaid(key: string, click: unknown, ref: unknown): Promise<void> {
     const net = await this.network.net();
     const s = await net.rb_settings.findOne({});
-    if (!s?.partnerKey || s.partnerKey !== key || typeof click !== 'string' || !ID.test(click))
-      throw notFound();
-    await this.convert(net, [click]);
+    if (!s?.partnerKey || s.partnerKey !== key) throw notFound();
+    const used = ConfirmBenefitsSchema.safeParse({ refs: [ref] });
+    if (used.success) await this.confirmRefs(net, used.data.refs);
+    else if (typeof click === 'string' && ID.test(click)) await this.convert(net, [click]);
+    else throw notFound();
   }
   async partnerPath(): Promise<{ path: string }> {
     const net = await this.network.net();
@@ -859,7 +1043,17 @@ export class BenefitsAdminService {
       ...(q.categoryId ? { categoryId: q.categoryId } : {}),
       ...(q.brandId ? { brandId: q.brandId } : {}),
       ...(q.gameId ? { gameId: q.gameId } : {}),
+      ...(q.offer ? { 'look.offer': q.offer } : {}),
       ...(q.state ? { state: q.state } : {}),
+      ...(q.campaignId
+        ? {
+            rewardId: {
+              $in: (await net.rb_rewards.find({ campaignId: q.campaignId }).toArray()).map(
+                (r) => r._id,
+              ),
+            },
+          }
+        : {}),
     } as Filter<RbOrderDoc>;
     const played = {
       ...at,
@@ -881,6 +1075,7 @@ export class BenefitsAdminService {
       rewards,
       all,
       brands,
+      steps,
     ] = await Promise.all([
       net.rb_orders
         .aggregate<{ _id: BenefitOrderState; n: number }>([
@@ -962,7 +1157,7 @@ export class BenefitsAdminService {
             $match: {
               ...at,
               status: 'completed',
-              type: { $in: ['earned', 'match_win', 'redeemed', 'refunded'] },
+              type: { $in: ['earned', 'match_win', 'redeemed', 'refunded', 'prize'] },
             },
           },
           {
@@ -983,6 +1178,22 @@ export class BenefitsAdminService {
       net.rb_rewards.find({}).toArray(),
       net.rb_games.find({}).toArray(),
       net.rb_brands.find({}).toArray(),
+      net.rb_orders
+        .aggregate<BenefitStats['steps']>([
+          { $match: { $and: [of, { state: { $in: ['ready', 'used', 'expired'] } }] } },
+          {
+            $group: {
+              _id: null,
+              issued: { $sum: 1 },
+              viewed: one({ $gt: ['$events.viewedAt', null] }),
+              copied: one({ $gt: ['$events.copiedAt', null] }),
+              used: one({ $eq: ['$state', 'used'] }),
+              confirmed: one({ $gt: ['$events.confirmedAt', null] }),
+            },
+          },
+          { $project: { _id: 0 } },
+        ])
+        .toArray(),
     ]);
     const title = new Map(rewards.map((r) => [r._id, r]));
     const brandName = new Map(brands.map((b) => [b._id, b.name]));
@@ -1004,12 +1215,17 @@ export class BenefitsAdminService {
         back: sum(['refunded'], true),
       },
       people: new Set(
-        (q.gameId || q.state || q.brandId || q.categoryId ? [people[0]] : people).flat(),
+        (q.gameId || q.state || q.brandId || q.categoryId || q.offer || q.campaignId
+          ? [people[0]]
+          : people
+        ).flat(),
       ).size,
       orders: Object.fromEntries(BENEFIT_ORDER_STATES.map((s) => [s, n.get(s) ?? 0])) as Record<
         BenefitOrderState,
         number
       >,
+      steps: steps[0] ?? { issued: 0, viewed: 0, copied: 0, used: 0, confirmed: 0 },
+      won: sum(['prize']),
       days: Array.from({ length: span }, (_, i) => {
         const d = today(new Date(Date.parse(from) + i * DAY));
         return {
@@ -1067,7 +1283,7 @@ export class BenefitsAdminService {
                   {
                     $match: {
                       status: 'completed',
-                      type: { $in: ['earned', 'match_win'] },
+                      type: { $in: ['earned', 'match_win', 'prize'] },
                       at: { $gte: startedAt },
                     },
                   },
@@ -1090,16 +1306,14 @@ export class BenefitsAdminService {
           xp: 1,
           spent: 1,
           comp: 1,
+          prizes: 1,
           lapsed: 1,
           benefitUsed: 1,
           benefitOld: 1,
         },
       },
     )) {
-      const has = Math.max(
-        0,
-        p.xp + (p.comp?.earned ?? 0) - (p.spent ?? 0) - (p.comp?.deducted ?? 0) - (p.lapsed ?? 0),
-      );
+      const has = availablePoints(p);
       if (!has) continue;
       people++;
       held += has;

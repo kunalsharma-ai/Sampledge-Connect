@@ -1,7 +1,8 @@
 'use client';
 import * as React from 'react';
-import { Check, ChevronRight, Copy, ExternalLink, Eye } from 'lucide-react';
+import { Check, Copy, ExternalLink, Eye, LifeBuoy } from 'lucide-react';
 import {
+  offerSmall,
   worthText,
   type BenefitOrder,
   type BenefitReward,
@@ -10,7 +11,20 @@ import {
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampledge/ui';
 import { benefitReason, useOnce, type BenefitsApi, type OrdersView } from '@/lib/benefits';
-import { BrandMark, StateTag, Tag, VoucherArt, day, num, price, pts } from './parts';
+import { Confetti } from '../games/celebrate';
+import {
+  BrandMark,
+  GiftFace,
+  StateTag,
+  Tag,
+  day,
+  ends,
+  moment,
+  num,
+  orderLine,
+  price,
+  pts,
+} from './parts';
 
 /** Taking a reward, and My Rewards (docs/rewards-benefits.md → My Rewards). */
 
@@ -35,7 +49,6 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 /** Look at a reward, see what it costs and what stays, and confirm. */
 export function TakeDialog({
   reward: r,
-  colors,
   usable,
   redeem,
   api,
@@ -45,7 +58,6 @@ export function TakeDialog({
   onChanged,
 }: {
   reward: BenefitReward;
-  colors: [string, string];
   usable: number;
   redeem: boolean;
   api: BenefitsApi;
@@ -89,18 +101,28 @@ export function TakeDialog({
         <div className="grid gap-4">
           {step === 'look' ? (
             <>
-              <VoucherArt r={r} colors={colors} className="h-36 rounded-2xl" />
-              {r.brand ? <p className="text-label font-bold text-text">by {r.brand.name}</p> : null}
+              <GiftFace r={r} className="rb-tilt mx-auto mb-2 max-w-[340px]" />
+              {r.brand ? (
+                <p className="flex items-center gap-2 text-label font-bold text-text">
+                  <BrandMark brand={r.brand} /> {r.brand.name}
+                </p>
+              ) : null}
+              {offerSmall(r) ? (
+                <p className="text-label font-bold text-text">{offerSmall(r)}</p>
+              ) : null}
               {r.description ? (
                 <p className="whitespace-pre-line text-body text-text">{r.description}</p>
               ) : null}
             </>
           ) : (
-            <p className="text-body text-text">
-              {r.points
-                ? `We take ${pts(r.points)} for “${r.title}”. This can’t be undone.`
-                : `“${r.title}” goes to My Rewards. It costs nothing.`}
-            </p>
+            <div className="flex items-center gap-4">
+              <GiftFace r={r} small className="w-32 shrink-0" />
+              <p className="text-body text-text">
+                {r.points
+                  ? `We take ${pts(r.points)} for “${r.title}”. This can’t be undone.`
+                  : `“${r.title}” goes to My Rewards. It costs nothing.`}
+              </p>
+            </div>
           )}
           <dl>
             <Fact label="Price">{price(r.points)}</Fact>
@@ -116,13 +138,31 @@ export function TakeDialog({
             ) : null}
             {r.worth ? <Fact label="Worth">{worthText(r.worth)}</Fact> : null}
             {r.validDays ? <Fact label="Use it within">{r.validDays} days</Fact> : null}
-            {r.until ? <Fact label="Offer ends">{day(r.until)}</Fact> : null}
+            {r.opensAt ? <Fact label="Opens">{day(r.opensAt)}</Fact> : null}
+            {r.until ? <Fact label="Offer ends">{ends(r.until, 'On').text}</Fact> : null}
+            {r.useFrom || r.useTo ? (
+              <Fact label="Can be used">
+                {[r.useFrom ? `from ${day(r.useFrom)}` : '', r.useTo ? `until ${day(r.useTo)}` : '']
+                  .filter(Boolean)
+                  .join(' ')}
+              </Fact>
+            ) : null}
             {r.perPerson ? (
               <Fact label="For one person">
                 {num(r.mine)} of {num(r.perPerson)} taken
               </Fact>
             ) : null}
           </dl>
+          {r.delivery === 'link' ? (
+            <p className="flex items-start gap-2 rounded-xl bg-surface-raised p-3 text-meta text-text">
+              <ExternalLink aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <span>
+                <b>You leave SampConnect.</b> The offer opens on{' '}
+                {r.brand ? `the site of ${r.brand.name}` : 'the partner’s own site'}, in a new tab.
+                What you buy there is between you and them.
+              </span>
+            </p>
+          ) : null}
           {r.affiliate ? (
             <p className="rounded-xl bg-surface-raised p-3 text-meta text-text">
               <b>Affiliate link.</b> We may earn something when you buy there. The price for you is
@@ -152,7 +192,7 @@ export function TakeDialog({
             </Button>
             {step === 'look' ? (
               <Button
-                className="flex-1"
+                className="flex-1 rb-pink"
                 disabled={!!no}
                 data-testid="benefit-next"
                 onClick={() => void before().then((ok) => ok && setStep('sure'))}
@@ -161,7 +201,7 @@ export function TakeDialog({
               </Button>
             ) : (
               <Button
-                className="flex-1"
+                className="flex-1 rb-pink"
                 loading={busy}
                 data-testid="benefit-confirm"
                 onClick={() => void take()}
@@ -197,6 +237,12 @@ export function OrderDialog({
   const [busy, setBusy] = React.useState(false);
   const isLink = o.delivery === 'link';
   const mine = o.state === 'ready' || o.state === 'used' || o.state === 'expired';
+  /** What I did is shown at once; the server keeps the first time of each. */
+  const mark = (what: 'viewedAt' | 'copiedAt') =>
+    setO((x) => ({
+      ...x,
+      events: { ...x.events, [what]: x.events[what] ?? new Date().toISOString() },
+    }));
   const show = async () => {
     // Opened before the answer comes, or the browser takes it for an advert.
     const tab = isLink ? window.open('about:blank', '_blank') : null;
@@ -204,6 +250,7 @@ export function OrderDialog({
     try {
       const s = await api.open(o.orderId);
       setSecret(s);
+      mark('viewedAt');
       if (tab && s.url) {
         tab.opener = null;
         tab.location.replace(s.url);
@@ -217,7 +264,11 @@ export function OrderDialog({
   };
   const copy = (text: string) =>
     void navigator.clipboard.writeText(text).then(
-      () => toast({ title: 'Copied', tone: 'success' }),
+      () => {
+        toast({ title: 'Copied', tone: 'success' });
+        mark('copiedAt');
+        void api.copied(o.orderId).catch(() => undefined);
+      },
       () => toast({ title: 'Mark the code and copy it yourself', tone: 'info' }),
     );
   const used = async () => {
@@ -238,17 +289,30 @@ export function OrderDialog({
         className="max-w-lg"
         data-testid="benefit-order"
       >
+        {fresh && o.state === 'ready' ? <Confetti /> : null}
         <div className="grid gap-4">
-          <div className="flex items-center gap-3">
-            {o.brand ? <BrandMark brand={o.brand} size={48} /> : null}
+          <GiftFace
+            r={o}
+            className={cn(
+              'mx-auto mb-2 max-w-[340px]',
+              o.state === 'expired' || o.state === 'failed' ? 'grayscale' : 'rb-tilt',
+            )}
+          />
+          <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
               <b className="block text-body text-text">{o.title}</b>
-              <span className="text-meta text-text-muted">
-                {[o.brand?.name, worthText(o.worth)].filter(Boolean).join(' · ')}
-              </span>
+              <span className="block text-meta text-text-muted">{orderLine(o)}</span>
+              {offerSmall(o) ? (
+                <span className="block text-meta text-text-muted">{offerSmall(o)}</span>
+              ) : null}
             </div>
             <StateTag o={o} />
           </div>
+          {o.useFrom && Date.parse(o.useFrom) > Date.now() ? (
+            <p className="rounded-xl bg-surface-raised p-3 text-label font-normal text-text">
+              It can be used from {day(o.useFrom)}.
+            </p>
+          ) : null}
           {o.note ? (
             <p className="rounded-xl bg-surface-raised p-3 text-label font-normal text-text">
               {o.note}
@@ -299,7 +363,12 @@ export function OrderDialog({
                 ) : null}
               </div>
             ) : (
-              <Button loading={busy} onClick={() => void show()} data-testid="benefit-show">
+              <Button
+                className="rb-pink"
+                loading={busy}
+                onClick={() => void show()}
+                data-testid="benefit-show"
+              >
                 {isLink ? (
                   <>
                     <ExternalLink /> Open the offer
@@ -312,6 +381,7 @@ export function OrderDialog({
               </Button>
             )
           ) : null}
+          {mine ? <Steps o={o} /> : null}
           <dl>
             <Fact label="Taken on">{day(o.at)}</Fact>
             {o.until ? (
@@ -332,8 +402,10 @@ export function OrderDialog({
           </dl>
           <Terms title="How to use it" text={o.how} />
           <Terms title="Terms" text={o.terms} />
+          <Help o={o} api={api} onSent={setO} />
           <div className="flex gap-2">
-            {o.state === 'ready' || o.state === 'used' ? (
+            {/* What the shop confirmed is no longer ours to change. */}
+            {(o.state === 'ready' || o.state === 'used') && !o.events.confirmedAt ? (
               <Button
                 variant="secondary"
                 className="flex-1"
@@ -353,27 +425,177 @@ export function OrderDialog({
   );
 }
 
-const VIEWS: Record<OrdersView, string> = {
-  all: 'All',
-  ready: 'Ready',
+/** Handed over, looked at, used at the shop: three things, each with its own time. */
+function Steps({ o }: { o: BenefitOrder }) {
+  const e = o.events;
+  const used = e.confirmedAt ?? e.usedAt;
+  const steps = [
+    { name: 'Issued', at: e.issuedAt, text: e.issuedAt ? moment(e.issuedAt) : 'on its way' },
+    {
+      name: o.delivery === 'link' ? 'Opened' : 'Viewed',
+      at: e.viewedAt,
+      text: e.viewedAt ? moment(e.viewedAt) : 'not yet',
+    },
+    {
+      name: 'Used',
+      at: used,
+      text: e.confirmedAt
+        ? `confirmed, ${moment(e.confirmedAt)}`
+        : e.usedAt
+          ? `you said so, ${moment(e.usedAt)}`
+          : 'not yet',
+    },
+  ];
+  const last = steps.findLastIndex((s) => s.at);
+  return (
+    <ol className="relative grid grid-cols-3 text-center" data-testid="benefit-steps">
+      <span
+        aria-hidden
+        className="absolute start-[16.6%] end-[16.6%] top-[15px] h-1 rounded-full bg-border"
+      >
+        <span
+          className="block h-full rounded-full bg-[#0c9a5b] transition-[width] duration-700"
+          style={{ width: `${Math.max(0, last) * 50}%` }}
+        />
+      </span>
+      {steps.map((s, i) => (
+        <li key={s.name} className="relative px-1">
+          <span
+            aria-hidden
+            className={cn(
+              'mx-auto mb-1.5 grid size-[34px] place-items-center rounded-full text-label font-black',
+              s.at
+                ? 'bg-[#08713f] text-white'
+                : 'border-2 border-border bg-surface text-text-muted',
+            )}
+          >
+            {s.at ? <Check className="size-4" /> : i + 1}
+          </span>
+          <b className="block text-label text-text">{s.name}</b>
+          <span className="block text-meta text-text-muted">{s.text}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** A question about this one reward, and what the team answered. */
+function Help({
+  o,
+  api,
+  onSent,
+}: {
+  o: BenefitOrder;
+  api: BenefitsApi;
+  onSent: (o: BenefitOrder) => void;
+}) {
+  const { toast } = useToast();
+  const [open, setOpen] = React.useState(false);
+  const [text, setText] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const id = React.useId();
+  const send = async () => {
+    setBusy(true);
+    try {
+      onSent(await api.help(o.orderId, text.trim()));
+      setOpen(false);
+      setText('');
+      toast({ title: 'Sent to our team', tone: 'success' });
+    } catch (e) {
+      toast({ title: (e as Error).message, tone: 'danger' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="grid gap-2" data-testid="benefit-help">
+      {o.help ? (
+        <div className="grid gap-2 rounded-xl border border-border p-3 text-label">
+          <p className="font-normal text-text">
+            <b className="block text-meta text-text-muted">You asked, {moment(o.help.at)}</b>
+            {o.help.text}
+          </p>
+          <p className="font-normal text-text">
+            <b className="block text-meta text-text-muted">
+              {o.help.answeredAt ? `Our team, ${moment(o.help.answeredAt)}` : 'Our team'}
+            </b>
+            {o.help.answer ?? 'We are looking at it.'}
+          </p>
+        </div>
+      ) : null}
+      {open ? (
+        <div className="grid gap-2 rounded-xl border border-border p-3">
+          <label htmlFor={id} className="text-label font-bold text-text">
+            What is wrong with it?
+          </label>
+          <textarea
+            id={id}
+            rows={3}
+            maxLength={600}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            className="w-full rounded-lg border border-border bg-surface p-2.5 text-body text-text"
+          />
+          <div className="flex gap-2">
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              loading={busy}
+              disabled={text.trim().length < 5}
+              onClick={() => void send()}
+            >
+              Send to our team
+            </Button>
+          </div>
+        </div>
+      ) : !o.help || o.help.answer ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="flex min-h-9 items-center gap-1.5 justify-self-start text-label font-bold text-text underline underline-offset-4"
+        >
+          <LifeBuoy aria-hidden className="size-4" /> Get help with this
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+const VIEWS: Partial<Record<OrdersView, string>> = {
+  ready: 'Available',
+  gift_cards: 'My Gift Cards',
+  vouchers: 'My Vouchers',
   waiting: 'Being checked',
-  used: 'Used',
+  used: 'Redeemed',
   expired: 'Expired',
-  failed: 'Not delivered',
+  all: 'History',
+};
+const EMPTY: Partial<Record<OrdersView, [string, string]>> = {
+  ready: ['No rewards yet', 'What you get for your points, and what you win, is kept here.'],
+  gift_cards: ['No gift cards yet', 'Gift cards you redeem or win are kept here.'],
+  vouchers: ['No vouchers yet', 'Vouchers you redeem or win are kept here.'],
 };
 export function MyRewards({
   api,
   version,
+  view,
+  onView,
+  waiting,
   onOpen,
   onShop,
 }: {
   api: BenefitsApi;
   /** Raised when something of mine changed. */
   version: number;
+  view: OrdersView;
+  onView: (v: OrdersView) => void;
+  /** How many are being checked: the tab is there only for them. */
+  waiting: number;
   onOpen: (o: BenefitOrder) => void;
   onShop: () => void;
 }) {
-  const [view, setView] = React.useState<OrdersView>('all');
   const [list, setList] = React.useState<{ items: BenefitOrder[]; next: string | null } | null>(
     null,
   );
@@ -382,6 +604,7 @@ export function MyRewards({
   React.useEffect(() => {
     let live = true;
     setError(null);
+    setList(null);
     api.mine(view).then(
       (r) => live && setList(r),
       (e) => live && setError((e as Error).message),
@@ -407,11 +630,10 @@ export function MyRewards({
       <Pills
         label="Which rewards"
         value={view}
-        options={(Object.keys(VIEWS) as OrdersView[]).map((id) => ({ id, label: VIEWS[id] }))}
-        onChange={(v) => {
-          setList(null);
-          setView(v);
-        }}
+        options={(Object.keys(VIEWS) as OrdersView[])
+          .filter((id) => id !== 'waiting' || waiting > 0 || view === id)
+          .map((id) => ({ id, label: VIEWS[id]! }))}
+        onChange={onView}
       />
       {error ? (
         <StateView state="error" title="My Rewards didn’t load" description={error} />
@@ -420,52 +642,12 @@ export function MyRewards({
       ) : !list.items.length ? (
         <StateView
           state="empty"
-          title={view === 'all' ? 'No rewards yet' : 'Nothing here'}
-          description={
-            view === 'all'
-              ? 'What you get for your points, and what you win, is kept here.'
-              : undefined
-          }
-          action={view === 'all' ? <Button onClick={onShop}>See the rewards</Button> : undefined}
+          title={EMPTY[view]?.[0] ?? 'Nothing here'}
+          description={EMPTY[view]?.[1]}
+          action={EMPTY[view] ? <Button onClick={onShop}>See the rewards</Button> : undefined}
         />
       ) : (
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {list.items.map((o) => (
-            <li key={o.orderId}>
-              <button
-                type="button"
-                data-testid="my-reward"
-                onClick={() => onOpen(o)}
-                className="flex w-full items-center gap-3 rounded-2xl border border-border bg-surface p-3 text-start transition hover:-translate-y-px hover:border-accent hover:shadow-md"
-              >
-                {o.brand ? (
-                  <BrandMark brand={o.brand} />
-                ) : (
-                  <span aria-hidden className="text-3xl">
-                    🎁
-                  </span>
-                )}
-                <span className="min-w-0 flex-1">
-                  <b className="block truncate text-label text-text">{o.title}</b>
-                  <span className="block truncate text-meta text-text-muted">
-                    {day(o.at)}
-                    {o.until && o.state === 'ready' ? ` · use until ${day(o.until)}` : ''}
-                  </span>
-                  <span className="mt-1 flex flex-wrap gap-1.5">
-                    <StateTag o={o} />
-                    {o.source === 'scratch' || o.source === 'wheel' ? (
-                      <Tag tone="gold">Won</Tag>
-                    ) : null}
-                  </span>
-                </span>
-                <ChevronRight
-                  aria-hidden
-                  className="size-4 shrink-0 text-text-muted rtl:-scale-x-100"
-                />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <OrderList items={list.items} onOpen={onOpen} />
       )}
       {list?.next ? (
         <Button variant="secondary" loading={more} onClick={() => void next()}>
@@ -473,6 +655,54 @@ export function MyRewards({
         </Button>
       ) : null}
     </section>
+  );
+}
+
+/** Rewards that are mine, small. */
+export function OrderList({
+  items,
+  onOpen,
+}: {
+  items: BenefitOrder[];
+  onOpen: (o: BenefitOrder) => void;
+}) {
+  return (
+    <ul className="grid gap-3 sm:grid-cols-2">
+      {items.map((o) => {
+        const end = o.until && o.state === 'ready' ? ends(o.until) : null;
+        const off = o.state === 'expired' || o.state === 'failed';
+        return (
+          <li key={o.orderId}>
+            <button
+              type="button"
+              data-testid="my-reward"
+              onClick={() => onOpen(o)}
+              className="flex size-full items-center gap-3.5 rounded-[20px] border border-border bg-surface p-3 text-start shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <GiftFace
+                r={o}
+                small
+                className={cn('w-[118px] shrink-0 rounded-xl', off && 'grayscale')}
+              />
+              <span className="grid min-w-0 flex-1 gap-1">
+                <b className="line-clamp-2 text-label leading-snug text-text">{o.title}</b>
+                <span className="text-meta text-text-muted">
+                  {end && !end.soon ? end.text : day(o.at)}
+                </span>
+                <span className="flex flex-wrap gap-1.5">
+                  <StateTag o={o} />
+                  {end?.soon ? <Tag tone="red">{end.text}</Tag> : null}
+                  {o.source === 'scratch' || o.source === 'wheel' ? (
+                    <Tag tone="gold">Won</Tag>
+                  ) : null}
+                  {o.help && !o.help.answer ? <Tag tone="blue">Question sent</Tag> : null}
+                </span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -488,7 +718,11 @@ export function Pills<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+    <div
+      role="group"
+      aria-label={label}
+      className="rb-row -mx-3 flex gap-2 overflow-x-auto px-3 py-1 sm:mx-0 sm:flex-wrap sm:px-0"
+    >
       {options.map((o) => (
         <button
           key={o.id}
@@ -496,7 +730,7 @@ export function Pills<T extends string>({
           aria-pressed={value === o.id}
           onClick={() => onChange(o.id)}
           className={cn(
-            'min-h-9 rounded-full border px-3.5 text-label font-semibold transition',
+            'min-h-10 shrink-0 whitespace-nowrap rounded-full border px-3.5 text-label font-semibold transition',
             value === o.id
               ? 'border-accent bg-accent text-accent-fg'
               : 'border-border bg-surface text-text hover:border-accent',

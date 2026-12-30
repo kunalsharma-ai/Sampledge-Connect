@@ -1,4 +1,5 @@
 import {
+  offerSmall,
   worthText,
   type BenefitOrder,
   type BenefitReward,
@@ -9,24 +10,37 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { benefitReason, useOnce, type BenefitsApi, type OrdersView } from '../../lib/benefits';
 import { alpha, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { EmptyState } from '../../ui/EmptyState';
 import { Button } from '../Button';
+import { Confetti } from '../Confetti';
 import { PillRow } from '../streaks/SphereBits';
 import { Text } from '../Text';
 import {
   BrandMark,
   Fact,
+  GiftFace,
+  OrderList,
+  PINK,
   StateTag,
-  Tag,
   Terms,
   Tick,
-  VoucherArt,
   day,
+  ends,
+  moment,
   num,
+  orderLine,
   price,
   pts,
 } from './Parts';
@@ -91,7 +105,6 @@ export function AgreeBody({
 /** Look at a reward, see what it costs and what stays, and confirm. */
 export function TakeBody({
   reward: r,
-  colors,
   usable,
   redeem,
   api,
@@ -103,7 +116,6 @@ export function TakeBody({
   onChanged,
 }: Body & {
   reward: BenefitReward;
-  colors: [string, string];
   usable: number;
   redeem: boolean;
   /** The terms, asked once; false: they said no. */
@@ -145,20 +157,31 @@ export function TakeBody({
     <ScrollView contentContainerStyle={{ gap: space.md }} testID="benefit-take">
       {step === 'look' ? (
         <>
-          <VoucherArt r={r} colors={colors} height={132} rounded={18} />
+          <BigFace r={r} />
           {r.brand ? (
+            <View style={[styles.line, { gap: 8 }]}>
+              <BrandMark brand={r.brand} />
+              <Text variant="label" style={{ fontWeight: '800' }}>
+                {r.brand.name}
+              </Text>
+            </View>
+          ) : null}
+          {offerSmall(r) ? (
             <Text variant="label" style={{ fontWeight: '800' }}>
-              by {r.brand.name}
+              {offerSmall(r)}
             </Text>
           ) : null}
           {r.description ? <Text>{r.description}</Text> : null}
         </>
       ) : (
-        <Text>
-          {r.points
-            ? `We take ${pts(r.points)} for “${r.title}”. This can’t be undone.`
-            : `“${r.title}” goes to My Rewards. It costs nothing.`}
-        </Text>
+        <View style={styles.line}>
+          <GiftFace r={r} small width={120} />
+          <Text style={{ flex: 1 }}>
+            {r.points
+              ? `We take ${pts(r.points)} for “${r.title}”. This can’t be undone.`
+              : `“${r.title}” goes to My Rewards. It costs nothing.`}
+          </Text>
+        </View>
       )}
       <View>
         <Fact label="Price">{price(r.points)}</Fact>
@@ -170,11 +193,26 @@ export function TakeBody({
         ) : null}
         {r.worth ? <Fact label="Worth">{worthText(r.worth)}</Fact> : null}
         {r.validDays ? <Fact label="Use it within">{`${r.validDays} days`}</Fact> : null}
-        {r.until ? <Fact label="Offer ends">{day(r.until)}</Fact> : null}
+        {r.opensAt ? <Fact label="Opens">{day(r.opensAt)}</Fact> : null}
+        {r.until ? <Fact label="Offer ends">{ends(r.until, 'On').text}</Fact> : null}
+        {r.useFrom || r.useTo ? (
+          <Fact label="Can be used">
+            {[r.useFrom ? `from ${day(r.useFrom)}` : '', r.useTo ? `until ${day(r.useTo)}` : '']
+              .filter(Boolean)
+              .join(' ')}
+          </Fact>
+        ) : null}
         {r.perPerson ? (
           <Fact label="For one person">{`${num(r.mine)} of ${num(r.perPerson)} taken`}</Fact>
         ) : null}
       </View>
+      {r.delivery === 'link' ? (
+        <Text variant="meta" style={[styles.note, { backgroundColor: alpha(c.text, 0.06) }]}>
+          You leave SampConnect. The offer opens on{' '}
+          {r.brand ? `the site of ${r.brand.name}` : 'the partner’s own site'}. What you buy there
+          is between you and them.
+        </Text>
+      ) : null}
       {r.affiliate ? (
         <Text variant="meta" style={[styles.note, { backgroundColor: alpha(c.text, 0.06) }]}>
           Affiliate link. We may earn something when you buy there. The price for you is the same.
@@ -196,10 +234,11 @@ export function TakeBody({
         <Button
           title={r.points ? `Get it for ${pts(r.points)}` : 'Get it'}
           disabled={!!no}
+          style={styles.pink}
           onPress={() => void before().then((ok) => ok && setStep('sure'))}
         />
       ) : (
-        <Button title="Yes, get it" busy={busy} onPress={() => void take()} />
+        <Button title="Yes, get it" style={styles.pink} busy={busy} onPress={() => void take()} />
       )}
       <Button
         title={step === 'sure' ? 'Back' : 'Close'}
@@ -208,6 +247,16 @@ export function TakeBody({
         onPress={() => (step === 'sure' ? setStep('look') : onClose())}
       />
     </ScrollView>
+  );
+}
+
+/** The card in the middle of a sheet, as wide as there is room. */
+function BigFace({ r, dim }: { r: Parameters<typeof GiftFace>[0]['r']; dim?: boolean }) {
+  const width = Math.min(useWindowDimensions().width - space.lg * 2 - 24, 340);
+  return (
+    <View style={{ alignItems: 'center', paddingTop: 4, paddingBottom: 14 }}>
+      <GiftFace r={r} width={width} dim={dim} />
+    </View>
   );
 }
 
@@ -236,6 +285,12 @@ export function OrderBody({
   useEffect(() => onTitle(title), [onTitle, title]);
   const isLink = o.delivery === 'link';
   const mine = o.state === 'ready' || o.state === 'used' || o.state === 'expired';
+  /** What I did is shown at once; the server keeps the first time of each. */
+  const mark = (what: 'viewedAt' | 'copiedAt') =>
+    setO((x) => ({
+      ...x,
+      events: { ...x.events, [what]: x.events[what] ?? new Date().toISOString() },
+    }));
   const run = async (what: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -252,17 +307,27 @@ export function OrderBody({
       throw new Error('The page didn’t open. Try again.');
     });
   return (
-    <ScrollView contentContainerStyle={{ gap: space.md }} testID="benefit-order">
+    <ScrollView
+      contentContainerStyle={{ gap: space.md }}
+      keyboardShouldPersistTaps="handled"
+      testID="benefit-order"
+    >
+      {fresh && o.state === 'ready' ? <Confetti count={40} /> : null}
+      <BigFace r={o} dim={o.state === 'expired' || o.state === 'failed'} />
       <View style={styles.line}>
-        {o.brand ? <BrandMark brand={o.brand} size={48} /> : null}
         <View style={{ flex: 1 }}>
           <Text style={{ fontWeight: '800' }}>{o.title}</Text>
           <Text variant="meta" tone="muted">
-            {[o.brand?.name, worthText(o.worth)].filter(Boolean).join(' · ')}
+            {[orderLine(o), offerSmall(o)].filter(Boolean).join('. ')}
           </Text>
         </View>
         <StateTag o={o} />
       </View>
+      {o.useFrom && Date.parse(o.useFrom) > Date.now() ? (
+        <Text variant="label" style={[styles.note, { backgroundColor: alpha(c.text, 0.06) }]}>
+          It can be used from {day(o.useFrom)}.
+        </Text>
+      ) : null}
       {o.note ? (
         <Text variant="label" style={[styles.note, { backgroundColor: alpha(c.text, 0.06) }]}>
           {o.note}
@@ -301,7 +366,11 @@ export function OrderBody({
                   kind="quiet"
                   onPress={() =>
                     void Clipboard.setStringAsync(secret.code!).then(
-                      () => setCopied(true),
+                      () => {
+                        setCopied(true);
+                        mark('copiedAt');
+                        void api.copied(o.orderId).catch(() => undefined);
+                      },
                       () => setError('Hold the code and copy it yourself.'),
                     )
                   }
@@ -322,10 +391,12 @@ export function OrderBody({
             title={isLink ? 'Open the offer' : 'Show my code'}
             icon={isLink ? 'open-outline' : 'eye-outline'}
             busy={busy}
+            style={styles.pink}
             onPress={() =>
               void run(async () => {
                 const s = await api.open(o.orderId);
                 setSecret(s);
+                mark('viewedAt');
                 if (isLink && s.url) await visit(s.url);
               })
             }
@@ -337,6 +408,7 @@ export function OrderBody({
           {error}
         </Text>
       ) : null}
+      {mine ? <Steps o={o} /> : null}
       <View>
         <Fact label="Taken on">{day(o.at)}</Fact>
         {o.until ? (
@@ -353,7 +425,9 @@ export function OrderBody({
       </View>
       <Terms title="How to use it" text={o.how} />
       <Terms title="Terms" text={o.terms} />
-      {o.state === 'ready' || o.state === 'used' ? (
+      <Help o={o} api={api} onSent={setO} />
+      {/* What the shop confirmed is no longer ours to change. */}
+      {(o.state === 'ready' || o.state === 'used') && !o.events.confirmedAt ? (
         <Button
           title={o.state === 'used' ? 'Not used yet' : 'I used it'}
           icon="checkmark"
@@ -372,28 +446,176 @@ export function OrderBody({
   );
 }
 
+/** Handed over, looked at, used at the shop: three things, each with its own time. */
+function Steps({ o }: { o: BenefitOrder }) {
+  const c = useTheme().theme.colors;
+  const e = o.events;
+  const steps: [string, string | null, string][] = [
+    ['Issued', e.issuedAt, e.issuedAt ? moment(e.issuedAt) : 'on its way'],
+    [
+      o.delivery === 'link' ? 'Opened' : 'Viewed',
+      e.viewedAt,
+      e.viewedAt ? moment(e.viewedAt) : 'not yet',
+    ],
+    [
+      'Used',
+      e.confirmedAt ?? e.usedAt,
+      e.confirmedAt
+        ? `confirmed, ${moment(e.confirmedAt)}`
+        : e.usedAt
+          ? `you said so, ${moment(e.usedAt)}`
+          : 'not yet',
+    ],
+  ];
+  return (
+    <View style={{ flexDirection: 'row' }} testID="benefit-steps">
+      {steps.map(([name, at, text], i) => (
+        <View key={name} accessible style={{ flex: 1, alignItems: 'center', gap: 2 }}>
+          {i ? (
+            <View
+              style={[styles.rail, { backgroundColor: at ? '#0C9A5B' : alpha(c.text, 0.15) }]}
+            />
+          ) : null}
+          <View
+            style={[
+              styles.stepDot,
+              at
+                ? { backgroundColor: '#08713F', borderColor: '#08713F' }
+                : { backgroundColor: c.surfaceRaised, borderColor: c.border },
+            ]}
+          >
+            {at ? (
+              <Ionicons name="checkmark" size={18} color="#fff" />
+            ) : (
+              <Text variant="label" tone="muted" style={{ fontWeight: '900' }}>
+                {i + 1}
+              </Text>
+            )}
+          </View>
+          <Text variant="label" style={{ fontWeight: '800' }}>
+            {name}
+          </Text>
+          <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
+            {text}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** A question about this one reward, and what the team answered. */
+function Help({
+  o,
+  api,
+  onSent,
+}: {
+  o: BenefitOrder;
+  api: BenefitsApi;
+  onSent: (o: BenefitOrder) => void;
+}) {
+  const c = useTheme().theme.colors;
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const send = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      onSent(await api.help(o.orderId, text.trim()));
+      setOpen(false);
+      setText('');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ gap: space.sm }} testID="benefit-help">
+      {o.help ? (
+        <View style={[styles.help, { borderColor: c.border }]}>
+          <Text variant="meta" tone="muted">
+            You asked, {moment(o.help.at)}
+          </Text>
+          <Text variant="label">{o.help.text}</Text>
+          <Text variant="meta" tone="muted">
+            {o.help.answeredAt ? `Our team, ${moment(o.help.answeredAt)}` : 'Our team'}
+          </Text>
+          <Text variant="label">{o.help.answer ?? 'We are looking at it.'}</Text>
+        </View>
+      ) : null}
+      {open ? (
+        <View style={[styles.help, { borderColor: c.border }]}>
+          <Text variant="label" style={{ fontWeight: '800' }}>
+            What is wrong with it?
+          </Text>
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            multiline
+            maxLength={600}
+            accessibilityLabel="What is wrong with it?"
+            style={[styles.input, { borderColor: c.border, color: c.text }]}
+          />
+          {error ? (
+            <Text variant="label" accessibilityRole="alert">
+              {error}
+            </Text>
+          ) : null}
+          <Button
+            title="Send to our team"
+            busy={busy}
+            disabled={text.trim().length < 5}
+            onPress={() => void send()}
+          />
+        </View>
+      ) : !o.help || o.help.answer ? (
+        <Button
+          title="Get help with this"
+          icon="help-buoy-outline"
+          kind="quiet"
+          onPress={() => setOpen(true)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
 const VIEWS: [OrdersView, string][] = [
-  ['all', 'All'],
-  ['ready', 'Ready'],
+  ['ready', 'Available'],
+  ['gift_cards', 'My Gift Cards'],
+  ['vouchers', 'My Vouchers'],
   ['waiting', 'Being checked'],
-  ['used', 'Used'],
+  ['used', 'Redeemed'],
   ['expired', 'Expired'],
-  ['failed', 'Not delivered'],
+  ['all', 'History'],
 ];
+const EMPTY: Partial<Record<OrdersView, [string, string]>> = {
+  ready: ['No rewards yet', 'What you get for your points, and what you win, is kept here.'],
+  gift_cards: ['No gift cards yet', 'Gift cards you redeem or win are kept here.'],
+  vouchers: ['No vouchers yet', 'Vouchers you redeem or win are kept here.'],
+};
 export function MyRewards({
   api,
   version,
+  view,
+  onView,
+  waiting,
   onOpen,
   onShop,
 }: {
   api: BenefitsApi;
   /** Raised when something of mine changed. */
   version: number;
+  view: OrdersView;
+  onView: (v: OrdersView) => void;
+  /** How many are being checked: the pill is there only for them. */
+  waiting: number;
   onOpen: (o: BenefitOrder) => void;
   onShop: () => void;
 }) {
-  const c = useTheme().theme.colors;
-  const [view, setView] = useState<OrdersView>('all');
   const { list, error, more, next, reset } = usePages(
     (before) => api.mine(view, before),
     [api, view, version],
@@ -403,10 +625,10 @@ export function MyRewards({
       <PillRow
         label="Which rewards"
         value={view}
-        options={VIEWS}
+        options={VIEWS.filter(([id]) => id !== 'waiting' || waiting > 0 || view === id)}
         onChange={(v) => {
           if (v !== view) reset();
-          setView(v);
+          onView(v);
         }}
       />
       {error ? <Text accessibilityRole="alert">{error}</Text> : null}
@@ -415,47 +637,11 @@ export function MyRewards({
           <Text tone="muted">Loading…</Text>
         )
       ) : !list.items.length ? (
-        <EmptyState
-          icon="gift"
-          title={view === 'all' ? 'No rewards yet' : 'Nothing here'}
-          body={
-            view === 'all'
-              ? 'What you get for your points, and what you win, is kept here.'
-              : undefined
-          }
-        >
-          {view === 'all' ? <Button title="See the rewards" onPress={onShop} /> : null}
+        <EmptyState icon="gift" title={EMPTY[view]?.[0] ?? 'Nothing here'} body={EMPTY[view]?.[1]}>
+          {EMPTY[view] ? <Button title="See the rewards" onPress={onShop} /> : null}
         </EmptyState>
       ) : (
-        list.items.map((o) => (
-          <Pressable
-            key={o.orderId}
-            testID="my-reward"
-            onPress={() => onOpen(o)}
-            accessibilityRole="button"
-            style={[styles.row, { backgroundColor: c.surface, borderColor: c.border }]}
-          >
-            {o.brand ? (
-              <BrandMark brand={o.brand} />
-            ) : (
-              <Text style={{ fontSize: 28, lineHeight: 36 }}>🎁</Text>
-            )}
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text variant="label" numberOfLines={1} style={{ fontWeight: '800' }}>
-                {o.title}
-              </Text>
-              <Text variant="meta" tone="muted">
-                {day(o.at)}
-                {o.until && o.state === 'ready' ? ` · use until ${day(o.until)}` : ''}
-              </Text>
-              <View style={{ flexDirection: 'row', gap: 6 }}>
-                <StateTag o={o} />
-                {o.source === 'scratch' || o.source === 'wheel' ? <Tag tone="gold">Won</Tag> : null}
-              </View>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={c.textMuted} />
-          </Pressable>
-        ))
+        <OrderList items={list.items} onOpen={onOpen} />
       )}
       {list?.next ? (
         <Button title="Show more" kind="quiet" busy={more} onPress={() => void next()} />
@@ -511,12 +697,30 @@ const styles = StyleSheet.create({
     gap: 8,
     alignItems: 'center',
   },
-  row: {
-    flexDirection: 'row',
+  pink: { backgroundColor: PINK },
+  rail: {
+    position: 'absolute',
+    top: 15,
+    left: '-50%',
+    right: '50%',
+    marginHorizontal: 19,
+    height: 4,
+  },
+  stepDot: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 2,
     alignItems: 'center',
-    gap: 12,
+    justifyContent: 'center',
+  },
+  help: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 6 },
+  input: {
     borderWidth: 1,
-    borderRadius: 18,
-    padding: 12,
+    borderRadius: 12,
+    minHeight: 84,
+    padding: 10,
+    fontSize: 15,
+    textAlignVertical: 'top',
   },
 });

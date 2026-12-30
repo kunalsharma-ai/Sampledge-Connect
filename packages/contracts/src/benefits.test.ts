@@ -1,12 +1,15 @@
 import { expect, it } from 'vitest';
+import { wheelStop } from './benefit-art.js';
 import {
   BenefitSettingsSchema,
+  EVERYBODY,
   DEFAULT_BENEFIT_SETTINGS,
   SaveBenefitGameSchema,
   benefitChances,
   benefitPick,
   benefitState,
   benefitTurns,
+  inBenefitAudience,
   nextBenefit,
   readBenefitCodes,
   usablePoints,
@@ -96,4 +99,32 @@ it('names the nearest reward that is still open', () => {
 it('writes what something is worth', () => {
   expect(worthText({ amount: 500, currency: 'INR' })).toBe('₹500');
   expect(worthText(null)).toBe('');
+});
+
+it('shows an offer to everybody, or only to whom MADP chose', () => {
+  const a = { groups: ['g1'], others: false, people: [{ panel: 't2o', externalUserId: 'demo-1' }] };
+  const who = (groups: string[], ...accounts: string[]) => ({
+    groups,
+    accounts: new Set(accounts),
+  });
+  expect(inBenefitAudience(EVERYBODY, null)).toBe(true);
+  expect(inBenefitAudience(a, who(['g1']))).toBe(true);
+  expect(inBenefitAudience(a, who(['g2'], 't2o:demo-1'))).toBe(true);
+  expect(inBenefitAudience(a, who(['g2'], 'mfr:demo-1'))).toBe(false);
+  expect(inBenefitAudience(a, null)).toBe(false);
+  expect(inBenefitAudience({ ...a, others: true }, null)).toBe(true);
+});
+
+it('is a draft until it was published once', () => {
+  const now = new Date('2027-01-10');
+  expect(benefitState({ on: false, publishedAt: null }, 1, now)).toBe('draft');
+  expect(benefitState({ on: false, publishedAt: '2027-01-01' }, 1, now)).toBe('off');
+});
+
+it('stops a wheel with the won part under the pointer', () => {
+  for (const of of [2, 5, 8, 12])
+    for (let i = 0; i < of; i++) {
+      const at = (((-wheelStop(i, of) % 360) + 360) % 360) / (360 / of);
+      expect(Math.floor(at)).toBe(i);
+    }
 });

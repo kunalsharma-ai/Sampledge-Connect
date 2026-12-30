@@ -10,6 +10,7 @@ import { MongoServerError, type Filter } from 'mongodb';
 import {
   BENEFIT_ORDER_STATES,
   BenefitAgreeSchema,
+  BenefitHelpSchema,
   BenefitOrdersQuerySchema,
   BenefitSettingsSchema,
   BenefitUsedSchema,
@@ -21,13 +22,19 @@ import {
   benefitState,
   benefitTurns,
   expiryNote,
+  finishedActivities,
+  inBenefitAudience,
+  partWins,
   inBenefitCountry,
   nextBenefit,
   type BenefitBlock,
+  type BenefitAudience,
   type BenefitBrand,
+  type BenefitCampaign,
   type BenefitCategory,
   type BenefitCheck,
   type BenefitGame,
+  type BenefitOfferInfo,
   type BenefitOrder,
   type BenefitOrders,
   type BenefitPlay,
@@ -45,6 +52,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import type {
   RbBrandDoc,
+  RbCampaignDoc,
   RbCategoryDoc,
   RbGameDoc,
   RbMemberDoc,
@@ -60,11 +68,22 @@ import { NetworkService } from '../network/network.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { countryOfIp } from '../panel-network/ip-country.js';
 import { PanelAccess } from '../panel-network/panel-access.js';
+import { PanelStore } from '../panel-network/panel-store.js';
 import { EngagementService } from '../streaks/engagement.service.js';
 import { RewardsService } from '../streaks/rewards.service.js';
 import type { Owner } from '../streaks/people.service.js';
 import { StreaksService } from '../streaks/streaks.service.js';
 
+/** Orders from before offers had a look of their own. */
+const NO_LOOK: BenefitOfferInfo = {
+  offer: 'deal',
+  percent: null,
+  minSpend: null,
+  maxOff: null,
+  currency: 'INR',
+  art: 'gift',
+  colors: ['#FF4F7B', '#8D1168'],
+};
 const SETTINGS_TTL_MS = 5_000;
 const TICK_MS = 30_000;
 const DAY = 86_400_000;
@@ -76,6 +95,9 @@ export const NO_LAST_DAY = '9999-12-31';
 const ID = /^[a-f0-9]{24}$/;
 /** Said to people when only this many are left. */
 const FEW = 20;
+const FRESH_MS = 14 * DAY;
+/** "Ends soon" in My Rewards. */
+const SOON_MS = 7 * DAY;
 const REF = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const newRef = () => {
   const c = Array.from({ length: 8 }, () => REF[randomInt(REF.length)]).join('');
@@ -93,22 +115,66 @@ const startOf = (what: 'day' | 'week' | 'month', now: Date) => {
   if (what === 'month') d.setUTCDate(1);
   return d;
 };
+/** When a new free turn opens. */
+const nextOf = (what: 'day' | 'week' | 'month', now: Date) => {
+  const d = startOf(what, now);
+  if (what === 'day') d.setUTCDate(d.getUTCDate() + 1);
+  if (what === 'week') d.setUTCDate(d.getUTCDate() + 7);
+  if (what === 'month') d.setUTCMonth(d.getUTCMonth() + 1);
+  return d;
+};
+export const lookOf = (r: BenefitOfferInfo): BenefitOfferInfo => {
+  const { offer, percent, minSpend, maxOff, currency, art, colors } = r;
+  return { offer, percent, minSpend, maxOff, currency, art, colors };
+};
+const iso = (d: Date | null | undefined) => d?.toISOString() ?? null;
+export const eventsOf = (d: RbOrderDoc): BenefitOrder['events'] => ({
+  issuedAt: ['ready', 'used', 'expired'].includes(d.state) ? iso(d.doneAt) : null,
+  viewedAt: iso(d.events?.viewedAt),
+  copiedAt: iso(d.events?.copiedAt),
+  usedAt: iso(d.events?.usedAt),
+  confirmedAt: iso(d.events?.confirmedAt),
+});
+export const helpOf = (d: RbOrderDoc): BenefitOrder['help'] =>
+  d.help
+    ? {
+        text: d.help.text,
+        at: d.help.at.toISOString(),
+        answer: d.help.answer,
+        answeredAt: iso(d.help.answeredAt),
+      }
+    : null;
 export const today = (now = new Date()) => now.toISOString().slice(0, 10);
 
 interface Person {
+  tenantId: string;
   userId: string;
   member: boolean;
   country: string | null;
   places: string[];
   since: Date;
+  /** Their segments and accounts on the panels; null for somebody from no panel. */
+  panel: { groups: string[]; accounts: Set<string> } | null;
   doc: RbMemberDoc | null;
 }
 interface Shelf {
   categories: RbCategoryDoc[];
   brands: Map<string, RbBrandDoc>;
   rewards: RbRewardDoc[];
+  campaigns: RbCampaignDoc[];
   /** What is left of each; null: no limit. */
   left: Map<string, number | null>;
+}
+/** What decides whether somebody can take something now. */
+type Usable = Awaited<ReturnType<RewardsService['usable']>>;
+interface Asking {
+  s: BenefitSettings;
+  who: Person;
+  usable: number;
+  streak: number;
+  suspended: boolean;
+  /** Took something before. */
+  before: boolean;
 }
 /** Where a request came from. */
 export interface From {
@@ -136,6 +202,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
     private readonly engagement: EngagementService,
     private readonly notifications: NotificationsService,
     private readonly signer: AttachmentsService,
+    private readonly store: PanelStore,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {
     this.streaks.earned = (o, points) => this.afterEarning(o, points);
@@ -201,18 +268,58 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async shelf(net: ScopedDb): Promise<Shelf> {
-    const [categories, brands, rewards] = await Promise.all([
+    const [categories, brands, rewards, campaigns] = await Promise.all([
       net.rb_categories.find({ on: true }, { sort: { order: 1, _id: 1 } }).toArray(),
       net.rb_brands.find({}).toArray(),
       net.rb_rewards.find({ archivedAt: null, on: true }, { sort: { order: 1, _id: 1 } }).toArray(),
+      this.openCampaigns(net),
     ]);
+    const running = new Set(campaigns.map((c) => c._id));
     const on = new Set(categories.map((c) => c._id));
     const byId = new Map(brands.map((b) => [b._id, b]));
-    // A category or a brand that is off takes its rewards with it.
+    // A category, a brand or a campaign that is off takes its rewards with it.
     const open = rewards.filter(
-      (r) => on.has(r.categoryId) && (!r.brandId || byId.get(r.brandId)?.on),
+      (r) =>
+        on.has(r.categoryId) &&
+        (!r.brandId || byId.get(r.brandId)?.on) &&
+        (!r.campaignId || running.has(r.campaignId)),
     );
-    return { categories, brands: byId, rewards: open, left: await this.stock(net, open) };
+    return {
+      categories,
+      brands: byId,
+      rewards: open,
+      campaigns,
+      left: await this.stock(net, open),
+    };
+  }
+  private async openCampaigns(net: ScopedDb): Promise<RbCampaignDoc[]> {
+    const now = new Date();
+    return (await net.rb_campaigns.find({ on: true }, { sort: { _id: -1 } }).toArray()).filter(
+      (c) => benefitState(c, null, now) === 'live',
+    );
+  }
+  private campaignOut(c: RbCampaignDoc): BenefitCampaign {
+    const { title, description, colors, art, pictureId } = c;
+    return { campaignId: c._id, title, description, colors, art, pictureId, until: iso(c.to) };
+  }
+  /** It is meant for this person: country and audience. */
+  private isFor(
+    x: { countries: string[]; audience?: BenefitAudience },
+    who: Pick<Person, 'country' | 'panel'>,
+  ): boolean {
+    return inBenefitCountry(x.countries, who.country) && inBenefitAudience(x.audience, who.panel);
+  }
+  /** Segments and accounts of a member, for who something is meant for. */
+  private async panelOf(userId: string, m: { groups: string[] } | null): Promise<Person['panel']> {
+    if (!m) return null;
+    const persons = await this.store.people.find({ userId }, { projection: { _id: 1 } }).toArray();
+    const accounts = persons.length
+      ? await this.store.accounts.find({ personId: { $in: persons.map((p) => p._id) } }).toArray()
+      : [];
+    return {
+      groups: m.groups,
+      accounts: new Set(accounts.map((a) => `${a.panel}:${a.externalUserId}`)),
+    };
   }
   brandOut(b: RbBrandDoc | null | undefined): BenefitBrand | null {
     return b
@@ -252,7 +359,9 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       member: !!m,
       country: d?.country?.toUpperCase() ?? null,
       places: [d?.region, d?.city].filter((x): x is string => !!x).map((x) => x.toLowerCase()),
+      tenantId: ctx.tenantId,
       since: p.createdAt,
+      panel: await this.panelOf(ctx.userId, m),
       doc,
     };
     return { net, s: s.value, startedAt: s.startedAt, who };
@@ -301,10 +410,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       this.points.usable(o, startedAt, s.oldPoints),
       this.points.sources(o),
       net.rb_orders
-        .find(
-          { userId: who.userId, hidden: { $ne: true } },
-          { projection: { rewardId: 1, state: 1, points: 1, at: 1 } },
-        )
+        .find({ userId: who.userId, hidden: { $ne: true } }, { sort: { _id: -1 } })
         .toArray(),
       net.rb_plays
         .find({ userId: who.userId, state: 'sealed' }, { sort: { _id: -1 }, limit: 20 })
@@ -317,9 +423,13 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
     for (const x of orders)
       if (x.state !== 'failed') counts.set(x.rewardId, (counts.get(x.rewardId) ?? 0) + 1);
     const now = new Date();
+    const first = orders.some((x) => x.state !== 'failed' && ['points', 'free'].includes(x.source));
     const rewards = shelf.rewards
-      .filter((r) => !r.prizeOnly && inBenefitCountry(r.countries, who.country))
-      .filter((r) => ['live', 'out'].includes(benefitState(r, shelf.left.get(r._id)!, now)))
+      .filter((r) => !r.prizeOnly && this.isFor(r, who))
+      .filter((r) => {
+        const state = benefitState(r, shelf.left.get(r._id)!, now);
+        return state === 'live' || state === 'out' || (state === 'scheduled' && r.teaser);
+      })
       .map((r) =>
         this.rewardOut(r, shelf, counts.get(r._id) ?? 0, {
           s,
@@ -327,6 +437,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
           usable: u.usable,
           streak,
           suspended: !!u.p.suspended,
+          before: first,
         }),
       );
     const version = termsVersion(s.terms);
@@ -337,7 +448,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       usable: u.usable,
       available: u.available,
       locked: Math.max(0, u.available - u.usable),
-      earned: u.p.xp + (u.p.comp?.earned ?? 0),
+      earned: u.p.xp + (u.p.comp?.earned ?? 0) + (u.p.prizes ?? 0),
       redeemed: u.p.spent ?? 0,
       pending: pendingPoints,
       expired: u.p.lapsed ?? 0,
@@ -369,20 +480,52 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       mine: {
         ready: orders.filter((x) => x.state === 'ready').length,
         waiting: orders.filter((x) => x.state === 'waiting' || x.state === 'pending').length,
+        giftCards: orders.filter((x) => x.state === 'ready' && x.look?.offer === 'gift_card')
+          .length,
+        vouchers: orders.filter((x) => x.state === 'ready' && x.look?.offer !== 'gift_card').length,
       },
-      next: s.redeem ? nextBenefit(u.usable, rewards) : null,
+      campaigns: shelf.campaigns
+        .filter(
+          (c) =>
+            rewards.some((r) => r.campaignId === c._id) ||
+            games.some((g) => g.campaignId === c._id),
+        )
+        .map((c) => this.campaignOut(c)),
+      expiring: await Promise.all(
+        orders
+          .filter(
+            (x) => x.state === 'ready' && x.until && x.until.getTime() - now.getTime() < SOON_MS,
+          )
+          .sort((a, b) => a.until!.getTime() - b.until!.getTime())
+          .slice(0, 5)
+          .map((d) => this.orderOut(net, d, shelf.brands)),
+      ),
+      recent: await Promise.all(orders.slice(0, 4).map((d) => this.orderOut(net, d, shelf.brands))),
+      next: s.redeem
+        ? nextBenefit(
+            u.usable,
+            rewards.filter((r) => !r.opensAt),
+          )
+        : null,
       closedPlaces: who.doc?.notClosedPlace ? [] : this.closedPlaces(s, who),
     };
   }
 
-  private rewardOut(
-    r: RbRewardDoc,
-    shelf: Shelf,
-    mine: number,
-    x: { s: BenefitSettings; who: Person; usable: number; streak: number; suspended: boolean },
-  ): BenefitReward {
+  private rewardOut(r: RbRewardDoc, shelf: Shelf, mine: number, x: Asking): BenefitReward {
     const left = shelf.left.get(r._id) ?? null;
+    const now = Date.now();
+    const soon = !!r.from && r.from.getTime() > now;
     return {
+      ...lookOf(r),
+      tag: r.tag,
+      fresh:
+        !soon &&
+        !!r.publishedAt &&
+        now - Math.max(r.publishedAt.getTime(), r.from?.getTime() ?? 0) < FRESH_MS,
+      opensAt: soon ? iso(r.from) : null,
+      useFrom: iso(r.useFrom),
+      useTo: iso(r.useTo),
+      campaignId: r.campaignId,
       rewardId: r._id,
       categoryId: r.categoryId,
       brand: this.brandOut(r.brandId ? shelf.brands.get(r.brandId) : null),
@@ -409,9 +552,10 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
     r: RbRewardDoc,
     left: number | null,
     mine: number,
-    x: { s: BenefitSettings; who: Person; usable: number; streak: number; suspended: boolean },
+    x: Asking,
   ): { why: BenefitBlock; text: string } | null {
     const no = (why: BenefitBlock, text: string) => ({ why, text });
+    if (r.from && r.from > new Date()) return no('soon', 'Coming soon');
     if (!x.s.redeem) return no('off', 'Taking rewards is paused right now');
     if (left === 0) return no('stock', 'Out of stock');
     const person = this.personBlock(x.s, x.who, x.suspended);
@@ -421,6 +565,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
         'limit',
         r.perPerson === 1 ? 'You already have it' : 'You have the most you can get',
       );
+    if (r.tag === 'first' && x.before) return no('first', 'For your first reward only');
     if (r.minStreak > x.streak)
       return no('streak', `For people with a streak of ${r.minStreak} days or more`);
     if (r.points && x.usable < Math.max(r.points, x.s.minBalance))
@@ -477,7 +622,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       if (
         !r ||
         r.prizeOnly ||
-        !inBenefitCountry(r.countries, who.country) ||
+        !this.isFor(r, who) ||
         !['live', 'out'].includes(benefitState(r, shelf.left.get(id)!, now))
       )
         throw notFound('Reward');
@@ -497,6 +642,13 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
         usable: u.usable,
         streak: await this.streaks.overallDays(o),
         suspended: !!u.p.suspended,
+        before:
+          r.tag === 'first' &&
+          !!(await net.rb_orders.findOne({
+            userId: who.userId,
+            state: { $ne: 'failed' },
+            source: { $in: ['points', 'free'] },
+          } as Filter<RbOrderDoc>)),
       });
       if (no) throw new AppError('CONFLICT', no.text, { reason: no.why });
       await this.assertLimits(net, s, who.userId, r.points, now);
@@ -612,6 +764,8 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
           title: r.title,
           delivery: r.delivery,
           worth: r.worth,
+          look: lookOf(r),
+          useFrom: r.useFrom,
           how: r.how,
           terms: r.terms,
           codeEnc: null,
@@ -703,10 +857,13 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
     }
     const r = await net.rb_rewards.findOne({ _id: d.rewardId });
     const days = r?.validDays ? new Date(Date.now() + r.validDays * DAY) : null;
+    // The code's own last day is what the shop goes by; else whichever of MADP's two comes first.
     const until =
       piece.lastDay && piece.lastDay !== NO_LAST_DAY
         ? new Date(`${piece.lastDay}T23:59:59.999Z`)
-        : days;
+        : days && r?.useTo
+          ? new Date(Math.min(days.getTime(), r.useTo.getTime()))
+          : (days ?? r?.useTo ?? null);
     const wait = d.checks.length > 0;
     const done = await net.rb_orders.findOneAndUpdate(
       { _id: d._id, state: 'pending' },
@@ -810,6 +967,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       net.rb_rewards.findOne({ _id: d.rewardId }, { projection: { pictureId: 1 } }),
     ]);
     const out: BenefitOrder = {
+      ...(d.look ?? lookOf(NO_LOOK)),
       orderId: d._id,
       ref: d.ref,
       rewardId: d.rewardId,
@@ -826,6 +984,9 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       how: d.how,
       terms: d.terms,
       note: d.note,
+      useFrom: iso(d.useFrom),
+      events: eventsOf(d),
+      help: helpOf(d),
     };
     return out;
   }
@@ -835,6 +996,8 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
     const states = {
       all: BENEFIT_ORDER_STATES,
       ready: ['ready'],
+      gift_cards: ['ready'],
+      vouchers: ['ready'],
       waiting: ['waiting', 'pending'],
       used: ['used'],
       expired: ['expired'],
@@ -846,6 +1009,8 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
           userId: who,
           hidden: { $ne: true },
           state: { $in: [...states] },
+          ...(q.view === 'gift_cards' ? { 'look.offer': 'gift_card' } : {}),
+          ...(q.view === 'vouchers' ? { 'look.offer': { $ne: 'gift_card' } } : {}),
           ...(q.before ? { _id: { $lt: q.before } } : {}),
         } as Filter<RbOrderDoc>,
         { sort: { _id: -1 }, limit: q.limit + 1 },
@@ -877,6 +1042,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
   async secret(ctx: TenantContext, id: string): Promise<BenefitSecret> {
     const { net, d } = await this.order(ctx, id);
     if (!['ready', 'used'].includes(d.state)) throw notFound('Code');
+    await this.mark(net, d, 'viewedAt');
     const none: BenefitSecret = { code: null, pin: null, url: null };
     if (d.delivery === 'codes') {
       const c = await net.rb_codes.findOne({ orderId: d._id });
@@ -902,12 +1068,56 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
     // The partner gets the number of the click, never who it was.
     return { ...none, code, url: r.url.replaceAll('{click}', click._id) };
   }
+  /** The first time something happened to it. Never changed after that. */
+  private mark = (net: ScopedDb, d: RbOrderDoc, what: 'viewedAt' | 'copiedAt') =>
+    net.rb_orders.updateOne(
+      { _id: d._id, [`events.${what}`]: { $exists: false } } as never,
+      { $set: { [`events.${what}`]: new Date() } } as never,
+    );
+  async copied(ctx: TenantContext, id: string): Promise<BenefitOrder> {
+    const { net, d } = await this.order(ctx, id);
+    if (!['ready', 'used'].includes(d.state)) throw notFound('Code');
+    await this.mark(net, d, 'copiedAt');
+    return this.orderOut(net, (await net.rb_orders.findOne({ _id: d._id }))!);
+  }
+  /** "Something is wrong with it": one question at a time, answered by the team in MADP. */
+  async help(ctx: TenantContext, id: string, body: unknown): Promise<BenefitOrder> {
+    const { text } = parse(BenefitHelpSchema, body);
+    const { net, d } = await this.order(ctx, id);
+    const asked = await net.rb_orders.findOneAndUpdate(
+      {
+        _id: d._id,
+        $or: [{ help: { $exists: false } }, { 'help.answer': { $ne: null } }],
+      } as never,
+      { $set: { help: { text, at: new Date(), answer: null, answeredAt: null } } },
+      { returnDocument: 'after' },
+    );
+    if (!asked)
+      throw new AppError('CONFLICT', 'Your question is with the team already', { reason: 'asked' });
+    return this.orderOut(net, asked);
+  }
+  /** The team answered. */
+  async answer(net: ScopedDb, d: RbOrderDoc, answer: string, by: string): Promise<void> {
+    const done = await net.rb_orders.updateOne(
+      { _id: d._id, 'help.at': d.help?.at, 'help.answer': null } as never,
+      { $set: { 'help.answer': answer, 'help.answeredAt': new Date(), 'help.by': by } } as never,
+    );
+    if (!done.modifiedCount) throw new AppError('CONFLICT', 'Somebody answered this already');
+    await this.tell(d.userId, 'benefit_order', `benefit:${d._id}`, `${d.title}: ${answer}`);
+  }
   async used(ctx: TenantContext, id: string, body: unknown): Promise<BenefitOrder> {
     const { used } = parse(BenefitUsedSchema, body);
     const { net, d } = await this.order(ctx, id);
     const changed = await net.rb_orders.findOneAndUpdate(
-      { _id: d._id, state: used ? 'ready' : 'used' },
-      { $set: { state: used ? 'used' : 'ready' } },
+      // Used at the shop is final: nobody takes that back here.
+      {
+        _id: d._id,
+        state: used ? 'ready' : 'used',
+        'events.confirmedAt': { $exists: false },
+      } as never,
+      used
+        ? { $set: { state: 'used', 'events.usedAt': new Date() } as never }
+        : { $set: { state: 'ready' }, $unset: { 'events.usedAt': '' } as never },
       { returnDocument: 'after' },
     );
     return this.orderOut(net, changed ?? d);
@@ -921,62 +1131,107 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
   private async games(net: ScopedDb, s: BenefitSettings, who: Person): Promise<RbGameDoc[]> {
     if (!s.chance || !who.country || !s.chanceCountries.includes(who.country)) return [];
     const now = new Date();
+    const running = new Set((await this.openCampaigns(net)).map((c) => c._id));
     return (
       await net.rb_games.find({ on: true, archivedAt: null }, { sort: { _id: 1 } }).toArray()
-    ).filter(
-      (g) => inBenefitCountry(g.countries, who.country) && benefitState(g, null, now) === 'live',
-    );
+    ).filter((g) => {
+      const state = benefitState(g, null, now);
+      return (
+        this.isFor(g, who) &&
+        (!g.campaignId || running.has(g.campaignId)) &&
+        (state === 'live' || (state === 'scheduled' && g.teaser))
+      );
+    });
   }
   /** Results that can come up for this person right now. The chances shown are these. */
   private openParts(
     g: RbGameDoc,
     shelf: Shelf,
-    who: Pick<Person, 'country'>,
+    who: Pick<Person, 'country' | 'panel'>,
     counts: Map<string, number>,
   ) {
     const now = new Date();
     return g.parts.filter((p) => {
       if (!p.on || p.weight <= 0 || (p.most !== null && p.won >= p.most)) return false;
+      if ((p.from && new Date(p.from) > now) || (p.to && new Date(p.to) <= now)) return false;
       if (!p.rewardId) return true;
       const r = shelf.rewards.find((x) => x._id === p.rewardId);
       return (
         !!r &&
         benefitState(r, shelf.left.get(r._id)!, now) === 'live' &&
-        inBenefitCountry(r.countries, who.country) &&
+        this.isFor(r, who) &&
         !(r.perPerson && (counts.get(r._id) ?? 0) >= r.perPerson)
       );
     });
   }
-  /** Turns somebody has now, after everything they took and the limits. */
-  private async turns(
-    net: ScopedDb,
-    g: RbGameDoc,
-    userId: string,
-    u: { usable: number; allowance: number },
-    s: BenefitSettings,
-  ) {
+  /**
+   * Turns somebody has now, after everything they took and the limits. The turns everybody gets
+   * once (`bonus`) are counted on their own, so they never use up a daily or an earned one.
+   */
+  private async turns(net: ScopedDb, g: RbGameDoc, o: Owner, u: Usable, s: BenefitSettings) {
     const now = new Date();
-    const mine = { userId, gameId: g._id, state: { $ne: 'failed' } };
-    const since = (at: Date) =>
-      net.rb_plays.countDocuments({ ...mine, at: { $gte: at } } as Filter<RbPlayDoc>);
-    const [all, day, week, month] = await Promise.all([
-      net.rb_plays.countDocuments(mine as Filter<RbPlayDoc>),
+    const mine = { userId: o.userId, gameId: g._id, state: { $ne: 'failed' } };
+    const count = (f: object) =>
+      net.rb_plays.countDocuments({ ...mine, ...f } as Filter<RbPlayDoc>);
+    const since = (at: Date) => count({ at: { $gte: at } });
+    const [all, extra, day, week, month] = await Promise.all([
+      count({}),
+      count({ turn: 'bonus' }),
       g.perDay ? since(startOf('day', now)) : 0,
       g.perWeek ? since(startOf('week', now)) : 0,
       g.perMonth ? since(startOf('month', now)) : 0,
     ]);
-    const earned =
-      g.turn === 'milestone'
-        ? benefitTurns(u.allowance, g.points, g.again) - all
-        : u.usable >= s.minBalance
-          ? Math.floor(u.usable / g.points)
-          : 0;
+    const bonus = Math.max(0, g.bonus - extra);
+    let base = 0;
+    /** activity: finished today. */
+    let finished = 0;
+    if (g.turn === 'milestone') base = benefitTurns(u.reached, g.points, g.again) - (all - extra);
+    else if (g.turn === 'points')
+      base = u.usable >= Math.max(s.minBalance, g.points) ? Math.floor(u.usable / g.points) : 0;
+    else if (g.turn === 'free')
+      base = (await count({ turn: 'free', at: { $gte: startOf(g.every, now) } })) ? 0 : 1;
+    else if (g.turn === 'activity') {
+      finished = await this.streaks.finishedOn(o, u.today);
+      base = finished >= g.needs && !(await count({ turn: 'activity', day: u.today })) ? 1 : 0;
+    }
+    base = Math.max(0, base);
     const limit = Math.min(
       g.perDay ? g.perDay - day : Infinity,
       g.perWeek ? g.perWeek - week : Infinity,
       g.perMonth ? g.perMonth - month : Infinity,
     );
-    return { earned: Math.max(0, earned), now: Math.max(0, Math.min(earned, limit)), all };
+    const earned = base + bonus;
+    // A turn that costs points comes last.
+    const kind: RbPlayDoc['turn'] = bonus && (g.turn === 'points' || !base) ? 'bonus' : g.turn;
+    return { earned, now: Math.max(0, Math.min(earned, limit)), kind, finished };
+  }
+  /** Why there is no turn right now, in words that say what to do. */
+  private noTurn(
+    g: RbGameDoc,
+    x: { into: number; once: boolean; finished: number },
+  ): NonNullable<BenefitGame['blocked']> {
+    const no = (why: NonNullable<BenefitGame['blocked']>['why'], text: string) => ({ why, text });
+    if (g.turn === 'milestone')
+      return x.once
+        ? no('none', 'You had your turn')
+        : no('points', `${said(g.points - x.into)} more points to your next turn`);
+    if (g.turn === 'points') return no('points', `One turn costs ${said(g.points)} points`);
+    if (g.turn === 'free')
+      return no(
+        'limit',
+        {
+          day: 'Your next free turn opens tomorrow',
+          week: 'Your next free turn opens on Monday',
+          month: 'Your next free turn opens next month',
+        }[g.every],
+      );
+    if (g.turn === 'activity') {
+      const more = g.needs - x.finished;
+      return more > 0
+        ? no('activity', `Finish ${more} more ${more === 1 ? 'activity' : 'activities'} today`)
+        : no('limit', 'You had today’s turn. Come back tomorrow');
+    }
+    return no('none', 'You used all your turns');
   }
   private async gameOut(
     net: ScopedDb,
@@ -985,15 +1240,24 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
     x: {
       s: BenefitSettings;
       who: Person;
-      u: { usable: number; allowance: number };
+      u: Usable;
       counts: Map<string, number>;
       suspended: boolean;
     },
   ): Promise<BenefitGame> {
     const open = this.openParts(g, shelf, x.who, x.counts);
-    const t = await this.turns(net, g, x.who.userId, x.u, x.s);
-    const into = x.u.allowance % g.points;
-    const once = !g.again && x.u.allowance >= g.points;
+    const now = new Date();
+    const t = await this.turns(
+      net,
+      g,
+      { tenantId: x.who.tenantId, userId: x.who.userId },
+      x.u,
+      x.s,
+    );
+    const into = x.u.reached % g.points;
+    const once = !g.again && x.u.reached >= g.points;
+    const soon = !!g.from && g.from > now;
+    const nextAt = g.turn === 'free' && !t.now && !soon ? nextOf(g.every, now) : null;
     const milestone = g.turn === 'milestone';
     const place = x.s.chanceClosed.some(
       (c) =>
@@ -1001,22 +1265,20 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
         [c.place, ...c.cities].some((p) => x.who.places.includes(p.toLowerCase())),
     );
     const no = (why: NonNullable<BenefitGame['blocked']>['why'], text: string) => ({ why, text });
-    const blocked = !x.s.redeem
-      ? no('off', 'Paused right now')
-      : place
-        ? no('place', 'Not available where you live')
-        : !open.some((p) => p.rewardId)
-          ? no('stock', 'All prizes are gone for now')
-          : (this.personBlock(x.s, x.who, x.suspended) ??
-            (t.now
-              ? null
-              : t.earned
-                ? no('limit', 'Your next turn opens later')
-                : milestone
-                  ? once
-                    ? no('none', 'You had your turn')
-                    : no('points', `${said(g.points - into)} more points to your next turn`)
-                  : no('points', `One turn costs ${said(g.points)} points`)));
+    const blocked = soon
+      ? no('soon', 'Coming soon')
+      : !x.s.redeem
+        ? no('off', 'Paused right now')
+        : place
+          ? no('place', 'Not available where you live')
+          : !open.some(partWins)
+            ? no('stock', 'All prizes are gone for now')
+            : (this.personBlock(x.s, x.who, x.suspended) ??
+              (t.now
+                ? null
+                : t.earned
+                  ? no('limit', 'Your next turn opens later')
+                  : this.noTurn(g, { into, once, finished: t.finished })));
     return {
       gameId: g._id,
       kind: g.kind,
@@ -1029,19 +1291,31 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       turn: g.turn,
       points: g.points,
       again: g.again,
+      every: g.every,
+      needs: g.needs,
       limits: { day: g.perDay, week: g.perWeek, month: g.perMonth },
       until: g.to?.toISOString() ?? null,
+      opensAt: soon ? iso(g.from) : null,
+      campaignId: g.campaignId,
+      nextAt: iso(nextAt),
       parts: benefitChances(open).map(({ part, percent }) => ({
         id: part.id,
         label: part.label,
         emoji: part.emoji,
         color: part.color,
         pictureId: part.pictureId,
-        prize: !!part.rewardId,
+        art: part.art,
+        points: part.points,
+        prize: partWins(part),
         percent,
       })),
-      turns: blocked && !['limit', 'points', 'none'].includes(blocked.why) ? 0 : t.now,
-      progress: milestone && !once ? { done: into, goal: g.points } : null,
+      turns: blocked && !['limit', 'points', 'none', 'activity'].includes(blocked.why) ? 0 : t.now,
+      progress:
+        milestone && !once
+          ? { done: into, goal: g.points }
+          : g.turn === 'activity'
+            ? { done: Math.min(t.finished, g.needs), goal: g.needs }
+            : null,
       blocked,
     };
   }
@@ -1060,6 +1334,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       partId: sealed ? null : p.partId,
       label: sealed ? null : p.label,
       won: sealed ? null : p.won,
+      points: sealed ? 0 : (p.prize ?? 0),
       orderId: sealed ? null : p.orderId,
     };
   }
@@ -1098,6 +1373,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       });
       if (now.blocked)
         throw new AppError('CONFLICT', now.blocked.text, { reason: now.blocked.why });
+      const turn = (await this.turns(net, g, o, u, s)).kind;
       let p: RbPlayDoc;
       try {
         p = await net.rb_plays.insertOne({
@@ -1106,8 +1382,9 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
           userId: who.userId,
           clientId: v.clientId,
           state: 'drawing',
-          turn: g.turn,
-          points: g.turn === 'points' ? g.points : 0,
+          turn,
+          day: u.today,
+          points: turn === 'points' ? g.points : 0,
           partId: null,
           label: null,
           rewardId: null,
@@ -1167,6 +1444,10 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       if (!paid) return this.failPlay(net, p, key);
     }
     const counts = await this.countsOf(net, p.userId);
+    const who = {
+      country: p.country,
+      panel: await this.panelOf(p.userId, await this.panel.member(p.userId)),
+    };
     const gone = new Set<string>();
     for (let i = 0; g && i < 20; i++) {
       // A prize that was already written down for this turn (a break right after it).
@@ -1189,7 +1470,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       }
       const shelf = await this.shelf(net);
       const fresh = (await net.rb_games.findOne({ _id: g._id })) ?? g;
-      const open = this.openParts(fresh, shelf, p, counts).filter(
+      const open = this.openParts(fresh, shelf, who, counts).filter(
         (x) => !x.rewardId || !gone.has(x.rewardId),
       );
       const of = open.reduce((n, x) => n + x.weight, 0);
@@ -1222,7 +1503,8 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
           label: part.label,
           rewardId: null,
           orderId: null,
-          won: false,
+          won: part.points > 0,
+          prize: part.points,
         });
       const r = shelf.rewards.find((x) => x._id === part.rewardId)!;
       const checks: BenefitCheck[] = r.delivery === 'manual' ? ['manual'] : [];
@@ -1271,14 +1553,27 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
   private async endPlay(
     net: ScopedDb,
     p: RbPlayDoc,
-    end: Pick<RbPlayDoc, 'partId' | 'label' | 'rewardId' | 'orderId' | 'won'>,
+    end: Pick<RbPlayDoc, 'partId' | 'label' | 'rewardId' | 'orderId' | 'won' | 'prize'>,
   ): Promise<RbPlayDoc> {
     const done = await net.rb_plays.findOneAndUpdate(
       { _id: p._id, state: 'drawing' },
       { $set: { ...end, state: p.kind === 'scratch' ? 'sealed' : 'open' } },
       { returnDocument: 'after' },
     );
-    return done ?? (await net.rb_plays.findOne({ _id: p._id }))!;
+    const p2 = done ?? (await net.rb_plays.findOne({ _id: p._id }))!;
+    // A scratch card brings its points when it is scratched: the balance would tell on it.
+    if (p2.state === 'open') await this.payPrize(net, p2);
+    return p2;
+  }
+  /** Points that were won, once: the sweep finishes it after a break. */
+  private async payPrize(net: ScopedDb, p: RbPlayDoc) {
+    if (!p.prize || p.paid) return;
+    const g = await net.rb_games.findOne({ _id: p.gameId }, { projection: { title: 1 } });
+    await this.points.prizeBenefit(
+      { tenantId: p.tenantId, userId: p.userId },
+      { key: `benefit-prize:${p._id}`, amount: p.prize, title: g?.title ?? 'A turn', ref: p._id },
+    );
+    await net.rb_plays.updateOne({ _id: p._id }, { $set: { paid: true } });
   }
   /** No result could be given: the turn doesn't count, and points come back. */
   private async failPlay(net: ScopedDb, p: RbPlayDoc, key: string): Promise<RbPlayDoc> {
@@ -1310,6 +1605,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
     );
     const p = opened ?? (await net.rb_plays.findOne({ _id: id, userId: who, state: 'open' }));
     if (!p) throw notFound('Card');
+    await this.payPrize(net, p);
     if (p.orderId) await net.rb_orders.updateOne({ _id: p.orderId }, { $unset: { hidden: '' } });
     if (opened?.won && opened.label)
       await this.tell(
@@ -1341,6 +1637,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
   async tick(now = new Date()) {
     await this.finishCutOff(now);
     await this.runOut(now);
+    await this.announce();
     await this.tellNew();
   }
   /** What a restart left half done. */
@@ -1376,6 +1673,14 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       (d) => this.giveBack(net, d),
     );
     await each(
+      await net.rb_plays
+        .find({ state: 'open', prize: { $gt: 0 }, paid: { $ne: true }, at: old } as never, {
+          limit: 100,
+        })
+        .toArray(),
+      (p) => this.payPrize(net, p),
+    );
+    await each(
       await net.rb_plays.find({ state: 'failed', back: 'due', at: old }, { limit: 100 }).toArray(),
       (p) => this.playBack(net, p),
     );
@@ -1405,7 +1710,49 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       await this.tellOrder(d, s.texts.expiring, { days });
     }
   }
-  /** Members hear about a new reward only when MADP pressed the button for it, lot by lot. */
+  /** Rewards MADP published with a notice: told once, in the moment they are really open. */
+  private async announce() {
+    if (!(await this.state()).value.enabled) return;
+    const net = await this.network.net();
+    if (!(await net.rb_rewards.findOne({ 'notify.on': true, tell: null, on: true } as never)))
+      return;
+    const shelf = await this.shelf(net);
+    const now = new Date();
+    for (const r of shelf.rewards)
+      if (
+        r.notify?.on &&
+        !r.tell &&
+        !r.prizeOnly &&
+        benefitState(r, shelf.left.get(r._id)!, now) === 'live'
+      )
+        await net.rb_rewards.updateOne({ _id: r._id, tell: null } as never, {
+          $set: { tell: { state: 'waiting', after: '', busyUntil: null, told: 0 } },
+        });
+  }
+  /** Who a notice goes to, as part of the question for the profiles. */
+  private async audienceQuery(a: BenefitAudience | undefined): Promise<object[]> {
+    const adults = { panel: { $ne: null }, 'panel.state': 'listed', 'panel.audience': 'adult' };
+    if (!a || (!a.groups.length && !a.others && !a.people.length))
+      return [{ $or: [{ panel: null }, adults] }];
+    const accounts = a.people.length
+      ? await this.store.accounts
+          .find({ $or: a.people.map(({ panel, externalUserId }) => ({ panel, externalUserId })) })
+          .toArray()
+      : [];
+    const persons = accounts.length
+      ? await this.store.people.find({ _id: { $in: accounts.map((x) => x.personId) } }).toArray()
+      : [];
+    return [
+      {
+        $or: [
+          ...(a.others ? [{ panel: null }] : []),
+          ...(a.groups.length ? [{ ...adults, 'panel.groups': { $in: a.groups } }] : []),
+          { ...adults, userId: { $in: persons.map((p) => p.userId) } },
+        ],
+      },
+    ];
+  }
+  /** Members hear about a new reward only when MADP asked for it, lot by lot. */
   async tellNew() {
     const net = await this.network.net();
     const s = (await this.state()).value;
@@ -1423,7 +1770,9 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       );
       if (!r?.tell) return;
       let after = r.tell.after;
-      const text = fill(s.texts.fresh, { reward: r.title });
+      const text = fill(r.notify?.text || s.texts.fresh, { reward: r.title });
+      const title = r.notify?.title || 'Rewards & Benefits';
+      const meant = await this.audienceQuery(r.audience);
       const key = `benefitnew:${r._id}`;
       for (;;) {
         const lot = await net.network_profiles
@@ -1439,7 +1788,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
                     },
                   }
                 : {}),
-              $or: [{ panel: null }, { 'panel.state': 'listed', 'panel.audience': 'adult' }],
+              $and: meant,
             } as never,
             { sort: { userId: 1 }, limit: TELL_LOT, projection: { userId: 1 } },
           )
@@ -1471,9 +1820,9 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
               key,
               actorId: 'sampconnect',
               actorName: 'Rewards & Benefits',
-              preview: text,
+              preview: r.notify?.title ? `${title}: ${text}` : text,
               push: {
-                title: 'Rewards & Benefits',
+                title,
                 body: text,
                 data: { type: 'network', space: 'network', kind: 'benefit_news', messageId: key },
               },
@@ -1500,11 +1849,11 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
     if (!p || p.suspendedAt) return;
     const country = p.discovery?.country?.toUpperCase() ?? null;
     const u = await this.points.usable(o, startedAt, s.oldPoints);
-    const who = { country } as Person;
+    const who = { country, panel: await this.panelOf(o.userId, m) } as Person;
     for (const g of await this.games(net, s, who)) {
-      if (g.turn !== 'milestone') continue;
-      const n = benefitTurns(u.allowance, g.points, g.again);
-      if (n > benefitTurns(u.allowance - points, g.points, g.again))
+      if (g.turn !== 'milestone' || (g.from && g.from > new Date())) continue;
+      const n = benefitTurns(u.reached, g.points, g.again);
+      if (n > benefitTurns(u.reached - points, g.points, g.again))
         await this.tell(
           o.userId,
           'benefit_news',
@@ -1519,7 +1868,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
           !r.prizeOnly &&
           r.points > u.usable - points &&
           r.points <= u.usable &&
-          inBenefitCountry(r.countries, country) &&
+          this.isFor(r, who) &&
           benefitState(r, shelf.left.get(r._id)!, new Date()) === 'live',
       )
       .sort((a, b) => b.points - a.points)[0];
