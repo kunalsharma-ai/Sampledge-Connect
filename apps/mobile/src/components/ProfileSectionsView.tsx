@@ -268,22 +268,27 @@ export function ProfileSectionsView({ p }: { p: RichProfile }) {
         </Card>
       ) : null}
 
-      {!hid('work') && s.featured.length ? (
+      {!hid('work') && s.featured.some((f) => f.url) ? (
         <Card title="Featured" icon="star-outline" delay={250}>
-          {s.featured.map((f) => (
-            <Pressable
-              key={f.id}
-              onPress={() => open(f.url)}
-              accessibilityRole="link"
-              style={[styles.featured, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}
-            >
-              <Text variant="bodyStrong">{f.title}</Text>
-              <Text variant="meta" tone="muted" numberOfLines={1}>
-                {f.description ? `${f.description} · ` : ''}
-                {host(f.url)}
-              </Text>
-            </Pressable>
-          ))}
+          {s.featured.map((f) =>
+            f.url ? (
+              <Pressable
+                key={f.id}
+                onPress={() => open(f.url!)}
+                accessibilityRole="link"
+                style={[
+                  styles.featured,
+                  { backgroundColor: c.surfaceRaised, borderColor: c.border },
+                ]}
+              >
+                <Text variant="bodyStrong">{f.title}</Text>
+                <Text variant="meta" tone="muted" numberOfLines={1}>
+                  {f.description ? `${f.description} · ` : ''}
+                  {host(f.url)}
+                </Text>
+              </Pressable>
+            ) : null,
+          )}
         </Card>
       ) : null}
 

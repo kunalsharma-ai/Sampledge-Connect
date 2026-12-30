@@ -5,6 +5,9 @@ import {
   withoutInternalRole,
 } from './internal-roles.js';
 import { CoverFramingSchema, type CoverInfo } from './profile-cover.js';
+import type { ShownAttribute } from './profile-attributes.js';
+import type { ShownBadge } from './profile-badge.js';
+import type { ShownBasic } from './profile-basics.js';
 
 /**
  * Rich profiles (banner, mood, birthday, socials, per-field privacy). The same shape works in an
@@ -90,6 +93,10 @@ export const PROFILE_FIELDS = [
   'interests',
   'projects',
   'awards',
+  'attributes',
+  'publications',
+  'volunteer',
+  'availability',
 ] as const;
 export type ProfileField = (typeof PROFILE_FIELDS)[number];
 
@@ -121,6 +128,13 @@ export const PROFILE_FIELD_LABELS: Record<ProfileField, { label: string; hint: s
   interests: { label: 'Interests', hint: 'Hobbies and things you love' },
   projects: { label: 'Projects and portfolio', hint: 'Your CareerSpace portfolio' },
   awards: { label: 'Awards and achievements', hint: 'Awards, training and recognition' },
+  attributes: { label: 'Attributes', hint: 'The words that say who you are, and their tags' },
+  publications: { label: 'Publications', hint: 'Articles, papers and books you wrote' },
+  volunteer: { label: 'Volunteer experience', hint: 'What you do for others' },
+  availability: {
+    label: 'Availability',
+    hint: 'What work you look for, freelance and networking preferences',
+  },
 };
 
 export const ProfilePrivacySchema = z.object({
@@ -142,6 +156,10 @@ export const ProfilePrivacySchema = z.object({
   interests: ProfileAudienceSchema,
   projects: ProfileAudienceSchema,
   awards: ProfileAudienceSchema,
+  attributes: ProfileAudienceSchema,
+  publications: ProfileAudienceSchema,
+  volunteer: ProfileAudienceSchema,
+  availability: ProfileAudienceSchema,
 });
 export type ProfilePrivacy = z.infer<typeof ProfilePrivacySchema>;
 
@@ -164,6 +182,10 @@ export const DEFAULT_PROFILE_PRIVACY: ProfilePrivacy = {
   interests: 'everyone',
   projects: 'everyone',
   awards: 'everyone',
+  attributes: 'everyone',
+  publications: 'everyone',
+  volunteer: 'everyone',
+  availability: 'connections',
 };
 
 /**
@@ -599,8 +621,17 @@ export type Language = z.infer<typeof LanguageSchema>;
 export const FeaturedSchema = z.object({
   id: ItemId,
   title: req(100),
-  url: UrlSchema,
+  /** null: it points at a part of the profile (`ref`), not at a page. */
+  url: UrlSchema.nullable(),
   description: opt(200),
+  /** An item of this profile. It shows only to people who may see that part. */
+  ref: z
+    .object({
+      type: z.enum(['project', 'award', 'certification', 'publication', 'experience']),
+      id: ItemId,
+    })
+    .nullable()
+    .optional(),
 });
 export type Featured = z.infer<typeof FeaturedSchema>;
 
@@ -728,6 +759,113 @@ export const AwardSchema = z.object({
   url: UrlSchema.nullable(),
 });
 export type Award = z.infer<typeof AwardSchema>;
+
+export const PublicationSchema = z.object({
+  id: ItemId,
+  title: req(200),
+  publisher: opt(120),
+  date: MonthYearSchema.nullable(),
+  /** Other people who wrote it, as text. */
+  authors: opt(300),
+  description: opt(1000),
+  url: UrlSchema.nullable(),
+});
+export type Publication = z.infer<typeof PublicationSchema>;
+
+export const VolunteerSchema = z
+  .object({
+    id: ItemId,
+    role: req(100)
+      .transform(withoutInternalRole)
+      .pipe(z.string().min(1, 'Write what you do there, for example “Teacher”')),
+    organization: req(120),
+    cause: opt(60),
+    start: MonthYearSchema.nullable(),
+    /** null: still doing it. */
+    end: MonthYearSchema.nullable(),
+    description: opt(1000),
+  })
+  .refine(
+    (v) => !v.start || !v.end || before(v.start, v.end),
+    'The end date is before the start date',
+  );
+export type Volunteer = z.infer<typeof VolunteerSchema>;
+
+export const IndustryExperienceSchema = z.object({
+  industry: req(80),
+  years: z.number().int().min(0).max(70),
+});
+export type IndustryExperience = z.infer<typeof IndustryExperienceSchema>;
+
+export const JOB_SEARCH_STATES = ['active', 'open', 'closed'] as const;
+export const JOB_SEARCH_LABELS: Record<(typeof JOB_SEARCH_STATES)[number], string> = {
+  active: 'Looking for a job now',
+  open: 'Open to a good offer',
+  closed: 'Not looking',
+};
+export const FREELANCE_STATES = ['available', 'limited', 'no'] as const;
+export const FREELANCE_LABELS: Record<(typeof FREELANCE_STATES)[number], string> = {
+  available: 'Available for freelance work',
+  limited: 'A few hours a week',
+  no: 'Not available',
+};
+export const START_CHOICES = ['now', '2_weeks', '1_month', '2_months', '3_months'] as const;
+export const START_LABELS: Record<(typeof START_CHOICES)[number], string> = {
+  now: 'Right away',
+  '2_weeks': 'In 2 weeks',
+  '1_month': 'In 1 month',
+  '2_months': 'In 2 months',
+  '3_months': 'In 3 months or later',
+};
+export const NETWORKING_CHOICES = [
+  'networking',
+  'collaboration',
+  'partnerships',
+  'mentoring',
+  'finding_mentor',
+  'consulting',
+  'speaking',
+  'research',
+] as const;
+export const NETWORKING_LABELS: Record<(typeof NETWORKING_CHOICES)[number], string> = {
+  networking: 'Meeting new people',
+  collaboration: 'Working together on projects',
+  partnerships: 'Business partnerships',
+  mentoring: 'Mentoring others',
+  finding_mentor: 'Finding a mentor',
+  consulting: 'Consulting',
+  speaking: 'Speaking at events',
+  research: 'Research',
+};
+export const WORKPLACE_LABELS: Record<(typeof WORKPLACE_TYPES)[number], string> = {
+  on_site: 'On-site',
+  hybrid: 'Hybrid',
+  remote: 'Remote',
+};
+/** Career preferences, job and freelance availability, networking preferences. */
+export const CareerAvailabilitySchema = z.object({
+  jobSearch: z.enum(JOB_SEARCH_STATES),
+  roles: z.array(req(60)).max(5),
+  employmentTypes: z.array(z.enum(EMPLOYMENT_TYPES)).max(EMPLOYMENT_TYPES.length),
+  workplaces: z.array(z.enum(WORKPLACE_TYPES)).max(3),
+  locations: z.array(req(80)).max(5),
+  start: z.enum(START_CHOICES).nullable(),
+  freelance: z.enum(FREELANCE_STATES),
+  freelanceNote: opt(200),
+  networking: z.array(z.enum(NETWORKING_CHOICES)).max(NETWORKING_CHOICES.length),
+});
+export type CareerAvailability = z.infer<typeof CareerAvailabilitySchema>;
+export const EMPTY_AVAILABILITY: CareerAvailability = {
+  jobSearch: 'closed',
+  roles: [],
+  employmentTypes: [],
+  workplaces: [],
+  locations: [],
+  start: null,
+  freelance: 'no',
+  freelanceNote: null,
+  networking: [],
+};
 
 // ─── Profile modes: CareerSpace + SocialSphere ──────────────────────────────
 
@@ -1092,6 +1230,16 @@ export interface ProfileSections {
   projects: PortfolioProject[];
   /** Awards, training, competitions and recognition (privacy: awards). */
   awards: Award[];
+  /** Articles, papers, books (privacy: publications). */
+  publications: Publication[];
+  /** (privacy: volunteer) */
+  volunteer: Volunteer[];
+  /** Industries worked in, with the years (privacy: work). */
+  industryExperience: IndustryExperience[];
+  /** What they are specialised in (privacy: work). */
+  specialisations: string[];
+  /** Career, freelance and networking preferences (privacy: availability). */
+  availability: CareerAvailability | null;
 }
 
 export const EMPTY_PROFILE_SECTIONS: ProfileSections = {
@@ -1115,6 +1263,11 @@ export const EMPTY_PROFILE_SECTIONS: ProfileSections = {
   skillCategories: {},
   projects: [],
   awards: [],
+  publications: [],
+  volunteer: [],
+  industryExperience: [],
+  specialisations: [],
+  availability: null,
 };
 
 /** Which privacy part each section belongs to. */
@@ -1139,6 +1292,11 @@ export const SECTION_FIELD: Record<keyof ProfileSections, ProfileField> = {
   skillCategories: 'skills',
   projects: 'projects',
   awards: 'awards',
+  publications: 'publications',
+  volunteer: 'volunteer',
+  industryExperience: 'work',
+  specialisations: 'work',
+  availability: 'availability',
 };
 
 /** Experience newest first: current roles, then by end and start date. */
@@ -1217,6 +1375,12 @@ export interface RichProfile {
   endorsements?: SkillEndorsement[];
   /** Signed links for profile files (project media, company logos) the viewer may see, by id. */
   media?: Record<string, { url: string; mimeType: string }>;
+  /** Attributes the viewer may see, the main one first (docs/profiles.md → Attributes). */
+  attributes?: ShownAttribute[];
+  /** The status badge under the photo, when it is on and the viewer may see it. */
+  badge?: ShownBadge | null;
+  /** Lines of the basic information this person opened to the viewer. */
+  basics?: ShownBasic[];
 }
 
 export interface ProfileIdentity {
@@ -1328,6 +1492,18 @@ export const UpdateRichProfileSchema = z
       .refine((a) => a.filter((p) => p.featured).length <= 3, 'Feature up to 3 projects')
       .optional(),
     awards: z.array(AwardSchema).max(30).optional(),
+    publications: z.array(PublicationSchema).max(30).optional(),
+    volunteer: z.array(VolunteerSchema).max(20).optional(),
+    industryExperience: z
+      .array(IndustryExperienceSchema)
+      .max(10)
+      .refine(
+        (a) => new Set(a.map((x) => x.industry.toLowerCase())).size === a.length,
+        'Each industry once',
+      )
+      .optional(),
+    specialisations: uniqueText(80, 15).optional(),
+    availability: CareerAvailabilitySchema.nullable().optional(),
     /** CareerSpace / SocialSphere settings (default mode, photo per mode). */
     modes: ProfileModesPatchSchema.optional(),
     privacy: ProfilePrivacySchema.partial().optional(),
@@ -1405,9 +1581,12 @@ export function sectionsPatch(
     experience: (v) => v.filter((e) => e.title.trim() || e.company.trim()),
     education: (v) => v.filter((e) => e.school.trim()),
     certifications: (v) => v.filter((c) => c.name.trim()),
-    featured: (v) => v.filter((f) => f.title.trim() || f.url.trim()),
+    featured: (v) => v.filter((f) => f.title.trim() || f.url?.trim()),
     projects: (v) => v.filter((p) => p.title.trim()),
     awards: (v) => v.filter((a) => a.title.trim()),
+    publications: (v) => v.filter((a) => a.title.trim()),
+    volunteer: (v) => v.filter((a) => a.role.trim() || a.organization.trim()),
+    industryExperience: (v) => v.filter((a) => a.industry.trim()),
     openToWork: (v) => (v && (v.enabled || v.roles.length) ? v : null),
     place: (v) => (v && (v.country || v.region?.trim() || v.city?.trim()) ? v : null),
   };
@@ -1436,6 +1615,11 @@ const SECTION_NAMES: Record<string, string> = {
   skillCategories: 'Skills',
   projects: 'Projects',
   awards: 'Awards',
+  publications: 'Publications',
+  volunteer: 'Volunteer experience',
+  industryExperience: 'Industry experience',
+  specialisations: 'Specialisations',
+  availability: 'Availability',
 };
 
 /** Why a sections patch would be refused, in words, or null when it is fine. */

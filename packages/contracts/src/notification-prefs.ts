@@ -103,6 +103,7 @@ export const NOTIFICATION_CATEGORY_IDS = [
   'live',
   'live_stage',
   'live_events',
+  'jobs',
   'streaks',
   'achievements',
   'communities',
@@ -326,6 +327,15 @@ export const NOTIFICATION_CATEGORIES: readonly NotificationCategoryInfo[] = [
     generic: 'Upcoming broadcast',
     name: 'Vibe Live plans and replays',
     description: 'Planned broadcasts, reminders before they start, and new replays.',
+    tone: 'tone-note',
+  },
+  {
+    id: 'jobs',
+    group: 'social',
+    generic: 'News about a job',
+    name: 'Jobs',
+    description:
+      'New jobs that fit what your badge says you look for, applications, answers and comments.',
     tone: 'tone-note',
   },
   {
@@ -726,6 +736,7 @@ const KIND_CATEGORY: Partial<
 /** Kinds other features add (streaks, rewards, communities, announcements) by name pattern. */
 const KIND_PREFIX_CATEGORY: [string, NotificationCategory][] = [
   ['streak_', 'streaks'],
+  ['job_', 'jobs'],
   ['reward_', 'achievements'],
   ['level_', 'achievements'],
   ['badge_', 'achievements'],

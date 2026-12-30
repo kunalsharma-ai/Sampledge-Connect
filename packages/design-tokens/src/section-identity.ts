@@ -36,6 +36,7 @@ export type SectionKey =
   | 'admin'
   | 'platform'
   | 'people'
+  | 'jobs'
   | 'communities'
   | 'notifications'
   | 'profile'
@@ -280,6 +281,12 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     work: { from: '#BE123C', via: '#FB7185', to: '#F59E0B' },
     motion: 'sparkle',
     scene: 'spark',
+  },
+  jobs: {
+    vibe: 'Trusted blue to teal, a door that opens',
+    work: { from: '#1D4ED8', via: '#0891B2', to: '#2DD4BF' },
+    motion: 'float',
+    scene: 'blocks',
   },
   communities: {
     vibe: 'Cyan to indigo, a connected constellation',

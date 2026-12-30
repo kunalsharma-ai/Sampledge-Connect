@@ -36,6 +36,8 @@ export interface PanelPersonDoc {
   terms?: { version: string; at: Date; via: string } | null;
   /** They deleted their account here. MADP does not make it again; only they can start again. */
   deletedAt?: Date | null;
+  /** When MADP last sent the answers of their panel's basic profile (docs/panel-network.md). */
+  basicsAt?: Date | null;
   /** MADP switched SampConnect on for this teen. */
   teenAccess?: boolean;
   /** When everything of the account was gone. */

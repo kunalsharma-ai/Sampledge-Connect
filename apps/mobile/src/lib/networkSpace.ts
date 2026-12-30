@@ -81,6 +81,7 @@ export const NETWORK_SCOPES: NetworkScope[] = [
   'posts',
   'prospects',
   'recentSearches',
+  'savedSearches',
   'config',
 ];
 
@@ -106,6 +107,7 @@ const SCOPE_PATHS: Record<NetworkScope, RegExp> = {
   prospects: /^\/v1\/network\/(prospects|invites\/personal)/,
   /** Recent People searches under the search bar (docs/discovery.md → Search bar). */
   recentSearches: /^\/v1\/network\/recent-searches/,
+  savedSearches: /^\/v1\/network\/saved-searches/,
   /** The Console changed the section: its name, parts or limits. */
   config: /^\/v1\/network\/(config|link|me$|suggestions|active)/,
 };

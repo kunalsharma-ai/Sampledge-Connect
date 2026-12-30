@@ -980,11 +980,7 @@ export class NetworkService {
           !!mine?.parts.requiredMessages && !!o.privacy.requireMessage && !me?.panel && !o.panel,
         askAgainAt: connection === 'none' ? (waits.get(o.userId)?.toISOString() ?? null) : null,
         canFollow:
-          !!mine?.parts.follow &&
-          !blocked &&
-          o.privacy.allowFollowers &&
-          o.userId !== meId &&
-          !me?.panel === !o.panel,
+          !!mine?.parts.follow && !blocked && o.privacy.allowFollowers && o.userId !== meId,
         // Connections, and your followers (network-rules.ts assertCanDm, issue #199).
         canMessage:
           (connection === 'connected' ||
@@ -1817,8 +1813,6 @@ export class NetworkService {
         this.requireProfile(targetId),
       ]);
       if ((await this.hiddenFor(ctx.userId)).has(targetId)) throw notFound('Person');
-      if (!(await this.panel.sameSide(ctx.userId, targetId)))
-        throw forbidden('Connect with this person instead');
       if (!other.privacy.allowFollowers) throw forbidden('This person does not accept followers');
       const reason = await this.policy.pairBlockedReason(me, other);
       if (reason) throw forbidden(reason);

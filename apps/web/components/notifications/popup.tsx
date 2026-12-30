@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { motion, useReducedMotion, type TargetAndTransition, type Transition } from 'motion/react';
 import {
+  BriefcaseBusiness,
   AlarmClock,
   AtSign,
   Bell,
@@ -54,6 +55,7 @@ export const KIND_META: Record<
   connections: { icon: UserPlus, from: '#0EA5E9', to: '#2563EB' },
   followers: { icon: UserRoundPlus, from: '#6366F1', to: '#0EA5E9' },
   reactions: { icon: Heart, from: '#EC4899', to: '#F43F5E' },
+  jobs: { icon: BriefcaseBusiness, from: '#2563EB', to: '#0D9488' },
   comments: { icon: MessageSquare, from: '#8B5CF6', to: '#A855F7' },
   shares: { icon: Repeat2, from: '#6366F1', to: '#3B82F6' },
   posts: { icon: Newspaper, from: '#64748B', to: '#334155' },

@@ -1,16 +1,28 @@
 import { Injectable } from '@nestjs/common';
 import type { Filter } from 'mongodb';
+import type { z } from 'zod';
 import {
   ConnectPeopleQuerySchema,
   INTEREST_GROUPS,
   NETWORK_TOPICS,
   NEW_MEMBER_DAYS,
+  PEOPLE_FILTERS,
+  PEOPLE_SEGMENTS,
+  PeopleFilterShape,
+  PeopleOptionsQuerySchema,
+  countryByCode,
+  readSearch,
+  singular,
   type ConnectPeoplePage,
   type ConnectPeopleQuery,
   type PeopleGroup,
   type PeopleShelves,
+  type PeopleOption,
+  type PeopleOptionsQuery,
+  type PeopleSetup,
+  type SearchIntent,
 } from '@sampledge/contracts';
-import { AppError, parse } from '../common/errors.js';
+import { AppError, forbidden, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { NetworkProfileDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
@@ -18,6 +30,8 @@ import { nearMark, plainWords, visibleCard } from './discovery-index.js';
 import { NetworkSettingsService } from './network-settings.service.js';
 import { PresenceService } from '../presence/presence.service.js';
 import { PanelAccess } from '../panel-network/panel-access.js';
+import { ProfileIdentityService } from '../directory/profile-identity.service.js';
+import { JobsService } from '../jobs/jobs.service.js';
 import { NetworkService } from './network.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
 
@@ -34,6 +48,74 @@ const OPEN = {
   'privacy.discoverableInSearch': { $ne: false },
   'privacy.discoverableByName': { $ne: false },
 };
+/** Filters of the panel that MADP can take away; the older ones have their own switches. */
+const NEW_FILTERS = Object.keys(PeopleFilterShape).filter(
+  (k): k is Exclude<keyof typeof PeopleFilterShape, 'segment'> => k !== 'segment',
+);
+/** So many people are put in the best order; after that it is worth another word. */
+const BEST_OF = 500;
+const mark = (prefix: string, list: string[]) =>
+  list.length
+    ? [{ 'directory.words': { $in: list.map((v) => `${prefix}${v.toLowerCase()}`) } }]
+    : [];
+/** Where the values of a filter come from: the public mark, the value and how it is written. */
+const OPTION_SOURCE: Record<PeopleOptionsQuery['field'], [string, string, string]> = {
+  countries: [':n:', 'discovery.country', 'discovery.country'],
+  regions: [':r:', 'discovery.region', 'discovery.d.region'],
+  cities: [':c:', 'discovery.city', 'discovery.d.city'],
+  industries: [':ind:', 'discovery.industry', 'discovery.d.industry'],
+  experience: [':e:', 'discovery.basics.experience', 'discovery.basics.experience'],
+  languages: [':l:', 'discovery.basics.preferredLanguage', 'discovery.basics.preferredLanguage'],
+  skills: [':k:', '', ''],
+};
+/** A badge that is over is no status any more, whatever the index still says. */
+const badgeOn = () => ({
+  $or: [{ 'discovery.badge.until': null }, { 'discovery.badge.until': { $gt: new Date() } }],
+});
+const statusFilter = (list: string[]): object => ({
+  $or: [
+    { $and: [{ 'directory.words': { $in: list.map((m) => `:b:${m}`) } }, badgeOn()] },
+    ...(list.includes('open_to_work') ? [{ 'directory.words': ':w:open_to_work' }] : []),
+  ],
+});
+/** One part of what somebody typed: its words, or what they mean. */
+const termFilter = (t: SearchIntent['terms'][number]): object => {
+  const words = t.words.flatMap(plainWords).map(singular);
+  const said = {
+    $and: words.map((w) => ({ 'directory.words': new RegExp(`^${escapeRe(w)}`) })),
+  };
+  return {
+    $or: [
+      ...(words.length ? [said] : []),
+      ...(t.status ? [statusFilter([t.status])] : []),
+      ...(t.country ? [{ 'directory.words': `:n:${t.country.toLowerCase()}` }] : []),
+    ],
+  };
+};
+/** The panel of filters. Several values of one filter mean any of them. */
+function filtersOf(q: z.output<typeof ConnectPeopleQuerySchema>): object[] {
+  const cc = q.countries.map((c) => c.toLowerCase());
+  const within = (prefix: string, list: string[]) =>
+    cc.length
+      ? mark(
+          prefix,
+          cc.flatMap((c) => list.map((v) => `${c}:${v}`)),
+        )
+      : [];
+  return [
+    ...(q.segment ? [{ 'directory.words': `:g:${q.segment}` }] : []),
+    ...mark(':n:', q.countries),
+    ...within(':r:', q.regions),
+    ...within(':c:', q.cities),
+    ...mark(':a:', q.attributes),
+    ...(q.status.length ? [statusFilter(q.status)] : []),
+    ...mark(':ind:', q.industries),
+    ...mark(':e:', q.experience),
+    ...mark(':k:', q.skills),
+    ...mark(':l:', q.languages),
+    ...(q.verified ? [{ 'directory.words': ':verified' }] : []),
+  ];
+}
 /** The interests the app itself offers. */
 const OPEN_INTERESTS = new Set(
   [...INTEREST_GROUPS.flatMap((g) => g.items), ...Object.values(NETWORK_TOPICS).flat()]
@@ -56,6 +138,8 @@ export class PeopleDirectoryService {
     private readonly console: NetworkSettingsService,
     private readonly presence: PresenceService,
     private readonly panels: PanelAccess,
+    private readonly identity: ProfileIdentityService,
+    private readonly jobs: JobsService,
   ) {}
   private off: { at: number; ids: string[] } | null = null;
 
@@ -150,10 +234,15 @@ export class PeopleDirectoryService {
     const net = await this.network.assertNetwork(ctx);
     const me = q.groups.length ? await this.network.requireProfile(ctx.userId) : null;
     const groups = me ? await Promise.all(q.groups.map((g) => this.groupFilter(me, g))) : [];
+    const options = await this.identity.options();
+    if (q.segment && !options.segments.includes(q.segment))
+      return { items: [], total: 0, next: null };
+    if (NEW_FILTERS.some((f) => q[f]?.length && !options.peopleFilters.includes(f)))
+      throw forbidden('This filter is not in use');
     if (groups.includes(null)) return { items: [], total: 0, next: null };
 
+    const intent = readSearch(q.q);
     const wanted = [
-      ...plainWords(q.q),
       ...plainWords(q.title).map((w) => `t:${w}`),
       ...plainWords(q.company).map((w) => `c:${w}`),
       ...plainWords(q.interest).map((w) => `i:${w}`),
@@ -166,7 +255,7 @@ export class PeopleDirectoryService {
       ...(await this.listed(ctx.userId)),
       // Listing everyone shows who may be found by name and in search; who turned one of them off
       // is only found by the other (discovery-index.ts → directoryWords).
-      ...(wanted.length ? [] : [OPEN]),
+      ...(wanted.length || intent.terms.length ? [] : [OPEN]),
       ...(q.letter
         ? [
             {
@@ -175,9 +264,12 @@ export class PeopleDirectoryService {
           ]
         : []),
       ...wanted.map((w) => ({ 'directory.words': new RegExp(`^${escapeRe(w)}`) })),
+      ...intent.terms.map(termFilter),
+      ...filtersOf(q),
       ...(groups as object[]),
     ];
-    const newest = q.sort === 'newest';
+    if (q.sort === 'best' && intent.terms.length) return this.best(ctx.userId, base, q);
+    const newest = q.sort !== 'name';
     const and = [...base, ...(q.cursor ? [this.after(q.cursor, newest)] : [])];
     const where = (list: object[]) => ({ $and: list }) as Filter<NetworkProfileDoc>;
     const [rows, total] = await Promise.all([
@@ -206,20 +298,146 @@ export class PeopleDirectoryService {
     };
   }
 
+  /** Who fits the words best first: the name, then who they say they are, then the rest. */
+  private async best(
+    meId: string,
+    base: object[],
+    q: z.output<typeof ConnectPeopleQuerySchema>,
+  ): Promise<ConnectPeoplePage> {
+    const net = await this.network.net();
+    const at = q.cursor ? Number(/^best:(\d{1,4})$/.exec(q.cursor)?.[1] ?? NaN) : 0;
+    if (Number.isNaN(at))
+      throw new AppError('VALIDATION_FAILED', 'Start again from the first page');
+    const where = { $and: base } as Filter<NetworkProfileDoc>;
+    const [rows, total] = await Promise.all([
+      net.network_profiles
+        .find(where, {
+          sort: { 'directory.since': -1, userId: 1 },
+          limit: BEST_OF,
+          projection: { userId: 1, 'directory.sort': 1, 'directory.words': 1 },
+        })
+        .toArray(),
+      q.cursor ? null : net.network_profiles.countDocuments(where),
+    ]);
+    const words = plainWords(q.q).map(singular);
+    const score = (p: (typeof rows)[number]) => {
+      const names = (p.directory?.sort ?? '').split(' ');
+      const all = p.directory?.words ?? [];
+      return words.reduce(
+        (n, w) =>
+          n +
+          (names.some((x) => x === w) ? 8 : names.some((x) => x.startsWith(w)) ? 5 : 0) +
+          (all.some((x) => x.startsWith(`t:${w}`)) ? 4 : 0) +
+          (all.some((x) => x.startsWith(`i:${w}`)) ? 1 : 0),
+        all.includes(':verified') ? 0.5 : 0,
+      );
+    };
+    const ranked = rows
+      .map((p, i) => ({ id: p.userId, i, s: score(p) }))
+      .sort((a, b) => b.s - a.s || a.i - b.i)
+      .map((x) => x.id);
+    const ids = ranked.slice(at, at + q.limit);
+    const page = await net.network_profiles.find({ userId: { $in: ids } }).toArray();
+    page.sort((a, b) => ids.indexOf(a.userId) - ids.indexOf(b.userId));
+    return {
+      items: await this.cards(meId, page),
+      total,
+      next: at + q.limit < ranked.length ? `best:${at + q.limit}` : null,
+    };
+  }
+
+  /** GET /v1/connect/people/setup */
+  async setup(ctx: TenantContext): Promise<PeopleSetup> {
+    await this.network.assertNetwork(ctx);
+    const o = await this.identity.options();
+    const member = await this.panels.isMember(ctx.userId);
+    return {
+      segments: PEOPLE_SEGMENTS.filter((s) => o.segments.includes(s)),
+      // Panel members have no companies on their profiles.
+      filters: PEOPLE_FILTERS.filter(
+        (f) => o.peopleFilters.includes(f) && !(member && f === 'company'),
+      ),
+      attributes: o.attributes
+        .filter((a) => a.active && o.segments.includes(a.group))
+        .map(({ id, label, group, words }) => ({ id, label, group, words })),
+    };
+  }
+
+  /** GET /v1/connect/people/options: what there is to choose, from what people show to everyone. */
+  async options(ctx: TenantContext, query: unknown): Promise<PeopleOption[]> {
+    const q = parse(PeopleOptionsQuerySchema, query as PeopleOptionsQuery);
+    await this.console.assertPart(ctx.userId, 'discovery');
+    await this.rateLimit.consume('network_typeahead', ctx.userId);
+    if (!(await this.identity.options()).peopleFilters.includes(q.field))
+      throw forbidden('This filter is not in use');
+    const net = await this.network.assertNetwork(ctx);
+    const cc = q.countries.map((c) => c.toLowerCase());
+    if ((q.field === 'regions' || q.field === 'cities') && !cc.length) return [];
+    const [prefix, value, label] = OPTION_SOURCE[q.field];
+    const many = q.field === 'skills';
+    const marks = cc.length && prefix.length === 3 ? cc.map((c) => `${prefix}${c}:`) : [prefix];
+    const rows = await net.network_profiles
+      .aggregate<{ _id: string; label: string; n: number }>([
+        {
+          $match: {
+            $and: [
+              ...(await this.listed(ctx.userId)),
+              OPEN,
+              { 'directory.words': new RegExp(`^(?:${marks.map(escapeRe).join('|')})`) },
+              ...(cc.length && value.startsWith('discovery.')
+                ? [{ 'discovery.country': { $in: q.countries } }]
+                : []),
+              ...(q.field === 'cities' && q.regions.length
+                ? [{ 'discovery.region': { $in: q.regions.map((r) => r.toLowerCase()) } }]
+                : []),
+            ],
+          },
+        },
+        ...(many
+          ? [
+              { $project: { w: '$directory.words' } },
+              { $unwind: '$w' },
+              { $match: { w: /^:k:/ } },
+              { $group: { _id: { $substrCP: ['$w', 3, 80] }, n: { $sum: 1 } } },
+            ]
+          : [{ $group: { _id: `$${value}`, label: { $first: `$${label}` }, n: { $sum: 1 } } }]),
+        ...(q.q ? [{ $match: { _id: new RegExp(`(^|\\s)${escapeRe(q.q)}`, 'i') } }] : []),
+        { $sort: { n: -1, _id: 1 } },
+        { $limit: 300 },
+      ])
+      .toArray();
+    return rows
+      .filter((r) => r._id)
+      .map((r) => ({
+        value: r._id,
+        label:
+          q.field === 'countries'
+            ? (countryByCode(r._id)?.name ?? r._id)
+            : (r.label ?? r._id.charAt(0).toUpperCase() + r._id.slice(1)),
+        count: r.n,
+      }));
+  }
+
   private async cards(
     meId: string,
     page: NetworkProfileDoc[],
   ): Promise<ConnectPeoplePage['items']> {
-    const rel = await this.network.withRelationships(meId, page);
+    const [rel, jobs] = await Promise.all([
+      this.network.withRelationships(meId, page),
+      this.jobs.openOf(page.map((p) => p.userId)),
+    ]);
     return page.map((p, i) => {
       const r = rel[i]!.relationship;
       return {
         ...rel[i]!,
-        card: visibleCard(p, meId, {
-          self: false,
-          connection: r.connection === 'connected',
-          following: r.following,
-        }),
+        card: {
+          ...visibleCard(p, meId, {
+            self: false,
+            connection: r.connection === 'connected',
+            following: r.following,
+          }),
+          ...(jobs.has(p.userId) ? { openJobs: jobs.get(p.userId)! } : {}),
+        },
         mutual: r.mutualConnections ?? 0,
       };
     });

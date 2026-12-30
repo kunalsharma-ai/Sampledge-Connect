@@ -39,6 +39,7 @@ import { ProspectsService } from './prospects.service.js';
 import { NetworkSettingsService } from './network-settings.service.js';
 import { PeopleDirectoryService } from './people-directory.service.js';
 import { RecentSearchesService } from './recent-searches.service.js';
+import { SavedSearchesService } from './saved-searches.service.js';
 
 const kind = (k: string) => {
   if (k !== 'user' && k !== 'community') throw notFound('Follow target');
@@ -58,6 +59,7 @@ export class NetworkController {
     private readonly discovery: DiscoveryService,
     private readonly prospects: ProspectsService,
     private readonly recent: RecentSearchesService,
+    private readonly saved: SavedSearchesService,
     private readonly socialSide: SocialSideService,
     private readonly console: NetworkSettingsService,
     private readonly directory: PeopleDirectoryService,
@@ -140,6 +142,21 @@ export class NetworkController {
   @HttpCode(204)
   removeRecentSearch(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.recent.remove(ctx, id);
+  }
+  /** Searches with their filters, kept to run again (private). */
+  @Get('saved-searches')
+  savedSearches(@Ctx() ctx: TenantContext) {
+    return this.saved.list(ctx);
+  }
+  @Post('saved-searches')
+  @HttpCode(200)
+  saveSearch(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.saved.save(ctx, body);
+  }
+  @Delete('saved-searches/:id')
+  @HttpCode(204)
+  removeSavedSearch(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.saved.remove(ctx, id);
   }
   @Get('people/:id')
   person(@Ctx() ctx: TenantContext, @Param('id') id: string) {

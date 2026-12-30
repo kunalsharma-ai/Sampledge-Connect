@@ -280,6 +280,13 @@ export const NOTIFICATION_KINDS = [
   'hub_idea',
   'hub_social_review',
   'hub_social_update',
+  // Jobs (docs/jobs.md). `messageId` is `job:<jobId>:<what>`. job_match: a new job fits what your
+  // badge says you look for; job_application: somebody applied to your job; job_answer: news about
+  // your application, or an answer on one; job_comment: a comment on your job, or its answer.
+  'job_match',
+  'job_application',
+  'job_answer',
+  'job_comment',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;

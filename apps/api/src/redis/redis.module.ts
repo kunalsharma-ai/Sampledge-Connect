@@ -172,6 +172,8 @@ const POLICIES = {
   /** My Journey: uploads, and invitations and shares, per person. */
   journey_file: { points: 120, duration: 3600 },
   journey_social: { points: 60, duration: 3600 },
+  // Asking MADP to check a title (docs/profiles.md → Attributes).
+  verification_ask: { points: 10, duration: 86_400 },
 } as const;
 export type RateLimitPolicy = keyof typeof POLICIES;
 
