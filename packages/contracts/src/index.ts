@@ -269,6 +269,7 @@ export * from './sam-terms.js';
 export * from './plan-expiry.js';
 export * from './trinity.js';
 export * from './learning-news.js';
+export * from './learning-own-news.js';
 export * from './learning-books.js';
 export * from './learning-read.js';
 export * from './digital-library.js';
