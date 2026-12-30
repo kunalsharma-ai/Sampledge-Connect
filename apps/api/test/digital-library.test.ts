@@ -1,3 +1,4 @@
+import { crc32, deflateSync } from 'node:zlib';
 import { zipSync, strToU8 } from 'fflate';
 import { MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -16,6 +17,7 @@ import {
   type LibraryList,
   type LibraryLogRow,
   type LibraryMoved,
+  type LibraryPart,
   type LibraryReport,
   type Session,
 } from '@sampledge/contracts';
@@ -70,6 +72,21 @@ const epub = (chapters: string[], title = 'पंच परमेश्वर') 
     'OEBPS/c.png': PNG,
     ...Object.fromEntries(chapters.map((c, i) => [`OEBPS/p ${i}.xhtml`, strToU8(c)])),
   })); // prettier-ignore
+/** A white picture of that size. */
+const picture = (w: number, h: number) => {
+  const chunk = (name: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(name), data]);
+    const [size, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    size.writeUInt32BE(data.length);
+    sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([size, body, sum]);
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(w, 0);
+  head.writeUInt32BE(h, 4);
+  head[8] = 8; // grey, 8 bits
+  return Buffer.concat([PNG.subarray(0, 8), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.alloc((w + 1) * h, 255))), chunk('IEND', Buffer.alloc(0))]); // prettier-ignore
+};
 /** One red dot. */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64'); // prettier-ignore
 
@@ -299,6 +316,44 @@ describe('MADP’s admins', () => {
     expect([401, 403]).toContain(other.status);
   });
 
+  it('put pictures between the paragraphs, hide them and take them back', async () => {
+    const at = `/books/${id}/parts/1/art`;
+    const png = await send<{ pic: string; w: number }>(`/books/${id}/art`, picture(800, 600));
+    expect(png.status, JSON.stringify(png.body)).toBe(200);
+    const about = { pic: png.body.pic, kind: 'diagram', after: 0, alt: 'पंचायत के पाँच पंच', caption: 'पंचायत', credit: 'Library team', licence: 'owner' }; // prettier-ignore
+    expect((await admin('POST', at, { ...about, licence: 'cc-by-nc' })).status).toBe(400);
+    expect((await admin('POST', at, { ...about, alt: '' })).status).toBe(400);
+    expect((await admin('POST', at, { ...about, after: 999 })).status).toBe(400);
+    const before = (await me<LearnBookPart>('GET', `books/${id}/parts/1`)).body;
+    const r = await admin<LibraryPart>('POST', at, about);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.art).toMatchObject([{ kind: 'diagram', state: 'on', w: 800, h: 600, after: 0 }]);
+    // The same picture can't be put in twice, and never into another book.
+    expect((await admin('POST', at, about)).status).toBe(404);
+    const seen = (await me<LearnBookPart>('GET', `books/${id}/parts/1`)).body;
+    expect(seen.blocks).toEqual(before.blocks);
+    expect(seen.art).toHaveLength(1);
+    // What the team knows about it is not for readers.
+    expect(JSON.stringify(seen.art)).not.toMatch(/state|why|hand/);
+    const one = `${at}/${r.body.art[0]!.id}`;
+    expect((await admin<LibraryPart>('PATCH', one, { state: 'off' })).body.art[0]!.state).toBe(
+      'off',
+    );
+    expect((await me<LearnBookPart>('GET', `books/${id}/parts/1`)).body.art).toEqual([]);
+    expect((await admin<LibraryPart>('PATCH', one, { state: 'on', caption: 'पाँच पंच' })).body.art[0]).toMatchObject({ state: 'on', caption: 'पाँच पंच' }); // prettier-ignore
+    const next = await send<{ pic: string }>(`/books/${id}/art`, picture(640, 900));
+    const swapped = await admin<LibraryPart>('POST', at, { ...about, pic: next.body.pic, instead: r.body.art[0]!.id }); // prettier-ignore
+    expect(swapped.body.art).toMatchObject([{ w: 640, h: 900 }]);
+    const page = (await admin<LibraryBookPage>('GET', `/books/${id}`)).body;
+    expect(page.contents.map((c) => c.pictures)).toEqual([0, 1]);
+    expect(page.log[0]).toMatchObject({ action: 'picture replaced' });
+    expect((await admin<LibraryBookPage>('PUT', `/books/${id}/cards`, { on: false })).body.cards).toBe(false); // prettier-ignore
+    expect((await me<LearnBookPart>('GET', `books/${id}/parts/1`)).body.cards).toBe(false);
+    await admin('PUT', `/books/${id}/cards`, { on: true });
+    const other = await api(h, 'POST', `/v1/panel-network/admin/library${at}`, { token: mia.accessToken, body: about }); // prettier-ignore
+    expect([401, 403]).toContain(other.status);
+  });
+
   it('replace the file, and every highlight, note, bookmark and place stays', async () => {
     const quote = 'पंच में परमेश्वर वास करते हैं।';
     const part = (await me<LearnBookPart>('GET', `books/${id}/parts/1`)).body;
@@ -321,6 +376,7 @@ describe('MADP’s admins', () => {
     expect(notes[0]!.page).toBe(3);
     // What was written for a chapter went along with it.
     expect(now.aid?.question).toBe('आप क्या करते?');
+    expect(now.art).toMatchObject([{ kind: 'diagram', w: 640 }]);
     expect(r.body.book.contents.map((c) => c.aid)).toEqual([false, false, true]);
     expect((await admin<LibraryBookPage>('PUT', `/books/${id}/parts/2/aid`, {})).body.contents.some((c) => c.aid)).toBe(false); // prettier-ignore
     expect(now.blocks.map((b) => b.s.join('')).join('\n').slice(notes[0]!.from, notes[0]!.to)).toBe(quote); // prettier-ignore

@@ -92,6 +92,46 @@ export class DigitalLibraryController {
   ) {
     return this.lib.aid(id, n, body, actor(by));
   }
+  /** A picture for the text; it is seen once `parts/:n/art` says where it stands and what it shows. */
+  @Post('books/:id/art')
+  @HttpCode(200)
+  async keepPicture(@Param('id') id: string, @Req() req: Request) {
+    return this.lib.keepPicture(id, await readRawBody(req, LIBRARY_PIC_BYTES));
+  }
+  @Post('books/:id/parts/:n/art')
+  @HttpCode(200)
+  addPicture(
+    @Param('id') id: string,
+    @Param('n') n: string,
+    @Body() body: unknown,
+    @Headers('x-madp-actor') by?: string,
+  ) {
+    return this.lib.addPicture(id, n, body, actor(by));
+  }
+  @Patch('books/:id/parts/:n/art/:pic')
+  editPicture(
+    @Param('id') id: string,
+    @Param('n') n: string,
+    @Param('pic') pic: string,
+    @Body() body: unknown,
+    @Headers('x-madp-actor') by?: string,
+  ) {
+    return this.lib.editPicture(id, n, pic, body, actor(by));
+  }
+  @Delete('books/:id/parts/:n/art/:pic')
+  dropPicture(
+    @Param('id') id: string,
+    @Param('n') n: string,
+    @Param('pic') pic: string,
+    @Headers('x-madp-actor') by?: string,
+  ) {
+    return this.lib.dropPicture(id, n, pic, actor(by));
+  }
+  /** Quotation and date cards between the paragraphs of a book. */
+  @Put('books/:id/cards')
+  cards(@Param('id') id: string, @Body() body: unknown, @Headers('x-madp-actor') by?: string) {
+    return this.lib.cards(id, body, actor(by));
+  }
   /** A piece of a book's file: servers in between may refuse one large upload. */
   @Post('books/:id/pieces/:n')
   @HttpCode(200)

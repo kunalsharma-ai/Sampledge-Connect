@@ -45,6 +45,7 @@ import { RateLimitService } from '../redis/redis.module.js';
 import { REDIS } from '../redis/redis.module.js';
 import { countryOfIp } from '../panel-network/ip-country.js';
 import { safeFetch } from '../link-previews/safe-fetch.js';
+import { readersArt } from './book-art.js';
 import { LearningService } from './learning.service.js';
 import { pictureOf } from './library-file.js';
 
@@ -477,7 +478,7 @@ export class LearnBooksService {
     await this.calm(ctx);
     const p = await this.c.bookParts.findOne({ book: id, n });
     if (!p) throw notFound('Chapter');
-    return { n: p.n, title: p.title, blocks: p.blocks, aid: p.aid ?? null };
+    return { n: p.n, title: p.title, blocks: p.blocks, aid: p.aid ?? null, art: readersArt(p.art), cards: d.cards !== false }; // prettier-ignore
   }
   /** Nobody reads this fast; a program that copies the library does. */
   private async calm(ctx: TenantContext) {

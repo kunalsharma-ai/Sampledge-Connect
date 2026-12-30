@@ -35,7 +35,6 @@ import {
   uuidv7,
   type LearnAid,
   type LearnBlock,
-  type LearnBookPart,
   type LearnBookState,
   type LibraryBookInput,
   type LibraryBookPage,
@@ -45,6 +44,7 @@ import {
   type LibraryLogRow,
   type LibraryMoved,
   type LibraryReport,
+  type LibraryPart,
   type LibraryRow,
   type LibraryShelfKind,
   type LibraryShelves,
@@ -53,6 +53,8 @@ import { z } from 'zod';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { LearnBookDoc, LearnLibraryLogDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
+import { LearnBookArtService } from './book-art.service.js';
+import type { PartArt } from './book-art.js';
 import { LearnBookImport } from './book-import.service.js';
 import { BookTextError } from './book-text.js';
 import { bookFind, bookForm, bookView, LearnBooksService, PIECE } from './books.service.js';
@@ -137,6 +139,7 @@ export class DigitalLibraryService {
     private readonly books: LearnBooksService,
     private readonly reads: LearnReadService,
     private readonly importer: LearnBookImport,
+    private readonly art: LearnBookArtService,
   ) {}
   private get c() {
     return this.db.learning;
@@ -272,25 +275,64 @@ export class DigitalLibraryService {
   }
   async one(id: string): Promise<LibraryBookPage> {
     const d = await this.doc(id);
-    const [[row], reports, log, aids] = await Promise.all([
+    const [[row], reports, log, extras] = await Promise.all([
       this.books.own().then((own) => this.rows([d], own)),
       this.c.reports.find({ item: `book:${id}` }, { sort: { open: -1, createdAt: -1 }, limit: 50 }).toArray(), // prettier-ignore
       this.c.libraryLog.find({ book: id }, { sort: { at: -1 }, limit: 50 }).toArray(),
-      this.c.bookParts.distinct('n', { book: id, aid: { $exists: true } }),
+      this.c.bookParts.find({ book: id, $or: [{ aid: { $exists: true } }, { 'art.0': { $exists: true } }] }, { projection: { n: 1, aid: 1, 'art.state': 1 } }).toArray(), // prettier-ignore
     ]);
+    const more = new Map(extras.map((p) => [p.n, p]));
+    const having = (n: number, state: string) => more.get(n)?.art?.filter((a) => a.state === state).length ?? 0; // prettier-ignore
     return {
       ...row!,
-      contents: d.parts.map((p) => ({ n: p.n, title: p.title, words: p.words, aid: aids.includes(p.n) })), // prettier-ignore
+      contents: d.parts.map((p) => ({ n: p.n, title: p.title, words: p.words, aid: !!more.get(p.n)?.aid, pictures: having(p.n, 'on'), waiting: having(p.n, 'wait') })), // prettier-ignore
+      cards: d.cards !== false,
       pages: d.pages ?? [],
       reports: reports.map((r) => ({ id: r._id, book: id, title: d.title, text: r.text, open: r.open, note: r.note, createdAt: r.createdAt.toISOString() })), // prettier-ignore
       log: log.map(logView),
     };
   }
   /** Reading a chapter before it is published. */
-  async part(id: string, n: unknown): Promise<LearnBookPart> {
-    const p = await this.c.bookParts.findOne({ book: id, n: Math.trunc(Number(n)) || 0 });
-    if (!p) throw notFound('Chapter');
-    return { n: p.n, title: p.title, blocks: p.blocks, aid: p.aid ?? null };
+  part(id: string, n: unknown): Promise<LibraryPart> {
+    return this.art.part(id, n);
+  }
+  /** A picture or a diagram for a chapter, or a better one `instead` of another. */
+  async addPicture(id: string, n: unknown, body: unknown, by: string): Promise<LibraryPart> {
+    const d = await this.doc(id);
+    const p = await this.art.add(id, n, body);
+    const old = !!(body as { instead?: string }).instead;
+    return this.pictured(d, n, by, old ? 'picture replaced' : `${p.kind} added`, p.alt);
+  }
+  async keepPicture(id: string, bytes: Buffer) {
+    await this.doc(id);
+    if (bytes.length > LIBRARY_PIC_BYTES) throw wrong('This picture is too large');
+    return this.art.keep(id, bytes);
+  }
+  async editPicture(id: string, n: unknown, pic: string, body: unknown, by: string): Promise<LibraryPart> {
+    const d = await this.doc(id);
+    const p = await this.art.edit(id, n, pic, body);
+    const s = (body as { state?: string }).state;
+    return this.pictured(d, n, by, s === 'on' ? 'picture shown' : s === 'off' ? 'picture hidden' : 'picture changed', p.alt);
+  } // prettier-ignore
+  async dropPicture(id: string, n: unknown, pic: string, by: string): Promise<LibraryPart> {
+    const d = await this.doc(id);
+    await this.art.remove(id, n, pic);
+    return this.pictured(d, n, by, 'picture taken away', '');
+  }
+  private async pictured(d: LearnBookDoc, n: unknown, by: string, did: string, what: string) {
+    await this.c.books.updateOne({ _id: d._id }, { $set: { changedAt: new Date() } });
+    await this.note(by, did, d, [d.parts[Number(n)]?.title || `Chapter ${Number(n) + 1}`, what].filter(Boolean).join('; ')); // prettier-ignore
+    this.changed();
+    return this.part(d._id, n);
+  }
+  /** Quotation and date cards of one book, on or off. */
+  async cards(id: string, body: unknown, by: string): Promise<LibraryBookPage> {
+    const { on } = parse(z.object({ on: z.boolean() }).strict(), body);
+    const d = await this.doc(id);
+    await this.c.books.updateOne({ _id: id }, { $set: { cards: on, changedAt: new Date() } });
+    await this.note(by, on ? 'cards in the text switched on' : 'cards in the text switched off', d);
+    this.changed();
+    return this.one(id);
   }
   /** Key points, words and a question after a chapter; the text stays as its author wrote it. */
   async aid(id: string, n: unknown, body: unknown, by: string): Promise<LibraryBookPage> {
@@ -485,7 +527,9 @@ export class DigitalLibraryService {
         },
       },
     );
-    await this.c.bookPics.deleteMany({ book: id, set: { $ne: 'cover' } });
+    await this.c.bookPics.deleteMany({ book: id, set: { $nin: ['cover', 'art'] } });
+    // A new text is looked through for pictures again.
+    await this.c.books.updateOne({ _id: id }, { $unset: { art: '' } });
     await this.note(by, d.parts.length ? 'file replaced' : 'file added', d, `${kind.toUpperCase()}, ${f.parts.length} ${f.parts.length === 1 ? "chapter" : "chapters"}, ${f.words} words${moved ? `; ${moved} notes and places kept` : ''}`); // prettier-ignore
     this.changed();
     return { book: await this.one(id), about: f.about, pictures: f.pictures };
@@ -565,7 +609,7 @@ export class DigitalLibraryService {
         $unset: { hash: '' },
       },
     );
-    await this.c.bookPics.deleteMany({ book: id, set: { $nin: [set, 'cover'] } });
+    await this.c.bookPics.deleteMany({ book: id, set: { $nin: [set, 'cover', 'art'] } });
     await this.note(by, old, d, `${many} pages${moved ? `; ${moved} notes and places kept` : ''}`);
     this.changed();
     return this.one(id);
@@ -652,14 +696,19 @@ export class DigitalLibraryService {
     }
     // What was written for a chapter goes with the chapter of that name; the pages of a comic have none.
     const aids = new Map<number, LearnAid>();
-    for await (const p of this.c.bookParts.find({ book: d._id, aid: { $exists: true } }, { projection: { blocks: 0 } })) {
+    const arts = new Map<number, PartArt[]>();
+    for await (const p of this.c.bookParts.find({ book: d._id, $or: [{ aid: { $exists: true } }, { 'art.hand': true }] }, { projection: { blocks: 0 } })) {
       const same = parts.findIndex((x) => p.title && learnNorm(x.title) === learnNorm(p.title));
       const to = parts[p.n] && learnNorm(parts[p.n]!.title) === learnNorm(p.title) ? p.n : same;
-      if (to >= 0 && !aids.has(to)) aids.set(to, p.aid!);
+      if (to >= 0 && p.aid && !aids.has(to)) aids.set(to, p.aid);
+      // Pictures the team put in go along; drawings and photographs belong to the old text.
+      const own = (p.art ?? []).filter((a) => a.kind === 'picture' || a.kind === 'diagram');
+      if (to >= 0 && own.length && !arts.has(to))
+        arts.set(to, own.map((a) => ({ ...a, after: Math.min(a.after, parts[to]!.blocks.length - 1) })));
     }
     await this.c.bookParts.deleteMany({ book: d._id });
     for (let i = 0; i < parts.length; i += 50)
-      await this.c.bookParts.insertMany(parts.slice(i, i + 50).map((p, k) => ({ _id: `${d._id}:${i + k}`, book: d._id, n: i + k, title: p.title, blocks: p.blocks, ...(aids.has(i + k) ? { aid: aids.get(i + k)! } : {}) })));
+      await this.c.bookParts.insertMany(parts.slice(i, i + 50).map((p, k) => ({ _id: `${d._id}:${i + k}`, book: d._id, n: i + k, title: p.title, blocks: p.blocks, ...(aids.has(i + k) ? { aid: aids.get(i + k)! } : {}), ...(arts.has(i + k) ? { art: arts.get(i + k)! } : {}) })));
     return kept;
   } // prettier-ignore
 

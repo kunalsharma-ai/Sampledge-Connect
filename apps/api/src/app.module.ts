@@ -316,6 +316,7 @@ import {
 } from './learning/digital-library.controller.js';
 import { DigitalLibraryService } from './learning/digital-library.service.js';
 import { LearnBookDeskService } from './learning/book-desk.service.js';
+import { LearnBookArtService } from './learning/book-art.service.js';
 import { LearnBookImport } from './learning/book-import.service.js';
 import { LearnBooksService } from './learning/books.service.js';
 import {
@@ -1036,6 +1037,7 @@ export class AppModule {
         LearnNewsService,
         LearnReadService,
         LearnBooksService,
+        LearnBookArtService,
         LearnBookImport,
         DigitalLibraryService,
         LearnBookDeskService,
