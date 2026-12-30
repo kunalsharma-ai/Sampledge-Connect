@@ -518,6 +518,24 @@ test('Network: each look shows people its own way', async ({ browser }) => {
   await pickLook(page, 'world');
   await expect(page.getByTestId('world')).toBeVisible();
 
+  // Carousel: the arrow keys turn it. Passport and Bubbles show everyone; a bubble opens in its place.
+  await pickLook(page, 'carousel');
+  const middle = page.getByTestId('carousel').getByTestId('connect-person');
+  const before = (await middle.getAttribute('aria-label'))!;
+  await page.getByTestId('carousel-next').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(middle).not.toHaveAttribute('aria-label', before);
+  await page.keyboard.press('ArrowLeft');
+  await expect(middle).toHaveAttribute('aria-label', before);
+  await pickLook(page, 'passport');
+  await expect(page.getByRole('article', { name: before }).first()).toBeVisible();
+  await pickLook(page, 'bubbles');
+  await page.getByTestId('bubbles').getByRole('button', { name: before }).first().click();
+  const open = page.getByRole('article', { name: before });
+  await expect(open.getByRole('button', { name: 'View profile' })).toBeVisible();
+  await open.getByRole('button', { name: `Close ${before}` }).click();
+  await expect(open).toHaveCount(0);
+
   // Side by Side: who was tapped, with a way to the whole profile.
   await pickLook(page, 'split');
   const row = page.getByTestId('connect-person').nth(1);

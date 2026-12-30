@@ -11,7 +11,8 @@ import { MainAction } from './connect';
 import { Face } from './look';
 import { FaceButton, NameButton, type OnMessage } from './look-lists';
 import { metOf } from './look-homes';
-import { headlineOf } from './person-card';
+import { MoreActions, headlineOf } from './person-card';
+import { stageStyle } from './person-style';
 import { LAND, WORLD_REGIONS, regionOfCountry } from './world-data';
 
 /**
@@ -245,8 +246,16 @@ function Globe({
         onPointerCancel={() => (held.current = null)}
       >
         <svg viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden className="block size-full">
-          <circle cx={SIZE / 2} cy={SIZE / 2} r={R + 6} className="fill-white/10" />
-          <path ref={land} fill="none" stroke="#8fb1e6" strokeWidth="3.3" strokeLinecap="round" />
+          <defs>
+            <radialGradient id="net-globe" cx=".35" cy=".28">
+              <stop offset="0" stopColor="#48b8ff" />
+              <stop offset=".55" stopColor="#1b62c9" />
+              <stop offset="1" stopColor="#0b2a78" />
+            </radialGradient>
+          </defs>
+          <circle cx={SIZE / 2} cy={SIZE / 2} r={R + 10} fill="#5cc4ff" opacity=".14" />
+          <circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill="url(#net-globe)" />
+          <path ref={land} fill="none" stroke="#c9f7e8" strokeWidth="3.3" strokeLinecap="round" />
         </svg>
         {regions.map((r) => {
           const on = r.index === chosen;
@@ -260,28 +269,27 @@ function Globe({
               }}
               type="button"
               aria-pressed={on}
-              aria-label={`${r.name}, ${r.count} ${r.count === 1 ? 'person' : 'people'}`}
               onClick={() => onChoose(r.index)}
               data-testid="world-pin"
               className={cn(
                 'absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-[3px] border-white bg-white transition-opacity focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/60',
                 'data-[away=true]:pointer-events-none data-[away=true]:invisible data-[away=true]:opacity-0',
-                on ? 'z-[1] size-12 @3xl:size-[76px]' : 'size-10 @3xl:size-[60px]',
+                on ? 'z-[1] border-[#ffd36b] size-12 @3xl:size-[76px]' : 'size-10 @3xl:size-[60px]',
               )}
             >
+              {/* Not an aria-label: a pin shows initials and a number. */}
+              <span className="sr-only">
+                {`${r.name}, ${r.count} ${r.count === 1 ? 'person' : 'people'}`}
+              </span>
               {face ? (
-                <>
-                  <Face
-                    person={face}
-                    presence={false}
-                    className="size-full text-label [&>span:first-child]:bg-[#dbe7fa] [&>span:first-child]:text-[#16325c]"
-                  />
+                <span aria-hidden className="contents">
+                  <Face person={face} presence={false} mark={false} className="size-full" />
                   <span className="absolute -bottom-1.5 -end-1.5 grid h-[22px] min-w-[22px] place-items-center rounded-full bg-white px-1 text-[12px] font-extrabold leading-none text-[#16325c] shadow">
                     {r.count > 999 ? '999+' : r.count}
                   </span>
-                </>
+                </span>
               ) : (
-                <span className="font-display text-label font-extrabold text-[#16325c]">
+                <span aria-hidden className="font-display text-label font-extrabold text-[#16325c]">
                   {r.count > 999 ? '999+' : r.count}
                 </span>
               )}
@@ -329,12 +337,14 @@ export default function WorldHome({
     () => net.subscribe(['connections', 'requests', 'blocks'], () => void reload()),
     [net, reload],
   );
-  // A face for a pin: the last of that part of the world who shows a photo.
+  // A face for a pin: somebody of that part of the world, a photo first.
   const faces = React.useMemo(() => {
     const by = new Map<number, Item['person']>();
     for (const i of [...recent, ...(items ?? [])]) {
       const r = i.card.country ? regionOfCountry(i.card.country) : null;
-      if (r !== null && i.person.avatarUrl && !by.has(r)) by.set(r, i.person);
+      // Who shows a photo comes first; without one their own colours stand on the pin.
+      const had = r === null ? null : by.get(r);
+      if (r !== null && (!had || (!had.avatarUrl && i.person.avatarUrl))) by.set(r, i.person);
     }
     return by;
   }, [recent, items]);
@@ -346,7 +356,8 @@ export default function WorldHome({
     <section
       aria-label="World"
       data-testid="world"
-      className="grid items-center gap-x-7 gap-y-3 overflow-hidden rounded-3xl bg-[#16325c] p-4 text-white @3xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] @3xl:p-8"
+      style={stageStyle('#0a2456')}
+      className="world-stage grid items-center gap-x-7 gap-y-3 overflow-hidden rounded-[2rem] p-4 @3xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] @3xl:p-8"
     >
       {!regions ? (
         <Skeleton className="mx-auto aspect-square w-full max-w-[300px] rounded-full opacity-20 @3xl:max-w-[540px]" />
@@ -359,29 +370,23 @@ export default function WorldHome({
             <h2 className="font-display text-h1 font-extrabold leading-tight text-white @3xl:text-display">
               {region.name}
             </h2>
-            <p className="mt-0.5 text-label font-normal text-[#c4d5f0]" aria-live="polite">
+            <p className="mt-0.5 text-label font-normal text-text-muted" aria-live="polite">
               {region.count.toLocaleString()} {region.count === 1 ? 'person shows' : 'people show'}{' '}
               their place here
             </p>
-            <ul className="mt-3 flex min-h-[8rem] flex-col">
+            <ul className="mt-3 flex min-h-[8rem] flex-col gap-2">
               {list.map((i) => {
                 const m = metOf(i);
                 return (
                   <li
                     key={m.person.userId}
                     aria-label={m.person.displayName}
-                    className="flex items-center gap-3 py-1.5"
+                    className="flex animate-[net-rise_300ms_ease-out] items-center gap-3 rounded-2xl border border-white/20 bg-white/10 p-2 motion-reduce:animate-none"
                   >
-                    <FaceButton
-                      person={m.person}
-                      face="size-12 text-label [&>span:first-child]:bg-[#dbe7fa] [&>span:first-child]:text-[#16325c]"
-                    />
+                    <FaceButton person={m.person} face="size-14" />
                     <div className="min-w-0 flex-1">
-                      <NameButton
-                        person={m.person}
-                        className="text-white focus-visible:ring-white focus-visible:ring-offset-[#16325c]"
-                      />
-                      <p className="truncate text-meta text-[#c4d5f0]">
+                      <NameButton person={m.person} />
+                      <p className="truncate text-meta text-text-muted">
                         {[m.card?.city || m.card?.region, headlineOf(m.person, m.card)]
                           .filter(Boolean)
                           .join(' · ') || `@${m.person.handle}`}
@@ -392,15 +397,16 @@ export default function WorldHome({
                       relation={m.relation}
                       onMessage={onMessage}
                       iconOnly
-                      iconClass="size-11 rounded-xl border-0 bg-white/15 text-white shadow-none hover:translate-y-0 hover:bg-white/25"
+                      iconClass="size-11"
                     />
+                    <MoreActions person={m.person} relation={m.relation} />
                   </li>
                 );
               })}
             </ul>
             {region.count > list.length && list.length ? (
               <Button
-                className="mt-2 h-10 rounded-xl bg-white px-4 font-bold text-[#16325c] hover:bg-[#dbe7fa]"
+                className="mt-3 h-11 rounded-full px-5 font-bold"
                 onClick={() => onCountries(region.countries.slice(0, 60))}
                 data-testid="world-all"
               >
@@ -409,7 +415,7 @@ export default function WorldHome({
             ) : null}
           </>
         ) : regions ? (
-          <p className="flex items-center gap-2 text-label font-normal text-[#c4d5f0]">
+          <p className="flex items-center gap-2 text-label font-normal text-text-muted">
             <MapPin className="size-5 shrink-0" aria-hidden /> Nobody shows where they are yet. Add
             your country to your profile and be the first on the map.
           </p>

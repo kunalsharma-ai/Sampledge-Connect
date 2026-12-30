@@ -37,6 +37,7 @@ import { StatusRing } from '../network/status-ring';
 import { StatusViewer } from '../network/status';
 import { MainAction, useAct } from '../network/connect';
 import { MoreActions, MutualButton } from '../network/person-card';
+import { usePersonStyle } from '../network/person-style';
 import { ConnectNote } from './profile-network';
 import { AttributeTags, StatusBadge } from './status-badge';
 import { ProfileCover } from './profile-cover';
@@ -87,7 +88,7 @@ export function ProfilePreviewDialog({
             >
               <motion.div
                 data-testid="profile-preview"
-                className="max-h-[92dvh] w-[min(400px,100vw)] overflow-y-auto rounded-t-3xl bg-bg shadow-2xl ring-1 ring-border sm:rounded-3xl"
+                className="max-h-[92dvh] w-[min(430px,100vw)] overflow-y-auto rounded-t-3xl bg-bg shadow-2xl ring-1 ring-border sm:rounded-3xl"
                 initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.92, y: 24 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 16 }}
@@ -224,6 +225,7 @@ function Card({
 } & ProfilePreviewHandlers) {
   const { toast } = useToast();
   const reduce = useReducedMotion();
+  const style = usePersonStyle();
   const presence = usePresenceLine(p.isSelf ? null : p.userId);
   const [watching, setWatching] = React.useState(false);
   const [photoOpen, setPhotoOpen] = React.useState(false);
@@ -341,7 +343,7 @@ function Card({
         };
 
   return (
-    <div className="relative">
+    <div className="net-person relative" style={style(p.userId)}>
       {/* Cover */}
       <ProfileCover
         url={banner}
@@ -350,7 +352,6 @@ function Card({
         rounded={false}
         testId="preview-cover"
       >
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-bg/70" />
         <div className="absolute right-3 top-3 flex items-center gap-1.5">
           {relationship && networkPerson && !p.isSelf ? (
             <MoreActions
@@ -365,7 +366,7 @@ function Card({
           ) : null}
           <DialogPrimitive.Close
             aria-label="Close"
-            className="grid size-8 place-items-center rounded-full bg-black/40 text-white backdrop-blur hover:bg-black/60"
+            className="grid size-8 place-items-center rounded-full bg-[#0b1030]/45 text-white backdrop-blur hover:bg-black/60"
           >
             <X className="size-4" />
           </DialogPrimitive.Close>
@@ -383,15 +384,16 @@ function Card({
             onClick={() =>
               statuses.length ? setWatching(true) : photo ? setPhotoOpen(true) : null
             }
-            aria-label={
-              statuses.length
+            data-testid="preview-photo"
+          >
+            {/* Not an aria-label: without a photo the button shows initials. */}
+            <span className="sr-only">
+              {statuses.length
                 ? `Watch ${first}’s status`
                 : photo
                   ? `View ${first}’s photo`
-                  : p.displayName
-            }
-            data-testid="preview-photo"
-          >
+                  : p.displayName}
+            </span>
             {statuses.length ? (
               <StatusRing statuses={statuses} size="lg">
                 <PreviewAvatar p={p} photo={photo} />
@@ -426,7 +428,7 @@ function Card({
 
         {/* Name */}
         <motion.div {...fade(0)} className="mt-3">
-          <h2 className="flex flex-wrap items-center gap-x-2 text-[19px] font-semibold leading-tight text-text">
+          <h2 className="flex flex-wrap items-center gap-x-2 font-display text-h2 font-extrabold leading-tight text-(--p-ink)">
             {p.displayName}
             <BlueTick userId={p.userId} />
             {relationship?.degree ? (
@@ -473,11 +475,16 @@ function Card({
 
         {/* Counts */}
         {stats.length ? (
-          <motion.dl {...fade(1)} className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-meta">
+          <motion.dl {...fade(1)} className="mt-4 flex gap-2 text-center">
             {stats.map((s) => (
-              <div key={s.label} className="flex items-baseline gap-1">
-                <dd className="font-semibold text-text">{s.value}</dd>
-                <dt className="text-text-muted">{counts ? s.label.toLowerCase() : s.label}</dt>
+              <div
+                key={s.label}
+                className="flex min-w-0 flex-1 flex-col-reverse justify-end rounded-2xl bg-accent-soft px-1.5 py-2.5"
+              >
+                <dt className="truncate text-meta text-(--p-ink)">{s.label}</dt>
+                <dd className="truncate font-display text-body font-extrabold text-(--p-ink)">
+                  {s.value}
+                </dd>
               </div>
             ))}
           </motion.dl>
@@ -567,31 +574,33 @@ function Card({
         ) : null}
 
         {/* Quick actions */}
-        <motion.div {...fade(5)} className="mt-4 flex justify-around gap-2">
-          {actions.map((a) => (
-            <motion.button
-              key={a.id}
-              type="button"
-              onClick={() => {
-                a.run();
-                if (a.id !== 'share') onClose();
-              }}
-              whileHover={reduce ? undefined : { y: -3 }}
-              whileTap={reduce ? undefined : { scale: 0.94 }}
-              className="group flex min-w-16 flex-col items-center gap-1.5 rounded-2xl px-2 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              data-testid={`preview-${a.id}`}
-            >
-              <span
-                className={cn(
-                  'grid size-10 place-items-center rounded-full bg-accent-soft text-accent transition-colors group-hover:bg-accent group-hover:text-accent-fg [&>svg]:size-[18px]',
-                )}
+        {actions.length ? (
+          <motion.div {...fade(5)} className="mt-4 flex justify-around gap-2">
+            {actions.map((a) => (
+              <motion.button
+                key={a.id}
+                type="button"
+                onClick={() => {
+                  a.run();
+                  if (a.id !== 'share') onClose();
+                }}
+                whileHover={reduce ? undefined : { y: -3 }}
+                whileTap={reduce ? undefined : { scale: 0.94 }}
+                className="group flex min-w-16 flex-col items-center gap-1.5 rounded-2xl px-2 py-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                data-testid={`preview-${a.id}`}
               >
-                <a.icon />
-              </span>
-              <span className="text-meta font-medium text-text">{a.label}</span>
-            </motion.button>
-          ))}
-        </motion.div>
+                <span
+                  className={cn(
+                    'grid size-10 place-items-center rounded-full bg-accent-soft text-accent transition-colors group-hover:bg-accent group-hover:text-accent-fg [&>svg]:size-[18px]',
+                  )}
+                >
+                  <a.icon />
+                </span>
+                <span className="text-meta font-medium text-text">{a.label}</span>
+              </motion.button>
+            ))}
+          </motion.div>
+        ) : null}
 
         {!p.isSelf && !blocked && relationship && networkPerson ? (
           <ConnectFollow person={networkPerson} r={relationship} />
@@ -634,14 +643,14 @@ function PreviewAvatar({ p, photo }: { p: RichProfile; photo: string | null }) {
       src={photo}
       userId={p.userId}
       size="lg"
-      className="[&>span:first-child]:size-24 [&>span:first-child]:text-h2"
+      className="[&>span:first-child]:size-28"
     />
   );
 }
 
 function Chip({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <li className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 [&>svg]:size-3.5 [&>svg]:text-text-subtle">
+    <li className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-(--p-ink) [&>svg]:size-3.5">
       {icon}
       {children}
     </li>

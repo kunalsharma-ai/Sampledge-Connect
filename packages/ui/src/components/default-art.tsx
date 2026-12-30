@@ -40,12 +40,15 @@ export function DefaultFace({
   name,
   seed,
   figure = true,
+  letters: spelled = true,
 }: {
   name: string;
   /** Their id. The same id, the same colours. */
   seed: string;
   /** false for what is no person (a group, a client). */
   figure?: boolean;
+  /** false for a drawing that stands for nobody. */
+  letters?: boolean;
 }) {
   return (
     <span aria-hidden className="sc-face" data-figure={figure} style={identityVars(seed)}>
@@ -60,9 +63,11 @@ export function DefaultFace({
             <path d="M12 104c0-30 15-49 38-49s38 19 38 49z" />
           </>
         ) : null}
-        <text x="50" y="0" textAnchor="middle">
-          {initials(name)}
-        </text>
+        {spelled ? (
+          <text x="50" y="0" textAnchor="middle">
+            {initials(name)}
+          </text>
+        ) : null}
       </svg>
     </span>
   );

@@ -19,7 +19,7 @@ import {
   type NetworkProfile,
   type PeopleGroup,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Button, Skeleton, StateView, cn } from '@sampledge/ui';
+import { Avatar, Badge, Button, Skeleton, StateView, cn, useTheme } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
 import { isConnect } from '@/lib/connect-mode';
 import { useNet, useNetworkConfig } from '@/lib/network';
@@ -167,6 +167,7 @@ export function PeopleScreen({
       className="net-type flex min-w-0 flex-1 flex-col pb-16 text-text md:pb-0"
       style={useLookStyle(look.view)}
       data-look={look.view}
+      data-mode={useTheme().theme.mode}
       data-testid="network-screen"
     >
       <header className="flex shrink-0 items-center gap-3 border-b border-border px-2 sm:px-4">
@@ -218,7 +219,7 @@ export function PeopleScreen({
         ref={top}
         className={cn(
           'min-h-0 flex-1 overflow-y-auto',
-          discover && look.view !== 'classic' ? 'bg-surface/70' : 'bg-surface-sunken/40',
+          discover ? 'net-stage' : 'bg-surface-sunken/40',
         )}
       >
         <div

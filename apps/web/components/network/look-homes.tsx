@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Shuffle } from 'lucide-react';
+import { Pause, Play, Shuffle } from 'lucide-react';
 import type {
   Connection,
   ConnectPeoplePage,
@@ -10,7 +10,7 @@ import type {
   Relationship,
   RichProfile,
 } from '@sampledge/contracts';
-import { Button, Skeleton, StateView, cn } from '@sampledge/ui';
+import { Button, Skeleton, cn } from '@sampledge/ui';
 import { useNet, useNetworkConfig } from '@/lib/network';
 import { BlueTick } from '../profile/blue-tick';
 import { useProfileViewer } from '../profile/profile-viewer';
@@ -18,16 +18,27 @@ import { MainAction } from './connect';
 import { Face, NextPerson } from './look';
 import {
   FaceButton,
+  Likes,
   NameButton,
   QUIET,
   inWords,
   useShared,
-  useWide,
   type Met,
   type OnMessage,
 } from './look-lists';
+import { NobodyHere } from './nobody-here';
+import { orbitPlaces, orbitShape } from './orbit';
 import { CONNECTED, type Requests } from './my-network';
-import { DismissButton, JobsLink, MutualButton, Place, headlineOf, openRing } from './person-card';
+import {
+  DismissButton,
+  JobsLink,
+  MutualButton,
+  ON_PICTURE,
+  Place,
+  headlineOf,
+  openRing,
+} from './person-card';
+import { personStage, stageStyle, usePersonStyle } from './person-style';
 import { useDismiss, useSuggestions } from './suggestions';
 
 /** What stands above the list of people in Spotlight, Orbit and Story (docs/discovery.md → Looks). */
@@ -79,6 +90,22 @@ function useToMeet() {
   };
 }
 
+const SpotlightSkeleton = () => (
+  <div
+    role="status"
+    aria-label="Loading people"
+    className="grid gap-5 rounded-[2rem] bg-accent-soft p-4 @2xl:grid-cols-[minmax(0,1fr)_clamp(284px,36%,370px)] @2xl:items-center @2xl:gap-9 @2xl:p-9"
+  >
+    <Skeleton className="order-1 h-60 w-full rounded-[1.75rem] @2xl:order-2 @2xl:h-80" />
+    <div className="order-2 flex flex-col gap-3 @2xl:order-1">
+      <Skeleton className="h-12 w-3/4 rounded-full" />
+      <Skeleton className="h-5 w-1/2 rounded-full" />
+      <Skeleton className="h-5 w-2/5 rounded-full" />
+      <Skeleton className="mt-4 h-13 w-64 max-w-full rounded-full" />
+    </div>
+  </div>
+);
+
 // ─── Spotlight ───────────────────────────────────────────────────────────────
 
 export function SpotlightHome({
@@ -127,101 +154,110 @@ export function SpotlightHome({
         <section
           aria-label="Meet someone new"
           data-testid="spotlight"
-          className="grid gap-5 overflow-hidden rounded-3xl bg-accent-soft p-4 @2xl:grid-cols-[minmax(0,1fr)_clamp(240px,32%,340px)] @2xl:items-center @2xl:gap-8 @2xl:p-6 @2xl:ps-9"
+          style={personStage(m.person.userId)}
+          // The words stand on the deep end: below on a phone, at the start on a computer.
+          className="relative isolate overflow-hidden rounded-[2rem] bg-linear-200 from-(--id-mid) to-(--id-deep) to-45% p-4 @2xl:bg-linear-100 @2xl:from-(--id-deep) @2xl:from-50% @2xl:to-(--id-mid) @2xl:to-100% @2xl:p-7 @2xl:ps-9"
         >
-          <div className="order-2 flex min-w-0 flex-col items-start @2xl:order-1">
-            <div className="flex w-full items-center gap-1">
-              <h2 className="min-w-0 flex-1 truncate text-body font-bold text-accent">
-                Meet someone new
-              </h2>
-              {suggestions.data?.some((s) => s.person.userId === m.person.userId) ? (
-                <DismissButton
-                  name={m.person.displayName}
-                  onClick={() => {
-                    move(1);
-                    dismiss(m.person);
-                  }}
-                />
-              ) : null}
-            </div>
-            <div
-              key={m.person.userId}
-              aria-live="polite"
-              className="w-full min-w-0 animate-[sc-fade-in_260ms_ease-out] motion-reduce:animate-none"
-            >
-              <p className="line-clamp-2 break-words font-display text-[clamp(2.25rem,6.5cqi,4rem)] font-extrabold leading-[1.05] tracking-tight text-text">
-                {m.person.displayName}
-                <BlueTick userId={m.person.userId} />
-              </p>
-              <p className="mt-2 line-clamp-2 break-words text-body text-text-muted">
-                {headlineOf(m.person, m.card) || `@${m.person.handle}`}
-              </p>
-              <Place card={m.card} className="mt-1.5" />
-              {/* Once: the reason of a suggestion is often the same number of people. */}
-              {both.length || !m.relation.mutualConnections ? (
-                <p className="mt-3 line-clamp-2 text-body font-semibold text-text">
-                  {both.length ? `You both like ${inWords(both.slice(0, 3))}.` : m.reason}
-                </p>
-              ) : null}
-              {m.relation.mutualConnections ? (
-                <p
-                  className={
-                    both.length
-                      ? 'mt-0.5 text-label text-text-muted'
-                      : 'mt-3 text-body font-semibold text-text'
-                  }
-                >
-                  <MutualButton person={m.person} count={m.relation.mutualConnections} />
-                </p>
-              ) : null}
-              {m.card?.openJobs ? (
-                <p className="mt-2">
-                  <JobsLink person={m.person} card={m.card} />
-                </p>
-              ) : null}
-            </div>
-            <div className="mt-5 flex w-full flex-wrap gap-2">
-              <span className="flex min-w-36 @max-2xl:flex-1">
-                <MainAction
-                  key={m.person.userId}
-                  person={m.person}
-                  relation={m.relation}
-                  onMessage={onMessage}
-                  size="md"
-                  className="h-13 w-full rounded-full px-7 text-body font-bold"
-                />
-              </span>
-              <Button
-                variant="outline"
-                className="h-13 rounded-full border-transparent bg-surface px-6 text-body font-bold @max-2xl:flex-1"
-                onClick={() => openProfile(m.person.userId)}
+          <svg
+            viewBox="0 0 200 200"
+            aria-hidden
+            className="absolute -end-24 -top-24 -z-1 size-[34rem] fill-none stroke-white/20"
+          >
+            <circle cx="100" cy="100" r="60" />
+            <circle cx="100" cy="100" r="78" />
+            <circle cx="100" cy="100" r="96" />
+          </svg>
+          <div className="grid gap-5 @2xl:grid-cols-[minmax(0,1fr)_clamp(284px,36%,370px)] @2xl:items-center @2xl:gap-9">
+            <div className="order-2 flex min-w-0 flex-col items-start @2xl:order-1">
+              <div className="flex w-full items-center gap-1">
+                <h2 className="min-w-0 flex-1 truncate text-body font-semibold text-text-muted">
+                  Meet someone new
+                </h2>
+                {suggestions.data?.some((s) => s.person.userId === m.person.userId) ? (
+                  <DismissButton
+                    name={m.person.displayName}
+                    className={ON_PICTURE}
+                    onClick={() => {
+                      move(1);
+                      dismiss(m.person);
+                    }}
+                  />
+                ) : null}
+              </div>
+              <div
+                key={m.person.userId}
+                aria-live="polite"
+                className="w-full min-w-0 animate-[net-rise_380ms_ease-out] motion-reduce:animate-none"
               >
-                View profile
-              </Button>
+                <p className="line-clamp-2 break-words font-display text-[clamp(2.25rem,6.5cqi,4.5rem)] font-extrabold leading-[1.05] tracking-tight">
+                  {m.person.displayName}
+                  <BlueTick userId={m.person.userId} />
+                </p>
+                <p className="mt-2 line-clamp-2 break-words text-body">
+                  {headlineOf(m.person, m.card) || `@${m.person.handle}`}
+                </p>
+                <Place card={m.card} className="mt-1.5" />
+                {/* Once: the reason of a suggestion is often the same number of people. */}
+                {both.length || !m.relation.mutualConnections ? (
+                  <p className="mt-3 line-clamp-2 text-body font-semibold">
+                    {both.length ? `You both like ${inWords(both.slice(0, 3))}.` : m.reason}
+                  </p>
+                ) : null}
+                <Likes card={m.card} shared={both} max={4} className="mt-3" />
+                {m.relation.mutualConnections ? (
+                  <p className="mt-3 text-label font-semibold">
+                    <MutualButton person={m.person} count={m.relation.mutualConnections} />
+                  </p>
+                ) : null}
+                {m.card?.openJobs ? (
+                  <p className="mt-2">
+                    <JobsLink person={m.person} card={m.card} />
+                  </p>
+                ) : null}
+              </div>
+              <div className="mt-5 flex w-full flex-wrap gap-2">
+                <span className="flex min-w-36 @max-2xl:flex-1">
+                  <MainAction
+                    key={m.person.userId}
+                    person={m.person}
+                    relation={m.relation}
+                    onMessage={onMessage}
+                    size="md"
+                    className="h-13 w-full rounded-full px-7 text-body font-bold"
+                  />
+                </span>
+                <Button
+                  variant="secondary"
+                  className="h-13 rounded-full px-6 text-body font-bold @max-2xl:flex-1"
+                  onClick={() => openProfile(m.person.userId)}
+                >
+                  View profile
+                </Button>
+              </div>
             </div>
-          </div>
-          <div className="order-1 min-w-0 @2xl:order-2">
-            <FaceButton
-              key={m.person.userId}
-              person={m.person}
-              strong
-              className="w-full animate-[sc-fade-in_260ms_ease-out] motion-reduce:animate-none"
-              face="h-56 w-full rounded-2xl text-[4.5rem] font-extrabold @2xl:aspect-[6/5] @2xl:h-auto [&>span:last-child:not(:first-child)]:bottom-3 [&>span:last-child:not(:first-child)]:right-3"
-            />
-            {stage.length > 1 ? (
-              <NextPerson
-                next={stage[(i + 1) % stage.length]!.person}
-                place={`${((i + 1) % stage.length) + 1} of ${stage.length}`}
-                onBack={() => move(-1)}
-                onNext={() => move(1)}
-                className="mt-3"
-                testId="spotlight-next"
+            <div className="order-1 min-w-0 @2xl:order-2">
+              <FaceButton
+                key={m.person.userId}
+                person={m.person}
+                box
+                className="w-full animate-[net-rise_460ms_ease-out] motion-reduce:animate-none"
+                face="h-60 w-full rounded-[1.75rem] ring-4 ring-white/30 shadow-[0_30px_50px_-26px_#000c] @2xl:aspect-[1/1.02] @2xl:h-auto [&>span:last-child:not(:first-child)]:bottom-3 [&>span:last-child:not(:first-child)]:right-3"
               />
-            ) : null}
+              {stage.length > 1 ? (
+                <NextPerson
+                  next={stage[(i + 1) % stage.length]!.person}
+                  place={`${((i + 1) % stage.length) + 1} of ${stage.length}`}
+                  onBack={() => move(-1)}
+                  onNext={() => move(1)}
+                  className="mt-4"
+                  testId="spotlight-next"
+                />
+              ) : null}
+            </div>
           </div>
         </section>
       ) : loading ? (
-        <Skeleton className="h-72 w-full rounded-3xl" />
+        <SpotlightSkeleton />
       ) : null}
       {waiting.length || rail.length ? (
         <ul
@@ -243,7 +279,7 @@ export function SpotlightHome({
                 <Face
                   person={waiting[0]!.person}
                   presence={false}
-                  className="size-[72px] text-h2 ring-[3px] ring-accent ring-offset-2 ring-offset-surface"
+                  className="size-[72px] ring-[3px] ring-accent ring-offset-2 ring-offset-surface"
                 />
                 <span
                   aria-hidden
@@ -270,7 +306,7 @@ export function SpotlightHome({
                 {/* Not an aria-label: without a photo the button also shows initials, and a name has
                     to contain what a button shows. */}
                 <span className="sr-only">Open the profile of {p.displayName}</span>
-                <Face person={p} className="size-[72px] text-h2" />
+                <Face person={p} className="size-[72px]" />
                 <span aria-hidden className="mt-2 block truncate text-meta font-medium text-text">
                   {first(p.displayName)}
                 </span>
@@ -285,19 +321,19 @@ export function SpotlightHome({
 
 // ─── Orbit ───────────────────────────────────────────────────────────────────
 
-const INNER = 4;
-/** Places on an ellipse around the middle, in percent of the area. */
-const around = (n: number, rx: number, ry: number, start: number) =>
-  Array.from({ length: n }, (_, k) => {
-    const a = ((k / n) * 360 + start) * (Math.PI / 180);
-    return { left: `${50 + rx * Math.cos(a)}%`, top: `${50 + ry * Math.sin(a)}%` };
-  });
 /** The people of one page, going round when the pages are through. */
 const turn = <T,>(list: T[], size: number, page: number): T[] => {
   if (list.length <= size) return list;
   const pages = Math.ceil(list.length / size);
   return list.slice((page % pages) * size, ((page % pages) + 1) * size);
 };
+const NIGHT = '#23115c';
+const STARS = Array.from({ length: 60 }, (_, k) => [
+  (k * 37.7) % 100,
+  (k * 61.3) % 100,
+  0.7 + (k % 3) * 0.6,
+  0.25 + (k % 4) * 0.15,
+]);
 
 export function OrbitHome({
   onMessage,
@@ -310,191 +346,285 @@ export function OrbitHome({
   onRequests: () => void;
   onConnections: () => void;
 }) {
-  const [ref, wide] = useWide<HTMLDivElement>(760);
+  const area = React.useRef<HTMLDivElement>(null);
+  const [width, setWidth] = React.useState(0);
+  React.useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const measure = () => setWidth(el.clientWidth);
+    measure();
+    const o = new ResizeObserver(measure);
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
+  const shape = React.useMemo(() => orbitShape(width || 360), [width]);
   const { data: me } = useNet<MyNetworkProfile>('/v1/network/me', ['profile']);
   const { data: connections } = useNet<Connection[]>('/v1/network/connections', ['connections']);
   const { people, loading } = useToMeet();
   const [page, setPage] = React.useState(0);
   const [who, setWho] = React.useState<string | null>(null);
-  const inner = turn(connections ?? [], INNER, page);
-  const outer = turn(people, wide ? 10 : 6, page);
-  const nodes: (Met & { near: boolean; at: { left: string; top: string } })[] = [
-    ...around(inner.length, wide ? 17 : 25, wide ? 25 : 22, wide ? 45 : 0).map((at, i) => ({
-      person: inner[i]!.person,
+  const inner = turn(connections ?? [], shape.inner.count, page);
+  const outer = turn(people, shape.outer.count, page);
+  const nodes: (Met & { near: boolean })[] = [
+    ...inner.map((c) => ({
+      person: c.person,
       relation: CONNECTED as Relationship,
       reason: 'You are connected',
       near: true,
-      at,
     })),
-    ...around(outer.length, wide ? 41 : 40, 39, -90).map((at, i) => ({
-      ...outer[i]!,
-      near: false,
-      at,
-    })),
+    ...outer.map((m) => ({ ...m, near: false })),
   ];
   const picked =
     nodes.find((n) => n.person.userId === who) ?? nodes.find((n) => !n.near) ?? nodes[0];
   const waiting = requests?.incoming.length ?? 0;
   const pages = Math.max(
-    Math.ceil((connections?.length ?? 0) / INNER),
-    Math.ceil(people.length / (wide ? 10 : 6)),
+    Math.ceil((connections?.length ?? 0) / shape.inner.count),
+    Math.ceil(people.length / shape.outer.count),
   );
-  const node = 'absolute z-[1] -translate-x-1/2 text-center';
+  // Turning: only while it is seen, nobody points at it, and it was not stopped.
+  const still = React.useMemo(
+    () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    [],
+  );
+  const [turning, setTurning] = React.useState(!still);
+  const held = React.useRef(false);
+  const angle = React.useRef(0);
+  const spots = React.useRef<(HTMLElement | null)[]>([]);
+  const place = React.useCallback(() => {
+    orbitPlaces(shape, inner.length, outer.length, angle.current).forEach(([x, y], i) => {
+      const el = spots.current[i];
+      if (el) el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    });
+  }, [shape, inner.length, outer.length]);
+  React.useLayoutEffect(place);
+  React.useEffect(() => {
+    if (!turning) return;
+    let id = 0;
+    let before = performance.now();
+    let seen = true;
+    const eye = new IntersectionObserver(([e]) => (seen = !!e?.isIntersecting));
+    if (area.current) eye.observe(area.current);
+    const step = (now: number) => {
+      const dt = Math.min(60, now - before);
+      before = now;
+      id = requestAnimationFrame(step);
+      if (!seen || held.current) return;
+      angle.current = (angle.current + dt * 0.0026) % 3600;
+      place();
+    };
+    id = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(id);
+      eye.disconnect();
+    };
+  }, [turning, place]);
   const label =
-    'mt-1 inline-block max-w-full truncate rounded-md bg-surface/90 px-1.5 text-meta font-bold text-text';
+    'mx-auto mt-1 block w-fit max-w-full truncate rounded-md px-1 text-meta font-semibold leading-tight text-white';
+  const face = shape.node[0] === 96 ? 'size-[68px]' : 'size-[52px]';
   return (
-    <section ref={ref} aria-label="Your orbit" data-testid="orbit" className="flex flex-col gap-3">
-      <div
-        className={cn(
-          'relative overflow-hidden rounded-3xl bg-accent-soft',
-          wide ? 'h-[540px]' : 'h-[486px]',
-        )}
-      >
-        <svg
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          aria-hidden
-          className="absolute inset-0 size-full fill-none stroke-accent/50 stroke-[1.5] [&_*]:[vector-effect:non-scaling-stroke]"
-        >
-          <ellipse cx="50" cy="50" rx={wide ? 17 : 25} ry={wide ? 25 : 22} />
-          <ellipse cx="50" cy="50" rx={wide ? 41 : 40} ry="39" strokeDasharray="3 6" />
-          {nodes
-            .filter((n) => n.near)
-            .map((n) => (
-              <line
-                key={n.person.userId}
-                x1="50"
-                y1="50"
-                x2={parseFloat(n.at.left)}
-                y2={parseFloat(n.at.top)}
-              />
-            ))}
-        </svg>
-        {me ? (
-          <div
-            className={cn(node, 'left-1/2 top-1/2', wide ? '-mt-[50px] w-28' : '-mt-[34px] w-20')}
-          >
-            <Face
-              person={me}
-              presence={false}
-              className={cn(
-                'mx-auto ring-[5px] ring-accent',
-                wide ? 'size-[100px] text-h1' : 'size-[62px] text-body',
-              )}
-            />
-            <span className={label}>You</span>
-          </div>
-        ) : null}
-        {wide === null
-          ? null
-          : nodes.map((n, k) => (
-              <button
-                key={n.person.userId}
-                type="button"
-                aria-pressed={picked === n}
-                onClick={() => setWho(n.person.userId)}
-                style={{ ...n.at, animationDelay: `${k * 35}ms` }}
-                className={cn(
-                  node,
-                  'animate-[sc-pop-in_260ms_ease-out_backwards] rounded-2xl transition-[scale] hover:z-[2] hover:scale-105 motion-reduce:animate-none motion-reduce:hover:scale-100',
-                  wide ? '-mt-8 w-[92px]' : '-mt-[26px] w-[68px]',
-                  openRing,
-                )}
-              >
-                <span className="sr-only">
-                  {`${n.person.displayName}, ${n.near ? 'your connection' : 'someone to meet'}`}
-                </span>
-                <Face
-                  person={n.person}
-                  presence={false}
-                  className={cn(
-                    'mx-auto',
-                    wide ? 'size-16 text-h3' : 'size-12 text-label',
-                    n.near && 'ring-[3px] ring-accent',
-                    picked === n && 'ring-[3px] ring-accent ring-offset-[3px] ring-offset-surface',
-                  )}
-                />
-                <span aria-hidden className={label}>
-                  {first(n.person.displayName)}
-                </span>
-              </button>
-            ))}
-        {!nodes.length && !loading ? (
-          <p className="absolute inset-x-6 bottom-8 text-center text-label font-normal text-text-muted">
-            Connect with somebody below, and they take their place around you.
-          </p>
-        ) : null}
-      </div>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-1 text-meta text-text-muted">
-        <button
-          type="button"
-          onClick={onConnections}
-          className={cn(
-            'flex items-center gap-2 rounded hover:text-text hover:underline',
-            openRing,
-          )}
-        >
-          <i aria-hidden className="w-6 border-t-2 border-accent" />
-          Your connections{connections?.length ? ` (${connections.length})` : ''}
-        </button>
-        <span className="flex items-center gap-2">
-          <i aria-hidden className="w-6 border-t-2 border-dashed border-accent" />
-          People to meet
-        </span>
-        <span className="ms-auto flex flex-wrap gap-2">
-          {waiting ? (
-            <Button
-              size="sm"
-              className="h-9 rounded-full font-bold"
-              onClick={onRequests}
-              data-testid="requests-waiting"
-            >
-              {waiting} {waiting === 1 ? 'request' : 'requests'}
-            </Button>
-          ) : null}
-          {pages > 1 ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              className="h-9 rounded-full"
-              onClick={() => {
-                setPage((p) => p + 1);
-                setWho(null);
-              }}
-              data-testid="orbit-others"
-            >
-              <Shuffle /> Other people
-            </Button>
-          ) : null}
-        </span>
-      </div>
-      {picked ? (
+    <section
+      aria-label="Your orbit"
+      data-testid="orbit"
+      style={stageStyle(NIGHT)}
+      className="night-stage relative overflow-hidden rounded-[2rem]"
+    >
+      <svg aria-hidden className="absolute inset-0 size-full fill-white">
+        {STARS.map(([x, y, r, o], k) => (
+          <circle key={k} cx={`${x}%`} cy={`${y}%`} r={r} opacity={o} />
+        ))}
+      </svg>
+      <div className="relative grid @5xl:grid-cols-[minmax(0,1fr)_320px] @5xl:items-center">
         <div
-          key={picked.person.userId}
-          className="flex animate-[sc-fade-in_180ms_ease-out] items-center gap-3.5 rounded-2xl border border-border bg-surface p-3 motion-reduce:animate-none"
-          data-testid="orbit-picked"
+          ref={area}
+          className="relative min-w-0"
+          style={{ height: shape.height }}
+          onPointerEnter={(e) => e.pointerType === 'mouse' && (held.current = true)}
+          onPointerLeave={() => (held.current = false)}
+          onFocus={(e) => (held.current = e.target.matches(':focus-visible'))}
+          onBlur={() => (held.current = false)}
         >
-          <FaceButton person={picked.person} face="size-16 rounded-2xl text-h3" />
-          <div className="min-w-0 flex-1">
-            <NameButton person={picked.person} />
-            <p className="truncate text-meta text-text-muted">
-              {headlineOf(picked.person, picked.card) || `@${picked.person.handle}`}
+          {width ? (
+            <svg
+              aria-hidden
+              className="absolute inset-0 size-full fill-none stroke-white/30 stroke-[1.5]"
+            >
+              <ellipse cx="50%" cy="50%" rx={shape.inner.rx || 66} ry={shape.inner.ry} />
+              <ellipse
+                cx="50%"
+                cy="50%"
+                rx={shape.outer.rx}
+                ry={shape.outer.ry}
+                strokeDasharray="3 7"
+              />
+            </svg>
+          ) : null}
+          {me ? (
+            <div
+              className="absolute left-1/2 top-1/2 text-center"
+              style={{
+                width: shape.me[0],
+                marginLeft: -shape.me[0] / 2,
+                marginTop: -shape.me[1] / 2,
+              }}
+            >
+              <Face
+                person={me}
+                presence={false}
+                className={cn(
+                  'mx-auto shadow-[0_0_50px_#ffb84d] ring-[5px] ring-white/40',
+                  shape.node[0] === 96 ? 'size-24' : 'size-16',
+                )}
+              />
+              <span className={label}>You</span>
+            </div>
+          ) : null}
+          {width
+            ? nodes.map((n, k) => (
+                <div
+                  key={n.person.userId}
+                  ref={(el) => {
+                    spots.current[k] = el;
+                  }}
+                  className="absolute left-1/2 top-1/2 will-change-transform"
+                  style={{
+                    width: shape.node[0],
+                    height: shape.node[1],
+                    marginLeft: -shape.node[0] / 2,
+                    marginTop: -shape.node[1] / 2,
+                  }}
+                >
+                  <button
+                    type="button"
+                    aria-pressed={picked === n}
+                    onClick={() => setWho(n.person.userId)}
+                    style={{ animationDelay: `${k * 35}ms` }}
+                    className="block w-full animate-[sc-pop-in_260ms_ease-out_backwards] rounded-2xl text-center transition-[scale] hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white motion-reduce:animate-none motion-reduce:hover:scale-100"
+                  >
+                    <span className="sr-only">
+                      {`${n.person.displayName}, ${n.near ? 'your connection' : 'someone to meet'}`}
+                    </span>
+                    <Face
+                      person={n.person}
+                      presence={false}
+                      className={cn(
+                        'mx-auto ring-[3px]',
+                        face,
+                        picked === n
+                          ? 'ring-[#ffd166] shadow-[0_0_26px_#ffd166a0]'
+                          : n.near
+                            ? 'ring-white/80'
+                            : 'ring-white/35',
+                      )}
+                    />
+                    <span aria-hidden className={label}>
+                      {first(n.person.displayName)}
+                    </span>
+                  </button>
+                </div>
+              ))
+            : null}
+          {width && !nodes.length && loading
+            ? orbitPlaces(shape, shape.inner.count, shape.outer.count, 0).map(([x, y]) => (
+                <Skeleton
+                  key={`${x} ${y}`}
+                  className="absolute left-1/2 top-1/2 -ms-7 -mt-9 size-14 rounded-full"
+                  style={{ transform: `translate(${x}px, ${y}px)` }}
+                />
+              ))
+            : null}
+          {!nodes.length && !loading ? (
+            <p className="absolute inset-x-6 bottom-8 text-center text-label font-normal text-text-muted">
+              Connect with somebody below, and they take their place around you.
             </p>
-            {picked.card?.country ? (
-              <Place card={picked.card} className="mt-0.5" />
-            ) : (
-              <p className="truncate text-meta text-text-subtle">{picked.reason}</p>
+          ) : null}
+        </div>
+        <div className="flex min-w-0 flex-col gap-4 p-4 pt-0 @5xl:p-6 @5xl:ps-0">
+          {picked ? (
+            <div
+              key={picked.person.userId}
+              className="flex animate-[net-rise_260ms_ease-out] flex-col gap-3 rounded-3xl border border-white/25 bg-white/12 p-4 motion-reduce:animate-none"
+              data-testid="orbit-picked"
+            >
+              <div className="flex min-w-0 items-center gap-3.5">
+                <FaceButton person={picked.person} box face="size-[68px] rounded-2xl" />
+                <div className="min-w-0 flex-1">
+                  <NameButton person={picked.person} />
+                  <p className="truncate text-meta text-text-muted">
+                    {headlineOf(picked.person, picked.card) || `@${picked.person.handle}`}
+                  </p>
+                  {picked.card?.country ? (
+                    <Place card={picked.card} className="mt-0.5" />
+                  ) : (
+                    <p className="truncate text-meta text-text-subtle">{picked.reason}</p>
+                  )}
+                </div>
+              </div>
+              <Likes card={picked.card} />
+              <MainAction
+                person={picked.person}
+                relation={picked.relation}
+                onMessage={onMessage}
+                size="md"
+                className="h-11 w-full rounded-full px-4 font-bold"
+              />
+            </div>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {waiting ? (
+              <Button
+                size="sm"
+                className="h-10 rounded-full font-bold"
+                onClick={onRequests}
+                data-testid="requests-waiting"
+              >
+                {waiting} {waiting === 1 ? 'request' : 'requests'}
+              </Button>
+            ) : null}
+            {pages > 1 ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="h-10 rounded-full"
+                onClick={() => {
+                  setPage((p) => p + 1);
+                  setWho(null);
+                }}
+                data-testid="orbit-others"
+              >
+                <Shuffle /> Other people
+              </Button>
+            ) : null}
+            {still ? null : (
+              <Button
+                size="icon"
+                variant="secondary"
+                className="size-10 rounded-full"
+                aria-label={turning ? 'Stop the orbit' : 'Turn the orbit'}
+                title={turning ? 'Stop the orbit' : 'Turn the orbit'}
+                onClick={() => setTurning((t) => !t)}
+              >
+                {turning ? <Pause /> : <Play />}
+              </Button>
             )}
           </div>
-          <MainAction
-            person={picked.person}
-            relation={picked.relation}
-            onMessage={onMessage}
-            size="md"
-            className="h-11 rounded-xl px-4 font-bold"
-          />
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-meta text-text-muted">
+            <button
+              type="button"
+              onClick={onConnections}
+              className={cn('flex items-center gap-2 rounded hover:underline', openRing)}
+            >
+              <i aria-hidden className="w-6 border-t-2 border-white" />
+              Your connections{connections?.length ? ` (${connections.length})` : ''}
+            </button>
+            <span className="flex items-center gap-2">
+              <i aria-hidden className="w-6 border-t-2 border-dashed border-white" />
+              People to meet
+            </span>
+          </div>
         </div>
-      ) : null}
+      </div>
     </section>
   );
 }
@@ -551,6 +681,7 @@ export function StoryHome({
     'connections',
   ]);
   const { shelves } = useToMeet();
+  const style = usePersonStyle();
   const [shown, setShown] = React.useState(8);
   const waiting = requests?.incoming ?? [];
   const go = (label: string, run: () => void, main = false, testId?: string) => (
@@ -635,11 +766,32 @@ export function StoryHome({
       : []),
   ];
   const n = connections?.length ?? 0;
-  if (!connections && loading) return <Skeleton className="h-80 w-full rounded-3xl" />;
+  if (!connections && loading)
+    return (
+      <div
+        role="status"
+        aria-label="Loading your story"
+        className="story-stage flex flex-col gap-4 rounded-[2rem] p-4 @2xl:p-8"
+      >
+        <Skeleton className="h-10 w-64 max-w-full rounded-full" />
+        {[0, 1, 2].map((i) => (
+          <Skeleton
+            key={i}
+            className={cn('h-24 w-full rounded-3xl @3xl:w-[46%]', i % 2 && 'ms-auto')}
+          />
+        ))}
+      </div>
+    );
   return (
-    <section aria-label="Your story" data-testid="story" className="flex flex-col gap-4">
+    <section
+      aria-label="Your story"
+      data-testid="story"
+      className="story-stage flex flex-col gap-5 rounded-[2rem] p-4 @2xl:p-8"
+    >
       <div className="px-1">
-        <h2 className="font-display text-h1 font-extrabold text-text">Your story so far</h2>
+        <h2 className="font-display text-display font-extrabold leading-tight text-text">
+          Your story so far
+        </h2>
         <p className="text-label font-normal text-text-muted">
           {n
             ? `${n.toLocaleString()} ${n === 1 ? 'connection' : 'connections'}${waiting.length ? `, ${waiting.length} waiting` : ''}`
@@ -647,12 +799,13 @@ export function StoryHome({
         </p>
       </div>
       {chapters.length ? (
-        <ol className="relative flex flex-col gap-3.5 before:absolute before:inset-y-3 before:start-2 before:w-[3px] before:rounded-full before:bg-accent/35 @3xl:gap-0 @3xl:before:start-1/2 @3xl:before:-ms-[1.5px]">
+        <ol className="relative flex flex-col gap-3.5 before:absolute before:inset-y-3 before:start-[7px] before:w-[5px] before:rounded-full before:bg-linear-to-b before:from-[#ff8a3d] before:via-[#e0428c] before:to-[#5a4cf0] @3xl:gap-0 @3xl:before:start-1/2 @3xl:before:-ms-[2.5px]">
           {chapters.map((c, i) => (
             <li
               key={c.id}
+              style={c.people[0] ? style(c.people[0].userId) : undefined}
               className={cn(
-                'relative ps-9 @3xl:w-[calc(50%-2.25rem)] @3xl:ps-0',
+                'relative animate-[net-rise_420ms_ease-out_backwards] ps-9 motion-reduce:animate-none @3xl:w-[calc(50%-2.25rem)] @3xl:ps-0',
                 i % 2 && '@3xl:ms-auto',
                 // Neighbours stand on different sides, so they can share a little height.
                 i > 0 && '@3xl:-mt-6',
@@ -661,24 +814,24 @@ export function StoryHome({
               <i
                 aria-hidden
                 className={cn(
-                  'absolute start-0 top-0.5 size-[19px] rounded-full border-[5px] border-accent bg-surface @3xl:top-12',
+                  'absolute start-0 top-0.5 size-[19px] rounded-full border-[5px] border-(--id-mid,#e0428c) bg-white @3xl:top-12',
                   i % 2 ? '@3xl:-start-[2.85rem]' : '@3xl:-end-[2.85rem] @3xl:start-auto',
                 )}
               />
-              <p className="mb-1.5 text-meta font-bold text-accent">{c.when}</p>
-              <article className="flex flex-wrap items-center gap-x-3.5 gap-y-2.5 rounded-2xl border border-border bg-surface p-3.5">
+              <p className="mb-1.5 text-label font-bold text-accent">{c.when}</p>
+              <article className="relative flex flex-wrap items-center gap-x-3.5 gap-y-2.5 overflow-hidden rounded-3xl border border-border bg-surface p-4 pt-5 shadow-[0_18px_34px_-26px_#0b1030] before:absolute before:inset-x-0 before:top-0 before:h-1.5 before:bg-(image:--p-button)">
                 <span className="flex shrink-0 -space-x-4 rtl:space-x-reverse" aria-hidden>
                   {c.people.slice(0, 3).map((p) => (
                     <Face
                       key={p.userId}
                       person={p}
                       presence={false}
-                      className="size-12 text-label ring-[3px] ring-surface"
+                      className="size-14 ring-[3px] ring-surface"
                     />
                   ))}
                 </span>
                 <div className="min-w-0 flex-1 basis-40">
-                  <h3 className="line-clamp-2 break-words font-display text-label font-extrabold text-text">
+                  <h3 className="line-clamp-2 break-words font-display text-body font-bold leading-snug text-(--p-ink)">
                     {c.title}
                   </h3>
                   <p className="truncate text-meta text-text-muted">{c.text}</p>
@@ -689,8 +842,7 @@ export function StoryHome({
           ))}
         </ol>
       ) : (
-        <StateView
-          state="empty"
+        <NobodyHere
           title="Your story starts here"
           description="Connect with somebody below, and this page begins to grow."
         />

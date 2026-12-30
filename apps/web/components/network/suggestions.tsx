@@ -21,13 +21,15 @@ import {
   type PeopleShelves,
   type SuggestedPerson,
 } from '@sampledge/contracts';
-import { Button, Skeleton, StateView, Switch, cn } from '@sampledge/ui';
+import { Button, Switch, cn, identityVars } from '@sampledge/ui';
 import { isConnect } from '@/lib/connect-mode';
 import { useNet } from '@/lib/network';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { useAct } from './connect';
 import { Face } from './look';
-import { PeopleSkeleton, PersonTile, TILES } from './person-card';
+import { NobodyHere } from './nobody-here';
+import { PeopleSkeleton, PersonTile, TILES, TileSkeleton } from './person-card';
+import { usePersonStyle } from './person-style';
 
 type OnMessage = ((id: string) => void) | null;
 type Item = ConnectPeoplePage['items'][number];
@@ -39,6 +41,17 @@ const CHANGES: Parameters<typeof useNet>[1] = [
   'profile',
   'config',
 ];
+/** The sign of a section, each in a colour of its own. */
+const ColourIcon = ({ of, icon: Icon }: { of: string; icon: LucideIcon }) => (
+  <span
+    aria-hidden
+    style={identityVars(of) as React.CSSProperties}
+    className="grid size-10 shrink-0 place-items-center rounded-2xl bg-linear-135 from-(--id-mid) to-(--id-deep) text-white"
+  >
+    <Icon className="size-5" />
+  </span>
+);
+
 /** A row that slides, with arrows on a computer. Every section looks the same: a title and people. */
 function Shelf({
   title,
@@ -72,7 +85,7 @@ function Shelf({
       data-testid={testId}
     >
       <div className="mb-2.5 flex items-center gap-2.5 px-1">
-        <Icon className="size-5 shrink-0 text-accent" aria-hidden />
+        <ColourIcon of={title} icon={Icon} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-display text-body font-extrabold text-text">{title}</h2>
           {hint ? <p className="truncate text-meta text-text-muted">{hint}</p> : null}
@@ -152,7 +165,7 @@ export const RefreshButton = ({ busy, onClick }: { busy: boolean; onClick: () =>
   </Button>
 );
 
-const CELL = 'w-[9.75rem] shrink-0 snap-start sm:w-[10.75rem]';
+const CELL = 'w-[10.5rem] shrink-0 snap-start sm:w-[12.75rem]';
 
 /**
  * People you may know (docs/discovery.md): each with why, one button to connect and one to put them
@@ -245,8 +258,7 @@ export function SuggestedPage({
       ) : loading ? (
         <PeopleSkeleton view="grid" />
       ) : (
-        <StateView
-          state="empty"
+        <NobodyHere
           title="No suggestions yet"
           description="Add interests and skills to your profile, or look through everyone."
           action={<Button onClick={onDiscover}>Discover people</Button>}
@@ -268,6 +280,7 @@ export const topicsToBrowse = (): string[] =>
 
 /** What to look around by, as plain words: one tap finds the people. */
 function Topics({ onTopic }: { onTopic: (t: string) => void }) {
+  const style = usePersonStyle();
   return (
     <section
       aria-label="Discover"
@@ -275,8 +288,7 @@ function Topics({ onTopic }: { onTopic: (t: string) => void }) {
       className="min-w-0 rounded-2xl border border-border bg-surface p-3.5 sm:p-4"
     >
       <h2 className="flex items-center gap-2.5 px-1 font-display text-body font-extrabold text-text">
-        <Compass className="size-5 shrink-0 text-accent" aria-hidden /> Find people by what they
-        enjoy or do
+        <ColourIcon of="Topics" icon={Compass} /> Find people by what they enjoy or do
       </h2>
       <ul className="mt-3 flex flex-wrap gap-2 px-1">
         {topicsToBrowse().map((t) => (
@@ -284,7 +296,8 @@ function Topics({ onTopic }: { onTopic: (t: string) => void }) {
             <button
               type="button"
               onClick={() => onTopic(t)}
-              className="h-9 rounded-full border border-border px-3.5 text-meta font-medium text-text transition-colors hover:border-accent hover:text-accent"
+              style={style(t)}
+              className="h-9 rounded-full bg-accent-soft px-3.5 text-meta font-semibold text-(--p-ink) transition-colors hover:bg-accent hover:text-accent-fg"
             >
               {t}
             </button>
@@ -325,7 +338,7 @@ function Nearby({
       data-testid="nearby-card"
       className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 sm:px-5"
     >
-      <MapPin className="size-5 shrink-0 text-accent" aria-hidden />
+      <ColourIcon of="Near you" icon={MapPin} />
       <div className="min-w-0 flex-1">
         <h2 className="font-display text-body font-extrabold text-text">Near you</h2>
         <p className="text-meta text-text-muted">
@@ -359,7 +372,9 @@ export function DiscoverSections({
     return loading ? (
       <div className="flex gap-2.5 overflow-hidden" role="status" aria-label="Loading people">
         {Array.from({ length: 5 }, (_, i) => (
-          <Skeleton key={i} className="h-28 w-56 shrink-0 rounded-2xl" />
+          <div key={i} className={CELL}>
+            <TileSkeleton />
+          </div>
         ))}
       </div>
     ) : null;
@@ -436,13 +451,13 @@ export function RecentlyActive() {
   return (
     <Shelf title="Recently active" icon={Activity} testId="recently-active">
       {data.map(({ person }) => (
-        <li key={person.userId} className="w-[4.75rem] shrink-0 snap-start">
+        <li key={person.userId} className="w-[5.25rem] shrink-0 snap-start">
           <button
             type="button"
             onClick={() => openProfile(person.userId)}
             className="flex w-full flex-col items-center gap-1.5 rounded-xl text-center"
           >
-            <Face person={person} className="size-14 text-body" />
+            <Face person={person} className="size-16" />
             <span className="line-clamp-1 w-full break-all text-meta text-text">
               {person.displayName.split(' ')[0]}
             </span>

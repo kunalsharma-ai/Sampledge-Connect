@@ -124,6 +124,22 @@ The whole picture is kept (up to 2400 px on the long edge, 2.5 MB) with its **fr
 `coverRect` from `@sampledge/contracts` (profile-cover.ts), so the crop is the same on web,
 phones and the Scan Profile card. Reposition any time without uploading again.
 
+## Without a photo
+
+Nobody is a grey circle. Until somebody uploads a photo they have a **default photo**: a person, their initials and the
+small SampConnect logo on a gradient. Until they upload a cover they have a **default banner** in the same colours with a
+quiet pattern and signature. An uploaded picture is shown as it is and takes their place by itself; when it is removed, they
+come back.
+
+- The colours are one of the sets in `packages/ui/src/identity.ts`, worked out from the **user id**. So they are the same in
+  every section, on every device and after a change of name, and nothing is stored or asked from a server. With twenty sets
+  some members share one. White words on `deep` and dark words on `light` keep a contrast of 4.5 (`identity.test.tsx`).
+- `Avatar` draws it wherever a photo is missing or can't load. It needs the id: `userId`, `profileId`, or `who` where
+  neither fits. Without an id (a group, a guest, a client) only initials show.
+- Initials are whole letters of any script; below 44 pixels they grow and the logo goes, because it would be a smudge.
+- `DefaultCover` is the banner (`ProfileCover` and the cards of the Network use it). SVG and CSS only, no picture is loaded.
+- The native phone app has its own avatars and does not draw these yet.
+
 ## Followers, following and connections
 
 The counts on a profile open the lists (web dialog, phone `/people-list/[kind]` with `userId`
