@@ -6,11 +6,8 @@ import {
   Bookmark,
   Heart,
   Laptop,
-  LayoutGrid,
-  List,
   MapPin,
   Megaphone,
-  RectangleHorizontal,
   Search,
   SlidersHorizontal,
   Sparkles,
@@ -26,6 +23,7 @@ import {
   PEOPLE_SEGMENT_LABELS,
   STATUS_FILTER_LABELS,
   joinValues,
+  networkViewOf,
   splitValues,
   type MyNetworkProfile,
   type NetworkLook,
@@ -147,12 +145,6 @@ const CHIPS: { id: PeopleGroup; label: string; icon: LucideIcon }[] = [
   { id: 'education', label: 'Education', icon: GraduationCap },
 ];
 
-const VIEWS: { id: NetworkView; label: string; icon: LucideIcon }[] = [
-  { id: 'grid', label: 'Grid', icon: LayoutGrid },
-  { id: 'list', label: 'List', icon: List },
-  { id: 'cards', label: 'Cards', icon: RectangleHorizontal },
-];
-
 const VIEW_KEY = 'sampconnect.network-look';
 
 /** How somebody likes to look at people: kept with their account, and on the device to start with. */
@@ -161,10 +153,9 @@ export function useNetworkLook() {
   const net = useNetwork();
   const [view, setView] = React.useState<NetworkView>(() => {
     try {
-      const v = localStorage.getItem(VIEW_KEY);
-      return VIEWS.find((x) => x.id === v)?.id ?? 'grid';
+      return networkViewOf(localStorage.getItem(VIEW_KEY));
     } catch {
-      return 'grid';
+      return 'spotlight';
     }
   });
   const show = React.useCallback((v: NetworkView) => {
@@ -177,7 +168,7 @@ export function useNetworkLook() {
   }, []);
   const saved = data?.look?.view;
   React.useEffect(() => {
-    if (saved) show(saved);
+    if (saved) show(networkViewOf(saved));
   }, [saved, show]);
   const save = (look: Partial<NetworkLook>) =>
     net.act({
@@ -197,40 +188,6 @@ export function useNetworkLook() {
       void save({ view: v }).catch(() => undefined);
     },
   };
-}
-
-export function ViewSwitch({
-  value,
-  onChange,
-}: {
-  value: NetworkView;
-  onChange: (v: NetworkView) => void;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label="Show as"
-      className="flex shrink-0 rounded-full border border-border bg-surface p-0.5"
-    >
-      {VIEWS.map((v) => (
-        <button
-          key={v.id}
-          type="button"
-          aria-pressed={value === v.id}
-          aria-label={v.label}
-          title={v.label}
-          onClick={() => onChange(v.id)}
-          data-testid={`view-${v.id}`}
-          className={cn(
-            'grid size-8 place-items-center rounded-full transition-colors',
-            value === v.id ? 'bg-accent-soft text-text' : 'text-text-muted hover:text-text',
-          )}
-        >
-          <v.icon className="size-4" aria-hidden />
-        </button>
-      ))}
-    </div>
-  );
 }
 
 const pill =
@@ -283,9 +240,22 @@ export function PeopleToolbar({
   const status = q.picks.status ?? [];
   const clear = () => onChange({ ...NO_QUERY, text: q.text, segment: q.segment, sort: q.sort });
   // The chips above already say it; the line below holds the rest.
+  // A whole part of the world (the World look) is one line, not thirty.
+  const countries = q.picks.countries?.length ?? 0;
   const inUse: { key: string; label: string; remove: () => void }[] = [
+    ...(countries > 6
+      ? [
+          {
+            key: 'countries',
+            label: `${countries} countries`,
+            remove: () =>
+              onChange({ ...q, picks: { ...q.picks, countries: [], regions: [], cities: [] } }),
+          },
+        ]
+      : []),
     ...picked(q)
       .filter(([k, v]) => k !== 'status' || !STATUS_CHIPS.some((c) => c.id === v))
+      .filter(([k]) => k !== 'countries' || countries <= 6)
       .map(([k, v]) => ({
         key: k + v,
         label: labelOf(k, v, setup),

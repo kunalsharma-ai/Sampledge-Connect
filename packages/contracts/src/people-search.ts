@@ -132,7 +132,8 @@ export const PeopleFilterShape = {
       .string()
       .regex(/^[A-Za-z]{2}$/)
       .transform((v) => v.toUpperCase()) as unknown as z.ZodType<string>,
-    20,
+    // A whole part of the world at once (the World look): Europe has more than fifty.
+    60,
   ),
   regions: valuesOf(Text),
   cities: valuesOf(Text),

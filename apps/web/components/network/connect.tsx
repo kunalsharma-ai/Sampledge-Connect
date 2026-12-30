@@ -336,6 +336,7 @@ export function MainAction({
   onChanged,
   ask = false,
   iconOnly = false,
+  iconClass,
   size: wanted = 'sm',
   className: given = 'w-full rounded-full',
 }: {
@@ -347,6 +348,8 @@ export function MainAction({
   ask?: boolean;
   /** A small round button: the words are read out and shown as a tooltip. */
   iconOnly?: boolean;
+  /** How that small button looks where it should be larger or quieter. */
+  iconClass?: string;
   size?: 'sm' | 'md';
   className?: string;
 }) {
@@ -364,7 +367,7 @@ export function MainAction({
     'min-w-0 active:scale-95',
     (sent || before.current !== r.connection) &&
       'animate-[sc-pop-in_220ms_ease-out] motion-reduce:animate-none',
-    iconOnly ? 'shrink-0 rounded-full' : given,
+    iconOnly ? cn('shrink-0 rounded-full', iconClass) : given,
   );
   const say = (text: string) =>
     iconOnly ? <span className="sr-only">{text}</span> : <span className="truncate">{text}</span>;

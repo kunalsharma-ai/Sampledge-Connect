@@ -1,3 +1,12 @@
+# Progress: Network, pick your look (branch claude/network-looks)
+
+Done, web, full app and panels: nine looks for the Network (Spotlight, Gallery, Side by Side, Classic, Orbit, Deck, World, Story,
+Quick List), chosen by every member and kept with the account; one colour per look; the coloured shelves are gone. No migration.
+Docs: discovery.md → Looks.
+Decisions (Kunal 2026-12-30): few colours; the member chooses; Spotlight is the default; no points for it.
+Tests: contracts/network-look, e2e/connect; looked at in the full app and in a panel, computer and phone size, light and dark.
+Pending: the phone app (its Network is a screen of its own).
+
 # Progress: Network, the redesign of People (branch claude/project-thread-l4st38)
 
 Done, web and phone: People is now Network (discovery cards, profiles, My Network), privacy for each part of a profile with a

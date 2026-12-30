@@ -86,7 +86,7 @@ const NONE = {
   canFollow: false,
   canMessage: false,
 } satisfies Relationship;
-const CONNECTED: Relationship = { ...NONE, connection: 'connected', canMessage: true };
+export const CONNECTED: Relationship = { ...NONE, connection: 'connected', canMessage: true };
 
 function RequestMessage({ text }: { text: string }) {
   if (!text) return null;
