@@ -252,6 +252,8 @@ export interface MatchHistoryRow {
   game: string;
   result: 'win' | 'loss' | 'draw';
   against: { name: string; avatar: PlayerAvatar };
+  /** How many played. */
+  players: number;
   ratingChange: number | null;
   at: string;
 }

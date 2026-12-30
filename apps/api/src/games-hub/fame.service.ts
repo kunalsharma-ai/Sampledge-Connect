@@ -175,7 +175,7 @@ export class FameService {
   }
 
   /** People who hide themselves from leaderboards (their items stay private). */
-  private async hiddenPeople(tenantId: string): Promise<Set<string>> {
+  async hiddenPeople(tenantId: string): Promise<Set<string>> {
     const rows = await this.db
       .for(tenantId)
       .game_prefs.find({ 'prefs.leaderboards': false }, { projection: { userId: 1 } })

@@ -5,6 +5,9 @@ import { GameBattleService } from './game-battle.service.js';
 import { GameChallengeService } from './game-challenge.service.js';
 import { MatchOnline } from './match-online.js';
 import { GameMatchService } from './game-match.service.js';
+import { GamePartyService } from './game-party.service.js';
+import { GameWatchService } from './game-watch.service.js';
+import { GamingProfileService } from './gaming-profile.service.js';
 
 /** Find an Opponent, the Gaming Arena and what happens inside a match (docs/multiplayer.md). */
 @Controller('v1/games/match')
@@ -15,6 +18,9 @@ export class GameMatchController {
     private readonly online: MatchOnline,
     private readonly challenges: GameChallengeService,
     private readonly battles: GameBattleService,
+    private readonly parties: GamePartyService,
+    private readonly watching: GameWatchService,
+    private readonly profiles: GamingProfileService,
   ) {}
 
   @Get()
@@ -83,6 +89,76 @@ export class GameMatchController {
     return this.match.top(ctx, game);
   }
 
+  @Get('profile')
+  profile(@Ctx() ctx: TenantContext) {
+    return this.profiles.mine(ctx);
+  }
+  @Get('profile/:key')
+  player(@Ctx() ctx: TenantContext, @Param('key') key: string) {
+    return this.profiles.player(ctx, key);
+  }
+
+  /** Your Gaming Party and invitations to others. */
+  @Get('party')
+  party(@Ctx() ctx: TenantContext) {
+    return this.parties.mine(ctx);
+  }
+  @Post('party')
+  @HttpCode(200)
+  createParty(@Ctx() ctx: TenantContext) {
+    return this.parties.create(ctx);
+  }
+  @Post('party/invite')
+  @HttpCode(200)
+  partyInvite(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.parties.invite(ctx, body);
+  }
+  @Post('party/answer')
+  @HttpCode(200)
+  partyAnswer(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.parties.answer(ctx, body);
+  }
+  @Post('party/join')
+  @HttpCode(200)
+  partyJoin(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.parties.join(ctx, body);
+  }
+  @Post('party/leave')
+  @HttpCode(200)
+  partyLeave(@Ctx() ctx: TenantContext) {
+    return this.parties.leave(ctx);
+  }
+  @Post('party/member')
+  @HttpCode(200)
+  partyMember(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.parties.member(ctx, body);
+  }
+  @Post('party/play')
+  @HttpCode(200)
+  partyPlay(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.parties.play(ctx, body);
+  }
+  @Post('party/enter')
+  @HttpCode(200)
+  partyEnter(@Ctx() ctx: TenantContext) {
+    return this.parties.enter(ctx);
+  }
+
+  /** Matches you may watch: all their players said yes. */
+  @Get('watch')
+  watchList(@Ctx() ctx: TenantContext, @Query() q: Record<string, string>) {
+    return this.watching.list(ctx, q);
+  }
+  @Get('watch/:id')
+  watch(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.watching.view(ctx, id);
+  }
+  @Post('watch/:id/cheer')
+  @HttpCode(200)
+  cheer(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.watching.cheer(ctx, id, body);
+  }
+
   /** A place in a room for three or more, or in a team. */
   @Post('battle')
   @HttpCode(200)
@@ -103,6 +179,12 @@ export class GameMatchController {
   @HttpCode(200)
   here(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.battles.here(ctx, id);
+  }
+  /** Free places of a private room go to other players. */
+  @Post('rooms/:id/fill')
+  @HttpCode(200)
+  fill(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.battles.fill(ctx, id);
   }
   @Post('rooms/:id/chat')
   @HttpCode(200)

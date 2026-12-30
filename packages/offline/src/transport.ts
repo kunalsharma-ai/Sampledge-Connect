@@ -218,6 +218,8 @@ export type ChangeEvent =
   | { type: 'gameWaiting'; game: string | null; name?: string; key?: string; roomId?: string }
   | { type: 'gameLobby' }
   | { type: 'gameChallenges'; mine: import('@sampledge/contracts').MyChallenges }
+  | { type: 'gameParty'; mine: import('@sampledge/contracts').MyParty }
+  | { type: 'gameWatch'; news: import('@sampledge/contracts').WatchNews }
   /** Sketch and guess: new strokes for a room you're in. */
   | { type: 'gameDraw'; roomId: string; round: number; strokes: Stroke[]; clear?: boolean }
   /** Your games (scores, saved puzzles, prefs) or the workspace's game settings changed. */
@@ -617,6 +619,8 @@ export class HttpSocketTransport implements Transport {
     s.on('game-match:challenges', (mine) =>
       this.handlers?.onChange?.({ type: 'gameChallenges', mine }),
     );
+    s.on('game-match:party', (mine) => this.handlers?.onChange?.({ type: 'gameParty', mine }));
+    s.on('game-match:watch', (news) => this.handlers?.onChange?.({ type: 'gameWatch', news }));
     s.on('game-room:draw', (e) => this.handlers?.onChange?.({ type: 'gameDraw', ...e }));
     s.on('games:changed', (e) => this.handlers?.onChange?.({ type: 'games', scope: e.scope }));
     s.on('games:ranks', () => this.handlers?.onChange?.({ type: 'gameRanks' }));

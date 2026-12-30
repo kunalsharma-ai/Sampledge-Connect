@@ -1668,6 +1668,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
             m.users.length > 2
               ? { name: `${m.users.length - 1} players`, avatar: card.avatar }
               : { name: card.name, avatar: card.avatar },
+          players: m.users.length,
           ratingChange: m.change[ctx.userId] ?? null,
           at: m.at.toISOString(),
         };
