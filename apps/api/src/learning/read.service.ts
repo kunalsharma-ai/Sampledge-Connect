@@ -107,11 +107,6 @@ export class LearnReadService {
 
   /** The text a note is about, as its reader sees it. */
   private async source(item: string, part: number) {
-  private async source(ctx: TenantContext, kind: LearnReadKind, item: string, part: number) {
-    if (kind === 'news') {
-      const d = await this.news.one(item, ctx);
-      return { title: d.title, partTitle: '', blocks: await this.news.blocks(d), page: () => null };
-    }
     const b = await this.books.one(item);
     const p = b.parts[part];
     const text = p && (await this.c.bookParts.findOne({ book: item, n: part }));
