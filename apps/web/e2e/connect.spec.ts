@@ -114,7 +114,7 @@ test('opens signed in, with the sections in their groups and no other menus', as
   for (const label of [
     ...['My Space', 'My Calendar', 'My Journey', 'Streaks & Rewards'],
     ...['Avatar Studio', 'Celebration', 'Insights', 'Games'],
-    ...['Brain Arena', 'Learning Hub', 'Network', 'Messages', 'Jobs'],
+    ...['Brain Arena', 'Knowledge Hub', 'Discovery Hub', 'Network', 'Messages', 'Jobs'],
   ])
     await expect(menu.getByRole('button', { name: label }).first()).toBeAttached();
   // Messages first, Network second.
@@ -141,7 +141,7 @@ test('every section opens, without an error and without sideways scrolling', asy
   });
   for (const s of [
     ...['network-home', 'my-calendy', 'journey', 'streaks', 'avatar'],
-    ...['celebrations', 'insights', 'games', 'brain', 'learning', 'people'],
+    ...['celebrations', 'insights', 'games', 'brain', 'reading', 'learning', 'people'],
     ...['messages', 'settings', 'profile', 'notifications'],
   ]) {
     await go(page, s);

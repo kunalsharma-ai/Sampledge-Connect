@@ -38,7 +38,6 @@ export const absentInConnect = (method: string, path: string) =>
 
 /** Shared texts name some sections differently; members of the panels know them by these names. */
 const NAMES: [RegExp, string][] = [
-  [/My Learning Hub/g, 'Learning Hub'],
   [/3D Avatar Studio/g, 'Avatar Studio'],
   [/Vibe Live/g, 'Live'],
 ];

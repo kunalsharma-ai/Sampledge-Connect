@@ -137,8 +137,8 @@ export function LearningCoverage() {
   return (
     <div data-testid="learning-coverage" className="space-y-4">
       <p className="max-w-3xl text-label font-normal text-text-muted">
-        What My Learning Hub knows about every country, by the same measure for all. Gaps are shown
-        to people as “Information not yet available”.
+        What the Discovery Hub knows about every country, by the same measure for all. Gaps are
+        shown to people as “Information not yet available”.
       </p>
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         {totals.map(([k, v]) => (

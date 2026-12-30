@@ -54,8 +54,8 @@ export const HUB_CATEGORIES: Record<'work' | 'social' | 'business', readonly Hub
     {
       id: 'play',
       title: 'Learn and play',
-      hint: 'Learning, games and brain training',
-      keys: ['rankings', 'games', 'brain', 'learning'],
+      hint: 'Reading, discovering, games and brain training',
+      keys: ['rankings', 'reading', 'learning', 'games', 'brain'],
     },
     {
       id: 'grow',

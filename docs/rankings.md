@@ -18,7 +18,7 @@ A board shows the best, your own place, the people right above and below you, an
 
 ## The card
 
-`RankCard` is on top of My Space, Games, Brain Arena (also on each skill and game), Streaks and Learning: your place, the next step up and who leads. One tap opens that board. It is not drawn where rankings are off.
+`RankCard` is on top of My Space, Games, Brain Arena (also on each skill and game), Streaks and the Discovery Hub (the Learning board): your place, the next step up and who leads. One tap opens that board. It is not drawn where rankings are off.
 
 ## Names
 

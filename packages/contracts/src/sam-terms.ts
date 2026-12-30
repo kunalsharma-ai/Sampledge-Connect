@@ -8,7 +8,7 @@ import { REWARDS_POLICY_TEXT } from './rewards-policy.js';
  *
  * A new version asks every member again the next time they open SampConnect.
  */
-export const SAM_TERMS_VERSION = '2026-12-29';
+export const SAM_TERMS_VERSION = '2026-12-30';
 export const SAM_TERMS_TITLE = 'SAM Network Terms and Conditions';
 /** Beside the box. The box is never ticked for the person. */
 export const SAM_CONSENT_LABEL = 'I have read and agree to the SAM Network Terms and Conditions.';
@@ -29,7 +29,7 @@ export const SAM_TERMS: readonly TextSection[] = [
     id: 'purpose',
     title: 'What the network is for',
     points: [
-      'SampConnect is a networking and communication service for registered members. You can use it to find people with similar interests or work, connect with them and write to them.',
+      'SampConnect is a networking and communication service for registered members. You can use it to find people with similar interests or work, connect with them, write to them, and post or find jobs.',
       'It is part of your membership but separate from surveys. You never have to use it to take surveys or to earn and redeem rewards.',
     ],
   },
@@ -46,21 +46,42 @@ export const SAM_TERMS: readonly TextSection[] = [
     id: 'profile',
     title: 'Your profile: what is shown and how it is used',
     points: [
-      'Your profile starts with your name, photo, city and country from your panel account. Everything else, such as a headline, skills or interests, is there only if you add it.',
+      'Your profile starts with your name, photo, city and country from your panel account.',
+      'The other basic details you gave your panel, such as your birthday, contact details, education and occupation, are copied into My Profile when you join, so you do not type them again. Only you see them, until you open a line to others yourself. You can change them there.',
+      'Everything else, such as a headline, skills or interests, is there only if you add it.',
       'Everyone on SampConnect can find your name and what you choose to show. You decide who sees each part.',
       'Your interests, skills, industry and place are used to suggest people to you, and you to them.',
       'A blue tick means that a member’s Work, Social and Spare time profile is complete. It is not a check of who somebody is.',
-      'Your email address, phone number, survey answers, rewards and anything about your health are never shown to other members and never used for suggestions. Which panel you belong to is not shown either.',
+      'A job title or profession on a profile is what the member says about themselves, unless it is marked as checked.',
+      'Your email address, phone number, birthday and home address can be opened to your accepted connections at most, and only by you. They are never open to everyone.',
+      'If you care for somebody or live with a condition, this is shown only if you say yes to it yourself, and you can take it back at any time.',
+      'Your survey answers and your survey rewards are never copied to SampConnect, and neither are your health answers. Which panel you belong to is not shown to other members.',
     ],
   },
   {
     id: 'messages',
     title: 'Connection requests, messages and status',
     points: [
-      'Someone can write to you only after one of you sent a connection request and the other accepted it.',
-      'Messages between members are text only. Photos, documents, voice notes and other files cannot be sent. You can send files only to your panel’s Support Team.',
+      'Someone can send you a message only after one of you sent a connection request and the other accepted it. Following somebody opens no chat. The only exception is a job you applied for, see Jobs.',
+      'Messages between members are text only. Photos, documents, voice notes and other files cannot be sent. You can send files only to your panel’s Support Team, and a CV with a job application.',
       'You can post a status for 24 hours: words, a photo or a short video. A private status is shown to your accepted connections only, a public one to everyone who uses SampConnect. Private is chosen unless you change it. Photos and videos are checked automatically, and a status that is reported can be hidden or removed.',
       'You can decline a request, remove a connection, block a person or report them at any time.',
+    ],
+  },
+  {
+    id: 'jobs',
+    title: 'Jobs, applications and comments',
+    points: [
+      'Adult members can post a job and apply for one. Members under 18 do not see this section.',
+      'Jobs are posted by members, not by us. We do not check every job or the person who posts it, we do not take part in the hiring, and we promise neither a job nor an applicant. Check for yourself before you agree to anything.',
+      'If you post a job, it must be real, lawful and described honestly. Do not ask applicants for money, bank details, passwords or health details, and do not turn anybody away because of their gender, religion, caste, disability or anything else the law protects.',
+      'Your application and your CV are seen only by the person who posted that job. They may use them only for that job and may not pass them on. You can take an application back; your words and your CV are then deleted.',
+      'A CV is a PDF or Word file of up to 3 MB. Leave out what is not needed, such as identity numbers and health details. The person who posted the job can open and save it, so send it only when you trust the job.',
+      'Only the person who posted a job can add documents to it. Others can read them on the screen but not download or share them. A screen can still be photographed, so add nothing confidential.',
+      'After you applied, you and the person who posted the job can write to each other about that job, in text only. This does not make you connections.',
+      'Comments under a job are text only and seen by everybody who sees the job. A phone number or email address in a comment is shown only to the person who posted the job.',
+      'If your status says that you are looking for work, we may tell you about new jobs that fit your profile. You can switch this off in Settings.',
+      'You can report a job or a comment. We may take it down and tell the person who posted it why.',
     ],
   },
   {
@@ -78,7 +99,7 @@ export const SAM_TERMS: readonly TextSection[] = [
     points: [
       'In Settings you choose who can find you, who can send you requests and what you are notified about.',
       'Deactivate hides you from the network and stops new requests and messages. You can come back whenever you like.',
-      'Delete removes your SampConnect profile, connections and activity for good. Messages you already sent stay with the people who received them, shown as from a deleted user.',
+      'Delete removes your SampConnect profile, connections, activity, jobs, applications and CVs for good. Messages you already sent stay with the people who received them, shown as from a deleted user.',
       'Neither changes your panel account, your surveys or your rewards.',
       'We keep the records the law asks us to keep, such as this agreement, complaints and support conversations, for as long as the law requires.',
     ],
@@ -87,7 +108,7 @@ export const SAM_TERMS: readonly TextSection[] = [
     id: 'conduct',
     title: 'How we expect members to behave',
     points: [
-      'Be respectful and honest. Use your own name and your own photo.',
+      'Be respectful and honest. Use your own name and your own photo, and claim only the work and training you really have.',
       'No harassment, hate, threats, sexual content, scams, spam or selling. Do not ask others for money, passwords or medical details.',
       'Do not share other people’s private information, or anything confidential from a survey.',
       'We may remove content, or restrict or close the SampConnect account of someone who breaks these rules.',
@@ -149,7 +170,31 @@ export const SAM_FAQ: readonly Faq[] = [
     id: 'attachments',
     question: 'Why are attachments restricted in member-to-member chats?',
     answer:
-      'To keep everyone safe. Files can carry viruses, unwanted pictures or private documents. That is why members write to each other in text only. You can still send a file to your Support Team.',
+      'To keep everyone safe. Files can carry viruses, unwanted pictures or private documents. That is why members write to each other in text only. You can still send a file to your Support Team, and a CV with a job application.',
+  },
+  {
+    id: 'jobs',
+    question: 'How do jobs work?',
+    answer:
+      'Open Jobs to look for one, or press Post a job. To apply, write a few words, add your CV if you like, and send. You can also write a comment under a job and mark it with I’m interested. My jobs shows where you applied and who applied to yours.',
+  },
+  {
+    id: 'cv',
+    question: 'Who can see my CV and my application?',
+    answer:
+      'Only the person who posted that job. Nobody else sees that you applied, and other applicants do not see you. Take the application back in My jobs and your words and your CV are deleted. A copy the person already saved cannot be called back.',
+  },
+  {
+    id: 'job-safe',
+    question: 'Are the jobs checked?',
+    answer:
+      'Not every one. Jobs are posted by members. Never pay to get a job, and never send bank details, passwords or identity papers. If something looks wrong, press Report on the job and we will look at it.',
+  },
+  {
+    id: 'basics',
+    question: 'Why is my profile already partly filled in?',
+    answer:
+      'The basic details you gave your panel are copied into My Profile when you join, so you do not type them again. Only you see them until you open a line to others. Survey answers and health answers are never copied.',
   },
   {
     id: 'status',
@@ -181,13 +226,13 @@ export const SAM_FAQ: readonly Faq[] = [
     id: 'visibility',
     question: 'Who can view my profile?',
     answer:
-      'Members of SampConnect can see your name, your photo and what you chose to show to everyone. For each part of your profile you decide between everyone, your connections and only you. Your email address and phone number are never shown.',
+      'Members of SampConnect can see your name, your photo and what you chose to show to everyone. For each part of your profile you decide between everyone, your connections and only you. Your email address and phone number are hidden unless you open them yourself, and then only your connections see them.',
   },
   {
     id: 'data',
     question: 'How is my networking information used?',
     answer:
-      'Only to run SampConnect: to show your profile, to suggest people and to deliver messages. It is not used to choose surveys for you, and other members never learn which panel you belong to.',
+      'Only to run SampConnect: to show your profile, to suggest people and jobs, and to deliver messages. It is not used to choose surveys for you, and other members never learn which panel you belong to.',
   },
   {
     id: 'privacy',
@@ -205,7 +250,7 @@ export const SAM_FAQ: readonly Faq[] = [
     id: 'after',
     question: 'What happens to my connections and messages after account deletion?',
     answer:
-      'Your profile, connections, requests and activity are deleted, and nobody can find you or write to you. Messages you already sent stay with the people who received them, shown as from a deleted user. Conversations with the Support Team and complaints are kept as records.',
+      'Your profile, connections, requests, activity, jobs and applications are deleted, and nobody can find you or write to you. Messages you already sent stay with the people who received them, shown as from a deleted user. Conversations with the Support Team and complaints are kept as records.',
   },
 ];
 

@@ -1023,7 +1023,7 @@ export const FEATURE_HELP = [
   },
   {
     id: 'learning-hub',
-    title: 'My Learning Hub',
+    title: 'Discovery Hub',
     category: 'discover',
     audience: 'everyone',
     summary:
@@ -1031,8 +1031,8 @@ export const FEATURE_HELP = [
     what: 'Eighteen subjects, from science and history to money and the mind. Each has facts with their sources, an illustration you can move, two short readings, an infographic, word cards and a quiz. Next to them: World Explorer, a full-screen globe you can turn, zoom and click, Solar Explorer, the planets and stars in 3D, a page for every country, region and city, a library of heritage, food, culture, history, people, nature, inventions, science and space, and learning journeys, challenges, badges and certificates.',
     why: 'Learn something true in two minutes, or explore any place in the world, without leaving SampConnect. Every country has the same kind of page, wherever you live.',
     where: {
-      web: 'Connect > My Learning Hub in the left navigation.',
-      mobile: 'Connect → Learn and play → My Learning Hub.',
+      web: 'Connect > My Library > Discovery Hub in the left navigation.',
+      mobile: 'Connect → Learn and play → Discovery Hub.',
     },
     how: [
       'Read the Fact of the day at the top, or press Today’s quick session for facts, something to try and a few questions.',
@@ -1047,7 +1047,34 @@ export const FEATURE_HELP = [
       'The Knowledge leaderboard is off until you choose to be on it. It shows your name, photo and points, nothing else.',
       'Facts come with their source and year. When we have no source, the page says “Information not yet available”.',
     ],
-    related: ['search'],
+    related: ['knowledge-hub', 'search'],
+  },
+  {
+    id: 'knowledge-hub',
+    title: 'Knowledge Hub',
+    category: 'discover',
+    audience: 'everyone',
+    summary:
+      'Daily news in your language and thousands of free e-books, with highlights and notes.',
+    what: 'A news magazine that is new every day and a library of free books. Many articles and the classics open right here; the others link to their own page. While you read you can mark words in five colours, write notes, keep bookmarks and make your own reading lists. My Reading shows all of it in one place.',
+    why: 'Stay informed and read a good book without leaving SampConnect, and go on where you stopped on any device.',
+    where: {
+      web: 'Connect > My Library > Knowledge Hub in the left navigation.',
+      mobile: 'Connect → Learn and play → Knowledge Hub.',
+    },
+    how: [
+      'Open Daily News and press a story. Its source and date always stand with it.',
+      'Press Personalise to choose languages, categories, countries and topics of your own.',
+      'Open E-Books, pick a cover and press Read now.',
+      'Mark words with the mouse or your finger, then pick a colour or write a note.',
+      'Open My Reading to find your saved articles, books, highlights, notes and history again.',
+    ],
+    tips: [
+      'Highlights, notes and history are private. Nobody else can see them, administrators included.',
+      'Letters, line spacing, margins and colours can be changed in the reader, and stay as you set them.',
+      'Languages are suggested from your country. What you choose yourself always wins.',
+    ],
+    related: ['learning-hub'],
   },
   {
     id: 'vibelive',

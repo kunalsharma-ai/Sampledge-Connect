@@ -1,4 +1,4 @@
-import { Stack, router, useFocusEffect, type Href } from 'expo-router';
+import { Stack, router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState, type ElementRef } from 'react';
 import { BackHandler } from 'react-native';
@@ -18,11 +18,13 @@ import { openAddress } from '../../lib/openAddress';
 const SPACE = '#030817';
 
 /**
- * My Learning Hub (docs/learning-hub.md → The phone): the web app's own globe and country pages, so
+ * My Library (docs/learning-hub.md → The phone), one of its two hubs: the web app's own globe and country pages, so
  * the map, the facts and the gestures are the same everywhere. For what is personal (saved things,
  * quizzes) the page asks the app, and the app makes the request: the page never gets a token.
  */
 function LearningHub() {
+  const knowledge = useLocalSearchParams<{ hub?: string }>().hub === 'knowledge';
+  const name = knowledge ? 'Knowledge Hub' : 'Discovery Hub';
   const web = useRef<ElementRef<typeof WebView>>(null);
   const { theme } = useTheme();
   const { engine } = useWorkspace();
@@ -68,8 +70,8 @@ function LearningHub() {
     return (
       <Screen edges={['bottom']}>
         <EmptyState
-          icon="earth"
-          title="My Learning Hub could not be loaded"
+          icon={knowledge ? 'book' : 'earth'}
+          title={`${name} could not be loaded`}
           body="Check your connection and try again."
         >
           <Button title="Try again" onPress={() => setFailed(false)} />
@@ -81,12 +83,12 @@ function LearningHub() {
       edges={full ? ['top', 'bottom', 'left', 'right'] : ['bottom']}
       style={full ? { backgroundColor: SPACE } : undefined}
     >
-      <Stack.Screen options={{ headerShown: !full }} />
-      {full ? <StatusBar style="light" /> : <RankCard board="learning" slim />}
+      <Stack.Screen options={{ headerShown: !full, title: name }} />
+      {full ? <StatusBar style="light" /> : knowledge ? null : <RankCard board="learning" slim />}
       <WebView
         ref={web}
         source={{
-          uri: `${base}/world?mode=${theme.dark ? 'dark' : 'light'}&globe=${globe ? 1 : 0}&games=${games ? 1 : 0}&quiz=${quiz ? 1 : 0}&me=1`,
+          uri: `${base}/world?hub=${knowledge ? 'knowledge' : 'discovery'}&mode=${theme.dark ? 'dark' : 'light'}&globe=${globe ? 1 : 0}&games=${games ? 1 : 0}&quiz=${quiz ? 1 : 0}&me=1`,
         }}
         onMessage={(e) => {
           if (e.nativeEvent.data === 'full') setFull(true);

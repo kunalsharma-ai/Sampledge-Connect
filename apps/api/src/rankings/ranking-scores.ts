@@ -47,7 +47,7 @@ export const BOARD_SECTION: Record<RankingBoardId, ConnectSection> = {
   games: 'games',
   brain: 'brain-arena',
   streaks: 'streaks-rewards',
-  learning: 'learning-hub',
+  learning: 'discovery-hub',
 };
 
 /** Whose points count for which account of this account space. */

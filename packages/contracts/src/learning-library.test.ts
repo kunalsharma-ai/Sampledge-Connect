@@ -232,7 +232,7 @@ describe('the look', () => {
     expect(learnHome(DEFAULT_LEARN_POLICY)).toEqual(Object.keys(LEARN_HOME));
     // An order saved before new sections existed: they come in at their usual place.
     const old = LearnPolicySchema.parse({ home: ['progress', 'today', 'stories'].map((id) => ({ id, on: true })) }); // prettier-ignore
-    expect(learnHome(old).slice(0, 6)).toEqual(['spark', 'challenge', 'progress', 'subjects', 'labs', 'foryou']); // prettier-ignore
+    expect(learnHome(old).slice(0, 6)).toEqual(['spark', 'news', 'books', 'challenge', 'progress', 'subjects']); // prettier-ignore
   });
   it('takes the banner away after its last day', () => {
     const b = { ...DEFAULT_LEARN_POLICY.banner, on: true, title: 'Hello', until: '2026-12-31' };

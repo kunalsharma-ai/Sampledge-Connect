@@ -303,6 +303,21 @@ import { KnowledgeSharingService } from './knowledge/knowledge-sharing.service.j
 import { LearningAdminController, LearningController } from './learning/learning.controller.js';
 import { LearningConsoleService } from './learning/learning-console.service.js';
 import { LearningService } from './learning/learning.service.js';
+import {
+  DigitalLibraryController,
+  LearnBookPicturesController,
+} from './learning/digital-library.controller.js';
+import { DigitalLibraryService } from './learning/digital-library.service.js';
+import { LearnBookDeskService } from './learning/book-desk.service.js';
+import { LearnBookImport } from './learning/book-import.service.js';
+import { LearnBooksService } from './learning/books.service.js';
+import {
+  LearnLibraryAdminController,
+  LearnLibraryController,
+  LearnPicturesController,
+} from './learning/library.controller.js';
+import { LearnReadService } from './learning/read.service.js';
+import { LearnNewsService } from './learning/news.service.js';
 import { CalendyController, SeasonsAdminController } from './calendy/calendy.controller.js';
 import { CalendyService } from './calendy/calendy.service.js';
 import { SeasonsService } from './calendy/seasons.service.js';
@@ -721,6 +736,11 @@ export class AppModule {
         CreativeLibraryAdminController,
         LearningController,
         LearningAdminController,
+        LearnPicturesController,
+        LearnBookPicturesController,
+        DigitalLibraryController,
+        LearnLibraryController,
+        LearnLibraryAdminController,
         PublicWorldEventController,
         WorldEventsController,
         CalendarFilesController,
@@ -975,6 +995,12 @@ export class AppModule {
         SeasonsService,
         LearningService,
         LearningConsoleService,
+        LearnNewsService,
+        LearnReadService,
+        LearnBooksService,
+        LearnBookImport,
+        DigitalLibraryService,
+        LearnBookDeskService,
         CalendarFilesService,
         CalendarMail,
         CalendarPolicyService,

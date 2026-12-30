@@ -37,8 +37,9 @@ const DAY = 86_400_000;
 
 const pub = <T>(method: string, path: string, body?: unknown) =>
   api<T>(h, method, `/v1/book/${path}`, { body });
-const range = (days = 10) =>
-  `from=${new Date().toISOString()}&to=${new Date(Date.now() + days * DAY).toISOString()}`;
+/** From one look at the clock: 14 days are the most a page gives, and a millisecond more is refused. */
+const range = (days = 10, now = Date.now()) =>
+  `from=${new Date(now).toISOString()}&to=${new Date(now + days * DAY).toISOString()}`;
 const meetingsOf = async (s: Session) =>
   (
     await api<Meeting[]>(

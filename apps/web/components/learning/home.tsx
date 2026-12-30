@@ -51,6 +51,7 @@ import { KnowledgeBoard } from './board';
 import { START_LAYERS, type Focus } from './explorer';
 import { FactCard, mixFacts } from './facts';
 import { LAB_NAMES } from './lab-names';
+import { Scene } from './cover';
 import { Backdrop, Count, Press, Reveal, Ring, Section, Shelf, Tabs, Tint, Waiting, Words, paletteVars, useKit } from './kit'; // prettier-ignore
 import { ModuleTile } from './learn-ui';
 import { SaveButton } from './library';
@@ -90,6 +91,8 @@ export interface HomeProps {
   onSession: (id: LearnSubjectId) => void;
   onLab: (id: LearnSubjectId) => void;
   onMine: () => void;
+  onWorld: () => void;
+  onInteractive: () => void;
 }
 const HERO_LAYERS = { ...START_LAYERS, names: false, capitals: false };
 
@@ -101,6 +104,9 @@ export function Home(p: HomeProps) {
   const quick = learnOfDay(open, today, 2);
   const parts: Record<LearnHomeId, () => React.ReactNode> = {
     spark: () => <Spark {...p} today={today} />,
+    // These two stand on the Knowledge Hub's page.
+    news: () => null,
+    books: () => null,
     challenge: () => <Challenge {...p} today={today} />,
     progress: () => <Progress {...p} today={today} />,
     subjects: () => <Subjects {...p} />,
@@ -118,7 +124,7 @@ export function Home(p: HomeProps) {
     trending: () => <Trending {...p} />,
     stories: () => <Stories {...p} />,
   };
-  const shown = learnHome(policy).filter(
+  const shown = learnHome(policy, 'discovery').filter(
     (id) => p.canQuiz || !['challenge', 'progress', 'board'].includes(id),
   );
   // The globe and the solar system stand behind the subjects, or first when those are switched off.
@@ -139,7 +145,7 @@ export function Home(p: HomeProps) {
         <div className="relative z-20 flex min-w-0 flex-col justify-center gap-4 p-6 md:p-10 lg:w-[54%]">
           <h1 className="flex items-center gap-2 text-display-lg text-white">
             <span>
-              <Words text={inConnect('My Learning Hub')} />
+              <Words text="Discovery Hub" />
             </span>
             <FeatureHelp id="learning-hub" />
           </h1>
@@ -176,6 +182,7 @@ export function Home(p: HomeProps) {
         <Drums onOpen={p.onCategory} />
       </section>
       <RankCard board="learning" />
+      <Doors {...p} solar={solar} />
       {shown.map((id) => (
         <React.Fragment key={id}>
           {parts[id]()}
@@ -260,6 +267,71 @@ function Near({ children, className }: { children: React.ReactNode; className?: 
   return (
     <div ref={ref} className={className}>
       {near ? children : null}
+    </div>
+  );
+}
+
+/** The four parts of the hub, each behind a picture. */
+function Doors(p: HomeProps & { solar: boolean }) {
+  const { categories } = useKit();
+  const on = (id: string) => categories.some((c) => c.id === id && c.on);
+  const doors = [
+    { id: 'world', title: 'Explore World', text: 'Every country, city, flag and landmark', art: { hero: 'globe', side: ['compass'], scene: 'clouds', tone: 'lagoon' }, go: p.onWorld, on: on('globe') || on('countries') },
+    { id: 'solar', title: 'Explore Solar System', text: 'Fly from the Sun to distant stars', art: { hero: 'planet', side: ['rocket'], scene: 'space', tone: 'royal' }, go: () => p.onCategory('solar'), on: p.solar },
+    { id: 'facts', title: 'Amazing Facts', text: 'Discoveries with their sources', art: { hero: 'bulb', side: ['magnifier'], scene: 'rays', tone: 'gold' }, go: () => p.onCategory('facts'), on: on('facts') },
+    { id: 'interactive', title: 'Interactive Exploration', text: 'Things to move, quizzes and journeys', art: { hero: 'headgears', side: ['target'], scene: 'cogs', tone: 'wine' }, go: p.onInteractive, on: true },
+  ] as const; // prettier-ignore
+  return (
+    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="discovery-doors">
+      {doors.filter((d) => d.on).map((d, i) => (
+        <Reveal as="li" key={d.id} i={i} className="flex">
+          <button type="button" onClick={d.go} data-testid={`door-${d.id}`} className="cv-tilt relative isolate flex h-52 w-full flex-col justify-end overflow-hidden rounded-3xl p-5 text-left text-white outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:h-72">
+            <Scene {...d.art} sizes="260px" className="cv-slow cv-lift !absolute inset-0 -z-20" />
+            <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-black/90 via-black/60 via-30% to-transparent to-60%" />
+            <span className="text-h3 text-white">{d.title}</span>
+            <span className="text-label font-normal text-white/90">{d.text}</span>
+          </button>
+        </Reveal>
+      ))}
+    </ul>
+  ); // prettier-ignore
+}
+
+/** Explore World: the globe, places of the day and everything about countries and cultures. */
+export function WorldLanding(p: HomeProps) {
+  const today = localDay();
+  return (
+    <div
+      className="lh-page mx-auto w-full max-w-7xl space-y-12 p-4 md:p-6"
+      data-testid="world-landing"
+    >
+      <h1 className="sr-only">Explore World</h1>
+      <Explorers {...p} solar={false} />
+      <Today {...p} today={today} />
+      <Featured {...p} today={today} />
+      <Categories {...p} only={['explore', 'cultures']} />
+    </div>
+  );
+}
+/** Interactive Exploration: illustrations to move, quizzes, challenges and journeys. */
+export function InteractivePage(p: HomeProps) {
+  const today = localDay();
+  return (
+    <div
+      className="lh-page mx-auto w-full max-w-7xl space-y-12 p-4 md:p-6"
+      data-testid="interactive-page"
+    >
+      <header>
+        <h1 className="text-h1 text-text">Interactive Exploration</h1>
+        <p className="text-body text-text-muted">
+          Things to move, questions to answer and journeys that remember your place.
+        </p>
+      </header>
+      <Labs {...p} today={today} />
+      {p.canQuiz ? <Challenge {...p} today={today} /> : null}
+      {p.canQuiz ? <Progress {...p} today={today} /> : null}
+      <Categories {...p} only={['practice']} />
+      <Subjects {...p} />
     </div>
   );
 }
@@ -994,14 +1066,14 @@ function Progress({ today, onMine, onItem, onPath, onCategory }: Part) {
 
 // ─── categories ─────────────────────────────────────────────────────────────
 
-function Categories({ onCategory, canPlay, canQuiz }: HomeProps) {
+function Categories({ onCategory, canPlay, canQuiz, only }: HomeProps & { only?: LearnGroup[] }) {
   const { categories } = useKit();
   const { me } = useMine();
   const liked = new Set(me.prefs.interests);
   return (
     <div className="space-y-7">
       {(Object.keys(LEARN_GROUPS) as LearnGroup[])
-        .filter((g) => g !== 'subjects')
+        .filter((g) => g !== 'subjects' && g !== 'reading' && (!only || only.includes(g)))
         .map((g) => {
           const list = categories
             .filter(

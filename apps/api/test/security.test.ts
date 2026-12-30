@@ -31,6 +31,9 @@ const PUBLIC = new Set([
   'GET /health/ready',
   'GET /health/metrics', // METRICS_TOKEN bearer; 404 when unset
   'POST /v1/auth/register',
+  // Free pictures of news and books (docs/learning-hub.md): an <img> sends no session, ids can't be guessed.
+  'GET /v1/learning/news/pictures/:id',
+  'GET /v1/learning/books/pictures/:id',
   // A greeting card somebody shared with a link (docs/creative-studio.md); rate limited per IP.
   'GET /v1/creative/open/:code',
   // SampForce launch (docs/sampforce-partner.md): a one-use code swapped for a session, rate

@@ -37,6 +37,8 @@ import { securityStore, type FileVerdictDoc } from './store.js';
 /** Raise when the file inspector learns something: files checked with older rules are checked again. */
 export const RULES_VERSION = 1;
 const DAY = 86_400_000;
+/** A book's file from MADP (learning/library-file.ts keeps its words and its cover, nothing else). */
+const BOOK_FILE = /\/v1\/panel-network\/admin\/library\/books\/[^/]+\/file(\?|$)/;
 /** From fine to worst. */
 const RANK: SecurityLevel[] = ['safe', 'low', 'unverified', 'suspicious', 'high', 'critical'];
 const LINKS_PER_SEND = 20;
@@ -53,6 +55,8 @@ export interface Going {
   surface: SafetySurface | string;
   conversationId?: string | null;
   attachmentId?: string | null;
+  /** Read for its words and thrown away: scripts in it never reach anybody, the rest still counts. */
+  readOnce?: boolean;
 }
 export interface FileFacts {
   fileName: string;
@@ -139,6 +143,7 @@ export class SecurityGate {
     if (ruling.deny) codes.push('known_bad');
     if (policy.trustedExtensions.includes(extensionOf(f.fileName)))
       codes = codes.filter((c) => c !== 'unknown_type' && c !== 'damaged');
+    if (going.readOnce) codes = codes.filter((c) => c !== 'active_content');
     const v = verdictOf(codes, policy);
     await this.count(who.tenantId, 'files', v.level);
     if (ruling.covers(v.level)) return;
@@ -227,7 +232,7 @@ export class SecurityGate {
       body,
       name.slice(0, 200),
       type || 'application/octet-stream',
-      { surface },
+      { surface, readOnce: BOOK_FILE.test(String(req.originalUrl)) },
     );
   }
 

@@ -45,9 +45,12 @@ describe('nothing is stored behind the security gate’s back', () => {
     // Speech to turn into captions or a person's own voice note: it goes to the organization's
     // speech server and is dropped, so nobody else ever gets the sound. The gate's quarantine
     // would keep a copy.
+    // Pieces of a book's file: never served, and the file is checked when it is put together
+    // (digital-library.test.ts sends a harmful one in two halves).
     expect(filesWith(/\bscan: false \}/)).toEqual([
       'calls/calls.controller.ts',
       'knowledge/knowledge.controller.ts',
+      'learning/digital-library.controller.ts',
       'meetings/guests.controller.ts',
     ]);
   });
