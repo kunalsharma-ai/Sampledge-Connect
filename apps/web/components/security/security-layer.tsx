@@ -135,7 +135,7 @@ export function NoticeCard({ notice: n, asks }: { notice: SecurityNotice; asks: 
       <p className={base.next}>{t(n.advice)}</p>
       {removed && n.ref ? <MistakeButton refNo={n.ref} /> : null}
       <div className={css.actions}>
-        <button type="button" autoFocus className={base.button} onClick={closeSecurityNotice}>
+        <button type="button" data-focus className={base.button} onClick={closeSecurityNotice}>
           {asks
             ? t(
                 n.subject === 'link'
@@ -428,7 +428,7 @@ function LeavingQuestion() {
         </label>
       ) : null}
       <div className={css.actions}>
-        <button type="button" autoFocus className={base.button} onClick={close}>
+        <button type="button" data-focus className={base.button} onClick={close}>
           {t('Stay here')}
         </button>
         {danger ? null : (
