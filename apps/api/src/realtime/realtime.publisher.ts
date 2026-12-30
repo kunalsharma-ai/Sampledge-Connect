@@ -6,6 +6,8 @@ import {
   type AppChatRef,
   type Call,
   type Conversation,
+  type LiveInputMessage,
+  type LiveSnap,
   type PartnerProduct,
   type ServerToClientEvents,
 } from '@sampledge/contracts';
@@ -21,6 +23,14 @@ import {
 } from './rooms.js';
 
 type Events = ServerToClientEvents;
+type LiveInputListener = (
+  tenantId: string,
+  userId: string,
+  m: LiveInputMessage,
+  forwarded: boolean,
+) => void;
+/** Between API processes only. */
+const LIVE_IN = 'gl:in';
 
 /** The Samp apps that leave this chat out when SampConnect is open inside them (docs/app-chats.md). */
 export const appsHiding = (c: AppChatRef): PartnerProduct[] =>
@@ -47,8 +57,27 @@ export class RealtimePublisher {
     return () => this.callListeners.delete(fn);
   }
 
+  /** Live games: what the players' hands do, on whichever process they are connected to. */
+  private readonly liveInput = new Set<LiveInputListener>();
+  onLiveInput(fn: LiveInputListener): () => void {
+    this.liveInput.add(fn);
+    return () => this.liveInput.delete(fn);
+  }
+  gotLiveInput(tenantId: string, userId: string, m: LiveInputMessage, forwarded = false) {
+    for (const fn of this.liveInput) this.safe(() => fn(tenantId, userId, m, forwarded));
+  }
+  /** To the other API processes: one of them runs this game. */
+  forwardLiveInput(tenantId: string, userId: string, m: LiveInputMessage) {
+    this.safe(() =>
+      (this.server as unknown as Server)?.serverSideEmit(LIVE_IN, tenantId, userId, m),
+    );
+  }
+
   attach(server: Server) {
     this.server = server as unknown as Server<Record<string, never>, Events>;
+    server.on(LIVE_IN, (tenantId: string, userId: string, m: LiveInputMessage) =>
+      this.gotLiveInput(tenantId, userId, m, true),
+    );
   }
 
   toConversation<E extends keyof Events>(
@@ -90,6 +119,15 @@ export class RealtimePublisher {
     if (userIds.length === 0) return;
     this.safe(() =>
       this.server?.to(userIds.map((id) => userRoom(tenantId, id))).emit(event, ...args),
+    );
+  }
+
+  /** Pictures of a live game: one that can't go out now is dropped, the next one is better. */
+  toPlayers(tenantId: string, userIds: string[], snap: LiveSnap) {
+    this.safe(() =>
+      this.server
+        ?.to(userIds.map((id) => userRoom(tenantId, id)))
+        .volatile.emit('game-live:state', snap),
     );
   }
 

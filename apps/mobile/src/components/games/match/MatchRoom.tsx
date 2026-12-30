@@ -27,6 +27,7 @@ import {
   StyleSheet,
   TextInput,
   View,
+  type ViewStyle,
 } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -42,7 +43,8 @@ import { PlayerFace } from './PlayerFace';
 type SetRoom = (f: (cur: RoomView | null) => RoomView | null) => void;
 
 /** Rooms where everybody plays the same round alone. */
-export const isRaceRoom = (r: RoomView) => ['race', 'arena', 'brainbattle'].includes(r.kind);
+export const isRaceRoom = (r: RoomView) =>
+  ['race', 'arena', 'brainbattle', 'live'].includes(r.kind);
 const face = (room: RoomView, u: string) =>
   room.match!.players[u] ?? {
     name: 'Player',
@@ -379,11 +381,14 @@ export function MatchChat({
   me,
   setRoom,
   onBlocked,
+  place,
 }: {
   room: RoomView;
   me: string;
   setRoom: SetRoom;
   onBlocked: () => void;
+  /** Where the button goes when the usual corner is needed for playing. */
+  place?: ViewStyle | null;
 }) {
   const api = useGamesApi();
   const { theme } = useTheme();
@@ -533,7 +538,7 @@ export function MatchChat({
         accessibilityRole="button"
         accessibilityLabel={unread ? `Match chat, ${unread} new` : 'Match chat'}
         testID="match-chat-open"
-        style={[styles.fab, { bottom: insets.bottom + 18, backgroundColor: c.accent }]}
+        style={[styles.fab, { bottom: insets.bottom + 18, backgroundColor: c.accent }, place]}
       >
         <Ionicons name="chatbubble-ellipses" size={26} color={c.onAccent} />
         {unread ? (

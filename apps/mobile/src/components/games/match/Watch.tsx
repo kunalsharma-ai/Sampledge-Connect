@@ -233,7 +233,7 @@ export function WatchScreen({ roomId, onClose }: { roomId: string; onClose: () =
                 <WatchedBoard v={v} now={now} done={done} />
               ) : (
                 <Text tone="muted" style={{ textAlign: 'center' }}>
-                  Everybody plays on their own screen, so here you see the live scores.
+                  Here you see the live scores of this match.
                 </Text>
               )}
               <View style={[styles.wrap, { justifyContent: 'center' }]}>

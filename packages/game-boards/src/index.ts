@@ -25,6 +25,7 @@ import { salonRushBoard, snipStudioBoard, styleMatchBoard } from './style.js';
 
 export type { BoardOptions, BoardView } from './kit.js';
 export { Sound } from './kit.js';
+export { mountLive, type LiveBoardOptions, type LiveBoardView } from './live.js';
 export * from './look.js';
 export { mountTable, type SceneParts, type TableOptions, type TableView } from './table.js';
 export {

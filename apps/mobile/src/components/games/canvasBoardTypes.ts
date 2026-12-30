@@ -1,4 +1,11 @@
-import type { ChessState, Difficulty, Scene } from '@sampledge/contracts';
+import type {
+  ChessState,
+  Difficulty,
+  LiveGameId,
+  LiveInputMessage,
+  LiveSnap,
+  Scene,
+} from '@sampledge/contracts';
 import type { ChessBoardState, Exhibit, LudoBoardState, SceneParts } from '@sampledge/game-boards';
 
 export interface CanvasBoardProps {
@@ -29,6 +36,20 @@ export interface ChessTableProps {
   onMove: (move: unknown) => void;
   think?: ChessThought | null;
   onThought?: (key: string, move: unknown) => void;
+}
+/** A live game (docs/games-live.md): against somebody, or the computer on this phone. */
+export interface LiveBoardProps {
+  game: LiveGameId;
+  seat: 0 | 1;
+  names: [string, string];
+  practice?: Difficulty;
+  /** Highest the picture may be. */
+  maxHeight: number;
+  onInput?: (m: Omit<LiveInputMessage, 'roomId'>) => void;
+  /** Hears the server's pictures; gives back how to stop. */
+  listen?: (fn: (s: LiveSnap) => void) => () => void;
+  /** A finger plays: the page should not scroll meanwhile. */
+  onHold?: (on: boolean) => void;
 }
 export interface SceneTableProps {
   /** Game id, for its room and pieces. */

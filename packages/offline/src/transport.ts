@@ -49,7 +49,9 @@ import type {
   VoiceChangedEvent,
   HubChangedEvent,
   LiveChange,
+  LiveInputMessage,
   LiveReaction,
+  LiveSnap,
   LiveView,
   ComplianceChangedEvent,
   MatchFinder,
@@ -104,6 +106,8 @@ export interface RealtimeHandlers {
   onWork?(e: WorkEvent): void;
   /** SampConnect Network changes (requests, follows, statuses, communities) for the signed-in user. */
   onNetwork?(e: NetworkChangedEvent): void;
+  /** A picture of the live game that is open, 20 times a second (docs/games-live.md). */
+  onLiveGame?(s: LiveSnap): void;
   /** Saved messages, people, organization settings and projects changed (optional). */
   onChange?(e: ChangeEvent): void;
 }
@@ -297,6 +301,8 @@ export interface Transport {
   enterLive?(liveId: string): Promise<LiveView | null>;
   leaveLive?(liveId: string): void;
   reactLive?(liveId: string, kind: LiveReaction, n: number): void;
+  /** A live game: what this player's hands do. Dropped when there is no connection. */
+  playLive?(m: LiveInputMessage): void;
   /** Any authenticated REST call (used by the action queue). */
   request?<T>(method: string, path: string, body?: unknown): Promise<T>;
   connect?(handlers: RealtimeHandlers): void;
@@ -465,6 +471,9 @@ export class HttpSocketTransport implements Transport {
   reactLive(liveId: string, kind: LiveReaction, n: number) {
     if (this.socket?.connected) this.socket.emit('live:react', { liveId, kind, n });
   }
+  playLive(m: LiveInputMessage) {
+    if (this.socket?.connected) this.socket.volatile.emit('game-live:input', m);
+  }
 
   /**
    * The connection is "up" for the engine only once the server has joined its rooms
@@ -622,6 +631,7 @@ export class HttpSocketTransport implements Transport {
     s.on('game-match:party', (mine) => this.handlers?.onChange?.({ type: 'gameParty', mine }));
     s.on('game-match:watch', (news) => this.handlers?.onChange?.({ type: 'gameWatch', news }));
     s.on('game-room:draw', (e) => this.handlers?.onChange?.({ type: 'gameDraw', ...e }));
+    s.on('game-live:state', (snap) => this.handlers?.onLiveGame?.(snap));
     s.on('games:changed', (e) => this.handlers?.onChange?.({ type: 'games', scope: e.scope }));
     s.on('games:ranks', () => this.handlers?.onChange?.({ type: 'gameRanks' }));
     s.on('streaks:changed', (e) => this.handlers?.onChange?.({ type: 'streaks', scope: e.scope }));

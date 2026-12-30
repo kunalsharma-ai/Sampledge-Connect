@@ -903,6 +903,42 @@ function motif(g: HubGame, seed: number): ArtShape[] {
       T(80, 92, '⇄', 10),
     ];
   }
+  if (id === 'puckclash')
+    // An ice table from above: two mallets, the puck and its trail.
+    return [
+      R(38, 24, 84, 62, '#0B2A3A', 8),
+      R(41, 27, 78, 56, '#E0F7FF', 6),
+      R(79.2, 27, 1.6, 56, '#38BDF8', 0, 0.7),
+      { k: 'circle', x: 80, y: 55, r: 11, fill: 'none', stroke: '#38BDF8', sw: 1.4, o: 0.7 },
+      R(39, 43, 4, 24, '#DB2777', 2),
+      R(117, 43, 4, 24, '#0E7490', 2),
+      C(74, 50, 3, '#0F172A', 0.12),
+      C(80, 47, 3.4, '#0F172A', 0.25),
+      C(87, 44, 4.4, '#0F172A'),
+      C(58, 58, 8, '#DB2777'),
+      C(58, 57, 4, '#FBCFE8'),
+      C(103, 46, 8, '#0E7490'),
+      C(103, 45, 4, '#A5F3FC'),
+    ];
+  if (id === 'roboring') {
+    // Two robots, glove to glove, on a lit floor.
+    const robo = (x: number, dir: 1 | -1, body: string, light: string): ArtShape[] => [
+      R(x - 9, 70, 6, 12, '#1E293B', 2),
+      R(x + 3, 70, 6, 12, '#1E293B', 2),
+      R(x - 11, 48, 22, 23, body, 5),
+      R(x - 8, 32, 16, 14, light, 5),
+      R(x - 5 + dir * 2, 37, 9, 4, '#0F172A', 2),
+      C(x, 59, 4, '#FDE68A'),
+      R(dir > 0 ? x + 9 : x - 21, 52, 12, 5, '#1E293B', 2),
+      C(x + dir * 22, 54, 5.5, light),
+    ];
+    return [
+      R(30, 82, 100, 5, '#0F172A', 2, 0.5),
+      ...robo(54, 1, '#4338CA', '#A5B4FC'),
+      ...robo(106, -1, '#EA580C', '#FED7AA'),
+      T(80, 44, '⚡', 12),
+    ];
+  }
   if (id === 'penalty')
     return [
       {

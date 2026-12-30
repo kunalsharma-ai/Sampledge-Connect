@@ -112,6 +112,8 @@ export interface ClientToServerEvents {
   'live:leave': (req: { liveId: string }) => void;
   /** Taps are added up on the device and sent at most once a second. */
   'live:react': (req: { liveId: string; kind: string; n: number }) => void;
+  /** A live game (games-live.ts): what this player's hands do now, many times a second. */
+  'game-live:input': (m: import('./games-live.js').LiveInputMessage) => void;
 }
 
 export interface ServerToClientEvents {
@@ -198,6 +200,8 @@ export interface ServerToClientEvents {
   'game-match:party': (e: import('./gaming-party.js').MyParty) => void;
   /** People watch your match, and one of them cheered. */
   'game-match:watch': (e: import('./gaming-party.js').WatchNews) => void;
+  /** A live game: where everything is, 20 times a second, to its two players. */
+  'game-live:state': (s: import('./games-live.js').LiveSnap) => void;
   /** Sketch and guess: new strokes (or a cleared canvas) from the drawer. */
   'game-room:draw': (e: {
     roomId: string;

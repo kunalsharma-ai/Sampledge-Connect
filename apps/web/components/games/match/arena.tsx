@@ -28,6 +28,7 @@ import {
   DIFFICULTIES,
   DIFFICULTY_LABELS,
   hubGameTitle,
+  isLiveGame,
   roomGame,
   ROOM_CODE_LENGTH,
   sectionOfGame,
@@ -45,6 +46,7 @@ import { useEngineChange } from '@/lib/engine';
 import { useGamesApi, lastPlayed, useServerNow } from '@/lib/games-hub';
 import { avatarUrl } from '../../workspace/helpers';
 import { GamePicker, MATCH_GAMES, useFinder, type Section } from './finder';
+import { LivePractice } from '../live-board';
 import { PointsNote } from '../../rewards/policy';
 import { OnlinePlayersCard } from './online';
 import {
@@ -451,6 +453,7 @@ export function WaysToPlay({
   const api = useGamesApi();
   const { toast } = useToast();
   const [busy, setBusy] = React.useState(false);
+  const [practice, setPractice] = React.useState(false);
   const strangers = !!finder && MATCH_GAMES[sectionOfGame(game.id)].some((x) => x.id === game.id);
   const code = roomGame(game, false) && game.modes.includes('two');
   if (!strangers && !code) return null;
@@ -501,6 +504,15 @@ export function WaysToPlay({
             id="computer"
           />
         ) : null}
+        {isLiveGame(game.id) ? (
+          <Way
+            icon={<Zap />}
+            title="Practise first"
+            sub="Against the computer, no points"
+            onClick={() => setPractice(true)}
+            id="practice"
+          />
+        ) : null}
         {code ? (
           <Way
             icon={<KeyRound />}
@@ -512,6 +524,7 @@ export function WaysToPlay({
           />
         ) : null}
       </div>
+      {practice ? <LivePractice game={game} onClose={() => setPractice(false)} /> : null}
     </div>
   );
 }

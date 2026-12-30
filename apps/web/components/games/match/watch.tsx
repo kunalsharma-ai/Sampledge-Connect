@@ -222,7 +222,7 @@ export function WatchDialog({ roomId, onClose }: { roomId: string; onClose: () =
               />
             ) : (
               <p className="rounded-xl bg-bg px-3 py-4 text-center text-body text-text-muted">
-                Everybody plays on their own screen, so here you see the live scores.
+                Here you see the live scores of this match.
               </p>
             )}
             <div className="flex flex-wrap items-center justify-center gap-2">

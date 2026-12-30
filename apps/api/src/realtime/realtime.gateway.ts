@@ -18,6 +18,7 @@ import {
   type TypingActivity,
   type Ack,
   type ClientToServerEvents,
+  type LiveInputMessage,
   type PresenceActivity,
   type ServerToClientEvents,
   LiveReactSchema,
@@ -57,6 +58,8 @@ interface SocketData {
   ctx: TenantContext;
   token: string;
   timer?: NodeJS.Timeout;
+  /** Live games: how much came in this second. */
+  hands?: { second: number; n: number };
   /** Chats this connection is showing typing dots in, cleared if it drops. */
   typingIn?: Set<string>;
   /** Knowledge Hub notes this connection has open, and who they are to the others. */
@@ -488,6 +491,25 @@ export class RealtimeGateway
     // In the room = allowed to watch it; being removed takes them out of the room.
     if (!r.success || !socket.rooms.has(liveRoom(ctx.tenantId, r.data.liveId))) return;
     await this.live.react(ctx, r.data.liveId, r.data.kind, r.data.n).catch(() => undefined);
+  }
+
+  /** Live games (docs/games-live.md). Whether they sit in that room is checked by who runs it. */
+  @SubscribeMessage('game-live:input')
+  onLiveInput(@ConnectedSocket() socket: AppSocket, @MessageBody() m: LiveInputMessage) {
+    if (typeof m?.roomId !== 'string' || m.roomId.length > 64 || !Number.isSafeInteger(m.n)) return;
+    // Far more than a hand needs: whatever is above that is dropped.
+    const d = socket.data;
+    const second = Math.floor(Date.now() / 1000);
+    if (d.hands?.second !== second) d.hands = { second, n: 0 };
+    if ((d.hands.n += 1) > 90) return;
+    const { tenantId, userId } = d.ctx;
+    this.publisher.gotLiveInput(tenantId, userId, {
+      roomId: m.roomId,
+      n: m.n,
+      x: m.x,
+      y: m.y,
+      b: m.b,
+    });
   }
 
   /** This device is in use / idle / in the background (see contracts presence.ts). */

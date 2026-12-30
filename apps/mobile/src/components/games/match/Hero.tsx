@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   anyGameById,
   hubGameTitle,
+  isLiveGame,
   roomGame,
   sectionOfGame,
   type Difficulty,
@@ -297,6 +298,15 @@ export function WaysToPlay({
             'With the computer',
             'Six levels, no waiting',
             onComputer,
+          )
+        : null}
+      {isLiveGame(game.id)
+        ? way(
+            'practice',
+            'hardware-chip',
+            'Practise first',
+            'Against the computer, no points',
+            () => router.push({ pathname: '/games/practice', params: { game: game.id } } as never),
           )
         : null}
       {code

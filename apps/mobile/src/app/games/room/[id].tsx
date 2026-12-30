@@ -27,18 +27,26 @@ import {
   type RoomActionRequest,
   type RoomView,
   type Stroke,
+  type LiveRoomState,
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import Svg, { Polyline, Rect } from 'react-native-svg';
 import { PersonAvatar } from '../../../components/Avatar';
 import { Button } from '../../../components/Button';
 import { Board } from '../../../components/games/GameCard';
 import { BrainBattlePanel } from '../../../components/brain/BattlePanel';
 import { ArenaRunPanel } from '../../../components/games/ArenaRun';
-import { ChessTable } from '../../../components/games/CanvasBoard';
+import { ChessTable, LiveBoard } from '../../../components/games/CanvasBoard';
 import { LudoTable } from '../../../components/games/LudoTable';
 import { ShareResult } from '../../../components/games/ShareResult';
 import { ClassicTable } from '../../../components/games/ClassicTable';
@@ -60,7 +68,8 @@ const isClassic = (k: string): k is GameKind => (GAME_KINDS as readonly string[]
 function RoomScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const api = useGamesApi();
-  const { selfId } = useWorkspace();
+  const { selfId, engine } = useWorkspace();
+  const { height: screenH, width: screenW } = useWindowDimensions();
   const peopleName = useGamePeople();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -83,6 +92,14 @@ function RoomScreen() {
   );
   const starting = useMatchStart(room, now);
   const [scrollOn, setScrollOn] = useState(true);
+  // Live games need the corner under the thumb: the chat button goes beside the table, or between
+  // the buttons of the ring.
+  const liveGame =
+    room?.kind === 'live' && room.status === 'active' ? (room.board as LiveRoomState).game : null;
+  const tableH = Math.round(Math.min(screenH * 0.58, Math.max(300, (screenW - 130) / 0.655)));
+  const chatPlace = liveGame
+    ? { width: 46, height: 46, right: liveGame === 'puckclash' ? 8 : (screenW - 46) / 2 }
+    : null;
   // Both pressed Play again: on to the next match.
   const next = room?.match?.nextRoomId;
   // With more than two only those who pressed Play again go on.
@@ -332,7 +349,21 @@ function RoomScreen() {
           }
         />
       );
-    else if (room.kind === 'ludo')
+    else if (room.kind === 'live' && live && room.mySeat !== null) {
+      const names = room.seats.map(first);
+      board = (
+        <LiveBoard
+          key={room.roomId}
+          game={(room.board as LiveRoomState).game}
+          seat={room.mySeat as 0 | 1}
+          names={[names[0]!, names[1]!]}
+          maxHeight={tableH}
+          onInput={(m) => engine.playLive({ roomId: room.roomId, ...m })}
+          listen={(fn) => engine.events.on('gameLive', (s) => s.roomId === room.roomId && fn(s))}
+          onHold={(on) => setScrollOn(!on)}
+        />
+      );
+    } else if (room.kind === 'ludo')
       board = (
         <LudoTable
           view={room.board as LudoState}
@@ -486,7 +517,7 @@ function RoomScreen() {
       <Stack.Screen options={{ title: g.title }} />
       <ScrollView
         contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}
-        scrollEnabled={scrollOn}
+        scrollEnabled={scrollOn || room.status !== 'active'}
         testID="game-room"
       >
         <LinearGradient
@@ -552,10 +583,10 @@ function RoomScreen() {
       {/* Guests can't see the members' chat: a room with guests has one chat for everyone. */}
       {match ? (
         room.status === 'lobby' || room.status === 'active' || room.status === 'finished' ? (
-          <MatchChat room={room} me={selfId} setRoom={setRoom} onBlocked={exit} />
+          <MatchChat room={room} me={selfId} setRoom={setRoom} onBlocked={exit} place={chatPlace} />
         ) : null
       ) : withGuests ? null : (
-        <RoomChatButton room={room} />
+        <RoomChatButton room={room} place={chatPlace} />
       )}
     </Screen>
   );

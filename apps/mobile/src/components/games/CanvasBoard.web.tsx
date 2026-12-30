@@ -3,6 +3,7 @@ import {
   mountBoard,
   mountChess,
   mountExhibit,
+  mountLive,
   mountLudo,
   mountTable,
   type BoardView,
@@ -17,6 +18,7 @@ import type {
   CanvasBoardProps,
   ChessTableProps,
   ExhibitFrameProps,
+  LiveBoardProps,
   LudoBoardProps,
   SceneTableProps,
 } from './canvasBoardTypes';
@@ -179,4 +181,30 @@ function keys(v: { key(key: string, down: boolean): boolean }) {
     window.removeEventListener('keydown', on);
     window.removeEventListener('keyup', on);
   };
+}
+
+export function LiveBoard(p: LiveBoardProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const live = useRef(p);
+  live.current = p;
+  const { game, seat, practice } = p;
+  useEffect(() => {
+    const { names, maxHeight, listen } = live.current;
+    const v = mountLive({
+      host: host.current!,
+      game,
+      seat,
+      names,
+      maxHeight,
+      ...(practice
+        ? { practice: { level: practice, over: () => {} } }
+        : { send: (m) => live.current.onInput?.(m) }),
+    });
+    const off = listen?.((s) => v.snap(s));
+    return () => {
+      off?.();
+      v.dispose();
+    };
+  }, [game, seat, practice]);
+  return <div ref={host} style={BOX} data-testid="live-board" />;
 }
