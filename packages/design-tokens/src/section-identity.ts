@@ -60,6 +60,7 @@ export type SectionKey =
   | 'business-profile'
   | 'voice'
   | 'reading'
+  | 'my-notes'
   | 'learning'
   | 'live';
 
@@ -418,6 +419,12 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     work: { from: '#0B4238', via: '#14735C', to: '#E0B457' },
     motion: 'float',
     scene: 'bubbles',
+  },
+  'my-notes': {
+    vibe: 'Violet to coral and gold, pages worth keeping',
+    work: { from: '#4C1D95', via: '#B4336F', to: '#F6B73C' },
+    motion: 'rise',
+    scene: 'lines',
   },
   learning: {
     vibe: 'Deep navy to royal blue, the Earth from space',

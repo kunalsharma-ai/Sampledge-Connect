@@ -5,6 +5,7 @@ import {
   learnSlice,
   type LearnBookPart,
   type LearnDesk,
+  type LearnKept,
   type LearnKnowledgePolicy,
   type LearnList,
   type LearnListPage,
@@ -28,6 +29,7 @@ import {
 let h: Harness;
 let mia: Session;
 let ravi: Session;
+let noor: Session;
 let staff: Session;
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 const call = <T>(s: Session, m: Method, path: string, body?: unknown) =>
@@ -45,6 +47,7 @@ beforeAll(async () => {
   const t = await registerTenant(h);
   mia = await inviteAndLogin(h, t.session, t.slug, 'Mia Chen');
   ravi = await inviteAndLogin(h, t.session, t.slug, 'Ravi Kumar');
+  noor = await inviteAndLogin(h, t.session, t.slug, 'Noor Khan');
   staff = (await registerTenant(h, 'SampConnect HQ')).session;
   await grantPlatformRole(h, staff, 'admin');
 
@@ -130,6 +133,39 @@ describe('highlights and notes', () => {
     expect((await get<LearnListPage>(mia, `lists/${l.id}`)).n).toBe(1);
   });
 
+  it('My Notes brings notes, highlights and bookmarks of all books together', async () => {
+    const before = await get<LearnKept>(noor, 'kept');
+    expect(before).toMatchObject({ items: [], total: 0, books: [], past: null });
+    const add = async (item: string, more: object) => (await call<LearnNote>(noor, 'POST', 'notes', { kind: 'book', item, ...more })).body; // prettier-ignore
+    const words = await add('pg-10', { part: 1, scope: 'words', from: 4, to: 15, ink: 'pink', text: 'So calm' }); // prettier-ignore
+    const note = await add('pg-10', { part: 0, scope: 'page', text: 'The harbour' });
+    await call(noor, 'POST', 'library/pg-11/marks', { part: 2, at: 0, text: 'The little boat' });
+    const all = await get<LearnKept>(noor, 'kept');
+    expect(all.counts).toEqual({ notes: 1, marks: 1, bookmarks: 1 });
+    expect(all.items.map((x) => x.is)).toEqual(['bookmarks', 'notes', 'marks']);
+    expect(all.books.map((b) => [b.book.id, b.n])).toEqual([['pg-10', 2], ['pg-11', 1]]); // prettier-ignore
+    expect(all.items[0]).toMatchObject({ mark: { item: 'pg-11', title: 'The Clue', part: 2, partTitle: 'Chapter 3' } }); // prettier-ignore
+    expect((await get<LearnKept>(noor, 'kept?sort=old')).items[0]).toMatchObject({ is: 'marks' });
+    const ids = async (q: string) =>
+      (await get<LearnKept>(noor, `kept?${q}`)).items.map((x) => (x.is === 'bookmarks' ? x.mark.item : x.note.id)); // prettier-ignore
+    expect(await ids('only=notes')).toEqual([note.id]);
+    expect(await ids('only=bookmarks')).toEqual(['pg-11']);
+    expect(await ids('ink=pink')).toEqual([words.id]);
+    expect(await ids('item=pg-11')).toEqual(['pg-11']);
+    expect(await ids('q=CALM%20boat')).toEqual([words.id]);
+    expect(await ids('q=clue')).toEqual(['pg-11']);
+    expect(await ids('q=harbour&only=marks')).toEqual([]);
+    expect((await call(noor, 'GET', 'kept?owner=x')).status).toBe(400);
+    // Only what is his; and a line of today is not from the past.
+    expect(all.past).toBeNull();
+    expect((await get<LearnKept>(mia, 'kept')).items.some((x) => x.is !== 'bookmarks' && x.note.id === note.id)).toBe(false); // prettier-ignore
+    await db().notes.updateOne({ _id: words.id }, { $set: { createdAt: new Date(Date.now() - 3 * 86_400_000) } }); // prettier-ignore
+    expect((await get<LearnKept>(noor, 'kept')).past).toMatchObject({ id: words.id });
+    // A book that was taken out leaves its notes, not a way back to it.
+    await db().books.updateOne({ _id: 'pg-11' }, { $set: { state: 'hidden' } });
+    expect((await get<LearnKept>(noor, 'kept')).counts).toEqual({ notes: 1, marks: 1, bookmarks: 0 }); // prettier-ignore
+    await db().books.updateOne({ _id: 'pg-11' }, { $set: { state: 'published' } });
+  });
   it('forgets the history but nothing that was saved or marked', async () => {
     await call(mia, 'DELETE', 'library');
     const d = await get<LearnDesk>(mia, 'desk');

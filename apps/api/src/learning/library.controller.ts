@@ -131,6 +131,10 @@ export class LearnLibraryController {
   follow(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.news.follow(ctx, body);
   }
+  @Get('kept')
+  kept(@Ctx() ctx: TenantContext, @Query() query: unknown) {
+    return this.reads.kept(ctx, query);
+  }
   @Get('notes')
   notes(@Ctx() ctx: TenantContext, @Query() query: unknown) {
     return this.reads.notes(ctx, query);

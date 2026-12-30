@@ -29,7 +29,7 @@ export const ownWorkspace = () =>
     expect(res.ok, await res.text()).toBe(true);
   });
 
-export async function openHub(page: Page, hub: 'learning' | 'reading' = 'learning') {
+export async function openHub(page: Page, hub: 'learning' | 'reading' | 'my-notes' = 'learning') {
   // The "Turn on notifications" card would cover the hub's lower buttons on a phone.
   await page.addInitScript(() => {
     localStorage.setItem('sampconnect.pushPrompt.dismissedAt', String(Date.now()));
@@ -44,7 +44,7 @@ export async function openHub(page: Page, hub: 'learning' | 'reading' = 'learnin
   await page.goto(`/app?s=${hub}`);
   await calm(
     page.getByRole('heading', {
-      name: hub === 'reading' ? 'Knowledge Hub' : 'Discovery Hub',
+      name: { reading: 'Knowledge Hub', 'my-notes': 'My Notes', learning: 'Discovery Hub' }[hub],
       level: 1,
     }),
   ).toBeVisible();

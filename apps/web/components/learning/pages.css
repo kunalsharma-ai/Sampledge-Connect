@@ -468,69 +468,120 @@
 }
 
 /* ── the notepad ── */
-.np {
-  position: absolute;
-  z-index: 20;
-  inset: auto 0 0;
+.rd-row {
+  position: relative;
   display: flex;
-  height: 62%;
+  min-height: 0;
+  flex: 1;
+}
+.np {
+  display: flex;
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 1.25rem 1.25rem 0 0;
   background: var(--np-paper);
   color: var(--np-ink);
-  box-shadow: 0 -18px 50px -18px rgb(0 0 0 / 0.45);
-}
-.np[data-size='wide'] {
-  height: 100%;
-  border-radius: 0;
 }
 .np[data-size='min'] {
   display: none;
 }
-@media (min-width: 1024px) {
-  .np {
-    position: relative;
-    inset: auto;
-    height: auto;
-    width: 23rem;
-    flex-shrink: 0;
-    border-radius: 0;
-    box-shadow: -18px 0 40px -26px rgb(0 0 0 / 0.5);
-  }
-  .np[data-size='wide'] {
-    height: auto;
-    width: min(38rem, 52%);
-  }
+/* The whole screen, or what the keyboard leaves of it (top and height come from there). */
+.np[data-room='full'] {
+  position: fixed;
+  z-index: 60;
+  inset: 0 0 auto;
+  height: 100dvh;
+}
+/* A card of its own beside the page, with the room showing around it. */
+.rd-row[data-pad='beside'] {
+  background: var(--rd-room);
+}
+.np[data-room='beside'] {
+  width: clamp(20rem, 32%, 25rem);
+  flex-shrink: 0;
+  margin: 0.75rem;
+  border-radius: 1.25rem;
+  box-shadow:
+    0 0 0 1px var(--rd-edge),
+    0 22px 48px -22px rgb(0 0 0 / 0.55);
+}
+.np[data-room='beside'][data-size='wide'] {
+  width: min(38rem, 50%);
+}
+/* Next to the notepad a page keeps its frame, however narrow it gets. */
+.rd-row[data-pad='beside'] .rd-sheet[data-plain='no'] {
+  width: calc(100% - 1.5rem);
+  margin-block: 0.75rem 2rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  box-shadow:
+    0 0 0 1px var(--rd-edge),
+    0 18px 40px -24px color-mix(in srgb, var(--cv-d) 60%, transparent);
 }
 .np-head {
+  flex-shrink: 0;
   background: var(--rd-strong);
   color: var(--rd-on);
 }
+.np-new {
+  display: inline-flex;
+  min-height: 2.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 1rem 0 0.75rem;
+  border-radius: 99px;
+  background: #ffe08a;
+  color: #1f1a10;
+}
+.np-new:hover {
+  background: #ffd45c;
+}
+.np-new:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+.np-tabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.25rem;
+  margin: 0.75rem;
+  padding: 0.25rem;
+  border-radius: 0.9rem;
+  background: var(--np-tint);
+}
+.np-tabs button {
+  min-height: 2.5rem;
+  flex: 1 1 auto;
+  padding: 0 0.35rem;
+  border-radius: 0.7rem;
+  white-space: nowrap;
+  color: var(--np-soft);
+}
+.np-tabs button[aria-selected='true'] {
+  background: var(--np-on);
+  color: var(--np-ink);
+  box-shadow: 0 2px 8px -2px rgb(0 0 0 / 0.3);
+}
+.np-tabs button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
 .np-lines {
   flex: 1;
-  min-height: 6rem;
+  min-height: 0;
   width: 100%;
   resize: none;
-  padding: 0 1rem 0 3rem;
+  padding: 0 1.25rem;
   font-size: 1.0625rem;
-  line-height: 2rem;
+  line-height: 2.25rem;
   color: var(--np-ink);
-  background:
-    linear-gradient(
-      90deg,
-      transparent 2.25rem,
-      var(--np-margin) 2.25rem,
-      var(--np-margin) calc(2.25rem + 1px),
-      transparent calc(2.25rem + 1px)
-    ),
-    repeating-linear-gradient(
-      transparent 0,
-      transparent calc(2rem - 1px),
-      var(--np-line) calc(2rem - 1px),
-      var(--np-line) 2rem
-    );
+  background: repeating-linear-gradient(
+    transparent 0,
+    transparent calc(2.25rem - 1px),
+    var(--np-line) calc(2.25rem - 1px),
+    var(--np-line) 2.25rem
+  );
   background-attachment: local;
   outline: none;
 }

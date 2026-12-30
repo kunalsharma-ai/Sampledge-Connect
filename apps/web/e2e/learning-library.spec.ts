@@ -16,6 +16,7 @@ import {
   type LearnBook,
   type LearnBookPage,
   type LearnBookStart,
+  type LearnKept,
   type LearnNewsArticle,
   type LearnNewsHome,
   type LearnNewsItem,
@@ -169,7 +170,7 @@ async function serve(page: Page) {
     book: here, part: 0, at: 0, percent: 0, done: false, saved: false, favourite: false, marks: [], openedAt: null,
   }; // prettier-ignore
   await page.route(
-    /\/api\/v1\/learning\/(news|books|library|notes|lists|desk|follow)(\/|\?|$)/,
+    /\/api\/v1\/learning\/(news|books|library|notes|lists|desk|follow|kept)(\/|\?|$)/,
     async (route) => {
       const url = new URL(route.request().url());
       const path = decodeURIComponent(url.pathname.split('/v1/learning/')[1]!);
@@ -204,7 +205,7 @@ async function serve(page: Page) {
         const made: LearnNote = {
         ...n, id: `n${notes.length + 1}`, part: n.part ?? 0, from: n.from ?? 0, to: n.to ?? 0, ink: n.ink ?? null, page: 1, text: n.text ?? '', book: n.book ?? null,
         title: here.title, partTitle: `Chapter ${(n.part ?? 0) + 1}`,
-        quote: learnSlice(chapter(n.part ?? 0), n.from ?? 0, n.to ?? 0), createdAt: now, updatedAt: now,
+        quote: learnSlice(chapter(n.part ?? 0), n.from ?? 0, n.to ?? 0), at: now, changedAt: now,
       }; // prettier-ignore
         notes = [...notes, made];
         return json(made);
@@ -220,6 +221,20 @@ async function serve(page: Page) {
         return json(notes.find((n) => n.id === id) ?? { ok: true });
       }
       if (path === 'lists') return json([]);
+      if (path === 'kept') {
+        const p = url.searchParams;
+        const q = (p.get('q') ?? '').toLowerCase();
+        const all: LearnKept['items'] = [
+          ...notes.map((note) => ({ is: note.scope === 'words' ? ('marks' as const) : ('notes' as const), note })),
+          ...row.marks.map((m) => ({ is: 'bookmarks' as const, mark: { ...m, item: here.id, title: here.title, partTitle: `Chapter ${m.part + 1}`, page: 11 } })),
+        ]; // prettier-ignore
+        const items = all.filter((x) => (!p.get('only') || x.is === p.get('only')) && JSON.stringify(x).toLowerCase().includes(q)); // prettier-ignore
+        const n = (is: string) => all.filter((x) => x.is === is).length;
+        return json({
+          items, total: items.length, counts: { notes: n('notes'), marks: n('marks'), bookmarks: n('bookmarks') },
+          books: all.length ? [{ book: here, n: all.length }] : [], past: notes.find((x) => x.scope === 'words') ?? null,
+        } satisfies LearnKept); // prettier-ignore
+      }
       if (path === 'desk')
       return json({
         going: row.openedAt ? [row] : [], savedBooks: [], history: [], marks: notes, notes: notes.filter((n) => n.text),
@@ -479,7 +494,7 @@ test('news: asks again after half an hour, and says when it can’t', async ({ p
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
 });
 
-test('books: find, read, keep a place, and go on from there', async ({ page }) => {
+test('books: find, read, keep a place, and go on from there', async ({ page }, info) => {
   await serve(page);
   await openHub(page, 'reading');
   await page.getByTestId('hub-go-books').click();
@@ -515,6 +530,10 @@ test('books: find, read, keep a place, and go on from there', async ({ page }) =
   await expect(text).toBeHidden();
   await page.emulateMedia({ media: 'screen' });
 
+  // A highlight is seen on its way to My Notes, and gone when it is there.
+  await expect(page.getByText('Highlight kept in My Notes')).toBeVisible();
+  await expect(page.locator('.lh-fly')).toHaveCount(0);
+
   // On a big screen the notepad is already open beside the text.
   const pad = page.getByTestId('notepad');
   const openPad = async () => {
@@ -528,7 +547,7 @@ test('books: find, read, keep a place, and go on from there', async ({ page }) =
   await expect(page.getByTestId('notepad-state')).toContainText('Saving');
   await expect(page.getByTestId('notepad-state')).toContainText('Saved');
   await page.getByTestId('notepad-new').click();
-  await page.getByRole('button', { name: 'This chapter' }).click();
+  await page.getByTestId('notepad-scope').selectOption('part');
   await page.getByTestId('notepad-text').fill('Who wrote this?');
   // Words are kept even when the notepad goes away at once.
   await page.getByTestId('notepad-all').click();
@@ -540,6 +559,18 @@ test('books: find, read, keep a place, and go on from there', async ({ page }) =
   await page.getByTestId('notepad-search').fill('');
   await page.getByRole('button', { name: 'Edit: Who wrote this?' }).click();
   await expect(page.getByTestId('notepad-text')).toHaveValue('Who wrote this?');
+  // Every part of it is on the screen: over the whole of a phone, beside the page elsewhere.
+  const boxes = await page.evaluate(() => {
+    const of = (q: string) => document.querySelector(q)!.getBoundingClientRect();
+    const p = of('[data-testid=notepad]');
+    const inside = ['new', 'min', 'text', 'delete', 'all'].every((x) => {
+      const r = of(`[data-testid=notepad-${x}]`);
+      return r.left >= p.left && r.right <= p.right && r.top >= p.top && r.bottom <= p.bottom;
+    });
+    return { inside, gap: p.left - of('.rd-sheet').right, whole: p.width === innerWidth && p.height === innerHeight };
+  }); // prettier-ignore
+  expect(boxes.inside).toBe(true);
+  expect(info.project.name === 'phone' ? boxes.whole : boxes.gap > 0).toBe(true);
   await page.getByTestId('notepad-delete').click();
   await page.getByTestId('notepad-sure').click();
   await page.getByTestId('notepad-all').click();
@@ -619,11 +650,41 @@ test('books: find, read, keep a place, and go on from there', async ({ page }) =
   await page.getByRole('tab', { name: 'Highlights' }).click();
   await page.getByTestId('note-search').fill('lamp');
   await calm(page.getByTestId('note-desk')).toContainText('Line 2 of chapter 1');
+
+  // My Notes: a section of its own, with everything from every book.
+  await page.goto('/app?s=my-notes');
+  const wall = page.getByTestId('kept-list');
+  await calm(wall).toContainText('Ask about the lamp');
+  await expect(wall.getByRole('listitem')).toHaveCount(3);
+  await expect(wall).not.toContainText('Invalid Date');
+  await expect(page.getByTestId('kept-past')).toContainText('Line 2 of chapter 1');
+  await sound(page, 'my-notes');
+  await page.getByTestId('kept-search').fill('ASK ABOUT');
+  await expect(wall.getByRole('listitem')).toHaveCount(1);
+  await page.getByTestId('kept-search').fill('');
+  await page.getByRole('tab', { name: 'Bookmarks 1' }).click();
+  await expect(wall.getByRole('listitem')).toHaveCount(1);
+  await page.getByTestId('kept-open').click();
+  await calm(text).toContainText('of chapter 2');
+  // From the notepad back to the wall, and the book closes behind it.
+  await openPad();
+  await page.getByTestId('notepad-all').click();
+  await page.getByTestId('notepad-everything').click();
+  await calm(page.getByTestId('my-notes')).toBeVisible();
+});
+
+test('my notes: before anything is kept it says how it works', async ({ page }) => {
+  await serve(page);
+  await openHub(page, 'my-notes');
+  await expect(page.getByTestId('kept-start').getByRole('listitem')).toHaveCount(4);
+  await sound(page, 'my-notes-empty');
+  await page.getByTestId('kept-books').click();
+  await calm(page.getByTestId('book-search')).toBeVisible();
 });
 
 test('comics and children: a shelf of their own, pages to turn, zoom and strip', async ({
   page,
-}) => {
+}, info) => {
   await serve(page);
   await openHub(page, 'reading');
   await page.getByTestId('hub-go-books').click();

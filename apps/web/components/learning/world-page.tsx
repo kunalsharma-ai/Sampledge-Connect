@@ -3,7 +3,7 @@ import * as React from 'react';
 import { LEARN_HUBS, LEARN_HUB_IDS, type LearnHubId } from '@sampledge/contracts';
 import { useTheme } from '@sampledge/ui';
 import { Scene } from './cover';
-import { LearningScreen } from './learning-screen';
+import { LearningScreen, type LibraryId } from './learning-screen';
 import type { LearnCall } from './me';
 
 type Phone = { postMessage(text: string): void };
@@ -46,7 +46,9 @@ export function WorldPage() {
   const [at, setAt] = React.useState<{
     phone?: Phone;
     /** An app from before the two hubs doesn't say which: then the page asks. */
-    hub: LearnHubId | null;
+    hub: LibraryId | null;
+    /** Where My Notes was opened from; Back leads there. */
+    from?: LibraryId;
     call: LearnCall | null;
     globe: boolean;
     quiz: boolean;
@@ -60,7 +62,7 @@ export function WorldPage() {
     if (phone && (mode === 'dark' || mode === 'light')) setAppearance({ ...appearance, mode });
     setAt({
       phone,
-      hub: LEARN_HUB_IDS.find((h) => h === q.get('hub')) ?? null,
+      hub: ([...LEARN_HUB_IDS, 'notes'] as const).find((h) => h === q.get('hub')) ?? null,
       // An older app can't ask for the page; then the hub works without the personal part.
       call: phone && q.get('me') === '1' ? phoneCall(phone) : null,
       globe: q.get('globe') !== '0',
@@ -75,12 +77,14 @@ export function WorldPage() {
   return (
     <main className="flex h-dvh flex-col bg-bg">
       <LearningScreen
+        key={at.hub}
         hub={at.hub}
         call={at.call}
         globe={at.globe}
         quiz={at.quiz}
         onOpenBrain={at.phone && at.games ? () => tell('games') : undefined}
-        onLeave={() => tell('leave')}
+        onNotes={() => setAt({ ...at, hub: 'notes', from: at.hub ?? undefined })}
+        onLeave={() => (at.from ? setAt({ ...at, hub: at.from, from: undefined }) : tell('leave'))}
       />
     </main>
   );

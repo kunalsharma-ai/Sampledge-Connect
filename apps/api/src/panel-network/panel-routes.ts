@@ -386,6 +386,7 @@ const ROUTES: PanelRoute[] = [
     path: `/v1/learning/${p}`,
     section: 'knowledge-hub',
   })),
+  { methods: READ, path: '/v1/learning/kept', section: 'my-notes' },
   { methods: ANY, path: '/v1/learning/**', section: ['discovery-hub', 'knowledge-hub'] },
 ];
 

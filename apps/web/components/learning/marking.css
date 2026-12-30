@@ -82,3 +82,29 @@ mark[data-written]::after {
   outline-offset: 0.35em;
   animation: lh-found 1.8s ease-out;
 }
+
+/* A card in the colour of its ink, on any paper. */
+.lh-inkcard {
+  border-radius: 1.1rem;
+  background: rgb(var(--ink) / 0.15);
+  box-shadow: inset 0 0 0 1px rgb(var(--ink) / 0.28);
+}
+.lh-inkcard mark[data-ink] {
+  background: none;
+  box-shadow: none;
+}
+
+/* What was just kept, on its way to My Notes (fly.ts). */
+.lh-fly {
+  position: fixed;
+  z-index: 90;
+  width: 2.6rem;
+  height: 3.2rem;
+  border-radius: 0.5rem;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(transparent 0 0.45rem, rgb(0 0 0 / 0.22) 0.45rem 0.55rem) 50% 55% /
+      62% 55% no-repeat,
+    rgb(var(--ink));
+  box-shadow: 0 12px 26px -8px rgb(0 0 0 / 0.55);
+}

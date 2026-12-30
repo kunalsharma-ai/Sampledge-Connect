@@ -43,6 +43,7 @@ import { LearnSearch } from './learn-ui';
 import { LibraryWindow, useLibrary } from './library';
 import { LearnMine, useMine, type LearnCall } from './me';
 import { MyLearningPage } from './my-learning';
+import { MyNotesPage } from './my-notes';
 import { MyReadingPage } from './my-reading';
 import { NewsPage, type NewsFind } from './news';
 import { PathPage, PathsPage } from './paths';
@@ -86,9 +87,12 @@ const VIEWS: View['at'][] = [
 ]; // prettier-ignore
 /** Pages of the Knowledge Hub; `own` and `article` belong to both. */
 const READING: View['at'][] = ['home', 'news', 'story', 'books', 'book', 'collection', 'reader', 'reading', 'own', 'article']; // prettier-ignore
-const views = (hub: LearnHubId) => (hub === 'knowledge' ? READING : VIEWS);
-const keep = (hub: LearnHubId) => (hub === 'knowledge' ? 'sc.learn.reading' : 'sc.learn.view');
-const kept = (hub: LearnHubId): View => {
+/** My Notes is a section of its own, with the Knowledge Hub's books behind it. */
+export type LibraryId = LearnHubId | 'notes';
+const views = (hub: LibraryId) => (hub === 'discovery' ? VIEWS : READING);
+const KEEP = { knowledge: 'sc.learn.reading', notes: 'sc.learn.notes', discovery: 'sc.learn.view' };
+const keep = (hub: LibraryId) => KEEP[hub];
+const kept = (hub: LibraryId): View => {
   try {
     const v = JSON.parse(sessionStorage.getItem(keep(hub)) ?? 'null') as View | null;
     if (v && views(hub).includes(v.at)) return v;
@@ -101,10 +105,12 @@ const isShelf = (id: string): id is ShelfId =>
   id in LEARN_LIBRARY && id !== 'space' && id !== 'science';
 
 interface ScreenProps {
-  hub: LearnHubId;
+  hub: LibraryId;
   /** Asks the server as the signed-in person; null without an account. */
   call: LearnCall | null;
   onOpenBrain?: () => void;
+  /** Opens My Notes, where this person has it. */
+  onNotes?: () => void;
   /** The phone app's Back button, pressed on the first page. */
   onLeave?: () => void;
   globe?: boolean;
@@ -157,7 +163,7 @@ function Hub(p: ScreenProps & DeskProps) {
     return () => window.removeEventListener('learn:back', on);
   });
 
-  if (p.hub === 'knowledge')
+  if (p.hub !== 'discovery')
     return <Knowledge {...p} view={view} go={go} root={root} back={back} byCode={byCode} />;
   if (!countries)
     return error ? (
@@ -203,24 +209,30 @@ function useTop(where: string) {
 }
 
 function Knowledge({
+  hub,
+  onNotes,
   view,
   go,
   root,
   back,
   articles,
   byCode,
-}: DeskProps & {
-  view: View;
-  go: (v: View) => void;
-  root: (v: View) => void;
-  back: () => void;
-  byCode: Map<string, LearnCountry>;
-}) {
+}: DeskProps &
+  Pick<ScreenProps, 'hub' | 'onNotes'> & {
+    view: View;
+    go: (v: View) => void;
+    root: (v: View) => void;
+    back: () => void;
+    byCode: Map<string, LearnCountry>;
+  }) {
   const { categories } = useKit();
   const find = JSON.stringify(view);
   const page = useTop(find);
   const on = (id: string) => categories.some((c) => c.id === id && c.on);
   const own = categories.filter((c) => c.on && !c.module && c.hub === 'knowledge');
+  const toNotes = React.useRef(onNotes);
+  toNotes.current = onNotes;
+  const hasNotes = !!onNotes;
   const ways = React.useMemo<ReadingWays>(
     () => ({
       story: (id) => go({ at: 'story', id }),
@@ -231,10 +243,24 @@ function Knowledge({
       books: (f) => go({ at: 'books', find: f }),
       collection: (id) => go({ at: 'collection', id }),
       mine: (tab) => go({ at: 'reading', tab }),
+      notes:
+        hub === 'notes'
+          ? () => root({ at: 'home' })
+          : hasNotes
+            ? () => {
+                // On its first page, not in the book that was open there last.
+                try {
+                  sessionStorage.removeItem(KEEP.notes);
+                } catch {
+                  // Then it opens where it was.
+                }
+                toNotes.current?.();
+              }
+            : undefined,
     }),
     // `go` only changes the trail.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [hub, hasNotes],
   );
   const entries: HubEntry[] = [
     { id: 'home', label: 'Home', go: () => root({ at: 'home' }) },
@@ -252,6 +278,8 @@ function Knowledge({
     : view.at; // prettier-ignore
   const closed = (view.at === 'news' || view.at === 'story' ? !on('news') : ['books', 'book', 'collection', 'reader'].includes(view.at) && !on('books')); // prettier-ignore
   const body = () => {
+    if (hub === 'notes' && (closed || view.at === 'home'))
+      return <MyNotesPage booksOpen={on('books')} />;
     if (closed) return <KnowledgeHome />;
     switch (view.at) {
       case 'news':
@@ -294,7 +322,7 @@ function Knowledge({
         <Reader key={find} id={view.id} start={view.start} onBack={back} />
       ) : (
         <>
-          <HubBar hub="knowledge" entries={entries} at={at} />
+          {hub === 'notes' ? null : <HubBar hub="knowledge" entries={entries} at={at} />}
           <div
             ref={page}
             className="relative min-h-0 flex-1 overflow-y-auto overflow-x-clip"

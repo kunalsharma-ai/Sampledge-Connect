@@ -70,6 +70,7 @@ import {
   AppWindow,
   Brain,
   BookOpenText,
+  NotebookPen,
   Earth,
   LibraryBig,
   Vault,
@@ -123,6 +124,7 @@ export type ModuleId =
   | 'help'
   | 'voice'
   | 'reading'
+  | 'my-notes'
   | 'learning'
   | 'profile'
   | 'scan-profile'
@@ -525,6 +527,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
   // My Library (docs/learning-hub.md).
   { id: 'reading', label: 'Knowledge Hub', icon: BookOpenText, built: true, group: 'My Library' },
+  { id: 'my-notes', label: 'My Notes', icon: NotebookPen, built: true, group: 'My Library' },
   { id: 'learning', label: 'Discovery Hub', icon: Earth, built: true, group: 'My Library' },
   // Your Voice (docs/your-voice.md): feedback, questions, ideas and their answers.
   { id: 'voice', label: 'Your Voice', icon: MessageSquareHeart, built: true },
@@ -627,6 +630,7 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'avatar', label: '3D Avatar Studio', icon: Smile, built: true },
   { id: 'insights', label: 'Insights', icon: TrendingUp, built: true },
   { id: 'reading', label: 'Knowledge Hub', icon: BookOpenText, built: true, group: 'My Library' },
+  { id: 'my-notes', label: 'My Notes', icon: NotebookPen, built: true, group: 'My Library' },
   { id: 'learning', label: 'Discovery Hub', icon: Earth, built: true, group: 'My Library' },
   { id: 'voice', label: 'Your Voice', icon: MessageSquareHeart, built: true },
   {
@@ -755,6 +759,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'games',
       'brain',
       'reading',
+      'my-notes',
       'learning',
       'streaks',
       'rankings',
@@ -826,6 +831,7 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'voice',
   // My Library (docs/learning-hub.md → Two hubs): last, under its own heading.
   'reading',
+  'my-notes',
   'learning',
 ];
 
