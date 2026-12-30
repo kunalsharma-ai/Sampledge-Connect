@@ -32,7 +32,7 @@ export function ConfirmDialog({
     <Dialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent title={title} description={description} className="max-w-md">
         {children}
-        <div className="mt-5 flex justify-end gap-2" data-testid="confirm-dialog">
+        <div className="mt-5 flex flex-wrap justify-end gap-2" data-testid="confirm-dialog">
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             {cancel}
           </Button>

@@ -3,7 +3,7 @@ import { greetingCardLook } from '@sampledge/design-tokens';
 import { useMemo } from 'react';
 import { Platform, StyleSheet, Text as RNText, View, type ViewStyle } from 'react-native';
 import { SvgXml } from 'react-native-svg';
-import { fonts } from '../theme/themes';
+import { weights } from '../theme/themes';
 
 const SERIF = Platform.select({ ios: 'Georgia', default: 'serif' });
 
@@ -51,8 +51,7 @@ export function GreetingCard({
         <RNText
           style={[
             styles.title,
-            { color: p.fg, fontFamily: serif ? SERIF : fonts.bold },
-            serif && { fontWeight: '700' },
+            { color: p.fg, fontFamily: serif ? SERIF : undefined, fontWeight: weights.bold },
           ]}
         >
           {card.title}
@@ -75,6 +74,6 @@ const styles = StyleSheet.create({
   to: { fontSize: 13, fontStyle: 'italic' },
   title: { fontSize: 22, lineHeight: 27, marginTop: 2 },
   rule: { width: 36, height: 2, borderRadius: 1, marginVertical: 9 },
-  text: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 22 },
+  text: { fontWeight: weights.regular, fontSize: 15, lineHeight: 22 },
   from: { marginTop: 10, textAlign: 'right', fontSize: 13 },
 });

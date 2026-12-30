@@ -193,5 +193,5 @@ describe('voice engine (worklet)', () => {
     const ms = speedOf(() => run(voiceDsp(voicePreset('choir')!.settings), second)) * 10;
     console.log(`10 s of Choir processed in ${ms.toFixed(0)} ms`);
     expect(ms).toBeLessThan(3000);
-  });
+  }, 20_000); // several timed runs take over 5 s on a slow build machine
 });

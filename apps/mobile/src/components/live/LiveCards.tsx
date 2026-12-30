@@ -16,7 +16,7 @@ import {
 import { router, type Href } from 'expo-router';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import { fonts, radius, space } from '../../theme/themes';
+import { weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Avatar } from '../Avatar';
 import { Button } from '../Button';
@@ -382,7 +382,7 @@ export const liveInput = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 14,
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 15,
   },
 });

@@ -19,7 +19,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/Text';
 import { openCreateSheet } from '../lib/createActions';
-import { alpha, fonts } from '../theme/themes';
+import { alpha, weights } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { PressableScale } from './PressableScale';
 import { iconEntry, type IconEntry } from '@sampledge/contracts';
@@ -114,7 +114,7 @@ function TabGlyph({
           styles.label,
           {
             color: focused ? look.ink : c.textSubtle,
-            fontFamily: focused ? fonts.semibold : fonts.medium,
+            fontWeight: focused ? weights.semibold : weights.medium,
           },
         ]}
         numberOfLines={1}
@@ -435,7 +435,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { color: '#fff', fontSize: 10, lineHeight: 12, fontFamily: fonts.bold },
+  badgeText: { color: '#fff', fontSize: 10, lineHeight: 12, fontWeight: weights.bold },
   createWrap: {
     width: 56,
     height: 56,

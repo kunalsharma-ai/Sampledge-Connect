@@ -204,7 +204,7 @@ function News({ find, start: s }: { find: NewsFind; start: LearnNewsStart }) {
   return (
     <NewsPhotos items={[...(lead ? [lead] : []), ...rest]}>
       <header>
-        <h1 className="font-display text-[1.75rem] font-extrabold leading-tight text-text md:text-[2.1rem]">Daily Global News</h1>
+        <h1 className="font-display text-[1.75rem] font-extrabold leading-tight text-text md:text-[2.6rem]">Daily Global News</h1>
         <div className="flex min-h-10 items-center justify-between gap-3 text-meta font-normal text-text-muted md:text-label">
           <p className="min-w-0">
             {new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} · last 24 hours

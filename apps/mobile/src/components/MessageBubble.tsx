@@ -59,7 +59,7 @@ import {
   systemText,
 } from '../lib/systemMessages';
 import { workMeta } from '../lib/work';
-import { alpha, fonts, radius, space } from '../theme/themes';
+import { alpha, weights, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { useChatHalo } from './ChatBackdrop';
 import { AttachmentList } from './Attachments';
@@ -196,7 +196,7 @@ function MessageBubbleImpl({
         <RNText
           key={i}
           style={{
-            fontFamily: fonts.semibold,
+            fontWeight: weights.semibold,
             color: own ? textColor : c.accent,
             backgroundColor: s.userId === selfId ? alpha(c.accentSecondary, 0.25) : undefined,
             textDecorationLine: own ? 'underline' : 'none',
@@ -239,7 +239,7 @@ function MessageBubbleImpl({
       .filter(Boolean)
       .join(' ') as TextStyle['textDecorationLine'];
     return {
-      ...(f.bold ? { fontFamily: fonts.semibold } : null),
+      ...(f.bold ? { fontWeight: weights.semibold } : null),
       ...(f.italic ? { fontStyle: 'italic' as const } : null),
       ...(lines ? { textDecorationLine: lines } : null),
       ...(f.href ? { color: own ? textColor : c.accent } : null),
@@ -977,7 +977,10 @@ function TranslationLine({
     >
       <Text
         variant="meta"
-        style={{ color: strong ? accent : muted, fontFamily: strong ? fonts.semibold : undefined }}
+        style={{
+          color: strong ? accent : muted,
+          fontWeight: strong ? weights.semibold : undefined,
+        }}
       >
         {label}
       </Text>

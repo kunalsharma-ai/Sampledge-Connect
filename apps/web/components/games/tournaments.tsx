@@ -652,7 +652,7 @@ function CreateTournament({
               ? 'Players are seeded by season points. Each round, the better best result in the game goes through. Match points follow the workspace’s tournament rules.'
               : 'Everyone plays during the window; the best single result ranks. Only prizes are paid.'}
           </p>
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>

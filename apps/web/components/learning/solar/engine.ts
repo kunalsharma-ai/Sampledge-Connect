@@ -84,7 +84,7 @@ const RAD = Math.PI / 180;
 const DAY = 86_400_000;
 const FOV = 42;
 const TAN = Math.tan((FOV / 2) * RAD);
-const PAGE_FONT = '"Inter Variable", Inter, system-ui, sans-serif';
+const PAGE_FONT = '-apple-system, "Segoe UI", Roboto, sans-serif';
 
 /** Farther things that have a name but no ball: [name, AU, direction]. */
 const VOYAGERS: { id: string; name: string; from: string; au: number; year: number; ra: number; dec: number }[] = [

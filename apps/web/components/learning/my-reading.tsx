@@ -51,7 +51,7 @@ export function MyReadingPage({ tab: first = 'all' }: { tab?: string }) {
   return (
     <div className="lh-page mx-auto w-full max-w-7xl space-y-8 px-4 pb-14 pt-6 md:px-6" data-testid="my-reading">
       <header>
-        <h1 className="font-serif text-[1.9rem] font-semibold leading-tight text-text md:text-[2.4rem]">My Reading</h1>
+        <h1 className="font-display text-[2.1rem] font-extrabold leading-tight text-text md:text-[2.75rem]">My Reading</h1>
         <p className="text-label font-normal text-text-muted">The same on all your devices. Nobody else can see it, administrators included.</p>
       </header>
       <Tabs label="My Reading" value={tab} onChange={go} tabs={(Object.keys(MINE_TABS) as MineTab[]).map((id) => ({ id, label: MINE_TABS[id] }))} />
@@ -93,7 +93,7 @@ function Overview({ d, go }: { d: LearnDesk; go: (t: MineTab) => void }) {
         {numbers.map(([label, n, to]) => (
           <div key={label} className="flex flex-col-reverse px-2 text-center">
             <dt><button type="button" onClick={() => go(to)} className="min-h-8 text-meta font-normal text-text-muted underline-offset-4 hover:underline">{label}</button></dt>
-            <dd className="font-serif text-[1.8rem] font-semibold leading-none tabular-nums text-text"><Count value={n} show={(x) => learnNumber(Math.round(x))} /></dd>
+            <dd className="font-display text-[1.8rem] font-extrabold leading-none tabular-nums text-text"><Count value={n} show={(x) => learnNumber(Math.round(x))} /></dd>
           </div>
         ))}
       </dl>
@@ -165,7 +165,7 @@ function NoteLine({ n, onEdit }: { n: LearnNote; onEdit?: () => void }) {
   return (
     <li className="flex items-start gap-1">
       <button type="button" onClick={open} data-testid="note-line" className="min-w-0 flex-1 rounded-xl p-3 text-left hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-ring">
-        {n.quote && n.scope === 'words' ? <span className="line-clamp-3 font-serif text-body leading-relaxed text-text"><mark data-ink={n.ink ?? 'yellow'}>{n.quote}</mark></span> : null}
+        {n.quote && n.scope === 'words' ? <span className="line-clamp-3 text-body leading-relaxed text-text"><mark data-ink={n.ink ?? 'yellow'}>{n.quote}</mark></span> : null}
         {n.text ? <span className="mt-1.5 line-clamp-6 block whitespace-pre-line break-words text-body text-text">{n.text}</span> : null}
         <span className="mt-1.5 block text-meta font-normal text-text-muted">{n.title}{n.scope !== 'all' && n.partTitle ? `, ${n.partTitle}` : ''}{n.scope === 'words' ? '' : ` · ${LEARN_SCOPES[n.scope].toLowerCase()}`} · {newsTime(n.changedAt)}</span>
       </button>

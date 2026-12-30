@@ -284,7 +284,7 @@ function Hero({ onWrite, onMine }: { onWrite: () => void; onMine: () => void }) 
           <p className="flex items-center gap-2 text-label text-[#FFD9A0]">
             <Sparkles className="size-4" aria-hidden /> Your Voice
           </p>
-          <h1 className="mt-2 font-display text-[clamp(1.6rem,3.2vw,2.5rem)] font-semibold leading-tight">
+          <h1 className="mt-2 font-display text-[clamp(1.6rem,3.2vw,2.5rem)] font-extrabold leading-tight">
             Your Ideas Matter. Your Feedback Shapes SampConnect.
           </h1>
           <p className="mt-2 max-w-xl text-body text-white/90">

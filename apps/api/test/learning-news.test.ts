@@ -12,7 +12,7 @@ import {
   type LearnNewsStart,
   type Session,
 } from '@sampledge/contracts';
-import { newsInMemoryMigration } from '../src/database/migrations/202-news-in-memory.js';
+import { newsInMemoryMigration } from '../src/database/migrations/203-news-in-memory.js';
 import { TenantDb } from '../src/database/tenant-db.js';
 import { LearnNewsService } from '../src/learning/news.service.js';
 import { api, grantPlatformRole, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js'; // prettier-ignore
@@ -290,8 +290,8 @@ describe('nothing is stored', () => {
         { _id: 'news', policy: { on: true, everyHours: 4, keepDays: 21 } },
         { _id: 'knowledge', policy: { rows: [{ id: 'trending', on: true }, { id: 'top', on: true }], banners: [{ id: 'a', to: 'article', target: 'x' }] } },
       ] as never); // prettier-ignore
-      await newsInMemoryMigration.up(db as never, mongo as never);
-      await newsInMemoryMigration.up(db as never, mongo as never);
+      await newsInMemoryMigration.up(db as never);
+      await newsInMemoryMigration.up(db as never);
       expect((await db.listCollections().toArray()).map((c) => c.name).sort()).toEqual(['learn_lists', 'learn_notes', 'learn_settings']); // prettier-ignore
       expect(await db.collection('learn_notes').countDocuments()).toBe(1);
       expect((await db.collection('learn_lists').findOne())!.items).toEqual([{ kind: 'book', id: 'b' }]); // prettier-ignore

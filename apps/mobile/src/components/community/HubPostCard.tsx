@@ -26,7 +26,7 @@ import { useFeatureShown } from '../../lib/features';
 import { shortAgo } from '../../lib/posts';
 import { useWorkspace } from '../../state/AppProvider';
 import { useHubActions } from '../../state/useCommunityHub';
-import { alpha, fonts, radius, space } from '../../theme/themes';
+import { alpha, weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { formatBytes, iconFor } from '../Attachments';
 import { ClipPlayerModal } from '../MediaClips';
@@ -228,7 +228,7 @@ function Poll({ post, onVote }: { post: HubPost; onVote: (c: number[]) => Promis
               {o.text}
             </Text>
             {choosing ? null : (
-              <Text variant="label" style={{ fontFamily: fonts.semibold }}>
+              <Text variant="label" style={{ fontWeight: weights.semibold }}>
                 {share}%
               </Text>
             )}
@@ -547,7 +547,7 @@ export const HubPostCard = memo(function HubPostCard({
       {tone === 'urgent' ? (
         <View style={styles.urgent}>
           <Ionicons name="alert-circle" size={16} color="#fff" />
-          <Text variant="label" style={{ color: '#fff', fontFamily: fonts.semibold }}>
+          <Text variant="label" style={{ color: '#fff', fontWeight: weights.semibold }}>
             Urgent notice
           </Text>
         </View>
@@ -569,7 +569,7 @@ export const HubPostCard = memo(function HubPostCard({
               name={post.author.name}
               variant="label"
               numberOfLines={1}
-              style={{ fontFamily: fonts.semibold, fontSize: 14.5 }}
+              style={{ fontWeight: weights.semibold, fontSize: 14.5 }}
             />
             <View style={[styles.row, { gap: 4, flexWrap: 'wrap' }]}>
               {inChannel ? null : (

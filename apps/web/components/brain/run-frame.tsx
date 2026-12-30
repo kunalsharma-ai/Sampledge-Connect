@@ -202,7 +202,7 @@ function ResultPanel<S>({
         >
           {won ? <Trophy className="size-10" /> : <Medal className="size-10" />}
         </div>
-        <h2 className="text-h2 font-bold">
+        <h2 className="text-h2 font-extrabold">
           {computer
             ? won
               ? 'You beat the computer!'

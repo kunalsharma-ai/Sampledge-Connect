@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Wordmark } from '../components/AnimatedLogo';
 import { Text } from '../components/Text';
-import { alpha, fonts, space } from '../theme/themes';
+import { alpha, weights, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { PressableScale } from './PressableScale';
 
@@ -151,5 +151,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  countText: { color: '#fff', fontSize: 10, lineHeight: 12, fontFamily: fonts.bold },
+  countText: { color: '#fff', fontSize: 10, lineHeight: 12, fontWeight: weights.bold },
 });

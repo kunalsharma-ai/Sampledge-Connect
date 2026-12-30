@@ -543,10 +543,10 @@ export interface QrCardSvg {
 }
 
 const FONT_STACKS: Record<QrFont, string> = {
-  sans: "'Plus Jakarta Sans', 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+  sans: "-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
   serif: "Georgia, 'Times New Roman', 'Noto Serif', serif",
   mono: "'SF Mono', Menlo, Consolas, 'Roboto Mono', monospace",
-  rounded: "'Nunito', 'Arial Rounded MT Bold', 'Varela Round', 'Plus Jakarta Sans', sans-serif",
+  rounded: "'Arial Rounded MT Bold', 'Varela Round', 'Segoe UI', Roboto, sans-serif",
 };
 
 const esc = (s: string) =>

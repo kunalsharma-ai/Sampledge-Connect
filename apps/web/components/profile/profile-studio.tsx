@@ -1458,7 +1458,7 @@ function Published({
       className="m-auto flex w-full max-w-[420px] flex-col gap-4 overflow-y-auto p-5"
       data-testid="studio-published"
     >
-      <DialogPrimitive.Title className="text-center font-display text-[21px] font-bold text-text">
+      <DialogPrimitive.Title className="text-center font-display text-[21px] font-extrabold text-text">
         Your profile is live
       </DialogPrimitive.Title>
       <PreviewCard p={p} />

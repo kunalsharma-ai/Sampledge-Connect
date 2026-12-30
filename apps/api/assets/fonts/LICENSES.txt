@@ -1,6 +1,6 @@
 Fonts bundled for PDF minutes and chat exports (embedded as subsets in generated PDFs).
 
-Inter-Regular.otf, Inter-SemiBold.otf: Inter, Copyright 2016-2023 The Inter Project Authors. SIL Open Font License 1.1 (https://openfontlicense.org).
+Roboto-Regular.ttf, Roboto-SemiBold.ttf: Roboto, Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic). SIL Open Font License 1.1 (https://openfontlicense.org).
 
 DejaVuSans*.ttf, DejaVuSerif*.ttf: DejaVu fonts (https://dejavu-fonts.github.io). Bitstream Vera license; DejaVu changes are public domain. Full text:
 

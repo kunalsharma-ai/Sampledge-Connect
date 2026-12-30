@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useFeatureShown } from '../../lib/features';
 import { useApp } from '../../state/AppProvider';
 import { useHubActions, useHubUrgent } from '../../state/useCommunityHub';
-import { fonts, radius, space } from '../../theme/themes';
+import { weights, radius, space } from '../../theme/themes';
 import { Text } from '../Text';
 import { openPost, tryTo } from './HubBits';
 
@@ -83,7 +83,7 @@ export function HubUrgentBar() {
           <Text
             variant="label"
             numberOfLines={1}
-            style={{ color: '#fff', fontFamily: fonts.semibold }}
+            style={{ color: '#fff', fontWeight: weights.semibold }}
           >
             {p.title || p.text || 'Urgent notice'}
           </Text>
@@ -100,7 +100,7 @@ export function HubUrgentBar() {
           accessibilityRole="button"
           style={[styles.ack, { opacity: busy ? 0.6 : 1 }]}
         >
-          <Text variant="label" style={{ color: '#7F1D1D', fontFamily: fonts.semibold }}>
+          <Text variant="label" style={{ color: '#7F1D1D', fontWeight: weights.semibold }}>
             I have read this
           </Text>
         </Pressable>

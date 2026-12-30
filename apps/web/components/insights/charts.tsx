@@ -485,7 +485,7 @@ export function Donut({
           x="50%"
           y="47%"
           textAnchor="middle"
-          className="fill-text font-display text-[22px] font-semibold tabular-nums"
+          className="fill-text font-display text-[22px] font-extrabold tabular-nums"
         >
           {fmtNum(shown ? shown.value : total)}
         </text>

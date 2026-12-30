@@ -132,7 +132,7 @@ export function AnalyticsPage({ j }: { j: Journey }) {
   const fact = (n: React.ReactNode, t: string) => (
     <div className="jy-card flex flex-col-reverse p-4">
       <dt className="text-meta text-text-muted">{t}</dt>
-      <dd className="font-display text-h2 font-bold tabular-nums text-text">{n}</dd>
+      <dd className="font-display text-h2 font-extrabold tabular-nums text-text">{n}</dd>
     </div>
   );
   return (
@@ -298,7 +298,7 @@ function ScoreCard({ j }: { j: Journey }) {
           to="#0ea5e9"
           label="Personal Growth Score"
         >
-          <span className="font-display text-h1 font-bold tabular-nums text-text">
+          <span className="font-display text-h1 font-extrabold tabular-nums text-text">
             {score.total ?? '–'}
           </span>
         </Ring>

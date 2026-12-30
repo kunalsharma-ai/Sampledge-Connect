@@ -17,7 +17,7 @@ import { AvatarArt, useAvatarMotion, useAvatarStudio } from '../../lib/avatar';
 import { forwardTargets } from '../../lib/forward';
 import { useWorkspace } from '../../state/AppProvider';
 import { chatLabel, useConversations, usePeople } from '../../state/hooks';
-import { alpha, fonts, radius, space } from '../../theme/themes';
+import { alpha, weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
 
@@ -162,7 +162,7 @@ function AvatarGreeting() {
 const styles = StyleSheet.create({
   stage: { alignItems: 'center', borderRadius: radius.lg, padding: space.sm },
   field: {
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 16,
     paddingHorizontal: space.md,
     paddingVertical: 10,

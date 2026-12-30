@@ -180,7 +180,7 @@ export function PricingSection({ standalone }: { standalone?: boolean }) {
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, y: -12 }}
                           transition={{ duration: 0.25 }}
-                          className="font-display text-[42px] font-bold leading-none tracking-tight text-text"
+                          className="font-display text-[42px] font-extrabold leading-none tracking-tight text-text"
                         >
                           {p.amount === 'Free' ? t('Free') : p.amount}
                         </motion.span>

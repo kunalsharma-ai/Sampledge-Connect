@@ -19,7 +19,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { confirmThen } from '../../lib/confirm';
 import { useHubActions, useHubRead } from '../../state/useCommunityHub';
-import { fonts, radius, space } from '../../theme/themes';
+import { weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { EmptyState } from '../../ui/EmptyState';
 import { Button } from '../Button';
@@ -522,5 +522,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     paddingHorizontal: 9,
   },
-  emoji: { fontSize: 24, lineHeight: 32, fontFamily: fonts.regular },
+  emoji: { fontSize: 24, lineHeight: 32, fontWeight: weights.regular },
 });

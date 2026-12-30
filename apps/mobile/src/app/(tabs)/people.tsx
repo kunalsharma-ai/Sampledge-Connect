@@ -55,7 +55,7 @@ import {
 } from '../../lib/network';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useNet, useNetPending } from '../../state/useNetwork';
-import { alpha, fonts, radius, space } from '../../theme/themes';
+import { alpha, weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { AppHeader, BackToConnect, HeaderButton } from '../../ui/AppHeader';
 import { withSection } from '../../ui/section';
@@ -876,7 +876,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  searchInput: { flex: 1, fontFamily: fonts.regular, fontSize: 15, paddingVertical: 9 },
+  searchInput: { flex: 1, fontWeight: weights.regular, fontSize: 15, paddingVertical: 9 },
 });
 
 export default withSection('people', People);

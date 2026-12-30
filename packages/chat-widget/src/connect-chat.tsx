@@ -142,7 +142,7 @@ export function ConnectChat(props: ConnectChatProps) {
         border: '1px solid var(--sc-border)',
         borderRadius: 16,
         overflow: 'hidden',
-        fontFamily: 'Inter, "Plus Jakarta Sans", system-ui, -apple-system, Segoe UI, sans-serif',
+        fontFamily: '-apple-system, "Segoe UI", Roboto, sans-serif',
         fontSize: 14,
         lineHeight: 1.45,
         boxShadow: '0 12px 32px -16px rgba(0,0,0,.45)',

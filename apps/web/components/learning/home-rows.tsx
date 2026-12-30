@@ -75,7 +75,7 @@ export function Band({
       <div className={cn('relative isolate px-5 py-5 md:px-7', BANDS[look])}>
         <span aria-hidden className={cn('absolute bottom-0 right-4 -z-10 w-28 md:right-8 md:w-36', top && 'md:w-44', chips && 'max-md:opacity-40')}><Art art={art} sizes="180px" className="lk-art !static !w-full" /></span>
         <div className="max-w-[calc(100%-7rem)] md:max-w-[calc(100%-12rem)]">
-          <Title id={head} className={cn('leading-tight', top ? 'text-[1.9rem] md:text-[2.5rem]' : 'text-[1.5rem] md:text-[1.8rem]', look === 'heritage' ? 'font-serif font-semibold' : 'font-extrabold')}>{title}</Title>
+          <Title id={head} className={cn('leading-tight', top ? 'text-[2.1rem] md:text-[2.5rem]' : 'text-[1.5rem] md:text-[1.8rem]', look === 'heritage' ? 'font-display font-extrabold' : 'font-extrabold')}>{title}</Title>
           <p className="mt-1 text-label font-normal">{text}</p>
         </div>
         {chips ? <div className="mt-4 md:max-w-[calc(100%-12rem)]">{chips}</div> : null}

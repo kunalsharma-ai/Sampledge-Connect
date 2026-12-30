@@ -148,7 +148,7 @@ export function ShortcutConfirm() {
                 <Keyboard className="size-4" aria-hidden />
               </span>
               <div className="min-w-0">
-                <h2 id="shortcut-confirm-title" className="text-h3 font-semibold">
+                <h2 id="shortcut-confirm-title" className="text-h3 font-bold">
                   {t(text.title)}
                 </h2>
                 <p

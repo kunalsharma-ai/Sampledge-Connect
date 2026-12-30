@@ -13,8 +13,8 @@ const card = (on: boolean) =>
     on ? 'border-accent bg-accent-soft' : 'border-border hover:border-border-strong',
   );
 const Name = ({ on, children }: { on: boolean; children: React.ReactNode }) => (
-  <span className="flex items-center gap-1 text-meta text-text">
-    <span className="truncate">{children}</span>
+  <span className="flex max-w-full items-center gap-1 text-meta text-text">
+    <span className="line-clamp-2 min-w-0 break-words text-center">{children}</span>
     {on ? <Check className="size-3.5 shrink-0 text-accent" aria-hidden /> : null}
   </span>
 );
@@ -59,7 +59,7 @@ export function LogoColours() {
       <div
         role="radiogroup"
         aria-label="SampConnect logo"
-        className="grid grid-cols-4 gap-2 sm:grid-cols-6 xl:grid-cols-12"
+        className="grid grid-cols-3 gap-2 min-[480px]:grid-cols-4 sm:grid-cols-6 xl:grid-cols-12"
       >
         {LOGOS.map((id) => (
           <button

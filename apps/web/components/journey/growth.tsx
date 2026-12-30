@@ -695,7 +695,7 @@ export function AchievementsPage({ j, share }: { j: Journey; share?: Share }) {
       <section className="jy-card jy-hero flex flex-wrap items-center gap-5 p-5">
         <FramedFace j={j} />
         <div className="min-w-0 flex-1 basis-56">
-          <p className="font-display text-h2 font-bold">Level {level}</p>
+          <p className="font-display text-h2 font-extrabold">Level {level}</p>
           <p className="text-label font-normal text-white/85">
             {journeyTitle(level)} · {s.xp.toLocaleString()} XP
           </p>
@@ -861,7 +861,7 @@ export function WrappedPage({ j, share }: { j: Journey; share?: Share }) {
       <span className="text-h2" aria-hidden>
         {icon}
       </span>
-      <p className="mt-2 font-display text-h1 font-bold tabular-nums">{n}</p>
+      <p className="mt-2 font-display text-h1 font-extrabold tabular-nums">{n}</p>
       <p className="text-label font-normal text-white/90">{text}</p>
     </div>
   );

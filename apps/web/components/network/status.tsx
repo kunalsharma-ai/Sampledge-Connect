@@ -1867,7 +1867,7 @@ export function StatusComposer({
                   style={{ background: 'linear-gradient(135deg,#FF0080,#7B2FF7 55%,#00D9F5)' }}
                 >
                   <Sparkles className="size-8" />
-                  <span className="text-h3 font-semibold">Create with Studio</span>
+                  <span className="text-h3 font-bold">Create with Studio</span>
                   <span className="max-w-xs text-center text-meta text-white/85">
                     Animated text, {STUDIO_FONTS.length} fonts, gradients, neon and metallic
                     colours, stickers and {STUDIO_TEMPLATES.length} templates

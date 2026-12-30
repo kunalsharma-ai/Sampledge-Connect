@@ -84,7 +84,7 @@ export function KnowledgeHome() {
       <div className="space-y-5">
         <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div>
-            <h1 className="font-display text-[1.75rem] font-extrabold leading-tight text-text md:text-[2.1rem]">Knowledge Hub</h1>
+            <h1 className="font-display text-[2.1rem] font-extrabold leading-tight text-text md:text-[2.75rem]">Knowledge Hub</h1>
             <p className="text-label font-normal text-text-muted">
               {new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
               {newsOn && start.data?.updatedAt ? ` · news updated ${newsTime(start.data.updatedAt).toLowerCase()}` : ''}
@@ -135,7 +135,7 @@ function BookDoor({
       <Scene hero="openbook" scene="shelves" tone="cocoa" className="!absolute inset-0 -z-20 opacity-70 [&_.cv-hero]:hidden" />
       <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-black/85 via-black/35 to-black/60" />
       <span className="p-5 md:p-7">
-        <span className="block font-serif text-[1.7rem] font-semibold leading-tight">Free E-Book Library</span>
+        <span className="block font-display text-[1.7rem] font-extrabold leading-tight">Free E-Book Library</span>
         <span className="mt-1 flex items-center gap-2 text-label font-normal text-white/90">{n ? `${learnNumber(n)} books, free for everybody` : ' '} <ArrowRight aria-hidden className="size-4" /></span>
       </span>
       <span aria-hidden className="flex items-end justify-center px-5 pb-5">
@@ -153,7 +153,7 @@ function Banner({ b, onOpen }: { b: LearnHubBanner; onOpen: () => void }) {
       <Scene hero={art} scene="ribbons" tone="royal" place="end" eager sizes="240px" className="!absolute inset-0 -z-20" />
       <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-black/80 via-black/40 to-transparent" />
       <div className="max-w-[62%]">
-        <p className="font-serif text-[1.5rem] font-semibold leading-tight md:text-[1.9rem]">{b.title}</p>
+        <p className="font-display text-[1.5rem] font-extrabold leading-tight md:text-[2.1rem]">{b.title}</p>
         {b.text ? <p className="mt-1.5 text-label font-normal text-white/95">{b.text}</p> : null}
         {b.to === 'none' ? null : <Button size="sm" onClick={onOpen} className="mt-3 bg-white text-black hover:bg-white/90">Open <ArrowRight aria-hidden /></Button>}
       </div>

@@ -49,7 +49,7 @@ import { pickLivePicture, type LivePicked } from '../../lib/livePicture';
 import { useWorkspace } from '../../state/AppProvider';
 import { useAppearanceChoice } from '../../state/useAppearanceChoice';
 import { useCommentPicture, type LiveRoom } from '../../state/useLive';
-import { alpha, fonts, radius, space } from '../../theme/themes';
+import { alpha, weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Avatar } from '../Avatar';
 import { GifBubble, GifSheet, useGifConfig } from '../Gifs';
@@ -131,8 +131,8 @@ function Words({ text, mine }: { text: string; mine: string }) {
             key={i}
             style={
               p.handle === mine
-                ? { color: '#1b1200', backgroundColor: '#F9A825', fontFamily: fonts.semibold }
-                : { color: '#9CC9FF', fontFamily: fonts.semibold }
+                ? { color: '#1b1200', backgroundColor: '#F9A825', fontWeight: weights.semibold }
+                : { color: '#9CC9FF', fontWeight: weights.semibold }
             }
           >
             {p.text}
@@ -220,7 +220,7 @@ export function LiveComments({
                     ↩ {c.replyTo.name}: {c.replyTo.text}
                   </Text>
                 ) : null}
-                <Text variant="meta" style={{ color: '#fff', fontFamily: fonts.semibold }}>
+                <Text variant="meta" style={{ color: '#fff', fontWeight: weights.semibold }}>
                   {c.author.displayName}
                   {c.isHost ? '  HOST' : mods.includes(c.author.userId) ? '  MODERATOR' : ''}
                   <Text variant="meta" style={{ color: '#d7dbe4' }}>
@@ -752,7 +752,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(40,48,68,0.92)',
   },
   myReact: { backgroundColor: '#8A1236' },
-  reactText: { color: '#fff', fontFamily: fonts.semibold, fontSize: 12, lineHeight: 15 },
+  reactText: { color: '#fff', fontWeight: weights.semibold, fontSize: 12, lineHeight: 15 },
   picture: { width: 180, borderRadius: 12, overflow: 'hidden', backgroundColor: '#1a2238' },
   large: { flex: 1, padding: space.md, backgroundColor: 'rgba(0,0,0,0.92)' },
   sheet: {
@@ -823,7 +823,7 @@ const styles = StyleSheet.create({
   toolOn: { backgroundColor: 'rgba(255,255,255,0.2)' },
   gif: {
     color: '#fff',
-    fontFamily: fonts.bold,
+    fontWeight: weights.bold,
     fontSize: 11,
     lineHeight: 14,
     borderWidth: 1.5,
@@ -850,7 +850,7 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 4,
   },
-  input: { flex: 1, color: '#fff', fontFamily: fonts.regular, fontSize: 15, paddingVertical: 8 },
+  input: { flex: 1, color: '#fff', fontWeight: weights.regular, fontSize: 15, paddingVertical: 8 },
   send: {
     width: 36,
     height: 36,

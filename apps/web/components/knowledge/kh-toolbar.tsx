@@ -51,8 +51,7 @@ import { EmojiPicker } from '../workspace/emoji-picker';
 import { MenuRow, Pop } from './kh-pop';
 
 export const KH_FONTS: { label: string; value: string | null }[] = [
-  { label: 'Default (Inter)', value: null },
-  { label: 'Plus Jakarta Sans', value: "'Plus Jakarta Sans Variable', sans-serif" },
+  { label: 'Default', value: null },
   { label: 'Arial', value: 'Arial, Helvetica, sans-serif' },
   { label: 'Verdana', value: 'Verdana, Geneva, sans-serif' },
   { label: 'Tahoma', value: 'Tahoma, Geneva, sans-serif' },

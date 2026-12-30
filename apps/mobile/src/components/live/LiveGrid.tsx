@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CallVideo } from '../../calls/CallVideo';
 import type { LivePeople, LivePerson } from '../../calls/useLiveMedia';
 import { useLeft } from '../../state/useLive';
-import { fonts, radius } from '../../theme/themes';
+import { weights, radius } from '../../theme/themes';
 import { Avatar } from '../Avatar';
 import { CameraOffAvatar } from '../avatar/CameraOffAvatar';
 import { Text } from '../Text';
@@ -183,7 +183,7 @@ const styles = StyleSheet.create({
   nameText: {
     flexShrink: 1,
     color: '#fff',
-    fontFamily: fonts.semibold,
+    fontWeight: weights.semibold,
     backgroundColor: 'rgba(0,0,0,0.6)',
     borderRadius: 6,
     overflow: 'hidden',

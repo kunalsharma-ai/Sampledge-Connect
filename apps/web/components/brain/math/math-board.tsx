@@ -326,7 +326,7 @@ function QuestionCard({
             aria-label="Your answer"
             data-testid="math-input"
             autoComplete="off"
-            className="h-16 w-full rounded-2xl border-2 border-border bg-bg text-center text-h2 font-bold tabular-nums outline-none focus:border-accent"
+            className="h-16 w-full rounded-2xl border-2 border-border bg-bg text-center text-h2 font-extrabold tabular-nums outline-none focus:border-accent"
           />
           <Keypad
             expr={q.kind === 'expr'}
@@ -359,7 +359,7 @@ function Keypad({
         <button
           key={k}
           type="button"
-          className="h-12 rounded-xl bg-surface-raised text-h3 font-semibold hover:bg-accent/15"
+          className="h-12 rounded-xl bg-surface-raised text-h3 font-bold hover:bg-accent/15"
           onClick={() => onKey(k === '-' ? '-' : k)}
         >
           {k === '-' ? '±' : k}
@@ -369,7 +369,7 @@ function Keypad({
         <button
           key={k}
           type="button"
-          className="h-12 rounded-xl bg-accent/10 text-h3 font-semibold text-accent hover:bg-accent/20"
+          className="h-12 rounded-xl bg-accent/10 text-h3 font-bold text-accent hover:bg-accent/20"
           onClick={() => onKey(k === '−' ? '-' : k)}
         >
           {k}

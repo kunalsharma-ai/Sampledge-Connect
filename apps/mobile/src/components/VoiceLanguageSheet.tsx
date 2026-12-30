@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { Modal, Pressable, SectionList, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { phoneKnows } from '../lib/voiceNotes';
-import { fonts, radius, space } from '../theme/themes';
+import { weights, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { Text } from './Text';
 
@@ -74,7 +74,13 @@ export function VoiceLanguageSheet({
             placeholder="Search languages"
             placeholderTextColor={c.textSubtle}
             accessibilityLabel="Search languages"
-            style={{ flex: 1, color: c.text, fontFamily: fonts.regular, fontSize: 16, height: 44 }}
+            style={{
+              flex: 1,
+              color: c.text,
+              fontWeight: weights.regular,
+              fontSize: 16,
+              height: 44,
+            }}
           />
         </View>
         <SectionList

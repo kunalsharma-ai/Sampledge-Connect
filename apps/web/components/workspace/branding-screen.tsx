@@ -402,7 +402,7 @@ export function BrandingScreen() {
                 </span>
               </div>
               <div className="grid gap-3 p-5">
-                <p className="font-display text-[20px] font-bold" style={{ color: c.text }}>
+                <p className="font-display text-[20px] font-extrabold" style={{ color: c.text }}>
                   Welcome back
                 </p>
                 <p className="text-meta" style={{ color: c.textMuted }}>

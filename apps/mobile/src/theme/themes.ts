@@ -309,24 +309,29 @@ export function paletteOfTheme(id: ThemeId): { palette: PaletteId; mode: ColorMo
 export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48 } as const;
 export const radius = { sm: 8, md: 12, lg: 18, xl: 24, pill: 999 } as const;
 
-export const fonts = {
-  regular: 'Inter_400Regular',
-  medium: 'Inter_500Medium',
-  semibold: 'Inter_600SemiBold',
-  bold: 'Inter_700Bold',
+/**
+ * Text uses the phone's own font (San Francisco on iPhone, Roboto on Android), so styles set a
+ * weight and never a family. SVG text needs a family name: see theme/systemFont.ts.
+ */
+export const weights = {
+  regular: '400',
+  medium: '500',
+  semibold: '600',
+  bold: '700',
+  extrabold: '800',
 } as const;
 
 /** Typography scale: headings, labels, message body and metadata are visually distinct. */
 export const type = {
-  display: { fontFamily: fonts.bold, fontSize: 30, lineHeight: 36, letterSpacing: -0.6 },
-  title: { fontFamily: fonts.semibold, fontSize: 22, lineHeight: 28, letterSpacing: -0.3 },
-  heading: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: 22, letterSpacing: -0.2 },
-  body: { fontFamily: fonts.regular, fontSize: 15.5, lineHeight: 22 },
-  bodyStrong: { fontFamily: fonts.medium, fontSize: 15.5, lineHeight: 22 },
-  label: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 18, letterSpacing: 0.1 },
-  meta: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 16 },
+  display: { fontWeight: weights.extrabold, fontSize: 32, lineHeight: 38, letterSpacing: -0.6 },
+  title: { fontWeight: weights.extrabold, fontSize: 24, lineHeight: 30, letterSpacing: -0.3 },
+  heading: { fontWeight: weights.bold, fontSize: 18, lineHeight: 23, letterSpacing: -0.2 },
+  body: { fontWeight: weights.regular, fontSize: 15.5, lineHeight: 22 },
+  bodyStrong: { fontWeight: weights.medium, fontSize: 15.5, lineHeight: 22 },
+  label: { fontWeight: weights.medium, fontSize: 13, lineHeight: 18, letterSpacing: 0.1 },
+  meta: { fontWeight: weights.regular, fontSize: 12, lineHeight: 16 },
   overline: {
-    fontFamily: fonts.semibold,
+    fontWeight: weights.semibold,
     fontSize: 11,
     lineHeight: 14,
     letterSpacing: 0.8,

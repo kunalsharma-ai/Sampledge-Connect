@@ -19,7 +19,8 @@ import { Text } from './Text';
 import { QrCardView } from './scan/QrCardView';
 import { useWorkspace } from '../state/AppProvider';
 import { useNet } from '../state/useNetwork';
-import { fonts, radius, space } from '../theme/themes';
+import { SYSTEM_FONT } from '../theme/systemFont';
+import { radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 
 type MsgTab = 'linkedin' | 'whatsapp' | 'email' | 'sms' | 'other';
@@ -106,7 +107,7 @@ export function PersonalInviteCard() {
             });
             return {
               ...out,
-              svg: out.svg.replace(/font-family="[^"]*"/g, `font-family="${fonts.bold}"`),
+              svg: out.svg.replace(/font-family="[^"]*"/g, `font-family="${SYSTEM_FONT}"`),
             };
           })()
         : null,

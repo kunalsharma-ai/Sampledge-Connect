@@ -11,6 +11,10 @@
   position: absolute;
   z-index: 0;
 }
+.sc-season[data-bar] {
+  position: absolute;
+  z-index: -1;
+}
 .sc-season-glow {
   position: absolute;
   inset: 0;

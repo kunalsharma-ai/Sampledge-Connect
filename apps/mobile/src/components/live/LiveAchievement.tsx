@@ -21,7 +21,8 @@ import { useWorkspace } from '../../state/AppProvider';
 import { chatLabel, useConversations, usePeople } from '../../state/hooks';
 import { useAttempt } from '../../state/useLive';
 import { useNet } from '../../state/useNetwork';
-import { fonts, radius, space } from '../../theme/themes';
+import { SYSTEM_FONT } from '../../theme/systemFont';
+import { weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Button } from '../Button';
 import { Chips } from '../Chips';
@@ -71,7 +72,7 @@ function cardSvg(
     words: string,
     o: { anchor?: string; bold?: boolean; opacity?: number } = {},
   ) =>
-    `<text x="${x}" y="${y}" font-size="${size}" fill="${ink}" text-anchor="${o.anchor ?? 'middle'}" opacity="${o.opacity ?? 1}" font-family="${o.bold === false ? fonts.medium : fonts.bold}">${esc(words)}</text>`;
+    `<text x="${x}" y="${y}" font-size="${size}" fill="${ink}" text-anchor="${o.anchor ?? 'middle'}" opacity="${o.opacity ?? 1}" font-family="${SYSTEM_FONT}" font-weight="${o.bold === false ? weights.medium : weights.bold}">${esc(words)}</text>`;
   const rays = Array.from(
     { length: 18 },
     (_, i) => `<path d="M0 0L-95 -1100L95 -1100Z" transform="rotate(${i * 20})"/>`,

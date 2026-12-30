@@ -26,7 +26,7 @@ import Animated, {
 import Svg, { Circle, G, Line, Text as SvgText } from 'react-native-svg';
 import { useNow } from '../../state/hooks';
 import { calendarFormat, dayText, hoursShown, timeText } from '../../state/useCalendy';
-import { fonts, radius, space } from '../../theme/themes';
+import { weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Text } from '../Text';
 
@@ -127,7 +127,7 @@ function Digits({ value, size, color = '#fff' }: { value: string; size: number; 
           maxFontSizeMultiplier={1}
           style={{
             color,
-            fontFamily: fonts.bold,
+            fontWeight: weights.bold,
             fontSize: size,
             lineHeight: size * 1.16,
             fontVariant: ['tabular-nums'],
@@ -203,7 +203,7 @@ function Rings({ c }: { c: ZoneClock }) {
         {ring(77, (c.m + c.s / 60) / 60, '#6EE7B7')}
         {ring(62, ((c.h24 % 12) + c.m / 60) / 12, '#fff')}
       </Svg>
-      <Text maxFontSizeMultiplier={1} style={[WHITE, { fontFamily: fonts.bold, fontSize: 23 }]}>
+      <Text maxFontSizeMultiplier={1} style={[WHITE, { fontWeight: weights.bold, fontSize: 23 }]}>
         {c.hour}:{c.minute}
       </Text>
       <Text maxFontSizeMultiplier={1} variant="label" style={{ color: GOLD }}>
@@ -239,7 +239,7 @@ export function ClockFace({ clock: c, look }: { clock: ZoneClock; look: ClockSty
       <View>
         <Text
           maxFontSizeMultiplier={1}
-          style={{ color: '#fff', fontFamily: fonts.regular, fontSize: 56, lineHeight: 64 }}
+          style={{ color: '#fff', fontWeight: weights.regular, fontSize: 56, lineHeight: 64 }}
         >
           {c.hour}:{c.minute}
         </Text>
@@ -257,7 +257,7 @@ export function ClockFace({ clock: c, look }: { clock: ZoneClock; look: ClockSty
       <View style={{ gap: 2 }}>
         {c.period ? (
           <View style={styles.period}>
-            <Text variant="label" style={[WHITE, { fontFamily: fonts.bold }]}>
+            <Text variant="label" style={[WHITE, { fontWeight: weights.bold }]}>
               {c.period}
             </Text>
           </View>
@@ -588,7 +588,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#111827',
   },
-  flipText: { color: '#fff', fontFamily: fonts.bold, fontSize: 40, lineHeight: 48 },
+  flipText: { color: '#fff', fontWeight: weights.bold, fontSize: 40, lineHeight: 48 },
   flipLine: {
     position: 'absolute',
     left: 0,

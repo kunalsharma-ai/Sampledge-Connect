@@ -662,7 +662,7 @@ function KhPageLoaded({
             }}
             maxLength={200}
             placeholder="Untitled"
-            className="w-full truncate rounded bg-transparent font-display text-h2 font-bold text-text placeholder:text-text-subtle focus:outline-none"
+            className="w-full truncate rounded bg-transparent font-display text-h2 font-extrabold text-text placeholder:text-text-subtle focus:outline-none"
             data-testid="kh-title"
           />
           {!focus ? (

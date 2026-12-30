@@ -93,7 +93,7 @@ export function HelpCenter({
           <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#F8C95A]">
             <LifeBuoy className="size-3.5" /> Help center
           </p>
-          <h1 className="mt-2 font-display text-[clamp(1.6rem,3vw,2.3rem)] font-semibold leading-tight">
+          <h1 className="mt-2 font-display text-[clamp(1.6rem,3vw,2.3rem)] font-extrabold leading-tight">
             How can we help, {myName.split(' ')[0]}?
           </h1>
           <p className="mt-1 max-w-2xl text-body text-white/85">

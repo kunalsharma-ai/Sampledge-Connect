@@ -235,7 +235,7 @@ export function SecurityOverviewView({
             <WarnShield tone={n.waiting ? 'amber' : 'blue'} sign={n.waiting ? 'warning' : 'scan'} />
           </div>
           <div className="min-w-0 flex-1 basis-56">
-            <h2 className="text-h2 font-bold">
+            <h2 className="text-h2 font-extrabold">
               {n.waiting === 1
                 ? '1 item waits for your decision'
                 : n.waiting

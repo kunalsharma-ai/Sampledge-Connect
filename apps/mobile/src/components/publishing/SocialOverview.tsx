@@ -8,7 +8,7 @@ import {
 } from '@sampledge/contracts';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { compact, useSocialPosts } from '../../lib/socialPublishing';
-import { alpha, fonts, radius, space } from '../../theme/themes';
+import { alpha, weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { PlatformMark } from '../SocialMark';
 import { Text } from '../Text';
@@ -192,7 +192,7 @@ export function SocialOverview({
               >
                 <View style={[styles.edge, { backgroundColor: p.color }]} />
                 <PlatformMark id={a.platform} size={36} />
-                <Text variant="label" numberOfLines={1} style={{ fontFamily: fonts.semibold }}>
+                <Text variant="label" numberOfLines={1} style={{ fontWeight: weights.semibold }}>
                   {a.name}
                 </Text>
                 <Text variant="meta" tone="muted" numberOfLines={1}>

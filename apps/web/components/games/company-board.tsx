@@ -604,7 +604,7 @@ export function RewardTableCard({ gameId }: { gameId: string }) {
           </span>
         ) : null}
       </div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 gap-2 max-[359px]:grid-cols-2">
         {t.rows.map((r) => (
           <div key={r.difficulty} className="rounded-xl bg-surface-raised p-2.5 text-center">
             <div className="text-meta font-semibold">{DIFF_LABEL[r.difficulty]}</div>

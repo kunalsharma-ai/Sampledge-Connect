@@ -2,8 +2,6 @@
 @import '@sampledge/design-tokens/themes.css';
 @import '@sampledge/design-tokens/tailwind.css';
 @import '@sampledge/ui/styles.css';
-@import '@fontsource-variable/inter';
-@import '@fontsource-variable/plus-jakarta-sans';
 @import './sections.css';
 @import './iconverse.css';
 @import './landing.css';
@@ -529,10 +527,19 @@ svg {
 [data-own-brand] .sc-unsign {
   display: flex;
 }
-/* The two people look over the bottom edge of every section's header. */
-@media (min-width: 1100px) {
+/*
+ * The two people look over the bottom edge of a section's header, where its middle is free. A header
+ * with tabs, chips, a search box or a row of its own that wraps has words there, so they stay away.
+ */
+@media (min-width: 1280px) {
   :root:not([data-own-brand]) {
     --sc-peek: url('/brand/peek.svg');
+  }
+  .sc-screen-header:is(
+    .flex-wrap,
+    :has([role='tablist'], [role='radiogroup'], nav, input, select, .overflow-x-auto)
+  ) {
+    --sc-peek: none;
   }
   :where(.sc-screen-header) {
     background-image: var(--sc-peek, none);

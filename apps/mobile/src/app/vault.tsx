@@ -48,7 +48,7 @@ import { useApp, useWorkspace } from '../state/AppProvider';
 import { chatLabel, useConversations, usePeople } from '../state/hooks';
 import { useOtherAccount } from '../state/useOtherAccount';
 import { useVault } from '../state/useVault';
-import { alpha, fonts, radius, space } from '../theme/themes';
+import { alpha, weights, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { useSectionLook, withSection } from '../ui/section';
 import { LogoLoader, EmptyIcon } from '../components/AnimatedLogo';
@@ -1464,7 +1464,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  input: { flex: 1, fontFamily: fonts.regular, fontSize: 16, paddingVertical: 11 },
+  input: { flex: 1, fontWeight: weights.regular, fontSize: 16, paddingVertical: 11 },
   strip: { gap: space.sm, paddingHorizontal: space.lg, paddingTop: space.sm },
   chip: {
     paddingHorizontal: 14,
@@ -1540,7 +1540,7 @@ const styles = StyleSheet.create({
   field: {
     flex: 1,
     minWidth: 0,
-    fontFamily: fonts.regular,
+    fontWeight: weights.regular,
     fontSize: 16,
     paddingHorizontal: space.md,
     paddingVertical: 10,

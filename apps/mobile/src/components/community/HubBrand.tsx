@@ -9,7 +9,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { useHubRead } from '../../state/useCommunityHub';
-import { fonts, radius, space } from '../../theme/themes';
+import { weights, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { EmptyState } from '../../ui/EmptyState';
 import { Button } from '../Button';
@@ -234,7 +234,7 @@ export function HubHero({ home, onPage }: { home: HubHome; onPage: () => void })
         {page ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
             <Pressable onPress={onPage} accessibilityRole="button" style={styles.page}>
-              <Text variant="label" style={{ color: '#1E1B4B', fontFamily: fonts.semibold }}>
+              <Text variant="label" style={{ color: '#1E1B4B', fontWeight: weights.semibold }}>
                 Company page
               </Text>
             </Pressable>

@@ -256,7 +256,7 @@ function PlanCard({
           <Star className="size-4 fill-current text-warning" aria-label="Default plan" />
         ) : null}
       </span>
-      <span className="text-h2 font-semibold tabular-nums text-text">
+      <span className="text-h2 font-extrabold tabular-nums text-text">
         {p.monthlyPerSeat === 0 ? 'Free' : formatMoney(p.monthlyPerSeat, p.currency)}
         {p.monthlyPerSeat ? (
           <span className="text-meta font-normal text-text-subtle">

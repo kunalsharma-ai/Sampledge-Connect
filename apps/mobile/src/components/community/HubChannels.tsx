@@ -10,7 +10,7 @@ import {
 } from '@sampledge/contracts';
 import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { fonts, radius, space, type as typeScale } from '../../theme/themes';
+import { weights, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { EmptyState } from '../../ui/EmptyState';
 import { Text } from '../Text';
@@ -55,7 +55,7 @@ export function ChannelCard({ channel: ch }: { channel: HubChannel }) {
             {ch.featured ? <Ionicons name="star" size={14} color={c.warning} /> : null}
             {ch.me.unseen && ch.me.following && ch.me.level !== 'muted' ? (
               <View style={[styles.unseen, { backgroundColor: c.danger }]}>
-                <Text variant="meta" style={{ color: '#fff', fontFamily: fonts.bold }}>
+                <Text variant="meta" style={{ color: '#fff', fontWeight: weights.bold }}>
                   {ch.me.unseen > 99 ? '99+' : ch.me.unseen}
                 </Text>
               </View>

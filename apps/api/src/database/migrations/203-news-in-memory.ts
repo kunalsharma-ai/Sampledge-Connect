@@ -6,7 +6,7 @@ import type { Migration } from './runner.js';
  * lists and history of books stay. The library log of articles in the audit trail stays as it is.
  */
 export const newsInMemoryMigration: Migration = {
-  id: '202-news-in-memory',
+  id: '203-news-in-memory',
   async up(db) {
     for (const name of ['learn_news', 'learn_news_texts', 'learn_pictures', 'learn_news_mine'])
       await db.dropCollection(name).catch((e: { code?: number }) => {
