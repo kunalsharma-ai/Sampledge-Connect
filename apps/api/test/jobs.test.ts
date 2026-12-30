@@ -24,6 +24,8 @@ import {
   type ProvisionResult,
   type Session,
 } from '@sampledge/contracts';
+import { MongoClient, ObjectId } from 'mongodb';
+import { recruitmentMigration } from '../src/database/migrations/207-recruitment.js';
 import { logoLinks, lookAtCompany } from '../src/jobs/company-look.js';
 import { JobCompaniesService } from '../src/jobs/job-companies.service.js';
 import { JobApplicationsService } from '../src/jobs/job-applications.service.js';
@@ -727,6 +729,32 @@ describe('comments', () => {
 });
 
 describe('a new job', () => {
+  it('is shared with one’s own connections only, and not without end', async () => {
+    const j = await post(boss, { title: 'Demo share' });
+    const share = (s: Session, to: string[]) =>
+      as<{ sent: number }>(s, 'POST', `/v1/jobs/${j.jobId}/share`, { to });
+    expect((await share(asha, [chen.user.userId])).status).toBe(403);
+    expect((await share(asha, [])).status).toBe(400);
+    const ask = await as<{ requestId: string }>(asha, 'POST', '/v1/network/requests', {
+      clientActionId: uuidv7(),
+      circle: 'friends',
+      toUserId: chen.user.userId,
+    });
+    expect(ask.status, JSON.stringify(ask.body)).toBeLessThan(300);
+    const yes = await as(chen, 'POST', `/v1/network/requests/${ask.body.requestId}/respond`, {
+      clientActionId: uuidv7(),
+      circle: 'friends',
+      accept: true,
+    });
+    expect(yes.status, JSON.stringify(yes.body)).toBeLessThan(300);
+    expect((await share(asha, [chen.user.userId])).body.sent).toBe(1);
+    expect((await share(asha, [chen.user.userId, bela.user.userId])).status).toBe(403);
+    const got = (await news(chen)).filter((n) => n.kind === 'job_share');
+    expect(JSON.stringify(got)).toContain(j.jobId);
+    await as(boss, 'POST', `/v1/jobs/${j.jobId}/state`, { to: 'closed' });
+    expect((await share(asha, [chen.user.userId])).status).not.toBe(200);
+  });
+
   it('is told to people who look for work that fits, a few a day', async () => {
     await attributes(asha, 'sales-executive');
     await attributes(chen, 'sales-executive');
@@ -861,5 +889,78 @@ describe('MADP', () => {
     if (t?.accessToken)
       for (const p of ['/v1/jobs', '/v1/jobs/mine', '/v1/jobs/options?field=countries'])
         expect((await as(t, 'GET', p)).status, p).toBe(403);
+  });
+});
+
+describe('what was there before', () => {
+  it('stays: a job, its words and who applied', async () => {
+    await post(boss, { title: 'Demo new job' });
+    const mongo = await MongoClient.connect(h.mongoUrl);
+    const db = mongo.db(h.dbName);
+    const tenantId = (await db.collection('jobs').findOne({}))!.tenantId;
+    const [jobId, applicationId] = [new ObjectId().toHexString(), new ObjectId().toHexString()];
+    const createdAt = new Date(Date.now() - 86_400_000);
+    await db.collection('jobs').insertOne({
+      _id: jobId as never,
+      tenantId,
+      creatorId: boss.user.userId,
+      title: 'Demo old job',
+      company: 'Demo Old Shop',
+      type: 'full_time',
+      mode: 'onsite',
+      experience: '1_2',
+      description: 'Sell shoes.\n\nWeekends are free.',
+      country: 'IN',
+      state: 'Maharashtra',
+      city: 'Pune',
+      stateKey: 'maharashtra',
+      cityKey: 'pune',
+      skills: ['Selling'],
+      salary: { currency: 'INR', min: 20000, max: 30000, period: 'month' },
+      openings: 1,
+      deadline: day(20),
+      closesAt: new Date(Date.now() + 20 * 86_400_000),
+      words: ['demo', 'old', 'job'],
+      commentsOn: true,
+      documents: [],
+      commentCount: 0,
+      createdAt,
+      updatedAt: createdAt,
+      closedAt: null,
+      removedAt: null,
+      removedReason: null,
+      alertedAt: null,
+    });
+    await db.collection('job_applications').insertOne({
+      _id: applicationId as never,
+      tenantId,
+      jobId,
+      jobCreatorId: boss.user.userId,
+      applicantId: bela.user.userId,
+      note: 'I sold shoes for two years.',
+      cv: null,
+      status: 'seen',
+      messages: [],
+      createdAt,
+      updatedAt: createdAt,
+    });
+    await recruitmentMigration.up(db);
+    await recruitmentMigration.up(db); // twice changes nothing more
+    await mongo.close();
+
+    const j = (await as<Job>(chen, 'GET', `/v1/jobs/${jobId}`)).body;
+    expect(j).toMatchObject({
+      title: 'Demo old job',
+      company: 'Demo Old Shop',
+      expMin: 1,
+      expMax: 2,
+    });
+    expect(JSON.stringify(j.sections.overview)).toContain('Weekends are free.');
+    expect(await titles(chen, 'q=old')).toContain('Demo old job');
+    const mine = await as<unknown>(bela, 'GET', `/v1/jobs/applications/${applicationId}`);
+    expect(JSON.stringify(mine.body)).toContain('I sold shoes for two years.');
+    const came = await as<ApplicantPage>(boss, 'GET', `/v1/jobs/applications?jobId=${jobId}`);
+    expect(came.status, JSON.stringify(came.body)).toBe(200);
+    expect(JSON.stringify(came.body)).toContain(applicationId);
   });
 });
