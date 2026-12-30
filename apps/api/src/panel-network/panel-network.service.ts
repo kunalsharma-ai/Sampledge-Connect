@@ -537,7 +537,15 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
         outcomes.push({ personId: p.personId, result: 'not_joined' });
         continue;
       }
-      const result = await this.identity.takePanel(doc.userId, p.fields);
+      // Who agreed to earlier terms was told that only they see these lines: nothing opens by itself
+      // until they agreed to the current ones (agree() asks MADP for the answers again).
+      const current = doc.terms?.version === SAM_TERMS_VERSION;
+      const fields = current
+        ? p.fields
+        : Object.fromEntries(
+            Object.entries(p.fields).map(([id, f]) => [id, { ...f, open: undefined }]),
+          );
+      const result = await this.identity.takePanel(doc.userId, fields);
       await this.store.people.updateOne({ _id: doc._id }, { $set: { basicsAt: new Date() } });
       outcomes.push({ personId: p.personId, result });
     }
@@ -1166,6 +1174,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       via === 'sampconnect' ? 'self' : `panel:${via}`,
       'terms_accepted',
     );
+    await this.store.people.updateOne({ _id: personId }, { $set: { basicsAt: null } });
   }
 
   /**

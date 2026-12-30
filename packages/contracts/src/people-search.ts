@@ -30,7 +30,12 @@ export const PEOPLE_FILTERS = [
   'cities',
   'attributes',
   'status',
+  'titles',
+  'departments',
   'industries',
+  'sectors',
+  'professions',
+  'specialities',
   'experience',
   'skills',
   'languages',
@@ -45,7 +50,12 @@ export const PEOPLE_FILTER_LABELS: Record<PeopleFilter, string> = {
   cities: 'City',
   attributes: 'Attribute or role',
   status: 'Status',
+  titles: 'Job title',
+  departments: 'Department',
   industries: 'Industry',
+  sectors: 'Sector',
+  professions: 'Healthcare profession',
+  specialities: 'Speciality',
   experience: 'Experience',
   skills: 'Skill or interest',
   languages: 'Language',
@@ -113,6 +123,8 @@ export const valuesOf = <T extends z.ZodType<string>>(item: T, max = 10) =>
     });
 
 const Text = z.string().max(80);
+/** As long as a line of the career can be. */
+const Long = z.string().max(160);
 export const PeopleFilterShape = {
   segment: z.enum(PEOPLE_SEGMENTS).optional(),
   countries: valuesOf(
@@ -126,7 +138,12 @@ export const PeopleFilterShape = {
   cities: valuesOf(Text),
   attributes: valuesOf(z.string().max(60)),
   status: valuesOf(z.enum(STATUS_FILTERS) as unknown as z.ZodType<string>),
-  industries: valuesOf(Text),
+  titles: valuesOf(Long),
+  departments: valuesOf(Long),
+  industries: valuesOf(Long),
+  sectors: valuesOf(Long),
+  professions: valuesOf(Long),
+  specialities: valuesOf(Long),
   experience: valuesOf(Text),
   skills: valuesOf(Text),
   languages: valuesOf(Text),
@@ -146,7 +163,12 @@ export const OPTION_FIELDS = [
   'countries',
   'regions',
   'cities',
+  'titles',
+  'departments',
   'industries',
+  'sectors',
+  'professions',
+  'specialities',
   'experience',
   'skills',
   'languages',

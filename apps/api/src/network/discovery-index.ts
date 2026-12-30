@@ -36,7 +36,7 @@ import { NetworkTenant } from './network-tenant.js';
  * see: per-field privacy, the profile audience, people it's hidden from, private accounts.
  */
 export interface DiscoveryDoc {
-  v: 6;
+  v: 7;
   updatedAt: Date;
   name: string;
   title: string | null;
@@ -57,6 +57,8 @@ export interface DiscoveryDoc {
   badge: (ShownBadge & { until: Date | null }) | null;
   /** Lines of the basic information open to everyone. */
   basics: Partial<Record<BasicFieldId, string>>;
+  /** What everyone may know of their work, as it is written: from their jobs, else the basic information. */
+  career: { title: string | null; department: string | null; industry: string | null };
   d: Omit<DiscoverCard, 'location'>;
   aud: {
     location: ProfileAudience;
@@ -143,6 +145,10 @@ export function buildDiscovery(
   const skills = (s.skills ?? []).slice(0, 50);
   const interests = (s.interests ?? []).slice(0, 40);
   const place = s.place ?? null;
+  const basics: DiscoveryDoc['basics'] = Object.fromEntries(
+    (identity?.basics ?? []).map((b) => [b.id, b.value]),
+  );
+  const works = signedIn(privacy.work);
   // Career preferences count once they are open to every member; "Open to work" always did.
   const lookingForWork =
     !!s.openToWork?.enabled ||
@@ -150,7 +156,7 @@ export function buildDiscovery(
       s.availability.jobSearch !== 'closed' &&
       ['everyone', 'members'].includes(privacy.availability));
   return {
-    v: 6,
+    v: 7,
     updatedAt: new Date(),
     name: net.displayName.toLowerCase(),
     title: low(title),
@@ -167,9 +173,15 @@ export function buildDiscovery(
     attributes: identity?.attributes ?? [],
     attributeWords: identity?.words ?? [],
     badge: identity?.badge ? { ...identity.badge, until: identity.badgeUntil } : null,
-    basics: Object.fromEntries((identity?.basics ?? []).map((b) => [b.id, b.value])),
+    basics,
+    career: {
+      title: (works ? title?.trim() : null) || basics.occupation || null,
+      department: (works ? department?.trim() : null) || basics.department || null,
+      industry: (works ? s.industry?.trim() : null) || basics.industry || null,
+    },
     d: {
-      title: title?.trim() || null,
+      // A job title of the basic information open to everyone stands in for a job they did not add.
+      title: title?.trim() || basics.occupation || null,
       company: company?.trim() || null,
       department: department?.trim() || null,
       industry: s.industry?.trim() || null,
@@ -262,9 +274,18 @@ export function directoryWords(
   const who = open && signedIn(x.aud.attributes) ? x.attributes : [];
   if (who.length) add('t', [...who.map((a) => a.label), ...x.attributeWords]);
   // What they opened of their basic information (docs/profiles.md): the work and the language.
-  if (open)
-    for (const id of ['occupation', 'jobLevel', 'specialisation', 'department'] as const)
+  if (open) {
+    for (const id of [
+      'occupation',
+      'profession',
+      'jobLevel',
+      'specialisation',
+      'department',
+      'sector',
+    ] as const)
       if (x.basics[id]) add('t', [x.basics[id]]);
+    if (x.basics.company) add('c', [x.basics.company]);
+  }
   if (open && signedIn(x.aud.skills)) add('i', x.skills);
   if (open && signedIn(x.aud.interests)) add('i', x.interests);
   if (open && signedIn(x.aud.location)) add('p', [x.city, x.region]);
@@ -306,8 +327,15 @@ export function directoryWords(
       if (x.region) marks.push(`:r:${c}:${x.region}`);
       if (x.city) marks.push(`:c:${c}:${x.city}`);
     }
-    const industry = (signedIn(x.aud.work) ? x.industry : null) ?? x.basics.industry?.toLowerCase();
-    if (industry) marks.push(`:ind:${industry}`);
+    for (const [mark, v] of [
+      ['ind', x.career.industry],
+      ['jt', x.career.title],
+      ['dep', x.career.department],
+      ['sec', x.basics.sector],
+      ['prof', x.basics.profession],
+      ['spec', x.basics.specialisation],
+    ])
+      if (v) marks.push(`:${mark}:${v.toLowerCase()}`);
     if (x.basics.experience) marks.push(`:e:${x.basics.experience.toLowerCase()}`);
     if (x.basics.preferredLanguage)
       marks.push(
@@ -332,13 +360,22 @@ export function directoryWords(
  */
 export function segmentsOf(
   p: Pick<NetworkProfileDoc, 'privacy'>,
-  x: Pick<DiscoveryDoc, 'title' | 'industry' | 'aud'>,
+  x: Pick<DiscoveryDoc, 'title' | 'industry' | 'aud' | 'basics'>,
   shown: ShownAttribute[],
 ): PeopleSegment[] {
   const groups = new Set<PeopleSegment>(shown.map((a) => a.group));
-  if (signedIn(x.aud.work) && (x.title || x.industry) && !groups.has('healthcare'))
+  // Their career, once everybody may see it, says it too: a profession in healthcare first.
+  if (x.basics.profession) groups.add('healthcare');
+  const works = ['occupation', 'company', 'department', 'industry', 'sector'] as const;
+  if (
+    ((signedIn(x.aud.work) && (x.title || x.industry)) || works.some((id) => x.basics[id])) &&
+    !groups.has('healthcare')
+  )
     groups.add('professional');
-  if (p.privacy.hiddenFrom?.includes('professionals')) groups.delete('professional');
+  if (p.privacy.hiddenFrom?.includes('professionals')) {
+    groups.delete('professional');
+    if (!shown.some((a) => a.group === 'healthcare')) groups.delete('healthcare');
+  }
   // Everybody else is simply a consumer, also somebody who would rather not say.
   if (!groups.has('professional') && !groups.has('healthcare')) groups.add('consumer');
   return [...groups];
@@ -590,7 +627,7 @@ export class DiscoveryIndexer {
     const rows = await net.network_profiles
       .find(
         {
-          $or: [{ directory: { $exists: false } }, { 'discovery.v': { $ne: 6 } }],
+          $or: [{ directory: { $exists: false } }, { 'discovery.v': { $ne: 7 } }],
           $expr: { $ne: ['$handle', { $concat: ['del.', '$userId'] }] },
         } as never,
         { projection: { userId: 1 }, limit },
