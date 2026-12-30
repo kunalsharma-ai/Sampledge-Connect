@@ -975,6 +975,10 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       agreed.getTime() < Date.now() + DAY_MS
     )
       await this.agree(person._id, agreed, panel._id);
+    if (await this.joinsByOpening(panel, person._id, account!.openedAt)) {
+      await this.change(person._id, { joinedAt: new Date() }, 'self', 'join');
+      if (this.cfg.NODE_ENV !== 'test') void this.copyPhotos();
+    }
     await this.store.accounts.updateOne({ _id: account!._id }, { $set: { openedAt: new Date() } });
     const tenantId = await this.tenant.id();
     const code = randomBytes(32).toString('base64url');
@@ -1002,6 +1006,19 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       url: `${this.network.webBase}/launch#${hash.toString()}`,
       expiresAt: new Date(Date.now() + LAUNCH_TTL_S * 1000).toISOString(),
     };
+  }
+
+  /**
+   * Agreed to the terms when they signed up on a panel that lists its members: opening SampConnect
+   * from there for the first time is their Join (Kunal, 30 December 2026). On a `join` panel it never
+   * is, and who came in before without joining, or left, is asked.
+   */
+  private async joinsByOpening(panel: PanelDoc, personId: string, openedAt?: Date) {
+    if (openedAt || !this.byNotice(panel)) return false;
+    const p = await this.store.people.findOne({ _id: personId });
+    return (
+      p?.state === 'waiting' && p.terms?.version === SAM_TERMS_VERSION && p.terms.via === panel._id
+    );
   }
 
   /** Keeps that somebody stands at the door, for MADP. Returns why MADP left them out, if it said so. */
@@ -1154,9 +1171,12 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     if (what === 'join' && this.cfg.NODE_ENV !== 'test') void this.copyPhotos();
     return this.me(ctx);
   }
-  /** The terms of the network, agreed to here. Nothing but the Support Team was open before. */
+  /**
+   * The terms of the network, agreed to here. Nothing but the Support Team was open before. With
+   * `join` the person pressed "Agree and join": they are listed at once. Who left is not taken back.
+   */
   async acceptTerms(ctx: TenantContext, body: unknown): Promise<MyConnect> {
-    const { version } = parse(AcceptTermsSchema, body);
+    const { version, join } = parse(AcceptTermsSchema, body);
     if (version !== SAM_TERMS_VERSION)
       throw new AppError('CONFLICT', 'The terms changed. Please read them again.', {
         reason: 'terms_changed',
@@ -1164,6 +1184,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     const doc = await this.store.people.findOne({ userId: ctx.userId, mergedInto: null });
     if (!doc) throw notFound('Person');
     if (doc.terms?.version !== version) await this.agree(doc._id, new Date(), 'sampconnect');
+    if (join && doc.state === 'waiting') return this.mine(ctx, 'join');
     return this.me(ctx);
   }
 

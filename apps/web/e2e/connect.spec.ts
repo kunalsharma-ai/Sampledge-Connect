@@ -107,6 +107,8 @@ test.beforeAll(async () => {
       adult('Uma'),
       adult('Ivo'),
       adult('Mira', ASKS),
+      { ...adult('Zoe'), noticeAt: null },
+      { ...adult('Yan', ASKS), noticeAt: null },
       {
         ...adult('Tim'),
         audience: 'teen',
@@ -911,6 +913,26 @@ test('a member of a panel that asks first joins, and can deactivate again', asyn
   await page.getByRole('button', { name: 'Deactivate', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Deactivate', exact: true }).click();
   await expect(page.getByRole('heading', { name: /Come back/ })).toBeVisible();
+});
+
+test('agreeing to the terms is joining, in one step', async ({ browser }) => {
+  for (const [who, panel] of [
+    ['Zoe', LISTS],
+    ['Yan', ASKS],
+  ] as const) {
+    const page = await enter(browser, who, panel, undefined, false);
+    await expect(page.getByTestId('terms-joins')).toContainText('name, photo and city');
+    await expect(page.getByTestId('terms-agree')).toHaveText(/Agree and join/);
+    await expect(page.getByTestId('terms-agree')).toBeInViewport({ ratio: 1 });
+    await page.getByTestId('terms-box').check();
+    if (process.env.SHOTS)
+      await page.screenshot({
+        path: `${process.env.SHOTS}/${test.info().project.name}-${who}.png`,
+      });
+    await page.getByTestId('terms-agree').click();
+    await expect(page.getByTestId('connect-home')).toBeVisible();
+    await expect(page.getByTestId('connect-join')).toHaveCount(0);
+  }
 });
 
 test('teens, where MADP has them on, get games and no other people', async ({ browser }) => {

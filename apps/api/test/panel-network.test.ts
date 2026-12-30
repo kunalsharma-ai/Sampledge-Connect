@@ -585,6 +585,62 @@ describe('the terms of the network', () => {
     });
     expect((await as(s, 'GET', '/v1/network/suggestions')).status).toBe(200);
   });
+  it('are the only step: agreeing is joining, on every panel', async () => {
+    const mho = (id: string) => ({
+      accounts: [{ panel: 'mho', externalUserId: `demo-mho-${id}` }],
+    });
+    const now = { noticeAt: null };
+    await provision(
+      person('fresh', now),
+      person('asked', { ...now, ...mho('asked') }),
+      person('older', now),
+      person('gone', now),
+    );
+    const me = async (s: Session) => (await as<MyConnect>(s, 'GET', '/v1/panel-network/me')).body;
+    const yes = (s: Session, join?: boolean) =>
+      as<MyConnect>(s, 'POST', '/v1/panel-network/me/terms', {
+        version: SAM_TERMS_VERSION,
+        accepted: true,
+        ...(join === undefined ? {} : { join }),
+      });
+    for (const [panel, id] of [
+      ['t2o', 'demo-t2o-fresh'],
+      ['mho', 'demo-mho-asked'],
+    ] as const) {
+      const s = await open(panel, id, {});
+      expect((await me(s)).state).toBe('waiting');
+      expect((await yes(s, true)).body).toMatchObject({
+        state: 'listed',
+        terms: { accepted: true },
+      });
+      expect((await as(s, 'GET', '/v1/connect/people')).status).toBe(200);
+    }
+    // A page from before this change did not say that it joins.
+    expect((await yes(await open('t2o', 'demo-t2o-older', {}))).body.state).toBe('waiting');
+    // Who left is not taken back by agreeing to a newer text.
+    const gone = await open('t2o', 'demo-t2o-gone', {});
+    await as(gone, 'POST', '/v1/panel-network/me/leave');
+    expect((await yes(gone, true)).body.state).toBe('left');
+  });
+  it('agreed at sign-up: opening joins where members are listed, a health panel still asks', async () => {
+    const state = async (s: Session) =>
+      (await as<MyConnect>(s, 'GET', '/v1/panel-network/me')).body.state;
+    await provision(
+      person('sign', { noticeAt: null }),
+      person('seen', { noticeAt: null }),
+      person('no', { noticeAt: null, optedOutAt: new Date().toISOString() }),
+      person('care', {
+        noticeAt: null,
+        accounts: [{ panel: 'mho', externalUserId: 'demo-mho-care' }],
+      }),
+    );
+    expect(await state(await open('t2o', 'demo-t2o-sign'))).toBe('listed');
+    expect(await state(await open('mho', 'demo-mho-care'))).toBe('waiting');
+    expect(await state(await open('t2o', 'demo-t2o-no'))).toBe('left');
+    // Came in before and did not join: opening it again decides nothing.
+    await open('t2o', 'demo-t2o-seen', {});
+    expect(await state(await open('t2o', 'demo-t2o-seen'))).toBe('waiting');
+  });
   it('ignore a section that is gone, from an older panel or MADP', async () => {
     const t = await launch('t2o', 'demo-t2o-otto', { section: 'vibe' });
     expect(t.status).toBe(200);
