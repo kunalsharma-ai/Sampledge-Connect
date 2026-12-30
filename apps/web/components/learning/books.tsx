@@ -183,7 +183,7 @@ export function GenreTile({
     <button type="button" onClick={onOpen} data-testid={`book-genre-${id}`} className="cv-tilt relative isolate flex h-32 w-full flex-col justify-end overflow-hidden rounded-2xl p-3.5 text-left text-white outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
       <Scene hero={LEARN_GENRE_ART[look]} scene={learnLookScene(look)} tone={learnLookTone(look)} place="end" sizes="140px" className="cv-slow !absolute inset-0 -z-20" />
       <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-tr from-black/85 via-black/40 to-transparent" />
-      <span className="max-w-[58%] break-words text-label leading-tight">{genre(id)}</span>
+      <span className="max-w-[58%] break-words text-label leading-tight max-[359px]:max-w-full">{genre(id)}</span>
       <span className="text-meta font-normal text-white/90">{learnNumber(n)} {n === 1 ? 'book' : 'books'}</span>
     </button>
   ); // prettier-ignore

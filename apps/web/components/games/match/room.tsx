@@ -447,7 +447,8 @@ export function MatchChat({
         </button>
       ) : (
         <aside
-          className="fixed inset-x-0 bottom-0 z-40 flex h-[58dvh] flex-col rounded-t-2xl border border-border bg-surface shadow-2xl lg:inset-x-auto lg:bottom-4 lg:right-4 lg:top-24 lg:h-auto lg:w-[360px] lg:rounded-2xl"
+          // Above the phone's bottom menu and beside the side menu: both covered the message box.
+          className="fixed inset-x-0 bottom-16 z-40 flex h-[50dvh] flex-col rounded-t-2xl border border-border bg-surface shadow-2xl md:inset-x-auto md:bottom-4 md:right-4 md:h-[58dvh] md:w-[360px] md:rounded-2xl lg:top-24 lg:h-auto"
           aria-label="Match chat"
           data-testid="match-chat"
         >
@@ -752,7 +753,7 @@ function ReportPlayer({
             placeholder="What happened? (optional)"
             className="rounded-lg border border-border bg-surface p-2 text-body outline-none focus:border-accent"
           />
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>
               Cancel
             </Button>

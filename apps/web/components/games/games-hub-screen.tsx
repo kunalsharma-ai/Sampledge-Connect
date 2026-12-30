@@ -773,6 +773,7 @@ function GameDetail({
               onClick={() => setBoard((b) => !b)}
               aria-expanded={board}
               data-testid="game-leaderboard"
+              className="max-[359px]:h-auto max-[359px]:max-w-full max-[359px]:whitespace-normal"
             >
               <Trophy /> {board ? 'Hide leaderboard' : 'Leaderboard for this game'}
             </Button>
@@ -1004,7 +1005,7 @@ function GameDetail({
               </div>
             </details>
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={() => setChat(true)} data-testid="open-game-chat">
               <MessageCircle /> Players’ chat
             </Button>
@@ -1233,7 +1234,7 @@ export function InviteMore({ room, onClose }: { room: RoomView; onClose: () => v
           onChange={setIds}
           exclude={taken}
         />
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

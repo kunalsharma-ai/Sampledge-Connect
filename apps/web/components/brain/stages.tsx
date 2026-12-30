@@ -355,7 +355,7 @@ export function ChallengeDialog({
             Everyone gets the same round. Each person plays once within 15 minutes, the server
             checks every run, and the best score wins.
           </p>
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>

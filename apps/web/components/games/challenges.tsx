@@ -470,7 +470,7 @@ function NewChallenge({
               placeholder="Ready for a rematch?"
             />
           </label>
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="secondary" onClick={onClose}>
               Cancel
             </Button>
@@ -612,7 +612,7 @@ export function MatchResult({
               onChange={(e) => setReason(e.target.value)}
               maxLength={500}
             />
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <Button size="sm" variant="secondary" onClick={() => setOpen(false)}>
                 Cancel
               </Button>

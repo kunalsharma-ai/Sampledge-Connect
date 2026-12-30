@@ -280,7 +280,7 @@ function Story({
       {picked && !draft ? <PickedTools picked={picked} onInk={ink} onNote={() => write('words')} onClose={drop} /> : null}
       {/* Outside the page, so that the phone's menu does not lie on its buttons. */}
       {draft ? createPortal(<div className="lh fixed inset-0 z-50"><NoteSheet draft={draft} notes={notes} onClose={() => setDraft(null)} onSaid={setSaid} /></div>, document.body) : null}
-      {said ? <p role="status" className="fixed bottom-20 left-1/2 z-40 max-w-[90vw] -translate-x-1/2 truncate rounded-full bg-text px-5 py-2 text-label text-bg md:bottom-6">{said}</p> : null}
+      {said ? <p role="status" className="fixed bottom-20 left-1/2 z-40 w-max max-w-[90vw] -translate-x-1/2 truncate rounded-full bg-text px-5 py-2 text-label text-bg md:bottom-6">{said}</p> : null}
     </>
   ); // prettier-ignore
 }

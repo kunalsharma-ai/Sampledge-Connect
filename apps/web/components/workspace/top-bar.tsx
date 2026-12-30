@@ -47,6 +47,7 @@ import { SectionIcon, SectionTitle } from '../section/section-identity';
 import { SectionAmbientArt } from '../section/section-ambient';
 import { sectionKeyFor } from '@sampledge/design-tokens';
 import type { LucideIcon } from 'lucide-react';
+import { SeasonGarland } from '../seasons/season-layer';
 import { useWebPush } from '@/lib/web-push';
 import { useNotificationPrefs } from '@/lib/notification-prefs';
 import { Switch } from '../network/profile';
@@ -862,6 +863,7 @@ export function TopBar({
   if (!shown)
     return (
       <div className="relative z-30 flex h-6 w-full shrink-0 items-start">
+        {connect ? null : <SeasonGarland />}
         <ShowHeaderTab count={count} onShow={() => setShown(true)} />
         {/* Its own place at the end of the strip, so it covers nothing. */}
         <div className="absolute end-2 top-0 z-40 flex items-center gap-2">
@@ -876,6 +878,7 @@ export function TopBar({
       data-testid="top-bar"
       className="relative z-30 flex h-[52px] shrink-0 items-center gap-2 border-b border-border bg-surface-glass px-3 backdrop-blur-xl sm:px-4"
     >
+      {connect ? null : <SeasonGarland />}
       {sectionId ? <SectionAmbientArt section={sectionKeyFor(sectionId)} inBar /> : null}
       <span className="flex items-center gap-2 md:hidden">
         {connect ? (
@@ -981,7 +984,7 @@ function ShowHeaderTab({ count, onShow }: { count: number; onShow: () => void })
         onClick={onShow}
         className="group relative z-30 flex h-6 w-full shrink-0 items-start justify-center text-text-muted focus-visible:outline-none"
       >
-        <span className="flex h-4 min-w-11 items-center justify-center gap-1 rounded-b-lg border border-t-0 border-border bg-surface-glass px-2.5 transition-colors group-hover:bg-surface-raised group-hover:text-text group-focus-visible:ring-2 group-focus-visible:ring-ring">
+        <span className="flex h-4 min-w-11 items-center justify-center gap-1 rounded-b-lg border border-t-0 border-border bg-surface px-2.5 transition-colors group-hover:bg-surface-raised group-hover:text-text group-focus-visible:ring-2 group-focus-visible:ring-ring">
           <ChevronDown className="size-3" />
           {count > 0 ? (
             <span
