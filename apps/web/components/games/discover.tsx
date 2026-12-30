@@ -40,7 +40,7 @@ import { useAuth } from '@/lib/auth';
 import { useGamesApi } from '@/lib/games-hub';
 import { ContinuePlaying } from './continue-playing';
 import { GameOfTheDayCard } from './missions';
-import { GameArt, GameCard } from './game-art';
+import { GameArt, GameCard, lean, upright } from './game-art';
 import { WORLDS_3D } from '@sampledge/game-boards/look';
 import './games.css';
 import { prefersReducedMotion } from '@/lib/motion-pref';
@@ -232,6 +232,8 @@ export function DiscoverTab({
                   type="button"
                   disabled={x.done}
                   onClick={() => onDaily(g)}
+                  onPointerMove={lean}
+                  onPointerLeave={upright}
                   className="sc-game-card group relative h-36 overflow-hidden rounded-2xl text-left text-white shadow-md"
                   style={{ ['--game-glow' as string]: CATEGORY_LOOKS[g.category].accent }}
                   data-testid={`daily-${x.game}`}
@@ -598,7 +600,7 @@ function Row({
       </div>
       <div
         ref={ref}
-        className="sc-scroll-fade-x flex snap-x gap-3 overflow-x-auto pb-2 [&>*]:snap-start"
+        className="sc-scroll-fade-x flex snap-x -mx-2 -mt-3 gap-3 overflow-x-auto px-2 pb-4 pt-3 scroll-px-2 [&>*]:snap-start"
       >
         {games.map(render)}
       </div>

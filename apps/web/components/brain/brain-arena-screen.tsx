@@ -47,6 +47,7 @@ import { ComputerContext, useBrainApi, useBrainOverview } from '@/lib/brain';
 import { CategoryBackdrop } from './patterns';
 import { boardFor } from './registry';
 import { LevelBadge, LineChart } from './run-frame';
+import { lean, upright } from '../games/game-art';
 import { GuideButton } from '../games/game-guide';
 import { ARENA_EXTRA_TILES } from './arena-tiles';
 import { TypingPractice, fmtSecs } from './typing/typing-board';
@@ -419,7 +420,7 @@ function Landing({
             Picked by simple rules from your practice: areas you haven’t tried, and games you play
             most. Not AI.
           </p>
-          <div className="flex gap-3 overflow-x-auto pb-2">
+          <div className="flex -mx-2 -mt-3 gap-3 overflow-x-auto px-2 pb-4 pt-3">
             {recs.map((g) => (
               <GameCard
                 key={g.id}
@@ -662,11 +663,17 @@ function GameCard({
     <button
       type="button"
       onClick={onOpen}
+      onPointerMove={lean}
+      onPointerLeave={upright}
       className={cn(
         'sc-brain-tile sc-brain-rise flex shrink-0 flex-col overflow-hidden rounded-2xl border border-border bg-surface text-left shadow-sm',
         compact ? 'w-64' : 'w-full',
       )}
-      style={{ ['--brain-glow' as string]: g.colors[1], animationDelay: `${delay}ms` }}
+      style={{
+        ['--brain-glow' as string]: g.colors[1],
+        ['--brain-side' as string]: g.colors[0],
+        animationDelay: `${delay}ms`,
+      }}
       data-testid={`brain-game-${g.id}`}
     >
       <div
@@ -681,7 +688,8 @@ function GameCard({
             backgroundSize: '28px 28px, 22px 22px',
           }}
         />
-        <span className="sc-brain-emoji relative text-6xl font-black text-white drop-shadow-lg">
+        <span className="sc-brain-floor" aria-hidden />
+        <span className="sc-brain-emoji sc-brain-block" aria-hidden>
           {g.emoji}
         </span>
         {stats?.completed ? (

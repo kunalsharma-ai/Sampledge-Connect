@@ -30,6 +30,7 @@ import { ArenaRunPanel } from './arena-run';
 import { Confetti } from './celebrate';
 import { GameTable, isClassic, playerEntry, useRoomNews } from './game-table';
 import { GuideButton } from './game-guide';
+import { Prize } from './game-art';
 import { GuestChat } from './guest-link';
 import { playTune } from './scene-sound';
 
@@ -448,8 +449,8 @@ function GuestRoom({
       {room.status === 'finished' && room.result ? (
         <div className="relative flex flex-col items-center gap-2 overflow-hidden rounded-2xl border border-border bg-surface p-6 text-center">
           {won ? <Confetti /> : null}
-          <div className="text-6xl">{won ? '🏆' : game.emoji}</div>
-          <div className="text-heading font-bold">
+          <Prize outcome={won ? 'win' : room.result.draw ? 'draw' : 'loss'} />
+          <div className="relative text-heading font-bold">
             {room.result.draw
               ? 'It’s a draw'
               : won

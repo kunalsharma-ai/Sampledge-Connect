@@ -8,16 +8,48 @@
 }
 .sc-brain-tile:hover,
 .sc-brain-tile:focus-visible {
-  transform: perspective(700px) rotateX(4deg) rotateY(-4deg) translateY(-4px);
+  transform: perspective(700px) translateY(-4px) rotateX(calc(var(--ly, 0) * -12deg))
+    rotateY(calc(var(--lx, 0) * 14deg));
   box-shadow:
     0 22px 40px -18px rgb(0 0 0 / 0.45),
     0 0 0 2px color-mix(in srgb, var(--brain-glow, #fff) 60%, transparent);
 }
-.sc-brain-tile .sc-brain-emoji {
+/* The game's sign on a block that stands on a floor running to the back. */
+.sc-brain-block {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 4.25rem;
+  height: 4.25rem;
+  border-radius: 1.15rem;
+  font-size: 2.3rem;
+  font-weight: 900;
+  line-height: 1;
+  color: #0f172a;
+  background: linear-gradient(145deg, #fff 10%, color-mix(in srgb, var(--brain-glow) 35%, #fff));
+  box-shadow:
+    inset 0 2px 0 #fff,
+    2px 2px 0 color-mix(in srgb, var(--brain-side) 45%, #fff),
+    4px 4px 0 color-mix(in srgb, var(--brain-side) 75%, #000),
+    6px 6px 0 color-mix(in srgb, var(--brain-side) 60%, #000),
+    8px 8px 0 color-mix(in srgb, var(--brain-side) 50%, #000),
+    18px 22px 18px -2px rgb(0 0 0 / 0.42);
+  transform: perspective(420px) rotateX(14deg) rotateY(-16deg);
   transition: transform 300ms cubic-bezier(0.2, 1.4, 0.4, 1);
 }
-.sc-brain-tile:hover .sc-brain-emoji {
-  transform: translateZ(30px) scale(1.15) rotate(-6deg);
+.sc-brain-tile:hover .sc-brain-block {
+  transform: perspective(420px) translateY(-5px) rotateX(calc(6deg - var(--ly, 0) * 24deg))
+    rotateY(calc(var(--lx, 0) * 34deg)) scale(1.1);
+}
+.sc-brain-floor {
+  position: absolute;
+  inset: 52% -30% -30%;
+  transform: perspective(160px) rotateX(48deg);
+  transform-origin: 50% 0;
+  background:
+    linear-gradient(rgb(255 255 255 / 0.28) 1px, transparent 1px) 0 0 / 100% 16px,
+    linear-gradient(90deg, rgb(255 255 255 / 0.28) 1px, transparent 1px) 50% 0 / 24px 100%;
+  mask: linear-gradient(transparent, #000 40%);
 }
 
 [data-animated] .sc-brain-pulse {
@@ -93,7 +125,8 @@
 }
 
 .sc-brain-rise {
-  animation: sc-brain-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  /* Backwards only: what an animation holds at its end would switch the hover movement off. */
+  animation: sc-brain-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 @keyframes sc-brain-rise {
   from {
