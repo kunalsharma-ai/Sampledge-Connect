@@ -199,6 +199,12 @@ async function serve(page: Page) {
           related: NEWS.slice(1, 4), prev: null, next: NEWS[1]!,
         } satisfies LearnNewsArticle); // prettier-ignore
       }
+      if (path === 'notes/own') {
+        const now = new Date().toISOString();
+        const made = { kind: 'own', item: 'own', part: 0, partTitle: '', scope: 'own', from: 0, to: 0, page: null, quote: '', id: `n${notes.length + 1}`, at: now, changedAt: now, ...body } as never as LearnNote; // prettier-ignore
+        notes = [...notes, made];
+        return json(made);
+      }
       if (path === 'notes' && method === 'POST') {
         const n = body as unknown as Required<LearnNoteInput>;
         const now = new Date().toISOString();
@@ -225,13 +231,13 @@ async function serve(page: Page) {
         const p = url.searchParams;
         const q = (p.get('q') ?? '').toLowerCase();
         const all: LearnKept['items'] = [
-          ...notes.map((note) => ({ is: note.scope === 'words' ? ('marks' as const) : ('notes' as const), note })),
+          ...notes.map((note) => ({ is: note.scope === 'words' ? ('marks' as const) : note.scope === 'own' ? ('own' as const) : ('notes' as const), note })),
           ...row.marks.map((m) => ({ is: 'bookmarks' as const, mark: { ...m, item: here.id, title: here.title, partTitle: `Chapter ${m.part + 1}`, page: 11 } })),
         ]; // prettier-ignore
         const items = all.filter((x) => (!p.get('only') || x.is === p.get('only')) && JSON.stringify(x).toLowerCase().includes(q)); // prettier-ignore
         const n = (is: string) => all.filter((x) => x.is === is).length;
         return json({
-          items, total: items.length, counts: { notes: n('notes'), marks: n('marks'), bookmarks: n('bookmarks') },
+          items, total: items.length, counts: { own: n('own'), notes: n('notes'), marks: n('marks'), bookmarks: n('bookmarks') },
           books: all.length ? [{ book: here, n: all.length }] : [], past: notes.find((x) => x.scope === 'words') ?? null,
         } satisfies LearnKept); // prettier-ignore
       }
@@ -678,6 +684,28 @@ test('my notes: before anything is kept it says how it works', async ({ page }) 
   await openHub(page, 'my-notes');
   await expect(page.getByTestId('kept-start').getByRole('listitem')).toHaveCount(4);
   await sound(page, 'my-notes-empty');
+  // A note about no book: it saves itself, and is changed and deleted here.
+  await page.getByTestId('kept-new').click();
+  await page.getByTestId('own-title').fill('Shopping');
+  await page.getByTestId('own-text').fill('Milk');
+  await expect(page.getByTestId('own-state')).toContainText('Saved');
+  await page.getByTestId('own-text').fill('Milk and tea');
+  await page.getByTestId('ink-blue').click();
+  await sound(page, 'own-note');
+  // Closed before it has saved itself: nothing is lost, and it is one note.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('own-sheet')).toHaveCount(0);
+  const card = page.getByTestId('kept-own');
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText('Milk and tea');
+  await expect(card).toHaveAttribute('data-ink', 'blue');
+  await page.getByRole('tab', { name: 'General notes 1' }).click();
+  await sound(page, 'own-wall');
+  await card.getByTestId('kept-open').click();
+  await expect(page.getByTestId('own-title')).toHaveValue('Shopping');
+  await page.getByTestId('own-delete').click();
+  await page.getByTestId('own-sure').click();
+  await expect(page.getByTestId('kept-start')).toBeVisible();
   await page.getByTestId('kept-books').click();
   await calm(page.getByTestId('book-search')).toBeVisible();
 });

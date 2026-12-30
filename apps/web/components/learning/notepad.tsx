@@ -203,7 +203,7 @@ export function usePadRoom(root: React.RefObject<HTMLElement | null>): PadRoom {
   return room;
 }
 /** The part of the screen a phone's keyboard leaves free. */
-function useFree(on: boolean) {
+export function useFree(on: boolean) {
   const [free, setFree] = React.useState<{ top: number; height: number } | null>(null);
   React.useLayoutEffect(() => {
     const v = window.visualViewport;

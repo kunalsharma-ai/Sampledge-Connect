@@ -16,6 +16,7 @@ import {
   LearnNoteEditSchema,
   LearnNoteInputSchema,
   LearnNoteQuerySchema,
+  LearnOwnNoteSchema,
   learnHubBannerShown,
   learnLanding,
   learnLetters,
@@ -131,8 +132,7 @@ export class LearnReadService {
         : null;
     if (same)
       return this.editNote(ctx, same._id, { ink: n.ink ?? same.ink, text: n.text || same.text, book: n.book ?? same.book }); // prettier-ignore
-    if ((await this.c.notes.countDocuments({ owner })) >= LEARN_NOTES_MOST)
-      throw new AppError('CONFLICT', `You can keep up to ${LEARN_NOTES_MOST} highlights and notes`);
+    await this.room(owner);
     if (n.book) await this.list(owner, n.book, 'notebook');
     const src = await this.source(n.item, n.part);
     const all = src.blocks.reduce((k, b) => k + learnLetters(b), 0);
@@ -163,11 +163,29 @@ export class LearnReadService {
     await this.c.notes.insertOne(doc);
     return noteView(doc);
   }
+  private async room(owner: string) {
+    if ((await this.c.notes.countDocuments({ owner })) >= LEARN_NOTES_MOST)
+      throw new AppError('CONFLICT', `You can keep up to ${LEARN_NOTES_MOST} highlights and notes`);
+  }
+  /** A general note: about no book, written in My Notes. */
+  async addOwn(ctx: TenantContext, body: unknown): Promise<LearnNote> {
+    const n = parse(LearnOwnNoteSchema, body);
+    await this.limits.consume('learn_note', ctx.userId);
+    const owner = (await this.learning.mine(ctx))._id;
+    await this.room(owner);
+    if (n.book) await this.list(owner, n.book, 'notebook');
+    const now = new Date();
+    const doc: LearnNoteDoc = { _id: uuidv7(), owner, kind: 'own', item: 'own', part: 0, partTitle: '', scope: 'own', from: 0, to: 0, page: null, quote: '', ...n, find: '', createdAt: now, updatedAt: now }; // prettier-ignore
+    doc.find = noteFind(doc);
+    await this.c.notes.insertOne(doc);
+    return noteView(doc);
+  }
+  /** Of books only; general notes are in My Notes. */
   async notes(ctx: TenantContext, query: unknown): Promise<LearnNotePage> {
     const q = parse(LearnNoteQuerySchema, query);
     const match: Filter<LearnNoteDoc> = {
       owner: await this.learning.owner(ctx),
-      ...(q.kind ? { kind: q.kind } : {}),
+      kind: q.kind ?? 'book',
       ...(q.item ? { item: q.item } : {}),
       ...(q.ink ? { ink: q.ink } : {}),
       ...(q.book ? { book: q.book } : {}),
@@ -192,7 +210,7 @@ export class LearnReadService {
     return { items: rows.map(noteView), total };
   }
   /**
-   * My Notes: notes, highlights and bookmarks of all books in one order. Only places and dates are
+   * My Notes: general notes, and notes, highlights and bookmarks of all books, in one order. Only places and dates are
    * read of everything (at most LEARN_NOTES_MOST); the words only of the page that is shown.
    */
   async kept(ctx: TenantContext, query: unknown): Promise<LearnKept> {
@@ -231,7 +249,7 @@ export class LearnReadService {
     const hits = found && new Set(found.map((n) => n._id));
     type Row = { is: LearnKeptKind; item: string; at: number; id: string; mark?: LearnKeptMark; ink?: string | null; book?: string | null }; // prettier-ignore
     const all: Row[] = notes.map((n) => ({
-      is: n.scope === 'words' ? 'marks' : 'notes',
+      is: n.scope === 'words' ? 'marks' : n.scope === 'own' ? 'own' : 'notes',
       item: n.item,
       at: n.updatedAt.getTime(),
       id: n._id,
@@ -261,7 +279,7 @@ export class LearnReadService {
           },
         });
     }
-    const counts = { notes: 0, marks: 0, bookmarks: 0 };
+    const counts = { own: 0, notes: 0, marks: 0, bookmarks: 0 };
     const perBook = new Map<string, number>();
     for (const x of all) {
       counts[x.is]++;
@@ -316,10 +334,12 @@ export class LearnReadService {
     if (!was) throw notFound('Note');
     if (p.book) await this.list(owner, p.book, 'notebook');
     const next = { ...was, ...p };
-    if (next.scope !== 'words' && !next.text)
+    // A note on a book is called like the book.
+    if (was.scope !== 'own') next.title = was.title;
+    if (next.scope !== 'words' && !next.text && !(next.scope === 'own' && next.title))
       throw new AppError('VALIDATION_FAILED', 'Write something, or delete the note');
     if (next.scope === 'words' && !next.ink) next.ink = was.ink ?? 'yellow';
-    const set = { ink: next.ink, text: next.text, book: next.book, find: noteFind(next), updatedAt: new Date() }; // prettier-ignore
+    const set = { title: next.title, ink: next.ink, text: next.text, book: next.book, find: noteFind(next), updatedAt: new Date() }; // prettier-ignore
     await this.c.notes.updateOne({ _id: id, owner }, { $set: set });
     return noteView({ ...next, ...set });
   }
@@ -421,9 +441,9 @@ export class LearnReadService {
     const [library, marks, notes, nMarks, nNotes, lists] = await Promise.all([
       this.books.library(ctx),
       this.c.notes.find({ owner, scope: 'words' }, { sort: { updatedAt: -1 }, limit: 6 }).toArray(),
-      this.c.notes.find({ owner, text: { $ne: '' } }, { sort: { updatedAt: -1 }, limit: 6 }).toArray(), // prettier-ignore
+      this.c.notes.find({ owner, kind: 'book', text: { $ne: '' } }, { sort: { updatedAt: -1 }, limit: 6 }).toArray(), // prettier-ignore
       this.c.notes.countDocuments({ owner, scope: 'words' }),
-      this.c.notes.countDocuments({ owner, text: { $ne: '' } }),
+      this.c.notes.countDocuments({ owner, kind: 'book', text: { $ne: '' } }),
       this.lists(ctx),
     ]);
     const read = library.filter((r) => r.openedAt);
