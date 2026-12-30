@@ -480,7 +480,7 @@ export interface MyConnect {
   sections: ConnectSection[];
   messaging: boolean;
   maxFileBytes: number;
-  /** Agreed to the current SAM Network Terms. Until then only the terms and the Support Team are open. */
+  /** Agreed to the current SampConnect Terms. Until then only the terms and the Support Team are open. */
   terms: { accepted: boolean; version: string; at: string | null };
   /** Answers to their complaints they have not read. */
   complaintNews: number;

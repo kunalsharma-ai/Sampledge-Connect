@@ -180,7 +180,7 @@ export function GameRewardsTab({ online }: { online: boolean }) {
                 </th>
               ))}
               <th className="px-2 py-2">Accuracy for clock %</th>
-              <th className="px-2 py-2">Partial %</th>
+              <th className="px-2 py-2">Draw %</th>
               <th className="px-2 py-2">Per player beaten</th>
             </tr>
           </thead>
@@ -237,7 +237,7 @@ export function GameRewardsTab({ online }: { online: boolean }) {
                   </td>
                   <td className="px-2 py-1.5">
                     <Num
-                      label={`${g.title} partial share`}
+                      label={`${g.title} draw share`}
                       value={r.partialPct}
                       max={100}
                       onChange={(v) => setRule(g.id, (x) => ({ ...x, partialPct: v ?? 0 }))}

@@ -113,6 +113,7 @@ const Page = ({ children }: { children: React.ReactNode }) => (
 function Terms() {
   const support = useSupportChats(true);
   const [asking, setAsking] = React.useState(false);
+  const teen = useConnect()!.audience === 'teen';
   return asking ? (
     <div className="flex h-dvh">
       <SupportScreen
@@ -121,6 +122,15 @@ function Terms() {
         onBack={() => setAsking(false)}
       />
     </div>
+  ) : teen ? (
+    <Page>
+      <StateView
+        state="permission-denied"
+        title="Your parent or guardian needs to agree"
+        description="They read the SampConnect Terms and say yes for you. Open SampConnect again from your dashboard to send them the e-mail."
+        action={<Button onClick={() => setAsking(true)}>Ask the Support Team</Button>}
+      />
+    </Page>
   ) : (
     <TermsGate onSupport={() => setAsking(true)} support={support.unread} />
   );

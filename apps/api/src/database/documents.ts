@@ -1457,6 +1457,11 @@ export interface GameScoreDoc extends TenantOwned {
   wrong?: number | null;
   /** Verified play time (rooms: from the start to the end). */
   elapsedMs?: number;
+  /**
+   * Really played (`reallyPlayed`). False: ended at once, skipped through or left, so it counts for
+   * no streak, mission, mystery box or badge. Absent on rows from before 2026-12-30: they count.
+   */
+  real?: boolean;
 }
 /**
  * One verified competitive match (docs/game-competition.md). Written once per room (unique
@@ -4975,7 +4980,7 @@ export interface NetworkProfileDoc extends TenantOwned {
     /** MADP switched SampConnect on for this teen. */
     teenAccess?: boolean;
     groups: string[];
-    /** The version of the SAM Network Terms they agreed to. */
+    /** The version of the SampConnect Terms they agreed to. */
     terms?: string | null;
     /** When they were first listed ("Recently joined"). */
     listedAt?: Date | null;

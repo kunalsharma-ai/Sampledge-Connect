@@ -6,8 +6,9 @@
  * - Points are settled on the server from a finished room only, once per match and person.
  * - Casual games, cancelled games, expired invitations and verified technical failures never
  *   cost points.
- * - Loss deductions are OFF until an admin turns them on, and only ever touch the redeemable
- *   balance: XP, levels, badges and already-redeemed rewards are never taken back.
+ * - A loss takes no points: it lowers the rating. Deductions are closed for every workspace
+ *   (`lockCompetitive`); the code that settles them stays for the day they are allowed.
+ * - An owner can pay less than SampConnect's own table, never more.
  * - A disputed result holds its deduction (refunded) until an admin decides.
  */
 import { z } from 'zod';
@@ -129,6 +130,41 @@ export const CompetitiveConfigSchema = z.object({
 export type CompetitiveConfig = z.infer<typeof CompetitiveConfigSchema>;
 export const DEFAULT_COMPETITIVE_CONFIG: CompetitiveConfig = CompetitiveConfigSchema.parse({});
 
+/**
+ * What a workspace owner may not go beyond. Points can be used for vouchers (docs/rewards-benefits.md),
+ * so an owner can lower what a win pays, never raise it above SampConnect's own table, and a loss
+ * takes no points anywhere: it lowers the rating. Taking points for a loss stays closed until a
+ * lawyer has said yes. Applied when the rules are read, so what was saved earlier obeys it too. Pure.
+ */
+export function lockCompetitive(c: CompetitiveConfig, allowDeductions = false): CompetitiveConfig {
+  const d = DEFAULT_COMPETITIVE_CONFIG;
+  const table = (t: Record<Stakes, PointsRow>): Record<Stakes, PointsRow> => ({
+    easy: { ...t.easy, win: Math.min(t.easy.win, d.table.easy.win) },
+    medium: { ...t.medium, win: Math.min(t.medium.win, d.table.medium.win) },
+    hard: { ...t.hard, win: Math.min(t.hard.win, d.table.hard.win) },
+  });
+  const type = (t: CompetitionType): TypeRule => ({
+    ...c.types[t],
+    winPercent: Math.min(c.types[t].winPercent, d.types[t].winPercent),
+  });
+  return {
+    ...c,
+    deductions: allowDeductions && c.deductions,
+    table: table(c.table),
+    games: Object.fromEntries(Object.entries(c.games).map(([g, t]) => [g, table(t)])),
+    types: {
+      friendly: type('friendly'),
+      ranked: type('ranked'),
+      team: type('team'),
+      tournament: type('tournament'),
+      timed: type('timed'),
+      championship: type('championship'),
+    },
+    drawPercent: Math.min(c.drawPercent, d.drawPercent),
+    pairDailyLimit: Math.min(c.pairDailyLimit, d.pairDailyLimit),
+  };
+}
+
 // ---------------------------------------------------------------- settlement (pure)
 
 export type MatchEnd =
@@ -138,6 +174,8 @@ export type MatchEnd =
   | 'forfeit'
   /** Cancelled, expired or never started. */
   | 'cancelled'
+  /** Somebody left before it really began: no points and no rating. */
+  | 'early'
   /** Verified technical failure (e.g. server-side error, admin-confirmed). */
   | 'technical';
 
@@ -215,6 +253,8 @@ export function settleMatch(i: SettleInput): SettleOutcome {
     })),
   });
   if (i.end === 'cancelled') return zero('Cancelled matches never change points');
+  if (i.end === 'early')
+    return zero('A player left before the match really began, so it doesn’t count');
   if (i.end === 'technical') return zero('Technical failure: no points were won or lost');
   if (i.end === 'forfeit' && i.config.leave === 'no_points')
     return zero('A player left; this workspace gives no points for forfeits');

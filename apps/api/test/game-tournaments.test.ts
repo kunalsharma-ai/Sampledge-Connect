@@ -11,6 +11,7 @@ import {
 } from '@sampledge/contracts';
 import { StreaksService } from '../src/streaks/streaks.service.js';
 import { TournamentsService } from '../src/games-hub/tournaments.service.js';
+import { CompetitionService } from '../src/games-hub/competition.service.js';
 import { api, inviteAndLogin, registerTenant, startHarness, type Harness } from './harness.js';
 
 let h: Harness;
@@ -120,6 +121,8 @@ describe('tournaments', () => {
         .collection('reward_profiles')
         .updateOne({ userId: s.user.userId }, { $inc: { xp: 100 } });
     }
+    // Closed for everyone today; the settling stays covered.
+    h.app.get(CompetitionService).deductionsAllowed = true;
     await call(owner, 'PUT', '/v1/games/admin/competition', { deductions: true });
     const c = await create(owner, { stakes: 'hard', prizes: [300, 150, 75], maxPlayers: 3 });
     expect(c.body).toMatchObject({ status: 'registering', preview: { win: 75, loss: 10 } });

@@ -29,7 +29,7 @@ export interface PanelMember {
   state: PanelState;
   audience: 'adult' | 'teen';
   groups: string[];
-  /** Agreed to the current SAM Network Terms. */
+  /** Agreed to the current SampConnect Terms. */
   terms: boolean;
 }
 
@@ -286,7 +286,7 @@ export class PanelAccess implements OnModuleInit, OnApplicationShutdown {
   /** Nothing of the network opens before the person agreed to its terms. */
   private assertTerms(m: PanelMember) {
     if (!m.terms)
-      throw new AppError('FORBIDDEN', 'Read and accept the SAM Network Terms first', {
+      throw new AppError('FORBIDDEN', 'Read and accept the SampConnect Terms first', {
         reason: 'terms',
       });
   }

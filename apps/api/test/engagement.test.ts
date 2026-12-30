@@ -356,7 +356,7 @@ describe('ranks, challenges and boards', () => {
     expect(after.rank?.days).toBe(14);
   });
 
-  it('a company challenge counts real activity and pays once', async () => {
+  it('a company challenge counts real activity and gives a badge, never points', async () => {
     const view = await call(owner, 'PUT', '/v1/streaks/company', {
       off: [],
       board: true,
@@ -389,8 +389,8 @@ describe('ranks, challenges and boards', () => {
     expect(await mine()).toMatchObject({ progress: 3, status: 'completed' });
     const paid = (
       await call<RewardTxnPage>(asha, 'GET', '/v1/rewards/transactions?limit=50')
-    ).body.items.filter((t) => t.title === 'Challenge: Ship it');
-    expect(paid).toHaveLength(1);
+    ).body.items.filter((t) => t.title.includes('Ship it'));
+    expect(paid).toHaveLength(0);
     expect((await me(asha)).badges.some((b) => b.title === 'Ship it')).toBe(true);
   });
 

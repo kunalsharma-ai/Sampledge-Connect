@@ -4,7 +4,7 @@ import { GRIEVANCE_OFFICER, SAM_FAQ, SAM_TERMS } from './sam-terms.js';
 
 const part = (id: string) => SAM_TERMS.find((s) => s.id === id)!.points.join(' ');
 
-describe('the SAM Network Terms say what the app does', () => {
+describe('the SampConnect Terms say what the app does', () => {
   it('every part and every question stands there once', () => {
     for (const list of [SAM_TERMS, SAM_FAQ]) {
       const ids = list.map((x) => x.id);

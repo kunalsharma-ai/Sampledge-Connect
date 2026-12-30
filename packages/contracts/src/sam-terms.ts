@@ -2,16 +2,16 @@ import { z } from 'zod';
 import { REWARDS_POLICY_TEXT } from './rewards-policy.js';
 
 /**
- * The SAM Network Terms, the questions and answers, and the Grievance Officer (docs/panel-network.md
+ * The SampConnect Terms, the questions and answers, and the Grievance Officer (docs/panel-network.md
  * → Terms). The three panels show the same terms at sign-up: their copy is made from this file, so
  * change the text here, raise the version, and take it over there.
  *
  * A new version asks every member again the next time they open SampConnect.
  */
 export const SAM_TERMS_VERSION = '2027-01-03';
-export const SAM_TERMS_TITLE = 'SAM Network Terms and Conditions';
+export const SAM_TERMS_TITLE = 'SampConnect Terms and Conditions';
 /** Beside the box. The box is never ticked for the person. */
-export const SAM_CONSENT_LABEL = 'I have read and agree to the SAM Network Terms and Conditions.';
+export const SAM_CONSENT_LABEL = 'I have read and agree to the SampConnect Terms and Conditions.';
 
 export const GRIEVANCE_OFFICER = { name: 'Manish Arora', email: 'manish@frequentresearch.com' };
 /** The first answer, and the solution, counted from when the complaint was sent. */

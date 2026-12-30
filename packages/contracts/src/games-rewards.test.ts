@@ -53,14 +53,21 @@ describe('game rewards', () => {
     expect(fast.time).toBeGreaterThan(0);
   });
 
-  it('losses pay the partial share; multiplayer wins pay for players beaten; events multiply', () => {
+  it('a loss pays nothing, a draw its share; multiplayer wins pay for players beaten; events multiply', () => {
     const lost = computeGameReward(DEFAULT_GAME_REWARD_CONFIG, {
       ...base,
       mode: 'computer',
       won: false,
       difficulty: 'medium',
     });
-    expect(lost.total).toBe(5); // 20% of 25
+    expect(lost.total).toBe(0);
+    const drew = computeGameReward(DEFAULT_GAME_REWARD_CONFIG, {
+      ...base,
+      won: false,
+      draw: true,
+      difficulty: 'medium',
+    });
+    expect(drew.total).toBe(5); // 20% of 25
     const room = computeGameReward(DEFAULT_GAME_REWARD_CONFIG, {
       ...base,
       game: 'chess',

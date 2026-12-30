@@ -769,6 +769,7 @@ export function CompanySettings() {
           ))}
           {edit ? (
             <ChallengeForm
+              noPoints
               value={edit}
               busy={busy}
               onCancel={() => setEdit(null)}
