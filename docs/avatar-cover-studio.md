@@ -33,6 +33,24 @@ Nothing is sent before Apply. If saving fails, the window stays open with your c
 Float, breathe and glow are CSS on the photo of a profile page (`sc-look-*` in `globals.css`). Chats and lists show it
 still, and nobody who asked their device for less motion sees it move.
 
+## Characters
+
+**2D character** in the Photo tab, or **2D character** in the Avatar Studio, opens the 2D character studio
+(`components/look/character-studio.tsx`): a whole body from head to toe, separate from the [3D Avatar Studio](avatar-studio.md).
+
+- Start from one of 14 ready characters, a surprise, or one you saved. Then change skin, face, eyes, mood, 36 hairstyles
+  with one or two colours, facial hair, body, clothes, shoes, accessories, 28 poses and the scene. 18 whole outfits.
+- Undo, redo, start again. While you work the character is kept on the device, so closing the window loses nothing.
+- **Save** keeps up to 30 characters in your account, each with its own name; **Save as new** leaves the first one as it was.
+- **Use it** makes a photo (face, half or whole body) or a cover and opens the Avatar & Cover Studio with it, where you
+  add a frame and press Apply. Or download a PNG, with or without the background.
+
+A character is saved as the list of its parts (`packages/contracts/src/character.ts`), not as a picture: `GET POST
+/v1/me/characters`, `PATCH DELETE /v1/me/characters/:id`, only ever your own. The browser draws it: `lib/look/anime.ts` the head,
+`lib/look/body.ts` the body along a skeleton of joints, so every garment fits every pose. A new part is an id in the
+contract and its drawing; ids that people have saved stay. Colours are checked to be plain `#rrggbb`, because they are
+written into the drawing.
+
 ## Safety
 
 An uploaded photo or cover goes through `MediaScreener` first: words in the picture, and copies of pictures that were
@@ -50,5 +68,5 @@ The phone app shows the chosen photo, frame and cover. Choosing them there means
 
 ## Checks
 
-`apps/web/lib/look/catalogue.test.ts`, `apps/api/test/profile-look.test.ts` and `apps/web/e2e/look-studio.spec.ts` (full app;
+`apps/web/lib/look/*.test.ts`, `apps/api/test/characters.test.ts`, `apps/api/test/profile-look.test.ts` and `apps/web/e2e/look-studio.spec.ts` (full app;
 panel members with `PANEL_NETWORK_KEY`, as in `connect.spec.ts`).

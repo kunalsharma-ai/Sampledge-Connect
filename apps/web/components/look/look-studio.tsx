@@ -1,7 +1,6 @@
 'use client';
 import * as React from 'react';
 import {
-  Check,
   Crop,
   Heart,
   ImagePlus,
@@ -25,7 +24,6 @@ import {
   WARDROBE_LIMITS,
   type CoverFraming,
   type CoverLook,
-  type LookPaletteId,
   type PhotoLook,
   type WardrobeItem,
 } from '@sampledge/contracts';
@@ -52,6 +50,8 @@ import {
   type CoverDesign,
   type PhotoDesign,
 } from '@/lib/look/catalogue';
+import { characterSvg } from '@/lib/look/character';
+import { READY } from '@/lib/look/character-sets';
 import { readPicture, useKeptPicture, useLook } from '@/lib/look/client';
 import { frameOf } from '@/lib/look/frames';
 import { coverBlob, drawCover, drawPhoto, paletteCss, photoData, svgUrl } from '@/lib/look/render';
@@ -59,6 +59,8 @@ import { scene } from '@/lib/look/scenes';
 import { prepareCover, useMyProfile } from '@/lib/profile';
 import { CoverEditor } from '../profile/cover-editor';
 import { ProfileCover } from '../profile/profile-cover';
+import type { CharacterArt } from './character-studio';
+import { Chip, Label, Row, Swatches, focus } from './parts';
 
 /**
  * Avatar & Cover Studio (docs/avatar-cover-studio.md): click your photo or cover, choose, see it
@@ -84,18 +86,25 @@ type CoverDraft =
       framing: CoverFraming;
     };
 
+/** Pictures of your own, not a design from the shelves. */
+const isPicture = (design?: string) => design === 'upload' || design === 'character';
+
 const PAGE = 48;
-const focus = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
 export default function LookStudio({
   start,
   onClose,
   onOpen3d,
+  onOpen2d,
+  art,
 }: {
   start: LookTab;
   onClose: () => void;
   /** The 3D Avatar Studio, where it is switched on. */
   onOpen3d?: () => void;
+  /** The 2D character studio, and what was made there. */
+  onOpen2d: () => void;
+  art?: CharacterArt | null;
 }) {
   const me = useMyProfile();
   const look = useLook();
@@ -104,9 +113,23 @@ export default function LookStudio({
   const name = p?.displayName ?? '';
   const [tab, setTab] = React.useState<LookTab>(start);
   const [styling, setStyling] = React.useState(false);
-  const [photo, setPhoto] = React.useState<PhotoLook | null>(null);
-  const [upload, setUpload] = React.useState<string | null>(null);
-  const [cover, setCover] = React.useState<CoverDraft | null>(null);
+  const [photo, setPhoto] = React.useState<PhotoLook | null>(() =>
+    art?.kind === 'photo'
+      ? { design: 'character', palette: art.look.palette, frame: 'none', motion: 'none' }
+      : null,
+  );
+  const [upload, setUpload] = React.useState<string | null>(art?.kind === 'photo' ? art.src : null);
+  const [cover, setCover] = React.useState<CoverDraft | null>(() =>
+    art?.kind === 'cover'
+      ? {
+          kind: 'upload',
+          blob: art.blob,
+          src: URL.createObjectURL(art.blob),
+          size: { width: 1500, height: 500 },
+          framing: { x: 50, y: 50, zoom: 1, fit: 'cover' },
+        }
+      : null,
+  );
   const [crop, setCrop] = React.useState<string | null>(null);
   const [framing, setFraming] = React.useState<{
     src: string;
@@ -174,7 +197,7 @@ export default function LookStudio({
   const style = async (set: Partial<Omit<PhotoLook, 'design'>>) => {
     if (photo) return setPhoto({ ...photo, ...set });
     const now = look.data?.photo;
-    if (now && now.design !== 'upload') return setPhoto({ ...now, ...set });
+    if (now && !isPicture(now.design)) return setPhoto({ ...now, ...set });
     const plain = { palette: 'blue', frame: 'none', motion: 'none', ...now } as const;
     if (!p?.avatarUrl) return setPhoto({ ...plain, design: 'initials', ...set });
     if (now && now.frame !== 'none')
@@ -184,7 +207,7 @@ export default function LookStudio({
       });
     try {
       setUpload(await readPicture(avatarUrl(p.avatarUrl)!));
-      setPhoto({ ...plain, design: 'upload', ...set });
+      setPhoto({ ...plain, design: now?.design ?? 'upload', ...set });
     } catch (e) {
       fail('Your photo could not be opened', e);
     }
@@ -323,7 +346,7 @@ export default function LookStudio({
     tab === 'photo' ? (
       <PhotoStyle
         now={chosen}
-        colours={!!chosen && chosen.design !== 'upload'}
+        colours={!!chosen && (photo ? chosen.design !== 'upload' : !isPicture(chosen.design))}
         onChange={(s) => void style(s)}
       />
     ) : tab === 'cover' ? (
@@ -409,6 +432,7 @@ export default function LookStudio({
                   onUpload={() => photoFile.current?.click()}
                   onInitials={useInitials}
                   onOpen3d={onOpen3d}
+                  onOpen2d={onOpen2d}
                 />
               ) : tab === 'cover' ? (
                 <CoverShelves
@@ -432,8 +456,8 @@ export default function LookStudio({
                   name={name}
                   onChoose={(t) => {
                     // Your own uploaded photo stays yours: the theme goes on the cover then.
-                    const own = chosen?.design === 'upload' || (!chosen && !!p?.avatarUrl);
-                    if (!own || photo?.design === 'upload')
+                    const own = isPicture(chosen?.design) || (!chosen && !!p?.avatarUrl);
+                    if (!own || isPicture(photo?.design))
                       setPhoto({
                         design: chosen?.design ?? 'initials',
                         palette: t.palette,
@@ -570,75 +594,6 @@ function Face({
     <img src={src} alt="" className="size-full rounded-full object-cover" />
   ) : (
     <DefaultFace name={name} seed={seed} />
-  );
-}
-
-function Chip({
-  on,
-  children,
-  ...rest
-}: { on: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      {...rest}
-      className={cn(
-        'flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-label transition-colors',
-        focus,
-        on
-          ? 'border-accent bg-accent-soft font-semibold text-accent'
-          : 'border-border text-text-muted hover:text-text',
-      )}
-    >
-      {children}
-    </button>
-  );
-}
-
-/** A row that scrolls sideways inside itself, never the page. */
-const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
-  <div
-    role="group"
-    aria-label={label}
-    className="flex shrink-0 gap-2 overflow-x-auto px-4 pb-2.5 pt-0.5 [scrollbar-width:thin] md:px-5"
-  >
-    {children}
-  </div>
-);
-
-const Label = ({ children }: { children: React.ReactNode }) => (
-  <p className="mb-1.5 text-label font-semibold text-text">{children}</p>
-);
-
-function Swatches({
-  value,
-  onChange,
-}: {
-  value: LookPaletteId | null;
-  onChange: (p: LookPaletteId) => void;
-}) {
-  return (
-    <div className="grid grid-cols-5 gap-2" role="group" aria-label="Colour">
-      {LOOK_PALETTE_IDS.map((id) => (
-        <button
-          key={id}
-          type="button"
-          aria-label={id}
-          title={id}
-          aria-pressed={value === id}
-          onClick={() => onChange(id)}
-          className={cn(
-            'grid h-9 place-items-center rounded-xl text-white ring-offset-2 ring-offset-surface',
-            focus,
-            value === id && 'ring-2 ring-accent',
-          )}
-          style={{ background: paletteCss(id) }}
-        >
-          {value === id ? <Check className="size-4 drop-shadow" aria-hidden /> : null}
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -852,6 +807,7 @@ function PhotoShelves({
   onUpload,
   onInitials,
   onOpen3d,
+  onOpen2d,
 }: {
   name: string;
   chosen: string | null;
@@ -862,6 +818,7 @@ function PhotoShelves({
   onUpload: () => void;
   onInitials: () => void;
   onOpen3d?: () => void;
+  onOpen2d: () => void;
 }) {
   const [shelf, setShelf] = React.useState<Shelf>('all');
   const [q, setQ] = React.useState('');
@@ -978,8 +935,20 @@ function PhotoShelves({
                   {initials(name)}
                 </span>
               </Tile>
+              <Tile label="2D character" onClick={onOpen2d} testId="look-open-2d">
+                <span
+                  className="block aspect-square w-full overflow-hidden rounded-full"
+                  style={{ background: paletteCss('teal') }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={thumbOf('make-2d', () => characterSvg(READY[0]!.look, { crop: 'half' }))}
+                    alt=""
+                  />
+                </span>
+              </Tile>
               {onOpen3d ? (
-                <Tile label="3D Avatar Studio" onClick={onOpen3d} testId="look-open-3d">
+                <Tile label="3D avatar" onClick={onOpen3d} testId="look-open-3d">
                   <span
                     className="grid aspect-square w-full place-items-center rounded-full font-display text-[24px] font-extrabold text-white"
                     style={{ background: paletteCss('violet') }}
@@ -1046,7 +1015,7 @@ function Tile({
       onClick={onClick}
       aria-pressed={!!on}
       data-testid={testId}
-      className={cn('group block w-full rounded-2xl text-center', focus)}
+      className={cn('group block w-full self-start rounded-2xl text-center', focus)}
     >
       <span
         className={cn(
@@ -1357,7 +1326,13 @@ function Kept({
       ? photoDesign(item.photo?.design ?? '')?.name
       : coverDesign(item.cover?.design ?? '')?.name;
   const label =
-    item.name ?? design ?? (item.photo?.design === 'initials' ? 'My initials' : 'My picture');
+    item.name ??
+    design ??
+    (item.photo?.design === 'initials'
+      ? 'My initials'
+      : item.photo?.design === 'character'
+        ? 'My character'
+        : 'My picture');
   const icon = 'grid size-9 shrink-0 place-items-center rounded-lg hover:bg-surface-raised';
   return (
     <li className="flex flex-col gap-2 rounded-2xl border border-border p-2.5">

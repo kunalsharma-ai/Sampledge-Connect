@@ -757,6 +757,7 @@ export class AccountManagementService {
     const mine = { tenantId, userId };
     await Promise.all([
       t.user_avatars.deleteMany({ userId, conversationId: { $in: [null] } } as never),
+      t.user_characters.deleteMany({ userId }),
       // Otherwise the same Google or other account could never sign up again.
       this.db.socialIdentities.deleteMany(mine),
       // What they learned and saved is about them alone (docs/learning-hub.md → Yours).
