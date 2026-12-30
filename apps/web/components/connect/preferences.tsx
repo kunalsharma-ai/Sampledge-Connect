@@ -30,6 +30,8 @@ import { Button, Switch, TimeSelect, cn, useToast } from '@sampledge/ui';
 import { useAppearance } from '@/lib/appearance';
 import { usePreview } from '@/lib/call-sounds';
 import { useConnect, useDashboardAlerts } from '@/lib/connect';
+import { useAuth } from '@/lib/auth';
+import { usePanelNews } from '@/lib/panel-news';
 import { useNotificationPrefs } from '@/lib/notification-prefs';
 import { useMyStatus } from '@/lib/status';
 import { LanguagePicker } from '../language-picker';
@@ -76,6 +78,38 @@ const KINDS: { id: NotificationCategory; label: string; from?: ConnectSection }[
   { id: 'streaks', label: 'Streaks', from: 'streaks-rewards' },
   { id: 'achievements', label: 'Achievements and rewards', from: 'streaks-rewards' },
 ];
+
+/** Shown where the dashboard passes its news on; off stops the pop-ups, the bell keeps them. */
+function PanelNewsSwitch() {
+  const news = usePanelNews(useAuth().session!.user.userId);
+  if (!news.on) return null;
+  return (
+    <Row
+      label="New surveys and profiles"
+      hint="A small pop-up when your panel has something new for you, a few times a day at most. Off: it only waits in the bell. This is for this browser."
+    >
+      <Switch
+        label="New surveys and profiles"
+        checked={!news.muted}
+        onChange={(v) => news.setMuted(!v)}
+      />
+    </Row>
+  );
+}
+
+/** Teens play alone and hear from nobody, so the news of their panel is all there is to set. */
+export function TeenNotificationPage() {
+  const news = usePanelNews(useAuth().session!.user.userId);
+  return news.on ? (
+    <ul className={cn(box, 'py-1 sm:py-1')} data-testid="connect-notifications">
+      <PanelNewsSwitch />
+    </ul>
+  ) : (
+    <p className={cn(box, 'text-label font-normal text-text-muted')}>
+      There is nothing to set here. Answers from the support team wait for you under Support.
+    </p>
+  );
+}
 
 /** Notifications and sounds of a member (docs/panel-network.md → Settings). */
 export function NotificationPage() {
@@ -138,6 +172,7 @@ export function NotificationPage() {
         <Row label="Pop-ups" hint="In SampConnect and in your open dashboard.">
           <Switch label="Pop-ups" checked={prefs.popups} onChange={(v) => save({ popups: v })} />
         </Row>
+        <PanelNewsSwitch />
         <Row
           label="Show what a message says"
           hint="Off: only that something came. Your dashboard and locked screen never show it."

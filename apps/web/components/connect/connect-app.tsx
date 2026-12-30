@@ -21,11 +21,13 @@ import {
   useConnect,
   useMyConnect,
 } from '@/lib/connect';
+import { usePanelNews, usePanelNewsFeed } from '@/lib/panel-news';
 import { GameArt } from '../games/game-art';
 import { SoloRunner } from '../games/play';
 import { Account } from '../workspace/account';
 import { FullScreenButton } from './full-screen';
 import { ConnectBrand } from './nav';
+import { PanelNewsRows, TeenPanelPopup } from './panel-news';
 import { ConnectSettings } from './settings';
 import { SupportScreen, useSupportChats } from './support';
 import { TermsGate } from './terms';
@@ -64,6 +66,7 @@ export function ConnectApp() {
 }
 
 function SignedIn() {
+  usePanelNewsFeed();
   const { value, error, reload } = useMyConnect();
   // The full app says so itself, once it is drawn (workspace.tsx).
   const ready = !!error || (!!value && (value.state !== 'listed' || !value.terms.accepted));
@@ -249,6 +252,8 @@ const TEEN_GAMES = listedHubGames(HUB_GAMES).filter(
 /** Teens: games against the computer and the support team. No other people. */
 function TeenConnect() {
   const connect = useConnect()!;
+  const me = useAuth().session!.user.userId;
+  const panel = usePanelNews(me);
   const [tab, setTab] = React.useState<'games' | 'support' | 'settings' | null>(null);
   const [game, setGame] = React.useState<HubGame | null>(null);
   const tabs = [{ id: 'games' as const, label: 'Games', icon: Gamepad2 }].filter((t) =>
@@ -265,6 +270,7 @@ function TeenConnect() {
     <AccountScope slot="current">
       <QuietEngineProvider>
         <div className="flex h-dvh flex-col" data-testid="connect-teen">
+          <TeenPanelPopup />
           <header className="flex min-h-16 flex-wrap items-center gap-3 border-b border-border bg-surface px-3 py-2 sm:px-6">
             <ConnectBrand className="flex-1" />
             <nav aria-label="Sections" className="flex max-w-full gap-1 overflow-x-auto">
@@ -314,6 +320,15 @@ function TeenConnect() {
               </main>
             ) : (
               <main className="min-w-0 flex-1 overflow-y-auto p-3 sm:p-6">
+                {/* No bell on this side: what is new in the dashboard stands above the games. */}
+                {panel.items.length ? (
+                  <ul
+                    aria-label="News of your panel"
+                    className="mb-4 flex max-w-xl flex-col gap-1 rounded-2xl border border-border bg-surface p-1.5"
+                  >
+                    <PanelNewsRows userId={me} />
+                  </ul>
+                ) : null}
                 <h1 className="mb-3 font-display text-h2 text-text">Games</h1>
                 <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                   {TEEN_GAMES.map((g) => (
