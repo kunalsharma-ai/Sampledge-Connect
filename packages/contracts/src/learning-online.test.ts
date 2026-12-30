@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LEARN_NEWS_POLICY as policy,
   LEARN_NEWS_CATS,
+  LEARN_NEWS_DAY_MS,
+  LEARN_NEWS_WINDOW_MS,
+  learnLooksFrench,
+  learnNewsToday,
   LEARN_NEWS_MAIN,
   LEARN_NEWS_SOURCES,
   LEARN_LICENCE_IDS,
@@ -73,6 +77,7 @@ describe('news', () => {
   });
   it('never puts a photo of a sight beside a sad matter', () => {
     expect(learnNewsHard('Six killed as a bridge falls')).toBe(true);
+    expect(learnNewsHard('A video of a man being beaten is not real')).toBe(true);
     expect(learnNewsHard('A new library opens by the river')).toBe(false);
   });
   it('comes with file photos that each name their maker and a free licence', () => {
@@ -85,6 +90,17 @@ describe('news', () => {
         expect(name && by, c).toBeTruthy();
         expect(licence, c).toMatch(/^(CC0|CC BY(-SA)?|Public domain|PDM|No restrictions|FAL|Attribution|GFDL|KOGL|OGL)/i); // prettier-ignore
       }
+  });
+  it('holds a week, with the last day on top', () => {
+    const at = (h: number) => ({ publishedAt: new Date(Date.now() - h * 3_600_000).toISOString() });
+    expect(LEARN_NEWS_WINDOW_MS).toBe(7 * LEARN_NEWS_DAY_MS);
+    expect([learnNewsToday(at(23)), learnNewsToday(at(25))]).toEqual([true, false]);
+  });
+  it('tells English and French apart by their small words', () => {
+    const fr = 'Les défis de la musique dans les villes';
+    const en = 'How the cities of the south were built';
+    expect([learnLooksFrench(fr), learnLooksEnglish(fr)]).toEqual([true, false]);
+    expect([learnLooksFrench(en), learnLooksEnglish(en)]).toEqual([false, true]);
   });
   it('is sorted by its words', () => {
     expect(learnNewsCats('world', 'New telescope finds a galaxy', ['Astronomy'])).toContain(

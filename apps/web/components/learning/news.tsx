@@ -15,6 +15,7 @@ import {
   LEARN_NEWS_MAIN,
   LEARN_NEWS_REFRESH_MS,
   learnNewsLangs,
+  learnNewsToday,
   type LearnLang,
   type LearnNewsCat,
   type LearnNewsItem,
@@ -102,6 +103,32 @@ function useFresh(again: () => void) {
   }, [again]);
 }
 
+/** One list of stories. More of the same goes under what is there; a new question starts over. */
+function useStories(ask: Record<string, string>) {
+  const { call } = useMine();
+  const key = JSON.stringify(ask);
+  const page = useAsk<LearnNewsPage>(`news${query(ask)}`);
+  const p = page.data;
+  const [extra, setExtra] = React.useState<{ key: string; at: string | null; items: LearnNewsItem[]; page: number; more: boolean } | null>(null); // prettier-ignore
+  const [loading, setLoading] = React.useState(false);
+  const [oops, setOops] = React.useState('');
+  const under = extra?.key === key && extra.at === p?.updatedAt ? extra : null;
+  const known = new Set(p?.items.map((x) => x.id));
+  const items = [...(p?.items ?? []), ...(under?.items ?? []).filter((x) => !known.has(x.id))];
+  const loadMore = () => {
+    const at = (under?.page ?? 0) + 1;
+    setLoading(true);
+    setOops('');
+    call!<LearnNewsPage>('GET', `/v1/learning/news${query({ ...ask, page: at })}`)
+      .then(
+        (x) => setExtra({ key, at: p?.updatedAt ?? null, items: [...(under?.items ?? []), ...x.items], page: at, more: x.more }), // prettier-ignore
+        (e: Error) => setOops(e.message),
+      )
+      .finally(() => setLoading(false));
+  };
+  return { page, items, more: under ? under.more : !!p?.more, loadMore, loading, oops };
+}
+
 function News({ find, start: s }: { find: NewsFind; start: LearnNewsStart }) {
   const { call } = useMine();
   const { start, cat: nameOf } = useReading();
@@ -119,8 +146,7 @@ function News({ find, start: s }: { find: NewsFind; start: LearnNewsStart }) {
   const q = useSettled(c.word.trim());
   const langs = learnNewsLangs(s);
   const ask = { langs: langs.join(','), country: c.country, cat: c.cat, source: c.source, topic: c.topic, q }; // prettier-ignore
-  const key = JSON.stringify(ask);
-  const page = useAsk<LearnNewsPage>(`news${query(ask)}`);
+  const { page, items, more, loadMore, loading, oops: moreOops } = useStories(ask);
   const p = page.data;
   const { again } = page;
   const startAgain = start.again;
@@ -130,25 +156,8 @@ function News({ find, start: s }: { find: NewsFind; start: LearnNewsStart }) {
   }, [again, startAgain]);
   useFresh(refresh);
 
-  // More of the same goes under what is there; a new question starts over.
-  const [extra, setExtra] = React.useState<{ key: string; at: string | null; items: LearnNewsItem[]; page: number; more: boolean } | null>(null); // prettier-ignore
-  const [loading, setLoading] = React.useState(false);
   const [oops, setOops] = React.useState('');
   const [tools, setTools] = React.useState(!!(c.word || c.source));
-  const under = extra?.key === key && extra.at === p?.updatedAt ? extra : null;
-  const known = new Set(p?.items.map((x) => x.id));
-  const items = [...(p?.items ?? []), ...(under?.items ?? []).filter((x) => !known.has(x.id))];
-  const more = under ? under.more : !!p?.more;
-  const loadMore = () => {
-    const at = (under?.page ?? 0) + 1;
-    setLoading(true);
-    call!<LearnNewsPage>('GET', `/v1/learning/news${query({ ...ask, page: at })}`)
-      .then(
-        (x) => setExtra({ key, at: p?.updatedAt ?? null, items: [...(under?.items ?? []), ...x.items], page: at, more: x.more }), // prettier-ignore
-        (e: Error) => setOops(e.message),
-      )
-      .finally(() => setLoading(false));
-  };
   const setDefault = (country: string | null) => {
     start.set((x) => ({ ...x, country }));
     call!('PATCH', '/v1/learning/news/country', { country }).catch((e: Error) => {
@@ -196,18 +205,21 @@ function News({ find, start: s }: { find: NewsFind; start: LearnNewsStart }) {
     </>
   ); // prettier-ignore
   const front = !c.word.trim();
+  // What the console put on top stays there; everything else is of the last day, or below it.
+  const today = items.filter((x) => x.featured || learnNewsToday(x));
+  const week = items.filter((x) => !today.includes(x));
   // The first picture of the page is a real one when one of the newest stories brought it.
-  const lead = front ? (items.find((x) => x.featured) ?? items.slice(0, 8).find((x) => x.picture) ?? items[0]) : undefined; // prettier-ignore
-  const rest = items.filter((x) => x !== lead);
+  const lead = front ? (today.find((x) => x.featured) ?? today.slice(0, 8).find((x) => x.picture) ?? today[0]) : undefined; // prettier-ignore
+  const rest = today.filter((x) => x !== lead);
   const side = front ? rest.slice(0, 3) : [];
   const grid = rest.slice(side.length);
   return (
-    <NewsPhotos items={[...(lead ? [lead] : []), ...rest]}>
+    <NewsPhotos items={[...(lead ? [lead] : []), ...rest, ...week]}>
       <header>
         <h1 className="font-display text-[1.75rem] font-extrabold leading-tight text-text md:text-[2.6rem]">Daily Global News</h1>
         <div className="flex min-h-10 items-center justify-between gap-3 text-meta font-normal text-text-muted md:text-label">
           <p className="min-w-0">
-            {new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} · last 24 hours
+            {new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} · last 7 days
           </p>
           <p role="status" className="flex shrink-0 items-center gap-1" data-testid="news-updated">
             {p?.updatedAt ? <span title={new Date(p.updatedAt).toLocaleString()}>Updated {newsTime(p.updatedAt).toLowerCase()}<span className="max-md:hidden">, checks every 30 minutes</span></span> : 'Reading the feeds…'}
@@ -249,12 +261,12 @@ function News({ find, start: s }: { find: NewsFind; start: LearnNewsStart }) {
       </nav>
 
       {c.topic ? <p className="mt-4"><Button size="sm" variant="secondary" onClick={() => put({ topic: '' })}>{c.topic} <X aria-hidden /><span className="sr-only">: no longer only this topic</span></Button></p> : null}
-      {oops ? <p role="alert" className="mt-3 text-label text-danger">{oops}</p> : null}
+      {oops || moreOops ? <p role="alert" className="mt-3 text-label text-danger">{oops || moreOops}</p> : null}
       <div className="mt-5 space-y-6">
         <Instead lang={p?.instead} langs={langs} />
         {page.error ? (
           <StateView state="error" title="The news could not be loaded" description={page.error} action={<Button onClick={page.again}>Try again</Button>} />
-        ) : !p ? <Loading /> : lead || items.length ? (
+        ) : !p ? <Loading /> : items.length ? (
           <div aria-busy={page.stale} className={cn('transition-opacity', page.stale && 'opacity-60')} data-testid="news-list">
             {lead ? (
               <div className={cn('grid grid-cols-1 gap-5', side.length && 'lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]')}>
@@ -265,23 +277,49 @@ function News({ find, start: s }: { find: NewsFind; start: LearnNewsStart }) {
             {grid.length ? (
               <>
                 {lead ? <h2 className="mt-8 font-display text-[1.25rem] font-extrabold text-text">{[c.cat ? catName(c.cat) : 'More', place && `from ${place}`].filter(Boolean).join(' ')}{!c.cat && !place ? ' stories' : ''}</h2> : null}
-                <ul className={cn('grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4', lead && 'mt-4')}>
-                  {grid.map((x, i) => <Reveal as="li" key={x.id} i={i % 4} className="flex min-w-0"><StoryTile item={x} text /></Reveal>)}
-                </ul>
+                <Tiles items={grid} className={lead && 'mt-4'} />
               </>
+            ) : null}
+            {week.length ? (
+              <section aria-labelledby="news-week" data-testid="news-week">
+                <h2 id="news-week" className={cn('font-display text-[1.25rem] font-extrabold text-text', today.length && 'mt-8')}>Earlier this week</h2>
+                {today.length ? null : <p className="text-label font-normal text-text-muted">Nothing new came out in the last 24 hours.</p>}
+                <Tiles items={week} className="mt-4" />
+              </section>
             ) : null}
             {more ? <div className="mt-8 flex justify-center"><Button variant="secondary" onClick={loadMore} disabled={loading} data-testid="news-more">{loading ? 'Loading…' : 'Show more'}</Button></div> : null}
           </div>
         ) : (
           <Empty place={place} cat={c.cat ? catName(c.cat) : ''} all={p.all} searched={!!(q || c.source || c.topic)} read={p.updatedAt !== null} onCat={() => put({ cat: '', source: '', topic: '', word: '' })} onReset={reset} />
         )}
+        {p?.others ? <Others key={`${JSON.stringify(ask)} ${p.updatedAt}`} ask={ask} n={p.others} /> : null}
         <Credits s={s} failed={p?.feeds.failed ?? 0} />
       </div>
     </NewsPhotos>
   ); // prettier-ignore
 }
 
-/** Says why there is nothing, and never fills the gap with older or other news. */
+const Tiles = ({ items, className }: { items: LearnNewsItem[]; className?: string }) => (
+  <ul className={cn('grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4', className)}>
+    {items.map((x, i) => <Reveal as="li" key={x.id} i={i % 4} className="flex min-w-0"><StoryTile item={x} text /></Reveal>)}
+  </ul>
+); // prettier-ignore
+
+/** The same country, category and search in the languages somebody did not choose, as they were written. */
+function Others({ ask, n }: { ask: Record<string, string>; n: number }) {
+  const { page, items, more, loadMore, loading, oops } = useStories({ ...ask, other: '1' });
+  return (
+    <section aria-labelledby="news-others" className="border-t border-border pt-6" data-testid="news-others">
+      <h2 id="news-others" className="font-display text-[1.25rem] font-extrabold text-text">In other languages <span className="text-label font-normal tabular-nums text-text-muted">{n}</span></h2>
+      <p className="text-label font-normal text-text-muted">As their publishers wrote them, not translated.</p>
+      {page.error || oops ? <p role="alert" className="mt-3 text-label text-danger">{page.error || oops}</p> : null}
+      {page.data ? <Tiles items={items} className="mt-4" /> : page.error ? null : <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-4"><Waiting n={4} className="h-72 rounded-2xl" /></div>}
+      {more ? <div className="mt-8 flex justify-center"><Button variant="secondary" onClick={loadMore} disabled={loading} data-testid="news-others-more">{loading ? 'Loading…' : 'Show more'}</Button></div> : null}
+    </section>
+  );
+} // prettier-ignore
+
+/** Says why there is nothing, and never fills the gap with other news. */
 function Empty({ place, cat, all, searched, read, onCat, onReset }: { place: string; cat: string; all: number; searched: boolean; read: boolean; onCat: () => void; onReset: () => void }) {
   if (!read)
     return <StateView state="empty" title="The news is on its way" description="The feeds are being read right now. Look again in a minute." />;
@@ -298,7 +336,7 @@ function Empty({ place, cat, all, searched, read, onCat, onReset }: { place: str
     <StateView
       state="empty"
       title={place ? `No news from ${place} right now` : 'No news right now'}
-      description={place ? `None of our free sources published anything about ${place} in the last 24 hours. Only publishers that allow it are shown here, so not every country has news every day.` : 'None of the free sources published anything in the last 24 hours.'}
+      description={place ? `None of our free sources published anything about ${place} in the last 7 days. Only publishers that allow it are shown here, so not every country has news every day.` : 'None of the free sources published anything in the last 7 days.'}
       action={place ? <Button onClick={onReset}>All countries</Button> : undefined}
     />
   );
@@ -317,7 +355,7 @@ const Credits = ({ s, failed }: { s: LearnNewsStart; failed: number }) => (
       ))}
     </ul>
     <p className="mt-2 max-w-4xl">
-      Every story names its publisher and links to the original. Photos carry their maker’s name; a “File photo” shows a place in the country, not the event. News is not stored here and leaves after 24 hours.
+      Every story names its publisher and links to the original. Photos carry their maker’s name; a “File photo” shows a place in the country, not the event. News is not stored here and leaves after 7 days.
       {failed ? ` ${failed} ${failed === 1 ? 'feed' : 'feeds'} did not answer the last time.` : ''}
     </p>
   </section>

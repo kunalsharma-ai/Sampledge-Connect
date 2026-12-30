@@ -1,3 +1,12 @@
+# Progress: Daily News, more of it (branch claude/project-thread-m7pypi)
+
+Done, web (full app and panels): 7 days instead of 24 hours, the last day on top and "Earlier this week" below; stories in other
+languages in a section of their own, not translated; more sources (Factly, GOV.UK, European Commission, US State Department,
+Federal Reserve, FDA, more of The Conversation). Still only in memory. No migration. Docs: learning-hub.md → News.
+Decisions (Kunal 2026-12-30): 7 days, all languages, new sources that need no permission.
+Tests: api/test/learning-news, contracts learning-online, e2e learning-library (news).
+Pending: more news from India needs a publisher's permission.
+
 # Progress: Network, pick your look (branch claude/network-looks)
 
 Done, web, full app and panels: nine looks for the Network (Spotlight, Gallery, Side by Side, Classic, Orbit, Deck, World, Story,

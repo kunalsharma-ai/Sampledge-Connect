@@ -82,6 +82,10 @@ describe('countries of a story', () => {
       expect(of(t), t).toEqual([]);
     expect(of('South Sudan votes')).toEqual(['SS']);
   });
+  it('have the code of today, not one that was given up', () => {
+    expect(of('Elections in Germany')).toEqual(['DE']);
+    expect(['Vietnam', 'Yemen', 'Zimbabwe', 'Serbia', 'Myanmar'].flatMap((c) => of(`Rain in ${c}`))).toEqual(['VN', 'YE', 'ZW', 'RS', 'MM']); // prettier-ignore
+  });
   it('are none for a round-up of many, and a publisher’s own only when nothing else is named', () => {
     expect(of('How the world votes', ['India', 'Brazil', 'Kenya', 'Nepal', 'Peru'])).toEqual([]);
     expect(of('A video is not what it seems', [], { mostly: 'IN' })).toEqual(['IN']);

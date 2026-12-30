@@ -62,6 +62,7 @@ const fill = () => {
     item('taken', 'A story from another paper', ago(7), ['Politics'], `${photo(FREE)}<p>This article was originally published by The Other Paper and is republished here.</p>${whole()}`),
     item('fresh', 'Rain reaches the coast of Kenya', ago(1), ['Environment']),
     item('late', 'Something from the day before yesterday', ago(25)),
+    item('old', 'Something from the week before', ago(7 * 24 + 1)),
     item('undated', 'Nobody says when this came out', null),
     item('ahead', 'Dated in the future', new Date(Date.now() + 9 * 86_400_000)),
     item('bad', 'Free porn videos', ago(1)),
@@ -101,7 +102,7 @@ afterAll(async () => {
 beforeEach(() => void (asked = []));
 
 describe('what comes in', () => {
-  it('is of the last 24 hours, newest first, each once, and from the publisher itself', async () => {
+  it('is of the last 7 days, newest first, each once, and from the publisher itself', async () => {
     expect(await titles()).toEqual([
       'Rain reaches the coast of Kenya',
       'New schools open in the hills of Nepal',
@@ -109,6 +110,7 @@ describe('what comes in', () => {
       'A story from another paper',
       'Why the monsoon came late',
       'A new look at the Moon',
+      'Something from the day before yesterday',
     ]);
     const i = await find('New schools');
     expect(i).toMatchObject({ sourceName: 'Global Voices', url: 'https://globalvoices.org/free', author: 'Asha Rai', countries: ['NP'], topics: ['Nepal', 'Education'] }); // prettier-ignore
@@ -116,8 +118,8 @@ describe('what comes in', () => {
     expect(i.terms).toMatch(/^https:/);
   });
 
-  it('leaves by itself when it is a day old, also when nothing is read again', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 16.5 * 3_600_000 });
+  it('leaves by itself when it is a week old, also when nothing is read again', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + (6 * 24 + 16.5) * 3_600_000 });
     try {
       expect(news.store.all().map((x) => x.title)).not.toContain('Why the monsoon came late');
       expect(news.store.all().map((x) => x.title)).toContain('Rain reaches the coast of Kenya');
@@ -138,7 +140,7 @@ describe('what comes in', () => {
     expect(await titles()).toContain('Rain reaches the coast of Kenya');
     fill();
     await news.refresh();
-    expect(await titles()).toHaveLength(6);
+    expect(await titles()).toHaveLength(7);
   });
 });
 
@@ -173,7 +175,7 @@ describe('countries', () => {
   });
   it('names every publisher with its licence, also one without news now', async () => {
     const s = (await call<LearnNewsStart>(mia, 'GET', 'learning/news/start')).body;
-    expect(s.sources.map((x) => x.name)).toEqual(['360info', 'BOOM', 'Global Voices', 'India Development Review', 'NASA', 'The Conversation']); // prettier-ignore
+    expect(s.sources.map((x) => x.name)).toEqual(['360info', 'BOOM', 'European Commission', 'Factly', 'Federal Reserve', 'Global Voices', 'GOV.UK', 'India Development Review', 'NASA', 'The Conversation', 'US Department of State', 'US Food and Drug Administration']); // prettier-ignore
     expect(s.sources.every((x) => x.licence && x.terms.startsWith('https://'))).toBe(true);
   });
 });
@@ -199,6 +201,35 @@ describe('categories, languages and search', () => {
     expect(de.instead).toBe('en');
     await call(mia, 'PATCH', 'learning/news/prefs', { langs: [], english: true });
     expect((await call<LearnNewsStart>(mia, 'GET', 'learning/news/start')).body.chosen).toBeNull();
+  });
+  it('has the stories in other languages in a list of their own, for the same question', async () => {
+    const hindi = 'भारत के पहाड़ों में नए स्कूल खुले';
+    expect((await list()).others).toBe(1);
+    expect(await titles()).not.toContain(hindi);
+    expect(await titles('&other=1')).toEqual([hindi]);
+    expect(await titles('&other=1&country=IN')).toEqual([hindi]);
+    expect((await list('&country=NP')).others).toBe(0);
+    expect((await list('&cat=sports')).others).toBe(0);
+    // Whoever reads Hindi finds the English ones there; nothing stands in both.
+    const hi = (await call<LearnNewsPage>(mia, 'GET', 'learning/news?langs=hi')).body;
+    expect([hi.total, hi.others]).toEqual([1, 7]);
+    expect((await call(mia, 'GET', 'learning/news?other=yes')).status).toBe(400);
+  });
+  it('knows a French story in an English feed', async () => {
+    feeds.set(TC_IN, item('fr1', 'Les défis des musiques dans la ville : comment le makossa vit avec les autres', ago(2), [], '', 'theconversation.com').replace(/<description>.*?<.description>/, '<description>Une histoire de la musique et des villes qui est aussi la nôtre.</description>')); // prettier-ignore
+    await fresh();
+    expect(news.store.all().find((x) => x.title.startsWith('Les'))!.lang).toBe('fr');
+    fill();
+    await fresh();
+  });
+  it('calls nothing breaking that is older than a day', async () => {
+    feeds.set(TC_IN, item('b1', 'Breaking: a bridge closes', ago(5), [], '', 'theconversation.com') + item('b2', 'Breaking: a road closes', ago(50), [], '', 'theconversation.com')); // prettier-ignore
+    await fresh();
+    const hot = await titles('&cat=breaking');
+    expect(hot).toContain('Breaking: a bridge closes');
+    expect(hot).not.toContain('Breaking: a road closes');
+    fill();
+    await fresh();
   });
   it('puts what somebody follows on their first page', async () => {
     expect((await call<LearnNewsHome>(ravi, 'GET', 'learning/news/home')).body.forYou).toEqual([]);
@@ -319,7 +350,7 @@ describe('the console', () => {
   });
   it('switches sources off and on, hides a story, blocks words, and all of it is written down', async () => {
     const d = (await call<LearnNewsDesk>(staff, 'GET', desk)).body;
-    expect(d.sources.find((s) => s.id === 'gv-en')).toMatchObject({ fails: 0, error: '', items: 5, lastOkAt: expect.any(String) }); // prettier-ignore
+    expect(d.sources.find((s) => s.id === 'gv-en')).toMatchObject({ fails: 0, error: '', items: 6, lastOkAt: expect.any(String) }); // prettier-ignore
     expect(d.sources.find((s) => s.id === 'gv-fr')!.fails).toBeGreaterThan(0);
     expect((await put({ offSources: ['nasa'] })).status).toBe(200);
     expect(await titles()).not.toContain('A new look at the Moon');
@@ -354,6 +385,6 @@ describe('the console', () => {
   });
   it('reads a feed on trial without keeping it', async () => {
     const r = await call<{ n: number; dated: number }>(staff, 'POST', `${desk}/try`, { feed: GV, lang: 'en', category: 'world' }); // prettier-ignore
-    expect(r.body).toMatchObject({ n: 10, dated: 9 });
+    expect(r.body).toMatchObject({ n: 11, dated: 10 });
   });
 });
