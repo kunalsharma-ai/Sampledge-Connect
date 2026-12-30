@@ -480,7 +480,7 @@ function ConversationRow({
                 <span
                   title={c.assigneeId === me ? 'Assigned to you' : nameOf(c.assigneeId, directory)}
                 >
-                  <Avatar name={nameOf(c.assigneeId, directory)} size="xs" />
+                  <Avatar name={nameOf(c.assigneeId, directory)} who={c.assigneeId} size="xs" />
                 </span>
               ) : null}
             </span>

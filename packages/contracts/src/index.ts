@@ -307,3 +307,4 @@ export * from './benefits.js';
 export * from './ready-lines.js';
 export * from './profile-look.js';
 export * from './character.js';
+export * from './avatar-gallery.js';

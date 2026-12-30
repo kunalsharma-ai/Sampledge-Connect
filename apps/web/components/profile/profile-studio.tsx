@@ -1034,6 +1034,7 @@ function StepForm({
           <Group title="Status badge" hint="A label below your photo. It never covers your face.">
             <BadgeEditor
               name={draft.displayName || p.displayName}
+              seed={p.userId}
               photo={avatarUrl(p.avatarUrl)}
               online={online}
               onSaved={taken}
@@ -1337,10 +1338,15 @@ function PreviewCard({ p }: { p: RichProfile }) {
       cover={{
         url: avatarUrl(p.bannerUrl),
         framing: p.bannerFraming,
-        seed: p.displayName + p.userId,
+        seed: p.userId,
       }}
       portrait={
-        <Portrait name={p.displayName} src={avatarUrl(p.avatarUrl)} frame={badgeRing(p.badge)} />
+        <Portrait
+          name={p.displayName}
+          seed={p.userId}
+          src={avatarUrl(p.avatarUrl)}
+          frame={badgeRing(p.badge)}
+        />
       }
       badge={p.badge ? <StatusBadge badge={p.badge} /> : null}
       tags={p.attributes?.length ? <AttributeTags items={p.attributes} /> : null}

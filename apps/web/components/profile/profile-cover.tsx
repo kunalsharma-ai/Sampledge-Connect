@@ -11,9 +11,9 @@ import {
   type CoverFraming,
   type CoverInfo,
 } from '@sampledge/contracts';
-import { cn } from '@sampledge/ui';
+import { DefaultCover, cn } from '@sampledge/ui';
 
-/** A soft gradient picked from the name, used when there is no cover photo. */
+/** A soft gradient picked from a name, for what is no person (the logo tile of a company). */
 export function bannerGradient(seed: string): string {
   let h = 0;
   for (const ch of seed) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
@@ -83,7 +83,7 @@ export function FramedImage({
 /**
  * A profile cover at the shared 3:1 shape, framed the way its owner chose (fill the width or
  * show the whole picture), so it looks the same on every screen. Without a picture it shows the
- * person's gradient with slowly drifting light. Click opens the whole picture when `onOpen` is set.
+ * drawing in their own colours. Click opens the whole picture when `onOpen` is set.
  */
 export function ProfileCover({
   url,
@@ -97,7 +97,7 @@ export function ProfileCover({
 }: {
   url: string | null;
   framing: CoverInfo | null | undefined;
-  /** Name + id: picks the gradient when there is no picture. */
+  /** Their id: the drawing that stands there without a picture (docs/profiles.md). */
   seed: string;
   className?: string;
   rounded?: boolean;
@@ -130,7 +130,7 @@ export function ProfileCover({
         rounded && 'rounded-3xl',
         className,
       )}
-      style={url ? { background: '#0b1220' } : { background: bannerGradient(seed) }}
+      style={url ? { background: '#0b1220' } : undefined}
       data-testid={testId}
       data-fit={url ? f.fit : undefined}
     >
@@ -152,42 +152,12 @@ export function ProfileCover({
             <FramedImage src={url} framing={f} size={f} aspect={aspect} />
           </motion.div>
         ) : (
-          <>
-            <motion.div
-              aria-hidden
-              className="absolute -left-10 top-6 size-48 rounded-full bg-white/15 blur-2xl"
-              animate={reduce ? undefined : { x: [0, 60, 0], y: [0, 14, 0] }}
-              transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }}
-            />
-            <motion.div
-              aria-hidden
-              className="absolute right-10 top-2 size-32 rounded-full bg-white/20 blur-xl"
-              animate={reduce ? undefined : { x: [0, -40, 0], y: [0, 24, 0] }}
-              transition={{ duration: 9, repeat: Infinity, ease: 'easeInOut' }}
-            />
-            <motion.div
-              aria-hidden
-              className="absolute bottom-[-30%] left-1/3 size-56 rounded-full bg-black/10 blur-3xl"
-              animate={reduce ? undefined : { x: [0, -30, 0] }}
-              transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }}
-            />
-            <svg aria-hidden className="absolute inset-0 size-full opacity-[0.12]">
-              <defs>
-                <pattern
-                  id={`dots-${seed.length}`}
-                  width="22"
-                  height="22"
-                  patternUnits="userSpaceOnUse"
-                >
-                  <circle cx="2" cy="2" r="1.4" fill="white" />
-                </pattern>
-              </defs>
-              <rect width="100%" height="100%" fill={`url(#dots-${seed.length})`} />
-            </svg>
-          </>
+          <DefaultCover seed={seed} />
         )}
       </Tag>
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-black/0 to-black/10" />
+      {url ? (
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-black/0 to-black/10" />
+      ) : null}
       {children}
     </div>
   );

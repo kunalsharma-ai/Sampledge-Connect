@@ -52,10 +52,13 @@ export const NETWORK_VIEWS = [
   'world',
   'story',
   'quick',
+  'carousel',
+  'passport',
+  'bubbles',
 ] as const;
 export type NetworkView = (typeof NETWORK_VIEWS)[number];
 /**
- * What was saved before the nine looks. `grid` was the default, so it counts as nothing chosen.
+ * What was saved before the looks. `grid` was the default, so it counts as nothing chosen.
  * Kept for good: older apps still send these and older profiles still hold them.
  */
 const OLD_VIEWS = {
@@ -369,6 +372,7 @@ export const ReportSchema = z.object({
     'job',
     'job_comment',
     'cpost_comment',
+    'avatar',
   ]),
   targetId: ServerIdSchema,
   reason: z.enum(REPORT_REASONS),
@@ -637,6 +641,7 @@ export const REPORT_TARGETS = [
   'job',
   'job_comment',
   'cpost_comment',
+  'avatar',
 ] as const;
 export type ReportTarget = (typeof REPORT_TARGETS)[number];
 export const REPORT_STATUSES = ['open', 'actioned', 'dismissed'] as const;

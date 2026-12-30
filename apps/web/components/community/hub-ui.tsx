@@ -380,7 +380,12 @@ export function MentionBox({
         id: p.userId,
         name: p.displayName,
         face: (
-          <Avatar name={p.displayName} src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null} size="xs" />
+          <Avatar
+            name={p.displayName}
+            who={p.userId}
+            src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null}
+            size="xs"
+          />
         ),
       })),
       ...first(channels ?? [], (c) => c.name, 3).map((c) => ({

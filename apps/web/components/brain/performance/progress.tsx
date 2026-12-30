@@ -323,7 +323,7 @@ export function PerformanceDashboard() {
                   <span className="w-6 text-center text-label font-bold tabular-nums">
                     {r.rank}
                   </span>
-                  <Avatar name={r.name} src={avatarUrl(r.avatarUrl)} size="sm" />
+                  <Avatar name={r.name} who={r.userId} src={avatarUrl(r.avatarUrl)} size="sm" />
                   <PersonLink
                     as="span"
                     userId={r.me ? null : r.userId}

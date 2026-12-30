@@ -33,7 +33,17 @@ import {
   type NetworkPerson,
   type PersonWithRelationship,
 } from '@sampledge/contracts';
-import { Avatar, Button, Dialog, DialogContent, Skeleton, StateView, cn } from '@sampledge/ui';
+import {
+  Avatar,
+  Button,
+  DefaultCover,
+  Dialog,
+  DialogContent,
+  Skeleton,
+  StateView,
+  cn,
+  identityOf,
+} from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
 import { isConnect } from '@/lib/connect-mode';
@@ -352,6 +362,7 @@ function Hero({
           <span className="absolute inset-0 m-auto size-[76px] rounded-full bg-white p-1">
             <Avatar
               name={session?.user.displayName ?? ''}
+              who={session?.user.userId}
               src={session?.user.avatarUrl ? toApiUrl(session.user.avatarUrl) : null}
               profile={false}
               className="size-full [&>span:first-child]:size-full [&>span:first-child]:text-h2"
@@ -590,19 +601,6 @@ const DOT: Record<string, string> = {
   offline: '#8c9ba0',
 };
 
-/** Every person keeps their own colours, the same on every visit. */
-const COLOURS = [
-  ['#1c35c4', '#4c8dff'],
-  ['#04666b', '#17b3a8'],
-  ['#a82444', '#f5706c'],
-  ['#0a6b43', '#2cbf78'],
-  ['#9a3d06', '#f59032'],
-  ['#5b2ca0', '#a879f0'],
-  ['#0b4f8a', '#35b1e8'],
-  ['#8a1c6b', '#e85cb0'],
-] as const;
-const coloursOf = (id: string) => COLOURS[parseInt(id.slice(-6), 16) % COLOURS.length]!;
-
 function LiveFace({
   person,
   state,
@@ -615,7 +613,6 @@ function LiveFace({
   className?: string;
 }) {
   const s = lookOfState(state);
-  const [from, to] = coloursOf(person.userId);
   return (
     <span
       className={cn('relative block shrink-0', className)}
@@ -625,18 +622,14 @@ function LiveFace({
       <span className={cn(css.ring, 'absolute inset-0 rounded-full')} data-s={s} />
       <span
         className="absolute rounded-full bg-surface p-[2px]"
-        style={
-          {
-            inset: Math.max(2, size * 0.04),
-            '--mine': `linear-gradient(140deg, ${from}, ${to})`,
-          } as React.CSSProperties
-        }
+        style={{ inset: Math.max(2, size * 0.04) }}
       >
         <Avatar
           name={person.displayName}
+          who={person.userId}
           src={person.avatarUrl ? toApiUrl(person.avatarUrl) : null}
           profile={false}
-          className="size-full [&>span:first-child]:size-full [&>span:first-child]:bg-none! [&>span:first-child]:bg-(image:--mine)! [&>span:first-child]:text-[length:inherit] [&>span:first-child]:font-extrabold [&>span:first-child]:text-white"
+          className="size-full [&>span:first-child]:size-full"
         />
       </span>
     </span>
@@ -759,7 +752,8 @@ function LiveCard({
 }) {
   const { person, relationship: r, card, live } = item;
   const { openProfile } = useProfileViewer();
-  const [from, to] = coloursOf(person.userId);
+  // The same colours as in the Network and on their profile.
+  const { deep, mid } = identityOf(person.userId);
   const says = headlineOf(person, card);
   const state = lookOfState(live);
   const status = live.recent
@@ -784,17 +778,15 @@ function LiveCard({
       <span
         aria-hidden
         className="absolute inset-y-0 start-0 w-1.5 @2xl:hidden"
-        style={{ background: `linear-gradient(${from}, ${to})` }}
+        style={{ background: `linear-gradient(${deep}, ${mid})` }}
       />
       <span
         aria-hidden
-        className="hidden h-[74px] shrink-0 bg-cover bg-center @2xl:block"
-        style={{
-          backgroundImage: card.coverUrl
-            ? `url("${toApiUrl(card.coverUrl)}")`
-            : `radial-gradient(circle at 12% 110%, rgb(255 255 255 / .28) 0 26%, transparent 27%), radial-gradient(circle at 88% -20%, rgb(255 255 255 / .22) 0 34%, transparent 35%), linear-gradient(120deg, ${from}, ${to})`,
-        }}
-      />
+        className="relative hidden h-[74px] shrink-0 overflow-hidden bg-cover bg-center @2xl:block"
+        style={card.coverUrl ? { backgroundImage: `url("${toApiUrl(card.coverUrl)}")` } : undefined}
+      >
+        {card.coverUrl ? null : <DefaultCover seed={person.userId} sign={false} />}
+      </span>
       <div className="flex min-w-0 flex-1 flex-col gap-3 p-3.5 ps-5 @2xl:-mt-11 @2xl:gap-0 @2xl:px-4 @2xl:pb-4 @2xl:pt-0 @2xl:text-center">
         <div className="flex min-w-0 gap-3.5 @2xl:flex-col @2xl:items-center @2xl:gap-0">
           <LiveFace
@@ -1029,6 +1021,7 @@ function YourRequests() {
             <li key={x.requestId} className="flex flex-wrap items-center gap-2.5 py-2.5">
               <Avatar
                 name={x.person.displayName}
+                who={x.person.userId}
                 src={x.person.avatarUrl ? toApiUrl(x.person.avatarUrl) : null}
                 profile={false}
               />

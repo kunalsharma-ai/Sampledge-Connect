@@ -22,6 +22,8 @@ import { BlueTick } from './blue-tick';
 import { CompletionMoment } from './completion';
 import { ProfilePreviewDialog } from './profile-preview';
 import { useOnScreenEvent } from '@/lib/account-events';
+import type { AvatarParts } from '@sampledge/contracts';
+import type { ShareTarget } from '../avatar/share-avatar';
 import type { CharacterArt } from '../look/character-studio';
 import type { LookTab } from '../look/look-studio';
 import { useCloseOnCallScreen } from '@/lib/call-screen';
@@ -29,6 +31,10 @@ import { useCloseOnCallScreen } from '@/lib/call-screen';
 /** Its artwork loads when somebody opens it, not with the app. */
 const LookStudio = dynamic(() => import('../look/look-studio'), { ssr: false });
 const Avatar3dDialog = dynamic(() => import('../avatar/studio-3d-dialog'), { ssr: false });
+const ShareAvatarDialog = dynamic(
+  () => import('../avatar/share-avatar').then((m) => m.ShareAvatarDialog),
+  { ssr: false },
+);
 const CharacterStudio = dynamic(() => import('../look/character-studio'), { ssr: false });
 
 export type EditProfile = (tab?: ProfileEditTab | ProfileStep) => void;
@@ -55,6 +61,10 @@ interface Viewer {
   openCharacter(): void;
   /** A picture made in one of the studios, to see on your profile and apply. */
   openArt(art: CharacterArt): void;
+  /** An avatar to start from, in the studio it belongs to. Nothing is saved yet. */
+  openParts(parts: AvatarParts): void;
+  /** Who sees an avatar, sending it, and keeping it as a picture. */
+  openShare(target: ShareTarget): void;
   /** false outside a ProfileViewerProvider (the calls above do nothing there). */
   available: boolean;
 }
@@ -74,6 +84,8 @@ export function useProfileViewer(): Viewer {
       openLook: () => undefined,
       openCharacter: () => undefined,
       openArt: () => undefined,
+      openParts: () => undefined,
+      openShare: () => undefined,
       available: false,
     }
   );
@@ -91,6 +103,8 @@ interface ProfileHandlers {
   /** Your own photo or name anywhere: open your full profile screen (where you edit it). */
   onOpenMine?: () => void;
   onOpenAvatar?: () => void;
+  /** Your chat with somebody, started when there is none yet. */
+  directChat?: (userId: string) => Promise<string | null>;
   onOpenSettings?: () => void;
   /** Your user id, to tell your own photo from others'. */
   selfId?: string;
@@ -108,6 +122,7 @@ export function ProfileViewerProvider({
   onShareProfile,
   onOpenMine,
   onOpenAvatar,
+  directChat,
   onOpenSettings,
   selfId,
 }: {
@@ -133,6 +148,8 @@ export function ProfileViewerProvider({
   const [look, setLook] = React.useState<LookTab | null>(null);
   const [making, setMaking] = React.useState(false);
   const [making3d, setMaking3d] = React.useState(false);
+  const [base, setBase] = React.useState<AvatarParts | null>(null);
+  const [share, setShare] = React.useState<ShareTarget | null>(null);
   const [art, setArt] = React.useState<CharacterArt | null>(null);
   const mine = React.useRef({ selfId, onOpenMine, onOpenAvatar });
   mine.current = { selfId, onOpenMine, onOpenAvatar };
@@ -155,7 +172,18 @@ export function ProfileViewerProvider({
         setArt(null);
         setLook(tab);
       },
-      openCharacter: () => setMaking(true),
+      openCharacter: () => {
+        setBase(null);
+        setLook(null);
+        setMaking(true);
+      },
+      openParts: (parts) => {
+        setBase(parts);
+        setLook(null);
+        setMaking(parts.kind === '2d');
+        setMaking3d(parts.kind === '3d');
+      },
+      openShare: setShare,
       openArt: (a) => {
         setMaking(false);
         setMaking3d(false);
@@ -177,6 +205,7 @@ export function ProfileViewerProvider({
     setLook(null);
     setMaking(false);
     setMaking3d(false);
+    setShare(null);
   });
   const handlers = React.useMemo<ProfileHandlers>(
     () => ({ onMessage, onCall, onOpenStatus, onShareProfile, onOpenSettings }),
@@ -184,6 +213,7 @@ export function ProfileViewerProvider({
   );
   const to3d = onOpenAvatar
     ? () => {
+        setBase(null);
         setLook(null);
         setMaking(false);
         setMaking3d(true);
@@ -221,6 +251,7 @@ export function ProfileViewerProvider({
             art={art}
             onClose={() => setLook(null)}
             onOpen2d={() => {
+              setBase(null);
               setLook(null);
               setMaking(true);
             }}
@@ -228,16 +259,30 @@ export function ProfileViewerProvider({
           />
         ) : null}
         {making ? (
-          <CharacterStudio onClose={() => setMaking(false)} onUse={value.openArt} onOpen3d={to3d} />
+          <CharacterStudio
+            base={base?.kind === '2d' ? base.look : undefined}
+            onClose={() => setMaking(false)}
+            onUse={value.openArt}
+            onOpen3d={to3d}
+          />
         ) : null}
         {making3d ? (
           <Avatar3dDialog
+            base={base?.kind === '3d' ? base.spec : undefined}
             onClose={() => setMaking3d(false)}
             onNo3d={() => {
               setMaking3d(false);
               setEdit(null);
               value.openAvatar();
             }}
+          />
+        ) : null}
+        {share ? (
+          <ShareAvatarDialog
+            key={share.item?.id ?? 'new'}
+            target={share}
+            directChat={directChat}
+            onClose={() => setShare(null)}
           />
         ) : null}
         <PeopleListDialog

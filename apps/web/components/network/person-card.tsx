@@ -41,6 +41,7 @@ import { ConfirmDialog } from '../games/confirm-dialog';
 import { ShareProfileDialog } from '../profile/share-profile';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { MainAction, useAct } from './connect';
+import { CardCover, usePersonStyle } from './person-style';
 import { ReportDialog } from './report-dialog';
 import { errorText } from './ui';
 
@@ -421,14 +422,25 @@ export function Common({
 }
 
 /** Puts a suggestion away for good. */
-export function DismissButton({ name, onClick }: { name: string; onClick: () => void }) {
+export function DismissButton({
+  name,
+  onClick,
+  className,
+}: {
+  name: string;
+  onClick: () => void;
+  className?: string;
+}) {
   return (
     <button
       type="button"
       aria-label={`Don’t suggest ${name}`}
       title="Don’t suggest"
       onClick={onClick}
-      className="grid size-7 place-items-center rounded-full text-text-subtle transition-colors hover:bg-surface-raised hover:text-text"
+      className={cn(
+        'grid size-7 place-items-center rounded-full text-text-subtle transition-colors hover:bg-surface-raised hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        className,
+      )}
     >
       <X className="size-3.5" aria-hidden />
     </button>
@@ -447,7 +459,11 @@ export interface CardProps {
   onDismiss?: () => void;
 }
 
-/** A small tile with the photo, the name, one line and one button. */
+/** On a banner or a photo: a dark glass circle, readable on any picture. */
+export const ON_PICTURE =
+  'bg-[#0b1030]/45 text-white backdrop-blur-sm hover:bg-[#0b1030]/70 hover:text-white focus-visible:ring-white';
+
+/** A card with their banner, photo, name, work, place, who both know, and the right button. */
 export function PersonTile({
   person,
   relation,
@@ -458,25 +474,39 @@ export function PersonTile({
   onDismiss,
 }: CardProps) {
   const { openProfile } = useProfileViewer();
+  const style = usePersonStyle();
   const main = card?.attributes?.[0];
   const says = headlineOf(person, card);
   return (
     <article
       aria-label={person.displayName}
       data-testid={onDismiss ? 'suggestion' : 'connect-person'}
-      className="group relative flex h-full min-w-0 flex-col items-center rounded-2xl border border-border bg-surface p-3 pt-4 text-center shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-1 hover:border-border-strong hover:shadow-lg motion-reduce:hover:translate-y-0"
+      style={style(person.userId)}
+      className="group relative flex h-full min-w-0 flex-col overflow-hidden rounded-3xl border border-border bg-surface text-center shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-1 hover:border-accent/45 hover:shadow-lg motion-reduce:hover:translate-y-0"
     >
-      <div className="absolute end-1 top-1 z-10">
-        {onDismiss ? (
-          <DismissButton name={person.displayName} onClick={onDismiss} />
-        ) : (
-          <MoreActions person={person} relation={relation} onChanged={onChanged} />
-        )}
+      <div className="relative h-[75px] shrink-0">
+        <CardCover userId={person.userId} card={card} />
+        <div className="absolute end-1.5 top-1.5">
+          {onDismiss ? (
+            <DismissButton name={person.displayName} onClick={onDismiss} className={ON_PICTURE} />
+          ) : (
+            <MoreActions
+              person={person}
+              relation={relation}
+              onChanged={onChanged}
+              className={cn('size-7', ON_PICTURE)}
+            />
+          )}
+        </div>
       </div>
       <button
         type="button"
         onClick={() => openProfile(person.userId)}
-        className={cn('relative flex w-full min-w-0 flex-col items-center rounded-xl', openRing)}
+        className={cn(
+          'relative -mt-10 flex min-w-0 flex-col items-center self-center rounded-2xl px-2.5',
+          'max-w-full',
+          openRing,
+        )}
       >
         <Avatar
           name={person.displayName}
@@ -484,49 +514,60 @@ export function PersonTile({
           userId={person.userId}
           profile={false}
           size="lg"
-          className="transition-transform duration-200 group-hover:scale-105 motion-reduce:group-hover:scale-100 [&>span:first-child]:size-14 [&>span:first-child]:text-body"
+          className="rounded-full ring-4 ring-surface transition-transform duration-200 group-hover:scale-105 motion-reduce:group-hover:scale-100 [&>span:first-child]:size-20"
         />
-        {card?.badge ? <StatusBadge badge={card.badge} small className="mt-1.5" /> : null}
-        <span className="mt-2 line-clamp-1 max-w-full break-all text-body font-semibold leading-snug text-text">
+        <span className="mt-2 line-clamp-1 max-w-full break-all text-body font-bold leading-snug text-(--p-ink)">
           {person.displayName}
           <BlueTick userId={person.userId} />
         </span>
+        <span className="line-clamp-1 max-w-full break-all text-meta text-text-muted">
+          @{person.handle}
+        </span>
         {main ? (
-          <span className="line-clamp-1 max-w-full break-words text-meta font-semibold text-accent">
+          <span className="mt-0.5 line-clamp-1 max-w-full break-words text-meta font-semibold text-accent">
             {main.label}
             {main.credential === 'self_declared' ? (
               <span className="font-normal text-text-muted"> (self-declared)</span>
             ) : null}
           </span>
         ) : null}
-        {main && says.toLowerCase().startsWith(main.label.toLowerCase()) ? null : (
-          <span className="line-clamp-1 max-w-full break-words text-meta text-text-muted">
-            {says || `@${person.handle}`}
+        {!says || (main && says.toLowerCase().startsWith(main.label.toLowerCase())) ? null : (
+          <span className="mt-0.5 line-clamp-1 max-w-full break-words text-meta font-medium text-text">
+            {says}
           </span>
         )}
+        {card?.badge ? <StatusBadge badge={card.badge} small className="mt-1.5" /> : null}
       </button>
-      <Place card={card} className="mt-1 max-w-full" />
-      {card?.openJobs ? (
-        <span className="mt-1.5 max-w-full">
-          <JobsLink person={person} card={card} />
-        </span>
-      ) : null}
-      <Common
-        person={person}
-        relation={relation}
-        reason={reason ?? card?.interests?.[0] ?? card?.skills?.[0]}
-        className="mt-1 max-w-full"
-      />
-      <div className="mt-auto flex w-full items-center gap-1.5 pt-2.5">
-        <MainAction
+      <div className="flex min-w-0 flex-1 flex-col items-center px-3 pb-3">
+        <Place card={card} className="mt-1 max-w-full" />
+        {card?.openJobs ? (
+          <span className="mt-1.5 max-w-full">
+            <JobsLink person={person} card={card} />
+          </span>
+        ) : null}
+        <Common
           person={person}
           relation={relation}
-          onMessage={onMessage}
-          onChanged={onChanged}
+          reason={reason ?? card?.interests?.[0] ?? card?.skills?.[0]}
+          className="mt-1 max-w-full"
         />
-        {relation.connection !== 'connected' ? (
-          <FollowIcon person={person} relation={relation} onChanged={onChanged} />
-        ) : null}
+        <div className="mt-auto flex w-full items-center gap-1.5 pt-2.5">
+          <MainAction
+            person={person}
+            relation={relation}
+            onMessage={onMessage}
+            onChanged={onChanged}
+            className="h-9 w-full rounded-full font-semibold"
+          />
+          {relation.connection !== 'connected' ? (
+            <FollowIcon
+              person={person}
+              relation={relation}
+              onChanged={onChanged}
+              className="size-9"
+            />
+          ) : null}
+        </div>
       </div>
     </article>
   );
@@ -553,12 +594,14 @@ export function PersonItem({
   testId?: string;
 }) {
   const { openProfile } = useProfileViewer();
+  const style = usePersonStyle();
   return (
     <li
       aria-label={person.displayName}
       data-testid={testId}
+      style={style(person.userId)}
       className={cn(
-        'flex items-center gap-x-3 gap-y-2 px-3 sm:flex-nowrap sm:px-4',
+        'person-row flex min-w-0 items-center gap-x-3.5 gap-y-2.5 rounded-2xl border border-border px-3 sm:flex-nowrap sm:px-4',
         tight ? 'py-2.5' : 'flex-wrap py-3',
       )}
     >
@@ -575,20 +618,23 @@ export function PersonItem({
           userId={person.userId}
           profile={false}
           size="lg"
-          className="[&>span:first-child]:size-12 [&>span:first-child]:text-label"
+          className="[&>span:first-child]:size-14"
         />
       </button>
       <div className={cn('min-w-0 flex-1', !tight && 'basis-40')}>
         <button
           type="button"
           onClick={() => openProfile(person.userId)}
-          className="block max-w-full truncate text-start text-body font-semibold leading-snug text-text hover:underline"
+          className={cn(
+            'block max-w-full truncate rounded text-start text-body font-bold leading-snug text-(--p-ink) hover:underline',
+            openRing,
+          )}
         >
           {person.displayName}
           <BlueTick userId={person.userId} />
         </button>
         <p className="truncate text-meta text-text-muted">
-          {headlineOf(person, card) || `@${person.handle}`}
+          {[headlineOf(person, card), `@${person.handle}`].filter(Boolean).join(' · ')}
         </p>
         {card?.badge || card?.country ? (
           <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -609,12 +655,12 @@ export function PersonItem({
   );
 }
 
-/** The usual list box around PersonItem. */
+/** The usual list around PersonItem: two beside each other where there is room. */
 export function PeopleBox({ children, label }: { children: React.ReactNode; label?: string }) {
   return (
     <ul
       aria-label={label}
-      className="divide-y divide-border rounded-2xl border border-border bg-surface shadow-sm"
+      className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,29rem),1fr))] gap-2.5"
     >
       {children}
     </ul>
@@ -628,16 +674,19 @@ export function PeopleSkeleton({ view = 'list' }: { view?: 'grid' | 'list' }) {
       <div
         role="status"
         aria-label="Loading people"
-        className="divide-y divide-border rounded-2xl border border-border bg-surface"
+        className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,29rem),1fr))] gap-2.5"
       >
         {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className="flex items-center gap-3 px-4 py-3">
-            <Skeleton className="size-12 rounded-full" />
-            <div className="flex flex-1 flex-col gap-2">
-              <Skeleton className="h-3.5 w-32 rounded-full" />
+          <div
+            key={i}
+            className="flex items-center gap-3.5 rounded-2xl border border-border bg-surface px-4 py-3"
+          >
+            <Skeleton className="size-14 shrink-0 rounded-full" />
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <Skeleton className="h-3.5 w-32 max-w-full rounded-full" />
               <Skeleton className="h-3 w-48 max-w-full rounded-full" />
             </div>
-            <Skeleton className="h-8 w-20 rounded-full" />
+            <Skeleton className="h-9 w-20 shrink-0 rounded-full" />
           </div>
         ))}
       </div>
@@ -645,23 +694,28 @@ export function PeopleSkeleton({ view = 'list' }: { view?: 'grid' | 'list' }) {
   return (
     <div role="status" aria-label="Loading people" className={TILES}>
       {Array.from({ length: 12 }, (_, i) => (
-        <div
-          key={i}
-          className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-surface p-4"
-        >
-          <Skeleton className="size-14 shrink-0 rounded-full" />
-          <div className="flex w-full min-w-0 flex-col items-center gap-2">
-            <Skeleton className="h-3.5 w-24 max-w-full rounded-full" />
-            <Skeleton className="h-3 w-32 max-w-full rounded-full" />
-            <Skeleton className="mt-2 h-8 w-full rounded-full" />
-          </div>
-        </div>
+        <TileSkeleton key={i} />
       ))}
     </div>
   );
 }
+/** The shape of a PersonTile. */
+export const TileSkeleton = () => (
+  <div className="flex flex-col items-center overflow-hidden rounded-3xl border border-border bg-surface">
+    <Skeleton className="h-[75px] w-full shrink-0 rounded-none" />
+    <span className="-mt-10 rounded-full bg-surface p-1">
+      <Skeleton className="size-20 rounded-full" />
+    </span>
+    <div className="flex w-full min-w-0 flex-col items-center gap-2 p-3">
+      <Skeleton className="h-4 w-24 max-w-full rounded-full" />
+      <Skeleton className="h-3 w-32 max-w-full rounded-full" />
+      <Skeleton className="h-3 w-20 max-w-full rounded-full" />
+      <Skeleton className="mt-2 h-9 w-full rounded-full" />
+    </div>
+  </div>
+);
 export const TILES =
-  'grid grid-cols-[repeat(auto-fill,minmax(9.25rem,1fr))] gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] sm:gap-3';
+  'grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(12.25rem,1fr))] sm:gap-3.5';
 
 // ─── connections in common ───────────────────────────────────────────────────
 
@@ -755,7 +809,7 @@ function MutualDialog({
               <PeopleSkeleton />
             </div>
           ) : items.length ? (
-            <ul className="divide-y divide-border">
+            <ul className="flex flex-col gap-2 px-2">
               {items.map((x) => (
                 <PersonItem
                   key={x.person.userId}

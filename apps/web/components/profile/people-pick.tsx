@@ -70,7 +70,12 @@ export function PeoplePick({
                   setQ('');
                 }}
               >
-                <Avatar name={u.displayName} src={avatarUrl(u.avatarUrl)} size="xs" />
+                <Avatar
+                  name={u.displayName}
+                  who={u.userId}
+                  src={avatarUrl(u.avatarUrl)}
+                  size="xs"
+                />
                 <PersonLink userId={u.userId} name={u.displayName} />
               </button>
             </li>

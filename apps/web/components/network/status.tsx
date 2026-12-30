@@ -254,6 +254,7 @@ export function StatusRail({
                   <StatusRing statuses={mine}>
                     <Avatar
                       name={me?.displayName ?? session!.user.displayName}
+                      who={me?.userId ?? session!.user.userId}
                       src={myPhoto ? toApiUrl(myPhoto) : null}
                       size="lg"
                     />
@@ -262,6 +263,7 @@ export function StatusRail({
                   <span className="flex rounded-full border-2 border-dashed border-border-strong p-[3px]">
                     <Avatar
                       name={me?.displayName ?? session!.user.displayName}
+                      who={me?.userId ?? session!.user.userId}
                       src={myPhoto ? toApiUrl(myPhoto) : null}
                       size="lg"
                     />
@@ -315,6 +317,7 @@ export function StatusRail({
                 <StatusRing statuses={p.statuses}>
                   <Avatar
                     name={p.person.displayName}
+                    who={p.person.userId}
                     src={p.person.avatarUrl ? toApiUrl(p.person.avatarUrl) : null}
                     size="lg"
                   />
@@ -821,6 +824,7 @@ export function StatusViewer({
                   <StatusRing statuses={[s]} size="sm" badge={false}>
                     <Avatar
                       name={author.displayName}
+                      who={author.userId}
                       src={author.avatarUrl ? toApiUrl(author.avatarUrl) : null}
                       size="sm"
                     />
@@ -1376,6 +1380,7 @@ function VoiceFace({
         <span className="absolute inset-[-14px] rounded-full bg-white/15 motion-safe:animate-[sc-ring-pulse_1.6s_ease-in-out_infinite]" />
         <Avatar
           name={status.author.displayName}
+          who={status.author.userId}
           src={status.author.avatarUrl ? toApiUrl(status.author.avatarUrl) : null}
           size="lg"
           className="relative !size-28 text-[36px]"

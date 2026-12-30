@@ -41,3 +41,73 @@
   --sc-text-overline: 0.78125rem;
   font-family: var(--sc-font-sans);
 }
+
+/* In a person's own colours (components/network/person-style.tsx). */
+.net-type .bg-button,
+.net-person .bg-button {
+  background-image: var(--p-button, none);
+}
+.person-row {
+  background: linear-gradient(100deg, var(--sc-color-accent-soft), var(--sc-color-surface) 70%);
+}
+/* Behind the people of Discover: every look has a place of its own. */
+.net-stage {
+  background: var(--sc-color-surface);
+}
+[data-look='split'] .net-stage {
+  background: linear-gradient(140deg, #e3f6f3, #eef2ff);
+}
+[data-look='classic'] .net-stage {
+  background: linear-gradient(180deg, #e9eefd, #f6f3fe);
+}
+[data-look='deck'] .net-stage {
+  background: linear-gradient(180deg, #fff7f1, #fdf1f4);
+}
+[data-look='story'] .net-stage {
+  background: #fffaf5;
+}
+[data-look='quick'] .net-stage {
+  background: #f8fbfd;
+}
+[data-look='passport'] .net-stage {
+  background: linear-gradient(150deg, #e7f7ef, #fdf3df);
+}
+[data-look='bubbles'] .net-stage {
+  background: linear-gradient(160deg, #dff1ff, #efe4ff 55%, #ffe6ef);
+}
+.story-stage {
+  background: linear-gradient(170deg, #fff0dc, #ffe6ee 60%, #ece6ff);
+}
+.deck-stage {
+  background: radial-gradient(
+    75% 80% at 50% 38%,
+    color-mix(in srgb, var(--id-light) 62%, var(--sc-color-surface)),
+    var(--sc-color-surface)
+  );
+}
+.night-stage {
+  background: radial-gradient(60% 70% at 42% 50%, #5b2fb8, #23115c 62%, #120a35);
+}
+.world-stage {
+  background: radial-gradient(60% 90% at 30% 50%, #12509a, #0a2456 60%, #06153a);
+}
+.carousel-stage {
+  background: linear-gradient(180deg, #0f1b4c, #331b70 65%, #6b2580);
+}
+/* On a dark theme the same places, in the dark. */
+[data-mode='dark'] .net-stage {
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--sc-color-accent) 9%, var(--sc-color-bg)),
+    var(--sc-color-bg) 60%
+  );
+}
+[data-mode='dark'] .story-stage {
+  background: linear-gradient(170deg, #35200f, #35152a 60%, #211a45);
+}
+@keyframes net-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}

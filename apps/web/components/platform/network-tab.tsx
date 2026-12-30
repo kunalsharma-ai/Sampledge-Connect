@@ -728,7 +728,7 @@ function Suspicious({ online }: { online: boolean }) {
       ) : (
         items.map((a) => (
           <div key={a.id} className="flex flex-wrap items-center gap-3 py-3">
-            <Avatar name={a.person.displayName} size="sm" />
+            <Avatar name={a.person.displayName} who={a.person.userId} size="sm" />
             <div className="min-w-0 flex-1 basis-48">
               <p className="truncate text-label font-normal text-text">
                 {a.person.displayName} <span className="text-text-subtle">@{a.person.handle}</span>

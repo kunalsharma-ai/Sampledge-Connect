@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import { inConnect } from '@/lib/connect-mode';
 import { isConnect } from '@/lib/connect-mode';
 import { useProfileViewer } from '../profile/profile-viewer';
@@ -116,7 +117,12 @@ import {
   usePublicAvatar,
 } from '@/lib/avatar';
 
-type Tab = 'studio' | 'looks' | 'stickers' | 'status' | 'history' | 'privacy';
+/** Its artwork loads with it, not with the app. */
+const AvatarGallery = dynamic(() => import('./gallery').then((m) => m.AvatarGallery), {
+  ssr: false,
+});
+
+type Tab = 'studio' | 'gallery' | 'looks' | 'stickers' | 'status' | 'history' | 'privacy';
 type Cat =
   | 'face'
   | 'hair'
@@ -155,6 +161,7 @@ const PART_3D: Partial<Record<Cat, string>> = {
 const TABS: { id: Tab; label: string; icon: typeof Smile }[] = [
   { id: 'studio', label: 'Studio', icon: WandSparkles },
   { id: 'looks', label: 'Saved looks', icon: Shirt },
+  { id: 'gallery', label: 'Gallery', icon: Sparkles },
   { id: 'stickers', label: 'Greetings', icon: Smile },
   { id: 'status', label: 'Status', icon: Activity },
   { id: 'history', label: 'History', icon: History },
@@ -493,6 +500,11 @@ export function AvatarStudio({
             {tab === 'looks' ? (
               <LooksPanel data={data} run={run} onEdit={(s) => (d.set(s), setTab('studio'))} />
             ) : null}
+            {tab === 'gallery' ? (
+              <div className="rounded-3xl border border-border bg-surface pt-4">
+                <AvatarGallery />
+              </div>
+            ) : null}
             {tab === 'stickers' && saved ? (
               <StickersPanel spec={saved} directChat={directChat} />
             ) : null}
@@ -539,6 +551,7 @@ export function Actions3d({
 }) {
   const t = useT();
   const [lookOpen, setLookOpen] = React.useState(false);
+  const { openShare, available } = useProfileViewer();
   const s = d.draft!;
   return (
     <div className="flex items-center gap-1.5 sm:gap-2">
@@ -582,6 +595,19 @@ export function Actions3d({
         <RotateCcw aria-hidden />
       </Button>
       <span className="flex-1" />
+      {available ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() =>
+            openShare({ parts: { kind: '3d', spec: s }, name: s.nameplate || 'My 3D avatar' })
+          }
+          data-testid="avatar-share"
+        >
+          <Send aria-hidden /> <span className="hidden sm:inline">{t('Share')}</span>
+          <span className="sr-only sm:hidden">{t('Share')}</span>
+        </Button>
+      ) : null}
       <Button
         variant="secondary"
         size="sm"

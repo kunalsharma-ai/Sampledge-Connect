@@ -7,6 +7,8 @@ export * from './components/badge.js';
 export * from './components/card.js';
 export * from './components/account-status.js';
 export * from './components/avatar.js';
+export * from './components/default-art.js';
+export * from './identity.js';
 export * from './components/person.js';
 export * from './components/presence.js';
 export * from './components/feedback.js';

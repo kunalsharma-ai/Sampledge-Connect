@@ -2583,6 +2583,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
           selfId={me}
           onOpenMine={() => setModule('profile')}
           onOpenAvatar={() => setModule('avatar')}
+          directChat={(id) => dmWith(id, true)}
           onOpenSettings={() => setModule('settings')}
         >
           <AiContext.Provider value={ai}>
@@ -4773,6 +4774,7 @@ function MobileNavBody({
   platform: boolean;
   compliance?: boolean;
 }) {
+  const ownId = useAuth().session?.user.userId;
   const t = useT();
   const zone = useZoneProps('nav');
   const [more, setMore] = React.useState(false);
@@ -4836,7 +4838,7 @@ function MobileNavBody({
               className="col-span-3 mb-1 flex items-center gap-3 rounded-lg border border-border bg-surface p-2.5 text-left hover:bg-surface-raised"
             >
               <span aria-hidden>
-                <Avatar name={userName} src={userAvatar} size="md" />
+                <Avatar name={userName} who={ownId} src={userAvatar} size="md" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-label font-semibold text-text">

@@ -4,6 +4,7 @@ import { AttachmentsService } from '../attachments/attachments.service.js';
 import { TenantDb, type ScopedDb } from '../database/tenant-db.js';
 import { BenefitsService } from '../benefits/benefits.service.js';
 import { forgetParties } from '../games-hub/game-party.service.js';
+import { ShownAvatarsService } from '../avatar-studio/shown-avatars.service.js';
 import { CommunityPostsService } from '../community-posts/community-posts.service.js';
 import { JourneyFiles } from '../journey/journey-files.service.js';
 import { JourneySocial } from '../journey/journey-social.service.js';
@@ -225,6 +226,7 @@ export class SocialAccounts {
     private readonly journey: JourneySocial,
     private readonly journeyFiles: JourneyFiles,
     private readonly communityPosts: CommunityPostsService,
+    private readonly shownAvatars: ShownAvatarsService,
     private readonly benefits: BenefitsService,
   ) {}
 
@@ -316,6 +318,7 @@ export class SocialAccounts {
     await this.journey.forget(`${tenantId}:${id}`);
     await this.journeyFiles.forget(tenantId, id);
     await this.communityPosts.forget(net, id);
+    await this.shownAvatars.forget(net, id);
     await this.benefits.forget(net, id);
     await forgetParties(net, id);
     for (const [field, tables] of THEIRS)

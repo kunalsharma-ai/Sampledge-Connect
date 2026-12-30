@@ -86,29 +86,38 @@ also followers, invites, blocked people and privacy.
 
 **Pick your look** (`components/network/look.tsx`): every member decides how their Network looks. The button stands beside
 the tabs, on a phone beside the search. The choice is `look.view` of `PATCH /v1/network/me`, so it follows them to every
-device; the full app and the panels have the same nine (`NETWORK_VIEWS`). Search, tabs, filters, jobs and Everyone are
+device; the full app and the panels have the same twelve (`NETWORK_VIEWS`). Search, tabs, filters, jobs and Everyone are
 the same in all of them.
 
-| Look         | `view`      | What it shows                                                                                   |
-| ------------ | ----------- | ----------------------------------------------------------------------------------------------- |
-| Spotlight    | `spotlight` | One person large with why, the next with one tap; requests and faces in a row. **The default.** |
-| Gallery      | `gallery`   | Large photos                                                                                    |
-| Side by Side | `split`     | The list, and the person you tapped next to it (from below on a phone)                          |
-| Classic      | `classic`   | Your numbers and the sections of Discover                                                       |
-| Orbit        | `orbit`     | You in the middle, your connections around you, people to meet outside                          |
-| Deck         | `deck`      | One card on a stack; a button or a swipe brings the next                                        |
-| World        | `world`     | A globe with a pin for each part of the world                                                   |
-| Story        | `story`     | Requests, the days you connected and the day you joined, as a line                              |
-| Quick List   | `quick`     | One line for a person                                                                           |
+| Look         | `view`      | What it shows                                                                                           |
+| ------------ | ----------- | ------------------------------------------------------------------------------------------------------- |
+| Spotlight    | `spotlight` | One person on a stage in their colours, the next with one tap; faces in a row. **The default.**         |
+| Gallery      | `gallery`   | Large photos in changing sizes, the name on them                                                        |
+| Side by Side | `split`     | The list, and the person you tapped next to it (from below on a phone)                                  |
+| Classic      | `classic`   | Your numbers and the sections of Discover, cards with a banner                                          |
+| Orbit        | `orbit`     | You in the middle of the night, your connections around you, people to meet outside                     |
+| Deck         | `deck`      | A fan of three cards; a button or a swipe brings the next                                               |
+| World        | `world`     | A globe with a face for each part of the world                                                          |
+| Story        | `story`     | Requests, the days you connected and the day you joined, as a line                                      |
+| Quick List   | `quick`     | One low row for a person                                                                                |
+| Carousel     | `carousel`  | A 3D row that turns, with buttons, arrow keys or a swipe                                                |
+| Passport     | `passport`  | Everybody on a card of their country                                                                    |
+| Bubbles      | `bubbles`   | The more you share, the bigger (interests, skills and mutual connections); a tap opens one in its place |
 
-- Each look has **one colour** (`LOOKS`), which takes the place of the accent inside the Network, for light and dark. Photos
-  are the only other colour: without a photo the initials stand on a soft tone of it, on a stage of their own (Spotlight,
-  Deck) on the full colour. Names and headings on light have a deep tone of it (`ink`), never near-black.
+- **Everybody has colours of their own** (`person-style.tsx`), the same as their default photo ([profiles](profiles.md#without-a-photo))
+  in every look. `usePersonStyle` changes the colour tokens inside a card, `personStage` those on a full colour, so buttons
+  and links follow without a class of their own. The look itself has a colour for tabs and filters (`LOOKS`) and a place
+  behind the people (`.net-stage` in `app/network.css`).
+- **Nobody covers anybody**: Orbit works out its rings from the room it has (`orbit.ts`; its test turns them all the way
+  round), Bubbles are laid out like words, and one that opens makes the others move.
+- What moves by itself (Orbit, World) has a button that stops it, rests while somebody points at it or it is out of sight,
+  and stands still for who asked for less motion.
+- While people load, the shape of the look stands there; where nobody is, `NobodyHere`.
 - The Network has **letters of its own**: Outfit, one size larger than elsewhere (`.net-type` in `app/network.css`, files
   with their licence in `public/fonts/network`). It is the only section with a font that is not the device's; scripts
   that Outfit lacks (Hindi, Arabic...) still use the device's. A dialog of the Network needs the class too: it opens
   outside the page.
-- **Next** (`NextPerson`) shows the face and the name of who comes next, in Spotlight and Deck.
+- **Next** (`NextPerson`) shows the face and the name of who comes next, in Spotlight, Deck and Carousel.
 - `grid`, `list` and `cards` from before are still accepted and read as Spotlight, Quick List and Side by Side.
 - **World** counts countries with `GET /v1/connect/people/options?field=countries`, so only people who show their place to
   everybody. A pin stands for a whole part of the world (`world-data.ts`); names say the city at most. The globe stands still
