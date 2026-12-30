@@ -40,7 +40,10 @@ export function tellDashboard(
     /** This browser's notifications belong to the dashboard's address: it is asked, and answers with the state. */
     | { type: 'connect:notify'; ask: 'state' | 'on' | 'off' }
     /** The button for full screen is in this app's header; the dashboard does it and says how it stands. */
-    | { type: 'connect:size'; ask: 'state' | 'toggle' | 'gone' },
+    | { type: 'connect:size'; ask: 'state' | 'toggle' | 'gone' }
+    /** New surveys and profiles of the dashboard (lib/panel-news.ts): asked for, read, or opened there. */
+    | { type: 'connect:panel'; ask: 'state' | 'read' }
+    | { type: 'connect:panel'; ask: 'open'; kind: 'survey' | 'profile' },
 ): boolean {
   if (window.parent === window) return false;
   try {

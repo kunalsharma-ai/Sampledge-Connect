@@ -1027,6 +1027,13 @@ export function RoomScreen({
   useRoomNews(room, me);
   const now = useServerNow(room?.serverNow);
   const starting = useMatchStart(room, now);
+  // No pop-up of the dashboard may cover a running match (lib/panel-news.ts).
+  const playing = room?.status === 'active';
+  React.useEffect(() => {
+    if (!playing) return;
+    document.body.dataset.liveMatch = 'on';
+    return () => void delete document.body.dataset.liveMatch;
+  }, [playing]);
   const [confirmLeave, setConfirmLeave] = React.useState(false);
   // Both pressed Play again: on to the next match.
   const next = room?.match?.nextRoomId;

@@ -2,6 +2,8 @@
 import * as React from 'react';
 import { apiRequest } from '@/lib/api';
 import { useAccountView, useAuth } from '@/lib/auth';
+import { usePanelNews } from '@/lib/panel-news';
+import { PanelNewsRows } from '../connect/panel-news';
 import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -388,6 +390,13 @@ export function NotificationsScreen({
       ),
     [conversations, other?.conversations],
   );
+  // New surveys and profiles of the dashboard around this frame: on top, and only there (nothing is kept).
+  const panelNews = usePanelNews(me);
+  const panelRows =
+    !topic &&
+    (filter === 'all' || filter === 'unread') &&
+    panelNews.items.some((i) => filter === 'all' || i.isNew);
+  const unread = api.unreadCount + panelNews.unread;
   const now = Date.now();
   const live = new Map((api.items ?? []).map((n) => [n.notificationId, n]));
   const fits = (n: Notification) =>
@@ -675,17 +684,20 @@ export function NotificationsScreen({
           <h1 className="font-display text-h3 text-text">{t('Alert')}</h1>
           <FeatureHelp id="notifications" />
         </div>
-        {api.unreadCount > 0 ? (
+        {unread > 0 ? (
           <span className="rounded-full bg-accent px-2 text-meta font-semibold text-accent-fg">
-            {api.unreadCount} new
+            {unread} new
           </span>
         ) : null}
         <div className="ml-auto flex items-center gap-2">
           <Button
             variant="ghost"
             size="sm"
-            disabled={api.unreadCount === 0 || !api.online}
-            onClick={() => void api.markRead({ all: true })}
+            disabled={unread === 0 || !api.online}
+            onClick={() => {
+              void api.markRead({ all: true });
+              if (panelNews.unread) panelNews.readAll();
+            }}
             aria-label="Mark all read"
             data-shortcut="app.markAllRead"
           >
@@ -838,9 +850,14 @@ export function NotificationsScreen({
       ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {panelRows ? (
+          <ul className="mx-auto flex max-w-3xl flex-col gap-0.5 px-2 pt-3 sm:px-4">
+            <PanelNewsRows userId={me} onlyNew={filter === 'unread'} className="px-3 py-3" />
+          </ul>
+        ) : null}
         {api.items === null || (view.waiting && items.length === 0) ? (
           <StateView state={api.online ? 'loading' : 'offline'} />
-        ) : items.length === 0 ? (
+        ) : items.length === 0 && panelRows ? null : items.length === 0 ? (
           <StateView
             state="empty"
             title={
