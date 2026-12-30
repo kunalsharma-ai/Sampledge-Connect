@@ -136,10 +136,10 @@ interface BlockProps {
 }
 export const Block = React.memo(function Block(p: BlockProps) {
   const { b } = p;
-  if (b.t === 'r') return <hr className="mx-auto my-[2em] w-1/3 border-current opacity-30" />;
-  if (b.t === 'h') return <h3 className="mb-[0.8em] mt-[1.8em] text-center font-bold"><Text {...p} /></h3>; // prettier-ignore
-  if (b.t === 'v') return <p className="my-[1.2em] whitespace-pre-line pl-[1.5em] text-left"><Text {...p} /></p>; // prettier-ignore
-  if (b.t === 'q') return <blockquote className="my-[1em] border-l-2 border-current/30 pl-[1.2em]"><Text {...p} /></blockquote>; // prettier-ignore
+  if (b.t === 'r') return <hr className="lh-r mx-auto my-[2em] w-1/3 border-current opacity-30" />;
+  if (b.t === 'h') return <h3 className="lh-h mb-[0.8em] mt-[1.8em] text-center font-bold"><Text {...p} /></h3>; // prettier-ignore
+  if (b.t === 'v') return <p className="lh-v my-[1.2em] whitespace-pre-line pl-[1.5em] text-left"><Text {...p} /></p>; // prettier-ignore
+  if (b.t === 'q') return <blockquote className="lh-q my-[1em] border-l-2 border-current/30 pl-[1.2em]"><Text {...p} /></blockquote>; // prettier-ignore
   return <p className="my-[0.9em]"><Text {...p} /></p>; // prettier-ignore
 });
 
@@ -454,10 +454,13 @@ export function NoteSheet({
 export function NoteList({
   notes,
   soft,
+  where,
   onOpen,
   onEdit,
 }: {
   notes: readonly LearnNote[];
+  /** Page and chapter, said by the reader. */
+  where?: (n: LearnNote) => string;
   /** Class of quiet text: the reader has colours of its own. */
   soft: string;
   onOpen: (n: LearnNote) => void;
@@ -471,8 +474,9 @@ export function NoteList({
             {n.scope === 'words' ? (
               <span className="line-clamp-3"><mark data-ink={n.ink ?? 'yellow'}>{n.quote}</mark></span>
             ) : (
-              <span className={cn('flex items-center gap-1.5 text-meta', soft)}><Highlighter aria-hidden className="size-3.5" /> {LEARN_SCOPES[n.scope]}{n.partTitle && n.kind === 'book' && n.scope !== 'all' ? `, ${n.partTitle}` : ''}</span>
+              <span className={cn('flex items-center gap-1.5 text-meta', soft)}><Highlighter aria-hidden className="size-3.5" /> {where?.(n) ?? `${LEARN_SCOPES[n.scope]}${n.partTitle && n.kind === 'book' && n.scope !== 'all' ? `, ${n.partTitle}` : ''}`}</span>
             )}
+            {where && n.scope === 'words' ? <span className={cn('mt-0.5 block text-meta', soft)}>{where(n)}</span> : null}
             {n.text ? <span className="mt-1 line-clamp-4 block whitespace-pre-line break-words">{n.text}</span> : null}
           </button>
           <button type="button" aria-label={`Edit: ${(n.text || n.quote).slice(0, 40)}`} onClick={() => onEdit(n)} className="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-current/10"><NotebookPen aria-hidden className="size-4" /></button>

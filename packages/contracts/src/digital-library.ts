@@ -298,7 +298,8 @@ export interface LibraryLogRow {
   detail: string;
 }
 export interface LibraryBookPage extends LibraryRow {
-  contents: { n: number; title: string; words: number }[];
+  /** `aid`: key points, words or a question were written for this chapter. */
+  contents: { n: number; title: string; words: number; aid?: boolean }[];
   pages: { id: string; w: number; h: number }[];
   reports: LibraryReport[];
   log: LibraryLogRow[];

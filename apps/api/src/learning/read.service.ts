@@ -17,6 +17,7 @@ import {
   learnHubBannerShown,
   learnLanding,
   learnLetters,
+  learnPageAt,
   learnNorm,
   learnSlice,
   uuidv7,
@@ -49,6 +50,17 @@ const SHELVES_MS = 60_000;
 const ROW = 12;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/** The page of a book a letter stands on. A picture book has a page for every part. */
+export function learnNotePage(
+  b: { parts: { words: number }[]; pages?: unknown[] },
+  part: number,
+  from: number,
+  blocks: readonly LearnBlock[],
+) {
+  if (b.pages?.length) return part + 1;
+  const all = blocks.reduce((k, x) => k + learnLetters(x), 0);
+  return learnPageAt(b.parts, part, from / Math.max(1, all));
+}
 const noteView = (d: LearnNoteDoc): LearnNote => ({
   id: d._id,
   kind: d.kind,
@@ -59,6 +71,7 @@ const noteView = (d: LearnNoteDoc): LearnNote => ({
   scope: d.scope,
   from: d.from,
   to: d.to,
+  page: d.page ?? null,
   quote: d.quote,
   ink: d.ink,
   text: d.text,
@@ -100,12 +113,14 @@ export class LearnReadService {
   private async source(ctx: TenantContext, kind: LearnReadKind, item: string, part: number) {
     if (kind === 'news') {
       const d = await this.news.one(item, ctx);
-      return { title: d.title, partTitle: '', blocks: await this.news.blocks(d) };
+      return { title: d.title, partTitle: '', blocks: await this.news.blocks(d), page: () => null };
     }
     const b = await this.books.one(item);
     const p = b.parts[part];
     const text = p && (await this.c.bookParts.findOne({ book: item, n: part }));
-    return { title: b.title, partTitle: p?.title ?? '', blocks: text?.blocks ?? ([] as LearnBlock[]) }; // prettier-ignore
+    const blocks = text?.blocks ?? ([] as LearnBlock[]);
+    const page = (from: number) => (p ? learnNotePage(b, part, from, blocks) : null);
+    return { title: b.title, partTitle: p?.title ?? '', blocks, page };
   }
   async addNote(ctx: TenantContext, body: unknown): Promise<LearnNote> {
     const n = parse(LearnNoteInputSchema, body);
@@ -140,6 +155,7 @@ export class LearnReadService {
       ink: n.scope === 'words' ? (n.ink ?? 'yellow') : n.ink,
       title: src.title,
       partTitle: src.partTitle,
+      page: n.scope === 'all' ? null : src.page(n.from),
       quote,
       find: '',
       createdAt: now,

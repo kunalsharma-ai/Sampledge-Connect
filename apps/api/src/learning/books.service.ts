@@ -477,7 +477,7 @@ export class LearnBooksService {
     await this.calm(ctx);
     const p = await this.c.bookParts.findOne({ book: id, n });
     if (!p) throw notFound('Chapter');
-    return { n: p.n, title: p.title, blocks: p.blocks };
+    return { n: p.n, title: p.title, blocks: p.blocks, aid: p.aid ?? null };
   }
   /** Nobody reads this fast; a program that copies the library does. */
   private async calm(ctx: TenantContext) {
@@ -527,8 +527,8 @@ export class LearnBooksService {
   // ─── my library ───────────────────────────────────────────────────────────
 
   private row(r: LearnReadingDoc, book: LearnBookDoc): LearnReadingRow {
-    const { part, at, percent, done, saved, favourite, marks, openedAt } = r;
-    return { book: bookView(book), part, at, percent, done, saved, favourite, marks, openedAt: openedAt?.toISOString() ?? null }; // prettier-ignore
+    const { part, at, percent, done, saved, favourite, marks, read = [], openedAt } = r;
+    return { book: bookView(book), part, at, percent, done, saved, favourite, marks, read, openedAt: openedAt?.toISOString() ?? null }; // prettier-ignore
   }
   async library(ctx: TenantContext): Promise<LearnReadingRow[]> {
     const owner = (await this.learning.mine(ctx))._id;
@@ -581,7 +581,9 @@ export class LearnBooksService {
     const before = d.parts.slice(0, part).reduce((n, p) => n + size(p), 0);
     const percent = Math.min(100, Math.round((100 * (before + at * size(here))) / Math.max(1, all))); // prettier-ignore
     const done = part === d.parts.length - 1 && at >= 0.98;
-    await this.touch(ctx, d, { part, at, percent, openedAt: now, ...(done ? { done } : {}) });
+    const owner = await this.touch(ctx, d, { part, at, percent, openedAt: now, ...(done ? { done } : {}) }); // prettier-ignore
+    if (at >= 0.98)
+      await this.c.reading.updateOne({ owner, book: id }, { $addToSet: { read: part } });
     return { ok: true, percent, done };
   }
   async shelve(ctx: TenantContext, id: string, body: unknown) {
@@ -618,7 +620,7 @@ export class LearnBooksService {
   async clearHistory(ctx: TenantContext) {
     const owner = await this.learning.owner(ctx);
     await this.c.reading.deleteMany({ owner, saved: false, favourite: false, 'marks.0': { $exists: false } }); // prettier-ignore
-    await this.c.reading.updateMany({ owner }, { $set: { openedAt: null, part: 0, at: 0, percent: 0, done: false } }); // prettier-ignore
+    await this.c.reading.updateMany({ owner }, { $set: { openedAt: null, part: 0, at: 0, percent: 0, done: false, read: [] } }); // prettier-ignore
     return { ok: true };
   }
 }

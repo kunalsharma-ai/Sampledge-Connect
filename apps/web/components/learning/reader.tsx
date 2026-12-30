@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   BookMarked,
   Bookmark,
+  CircleCheck,
   ChevronLeft,
   ChevronRight,
   List,
@@ -18,8 +19,11 @@ import {
 import {
   LEARN_INKS,
   LEARN_LICENCES,
-  learnBlockText,
+  learnChapterArt,
   learnLetters,
+  learnMinutes,
+  learnPageAt,
+  learnPages,
   type LearnBookPage as BookFull,
   type LearnBookPart,
   type LearnFound,
@@ -33,7 +37,6 @@ import { byline } from './books';
 import { Cover, Opening } from './cover';
 import {
   Block,
-  NoteList,
   NoteSheet,
   PickedTools,
   starts as startsOf,
@@ -43,38 +46,51 @@ import {
 } from './marking';
 import { useMine } from './me';
 import { useKit } from './kit';
+import { keepPad, keptPad, Notepad, PadPill, useSheets, type PadScope, type PadSize } from './notepad'; // prettier-ignore
+import { DESIGNS, dropsCap, LOOKS, mix, pageDesign, pageVars, pictureSpots, toneOf, type Design, type Look } from './page-look'; // prettier-ignore
 import { PageReader } from './page-reader';
+import { ChapterEnd, ChapterOpening, Room, SmallPicture, useLeaf } from './pages';
 
 /**
  * The reader (docs/learning-hub.md → Books → Reader). A place in a book is a chapter and how far
  * into its letters, so it is the same on every screen and with every size of letters.
  */
-export const LOOKS = {
-  light: ['Light', '#ffffff', '#1c1917', '#57534e', '#e7e5e4'],
-  sepia: ['Sepia', '#f6ecd6', '#3b2a1a', '#6b543b', '#dccba6'],
-  dark: ['Dark', '#14161b', '#e7e5e4', '#a8a29e', '#33363d'],
-} as const;
 export const SIZES = [15, 17, 19, 21, 24, 28, 32];
 export const SPACES = [1.4, 1.65, 1.9, 2.2];
-/** Name, widest line, room at the sides of a small screen. */
+/** Name, widest line, room at the sides of the page. */
 export const MARGINS = [
-  ['Narrow', '54em', '0.75rem'],
-  ['Normal', '40em', '1.25rem'],
-  ['Wide', '31em', '2.25rem'],
+  ['Narrow', '54em', '2.5rem'],
+  ['Normal', '40em', '4rem'],
+  ['Wide', '31em', '6rem'],
 ] as const;
 export interface Settings {
-  look: keyof typeof LOOKS;
+  look: Look;
+  design: Design;
   size: number;
   space: number;
   serif: boolean;
   margin: number;
 }
+const LATIN = /^[\s\p{P}\d]*[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/u;
+/** A design as a small swatch: always light, so its name can be read. */
+const sample = (b: BookFull, d: Design): React.CSSProperties => {
+  if (d === 'plain') return { background: '#ffffff', color: '#1c1917' };
+  const { mid } = toneOf(pageDesign(b, d).tone);
+  return { background: `linear-gradient(${mix(mid, '#ffffff', 0.85)}, ${mix(mid, '#ffffff', 0.12)} 55%)`, color: '#1c1917' };
+}; // prettier-ignore
 const KEY = 'sc.learn.reader';
-const START: Settings = { look: 'light', size: 2, space: 1, serif: true, margin: 1 };
+const START: Settings = { look: 'warm', design: 'book', size: 2, space: 1, serif: true, margin: 1 };
 export const keptSettings = (): Settings => {
   try {
     const s = { ...START, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>) };
-    if (s.look in LOOKS && SIZES[s.size] && SPACES[s.space] && MARGINS[s.margin]) return s;
+    if (
+      s.look in LOOKS &&
+      s.design in DESIGNS &&
+      SIZES[s.size] &&
+      SPACES[s.space] &&
+      MARGINS[s.margin]
+    )
+      return s;
   } catch {
     // The standard look then.
   }
@@ -93,7 +109,7 @@ export interface Place {
   /** A place in letters instead: where a highlight begins. */
   letter?: number;
 }
-type Panel = 'contents' | 'search' | 'marks' | 'notes' | 'look';
+type Panel = 'contents' | 'search' | 'marks' | 'look';
 export function Reader({ id, start, onBack }: { id: string; start?: Place; onBack: () => void }) {
   const { call } = useMine();
   const at = encodeURIComponent(id);
@@ -107,18 +123,20 @@ export function Reader({ id, start, onBack }: { id: string; start?: Place; onBac
   const row = mine.data.row;
   const last = row?.openedAt && !row.done ? { part: row.part, at: row.at } : { part: 0, at: 0 };
   const Page = book.data.form === 'pages' ? PageReader : Open;
-  return <Page book={book.data} start={start ?? last} marks={row?.marks ?? []} onBack={onBack} />;
+  return <Page book={book.data} start={start ?? last} marks={row?.marks ?? []} read={row?.read ?? []} onBack={onBack} />; // prettier-ignore
 }
 
 function Open({
   book: b,
   start,
   marks: had,
+  read: ended,
   onBack,
 }: {
   book: BookFull;
   start: Place;
   marks: LearnMark[];
+  read: number[];
   onBack: () => void;
 }) {
   // prettier-ignore
@@ -143,7 +161,13 @@ function Open({
   const page = React.useRef<HTMLDivElement>(null);
   const text = React.useRef<HTMLDivElement>(null);
   const got = React.useRef(new Map<number, Promise<LearnBookPart>>());
-  const [name, paper, ink, soft, edge] = LOOKS[set.look];
+  const plain = set.design === 'plain';
+  const look_ = React.useMemo(() => pageVars(b, set.design, set.look), [b, set.design, set.look]);
+  const arts = React.useMemo(() => learnChapterArt(b, place.part), [b, place.part]);
+  const leaf = useLeaf(motion === 'full');
+  const [read, setRead] = React.useState(() => new Set(ended));
+  /** Where somebody is, up to date before the page is drawn. */
+  const here = React.useRef<Place>(place);
   const change = (p: Partial<Settings>) => {
     const next = { ...set, ...p };
     setSet(next);
@@ -176,6 +200,13 @@ function Open({
   }, [place, load, again]);
   const shown = part?.n === place.part ? part : null;
   const starts = React.useMemo(() => startsOf(shown?.blocks ?? []), [shown]);
+  const spots = React.useMemo(() => new Set(plain ? [] : pictureSpots(shown?.blocks ?? [])), [shown, plain]); // prettier-ignore
+  React.useEffect(() => {
+    // `now` is still the end of the last chapter while the next one comes; `here` is already in it.
+    const h = here.current;
+    if (shown && h.part === place.part && h.at >= 0.98)
+      setRead((s) => (s.has(place.part) ? s : new Set(s).add(place.part)));
+  }, [shown, now, place.part]);
 
   // ── highlights and notes ──
   const notes = useNotes('book', b.id);
@@ -183,9 +214,22 @@ function Open({
   const { picked, drop } = usePicked(text, shown);
   const [draft, setDraft] = React.useState<Draft | null>(null);
   const openNote = React.useCallback((note: LearnNote) => setDraft({ note }), []);
+  const sheets = useSheets(notes);
+  const [pad, setPadSize] = React.useState<PadSize>('min');
+  React.useEffect(() => setPadSize(keptPad(root.current?.clientWidth ?? 0)), []);
+  /** Text, contents and notepad side by side need a wide screen; on others the last one opened stays. */
+  const narrow = () => (root.current?.clientWidth ?? 0) < 1360;
+  const setPad = (s: PadSize) => {
+    setPadSize(s);
+    keepPad(s);
+    if (s !== 'min' && narrow()) setPanel(null);
+  };
+  const openPanel = (p: Panel | null) => {
+    setPanel(p);
+    if (p && narrow()) setPadSize('min');
+  };
 
   // ── where somebody is ──
-  const here = React.useRef<Place>(place);
   /** The first line on the screen, as a share of the chapter's letters. */
   const look = React.useCallback((): number => {
     const box = page.current;
@@ -243,6 +287,33 @@ function Open({
     return () => o.disconnect();
   }, [goTo]);
 
+  /** Where a new note belongs. */
+  const spotOf = React.useCallback(
+    (scope: PadScope) => {
+      const { part: n, at } = here.current;
+      const letter = scope === 'page' ? Math.round(at * starts.all) : 0;
+      const title = b.contents[n]?.title ?? '';
+      return {
+        spot: { part: scope === 'all' ? 0 : n, from: letter, to: letter },
+        where: scope === 'all' ? 'The whole book' : scope === 'part' ? title : `Page ${learnPageAt(b.contents, n, at)}, ${title}`,
+      }; // prettier-ignore
+    },
+    [b.contents, starts],
+  );
+  /** A new note about this place, begun with a question or with nothing. */
+  const begin = (scope: PadScope, text = '') => {
+    const h = spotOf(scope);
+    sheets.lay({ id: null, scope, spot: h.spot, where: h.where, text, sent: text, gone: false });
+    setPad(pad === 'min' ? 'side' : pad);
+  };
+  // A note for a bookmark waits until its chapter is on the page.
+  const wanted = React.useRef(false);
+  React.useEffect(() => {
+    if (!shown || !wanted.current) return;
+    wanted.current = false;
+    begin('page');
+  }, [shown, place]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── kept on the server, so another device goes on from here ──
   const sent = React.useRef('');
   const save = React.useCallback((): Promise<unknown> => {
@@ -266,16 +337,23 @@ function Open({
     };
   }, [save]);
 
+  const rtl = b.rtl;
   // ── moving ──
   const toPart = (n: number, x = 0, hit?: string, letter?: number) => {
     if (n < 0 || n >= b.parts) return;
+    // A chapter read to its end counts, however fast somebody goes on.
+    if (here.current.at >= 0.98 && n !== place.part) void save();
     setPanel((p) => (window.innerWidth < 1024 ? null : p));
+    if (window.innerWidth < 1024) setPadSize('min');
     setPlace({ part: n, at: x, hit, letter });
   };
   const turn = (d: 1 | -1) => {
     const box = page.current;
     if (!box || !shown) return;
     const end = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
+    if (d > 0 && end && place.part + 1 === b.parts) return;
+    if (d < 0 && box.scrollTop <= 4 && !place.part) return;
+    leaf.turn(rtl ? (d > 0 ? -1 : 1) : d);
     if (d > 0 && end) return toPart(place.part + 1);
     if (d < 0 && box.scrollTop <= 4) return toPart(place.part - 1, 1);
     box.scrollBy({ top: d * (box.clientHeight - SIZES[set.size]! * 3) });
@@ -349,30 +427,19 @@ function Open({
       (e: Error) => setSaid(e.message),
     );
   };
-  const write = (scope: 'words' | 'page' | 'part' | 'all') => {
-    const at = here.current.at;
-    const i = topPara(at);
-    const words = shown?.blocks[i] ? learnBlockText(shown.blocks[i]!) : '';
-    const spot =
-      scope === 'words' && picked
-        ? { from: picked.from, to: picked.to }
-        : scope === 'words'
-          ? { from: starts.list[i]!, to: starts.list[i]! + Math.min(words.length, 2000) }
-          : scope === 'page'
-            ? { from: Math.round(at * starts.all), to: Math.round(at * starts.all) }
-            : { from: 0, to: 0 };
-    const quote = scope === 'words' ? (picked?.text ?? words) : '';
+  const write = () => {
+    if (!picked) return;
+    const { from, to, text: quote } = picked;
     drop();
-    setDraft({ new: { part: scope === 'all' ? 0 : place.part, scope, ...spot }, quote });
+    setDraft({ new: { part: place.part, scope: 'words', from, to }, quote });
   };
   // Creative Commons forbids locks: only books we may guard are guarded.
   const no = b.rules.copy ? undefined : (e: React.SyntheticEvent) => e.preventDefault();
-  const rtl = b.rtl;
   const before = b.contents.slice(0, place.part).reduce((n, c) => n + c.words, 0);
   const percent = Math.round((100 * (before + now * (b.contents[place.part]?.words ?? 0))) / Math.max(1, b.words)); // prettier-ignore
   const tool = 'flex size-11 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-[var(--rd-edge)] aria-expanded:bg-[var(--rd-edge)] focus-visible:outline-2 focus-visible:outline-current disabled:opacity-35 [&_svg]:size-5'; // prettier-ignore
   const Tool = (what: Panel, label: string, icon: React.ReactNode) => (
-    <button type="button" className={tool} aria-label={label} title={label} aria-expanded={panel === what} data-testid={`reader-${what}`} onClick={() => setPanel(panel === what ? null : what)}>
+    <button type="button" className={tool} aria-label={label} title={label} aria-expanded={panel === what} data-testid={`reader-${what}`} onClick={() => openPanel(panel === what ? null : what)}>
       {icon}
     </button>
   ); // prettier-ignore
@@ -384,7 +451,8 @@ function Open({
       data-look={set.look}
       data-copy={b.rules.copy ? 'yes' : 'no'}
       className="lh-reader relative flex min-h-0 flex-1 flex-col"
-      style={{ '--rd-paper': paper, '--rd-ink': ink, '--rd-soft': soft, '--rd-edge': edge, background: paper, color: ink } as React.CSSProperties} // prettier-ignore
+      data-design={set.design}
+      style={{ ...look_, background: 'var(--rd-paper)', color: 'var(--rd-ink)' } as React.CSSProperties} // prettier-ignore
     >
       <header className="flex items-center gap-1 border-b border-[var(--rd-edge)] px-2 py-1">
         <button type="button" className={tool} onClick={leave} aria-label="Close the book" title="Close the book">
@@ -397,7 +465,7 @@ function Open({
         {Tool('contents', 'Contents', <List aria-hidden />)}
         {Tool('search', 'Search in this book', <Search aria-hidden />)}
         <span className="max-sm:hidden">{Tool('marks', 'Bookmarks', <BookMarked aria-hidden />)}</span>
-        {Tool('notes', 'Highlights and notes', <NotebookPen aria-hidden />)}
+        <button type="button" className={tool} aria-label="My notepad" title="My notepad" aria-expanded={pad !== 'min'} data-testid="reader-notes" onClick={() => setPad(pad === 'min' ? 'side' : 'min')}><NotebookPen aria-hidden /></button>
         {Tool('look', 'Letters and colours', <Type aria-hidden />)}
         <button type="button" className={tool} onClick={mark} disabled={!shown} aria-label="Bookmark this place" title="Bookmark this place" data-testid="reader-mark">
           <Bookmark aria-hidden />
@@ -410,6 +478,8 @@ function Open({
       </header>
 
       <div className="relative flex min-h-0 flex-1">
+        <div className="rd-room flex min-w-0 flex-1 flex-col">
+        {plain ? null : <Room arts={arts.slice(1)} />}
         <div
           ref={page}
           tabIndex={0}
@@ -421,8 +491,7 @@ function Open({
             here.current = { part: place.part, at: x };
             setNow(x);
           }}
-          style={{ paddingInline: MARGINS[set.margin]![2] }}
-          className="min-w-0 flex-1 overflow-y-auto overscroll-contain outline-none"
+          className="relative min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain outline-none"
         >
           {error ? (
             <div role="alert" className="mx-auto flex max-w-md flex-col items-center gap-4 py-20 text-center text-body">
@@ -439,41 +508,55 @@ function Open({
               onCut={no}
               onContextMenu={no}
               onDragStart={no}
-              className={cn('lh-book-text mx-auto py-8', set.serif ? 'font-serif' : 'font-sans')}
-              style={{ fontSize: SIZES[set.size], lineHeight: SPACES[set.space], maxWidth: MARGINS[set.margin]![1] }}
+              data-plain={plain ? 'yes' : 'no'}
+              className={cn('rd-sheet lh-book-text', set.serif ? 'font-serif' : 'font-sans')}
+              style={{ fontSize: SIZES[set.size], lineHeight: SPACES[set.space], maxWidth: `calc(${MARGINS[set.margin]![1]} + 8rem)`, '--rd-side': MARGINS[set.margin]![2] } as React.CSSProperties}
             >
               {place.part === 0 ? (
-                <div className="mb-[2.5em] flex flex-col items-center gap-4 border-b border-[var(--rd-edge)] pb-[2em] text-center font-sans">
+                <div className="flex flex-col items-center gap-4 border-b border-[var(--rd-edge)] px-5 py-8 text-center font-sans">
                   <div className="w-40"><Cover book={b} live sizes="160px" /></div>
                   <p className="text-body font-semibold">{b.title}</p>
                   <p className="text-label font-normal text-[var(--rd-soft)]">{byline(b)}{b.year ? `, ${b.year}` : ''}</p>
                 </div>
               ) : null}
-              <h2 className="mb-[1em] break-words text-center text-[1.35em] font-bold leading-snug">{shown.title}</h2>
+              {plain ? <h2 className="break-words px-5 pt-8 text-center text-[1.35em] font-bold leading-snug">{shown.title}</h2> : <ChapterOpening title={shown.title} lang={b.lang} n={place.part} of={b.parts} words={b.contents[place.part]?.words ?? 0} arts={arts} />}
+              <div className="rd-text">
               <div ref={text} data-testid="reader-text" className="break-words">
                 {shown.blocks.map((x, i) => {
                   const found = place.letter ?? (place.hit ? place.at * starts.all : -1);
                   const from = starts.list[i]!;
-                  return <div key={i} data-from={from} className={cn('flow-root', from <= found && found < from + learnLetters(x) && 'lh-found')}><Block b={x} from={from} notes={ofPart} onNote={openNote} /></div>;
+                  const card = x.t === 'q' || x.t === 'v';
+                  const words = i || x.t !== 'p' ? '' : x.s.join('');
+                  const drop = dropsCap(words);
+                  return <div key={i} data-from={from} data-card={card ? x.t : undefined} data-first={card && shown.blocks[i - 1]?.t !== x.t ? '' : undefined} data-last={card && shown.blocks[i + 1]?.t !== x.t ? '' : undefined} data-cap={drop ? 'yes' : undefined} data-lead={words.length > 80 && !drop && !LATIN.test(words) ? 'yes' : undefined} className={cn('flow-root', from <= found && found < from + learnLetters(x) && 'lh-found')}>{spots.has(i) ? <SmallPicture art={arts[(2 + i) % arts.length]!} /> : null}<Block b={x} from={from} notes={ofPart} onNote={openNote} /></div>;
                 })}
               </div>
+              <ChapterEnd aid={shown.aid ?? null} lang={b.lang} n={place.part} of={b.parts} next={b.contents[place.part + 1]?.title ?? null} plain={plain} arts={arts.slice(1)} onNext={() => { leaf.turn(rtl ? -1 : 1); toPart(place.part + 1); }} onWrite={(q) => begin('part', `${q}\n`)} />
               {place.part + 1 === b.parts ? (
                 <p className="mt-[3em] border-t border-[var(--rd-edge)] pt-[1em] text-center text-[0.8em] text-[var(--rd-soft)]">
                   The end. {b.rules.copy ? `${LEARN_LICENCES[b.licence].name}. ${b.credit}` : 'Public domain text; our own edition for reading here.'}
                 </p>
               ) : null}
+              </div>
             </article>
           )}
         </div>
+        {leaf.view}
+        </div>
         {panel ? (
-          <Side title={{ contents: 'Contents', search: 'Search in this book', marks: 'Bookmarks', notes: 'Highlights and notes', look: 'Letters and colours' }[panel]} onClose={() => setPanel(null)}>
+          <Side title={{ contents: 'Contents', search: 'Search in this book', marks: 'Bookmarks', look: 'Letters and colours' }[panel]} onClose={() => setPanel(null)}>
             {panel === 'contents' ? (
               <>
                 <Button size="sm" variant="ghost" className="mb-2 text-inherit hover:bg-[var(--rd-edge)] hover:text-inherit sm:hidden" onClick={() => setPanel('marks')}><Bookmark aria-hidden /> Bookmarks ({marks.length})</Button>
                 <ol>
                   {b.contents.map((c) => (
                     <li key={c.n}>
-                      <Line on={c.n === place.part} onClick={() => toPart(c.n)}>{c.title}</Line>
+                      <Line on={c.n === place.part} onClick={() => toPart(c.n)}>
+                        <span className="flex items-start gap-2">
+                          <span className="min-w-0 flex-1">{c.title}<span className="block text-meta font-normal text-[var(--rd-soft)]">Page {learnPageAt(b.contents, c.n, 0)}, {learnMinutes(c.words)} min</span></span>
+                          {read.has(c.n) ? <CircleCheck role="img" aria-label="Read" className="mt-0.5 size-5 shrink-0 text-[var(--rd-strong)]" /> : null}
+                        </span>
+                      </Line>
                     </li>
                   ))}
                 </ol>
@@ -487,6 +570,7 @@ function Open({
                         <span className="block text-meta text-[var(--rd-soft)]">{b.contents[m.part]?.title}</span>
                         <span className="line-clamp-2">{m.text || 'Bookmark'}</span>
                       </Line>
+                      <button type="button" className={tool} aria-label="Write a note here" title="Write a note here" data-testid="mark-note" onClick={() => { wanted.current = true; toPart(m.part, m.at); }}><NotebookPen aria-hidden /></button>
                       <button type="button" className={tool} aria-label="Remove this bookmark" onClick={() => void unmark(m)}><Trash2 aria-hidden /></button>
                     </li>
                   ))}
@@ -494,19 +578,6 @@ function Open({
               ) : (
                 <p className="p-2 text-label font-normal">Press the bookmark at the top to keep the place you are at.</p>
               )
-            ) : panel === 'notes' ? (
-              <>
-                <div className="mb-3 grid grid-cols-2 gap-2 p-1">
-                  {([['words', 'Mark this paragraph'], ['page', 'Note on this page'], ['part', 'Note on this chapter'], ['all', 'Note on the book']] as const).map(([scope, label]) => (
-                    <button key={scope} type="button" disabled={!shown} data-testid={`note-on-${scope}`} onClick={() => write(scope)} className="min-h-11 rounded-xl border border-[var(--rd-edge)] px-2 py-1.5 text-label font-normal hover:bg-[var(--rd-edge)]">{label}</button>
-                  ))}
-                </div>
-                {notes.list.length ? (
-                  <NoteList notes={notes.list} soft="text-[var(--rd-soft)]" onEdit={openNote} onOpen={(n) => toPart(n.part, 0, undefined, n.from)} />
-                ) : (
-                  <p className="p-2 text-label font-normal">Mark words in the text, then pick a colour or write a note. Only you can see them.</p>
-                )}
-              </>
             ) : panel === 'search' ? (
               <Find id={b.id} onOpen={(f) => toPart(f.part, f.at, f.hit)} />
             ) : (
@@ -518,6 +589,14 @@ function Open({
                     </button>
                   ))}
                 </Choice>
+                <div role="group" aria-label="Page design">
+                  <p className="mb-1.5">Page design</p>
+                  <div className="grid grid-cols-4 gap-2">
+                    {(Object.keys(DESIGNS) as Design[]).map((d) => (
+                      <button key={d} type="button" aria-pressed={set.design === d} onClick={() => change({ design: d })} data-testid={`design-${d}`} style={sample(b, d)} className={cn('flex h-16 items-end justify-center rounded-xl border-2 p-1 text-center text-meta font-medium leading-tight', set.design === d ? 'border-current outline-2 outline-offset-2 outline-[var(--rd-ink)]' : 'border-transparent')}>{DESIGNS[d].name}</button>
+                    ))}
+                  </div>
+                </div>
                 <Step label="Size of the letters" value={`${SIZES[set.size]}`} down={set.size > 0 ? () => change({ size: set.size - 1 }) : null} up={set.size < SIZES.length - 1 ? () => change({ size: set.size + 1 }) : null} />
                 <Step label="Space between lines" value={`${SPACES[set.space]}`} down={set.space > 0 ? () => change({ space: set.space - 1 }) : null} up={set.space < SPACES.length - 1 ? () => change({ space: set.space + 1 }) : null} />
                 <Choice label="Margins">
@@ -530,28 +609,30 @@ function Open({
                     <button key={l} type="button" aria-pressed={set.serif === v} onClick={() => change({ serif: v })} className={cn('h-12 flex-1 rounded-xl border-2', f, set.serif === v ? 'border-current' : 'border-[var(--rd-edge)]')}>{l}</button>
                   ))}
                 </Choice>
-                <p className="text-meta font-normal text-[var(--rd-soft)]">Now: {name}. Arrow keys turn the page.{b.rules.copy ? '' : ' Copying, printing and downloading are switched off here.'}</p>
+                <p className="text-meta font-normal text-[var(--rd-soft)]">Now: {LOOKS[set.look][0]}, {DESIGNS[set.design].name}. Arrow keys turn the page.{b.rules.copy ? '' : ' Copying, printing and downloading are switched off here.'}</p>
               </div>
             )}
           </Side>
         ) : null}
+        <Notepad title={b.title} notes={notes} sheets={sheets} size={pad} dark={set.look === 'dark'} here={spotOf} onSize={setPad} onEdit={openNote} onOpen={(n) => toPart(n.part, 0, undefined, n.from)} />
+        {pad === 'min' && !panel ? <PadPill n={notes.list.filter((n) => n.text).length} onOpen={() => setPad('side')} /> : null}
         {said ? <p role="status" className="absolute bottom-4 left-1/2 z-30 max-w-[90%] truncate -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--rd-ink)] px-5 py-2 text-label text-[var(--rd-paper)]">{said}</p> : null}
       </div>
 
-      {picked && !draft ? <PickedTools picked={picked} onInk={highlight} onNote={() => write('words')} onClose={drop} /> : null}
+      {picked && !draft ? <PickedTools picked={picked} onInk={highlight} onNote={write} onClose={drop} /> : null}
       {draft ? <NoteSheet draft={draft} notes={notes} onClose={() => setDraft(null)} onSaid={setSaid} /> : null}
       {opening ? <Opening book={b} onDone={() => setOpening(false)} /> : null}
 
       <footer className="border-t border-[var(--rd-edge)]">
         <div role="progressbar" aria-label="How far you are in the book" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="h-1 bg-[var(--rd-edge)]">
-          <div className="h-full bg-[var(--rd-soft)]" style={{ width: `${percent}%` }} />
+          <div className="h-full rounded-e-full bg-[var(--rd-strong)]" style={{ width: `${percent}%` }} />
         </div>
         <div className="flex items-center justify-between gap-2 px-2 py-1">
           <button type="button" className={cn(tool, 'w-auto gap-1 px-3 text-label')} disabled={!place.part && !now} onClick={() => turn(-1)} data-testid="reader-prev">
             <ChevronLeft aria-hidden /> <span className="max-sm:sr-only">Previous page</span>
           </button>
           <p className="min-w-0 truncate text-center text-meta font-normal tabular-nums text-[var(--rd-soft)]" data-testid="reader-place">
-            {b.parts > 1 ? `Chapter ${place.part + 1} of ${b.parts}, ` : ''}{percent}%
+            Page {learnPageAt(b.contents, place.part, now)} of {learnPages(b.contents)}, {percent}%
           </p>
           <button type="button" className={cn(tool, 'w-auto gap-1 px-3 text-label')} disabled={place.part + 1 === b.parts && now >= 1} onClick={() => turn(1)} data-testid="reader-next">
             <span className="max-sm:sr-only">Next page</span> <ChevronRight aria-hidden />

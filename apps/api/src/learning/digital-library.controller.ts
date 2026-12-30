@@ -82,6 +82,16 @@ export class DigitalLibraryController {
   part(@Param('id') id: string, @Param('n') n: string) {
     return this.lib.part(id, n);
   }
+  /** Key points, words and a question for the end of a chapter; an empty one takes them away. */
+  @Put('books/:id/parts/:n/aid')
+  aid(
+    @Param('id') id: string,
+    @Param('n') n: string,
+    @Body() body: unknown,
+    @Headers('x-madp-actor') by?: string,
+  ) {
+    return this.lib.aid(id, n, body, actor(by));
+  }
   /** A piece of a book's file: servers in between may refuse one large upload. */
   @Post('books/:id/pieces/:n')
   @HttpCode(200)

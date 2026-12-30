@@ -277,6 +277,28 @@ describe('MADP’s admins', () => {
     expect(JSON.stringify(shown)).not.toMatch(/Asha|madp|"by"|permission/i);
   });
 
+  it('write key points for a chapter, which readers see and which never touch the text', async () => {
+    const path = `/books/${id}/parts/1/aid`;
+    const aid = {
+      points: ['दोस्ती से बड़ा न्याय है।'],
+      words: [{ word: 'पंच', means: 'गाँव का न्यायाधीश' }],
+      question: 'आप क्या करते?',
+    };
+    const before = (await me<LearnBookPart>('GET', `books/${id}/parts/1`)).body;
+    expect(before.aid).toBeNull();
+    const r = await admin<LibraryBookPage>('PUT', path, aid);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.contents.map((c) => c.aid)).toEqual([false, true]);
+    expect(r.body.log[0]).toMatchObject({ action: 'key points saved', detail: 'भाग २' });
+    const now = (await me<LearnBookPart>('GET', `books/${id}/parts/1`)).body;
+    expect(now).toEqual({ ...before, aid });
+    expect((await admin('PUT', path, { points: ['x'.repeat(301)] })).status).toBe(400);
+    expect((await admin('PUT', `/books/${id}/parts/9/aid`, aid)).status).toBe(404);
+    // Only MADP writes them.
+    const other = await api(h, 'PUT', `/v1/panel-network/admin/library${path}`, { token: mia.accessToken, body: aid }); // prettier-ignore
+    expect([401, 403]).toContain(other.status);
+  });
+
   it('replace the file, and every highlight, note, bookmark and place stays', async () => {
     const quote = 'पंच में परमेश्वर वास करते हैं।';
     const part = (await me<LearnBookPart>('GET', `books/${id}/parts/1`)).body;
@@ -284,6 +306,9 @@ describe('MADP’s admins', () => {
     const from = text.indexOf(quote);
     const n = await me<LearnNote>('POST', 'notes', { kind: 'book', item: id, part: 1, scope: 'words', from, to: from + quote.length, text: 'सबसे सुंदर पंक्ति' }); // prettier-ignore
     expect(n.status, JSON.stringify(n.body)).toBe(200 + (n.status % 100));
+    expect(n.body.page).toBe(2);
+    await me('POST', `library/${id}/progress`, { part: 0, at: 1 });
+    await me('POST', `library/${id}/progress`, { part: 0, at: 1 });
     await me('POST', `library/${id}/progress`, { part: 1, at: 0.5 });
     await me('POST', `library/${id}/marks`, { part: 0, at: 0.9, text: 'खाला ने कहा' });
     const r = await send<{ book: LibraryBookPage }>(`/books/${id}/file?format=html`, Buffer.from(`<html><body><h1>नई भूमिका</h1><p>${FILL.repeat(2)}</p><h1>भाग १</h1><p>${FILL.repeat(5)}</p><p>खाला ने कहा, मेरी जायदाद लौटा दो।</p><h1>भाग २</h1><p>सुनो। ${quote}</p><p>${FILL}</p></body></html>`)); // prettier-ignore
@@ -293,10 +318,16 @@ describe('MADP’s admins', () => {
     expect(notes).toHaveLength(1);
     expect(notes[0]).toMatchObject({ part: 2, partTitle: 'भाग २', scope: 'words', text: 'सबसे सुंदर पंक्ति' }); // prettier-ignore
     const now = (await me<LearnBookPart>('GET', `books/${id}/parts/2`)).body;
+    expect(notes[0]!.page).toBe(3);
+    // What was written for a chapter went along with it.
+    expect(now.aid?.question).toBe('आप क्या करते?');
+    expect(r.body.book.contents.map((c) => c.aid)).toEqual([false, false, true]);
+    expect((await admin<LibraryBookPage>('PUT', `/books/${id}/parts/2/aid`, {})).body.contents.some((c) => c.aid)).toBe(false); // prettier-ignore
     expect(now.blocks.map((b) => b.s.join('')).join('\n').slice(notes[0]!.from, notes[0]!.to)).toBe(quote); // prettier-ignore
     const row = (await me<{ row: LearnReadingRow }>('GET', `library/${id}`)).body.row;
     expect(row.part).toBe(2);
     expect(row.marks[0]!.part).toBe(1);
+    expect(row.read).toEqual([1]);
   });
 
   it('keep the licence honest', async () => {

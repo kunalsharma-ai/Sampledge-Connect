@@ -50,7 +50,7 @@ export const LEARN_SCOPES = {
 } as const;
 export type LearnScope = keyof typeof LEARN_SCOPES;
 export const LEARN_QUOTE_MOST = 2000;
-export const LEARN_NOTE_MOST = 5000;
+export const LEARN_NOTE_MOST = 20_000;
 export const LEARN_NOTES_MOST = 5000;
 
 export const LearnNoteInputSchema = z
@@ -94,6 +94,8 @@ export interface LearnNote {
   scope: LearnScope;
   from: number;
   to: number;
+  /** Page of the book, from 1; null for an article or the whole book. Older notes have none. */
+  page?: number | null;
   /** The marked words, or the first words of the page. */
   quote: string;
   ink: LearnInk | null;
