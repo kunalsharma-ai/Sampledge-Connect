@@ -104,6 +104,8 @@ describe('links, numbers and codes between members', () => {
     'We need the form for the object',
     'नमस्ते, आप कैसे हैं?',
     'I <3 you',
+    '1a2b3c53-4416-4925-8961-77aa00bb11cc',
+    '6b348c7498123456780abaee',
     '😂😂😂 10/10',
   ])('lets %j through', (t) =>
     expect(guardText(t, { trusted: DEFAULT_TRUSTED_WEBSITES })).toBeNull(),

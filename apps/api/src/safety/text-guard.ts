@@ -273,8 +273,12 @@ export interface GuardRules {
   linksOnly?: boolean;
 }
 
+/** The app's own ids travel with the words of a form, and their digits can look like a phone number. */
+const OWN_ID = /^(?:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?=.*[a-f])[0-9a-f]{24})$/i;
+
 /** The first thing that may not be sent, or null. */
 export function guardText(text: string, rules: GuardRules): GuardHit | null {
+  if (OWN_ID.test(text)) return null;
   const t = plain(text);
   if (!rules.linksOnly) {
     const script = SCRIPT.exec(t);
