@@ -29,6 +29,11 @@ export interface AccountMergePreview {
   blocks: AccountMergeBlock[];
   undoDays: number;
 }
+/** For MADP: the persons of its own behind the two, so it can make them one as well. */
+export interface AccountPairPreview extends AccountMergePreview {
+  keepPersonIds: string[];
+  fromPersonIds: string[];
+}
 export interface AccountMergeRecord {
   id: string;
   keepUserId: string;

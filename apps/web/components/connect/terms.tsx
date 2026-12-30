@@ -34,7 +34,8 @@ export function TermsGate({ onSupport, support }: { onSupport: () => void; suppo
   const connect = useConnect()!;
   const { toast } = useToast();
   // Not in the Network yet: agreeing is joining, in one step. Who left is asked on its own page.
-  const joins = connect.state === 'waiting';
+  // Somebody with an account of their own shows with a code that it is theirs first (same-person.tsx).
+  const joins = connect.state === 'waiting' && !connect.samePerson;
   const [ticked, setTicked] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const agree = async () => {

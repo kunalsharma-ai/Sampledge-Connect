@@ -30,6 +30,7 @@ import { ConnectBrand } from './nav';
 import { PanelNewsRows, TeenPanelPopup } from './panel-news';
 import { ConnectSettings } from './settings';
 import { SupportScreen, useSupportChats } from './support';
+import { SamePerson } from './same-person';
 import { TermsGate } from './terms';
 
 /**
@@ -187,6 +188,12 @@ function Join({ left }: { left: boolean }) {
           onBack={() => setAsking(false)}
         />
       </div>
+    );
+  if (connect.samePerson)
+    return (
+      <Page>
+        <SamePerson onSupport={support.chats.length ? () => setAsking(true) : undefined} />
+      </Page>
     );
   return (
     <Page>

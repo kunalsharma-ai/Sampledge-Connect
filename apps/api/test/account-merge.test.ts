@@ -6,6 +6,7 @@ import {
   uuidv7,
   type AccountMergePreview,
   type AccountMergeRecord,
+  type AccountPairPreview,
   type AccountTwinPage,
   type Conversation,
   type ConnectionRequest,
@@ -15,7 +16,7 @@ import {
   type SamePersonSent,
   type Session,
 } from '@sampledge/contracts';
-import { api, device, startHarness, type Harness } from './harness.js';
+import { api, device, registerTenant, startHarness, type Harness } from './harness.js';
 import { MONGO_DB } from '../src/database/database.module.js';
 import { EmailKeys } from '../src/network/email-keys.service.js';
 import { NetworkTenant } from '../src/network/network-tenant.js';
@@ -397,7 +398,68 @@ describe('joining two that are both in use', () => {
   });
 });
 
+describe('a company login and an own account with one e-mail, from before', () => {
+  it('become one when the person signs in to both', async () => {
+    const work = await registerTenant(h, 'Demo Works');
+    const email = work.session.user.email!;
+    const link = (path = '', body = {}) =>
+      api<Session>(h, 'POST', `/v1/network/link${path}`, {
+        token: work.session.accessToken,
+        body: { device: device(), ...body },
+      });
+    const net = (await link()).body;
+    const friend = await signup('demo-work-friend@example.test', 'Demo Mate');
+    await befriend(net, friend);
+    const chat = await write(net, friend, 'from work');
+    // Made before the rule: the sign-up would be refused now.
+    const own = await signup('demo-work-own@example.test', 'Demo Owner');
+    const scoped = await h.app.get(NetworkTenant).scoped();
+    await scoped.users.updateOne({ _id: own.user.userId }, { $set: { email } });
+    await scoped.network_profiles.updateOne({ userId: own.user.userId }, { $set: { email } });
+    await h.app.get(EmailKeys).noteTwin(own.user.userId, net.user.userId);
+    const byAdmin = await admin<Err>('POST', 'merges', {
+      a: own.user.userId,
+      b: net.user.userId,
+      reason: 'Same person',
+    });
+    expect(byAdmin.body.error.details!.reason).toBe('work');
+    const both = await link('/existing', { email, password: PASSWORD });
+    expect(both.status, JSON.stringify(both.body)).toBe(200);
+    expect(both.body.user.userId).toBe(own.user.userId);
+    expect(await texts(both.body, chat)).toEqual([[own.user.userId, 'from work']]);
+    expect((await link()).body.user.userId).toBe(own.user.userId);
+  });
+});
+
 describe('MADP merges two people', () => {
+  it('says which persons are behind two accounts, and both open the kept one', async () => {
+    const emailKeys = ['a'.repeat(64)];
+    await provision('m3', {
+      accounts: [{ panel: 't2o', externalUserId: 'demo-t2o-m3' }],
+      emailKeys,
+    });
+    await provision('m4', {
+      accounts: [{ panel: 'mfr', externalUserId: 'demo-mfr-m4' }],
+      emailKeys,
+    });
+    const [s3, s4] = [await open('m3', 't2o'), await open('m4', 'mfr')];
+    const pair = { a: s3.user.userId, b: s4.user.userId };
+    const look = await admin<AccountPairPreview>(
+      'GET',
+      `twins/preview?${new URLSearchParams(pair)}`,
+    );
+    expect([...look.body.keepPersonIds, ...look.body.fromPersonIds].sort()).toEqual([
+      'demo-m3',
+      'demo-m4',
+    ]);
+    const r = await admin<AccountMergeRecord>('POST', 'merges', { ...pair, reason: 'Same person' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    for (const [id, panel] of [
+      ['m3', 't2o'],
+      ['m4', 'mfr'],
+    ] as const)
+      expect((await open(id, panel)).user.userId).toBe(r.body.keepUserId);
+  });
   it('keeps what the closed account did, for joining the two', async () => {
     await provision('m1', { accounts: [{ panel: 't2o', externalUserId: 'demo-t2o-m1' }] });
     await provision('m2', { accounts: [{ panel: 'mfr', externalUserId: 'demo-mfr-m2' }] });

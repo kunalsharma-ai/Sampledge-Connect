@@ -13,6 +13,8 @@ export interface EmailKeyDoc {
   userId: string;
   source: EmailKeySource;
   at: Date;
+  /** When the mailbox was last told that it already has an account. */
+  toldAt?: Date;
 }
 
 /** Two live accounts with one mailbox: from before this rule, or a panel member with an own sign-up. */
@@ -94,6 +96,21 @@ export class EmailKeys {
       if (r.modifiedCount) return null;
     }
     throw new Error('The mailbox could not be claimed');
+  }
+
+  /** Once a day: a sign-up form must not fill somebody's mailbox. */
+  async mayTell(key: string): Promise<boolean> {
+    const r = await this.keys.updateOne(
+      {
+        _id: key,
+        $or: [
+          { toldAt: { $exists: false } },
+          { toldAt: { $lt: new Date(Date.now() - 86_400_000) } },
+        ],
+      },
+      { $set: { toldAt: new Date() } },
+    );
+    return r.modifiedCount === 1;
   }
 
   /** The account gives up a mailbox (or all of them, except `keep`). */

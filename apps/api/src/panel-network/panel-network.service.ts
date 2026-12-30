@@ -33,6 +33,7 @@ import {
   UpdatePanelNetworkSettingsSchema,
   UpsertPanelSchema,
   type AccountMergePage,
+  type AccountPairPreview,
   type AccountTwinPage,
   type SamePersonSent,
   type MyConnect,
@@ -709,10 +710,18 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
       }),
     };
   }
-  async mergePreview(query: unknown) {
+  async mergePreview(query: unknown): Promise<AccountPairPreview> {
     const { a, b } = parse(AccountPairSchema, query);
     await this.assertTwins(a, b);
-    return this.merger.preview(a, b, 'admin');
+    const preview = await this.merger.preview(a, b, 'admin');
+    const people = await this.store.people.find({ userId: { $in: [a, b] } }).toArray();
+    const personsOf = (userId: string) =>
+      people.filter((p) => p.userId === userId && !p.mergedInto).map((p) => p._id);
+    return {
+      ...preview,
+      keepPersonIds: personsOf(preview.keep.userId),
+      fromPersonIds: personsOf(preview.from.userId),
+    };
   }
   async mergeByAdmin(body: unknown, by: string) {
     const { a, b, reason } = parse(MergeAccountsSchema, body);
@@ -1462,7 +1471,8 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     const doc = await this.store.people.findOne({ userId: ctx.userId, mergedInto: null });
     if (!doc) throw notFound('Person');
     if (doc.terms?.version !== version) await this.agree(doc._id, new Date(), 'sampconnect');
-    if (join && doc.state === 'waiting') return this.mine(ctx, 'join');
+    // With an account of their own, the code to it comes next (samePersonCode).
+    if (join && doc.state === 'waiting' && !(await this.twinOf(doc))) return this.mine(ctx, 'join');
     return this.me(ctx);
   }
 
