@@ -11,6 +11,7 @@ import {
   hubGameTitle,
   type GamePlayerProfile,
   type GameRewardBreakdown,
+  sameLevelLine,
   type GameRewardTable,
   type PlayerTitle,
   type RankBoard,
@@ -606,8 +607,9 @@ export function RewardTableCard({ gameId }: { gameId: string }) {
         {t.rows.map((r) => (
           <div key={r.difficulty} className="rounded-xl bg-surface-raised p-2.5 text-center">
             <div className="text-meta font-semibold">{DIFF_LABEL[r.difficulty]}</div>
-            <div className="text-title font-black tabular-nums">{r.base}</div>
-            <div className="text-meta text-text-muted">+ up to {r.bonusMax} bonus</div>
+            <div className="text-title font-black tabular-nums">
+              {r.from === r.to ? r.to : `${r.from}–${r.to}`}
+            </div>
             {r.timeLimitSec ? (
               <div className="mt-0.5 inline-flex items-center gap-1 text-meta text-text-muted">
                 <Timer className="size-3" /> beat {fmt(r.timeLimitSec)}
@@ -618,19 +620,21 @@ export function RewardTableCard({ gameId }: { gameId: string }) {
       </div>
       <ul className="mt-2 space-y-0.5 text-meta text-text-muted">
         <li>
-          Bonus for accuracy, and for finishing inside the clock when you’re at least{' '}
-          {t.minAccuracyPct}% accurate.
+          The better you play, the more it pays: right answers count, and so does time. Pass mark:{' '}
+          {t.minAccuracyPct}% right.
         </li>
-        {t.perDefeated ? (
+        {t.winBonusPct ? (
           <li className="inline-flex items-center gap-1">
-            <Swords className="size-3" /> +{t.perDefeated} for each player you beat in multiplayer.
+            <Swords className="size-3" /> +{t.winBonusPct}% for beating another player.
           </li>
         ) : null}
+        <li>{sameLevelLine(t)}</li>
         <li>
           {t.partialPct
             ? `Only a win pays; a draw pays ${t.partialPct}% of the level’s SampCoins.`
             : 'Only wins pay SampCoins.'}{' '}
-          Losing, skipping and quitting pay nothing. Up to {t.dailyCap} SC a day.
+          Losing, skipping and quitting pay nothing. Up to {t.dailyCap} SC a day and{' '}
+          {t.weeklyCap.toLocaleString('en')} SC a week from Games and Brain Arena.
         </li>
       </ul>
     </div>

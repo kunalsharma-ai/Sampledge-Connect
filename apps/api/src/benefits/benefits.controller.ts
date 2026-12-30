@@ -139,6 +139,19 @@ export class BenefitsAdminController {
   earning(@Body() body: unknown, @Headers('x-madp-actor') by?: string) {
     return this.svc.saveEarning(body, actor(by));
   }
+  @Get('rules')
+  rules() {
+    return this.svc.rules();
+  }
+  @Put('rules')
+  saveRules(@Body() body: unknown, @Headers('x-madp-actor') by?: string) {
+    return this.svc.saveRules(body, actor(by));
+  }
+  @Post('rules/simulate')
+  @HttpCode(200)
+  simulate(@Body() body: unknown) {
+    return this.svc.simulate(body);
+  }
   @Post('pictures')
   @HttpCode(200)
   async picture(@Req() req: Request) {

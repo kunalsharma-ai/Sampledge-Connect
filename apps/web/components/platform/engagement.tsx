@@ -570,7 +570,7 @@ function ActivitiesPane({ draft, change }: P) {
       <div className="grid gap-4 lg:grid-cols-2">
         <div className={box}>
           <Title>SampCoins</Title>
-          <Line title="Daily cap" body="Bonuses and games come on top.">
+          <Line title="Daily cap" body="Activities only. Games have their own limit.">
             <Num
               label="Daily cap"
               value={pts.dailyCap}
@@ -578,7 +578,30 @@ function ActivitiesPane({ draft, change }: P) {
               onChange={(v) => change((c) => void (c.points.dailyCap = v))}
             />
           </Line>
-          <Line title="Each streak day kept">
+          <Line title="Most in a week and a month" body="Everything together, with every bonus.">
+            <Num
+              label="Most SampCoins in a week"
+              value={pts.weekCap}
+              min={10}
+              max={500_000}
+              onChange={(v) => change((c) => void (c.points.weekCap = v))}
+            />
+            <Num
+              label="Most SampCoins in a month"
+              value={pts.monthCap}
+              min={10}
+              max={2_000_000}
+              onChange={(v) => change((c) => void (c.points.monthCap = v))}
+            />
+          </Line>
+          <Line title="Each day of one activity’s streak">
+            <Num
+              label="SampCoins for a day of an activity streak"
+              value={pts.otherStreakDay}
+              onChange={(v) => change((c) => void (c.points.otherStreakDay = v))}
+            />
+          </Line>
+          <Line title="Each day of the SampConnect streak">
             <Num
               label="SampCoins for a streak day"
               value={pts.streakDay}

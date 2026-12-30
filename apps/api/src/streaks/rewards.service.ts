@@ -17,7 +17,8 @@ import {
   RewardTxnQuerySchema,
   OVERALL,
   STREAK_KINDS,
-  XP_RULES,
+  rewardDifficulty,
+  ruleFor,
   addDays,
   badgeInfo,
   dayDiff,
@@ -55,6 +56,7 @@ import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { RewardLedgerDoc, StreakDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
+import { GameRewardsService } from '../games-hub/game-rewards.service.js';
 import { EngagementService } from './engagement.service.js';
 import { StreaksService, viewOf, type Owner } from './streaks.service.js';
 
@@ -107,6 +109,7 @@ export class RewardsService {
     private readonly db: TenantDb,
     private readonly streaks: StreaksService,
     private readonly engagement: EngagementService,
+    private readonly games: GameRewardsService,
   ) {
     // Finish credits and redemptions left pending, in the streaks sweep (one replica, locked).
     this.streaks.afterSweep = (now) => this.reconcile(now);
@@ -286,27 +289,30 @@ export class RewardsService {
       progress: null,
       ref: { kind: 'item', id: r._id },
     }));
+    const gameRules = await this.games.config();
     for (const g of unfinished) {
       const game = HUB_GAME_BY_ID[g.game];
-      if (!game) continue;
+      const rule = ruleFor(gameRules, g.game);
+      if (!game || !rule.enabled) continue;
+      const pays = rule.base[rewardDifficulty(g.difficulty)];
       pendingItems.push({
         id: `game:${g._id}`,
         title: `${game.title} (unfinished)`,
         emoji: game.emoji,
-        points: XP_RULES.game + XP_RULES.gameWin,
+        points: pays,
         reason:
           'SampCoins are credited only when you win or solve it and the server checked the game.',
-        next: `Resume ${game.title} and win it for ${XP_RULES.game + XP_RULES.gameWin} SC or more. Leaving or losing pays nothing.`,
+        next: `Resume ${game.title} and win it: ${pays} SC for a good result on this level, more or less by how you play. Leaving or losing pays nothing.`,
         progress: g.progress?.pct != null ? { done: Math.round(g.progress.pct), goal: 100 } : null,
         ref: { kind: 'game', id: g._id },
       });
     }
     const expiredItems: ExpiredReward[] = overCap.map((c) => ({
       id: `cap:${c._id}`,
-      title: `Over the daily cap on ${c._id}`,
+      title: `Over a limit on ${c._id}`,
       emoji: '⌛',
       points: c.points,
-      reason: `${c.count} reward${c.count === 1 ? '' : 's'} came after the ${cfg.points.dailyCap}-SampCoin daily cap was reached, so ${c.points} SC were not credited.`,
+      reason: `${c.count} reward${c.count === 1 ? '' : 's'} came after a limit for the day, week or month was reached, so ${c.points} SC were not credited.`,
       day: c._id,
       ref: null,
     }));
@@ -1146,6 +1152,7 @@ export class RewardsService {
         milestonesFor(v, earned, byKind.get(v.kind)?.lost?.day ?? null, today, {
           restoreDays: cfg.recovery.windowDays,
           ranks: cfg.ranks,
+          milestones: cfg.points.milestones,
         }),
       ),
       history: kinds

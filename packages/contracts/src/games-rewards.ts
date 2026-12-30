@@ -4,8 +4,8 @@ import { DIFFICULTIES, type Difficulty } from './games-solo.js';
 import { HUB_GAMES, HUB_GAME_BY_ID } from './games-hub.js';
 
 /**
- * Game rewards (docs/games-hub.md → Rewards): predefined points for every game by difficulty,
- * with performance, time and accuracy bonuses. One rewards system: what a finished game earns
+ * Game rewards (docs/games-hub.md → Rewards): SampCoins for every game by level and by how well it
+ * was played. One rewards system: what a finished game earns
  * here is what lands in the rewards wallet (category "game") and on the games leaderboards.
  * Console admins change the numbers (Console → Game rewards) without code; a change applies
  * from its effective date and never touches points already earned.
@@ -14,71 +14,44 @@ import { HUB_GAMES, HUB_GAME_BY_ID } from './games-hub.js';
 export const REWARD_DIFFICULTIES = DIFFICULTIES;
 export type RewardDifficulty = Difficulty;
 
-/**
- * Versions saved before the six levels (2026-12-18) only hold easy, medium and hard: the new
- * levels are filled from those (beginner half of easy, expert 1.6× and impossible 3× hard), so
- * old versions keep reading and paying the same for the three old levels.
- */
-const fillLevels =
-  (seconds: boolean) =>
-  (v: unknown): unknown => {
-    if (!v || typeof v !== 'object') return v;
-    const o = { ...(v as Record<string, number | null | undefined>) };
-    const scale = (x: number | null | undefined, f: number) =>
-      x == null
-        ? null
-        : seconds
-          ? Math.max(10, Math.round(x * f))
-          : Math.min(1000, Math.round(x * f));
-    if (o.beginner === undefined) o.beginner = scale(o.easy, seconds ? 1.3 : 0.5);
-    if (o.expert === undefined) o.expert = scale(o.hard, seconds ? 0.8 : 1.6);
-    if (o.impossible === undefined) o.impossible = scale(o.hard, seconds ? 0.6 : 3);
-    return o;
-  };
 const points = z.number().int().min(0).max(1000);
-const PerDifficulty = z.preprocess(
-  fillLevels(false),
-  z.object({
-    beginner: points,
-    easy: points,
-    medium: points,
-    hard: points,
-    expert: points,
-    impossible: points,
-  }),
-);
+const percent = z.number().int().min(100).max(300);
+const perLevel = <T extends z.ZodType>(x: T) =>
+  z.object({ beginner: x, easy: x, medium: x, hard: x, expert: x, impossible: x });
 export type PerDifficulty = Record<Difficulty, number>;
-const limit = z.number().int().min(10).max(86_400).nullable();
-const PerDifficultySeconds = z.preprocess(
-  fillLevels(true),
-  z.object({
-    beginner: limit,
-    easy: limit,
-    medium: limit,
-    hard: limit,
-    expert: limit,
-    impossible: limit,
-  }),
-);
+const PerDifficultySeconds = perLevel(z.number().int().min(10).max(86_400).nullable());
 
+/** The rule for every game: SampCoins = level × how well it was played. */
 export const GameRewardRuleSchema = z.object({
   enabled: z.boolean(),
-  /** Points for completing (solo) or winning (versus) at each difficulty. */
-  base: PerDifficulty,
-  /** Most extra points for performance (accuracy, score, beating the clock). */
-  bonusMax: PerDifficulty,
-  /** Beat this time for the time bonus (null = no time bonus at that level). */
-  timeLimitSec: PerDifficultySeconds,
-  /** Share of the bonus that comes from time (the rest from accuracy), 0-100. */
+  /** SampCoins for completing (solo) or winning (versus) at each level. */
+  base: perLevel(points),
+  /** What a win that only just passed pays, as a percent of the level. */
+  minPct: z.number().int().min(0).max(100),
+  /** What a perfect win pays, as a percent of the level. */
+  maxPct: perLevel(percent),
+  /** Share of "how well" that comes from time (the rest from accuracy), 0-100. */
   timeSharePct: z.number().int().min(0).max(100),
-  /** Accuracy below this (percent) earns no time bonus: speed alone isn't rewarded. */
+  /** The pass mark: a win with fewer right answers than this (percent) pays nothing. */
   minAccuracyPct: z.number().int().min(0).max(100),
-  /** Points for each player of a draw, as a percent of base (0 = none). A loss never pays. */
+  /** SampCoins for each player of a draw, as a percent of the level (0 = none). A loss never pays. */
   partialPct: z.number().int().min(0).max(100),
-  /** Multiplayer: extra points per player beaten, up to bonusMax. */
-  perDefeated: z.number().int().min(0).max(100),
+  /** Extra for a win against people, as a percent of the level. */
+  winBonusPct: z.number().int().min(0).max(200),
 });
-export type GameRewardRule = z.infer<typeof GameRewardRuleSchema>;
+/** A game's own changes to that rule. */
+export const GameOwnRuleSchema = z.object({
+  enabled: z.boolean(),
+  /** Of what the levels pay, as a percent: 100 = the same as every game. */
+  sharePct: z.number().int().min(0).max(300),
+  /** Its own clock for the time part (null = no clock on that level; absent = the usual length). */
+  timeLimitSec: PerDifficultySeconds.optional(),
+});
+export type GameOwnRule = z.infer<typeof GameOwnRuleSchema>;
+/** The rule of one game, everything filled in. */
+export type GameRewardRule = z.infer<typeof GameRewardRuleSchema> & {
+  timeLimitSec: Record<Difficulty, number | null>;
+};
 
 export const GameRewardEventSchema = z.object({
   id: z
@@ -100,12 +73,18 @@ export type GameRewardEvent = z.infer<typeof GameRewardEventSchema>;
 
 export const GameRewardConfigSchema = z
   .object({
-    /** Rule for every game without its own. */
+    /** The rule for every game. */
     defaults: GameRewardRuleSchema,
-    /** Per game rules (whole rule; absent = defaults). */
-    games: z.record(z.string().max(40), GameRewardRuleSchema),
-    /** Most game points one person can earn in a day (their own cap, apart from other XP). */
+    /** Games that differ from it. */
+    games: z.record(z.string().max(40), GameOwnRuleSchema),
+    /** Most SampCoins from Games and Brain Arena together in a day and in a week (from Monday). */
     dailyCap: z.number().int().min(10).max(100_000),
+    weeklyCap: z.number().int().min(10).max(500_000),
+    /** Paid wins in 24 hours on the same level of the same game: in full, then half, then none. */
+    fullWins: z.number().int().min(1).max(100),
+    halfWins: z.number().int().min(0).max(100),
+    /** Paid matches in 24 hours between the same players. */
+    groupMatches: z.number().int().min(1).max(100),
     events: z.array(GameRewardEventSchema).max(50),
   })
   .superRefine((c, ctx) => {
@@ -123,16 +102,21 @@ export const GameRewardConfigSchema = z
         if (!HUB_GAME_BY_ID[g])
           ctx.addIssue({ code: 'custom', path: ['events'], message: `Unknown game ${g}` });
     }
-    const check = (r: GameRewardRule, where: string) => {
-      if (DIFFICULTIES.some((d, i) => i > 0 && r.base[d] < r.base[DIFFICULTIES[i - 1]!]))
-        ctx.addIssue({
-          code: 'custom',
-          path: [where],
-          message: `${where}: base SampCoins must not drop from Beginner up to Impossible`,
-        });
-    };
-    check(c.defaults, 'defaults');
-    for (const [id, r] of Object.entries(c.games)) check(r, id);
+    if (c.weeklyCap < c.dailyCap)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['weeklyCap'],
+        message: 'The limit for a week must be at least the limit for a day',
+      });
+    const r = c.defaults;
+    const rises = (of: (d: Difficulty) => number) =>
+      DIFFICULTIES.every((d, i) => i === 0 || of(d) >= of(DIFFICULTIES[i - 1]!));
+    if (!rises((d) => r.base[d]) || !rises((d) => r.base[d] * r.maxPct[d]))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['defaults'],
+        message: 'A harder level must not pay less than an easier one',
+      });
   });
 export type GameRewardConfig = z.infer<typeof GameRewardConfigSchema>;
 
@@ -171,23 +155,16 @@ export interface GameRewardReportRow {
   points: number;
 }
 
-/** Kunal's starting table (Easy 10 + up to 5, Medium 25 + up to 15, Hard 50 + up to 30). */
-export const DEFAULT_GAME_REWARD_RULE: GameRewardRule = {
+/** Kunal's table of 2026-12-30 (Easy 5 to Impossible 80); Beginner is Claude's. */
+export const DEFAULT_GAME_REWARD_RULE: z.infer<typeof GameRewardRuleSchema> = {
   enabled: true,
-  base: { beginner: 5, easy: 10, medium: 25, hard: 50, expert: 80, impossible: 150 },
-  bonusMax: { beginner: 3, easy: 5, medium: 15, hard: 30, expert: 45, impossible: 80 },
-  timeLimitSec: {
-    beginner: null,
-    easy: null,
-    medium: null,
-    hard: null,
-    expert: null,
-    impossible: null,
-  },
+  base: { beginner: 3, easy: 5, medium: 12, hard: 25, expert: 45, impossible: 80 },
+  minPct: 50,
+  maxPct: { beginner: 100, easy: 100, medium: 120, hard: 140, expert: 150, impossible: 150 },
   timeSharePct: 40,
-  minAccuracyPct: 60,
+  minAccuracyPct: 40,
   partialPct: 20,
-  perDefeated: 5,
+  winBonusPct: 25,
 };
 
 /** Rough minutes of a game ("10 min", "45 s", "20+ min") → seconds. */
@@ -197,41 +174,113 @@ function typicalSeconds(minutes: string): number | null {
   return Number(m[1]) * (m[2] === 's' ? 1 : 60);
 }
 
+const NO_CLOCK: GameRewardRule['timeLimitSec'] = {
+  beginner: null,
+  easy: null,
+  medium: null,
+  hard: null,
+  expert: null,
+  impossible: null,
+};
 /**
- * The built-in rule for a game: the table above, with time limits from the game's usual length
- * (beginner 2.5×, easy twice as long, medium 1.5×, hard as listed, expert 0.8×, impossible
- * 0.6×) for single-player games.
+ * Games that last as long as they last (surviving, a fixed round, points to collect): being quicker is
+ * no better play there, so they have no clock.
  */
-export function defaultRuleFor(gameId: string): GameRewardRule {
+const OWN_LENGTH: ReadonlySet<HubCategory> = new Set([
+  'adventure',
+  'sports',
+  'style',
+  'arcade',
+  'arcade3d',
+]);
+const FIXED_ROUND = new Set([
+  'rapidfire',
+  'quickmath',
+  'reaction',
+  'oddone',
+  'sequence',
+  'merge',
+  'blockfit',
+  'blockdrop',
+]);
+/**
+ * The clock of a single-player game, from its usual length: beginner 2.5×, easy twice as long,
+ * medium 1.5×, hard as listed, expert 0.8×, impossible 0.6×.
+ */
+export function usualClock(gameId: string): GameRewardRule['timeLimitSec'] {
   const g = HUB_GAME_BY_ID[gameId];
-  const t = g && g.solo ? typicalSeconds(g.minutes) : null;
-  return {
-    ...DEFAULT_GAME_REWARD_RULE,
-    timeLimitSec: t
-      ? {
-          beginner: Math.round(t * 2.5),
-          easy: Math.round(t * 2),
-          medium: Math.round(t * 1.5),
-          hard: Math.max(10, Math.round(t)),
-          expert: Math.max(10, Math.round(t * 0.8)),
-          impossible: Math.max(10, Math.round(t * 0.6)),
-        }
-      : DEFAULT_GAME_REWARD_RULE.timeLimitSec,
-  };
+  const paced = g?.solo && !OWN_LENGTH.has(g.category) && !FIXED_ROUND.has(gameId);
+  const t = paced ? typicalSeconds(g.minutes) : null;
+  const at = (x: number) => Math.max(10, Math.round(t! * x));
+  return t
+    ? {
+        beginner: at(2.5),
+        easy: at(2),
+        medium: at(1.5),
+        hard: at(1),
+        expert: at(0.8),
+        impossible: at(0.6),
+      }
+    : NO_CLOCK;
 }
 
 export const DEFAULT_GAME_REWARD_CONFIG: GameRewardConfig = {
   defaults: DEFAULT_GAME_REWARD_RULE,
-  games: Object.fromEntries(
-    HUB_GAMES.filter((g) => g.solo).map((g) => [g.id, defaultRuleFor(g.id)]),
-  ),
-  dailyCap: 600,
+  games: {},
+  dailyCap: 250,
+  weeklyCap: 1200,
+  fullWins: 3,
+  halfWins: 3,
+  groupMatches: 3,
   events: [],
 };
 
-export function ruleFor(config: GameRewardConfig, gameId: string): GameRewardRule {
-  return config.games[gameId] ?? config.defaults;
+/**
+ * A saved version as this server reads it. Versions from before the rebuild of 2026-12-30 had other
+ * numbers per game (a win paid up to three times as much, whatever the play): the new table takes
+ * their place, and the games that were switched off and the events stay.
+ */
+export function readGameRewardConfig(saved: unknown): GameRewardConfig {
+  const ok = GameRewardConfigSchema.safeParse(saved);
+  if (ok.success) return ok.data;
+  const s = (saved ?? {}) as {
+    games?: Record<string, { enabled?: boolean }>;
+    events?: unknown[];
+  };
+  return {
+    ...DEFAULT_GAME_REWARD_CONFIG,
+    games: Object.fromEntries(
+      Object.entries(s.games ?? {})
+        .filter(([id, r]) => HUB_GAME_BY_ID[id] && r?.enabled === false)
+        .map(([id]) => [id, { enabled: false, sharePct: 100 }]),
+    ),
+    events: (s.events ?? []).flatMap((e) => {
+      const x = GameRewardEventSchema.safeParse(e);
+      return x.success && x.data.games.every((g) => HUB_GAME_BY_ID[g]) ? [x.data] : [];
+    }),
+  };
 }
+
+export function ruleFor(config: GameRewardConfig, gameId: string): GameRewardRule {
+  const own = config.games[gameId];
+  const r = config.defaults;
+  const share = own?.sharePct ?? 100;
+  return {
+    ...r,
+    enabled: r.enabled && own?.enabled !== false,
+    base:
+      share === 100
+        ? r.base
+        : (Object.fromEntries(
+            DIFFICULTIES.map((d) => [d, Math.round((r.base[d] * share) / 100)]),
+          ) as PerDifficulty),
+    timeLimitSec: own?.timeLimitSec ?? usualClock(gameId),
+  };
+}
+
+/** Percent of the reward that is still paid after `paid` paid wins on the same level in 24 hours. */
+export const repeatPct = (c: Pick<GameRewardConfig, 'fullWins' | 'halfWins'>, paid: number) =>
+  paid < c.fullWins ? 100 : paid < c.fullWins + c.halfWins ? 50 : 0;
 
 /** The difficulty a game is rewarded at (rooms and games without levels count as medium). */
 export function rewardDifficulty(d: Difficulty | null | undefined): RewardDifficulty {
@@ -251,13 +300,18 @@ export interface GameRewardInput {
   elapsedMs: number;
   /** Multiplayer: players beaten. */
   defeated: number;
+  /** Paid results on the same level of the same game in the last 24 hours. */
+  paidBefore?: number;
   at: Date;
 }
 export interface GameRewardBreakdown {
   total: number;
+  /** For the level: what a win that only just passed pays. */
   base: number;
+  /** On top, for accuracy and for time. */
   accuracy: number;
   time: number;
+  /** For winning against people. */
   defeated: number;
   partial: number;
   eventPct: number | null;
@@ -268,9 +322,10 @@ export interface GameRewardBreakdown {
 }
 
 /**
- * What one finished game earns. Only a win (or a puzzle solved) and a draw pay: a game that was
- * lost, skipped through or left earns nothing, whatever the rules saved earlier say. The time bonus
- * needs good accuracy.
+ * What one finished game earns: the level × how well it was played. Only a win (or a puzzle solved)
+ * and a draw pay: a game that was lost, skipped through or left earns nothing, whatever the rules
+ * say. Nothing is given for what isn't known: a game without a count of right answers is
+ * measured by its clock alone, and one with neither (a match) pays the plain level.
  */
 export function computeGameReward(
   config: GameRewardConfig,
@@ -279,49 +334,67 @@ export function computeGameReward(
   const rule = ruleFor(config, x.game);
   const d = rewardDifficulty(x.difficulty);
   const none = (why: string) => noGameReward(why, x.difficulty);
+  const solo = x.mode === 'solo' || x.mode === 'daily';
   if (!rule.enabled) return none('Rewards are off for this game.');
   if (!x.done) return none('Games left before the end earn no SampCoins.');
-  const base = rule.base[d];
-  const bonusMax = rule.bonusMax[d];
+  const level = rule.base[d];
   const lines: string[] = [];
-  let b = 0;
-  let acc = 0;
+  let base = 0;
+  let accuracy = 0;
   let time = 0;
-  let def = 0;
+  let defeated = 0;
   let partial = 0;
-  const success = x.won || (x.mode === 'solo' && x.done && x.won);
-  if (success) {
-    b = base;
-    lines.push(
-      `${base} SC for ${x.mode === 'solo' || x.mode === 'daily' ? 'completing' : 'winning'} on ${d}`,
-    );
-    const a = x.accuracy === null ? 1 : Math.max(0, Math.min(1, x.accuracy));
-    const timeShare = rule.timeSharePct / 100;
-    acc = Math.round(bonusMax * (1 - timeShare) * a);
-    if (acc) lines.push(`${acc} for accuracy (${Math.round(a * 100)}%)`);
-    const limit = rule.timeLimitSec[d];
-    if (limit && a * 100 >= rule.minAccuracyPct) {
-      const secs = x.elapsedMs / 1000;
-      if (secs <= limit) {
-        time = Math.round(bonusMax * timeShare * (1 - secs / limit / 2));
-        if (time) lines.push(`${time} for beating the ${fmtLimit(limit)} clock`);
-      }
+  if (x.won) {
+    const people = !solo && x.mode !== 'computer';
+    const right = x.accuracy === null ? null : Math.max(0, Math.min(1, x.accuracy));
+    if (right !== null && right * 100 < rule.minAccuracyPct)
+      return none(
+        `No SampCoins: ${Math.round(right * 100)}% right, and this game pays from ${rule.minAccuracyPct}%.`,
+      );
+    const limit = people ? null : rule.timeLimitSec[d];
+    // Half the time or less is the full time part; the whole time or more is none of it.
+    const fast =
+      limit === null ? null : Math.max(0, Math.min(1, 2 * (1 - x.elapsedMs / 1000 / limit)));
+    const known = right !== null || fast !== null;
+    const low = known ? Math.min(rule.minPct, 100) : 100;
+    base = Math.round((level * low) / 100);
+    lines.push(`${base} SC for ${solo ? 'completing' : 'winning'} on ${d}`);
+    if (known) {
+      const room = Math.round((level * rule.maxPct[d]) / 100) - base;
+      const timeShare = fast === null ? 0 : right === null ? 1 : rule.timeSharePct / 100;
+      accuracy = Math.round(room * (1 - timeShare) * (right ?? 0));
+      time = Math.min(room - accuracy, Math.round(room * timeShare * (fast ?? 0)));
+      if (accuracy) lines.push(`${accuracy} for accuracy (${Math.round(right! * 100)}%)`);
+      if (time) lines.push(`${time} for beating the ${fmtLimit(limit!)} clock`);
     }
-    if (x.defeated > 0 && rule.perDefeated) {
-      def = Math.min(bonusMax, x.defeated * rule.perDefeated);
-      lines.push(`${def} for beating ${x.defeated} player${x.defeated === 1 ? '' : 's'}`);
+    if (people && x.defeated > 0) {
+      defeated = Math.round((level * rule.winBonusPct) / 100);
+      if (defeated)
+        lines.push(
+          `${defeated} for beating ${x.defeated === 1 ? 'a player' : `${x.defeated} players`}`,
+        );
     }
   } else if (x.draw) {
-    partial = Math.round((base * rule.partialPct) / 100);
-    if (partial) lines.push(`${partial} for a draw (${rule.partialPct}% of ${base})`);
+    partial = Math.round((level * rule.partialPct) / 100);
+    if (partial) lines.push(`${partial} for a draw (${rule.partialPct}% of ${level})`);
     else lines.push('A draw pays no SampCoins at this game.');
   } else
     lines.push(
-      x.mode === 'solo' || x.mode === 'daily'
-        ? 'No SampCoins: the goal of this game was not reached.'
-        : 'No SampCoins without a win.',
+      solo ? 'No SampCoins: the goal of this game was not reached.' : 'No SampCoins without a win.',
     );
-  let total = b + Math.min(bonusMax, acc + time + def) + partial;
+  let total = base + accuracy + time + defeated + partial;
+  const again = repeatPct(config, x.paidBefore ?? 0);
+  if (total > 0 && again === 0)
+    return none(
+      `No SampCoins: you were paid ${config.fullWins + config.halfWins} times for this level in 24 hours. Try another level or another game.`,
+    );
+  if (total > 0 && again < 100) {
+    const before = total;
+    total = Math.round((total * again) / 100);
+    lines.push(
+      `Half from the ${ordinal(config.fullWins + 1)} time on this level in 24 hours (−${before - total})`,
+    );
+  }
   // Bonus events (the best one that applies).
   const ev = config.events
     .filter(
@@ -341,10 +414,10 @@ export function computeGameReward(
   }
   return {
     total,
-    base: b,
-    accuracy: acc,
+    base,
+    accuracy,
     time,
-    defeated: def,
+    defeated,
     partial,
     eventPct: ev && total > 0 ? ev.multiplierPct : null,
     eventTitle: ev && total > 0 ? ev.title : null,
@@ -369,8 +442,6 @@ export const noGameReward = (why: string, difficulty: Difficulty | null): GameRe
 
 /** A solo game that ended sooner than this without a win or a right move was not really played. */
 export const REAL_PLAY_MS = 20_000;
-/** Matches between the same players that pay points in 24 hours. */
-export const PAID_MATCHES_PER_GROUP = 3;
 
 /**
  * Was it really played? Decides if a game counts for streaks, missions, the mystery box and badges.
@@ -389,6 +460,9 @@ export function reallyPlayed(x: {
   // Losing to a computer opponent has no score, so there the time alone decides.
   return x.elapsedMs >= REAL_PLAY_MS && (x.mode === 'computer' || x.score > 0);
 }
+
+const ordinal = (n: number) =>
+  `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
 
 function fmtLimit(s: number) {
   return s >= 120 ? `${Math.round(s / 60)}-minute` : `${s}-second`;
@@ -418,16 +492,26 @@ export interface GameRewardTable {
   enabled: boolean;
   rows: {
     difficulty: RewardDifficulty;
+    /** The level, and the least and most a win pays on it. */
     base: number;
-    bonusMax: number;
+    from: number;
+    to: number;
     timeLimitSec: number | null;
   }[];
   partialPct: number;
-  perDefeated: number;
+  winBonusPct: number;
   minAccuracyPct: number;
+  fullWins: number;
+  halfWins: number;
   event: { title: string; multiplierPct: number; to: string } | null;
   dailyCap: number;
+  weeklyCap: number;
 }
+/** How often the same level pays, in plain words. */
+export const sameLevelLine = (t: Pick<GameRewardConfig, 'fullWins' | 'halfWins'>) =>
+  `The same level pays in full ${t.fullWins === 1 ? 'once' : `${t.fullWins} times`} in 24 hours${
+    t.halfWins ? `, then half ${t.halfWins === 1 ? 'once' : `${t.halfWins} times`}` : ''
+  }, then nothing. You can always play on.`;
 export function rewardTable(
   config: GameRewardConfig,
   gameId: string,
@@ -447,14 +531,18 @@ export function rewardTable(
     rows: REWARD_DIFFICULTIES.map((d) => ({
       difficulty: d,
       base: r.base[d],
-      bonusMax: r.bonusMax[d],
+      from: Math.round((r.base[d] * r.minPct) / 100),
+      to: Math.round((r.base[d] * r.maxPct[d]) / 100),
       timeLimitSec: r.timeLimitSec[d],
     })),
     partialPct: r.partialPct,
-    perDefeated: r.perDefeated,
+    winBonusPct: r.winBonusPct,
     minAccuracyPct: r.minAccuracyPct,
+    fullWins: config.fullWins,
+    halfWins: config.halfWins,
     event: ev ? { title: ev.title, multiplierPct: ev.multiplierPct, to: ev.to } : null,
     dailyCap: config.dailyCap,
+    weeklyCap: config.weeklyCap,
   };
 }
 

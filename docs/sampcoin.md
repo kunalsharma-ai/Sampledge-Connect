@@ -30,3 +30,28 @@ Benefits. It also works while Rewards & Benefits is switched off. It shows what 
 pending and expired, where the coins came from, and the history. The history is filtered by kind, by what it was for
 and by period (`GET /v1/rewards/transactions?type=&category=&from=&before=`); a row opens with its transaction ID,
 status, reason and, where it was written down, the balance after it.
+
+## Earning rules
+
+What a game pays is in [games-hub.md](games-hub.md) → Rewards, activities and streaks in [streaks.md](streaks.md).
+
+- **MADP → SampConnect → Rewards & benefits → SampCoin rules** shows and saves all of it on one page
+  (`GET/PUT /v1/panel-network/admin/benefits/rules`, `coin-rules.ts`). It writes the two versioned rule sets the Console
+  shows too, with one reason, so there is one set of rules. Two admins at once: the last save wins.
+- **Try it out** (`POST …/rules/simulate`, `simulateCoins`) lets four kinds of made-up members play 30 days under
+  today's rules and the new ones, with the functions that pay for real. It compares rules; it is no forecast. Missions,
+  badges, cups and invites are not in it. It writes nothing.
+
+## Limits
+
+| Limit                         | Default | Counts                                          |
+| ----------------------------- | ------- | ----------------------------------------------- |
+| Activities, a day             | 300     | posts, messages, meetings, streak days …        |
+| Games and Brain Arena, a day  | 250     | what finished games pay                         |
+| Games and Brain Arena, a week | 1,200   | the same, from Monday                           |
+| Everything, a week            | 2,000   | all of it, with missions, badges, cups, streaks |
+| Everything, a month           | 6,000   | the same, by calendar month                     |
+
+`StreaksService.creditRow` is the only place that credits, so it checks them all, in the person's own time zone. The
+sums are in `reward_profiles.coinUse`. What doesn't fit is a row "Not credited" that names the limit. A credit dated a
+little earlier never opens a limit again. Wheel and scratch card prizes are no earnings and don't count.

@@ -45,6 +45,7 @@ import {
   roomOutcomeFor,
   rewardTable,
   type GameRewardBreakdown,
+  type GameRewardConfig,
   type GameRewardTable,
   LeaderboardQuerySchema,
   ROOM_RULES,
@@ -113,7 +114,6 @@ import {
   leftTooEarly,
   noGameReward,
   reallyPlayed,
-  PAID_MATCHES_PER_GROUP,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { PlayerMask } from './match-mask.js';
@@ -152,7 +152,8 @@ const DAY_MS = 86_400_000;
 /** Quick match only pairs you with games opened in the last 10 minutes. */
 /** Why a match paid nothing (the player reads it under the result). */
 const NOT_BEGUN = 'No SampCoins: a player left before the match really began.';
-const PAID_OUT = `No SampCoins: only the first ${PAID_MATCHES_PER_GROUP} matches in 24 hours between the same players pay. This one was for fun.`;
+const paidOutText = (most: number) =>
+  `No SampCoins: only the first ${most} matches in 24 hours between the same players pay. This one was for fun.`;
 const QUICK_WAIT_MS = 10 * 60_000;
 const PUZZLES = new Set([
   'sudoku',
@@ -2205,6 +2206,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       accuracy: gameAccuracy(replay.state),
       elapsedMs,
       defeated: 0,
+      paidBefore: await this.paidBefore(ctx.tenantId, ctx.userId, d.game, d.difficulty, now),
       at: now,
     });
     const points = reward.total;
@@ -2218,7 +2220,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const t = this.db.for(ctx.tenantId);
     const prefs = await this.prefs(ctx.tenantId, ctx.userId);
     if (!req.abandon || st.done)
-      await this.addScore(ctx.tenantId, config.dailyCap, {
+      await this.addScore(ctx.tenantId, config, {
         userId: ctx.userId,
         game: d.game,
         mode,
@@ -2296,7 +2298,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
 
   private async addScore(
     tenantId: string,
-    gameCap: number,
+    config: Pick<GameRewardConfig, 'dailyCap' | 'weeklyCap'>,
     row: Omit<GameScoreDoc, '_id' | 'tenantId'>,
   ) {
     // Ended at once, skipped through or left: kept in the history, counts for nothing else.
@@ -2316,7 +2318,12 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     this.onScore?.(tenantId, row.game);
     // Games, brain and win streaks (docs/streaks.md). Never throws.
     if (row.real !== false)
-      void this.streaks.trackGame(tenantId, { ...row, gameCap }).catch(() => undefined);
+      void this.streaks
+        .trackGame(tenantId, {
+          ...row,
+          gameCap: { day: config.dailyCap, week: config.weeklyCap },
+        })
+        .catch(() => undefined);
     // Company leaderboards refresh live; the player hears what the game earned (quietly).
     this.ranks.changed(tenantId);
     void this.prefs(tenantId, row.userId)
@@ -2333,6 +2340,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     doc: GameRoomDoc,
     accounts: string[],
     now: Date,
+    most: number,
   ): Promise<boolean> {
     if (accounts.length < 2) return false;
     const rows = await this.db
@@ -2353,7 +2361,24 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       )
       .toArray();
     const paid = rows.filter((r) => !r.result?.unfinished && !leftTooEarly(r));
-    return paid.length >= PAID_MATCHES_PER_GROUP;
+    return paid.length >= most;
+  }
+
+  /** Paid results of this person on this level of this game in the last 24 hours. */
+  private paidBefore(
+    tenantId: string,
+    userId: string,
+    game: string,
+    difficulty: GameScoreDoc['difficulty'],
+    now: Date,
+  ): Promise<number> {
+    return this.db.for(tenantId).game_scores.countDocuments({
+      userId,
+      game,
+      difficulty,
+      points: { $gt: 0 },
+      at: { $gte: new Date(now.getTime() - DAY_MS) },
+    });
   }
 
   private async recordRoom(tenantId: string, doc: GameRoomDoc) {
@@ -2389,7 +2414,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const elapsedMs = doc.startedAt ? now.getTime() - Date.parse(doc.startedAt) : 0;
     // Points only for a match that really began, and a few a day among the same players.
     const early = leftTooEarly(doc);
-    const paidOut = !early && (await this.paidOut(tenantId, doc, accounts, now));
+    const paidOut =
+      !early && (await this.paidOut(tenantId, doc, accounts, now, config.groupMatches));
     const outcomes = new Map(
       doc.seats.map((u) => [
         u,
@@ -2407,7 +2433,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       const reward = early
         ? noGameReward(NOT_BEGUN, scored.difficulty)
         : paidOut && !quit
-          ? noGameReward(PAID_OUT, scored.difficulty)
+          ? noGameReward(paidOutText(config.groupMatches), scored.difficulty)
           : quit
             ? computeGameReward(config, {
                 game: doc.game,
@@ -2429,13 +2455,14 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
                 accuracy: null,
                 elapsedMs,
                 defeated,
+                paidBefore: await this.paidBefore(tenantId, u, doc.game, scored.difficulty, now),
                 at: now,
               });
       const team =
         doc.mode === 'teams'
           ? (doc.teamNames[doc.members.find((m) => m.userId === u)?.team ?? 0] ?? null)
           : null;
-      await this.addScore(tenantId, config.dailyCap, {
+      await this.addScore(tenantId, config, {
         userId: u,
         game: doc.game,
         ...scored,

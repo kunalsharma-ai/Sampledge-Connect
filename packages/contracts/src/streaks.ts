@@ -627,8 +627,21 @@ export function tierFor(
     levels[0]!,
   );
 }
-/** XP bonus for reaching a streak milestone. */
-export const milestoneBonus = (days: number) => Math.min(500, days * 10);
+const MILESTONE_POINTS: Record<number, number> = {
+  3: 5,
+  7: 10,
+  14: 20,
+  30: 50,
+  50: 75,
+  100: 125,
+  180: 200,
+  365: 300,
+};
+/** What a milestone of one activity's streak pays, as long as nobody set it otherwise. */
+export const milestoneBonus = (
+  days: number,
+  set: readonly { days: number; points: number }[] = [],
+) => set.find((m) => m.days === days)?.points ?? MILESTONE_POINTS[days] ?? 0;
 
 export interface XpProgress {
   total: number;

@@ -3347,6 +3347,8 @@ export interface RewardProfileDoc extends TenantOwned {
   /** Game reward points credited today (own daily cap). */
   gameDay?: string | null;
   gameToday?: number;
+  /** SampCoins credited this week and month, for the limits (docs/sampcoin.md → Limits). */
+  coinUse?: import('@sampledge/contracts').CoinUse;
   bestCompletionRun?: number;
   /** Lost streaks already warned about (kind:lostDay), latest 20. */
   expiryWarned?: string[];
@@ -3512,6 +3514,7 @@ export interface RewardLedgerDoc extends TenantOwned {
   balance?: { before: number; after: number };
   /** Game rewards: capped by this daily game cap instead of the XP cap (docs/games-hub.md). */
   gameCap?: number | null;
+  gameWeekCap?: number | null;
   day: string;
   at: Date;
 }

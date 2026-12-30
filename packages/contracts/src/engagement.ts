@@ -10,7 +10,9 @@ import {
   STREAK_KINDS,
   RECOGNITION_LEVELS,
   STREAK_RANKS,
+  STREAK_MILESTONES,
   XP_DAILY_CAP,
+  milestoneBonus,
   XP_RULES,
   activityInfo,
   localDayHour,
@@ -418,9 +420,16 @@ export const EngagementConfigSchema = z
       .strict(),
     points: z
       .object({
+        /** Most from activities in a day (games have a limit of their own, bonuses come on top). */
         dailyCap: z.number().int().min(10).max(10_000),
-        /** For each streak day kept. */
+        /** Most a person can earn in a week (from Monday) and in a month, with every bonus. */
+        weekCap: z.number().int().min(10).max(500_000),
+        monthCap: z.number().int().min(10).max(2_000_000),
+        /** For each day of the SampConnect streak, and of the streak of one activity. */
         streakDay: pts,
+        otherStreakDay: pts,
+        /** For so many days in a row of one activity (the SampConnect streak pays by its titles). */
+        milestones: z.array(z.object({ days: z.number().int(), points: pts }).strict()).max(20),
         weeklyDays: z.number().int().min(1).max(7),
         weeklyBonus: pts,
         monthlyDays: z.number().int().min(1).max(31),
@@ -560,7 +569,11 @@ export const DEFAULT_ENGAGEMENT_CONFIG: EngagementConfig = {
   },
   points: {
     dailyCap: XP_DAILY_CAP,
+    weekCap: 2000,
+    monthCap: 6000,
     streakDay: XP_RULES.streakDay,
+    otherStreakDay: 0,
+    milestones: STREAK_MILESTONES.map((days) => ({ days, points: milestoneBonus(days) })),
     weeklyDays: WEEKLY_BONUS_DAYS,
     weeklyBonus: WEEKLY_BONUS_POINTS,
     monthlyDays: 20,

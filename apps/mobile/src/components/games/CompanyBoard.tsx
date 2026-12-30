@@ -7,6 +7,7 @@ import {
   RANK_SORT_INFO,
   hubGameTitle,
   type GameRewardBreakdown,
+  sameLevelLine,
   type GameRewardTable,
   type RankBoard,
   type RankPeriod,
@@ -276,10 +277,7 @@ export function RewardTableCard({ gameId }: { gameId: string }) {
             style={[styles.cell, { backgroundColor: theme.colors.surfaceRaised }]}
           >
             <Text variant="meta">{DIFF_LABEL[r.difficulty]}</Text>
-            <Text variant="title">{r.base}</Text>
-            <Text variant="meta" tone="muted">
-              +{r.bonusMax} bonus
-            </Text>
+            <Text variant="title">{r.from === r.to ? r.to : `${r.from}–${r.to}`}</Text>
             {r.timeLimitSec ? (
               <Text variant="meta" tone="muted">
                 ⏱{' '}
@@ -292,10 +290,11 @@ export function RewardTableCard({ gameId }: { gameId: string }) {
         ))}
       </View>
       <Text variant="meta" tone="muted">
-        Bonus for accuracy and beating the clock (at least {t.minAccuracyPct}% accurate)
-        {t.perDefeated ? `, +${t.perDefeated} per player beaten` : ''}.{' '}
+        The better you play, the more it pays (pass mark {t.minAccuracyPct}% right)
+        {t.winBonusPct ? `, +${t.winBonusPct}% for beating another player` : ''}. {sameLevelLine(t)}{' '}
         {t.partialPct ? `Only a win pays; a draw pays ${t.partialPct}%.` : 'Only wins pay.'}{' '}
-        Quitting pays nothing. Up to {t.dailyCap} a day.
+        Quitting pays nothing. Up to {t.dailyCap} SC a day and {t.weeklyCap} SC a week from Games
+        and Brain Arena.
       </Text>
     </View>
   );

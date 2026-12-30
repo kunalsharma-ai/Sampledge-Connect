@@ -109,6 +109,7 @@ import {
   streakName,
   activeDay,
 } from '@sampledge/contracts';
+import { COIN_LIMIT_TEXT, fitCoins, type CoinLimit } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -170,7 +171,7 @@ interface Activity {
   detail?: string;
   ref?: RewardRef;
   /** Game rewards: the activity's points use this daily game cap, not the XP cap. */
-  gameCap?: number;
+  gameCap?: { day: number; week: number };
 }
 
 /** Something worth showing on StreakSphere, once per person and key. */
@@ -232,8 +233,9 @@ const ACTIVITY_TITLE: Record<ActivityId, string> = {
   group: 'Took part in a group',
   login: 'Daily check-in',
 };
-const overCap = (cap: number) =>
-  `Over today’s ${cap}-SampCoin cap, so not credited. The cap resets at midnight in your time zone.`;
+const over = (by: CoinLimit | null, limits: Record<CoinLimit, number>) =>
+  COIN_LIMIT_TEXT[by ?? 'week'](limits[by ?? 'week']);
+const later = (a: string | null | undefined, b: string) => (a && a > b ? a : b);
 const PAUSED = 'Rewards are paused for your account by SampConnect, so this was not credited.';
 const MIN_CHAT_CHARS = 10;
 const MIN_CALL_SEC = 60;
@@ -547,7 +549,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     day: string,
     src: XpSource,
     bonus = false,
-    gameCap: number | null = null,
+    /** Games and Brain Arena: their own limits for a day and a week. */
+    game: { day: number; week: number } | null = null,
   ) {
     if (amount <= 0) return 0;
     let row: RewardLedgerDoc;
@@ -566,7 +569,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         reason: 'Being credited to your balance.',
         ref: src.ref,
         uncapped: bonus,
-        gameCap,
+        gameCap: game?.day ?? null,
+        gameWeekCap: game?.week ?? null,
         day,
         at: new Date(),
       });
@@ -586,22 +590,46 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     let levelUp: { from: number; to: number } | null = null;
     let total = 0;
     let paused = false;
-    const cap = (await this.engagement.config()).points.dailyCap;
+    const { dailyCap: cap, weekCap, monthCap } = (await this.engagement.config()).points;
+    const limits: Record<CoinLimit, number> = {
+      day: cap,
+      gamesDay: row.gameCap ?? 0,
+      gamesWeek: row.gameWeekCap ?? 0,
+      week: weekCap,
+      month: monthCap,
+    };
+    let by: CoinLimit | null = null;
     await this.updateProfile(o, (p) => {
       if (p.recentKeys?.includes(row.key)) {
         already = true;
         return null;
       }
       paused = !!p.suspended;
-      const today = p.xpDay === day ? p.xpToday : 0;
-      const gameToday = p.gameDay === day ? (p.gameToday ?? 0) : 0;
-      granted = paused
-        ? 0
-        : row.gameCap
-          ? Math.max(0, Math.min(wanted, row.gameCap - gameToday))
+      // A credit dated a little earlier (another time zone) never opens the limits again.
+      const xpDay = later(p.xpDay, day);
+      const gameDay = later(p.gameDay, day);
+      const week = later(p.coinUse?.week, weekOf(day));
+      const month = later(p.coinUse?.month, day.slice(0, 7));
+      const today = p.xpDay === xpDay ? p.xpToday : 0;
+      const gameToday = p.gameDay === gameDay ? (p.gameToday ?? 0) : 0;
+      const sameWeek = p.coinUse?.week === week ? p.coinUse : null;
+      const weekAll = sameWeek?.weekAll ?? 0;
+      const weekGames = sameWeek?.weekGames ?? 0;
+      const monthAll = p.coinUse?.month === month ? p.coinUse.monthAll : 0;
+      const fit = fitCoins(wanted, {
+        ...(row.gameCap
+          ? {
+              gamesDay: row.gameCap - gameToday,
+              ...(row.gameWeekCap ? { gamesWeek: row.gameWeekCap - weekGames } : {}),
+            }
           : row.uncapped
-            ? wanted
-            : Math.max(0, Math.min(wanted, cap - today));
+            ? {}
+            : { day: cap - today }),
+        week: weekCap - weekAll,
+        month: monthCap - monthAll,
+      });
+      by = fit.by;
+      granted = paused ? 0 : fit.granted;
       const recentKeys = [...(p.recentKeys ?? []), row.key].slice(-100);
       if (granted <= 0) return { set: { recentKeys } };
       const xp = (total = p.xp + granted);
@@ -611,9 +639,16 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         set: {
           xp,
           level,
-          xpDay: day,
+          xpDay,
           xpToday: row.uncapped || row.gameCap ? today : today + granted,
-          ...(row.gameCap ? { gameDay: day, gameToday: gameToday + granted } : {}),
+          ...(row.gameCap ? { gameDay, gameToday: gameToday + granted } : {}),
+          coinUse: {
+            week,
+            weekAll: weekAll + granted,
+            weekGames: weekGames + (row.gameCap ? granted : 0),
+            month,
+            monthAll: monthAll + granted,
+          },
           recentKeys,
         },
       };
@@ -633,7 +668,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
           $set: {
             type: 'over_cap',
             status: 'completed',
-            reason: paused ? PAUSED : overCap(row.gameCap ?? cap),
+            reason: paused ? PAUSED : over(by, limits),
           },
         },
       );
@@ -646,7 +681,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
           status: 'completed',
           amount: granted,
           reason:
-            granted < wanted ? `Only ${granted} of ${wanted} fitted under today’s cap.` : null,
+            granted < wanted ? `Only ${granted} of ${wanted} SC fitted. ${over(by, limits)}` : null,
         },
       },
     );
@@ -663,7 +698,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
           status: 'completed',
           title: row.title,
           detail: row.detail,
-          reason: overCap(row.gameCap ?? cap),
+          reason: over(by, limits),
           ref: row.ref,
           day,
           at: new Date(),
@@ -1140,7 +1175,8 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       await this.broke(o, [{ id, ...step.state.lost, lostDay: step.state.lost.day }], day);
     // The check-in streak is only for keeping: opening the app never pays.
     const pays = id !== 'login';
-    await this.giveXp(o, pays ? cfg.points.streakDay : 0, day, {
+    const perDay = id === OVERALL ? cfg.points.streakDay : cfg.points.otherStreakDay;
+    await this.giveXp(o, pays ? perDay : 0, day, {
       key: `sday:${id}:${day}`,
       category: 'streak',
       title: `${info.title}: day ${n}`,
@@ -1181,9 +1217,10 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     if (say)
       await this.notify(o, 'streak_milestone', `streak:${id}`, say.title, say.body, 'streaks');
     await this.award(o, `streak-${id}-${m}`, null, false, pays);
+    const bonus = pays ? milestoneBonus(m, cfg.points.milestones) : 0;
     await this.giveXp(
       o,
-      pays ? milestoneBonus(m) : 0,
+      bonus,
       day,
       {
         key: `ms:${id}:${m}:${day}`,
@@ -1204,7 +1241,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
         color: info.color,
         streak: id,
         days: m,
-        ...(pays ? { points: milestoneBonus(m) } : {}),
+        ...(bonus ? { points: bonus } : {}),
         major: m >= MAJOR_DAYS,
       });
   }
@@ -1831,7 +1868,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       | 'mode'
       | 'reward'
       | 'difficulty'
-    > & { gameCap?: number | null },
+    > & { gameCap?: { day: number; week: number } | null },
   ) {
     const hub = HUB_GAME_BY_ID[row.game as keyof typeof HUB_GAME_BY_ID] as
       { category?: string } | undefined;

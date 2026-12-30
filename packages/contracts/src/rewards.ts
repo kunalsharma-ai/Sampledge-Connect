@@ -547,7 +547,11 @@ export function milestonesFor(
   earned: ReadonlyMap<string, string>,
   lostDay: string | null,
   today: string,
-  opts: { restoreDays?: number; ranks?: readonly StreakRank[] } = {},
+  opts: {
+    restoreDays?: number;
+    ranks?: readonly StreakRank[];
+    milestones?: readonly { days: number; points: number }[];
+  } = {},
 ): MilestoneView[] {
   const info = streakInfo(s.kind);
   const restoreDays = opts.restoreDays ?? RESTORE_WINDOW_DAYS;
@@ -572,7 +576,8 @@ export function milestonesFor(
       points:
         s.kind === 'login'
           ? 0
-          : (rank ? rank.points : milestoneBonus(m)) + (badge ? BADGE_POINTS[badge.rarity] : 0),
+          : (rank ? rank.points : milestoneBonus(m, opts.milestones)) +
+            (badge ? BADGE_POINTS[badge.rarity] : 0),
       unlocks,
       earnedAt,
     };

@@ -4,10 +4,11 @@ import { CalendarClock, Plus, Save, Trash2, Trophy } from 'lucide-react';
 import {
   HUB_GAMES,
   REWARD_DIFFICULTIES,
+  ruleFor,
   hubGameTitle,
   type GameRewardConfig,
   type GameRewardConfigView,
-  type GameRewardRule,
+  type GameOwnRule,
   DIFFICULTY_LABELS,
   type RewardDifficulty,
 } from '@sampledge/contracts';
@@ -91,9 +92,11 @@ export function GameRewardsTab({ online }: { online: boolean }) {
     return <StateView state="error" title="Couldn’t load game rewards" description={error} />;
   if (!view || !draft) return <div className="p-10 text-center text-text-muted">Loading…</div>;
 
-  const rule = (id: string): GameRewardRule => draft.games[id] ?? draft.defaults;
-  const setRule = (id: string, f: (r: GameRewardRule) => GameRewardRule) =>
-    setDraft({ ...draft, games: { ...draft.games, [id]: f(structuredClone(rule(id))) } });
+  const own = (id: string): GameOwnRule => draft.games[id] ?? { enabled: true, sharePct: 100 };
+  const setOwn = (id: string, x: Partial<GameOwnRule>) =>
+    setDraft({ ...draft, games: { ...draft.games, [id]: { ...own(id), ...x } } });
+  const all = draft.defaults;
+  const setAll = (x: Partial<typeof all>) => setDraft({ ...draft, defaults: { ...all, ...x } });
   const dirty = JSON.stringify(draft) !== JSON.stringify(view.current.config);
 
   const save = async () => {
@@ -132,19 +135,146 @@ export function GameRewardsTab({ online }: { online: boolean }) {
           <Trophy className="size-5 text-accent" /> Game rewards
         </div>
         <p className="mt-1 text-body text-text-muted">
-          SampCoins each game pays when it is finished, by difficulty. Winners get the base
-          SampCoins plus a bonus (accuracy, beating the clock, players beaten) up to the bonus
-          limit; quitting pays nothing. Every change is a new version with a start date, so
-          SampCoins already earned never change. Applies to every workspace.
+          What a win pays: the level × how well it was played. Losing, skipping and quitting pay
+          nothing. MADP shows the same rules with a simulator. Every change is a new version with a
+          start date, so SampCoins already earned never change. Applies to every workspace.
         </p>
+        <div className="mt-3 overflow-x-auto">
+          <table className="text-left text-label">
+            <thead className="text-meta text-text-subtle">
+              <tr>
+                <th className="py-1 pr-3">Every game</th>
+                {REWARD_DIFFICULTIES.map((d) => (
+                  <th key={d} className="px-2 py-1">
+                    {DIFF[d]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {(
+                [
+                  ['base', 'SampCoins for the level', 0, 1000],
+                  ['maxPct', 'A perfect win pays, %', 100, 300],
+                ] as const
+              ).map(([k, title, min, max]) => (
+                <tr key={k}>
+                  <th className="py-1 pr-3 font-medium">{title}</th>
+                  {REWARD_DIFFICULTIES.map((d) => (
+                    <td key={d} className="px-2 py-1">
+                      <Num
+                        label={`${title}, ${DIFF[d]}`}
+                        value={all[k][d]}
+                        min={min}
+                        max={max}
+                        onChange={(v) => setAll({ [k]: { ...all[k], [d]: v ?? min } })}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         <div className="mt-3 flex flex-wrap items-center gap-4 text-label">
           <label className="flex items-center gap-2">
-            Daily SampCoins cap per person
+            Most a day
             <Num
-              label="Daily cap"
+              label="Most a day"
               value={draft.dailyCap}
-              max={100_000}
-              onChange={(v) => setDraft({ ...draft, dailyCap: v ?? 0 })}
+              min={10}
+              max={100000}
+              onChange={(v) => setDraft({ ...draft, dailyCap: v ?? 10 })}
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            Most a week
+            <Num
+              label="Most a week"
+              value={draft.weeklyCap}
+              min={10}
+              max={500000}
+              onChange={(v) => setDraft({ ...draft, weeklyCap: v ?? 10 })}
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            Same level in 24 h: full pay, times
+            <Num
+              label="Same level in 24 h: full pay, times"
+              value={draft.fullWins}
+              min={1}
+              max={100}
+              onChange={(v) => setDraft({ ...draft, fullWins: v ?? 1 })}
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            Then half, times
+            <Num
+              label="Then half, times"
+              value={draft.halfWins}
+              min={0}
+              max={100}
+              onChange={(v) => setDraft({ ...draft, halfWins: v ?? 0 })}
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            Paid matches of the same players in 24 h
+            <Num
+              label="Paid matches of the same players in 24 h"
+              value={draft.groupMatches}
+              min={1}
+              max={100}
+              onChange={(v) => setDraft({ ...draft, groupMatches: v ?? 1 })}
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            Pass mark, % right
+            <Num
+              label="Pass mark, % right"
+              value={all.minAccuracyPct}
+              min={0}
+              max={100}
+              onChange={(v) => setAll({ minAccuracyPct: v ?? 0 })}
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            A win that only just passed pays, %
+            <Num
+              label="A win that only just passed pays, %"
+              value={all.minPct}
+              min={0}
+              max={100}
+              onChange={(v) => setAll({ minPct: v ?? 0 })}
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            Of that range, time counts, %
+            <Num
+              label="Of that range, time counts, %"
+              value={all.timeSharePct}
+              min={0}
+              max={100}
+              onChange={(v) => setAll({ timeSharePct: v ?? 0 })}
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            Extra for beating people, %
+            <Num
+              label="Extra for beating people, %"
+              value={all.winBonusPct}
+              min={0}
+              max={200}
+              onChange={(v) => setAll({ winBonusPct: v ?? 0 })}
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            A draw pays, %
+            <Num
+              label="A draw pays, %"
+              value={all.partialPct}
+              min={0}
+              max={100}
+              onChange={(v) => setAll({ partialPct: v ?? 0 })}
             />
           </label>
           <span className="text-meta text-text-muted">
@@ -166,7 +296,7 @@ export function GameRewardsTab({ online }: { online: boolean }) {
             className="h-9 w-56"
           />
           <span className="text-meta text-text-muted">
-            Base SampCoins · bonus limit · time limit in seconds (empty = no clock bonus)
+            Of the level’s SampCoins, in percent · clock in seconds (empty = no clock)
           </span>
         </div>
         <table className="w-full min-w-[980px] text-left text-label">
@@ -174,19 +304,18 @@ export function GameRewardsTab({ online }: { online: boolean }) {
             <tr className="border-b border-border">
               <th className="px-3 py-2">Game</th>
               <th className="px-2 py-2">On</th>
+              <th className="px-2 py-2">Pays %</th>
               {REWARD_DIFFICULTIES.map((d) => (
                 <th key={d} className="px-2 py-2">
-                  {DIFF[d]}: base / bonus / secs
+                  {DIFF[d]}: secs
                 </th>
               ))}
-              <th className="px-2 py-2">Accuracy for clock %</th>
-              <th className="px-2 py-2">Draw %</th>
-              <th className="px-2 py-2">Per player beaten</th>
             </tr>
           </thead>
           <tbody>
             {games.map((g) => {
-              const r = rule(g.id);
+              const r = own(g.id);
+              const clock = ruleFor(draft, g.id).timeLimitSec;
               return (
                 <tr
                   key={g.id}
@@ -200,57 +329,29 @@ export function GameRewardsTab({ online }: { online: boolean }) {
                       type="checkbox"
                       aria-label={`${g.title} pays SampCoins`}
                       checked={r.enabled}
-                      onChange={(e) => setRule(g.id, (x) => ({ ...x, enabled: e.target.checked }))}
+                      onChange={(e) => setOwn(g.id, { enabled: e.target.checked })}
+                    />
+                  </td>
+                  <td className="px-2 py-1.5">
+                    <Num
+                      label={`${g.title} pays, percent`}
+                      value={r.sharePct}
+                      max={300}
+                      onChange={(v) => setOwn(g.id, { sharePct: v ?? 0 })}
                     />
                   </td>
                   {REWARD_DIFFICULTIES.map((d) => (
                     <td key={d} className="px-2 py-1.5">
-                      <div className="flex gap-1">
-                        <Num
-                          label={`${g.title} ${d} base`}
-                          value={r.base[d]}
-                          onChange={(v) => setRule(g.id, (x) => ((x.base[d] = v ?? 0), x))}
-                        />
-                        <Num
-                          label={`${g.title} ${d} bonus limit`}
-                          value={r.bonusMax[d]}
-                          onChange={(v) => setRule(g.id, (x) => ((x.bonusMax[d] = v ?? 0), x))}
-                        />
-                        <Num
-                          label={`${g.title} ${d} time limit`}
-                          value={r.timeLimitSec[d]}
-                          nullable
-                          min={10}
-                          max={86_400}
-                          onChange={(v) => setRule(g.id, (x) => ((x.timeLimitSec[d] = v), x))}
-                        />
-                      </div>
+                      <Num
+                        label={`${g.title} ${DIFF[d]} clock`}
+                        value={clock[d]}
+                        nullable
+                        min={10}
+                        max={86_400}
+                        onChange={(v) => setOwn(g.id, { timeLimitSec: { ...clock, [d]: v } })}
+                      />
                     </td>
                   ))}
-                  <td className="px-2 py-1.5">
-                    <Num
-                      label={`${g.title} accuracy for clock bonus`}
-                      value={r.minAccuracyPct}
-                      max={100}
-                      onChange={(v) => setRule(g.id, (x) => ({ ...x, minAccuracyPct: v ?? 0 }))}
-                    />
-                  </td>
-                  <td className="px-2 py-1.5">
-                    <Num
-                      label={`${g.title} draw share`}
-                      value={r.partialPct}
-                      max={100}
-                      onChange={(v) => setRule(g.id, (x) => ({ ...x, partialPct: v ?? 0 }))}
-                    />
-                  </td>
-                  <td className="px-2 py-1.5">
-                    <Num
-                      label={`${g.title} SC per player beaten`}
-                      value={r.perDefeated}
-                      max={100}
-                      onChange={(v) => setRule(g.id, (x) => ({ ...x, perDefeated: v ?? 0 }))}
-                    />
-                  </td>
                 </tr>
               );
             })}
@@ -438,7 +539,7 @@ export function GameRewardsTab({ online }: { online: boolean }) {
         </div>
         <div className="rounded-2xl border border-border bg-surface p-4">
           <div className="mb-2 text-label font-semibold">
-            Points paid in the last 30 days ({reportTotal})
+            SampCoins paid in the last 30 days ({reportTotal})
           </div>
           {!view.report.length ? (
             <div className="text-meta text-text-muted">No finished games yet.</div>

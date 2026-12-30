@@ -212,6 +212,7 @@ export * from './streaks.js';
 export * from './rewards.js';
 export * from './rewards-policy.js';
 export * from './sampcoin.js';
+export * from './coin-rules.js';
 export * from './sampcoin-art.js';
 export * from './sampcoin-wallet.js';
 export * from './engagement.js';
