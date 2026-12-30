@@ -5,7 +5,6 @@ import {
   HERE_MS,
   MATCH_CHAT_MAX,
   MATCH_REACTIONS,
-  QUICK_MESSAGES,
   anyGameById,
   matchTextProblem,
   matchableGame,
@@ -36,6 +35,7 @@ import { clockText, useMatchFinder } from '../../../lib/matchFinder';
 import { alpha, radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { Button } from '../../Button';
+import { ReadyQuick } from '../../ReadyLines';
 import { Text } from '../../Text';
 import { STAGE, StageButton } from './MatchLayer';
 import { PlayerFace } from './PlayerFace';
@@ -717,27 +717,7 @@ export function MatchChat({
                         </Pressable>
                       ))}
                     </View>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      keyboardShouldPersistTaps="handled"
-                      contentContainerStyle={{ gap: 6 }}
-                    >
-                      {QUICK_MESSAGES.map((q) => (
-                        <Pressable
-                          key={q}
-                          onPress={() => void send(q)}
-                          disabled={busy}
-                          accessibilityRole="button"
-                          style={[
-                            styles.quick,
-                            { borderColor: c.border, backgroundColor: c.surfaceRaised },
-                          ]}
-                        >
-                          <Text variant="label">{q}</Text>
-                        </Pressable>
-                      ))}
-                    </ScrollView>
+                    <ReadyQuick onSend={send} disabled={busy} />
                     {problem ? (
                       <Text variant="meta" tone="danger" accessibilityLiveRegion="polite">
                         {problem}

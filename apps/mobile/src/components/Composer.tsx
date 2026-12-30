@@ -37,6 +37,8 @@ import {
   TYPING_IDLE_MS,
   TYPING_REFRESH_MS,
   type TemporaryOptions,
+  type ReadyPlace,
+  withReadyLine,
 } from '@sampledge/contracts';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
@@ -57,6 +59,7 @@ import { formatSendAt } from '../lib/schedule';
 import { PersonAvatar } from './Avatar';
 import { ScheduleSheet } from './ScheduleSheet';
 import { TemporaryPill, TemporarySheet } from './TemporaryMessage';
+import { ReadyStrip } from './ReadyLines';
 import { Text } from './Text';
 import { useVoiceRecorder, VoiceRecordBar } from './VoiceRecorder';
 import { CODE_INPUT_FONT, CodeSnippetBar, useChatDisplay } from './CodeSnippet';
@@ -101,7 +104,10 @@ export function Composer({
   thread,
   side = null,
   fill = null,
+  starters,
 }: {
+  /** Ready-made messages (docs/ready-messages.md). `fresh`: nothing of yours is in this chat yet. */
+  starters?: { place: ReadyPlace; first?: string; fresh?: boolean };
   /** Words put back in the box: a message the safety check blocked, to change and send again. */
   fill?: { text: string } | null;
   /** The app this chat goes to: its colour on the box and Send, its logo on Send (docs/app-chats.md). */
@@ -256,6 +262,20 @@ export function Composer({
     files.length === 0 &&
     text.trim().length > 0 &&
     text.length <= MAX_MESSAGE_LENGTH;
+  // Ready-made messages: open by themselves in a new chat until something is sent or they are
+  // closed; everywhere else behind the small button.
+  const [startersOpen, setStartersOpen] = useState<boolean | null>(null);
+  useEffect(() => setStartersOpen(null), [conversationId]);
+  const showStarters =
+    !!starters && !code && !editing && !voice.active && (startersOpen ?? !!starters.fresh);
+  const sendReady = async (line: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    // The same words may be waiting in the box; anything else there stays.
+    if (text.trim() === line) setText('');
+    setStartersOpen(false);
+    stopTyping();
+    await engine.send(conversationId, line, { replyTo: takeReply(), ...threadOpts });
+  };
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleBusy, setScheduleBusy] = useState(false);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
@@ -480,6 +500,7 @@ export function Composer({
     onCancelMode();
     const temp = temporary;
     setTemporary(null);
+    setStartersOpen(false);
     await engine.send(conversationId, body, {
       replyTo,
       ...threadOpts,
@@ -1003,6 +1024,20 @@ export function Composer({
         onChange={setTemporary}
         onClose={() => setTemporaryOpen(false)}
       />
+      {starters && showStarters ? (
+        <ReadyStrip
+          key={conversationId}
+          place={starters.place}
+          first={starters.first}
+          fresh={starters.fresh}
+          onPick={(line, lines) => {
+            setText((now) => withReadyLine(now, line, lines));
+            input.current?.focus();
+          }}
+          onSend={sendReady}
+          onClose={() => setStartersOpen(false)}
+        />
+      ) : null}
       {voice.active ? (
         <VoiceRecordBar voice={voice} onSend={(clip) => void sendClip(clip)} />
       ) : (
@@ -1025,6 +1060,22 @@ export function Composer({
               style={styles.attach}
             >
               <Ionicons name={attachOpen ? 'close' : 'add'} size={22} color={c.accent} />
+            </Pressable>
+          ) : null}
+          {starters && !editing && !code ? (
+            <Pressable
+              onPress={() => {
+                setAttachOpen(false);
+                setStartersOpen(!showStarters);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Ready-made messages"
+              accessibilityState={{ expanded: showStarters }}
+              testID="ready-button"
+              hitSlop={6}
+              style={styles.attach}
+            >
+              <Ionicons name={showStarters ? 'bulb' : 'bulb-outline'} size={20} color={c.accent} />
             </Pressable>
           ) : null}
           {!editing && gifConfig?.enabled ? (

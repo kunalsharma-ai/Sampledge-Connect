@@ -121,7 +121,7 @@ When a feature changes what others can see or do, change the text with it. The s
 - **Routes:** `panel-routes.ts` is the complete list of what a member's session may ask. Anything else is 404, also for
   features added to SampConnect later.
 - **Messages:** only between two listed people with an accepted connection. A follow or a waiting request is not enough, a
-  request carries no note, and removing the connection closes the chat at once. The same check runs on the live
+  request carries only an unchanged line of the [ready-made messages](ready-messages.md), and removing the connection closes the chat at once. The same check runs on the live
   connection.
 - **No files:** members write words, emoji, stickers, greeting cards and polls to each other, react, and play
   [games](games.md). A file, picture, voice note, recording, GIF or a forwarded file is refused by the server

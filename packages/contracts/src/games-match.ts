@@ -374,16 +374,6 @@ export const cleanRoomCode = (raw: string) => raw.toUpperCase().replace(/[^A-Z0-
 
 export const MATCH_CHAT_MAX = 160;
 export const MATCH_CHAT_KEEP = 60;
-export const QUICK_MESSAGES = [
-  'Hi! 👋',
-  'Good luck!',
-  'Nice move!',
-  'Well played!',
-  'Your turn',
-  'That was close!',
-  'One more?',
-  'Thanks for the game!',
-] as const;
 export const MATCH_REACTIONS = ['👍', '😂', '😮', '🔥', '👏', '😅', '❤️', '🤝'] as const;
 
 export interface MatchMessage {

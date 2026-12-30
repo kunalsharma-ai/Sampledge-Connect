@@ -6,6 +6,8 @@ import type { LocalMessage } from '@sampledge/offline';
 import { cn } from '@sampledge/ui';
 import { useEngine, useMessages, type DirectoryEntry } from '@/lib/engine';
 import { formatTime, nameOf } from './helpers';
+import { withReadyLine } from '@sampledge/contracts';
+import { ReadyButton, ReadyStrip } from '../ready-lines/ready-lines';
 import { EXTENSION_OPT_OUT } from '@/lib/extension-optout';
 
 export interface ChatLine {
@@ -29,14 +31,19 @@ export function CallChatView({
   onClose,
   disabledReason,
   note,
+  starters = false,
 }: {
   lines: ChatLine[];
   onSend: (text: string) => Promise<void> | void;
   onClose: () => void;
   disabledReason?: string | null;
   note?: string;
+  /** Ready-made messages (docs/ready-messages.md): for people who are signed in. */
+  starters?: boolean;
 }) {
   const [text, setText] = React.useState('');
+  const [ideas, setIdeas] = React.useState(false);
+  const box = React.useRef<HTMLTextAreaElement>(null);
   const [sending, setSending] = React.useState(false);
   const list = React.useRef<HTMLDivElement>(null);
   const atBottom = React.useRef(true);
@@ -118,6 +125,23 @@ export function CallChatView({
           ))
         )}
       </div>
+      {ideas && !disabledReason ? (
+        <ReadyStrip
+          dark
+          place="group"
+          className="mx-2 mb-2"
+          onPick={(line, lines) => {
+            setText((now) => withReadyLine(now, line, lines));
+            box.current?.focus();
+          }}
+          onSend={async (line) => {
+            setIdeas(false);
+            atBottom.current = true;
+            await onSend(line);
+          }}
+          onClose={() => setIdeas(false)}
+        />
+      ) : null}
       <form
         className="flex items-end gap-2 border-t border-white/10 p-2"
         onSubmit={(e) => {
@@ -125,8 +149,16 @@ export function CallChatView({
           void send();
         }}
       >
+        {starters && !disabledReason ? (
+          <ReadyButton
+            open={ideas}
+            onToggle={() => setIdeas((o) => !o)}
+            className="grid size-9 shrink-0 place-items-center rounded-md text-white/80 hover:bg-white/10"
+          />
+        ) : null}
         <textarea
           {...EXTENSION_OPT_OUT}
+          ref={box}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
@@ -206,6 +238,7 @@ export function MemberCallChat({
     <CallChatView
       lines={lines}
       onClose={onClose}
+      starters
       note="Shows messages since this call started. The full history is in the conversation."
       onSend={async (t) => {
         await engine.compose(conversationId, t, { mentions: [] });

@@ -140,6 +140,7 @@ export function ThreadPanel({
       />
       <Composer
         placeholder="Reply in thread"
+        starters={{ place: conversation.kind === 'dm' ? 'chat' : 'group' }}
         noFiles={noFiles}
         disabled={readOnly || !!root.deletedAt}
         disabledReason={root.deletedAt ? 'This message was deleted.' : 'You can’t reply here.'}

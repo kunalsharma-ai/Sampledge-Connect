@@ -255,7 +255,9 @@ describe('connecting across', () => {
       expect((await dm(to, from)).status).toBe(403);
       const r = await ask(from, to, 'read this before you say yes');
       expect(r.status, JSON.stringify(r.body)).toBeLessThan(300);
-      expect(r.body.message ?? '').toBe('');
+      // The other person never reads own words before the yes (ready-lines.test.ts).
+      const inbox = await as<{ incoming: ConnectionRequest[] }>(to, 'GET', '/v1/network/requests');
+      expect(inbox.body.incoming.map((x) => x.message)).toEqual(['']);
       expect((await dm(from, to)).status).toBe(403);
       expect((await dm(to, from)).status).toBe(403);
       const rel = await as<{ relationship: Relationship }>(

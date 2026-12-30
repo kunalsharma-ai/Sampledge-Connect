@@ -81,7 +81,6 @@ function RelationshipButtons({ profile, r }: { profile: NetworkProfile; r: Relat
             person={profile}
             relation={{ ...r, colleague: false }}
             onMessage={null}
-            ask
             size="md"
             className=""
           />

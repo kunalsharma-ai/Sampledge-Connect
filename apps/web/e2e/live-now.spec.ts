@@ -105,8 +105,7 @@ test('a stranger who comes online appears by themselves, is asked, accepts and g
   await person(ada, 'Ben')
     .getByRole('button', { name: /^Connect/ })
     .click();
-  const send = ada.getByRole('dialog').getByRole('button', { name: /send/i });
-  if (await send.isVisible().catch(() => false)) await send.click();
+  await ada.getByTestId('connect-send').click();
   await expect(person(ada, 'Ben').getByText('Pending')).toBeVisible();
 
   await person(ben, 'Ada')

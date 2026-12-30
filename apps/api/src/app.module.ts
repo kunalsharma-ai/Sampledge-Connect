@@ -333,6 +333,12 @@ import {
 } from './learning/library.controller.js';
 import { LearnReadService } from './learning/read.service.js';
 import { LearnNewsService } from './learning/news.service.js';
+import {
+  ReadyLinesAdminController,
+  ReadyLinesController,
+} from './ready-lines/ready-lines.controller.js';
+import { ReadyLinesService } from './ready-lines/ready-lines.service.js';
+import { RequestGreetingsService } from './ready-lines/request-greetings.service.js';
 import { OwnNewsController } from './learning/own-news.controller.js';
 import { OwnNewsService } from './learning/own-news.service.js';
 import { CalendyController, SeasonsAdminController } from './calendy/calendy.controller.js';
@@ -784,6 +790,8 @@ export class AppModule {
         LearnBookPicturesController,
         DigitalLibraryController,
         OwnNewsController,
+        ReadyLinesController,
+        ReadyLinesAdminController,
         LearnLibraryController,
         LearnLibraryAdminController,
         PublicWorldEventController,
@@ -1056,6 +1064,8 @@ export class AppModule {
         LearningConsoleService,
         LearnNewsService,
         OwnNewsService,
+        ReadyLinesService,
+        RequestGreetingsService,
         LearnReadService,
         LearnBooksService,
         LearnBookArtService,

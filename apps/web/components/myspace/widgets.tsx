@@ -1,4 +1,5 @@
 'use client';
+import { MainAction } from '../network/connect';
 import { PointsNote } from '../rewards/policy';
 import * as React from 'react';
 import {
@@ -644,27 +645,12 @@ export function FriendsWidget({ env }: WidgetProps) {
                   <span className="block truncate text-meta text-text-subtle">{s.reason}</span>
                 </span>
                 {s.relationship.canRequest ? (
-                  <Button
-                    size="sm"
-                    onClick={() =>
-                      void act('Request', () =>
-                        net.act({
-                          method: 'POST',
-                          path: '/v1/network/requests',
-                          body: {
-                            clientActionId: newActionId(),
-                            toUserId: s.person.userId,
-                            circle: 'friends',
-                            message: '',
-                          },
-                          label: `Connect with ${s.person.displayName}`,
-                          scopes: ['requests', 'connections'],
-                        }),
-                      )
-                    }
-                  >
-                    <UserPlus /> Add
-                  </Button>
+                  <MainAction
+                    person={s.person}
+                    relation={s.relationship}
+                    onMessage={null}
+                    className="rounded-full"
+                  />
                 ) : s.relationship.canFollow &&
                   !s.relationship.following &&
                   !s.relationship.followRequested ? (
