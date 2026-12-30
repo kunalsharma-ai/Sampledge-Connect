@@ -946,7 +946,18 @@ describe('what was there before', () => {
     });
     await recruitmentMigration.up(db);
     await recruitmentMigration.up(db); // twice changes nothing more
-    await mongo.close();
+    await db.collection('job_files').insertOne({
+      _id: new ObjectId().toHexString() as never,
+      tenantId,
+      ownerId: bela.user.userId,
+      jobId,
+      kind: 'cv',
+      name: 'demo.pdf',
+      mimeType: 'application/pdf',
+      size: 4,
+      bytes: Buffer.from('demo'),
+      createdAt,
+    } as never);
 
     const j = (await as<Job>(chen, 'GET', `/v1/jobs/${jobId}`)).body;
     expect(j).toMatchObject({
@@ -962,5 +973,11 @@ describe('what was there before', () => {
     const came = await as<ApplicantPage>(boss, 'GET', `/v1/jobs/applications?jobId=${jobId}`);
     expect(came.status, JSON.stringify(came.body)).toBe(200);
     expect(JSON.stringify(came.body)).toContain(applicationId);
+    // A CV from then goes when its owner takes the application back.
+    const files = () => db.collection('job_files').countDocuments({ jobId });
+    expect(await files()).toBe(1);
+    expect((await as(bela, 'DELETE', `/v1/jobs/${jobId}/apply`)).status).toBeLessThan(300);
+    expect(await files()).toBe(0);
+    await mongo.close();
   });
 });

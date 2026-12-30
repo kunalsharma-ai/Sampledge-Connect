@@ -153,6 +153,8 @@ export class JobApplicationsService implements OnModuleInit, OnApplicationShutdo
       },
       $push: { steps: { status: 'withdrawn', at: now } },
     } as never);
+    // A CV from before 2026-12-30 goes with it, as members were told then.
+    await net.job_files.deleteMany({ ownerId: ctx.userId, jobId: id });
   }
 
   async mine(ctx: TenantContext): Promise<MyJobs> {
