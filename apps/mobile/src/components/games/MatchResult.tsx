@@ -17,7 +17,7 @@ import { Button } from '../Button';
 import { Text } from '../Text';
 
 export function stakesText(p: { win: number; loss: number; draw: number; deducts: boolean }) {
-  if (!p.win) return 'Just for fun: no points';
+  if (!p.win) return 'Just for fun: no SampCoins';
   return `Win +${p.win}${p.draw ? ` · Draw +${p.draw}` : ''} · ${p.deducts ? `Loss −${p.loss}` : 'No deduction for a loss'}`;
 }
 
@@ -25,8 +25,8 @@ const STATE: Record<MatchView['state'], string> = {
   settled: 'Verified result',
   under_review: 'Under review: deductions are on hold',
   upheld: 'Reviewed: the result stands',
-  voided: 'Reviewed: cancelled, points undone',
-  reversed: 'Reversed by an admin: points undone',
+  voided: 'Reviewed: cancelled, SampCoins undone',
+  reversed: 'Reversed by an admin: SampCoins undone',
 };
 
 /** Winner, loser, scores, points, balance, rating and the dispute button (docs/game-competition.md). */

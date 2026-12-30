@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_GAME_REWARD_CONFIG,
+  DIFFICULTIES,
   GameRewardConfigSchema,
   computeGameReward,
   gameAccuracy,
+  readGameRewardConfig,
   rewardTable,
+  ruleFor,
   type GameRewardInput,
 } from './index.js';
 
@@ -23,60 +26,60 @@ const base: GameRewardInput = {
 };
 
 describe('game rewards', () => {
-  it('pays more for harder levels; bonus never above its cap', () => {
-    const e = computeGameReward(DEFAULT_GAME_REWARD_CONFIG, base);
-    const m = computeGameReward(DEFAULT_GAME_REWARD_CONFIG, { ...base, difficulty: 'medium' });
-    const h = computeGameReward(DEFAULT_GAME_REWARD_CONFIG, { ...base, difficulty: 'hard' });
-    expect([e.base, m.base, h.base]).toEqual([10, 25, 50]);
-    expect(e.total).toBeLessThanOrEqual(15);
-    expect(m.total).toBeLessThanOrEqual(40);
-    expect(h.total).toBeLessThanOrEqual(80);
-    expect(e.total).toBeLessThan(m.total);
-    expect(m.total).toBeLessThan(h.total);
+  const c = DEFAULT_GAME_REWARD_CONFIG;
+  const pay = (x: Partial<GameRewardInput>) => computeGameReward(c, { ...base, ...x });
+
+  it('pays the level times how well it was played', () => {
+    // A perfect win, and one that only just passed.
+    const of = (difficulty: GameRewardInput['difficulty'], x = {}) =>
+      pay({ difficulty, ...x }).total;
+    expect(DIFFICULTIES.map((d) => of(d, { elapsedMs: 0 }))).toEqual([3, 5, 14, 35, 68, 120]);
+    const poor = { accuracy: 0.4, elapsedMs: 10 * 3_600_000 };
+    expect(of('hard', poor)).toBe(18);
+    expect(of('impossible', poor)).toBeGreaterThan(of('hard'));
+    for (const d of DIFFICULTIES) {
+      const r = pay({ difficulty: d });
+      expect(r.total).toBe(r.base + r.accuracy + r.time);
+    }
   });
 
-  it('nothing for quitting; the time bonus needs accuracy and a fast finish', () => {
-    expect(computeGameReward(DEFAULT_GAME_REWARD_CONFIG, { ...base, done: false }).total).toBe(0);
-    const slow = computeGameReward(DEFAULT_GAME_REWARD_CONFIG, {
-      ...base,
-      difficulty: 'hard',
-      elapsedMs: 10 * 3_600_000,
-    });
-    expect(slow.time).toBe(0);
-    const sloppy = computeGameReward(DEFAULT_GAME_REWARD_CONFIG, {
-      ...base,
-      difficulty: 'hard',
-      accuracy: 0.3,
-    });
-    expect(sloppy.time).toBe(0);
-    const fast = computeGameReward(DEFAULT_GAME_REWARD_CONFIG, { ...base, difficulty: 'hard' });
-    expect(fast.time).toBeGreaterThan(0);
+  it('nothing for quitting or below the pass mark; no bonus for what isn’t known', () => {
+    expect(pay({ done: false }).total).toBe(0);
+    const poor = pay({ difficulty: 'impossible', accuracy: 0.1 });
+    expect(poor.total).toBe(0);
+    expect(poor.lines[0]).toContain('10% right');
+    expect(pay({ difficulty: 'hard', elapsedMs: 10 * 3_600_000 }).time).toBe(0);
+    // No count of right answers: the clock alone decides.
+    expect(pay({ difficulty: 'hard', accuracy: null, elapsedMs: 10 * 3_600_000 }).total).toBe(13);
+    expect(pay({ difficulty: 'hard', accuracy: null, elapsedMs: 0 }).total).toBe(35);
   });
 
-  it('a loss pays nothing, a draw its share; multiplayer wins pay for players beaten; events multiply', () => {
-    const lost = computeGameReward(DEFAULT_GAME_REWARD_CONFIG, {
-      ...base,
-      mode: 'computer',
-      won: false,
-      difficulty: 'medium',
-    });
-    expect(lost.total).toBe(0);
-    const drew = computeGameReward(DEFAULT_GAME_REWARD_CONFIG, {
-      ...base,
-      won: false,
-      draw: true,
-      difficulty: 'medium',
-    });
-    expect(drew.total).toBe(5); // 20% of 25
-    const room = computeGameReward(DEFAULT_GAME_REWARD_CONFIG, {
-      ...base,
+  it('surviving longer is never paid less than being quick', () => {
+    const run = (elapsedMs: number) =>
+      pay({ game: 'stormsurvivor', difficulty: 'impossible', accuracy: null, elapsedMs }).total;
+    expect([run(1000), run(600_000)]).toEqual([80, 80]);
+  });
+
+  it('the same level again pays half, then nothing', () => {
+    const x = { difficulty: 'hard' as const, elapsedMs: 0 };
+    expect([0, 2, 3, 5, 6, 60].map((paidBefore) => pay({ ...x, paidBefore }).total)).toEqual([
+      35, 35, 18, 18, 0, 0,
+    ]);
+    expect(pay({ ...x, paidBefore: 3 }).lines.at(-1)).toContain('Half from the 4th time');
+    expect(pay({ ...x, paidBefore: 6 }).lines).toHaveLength(1);
+  });
+
+  it('a loss pays nothing, a draw its share, beating people a quarter more; events multiply', () => {
+    expect(pay({ mode: 'computer', won: false, difficulty: 'medium' }).total).toBe(0);
+    expect(pay({ won: false, draw: true, difficulty: 'medium' }).total).toBe(2); // 20% of 12
+    const room = pay({
       game: 'chess',
       mode: 'two',
       difficulty: null,
       accuracy: null,
       defeated: 1,
     });
-    expect(room.defeated).toBe(5);
+    expect([room.base, room.defeated, room.total]).toEqual([12, 3, 15]);
     const cfg = GameRewardConfigSchema.parse({
       ...DEFAULT_GAME_REWARD_CONFIG,
       events: [
@@ -102,43 +105,42 @@ describe('game rewards', () => {
     expect(GameRewardConfigSchema.safeParse(bad).success).toBe(false);
   });
 
-  it('reads versions saved before the six levels and pays Impossible the most', () => {
-    const old = structuredClone(DEFAULT_GAME_REWARD_CONFIG) as unknown as {
-      defaults: {
-        base: Record<string, number>;
-        bonusMax: Record<string, number>;
-        timeLimitSec: Record<string, number | null>;
-      };
-      games: Record<string, unknown>;
-    };
-    old.defaults.base = { easy: 10, medium: 25, hard: 50 };
-    old.defaults.bonusMax = { easy: 5, medium: 15, hard: 30 };
-    old.defaults.timeLimitSec = { easy: null, medium: 120, hard: 60 };
-    old.games = {};
-    const parsed = GameRewardConfigSchema.parse(old);
-    expect(parsed.defaults.base).toEqual({
-      beginner: 5,
-      easy: 10,
-      medium: 25,
-      hard: 50,
-      expert: 80,
-      impossible: 150,
+  it('one game can pay less, or nothing', () => {
+    const own = GameRewardConfigSchema.parse({
+      ...c,
+      games: {
+        chess: { enabled: true, sharePct: 50 },
+        numberguess: { enabled: false, sharePct: 100 },
+      },
     });
-    expect(parsed.defaults.timeLimitSec.impossible).toBe(36);
-    const at = (difficulty: 'hard' | 'impossible') =>
-      computeGameReward(parsed, {
-        game: 'sudoku',
-        mode: 'solo',
-        difficulty,
-        done: true,
-        won: true,
-        draw: false,
-        accuracy: 1,
-        elapsedMs: 10_000,
-        defeated: 0,
-        at: new Date(),
-      }).total;
-    expect(at('impossible')).toBeGreaterThan(at('hard'));
+    expect(ruleFor(own, 'chess').base.impossible).toBe(40);
+    expect(computeGameReward(own, base).total).toBe(0);
+  });
+
+  it('versions from before the rebuild get the new table; switched-off games and events stay', () => {
+    const old = {
+      defaults: { enabled: true, base: { easy: 10, medium: 25, hard: 50 }, partialPct: 20 },
+      games: { sudoku: { enabled: false }, chess: { enabled: true }, gone: { enabled: false } },
+      dailyCap: 600,
+      events: [
+        {
+          id: 'x',
+          title: 'Weekend',
+          multiplierPct: 200,
+          from: at.toISOString(),
+          to: '2027-01-01T00:00:00.000Z',
+          games: [],
+          enabled: true,
+        },
+      ],
+    };
+    const now = readGameRewardConfig(old);
+    expect(GameRewardConfigSchema.parse(now)).toEqual(now);
+    expect(now.defaults).toEqual(c.defaults);
+    expect(now.dailyCap).toBe(250);
+    expect(now.games).toEqual({ sudoku: { enabled: false, sharePct: 100 } });
+    expect(now.events).toHaveLength(1);
+    expect(readGameRewardConfig(c)).toEqual(c);
   });
 
   it('reads accuracy from finished games', () => {

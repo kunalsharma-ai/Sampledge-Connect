@@ -17,6 +17,7 @@ import {
   DEFAULT_BENEFIT_SETTINGS,
   PlayBenefitSchema,
   TakeBenefitSchema,
+  sampCoinWords,
   benefitChances,
   benefitPick,
   benefitState,
@@ -227,7 +228,14 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
     const r = BenefitSettingsSchema.safeParse({
       ...d,
       ...saved,
-      texts: { ...d.texts, ...saved.texts },
+      // Words saved while SampCoins were called points.
+      terms: sampCoinWords(saved.terms ?? d.terms),
+      texts: {
+        ...d.texts,
+        ...Object.fromEntries(
+          Object.entries(saved.texts ?? {}).map(([k, t]) => [k, sampCoinWords(t)]),
+        ),
+      },
     });
     // Settings this version can't read never open anything.
     this.cached = {
@@ -570,8 +578,8 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       return no('streak', `For people with a streak of ${r.minStreak} days or more`);
     if (r.points && x.usable < Math.max(r.points, x.s.minBalance))
       return x.usable < r.points
-        ? no('points', `${said(r.points - x.usable)} more points to go`)
-        : no('balance', `You need at least ${said(x.s.minBalance)} points in your wallet`);
+        ? no('points', `${said(r.points - x.usable)} more SampCoins to go`)
+        : no('balance', `You need at least ${said(x.s.minBalance)} SC in your wallet`);
     return null;
   }
   private personBlock(s: BenefitSettings, who: Person, suspended: boolean) {
@@ -627,7 +635,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       )
         throw notFound('Reward');
       if (r.points !== v.points)
-        throw new AppError('CONFLICT', `This now costs ${said(r.points)} points. Take it again?`, {
+        throw new AppError('CONFLICT', `This now costs ${said(r.points)} SC. Take it again?`, {
           reason: 'price',
         });
       const u = await this.points.usable(o, startedAt, s.oldPoints);
@@ -697,7 +705,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
       if ((sum?.n ?? 0) + points > most)
         throw new AppError(
           'CONFLICT',
-          `You can use up to ${said(most)} points a ${span}, and ${said(Math.max(0, most - (sum?.n ?? 0)))} are left.`,
+          `You can use up to ${said(most)} SC a ${span}, and ${said(Math.max(0, most - (sum?.n ?? 0)))} are left.`,
           { reason: 'limit' },
         );
     }
@@ -853,7 +861,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
         title: d.title,
         ref: d._id,
       });
-      if (!paid) return this.fail(net, d, 'There were not enough points.', x.s, true);
+      if (!paid) return this.fail(net, d, 'There were not enough SampCoins.', x.s, true);
     }
     const r = await net.rb_rewards.findOne({ _id: d.rewardId });
     const days = r?.validDays ? new Date(Date.now() + r.validDays * DAY) : null;
@@ -1214,8 +1222,8 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
     if (g.turn === 'milestone')
       return x.once
         ? no('none', 'You had your turn')
-        : no('points', `${said(g.points - x.into)} more points to your next turn`);
-    if (g.turn === 'points') return no('points', `One turn costs ${said(g.points)} points`);
+        : no('points', `${said(g.points - x.into)} more SampCoins to your next turn`);
+    if (g.turn === 'points') return no('points', `One turn costs ${said(g.points)} SC`);
     if (g.turn === 'free')
       return no(
         'limit',
@@ -1877,7 +1885,7 @@ export class BenefitsService implements OnModuleInit, OnModuleDestroy {
         o.userId,
         'benefit_news',
         `benefitreach:${reached._id}`,
-        `You have enough points for ${reached.title}.`,
+        `You have enough SampCoins for ${reached.title}.`,
       );
   }
 

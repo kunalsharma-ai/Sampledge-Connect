@@ -1,109 +1,165 @@
 'use client';
 import * as React from 'react';
-import { Gamepad2, X } from 'lucide-react';
-import { GAMER_NAME_MAX, cleanGamerName, gamerNameProblem } from '@sampledge/contracts';
+import { Check, X } from 'lucide-react';
+import {
+  GAMER_NAME_MAX,
+  GAMER_NAME_MIN,
+  cleanGamerName,
+  gamerNameKey,
+  gamingNameProblem,
+  type GamingNameCheck,
+  type GamingNameState,
+} from '@sampledge/contracts';
 import { Avatar, Button, cn, useToast, PersonLink } from '@sampledge/ui';
-import { useAuth } from '@/lib/auth';
 import { useEngine } from '@/lib/engine';
 import { useGamerNames, useGamesApi } from '@/lib/games-hub';
 import { avatarOf, nameOf } from '../workspace/helpers';
 
 /**
- * Your gaming name (docs/games-hub.md → Player names): shown instead of your profile name in
- * rooms, lobbies, leaderboards, game chat and match history. Same checks as the server.
+ * Your gaming name (docs/gaming-profile.md → The name): one person per name in all of
+ * SampConnect. Says while you type whether it is free, and offers others when it is not.
  */
-export function PlayerNameCard() {
+export function PlayerNameForm({
+  state,
+  onSaved,
+}: {
+  state: GamingNameState;
+  onSaved: () => void;
+}) {
   const api = useGamesApi();
   const { toast } = useToast();
-  const { session } = useAuth();
-  const { directory } = useEngine();
-  const me = session!.user.userId;
-  const { mine, publish } = useGamerNames();
-  const [value, setValue] = React.useState(mine ?? '');
+  const { publish } = useGamerNames();
+  const [value, setValue] = React.useState(state.own ?? '');
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  React.useEffect(() => setValue(mine ?? ''), [mine]);
+  const [found, setFound] = React.useState<GamingNameCheck | null>(null);
   const clean = cleanGamerName(value);
-  const problem = clean ? gamerNameProblem(clean) : null;
-  const changed = clean !== (mine ?? '');
+  const same = gamerNameKey(clean) === gamerNameKey(state.own ?? '') && !state.shared;
+  const changed = clean !== (state.own ?? '') || state.shared;
+  const problem = clean ? gamingNameProblem(clean) : null;
+  React.useEffect(() => {
+    setFound(null);
+    setError(null);
+    if (!clean || !changed) return;
+    let live = true;
+    const t = setTimeout(
+      () =>
+        void api.match
+          .checkName(clean)
+          .then((r) => live && setFound(r))
+          .catch(() => undefined),
+      350,
+    );
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [api, clean, changed]);
   const save = async (name: string | null) => {
     setBusy(true);
     setError(null);
     try {
       publish(await api.setGamerName(name));
       toast({
-        title: name ? `You play as ${name}` : 'Your profile name shows in games again',
+        title: name ? `You play as ${name}` : 'You play without an own name again',
         tone: 'success',
       });
+      onSaved();
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
     }
   };
-  const profile = nameOf(me, directory);
+  const bad = error ?? problem ?? found?.problem ?? null;
+  const good = !bad && found?.free && changed;
+  const locked = state.left === 0 && !same;
+  const { changes, days } = state.rules;
   return (
-    <section
-      className="flex flex-col gap-3 rounded-2xl border border-border bg-gradient-to-br from-indigo-500/10 via-fuchsia-500/10 to-amber-400/10 p-4"
+    <form
+      className="flex flex-col gap-3"
       data-testid="player-name"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!bad && changed && clean) void save(clean);
+      }}
     >
-      <div className="flex items-center gap-3">
-        <Avatar size="md" name={mine ?? profile} src={avatarOf(me, directory)} userId={me} />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 text-label font-bold">
-            <Gamepad2 className="size-4 text-accent" /> Your player name
-          </div>
-          <div className="text-meta text-text-muted">
-            Others see <b className="text-text">{mine ?? profile}</b> in rooms, leaderboards, game
-            chat and results{mine ? '' : ' (your profile name until you pick one)'}.
-          </div>
+      {state.shared ? (
+        <p className="rounded-xl bg-warning/15 px-3 py-2 text-body">
+          Somebody else in SampConnect had the name “{state.own}” first. Pick a new one to have a
+          name that is only yours.
+        </p>
+      ) : null}
+      <div>
+        <input
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          maxLength={GAMER_NAME_MAX + 5}
+          placeholder="e.g. ShadowKnight"
+          aria-label="Player name"
+          aria-invalid={!!bad}
+          aria-describedby="player-name-says"
+          autoComplete="off"
+          className={cn(
+            'h-11 w-full rounded-full border bg-surface px-4 text-body outline-none focus:border-accent',
+            bad ? 'border-danger' : good ? 'border-success' : 'border-border',
+          )}
+          data-testid="player-name-input"
+        />
+        <div
+          id="player-name-says"
+          aria-live="polite"
+          className={cn(
+            'mt-1 flex items-center gap-1 px-2 text-meta',
+            bad ? 'text-danger' : good ? 'font-semibold text-success' : 'text-text-muted',
+          )}
+          data-testid="player-name-says"
+        >
+          {good ? <Check className="size-4" aria-hidden /> : null}
+          {bad ??
+            (good
+              ? `${clean} is free`
+              : `${GAMER_NAME_MIN} to ${GAMER_NAME_MAX} letters or numbers. Capitals make no difference.`)}
         </div>
       </div>
-      <form
-        className="flex flex-wrap items-start gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!problem && changed) void save(clean || null);
-        }}
-      >
-        <div className="min-w-52 flex-1">
-          <input
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            maxLength={GAMER_NAME_MAX + 5}
-            placeholder="e.g. Pixel Ninja"
-            aria-label="Player name"
-            aria-invalid={!!(problem || error)}
-            className={cn(
-              'h-10 w-full rounded-full border bg-surface px-4 text-body outline-none focus:border-accent',
-              problem || error ? 'border-danger' : 'border-border',
-            )}
-            data-testid="player-name-input"
-          />
-          <div
-            className={cn(
-              'mt-1 px-2 text-meta',
-              problem || error ? 'text-danger' : 'text-text-muted',
-            )}
-          >
-            {problem ?? error ?? '3 to 20 letters or numbers. It must be unique in your workspace.'}
-          </div>
+      {found?.ideas.length && bad ? (
+        <div className="flex flex-wrap items-center gap-2" data-testid="player-name-ideas">
+          <span className="text-meta text-text-muted">Free right now:</span>
+          {found.ideas.map((n) => (
+            <button
+              key={n}
+              type="button"
+              onClick={() => setValue(n)}
+              className="min-h-9 rounded-full border border-border bg-surface-raised px-3 text-label font-semibold hover:border-accent"
+            >
+              {n}
+            </button>
+          ))}
         </div>
+      ) : null}
+      <p className="text-meta text-text-muted">
+        {locked && state.nextAt
+          ? `The next change is possible on ${new Date(state.nextAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}.`
+          : !state.own || state.shared
+            ? `Your first name is free. After that you can change it ${changes} times in ${days} days.`
+            : `${state.left} of ${changes} changes left in ${days} days.`}
+      </p>
+      <div className="flex flex-wrap gap-2">
         <Button
           type="submit"
           loading={busy}
-          disabled={busy || !!problem || !changed || !clean}
+          disabled={busy || !!bad || !changed || !clean || locked}
           data-testid="player-name-save"
         >
-          Save
+          Save name
         </Button>
-        {mine ? (
+        {state.own ? (
           <Button type="button" variant="ghost" disabled={busy} onClick={() => void save(null)}>
-            Use my profile name
+            Play without an own name
           </Button>
         ) : null}
-      </form>
-    </section>
+      </div>
+    </form>
   );
 }
 

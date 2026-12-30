@@ -1,6 +1,7 @@
 /** The 3D part of the boards: its own download on the web, its own runtime on the phone. */
 export * from './kit.js';
 export * from './scene.js';
+export { mountCoin, type CoinView } from './coin.js';
 export { chessPicture } from './chess.js';
 export { showroom, snipPicture, type Showroom, type SnipPicture, type SnipShot } from './salon.js';
 export { mountNeonRush } from './neon-rush.js';

@@ -151,7 +151,7 @@ export function ContinuePlaying({
       <ConfirmDialog
         open={!!restart}
         title={`Restart ${restart ? (HUB_GAME_BY_ID[restart.game]?.title ?? '') : ''}?`}
-        description="Your saved progress for this game is lost and a new game starts from the beginning. It earns no points."
+        description="Your saved progress for this game is lost and a new game starts from the beginning. It earns no SampCoins."
         confirm="Restart game"
         tone="danger"
         onClose={() => setRestart(null)}
@@ -170,7 +170,7 @@ export function ContinuePlaying({
       <ConfirmDialog
         open={!!end}
         title="End this game?"
-        description="It leaves Continue playing for good and earns no points. Finished games stay in your history."
+        description="It leaves Continue playing for good and earns no SampCoins. Finished games stay in your history."
         confirm="End game"
         tone="danger"
         onClose={() => setEnd(null)}

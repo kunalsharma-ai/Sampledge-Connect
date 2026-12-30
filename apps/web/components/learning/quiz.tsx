@@ -1,6 +1,5 @@
 'use client';
 import * as React from 'react';
-import { PointsNote } from '../rewards/policy';
 import {
   ArrowRight, CalendarCheck, CalendarRange, Check, Coins, Flag as FlagIcon, FlaskConical, Hourglass, Landmark,
   Languages, Lightbulb, MapPinned, Moon, Orbit, Rocket, Ruler, Shapes, Shuffle, Utensils, X,
@@ -378,8 +377,7 @@ function Result({
       </h2>
       {call ? (
         <p className="mt-1 text-body text-text-muted">
-          {done.points} {done.points === 1 ? 'point' : 'points'} earned{' '}
-          <PointsNote about="all" className="ms-1" />
+          {done.points} learning {done.points === 1 ? 'point' : 'points'} for the knowledge board
         </p>
       ) : (
         <p className="mt-1 text-body text-text-muted">

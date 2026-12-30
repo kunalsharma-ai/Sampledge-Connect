@@ -973,7 +973,7 @@ export class TeamsService {
             roomId: `battle:${id}`,
             actorId: ctx.userId,
             title: `⚔️ Battle on: ${from.emoji} ${from.name} vs ${to.emoji} ${to.name}`,
-            preview: `Points you earn in ${b.game ? hubGameTitle(b.game) : 'any game'} over the next ${b.hours} hours count for your team.`,
+            preview: `SampCoins you earn in ${b.game ? hubGameTitle(b.game) : 'any game'} over the next ${b.hours} hours count for your team.`,
             push: false,
           });
         }
@@ -1092,11 +1092,11 @@ export class TeamsService {
       const l = lines.find((x) => x.userId === u);
       const mine = l
         ? l.earned
-          ? ` You earned ${l.earned} points.`
+          ? ` You earned ${l.earned} SC.`
           : l.deducted
-            ? ` ${l.deducted} points were deducted.`
+            ? ` ${l.deducted} SC were deducted.`
             : ''
-        : ' You didn’t play in this one, so your points didn’t change.';
+        : ' You didn’t play in this one, so your SampCoins didn’t change.';
       await this.notifications.notifyGame(tenantId, [u], {
         pref: 'competitionAlerts',
         kind: 'game_result',

@@ -145,9 +145,9 @@ describe('ratings and matchmaking', () => {
   });
 
   it('tiers', () => {
-    expect(skillTierFor(1000)).toBe('beginner');
-    expect(skillTierFor(1150)).toBe('intermediate');
-    expect(skillTierFor(1400)).toBe('advanced');
+    expect(skillTierFor(1000)).toBe(1);
+    expect(skillTierFor(1150)).toBe(3);
+    expect(skillTierFor(1400)).toBe(7);
   });
 
   it('suggests close opponents first', () => {

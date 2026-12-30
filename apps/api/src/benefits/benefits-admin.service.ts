@@ -37,6 +37,25 @@ import {
   type BenefitPicture,
   type BenefitStats,
 } from '@sampledge/contracts';
+import {
+  DEFAULT_ENGAGEMENT_CONFIG,
+  DEFAULT_GAME_REWARD_CONFIG,
+  HUB_GAMES,
+  SaveCoinRulesSchema,
+  SaveRankSettingsSchema,
+  achievementAbout,
+  rankSettingsOf,
+  withRankSettings,
+  type RankSettingsView,
+  SimulateCoinsSchema,
+  coinRulesOf,
+  coinRulesProblem,
+  simulateCoins,
+  withCoinRules,
+  type CoinRules,
+  type CoinRulesView,
+  type CoinSim,
+} from '@sampledge/contracts';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { RbCodeDoc, RbGameDoc, RbOrderDoc, RbRewardDoc } from '../database/documents.js';
@@ -402,7 +421,7 @@ export class BenefitsAdminService {
       await this.engagement.save(
         { ...cfg, points: { ...cfg.points, expireAfterDays: settings.expireAfterDays } },
         by,
-        'When points run out, set in MADP',
+        'When SampCoins run out, set in MADP',
       );
     }
     this.benefits.forgetSettings();
@@ -434,11 +453,99 @@ export class BenefitsAdminService {
         },
       },
       by,
-      'Points for activities, set in MADP',
+      'SampCoins for activities, set in MADP',
     );
-    await this.gamePoints.setDailyCap(v.gamesDay, by);
+    const games = await this.gamePoints.config();
+    if (games.dailyCap !== v.gamesDay)
+      await this.gamePoints.save(
+        { ...games, dailyCap: v.gamesDay, weeklyCap: Math.max(games.weeklyCap, v.gamesDay) },
+        by,
+        'Most SampCoins a day, set in MADP',
+      );
     await this.record('earning_updated', 'earning', { by, ...v });
     return this.desk();
+  }
+
+  // ─── how SampCoins are earned (docs/sampcoin.md → Earning rules) ─────────────
+
+  async rules(): Promise<CoinRulesView> {
+    const [cfg, games, versions, doc] = await Promise.all([
+      this.engagement.config(),
+      this.gamePoints.config(),
+      this.gamePoints.history(),
+      this.engagement.doc(),
+    ]);
+    return {
+      rules: coinRulesOf(games, cfg.points),
+      builtIn: coinRulesOf(DEFAULT_GAME_REWARD_CONFIG, DEFAULT_ENGAGEMENT_CONFIG.points),
+      games: HUB_GAMES.map((g) => ({ id: g.id, title: g.title })),
+      history: [
+        ...versions.map((v) => ({ ...v, at: v.effectiveFrom })),
+        ...(doc?.engagement ?? []).map((v) => ({ ...v, at: v.createdAt })),
+      ]
+        .sort((a, b) => b.at.getTime() - a.at.getTime())
+        // One save of MADP writes both sets: shown once.
+        .filter(
+          (v, i, all) =>
+            !all
+              .slice(0, i)
+              .some((o) => o.note === v.note && Math.abs(o.at.getTime() - v.at.getTime()) < 5000),
+        )
+        .slice(0, 30)
+        .map((v) => ({ id: v.id, at: v.at.toISOString(), by: v.createdBy, note: v.note })),
+    };
+  }
+
+  private async merged(rules: CoinRules) {
+    const [cfg, games] = await Promise.all([this.engagement.config(), this.gamePoints.config()]);
+    const next = withCoinRules(games, cfg.points, rules);
+    const all = { ...cfg, points: next.points };
+    const problem = coinRulesProblem(next.games, all);
+    if (problem) throw new AppError('VALIDATION_FAILED', problem);
+    return { before: coinRulesOf(games, cfg.points), games: next.games, all };
+  }
+
+  async saveRules(body: unknown, by: string): Promise<CoinRulesView> {
+    const { rules, note } = parse(SaveCoinRulesSchema, body);
+    const x = await this.merged(rules);
+    await this.engagement.save(x.all, by, note);
+    await this.gamePoints.save(x.games, by, note);
+    await this.record('rules_updated', 'rules', { by, note, before: x.before, after: rules });
+    return this.rules();
+  }
+
+  /** Thirty days of made-up members under rules that are not saved yet. Writes nothing. */
+  async simulate(body: unknown): Promise<{ now: CoinSim; next: CoinSim }> {
+    const { rules, members } = parse(SimulateCoinsSchema, body);
+    const [cfg, games, x] = await Promise.all([
+      this.engagement.config(),
+      this.gamePoints.config(),
+      this.merged(rules),
+    ]);
+    return {
+      now: simulateCoins(games, cfg.points, members, cfg.ranks),
+      next: simulateCoins(x.games, x.all.points, members, cfg.ranks),
+    };
+  }
+
+  // ─── ranks, streak titles, achievements ─────────────────────────────────────
+
+  async ranks(): Promise<RankSettingsView> {
+    return {
+      settings: rankSettingsOf(await this.engagement.config()),
+      builtIn: rankSettingsOf(DEFAULT_ENGAGEMENT_CONFIG),
+      achievements: achievementAbout(),
+    };
+  }
+
+  /** Ranks already reached and achievements already earned stay; only what comes next follows. */
+  async saveRanks(body: unknown, by: string): Promise<RankSettingsView> {
+    const { settings, note } = parse(SaveRankSettingsSchema, body);
+    const cfg = await this.engagement.config();
+    const before = rankSettingsOf(cfg);
+    await this.engagement.save(withRankSettings(cfg, settings), by, note);
+    await this.record('ranks_updated', 'ranks', { by, note, before, after: settings });
+    return this.ranks();
   }
 
   // ─── categories, brands, pictures ───────────────────────────────────────────

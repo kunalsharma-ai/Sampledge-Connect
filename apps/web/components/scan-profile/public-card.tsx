@@ -1,4 +1,5 @@
 'use client';
+import { PageConnectDialog } from '../ready-lines/request-greeting';
 import * as React from 'react';
 import Link from 'next/link';
 import {
@@ -45,6 +46,7 @@ export function PublicCardPage({ code, fromQr }: { code: string; fromQr: boolean
   const [copied, setCopied] = React.useState(false);
   const [showQr, setShowQr] = React.useState(false);
   const [scan, setScan] = React.useState(false);
+  const [asking, setAsking] = React.useState(false);
   const [requested, setRequested] = React.useState(false);
   const signedIn = auth.status === 'signed-in';
 
@@ -153,26 +155,6 @@ export function PublicCardPage({ code, fromQr }: { code: string; fromQr: boolean
     a.download = qrFileName(card.displayName, 'vcf');
     a.click();
   };
-  const connect = async () => {
-    if (!card.networkUserId) return;
-    try {
-      await auth.enterNetwork();
-      const token = await auth.tokenFor(auth.personal ? 'current' : 'network');
-      if (!token) return;
-      await apiRequest('POST', '/v1/network/requests', {
-        token,
-        body: { clientActionId: crypto.randomUUID(), toUserId: card.networkUserId },
-      });
-      setRequested(true);
-      toast({ title: `Request sent to ${card.displayName}`, tone: 'success' });
-    } catch (e) {
-      toast({
-        title: "Couldn't send the request",
-        description: (e as Error).message,
-        tone: 'danger',
-      });
-    }
-  };
   const qr = renderQrCard({
     url: scanProfileUrl(new URL(url).origin, card.code, true),
     design: card.design,
@@ -184,6 +166,19 @@ export function PublicCardPage({ code, fromQr }: { code: string; fromQr: boolean
 
   return (
     <PublicShell>
+      {card.networkUserId ? (
+        <PageConnectDialog
+          userId={card.networkUserId}
+          person={card}
+          getToken={async () => {
+            await auth.enterNetwork();
+            return auth.tokenFor(auth.personal ? 'current' : 'network');
+          }}
+          open={asking}
+          onOpenChange={setAsking}
+          onSent={() => setRequested(true)}
+        />
+      ) : null}
       <div className="mx-auto grid max-w-4xl gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <CardProfile
           card={card}
@@ -201,7 +196,7 @@ export function PublicCardPage({ code, fromQr }: { code: string; fromQr: boolean
                   <Button
                     size="lg"
                     variant="secondary"
-                    onClick={() => void connect()}
+                    onClick={() => setAsking(true)}
                     disabled={requested}
                   >
                     <UserPlus /> {requested ? 'Requested' : 'Connect'}

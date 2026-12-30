@@ -4,6 +4,7 @@
  * when PANEL_NETWORK_KEY is set (see connect.spec.ts). LOOK_SHOTS=<folder> saves pictures.
  */
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { SAM_TERMS_VERSION } from '@sampledge/contracts';
 
@@ -97,9 +98,9 @@ async function enterPanel(page: Page, panel: string, who: string) {
 }
 
 /** Nothing wider than the screen, and every control inside the window. */
-async function fits(page: Page) {
-  const wide = await page.evaluate(() => {
-    const d = document.querySelector('[data-testid="look-studio"]')!;
+async function fits(page: Page, window = 'look-studio') {
+  const wide = await page.evaluate((id) => {
+    const d = document.querySelector(`[data-testid="${id}"]`)!;
     const r = d.getBoundingClientRect();
     const out = [...d.querySelectorAll('footer button, [role=tab], [data-testid="look-preview"]')]
       .map((e) => [e.textContent, e.getBoundingClientRect()] as const)
@@ -109,7 +110,7 @@ async function fits(page: Page) {
       .map(([t, b]) => `${t}: ${b.left}-${b.right}, down to ${b.bottom} of ${innerHeight}`);
     if (document.documentElement.scrollWidth > innerWidth) out.push('the page');
     return out;
-  });
+  }, window);
   expect(wide, 'something sticks out').toEqual([]);
 }
 
@@ -302,6 +303,103 @@ async function character(page: Page, tag: string) {
   await expect(studio.getByTestId('my-characters').getByRole('listitem')).toHaveCount(2);
 }
 
+/** The 3D avatar in the same window: a character, powers, a move, and photos for the profile. */
+async function avatar3d(page: Page, tag: string) {
+  const shot = async (n: string) => {
+    if (!SHOTS) return;
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `${SHOTS}/${tag}-${n}.png` });
+  };
+  const studio = page.getByTestId('avatar3d-studio');
+  const look = page.getByTestId('look-studio');
+  const camera = page.getByRole('button', { name: 'Change your photo', exact: true }).last();
+  const stage = studio.getByTestId('avatar-stage');
+  const tab = (name: string) => studio.getByRole('tab', { name, exact: true }).click();
+  const card = (name: string) => studio.getByRole('radio', { name, exact: true }).click();
+  const button = (name: string) => studio.getByRole('button', { name, exact: true }).click();
+  const open = async () => {
+    await camera.click();
+    await look.getByTestId('look-open-3d').click();
+  };
+
+  await open();
+  await expect(studio.getByText('Or become a character')).toBeVisible();
+  await shot('d1-start');
+  await card('Seraph');
+  await expect(stage).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
+  await tab('Powers');
+  await card('Butterfly wings');
+  await expect(studio.getByRole('button', { name: 'Take off' })).toBeVisible();
+  await shot('d2-wings');
+  await tab('Halo, horns and ears');
+  await card('Cat ears');
+  await tab('Moves');
+  await button('Hero stand');
+  await shot('d3-moves');
+  await studio.getByTestId('avatar-save').click();
+  await expect(studio.getByTestId('avatar-save')).toBeDisabled();
+
+  // Changed and closed by mistake: the change is still there.
+  await expect(studio.getByRole('button', { name: 'High kick' })).toHaveCount(0); // not in a gown
+  await button('Power up');
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Escape');
+  await expect(studio).toHaveCount(0);
+  await page.reload();
+  await open();
+  await expect(studio.getByTestId('avatar-save')).toBeEnabled();
+  await expect(stage).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
+  if (!tag.endsWith('phone')) await fits(page, 'avatar3d-studio');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  await tab('Photo');
+  await button('Turned right');
+  await shot('d4-photo');
+  await tab('Background');
+  await button('No background');
+  const file = page.waitForEvent('download');
+  await button('Download PNG');
+  const got = await file;
+  expect(got.suggestedFilename()).toBe('my-avatar-photo.png');
+  // See-through at the corner, somebody in the middle.
+  const png = `data:image/png;base64,${readFileSync(await got.path()).toString('base64')}`;
+  const alpha = await page.evaluate(async (src) => {
+    const i = new Image();
+    i.src = src;
+    await i.decode();
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [i.width, i.height];
+    const g = c.getContext('2d')!;
+    g.drawImage(i, 0, 0);
+    return [i.width, g.getImageData(4, 4, 1, 1).data[3], g.getImageData(540, 760, 1, 1).data[3]];
+  }, png);
+  expect(alpha).toEqual([1080, 0, 255]);
+  await button('With background');
+  await tab('Effects');
+  await card('Vivid');
+  await shot('d5-effects');
+  await button('Use as my profile photo');
+  await expect(look.getByTestId('look-apply')).toBeEnabled();
+  await shot('d6-photo');
+  await look.getByTestId('look-apply').click();
+  await expect(look).toHaveCount(0);
+
+  await open();
+  await expect(stage).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
+  await tab('Photo');
+  await button('Cover');
+  await shot('d7-cover');
+  await button('Use as my cover');
+  await look.getByTestId('look-apply').click();
+  await expect(look).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId('profile-photo').first().locator('img')).toHaveAttribute(
+    'src',
+    /avatar/,
+  );
+  await shot('d8-profile');
+}
+
 test('the full app: photo and cover from the studio', async ({ page }, info) => {
   test.skip(!!KEY, 'this server is for panel members');
   await enterFull(page, info.project.name);
@@ -326,4 +424,19 @@ for (const panel of ['t2o', 'mfr', 'mho'])
     test.skip(!KEY, 'needs an installation for panel members (PANEL_NETWORK_KEY)');
     await enterPanel(page, `demo-char-${panel}-${info.project.name}`, info.project.name);
     await character(page, `${panel}-${info.project.name}`);
+  });
+
+test('the full app: a 3D avatar', async ({ page }, info) => {
+  test.skip(!!KEY, 'this server is for panel members');
+  test.slow();
+  await enterFull(page, `d-${info.project.name}`);
+  await avatar3d(page, `full-${info.project.name}`);
+});
+
+for (const panel of ['t2o', 'mfr', 'mho'])
+  test(`a ${panel} member: a 3D avatar`, async ({ page }, info) => {
+    test.skip(!KEY, 'needs an installation for panel members (PANEL_NETWORK_KEY)');
+    test.slow();
+    await enterPanel(page, `demo-3d-${panel}-${info.project.name}`, info.project.name);
+    await avatar3d(page, `${panel}-${info.project.name}`);
   });

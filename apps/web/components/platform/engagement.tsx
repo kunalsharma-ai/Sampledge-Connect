@@ -62,13 +62,13 @@ type Pane =
   | 'people';
 const PANES: { id: Pane; label: string; icon: React.ReactNode }[] = [
   { id: 'overview', label: 'Overview', icon: <LayoutDashboard /> },
-  { id: 'sources', label: 'Where points came from', icon: <Coins /> },
-  { id: 'activities', label: 'Activities & points', icon: <Zap /> },
+  { id: 'sources', label: 'Where SampCoins came from', icon: <Coins /> },
+  { id: 'activities', label: 'Activities & SampCoins', icon: <Zap /> },
   { id: 'rules', label: 'Streak rules', icon: <SlidersHorizontal /> },
   { id: 'social', label: 'Social & visibility', icon: <Eye /> },
   { id: 'categories', label: 'Categories', icon: <Shapes /> },
   { id: 'levels', label: 'Levels', icon: <Crown /> },
-  { id: 'ranks', label: 'Ranks', icon: <Award /> },
+  { id: 'ranks', label: 'Streak titles', icon: <Award /> },
   { id: 'challenges', label: 'Challenges & events', icon: <Flag /> },
   { id: 'messages', label: 'Notifications', icon: <Bell /> },
   { id: 'protected', label: 'Protected days', icon: <ShieldCheck /> },
@@ -168,8 +168,8 @@ export function EngagementTab({ online }: { online: boolean }) {
         <div className="min-w-0 flex-1">
           <p className="text-title font-semibold">Streaks & rewards</p>
           <p className="text-body text-text-muted">
-            What counts, how streaks break and come back, ranks, challenges and points, for every
-            workspace and personal account. Points only buy looks and freezes, never money.
+            What counts, how streaks break and come back, ranks, challenges and SampCoins, for every
+            workspace and personal account. SampCoins only buy looks and freezes, never money.
           </p>
         </div>
         <label className="flex items-center gap-2 text-label font-semibold">
@@ -297,7 +297,7 @@ function OverviewPane({
     ['On a streak now', s.onAStreak],
     ['Streaks ended, 7 days', s.brokenLast7Days],
     ['Recovered, 7 days', s.recoveredLast7Days],
-    ['Points given, 7 days', s.pointsLast7Days],
+    ['SampCoins given, 7 days', s.pointsLast7Days],
     ['Challenges done, 7 days', s.challengesDoneLast7Days],
   ];
   return (
@@ -422,8 +422,8 @@ function SourcesPane({
   const pct = (n: number) => (report?.total ? Math.round((n / report.total) * 1000) / 10 : 0);
   return (
     <div className={box}>
-      <Title hint="Counts the points already credited, by what they were given for. It only counts: no balance is changed.">
-        Where points came from
+      <Title hint="Counts the SampCoins already credited, by what they were given for. It only counts: no balance is changed.">
+        Where SampCoins came from
       </Title>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {SPANS.map((s) => (
@@ -451,7 +451,7 @@ function SourcesPane({
       {report ? (
         <>
           <p className="mb-3 text-label text-text" data-testid="sources-total">
-            <b className="tabular-nums">{report.total.toLocaleString()}</b> points in total.{' '}
+            <b className="tabular-nums">{report.total.toLocaleString()}</b> SC in total.{' '}
             <b className="tabular-nums">{report.leaked.toLocaleString()}</b> of them (
             {pct(report.leaked)}%) came without a real result, under the earlier rules.
           </p>
@@ -460,7 +460,7 @@ function SourcesPane({
               <thead className="text-meta uppercase tracking-wide text-text-subtle">
                 <tr className="border-b border-border">
                   <th className="py-2 pr-2">Given for</th>
-                  <th className="px-2 py-2 text-right">Points</th>
+                  <th className="px-2 py-2 text-right">SampCoins</th>
                   <th className="px-2 py-2 text-right">Share</th>
                   <th className="px-2 py-2 text-right">Times</th>
                   <th className="px-2 py-2 text-right">People</th>
@@ -509,7 +509,7 @@ function ActivitiesPane({ draft, change }: P) {
             <tr className="border-b border-border">
               <th className="px-4 py-2">Activity</th>
               <th className="px-2 py-2">Counts</th>
-              <th className="px-2 py-2">Points each</th>
+              <th className="px-2 py-2">SampCoins each</th>
               <th className="px-2 py-2">Times for the day</th>
               <th className="px-2 py-2">Keeps the SampConnect streak</th>
             </tr>
@@ -543,7 +543,7 @@ function ActivitiesPane({ draft, change }: P) {
                       <span className="text-meta text-text-muted">Game rewards</span>
                     ) : (
                       <Num
-                        label={`${i.title} points`}
+                        label={`${i.title} SC`}
                         value={r.points}
                         max={500}
                         onChange={(v) => change((c) => void (c.activities[a].points = v))}
@@ -574,8 +574,8 @@ function ActivitiesPane({ draft, change }: P) {
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <div className={box}>
-          <Title>Points</Title>
-          <Line title="Daily cap" body="Bonuses and games come on top.">
+          <Title>SampCoins</Title>
+          <Line title="Daily cap" body="Activities only. Games have their own limit.">
             <Num
               label="Daily cap"
               value={pts.dailyCap}
@@ -583,14 +583,37 @@ function ActivitiesPane({ draft, change }: P) {
               onChange={(v) => change((c) => void (c.points.dailyCap = v))}
             />
           </Line>
-          <Line title="Each streak day kept">
+          <Line title="Most in a week and a month" body="Everything together, with every bonus.">
             <Num
-              label="Points for a streak day"
+              label="Most SampCoins in a week"
+              value={pts.weekCap}
+              min={10}
+              max={500_000}
+              onChange={(v) => change((c) => void (c.points.weekCap = v))}
+            />
+            <Num
+              label="Most SampCoins in a month"
+              value={pts.monthCap}
+              min={10}
+              max={2_000_000}
+              onChange={(v) => change((c) => void (c.points.monthCap = v))}
+            />
+          </Line>
+          <Line title="Each day of one activity’s streak">
+            <Num
+              label="SampCoins for a day of an activity streak"
+              value={pts.otherStreakDay}
+              onChange={(v) => change((c) => void (c.points.otherStreakDay = v))}
+            />
+          </Line>
+          <Line title="Each day of the SampConnect streak">
+            <Num
+              label="SampCoins for a streak day"
               value={pts.streakDay}
               onChange={(v) => change((c) => void (c.points.streakDay = v))}
             />
           </Line>
-          <Line title="Weekly bonus" body="Active days in a week, and the points.">
+          <Line title="Weekly bonus" body="Active days in a week, and the SampCoins.">
             <Num
               label="Active days a week"
               value={pts.weeklyDays}
@@ -600,12 +623,12 @@ function ActivitiesPane({ draft, change }: P) {
             />
             days
             <Num
-              label="Weekly bonus points"
+              label="Weekly bonus SampCoins"
               value={pts.weeklyBonus}
               onChange={(v) => change((c) => void (c.points.weeklyBonus = v))}
             />
           </Line>
-          <Line title="Monthly bonus" body="Active days in a month, and the points.">
+          <Line title="Monthly bonus" body="Active days in a month, and the SampCoins.">
             <Num
               label="Active days a month"
               value={pts.monthlyDays}
@@ -615,7 +638,7 @@ function ActivitiesPane({ draft, change }: P) {
             />
             days
             <Num
-              label="Monthly bonus points"
+              label="Monthly bonus SampCoins"
               value={pts.monthlyBonus}
               onChange={(v) => change((c) => void (c.points.monthlyBonus = v))}
             />
@@ -623,26 +646,26 @@ function ActivitiesPane({ draft, change }: P) {
         </div>
         <div className={box}>
           <Title>Spending and expiry</Title>
-          <Line title="Points can be spent" body="On looks and streak freezes. Never on money.">
+          <Line title="SampCoins can be spent" body="On looks and streak freezes. Never on money.">
             <Switch
-              label="Points can be spent"
+              label="SampCoins can be spent"
               checked={pts.redeem}
               onChange={(v) => change((c) => void (c.points.redeem = v))}
             />
           </Line>
           <Line
-            title="Unused points run out"
-            body="Oldest first. Turning this on also ends points that are already older. Levels never drop."
+            title="Unused SampCoins run out"
+            body="Oldest first. Turning this on also ends SampCoins that are already older. Levels never drop."
           >
             <Switch
-              label="Points run out"
+              label="SampCoins run out"
               checked={pts.expireAfterDays !== null}
               onChange={(v) => change((c) => void (c.points.expireAfterDays = v ? 365 : null))}
             />
             {pts.expireAfterDays !== null ? (
               <>
                 <Num
-                  label="Days until points run out"
+                  label="Days until SampCoins run out"
                   value={pts.expireAfterDays}
                   min={30}
                   max={3650}
@@ -747,7 +770,7 @@ function RulesPane({ draft, change }: P) {
             min={1}
             onChange={(v) => change((c) => void (c.freeze.cost = v))}
           />
-          points
+          SC
         </Line>
       </div>
       <div className={box}>
@@ -771,7 +794,7 @@ function RulesPane({ draft, change }: P) {
             }
           >
             <option value="activity">Extra activity in one day</option>
-            <option value="points">Pay with points</option>
+            <option value="points">Pay with SampCoins</option>
             <option value="token">Recovery token</option>
             <option value="approval">Approval in this Console</option>
           </select>
@@ -795,7 +818,7 @@ function RulesPane({ draft, change }: P) {
               min={1}
               onChange={(v) => change((c) => void (c.recovery.cost = v))}
             />
-            points
+            SC
           </Line>
         ) : null}
         {rec.method === 'token' ? (
@@ -860,8 +883,8 @@ function RanksPane({ draft, change }: P) {
   return (
     <div className={box}>
       <div className="flex items-start justify-between gap-3">
-        <Title hint="Days in a row of the SampConnect streak. A rank already earned stays as it was.">
-          Ranks
+        <Title hint="Days in a row of the SampConnect streak. A title already earned stays as it was. Ranks of Games and Brain Arena, and achievements, are set in MADP.">
+          Streak titles
         </Title>
         <Button
           size="sm"
@@ -872,7 +895,7 @@ function RanksPane({ draft, change }: P) {
               (c) =>
                 void c.ranks.push({
                   days: Math.min(3650, Math.max(...c.ranks.map((r) => r.days)) + 100),
-                  title: 'New rank',
+                  title: 'New title',
                   description: '',
                   emoji: '⭐',
                   color: '#f59e0b',
@@ -881,7 +904,7 @@ function RanksPane({ draft, change }: P) {
             )
           }
         >
-          <Plus /> Add rank
+          <Plus /> Add title
         </Button>
       </div>
       {draft.ranks.map((r, i) => (
@@ -904,14 +927,14 @@ function RanksPane({ draft, change }: P) {
           />
           <span className="text-meta text-text-muted">days</span>
           <Input
-            aria-label="Rank name"
+            aria-label="Title"
             className="h-9 w-48"
             value={r.title}
             maxLength={60}
             onChange={(e) => change((c) => void (c.ranks[i]!.title = e.target.value))}
           />
           <Input
-            aria-label="Rank description"
+            aria-label="Description"
             className="h-9 min-w-40 flex-1"
             value={r.description}
             maxLength={200}
@@ -932,11 +955,11 @@ function RanksPane({ draft, change }: P) {
             className="h-9 w-12 rounded-md border border-border bg-surface-sunken p-1"
           />
           <Num
-            label="Points"
+            label="SampCoins"
             value={r.points}
             onChange={(v) => change((c) => void (c.ranks[i]!.points = v))}
           />
-          <span className="text-meta text-text-muted">points</span>
+          <span className="text-meta text-text-muted">SampCoins</span>
           <Button
             size="sm"
             variant="ghost"
@@ -993,8 +1016,8 @@ function ChallengesPane({ draft, change }: P) {
               <div className="min-w-0 flex-1">
                 <p className="text-label font-semibold text-text">{x.title}</p>
                 <p className="text-meta text-text-muted">
-                  {metricLabel(x.metric)}: {x.goal} · {REPEAT[x.repeat]} · {x.level} · {x.points}{' '}
-                  points{x.badge ? ' + badge' : ''}
+                  {metricLabel(x.metric)}: {x.goal} · {REPEAT[x.repeat]} · {x.level} · {x.points} SC
+                  {x.badge ? ' + badge' : ''}
                   {x.from || x.to ? ` · ${x.from ?? 'now'} to ${x.to ?? 'open end'}` : ''}
                 </p>
               </div>
@@ -1039,7 +1062,7 @@ function ChallengesPane({ draft, change }: P) {
       </div>
       <div className={box}>
         <div className="flex items-start justify-between gap-3">
-          <Title hint="Activity points are multiplied between two moments.">Bonus events</Title>
+          <Title hint="Activity SampCoins are multiplied between two moments.">Bonus events</Title>
           <Button
             size="sm"
             variant="secondary"
@@ -1048,7 +1071,7 @@ function ChallengesPane({ draft, change }: P) {
                 (c) =>
                   void c.events.push({
                     id: `e-${Date.now().toString(36)}`,
-                    title: 'Double points weekend',
+                    title: 'Double SampCoins weekend',
                     multiplierPct: 200,
                     from: new Date().toISOString(),
                     to: new Date(Date.now() + 2 * 86_400_000).toISOString(),
@@ -1424,7 +1447,7 @@ function PersonCard({
         </div>
         <div className="text-right text-meta text-text-muted">
           <p>
-            Level {p.level} · {p.points.toLocaleString()} points
+            Level {p.level} · {p.points.toLocaleString()} SC
           </p>
           <p>{p.badges} badges</p>
         </div>
@@ -1451,7 +1474,7 @@ function PersonCard({
           {[...p.days].reverse().map((d) => (
             <span
               key={d.day}
-              title={`${d.day}: ${d.actions} actions, ${d.xp} points`}
+              title={`${d.day}: ${d.actions} actions, ${d.xp} SC`}
               className="min-w-1 flex-1 rounded-t bg-accent"
               style={{ height: `${Math.max(4, (d.actions / most) * 100)}%` }}
             />
@@ -1485,8 +1508,8 @@ function PersonCard({
           />
           <Input
             className="h-9 w-32"
-            placeholder="Points + or −"
-            aria-label="Points to add or take"
+            placeholder="SampCoins + or −"
+            aria-label="SampCoins to add or take"
             value={points}
             onChange={(e) => setPoints(e.target.value.replace(/[^\d-]/g, ''))}
           />

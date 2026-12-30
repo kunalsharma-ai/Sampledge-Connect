@@ -2,6 +2,7 @@ import { anyGameById, hubGameTitle, type GamingProfile } from '@sampledge/contra
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { rankStep } from '../../../lib/playerRanks';
 import { lastPlayed, useGamesApi } from '../../../lib/gamesHub';
 import { useMatchFinder, type MatchSection } from '../../../lib/matchFinder';
 import { radius, space } from '../../../theme/themes';
@@ -10,6 +11,7 @@ import { Text } from '../../Text';
 import { Sheet } from './Battle';
 import { STAGE, StageButton } from './MatchLayer';
 import { LABEL } from './Online';
+import { PlayerCard } from '../PlayerCard';
 import { Medal } from '../Prize';
 import { PlayerFace, recordLine } from './PlayerFace';
 
@@ -18,7 +20,6 @@ const RESULT = {
   loss: { name: 'Lost', color: '#B91C1C' },
   draw: { name: 'Draw', color: '#475569' },
 };
-const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 /** The gaming profile (docs/multiplayer.md → Gaming profile): what a player did, by player name. */
 export function GamingProfileSheet({
@@ -70,6 +71,40 @@ export function GamingProfileSheet({
       </Text>
     </View>
   );
+  const actions = p ? (
+    <>
+      {!p.me && p.open ? (
+        <StageButton
+          solid
+          title="Challenge"
+          icon="flash"
+          onPress={() => {
+            onClose();
+            f?.setAsking({
+              player: {
+                key: p.key!,
+                name: p.name,
+                avatar: p.avatar,
+                state: p.state ?? 'offline',
+                game: null,
+                likes: p.games.map((g) => g.game),
+                open: p.open,
+              },
+              section,
+            });
+          }}
+        />
+      ) : null}
+      {!p.me && !inParty ? (
+        <StageButton
+          title={invited ? 'Invited to your party' : 'Invite to party'}
+          icon={invited ? 'checkmark' : 'person-add'}
+          disabled={busy || invited}
+          onPress={() => void invite()}
+        />
+      ) : null}
+    </>
+  ) : null;
   return (
     <Sheet title="Gaming profile" onClose={onClose} testID="gaming-profile">
       {error ? <Text tone="danger">{error}</Text> : null}
@@ -79,52 +114,29 @@ export function GamingProfileSheet({
         )
       ) : (
         <>
-          <LinearGradient
-            colors={STAGE}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.stage}
-          >
-            <PlayerFace avatar={p.avatar} name={p.name} size={84} />
-            <Text variant="title" style={[styles.white, { textAlign: 'center' }]}>
-              {p.name}
-            </Text>
-            <Text variant="label" style={styles.white}>
-              {[p.tier ? cap(p.tier) : null, p.state ? LABEL[p.state] : null]
-                .filter(Boolean)
-                .join(' · ')}
-            </Text>
-            {!p.me && p.open ? (
-              <StageButton
-                solid
-                title="Challenge"
-                icon="flash"
-                onPress={() => {
-                  onClose();
-                  f?.setAsking({
-                    player: {
-                      key: p.key!,
-                      name: p.name,
-                      avatar: p.avatar,
-                      state: p.state ?? 'offline',
-                      game: null,
-                      likes: p.games.map((g) => g.game),
-                      open: p.open,
-                    },
-                    section,
-                  });
-                }}
-              />
-            ) : null}
-            {!p.me && !inParty ? (
-              <StageButton
-                title={invited ? 'Invited to your party' : 'Invite to party'}
-                icon={invited ? 'checkmark' : 'person-add'}
-                disabled={busy || invited}
-                onPress={() => void invite()}
-              />
-            ) : null}
-          </LinearGradient>
+          {p.card ? (
+            <PlayerCard card={p.card} status={p.state ? LABEL[p.state] : null}>
+              {actions}
+            </PlayerCard>
+          ) : (
+            <LinearGradient
+              colors={STAGE}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.stage}
+            >
+              <PlayerFace avatar={p.avatar} name={p.name} size={84} />
+              <Text variant="title" style={[styles.white, { textAlign: 'center' }]}>
+                {p.name}
+              </Text>
+              <Text variant="label" style={styles.white}>
+                {[p.tier ? rankStep('games', p.tier).title : null, p.state ? LABEL[p.state] : null]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
+              {actions}
+            </LinearGradient>
+          )}
           {p.hidden ? (
             <Text tone="muted" style={{ textAlign: 'center' }}>
               This player keeps their results to themselves.
@@ -148,7 +160,7 @@ export function GamingProfileSheet({
                         {hubGameTitle(g.game)}
                       </Text>
                       <Text variant="meta" tone="muted" numberOfLines={1}>
-                        {cap(g.tier)} · {recordLine(g)}
+                        {rankStep('games', g.tier).title} · {recordLine(g)}
                       </Text>
                     </View>
                     <View style={{ alignItems: 'flex-end' }}>

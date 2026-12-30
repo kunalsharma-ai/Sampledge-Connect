@@ -690,7 +690,7 @@ export function AchievementsPage({ j, share }: { j: Journey; share?: Share }) {
   return (
     <Page
       title="Achievements"
-      text="Earned only by what you really finish. Points can’t be bought."
+      text="Earned only by what you really finish. SampCoins can’t be bought."
     >
       <section className="jy-card jy-hero flex flex-wrap items-center gap-5 p-5">
         <FramedFace j={j} />

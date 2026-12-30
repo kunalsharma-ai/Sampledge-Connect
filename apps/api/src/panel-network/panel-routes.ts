@@ -41,6 +41,7 @@ const ROUTES: PanelRoute[] = [
   { methods: 'GET', path: '/v1/panel-network/me', open: 'all' },
   { methods: 'POST', path: '/v1/client-errors', open: 'all' },
   // The chat with the panel's own team is always there, also before joining.
+  { methods: READ, path: '/v1/me/ready-lines', open: 'all' },
   { methods: READ, path: '/v1/connect/support', open: 'all' },
   { methods: 'GET POST', path: '/v1/connect/support/:panel', open: 'all' },
   { methods: 'POST', path: '/v1/connect/support/:panel/files', open: 'all' },
@@ -355,6 +356,7 @@ const ROUTES: PanelRoute[] = [
   // The rest of Games, without any chat (it would reach people who are not connected).
   // Playing with people one doesn't know (docs/multiplayer.md). Which of the two sections a game
   // belongs to, and that only listed adults come in, is checked for every match itself.
+  { methods: READ, path: '/v1/games/my-ranks' },
   { methods: READ, path: '/v1/games/match' },
   { methods: READ, path: '/v1/games/match/**' },
   { methods: 'POST', path: '/v1/games/match/**' },

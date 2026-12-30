@@ -155,9 +155,11 @@ describe('games hub', () => {
       200,
     );
     expect((await call<Names>(mia, 'GET', '/v1/games/names')).body.mine).toBeNull();
-    // Freed names can be taken; clearing your own works too.
+    // A name given up stays with its owner a while, so nobody else can pose as them.
     expect((await set(ravi, null)).body.mine).toBeNull();
-    expect((await set(mia, 'Pixel Ninja')).status).toBe(200);
+    expect((await set(mia, 'Pixel Ninja')).status).toBe(409);
+    expect((await set(ravi, 'Pixel Ninja')).body.mine).toBe('Pixel Ninja');
+    expect((await set(mia, 'Pixel Panda')).status).toBe(200);
   });
 
   it('quick match: the first waits, the next joins and the game starts at once', async () => {

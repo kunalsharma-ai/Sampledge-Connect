@@ -305,7 +305,7 @@ export function WaysToPlay({
             'practice',
             'hardware-chip',
             'Practise first',
-            'Against the computer, no points',
+            'Against the computer, no SampCoins',
             () => router.push({ pathname: '/games/practice', params: { game: game.id } } as never),
           )
         : null}

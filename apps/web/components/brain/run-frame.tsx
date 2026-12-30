@@ -214,7 +214,7 @@ function ResultPanel<S>({
         <p className="text-body text-text-muted">{r.summary}</p>
         {r.points > 0 ? (
           <div className="rounded-full bg-accent/10 px-3 py-1 text-label font-semibold text-accent">
-            +{r.points} game points
+            +{r.points} SC
           </div>
         ) : null}
         {r.points > 0 ? <PointsNote /> : null}

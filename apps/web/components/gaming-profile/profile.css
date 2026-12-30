@@ -1,0 +1,68 @@
+/* My Gaming Profile (docs/gaming-profile.md). Everything that moves stands still with reduced motion. */
+.sc-player-card {
+  position: relative;
+  /* clip, not hidden: focus must not scroll the light that waits outside. */
+  overflow: clip;
+  isolation: isolate;
+  color: #fff;
+  background: linear-gradient(120deg, var(--look-a), var(--look-b));
+}
+.sc-player-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(22rem 16rem at 92% -10%, rgb(255 255 255 / 0.2), transparent 70%),
+    repeating-linear-gradient(115deg, rgb(255 255 255 / 0.05) 0 2px, transparent 2px 26px);
+}
+.sc-player-card::after {
+  content: '';
+  position: absolute;
+  inset: -20% auto -20% -40%;
+  z-index: -1;
+  width: 30%;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.22), transparent);
+  animation: sc-card-light 7s ease-in-out infinite;
+}
+@keyframes sc-card-light {
+  0%,
+  55% {
+    transform: translateX(0) skewX(-14deg);
+  }
+  90%,
+  100% {
+    transform: translateX(520%) skewX(-14deg);
+  }
+}
+.sc-emblem-3d {
+  perspective: 40rem;
+}
+.sc-emblem-3d > .sc-emblem {
+  animation: sc-emblem-sway 6s ease-in-out infinite;
+}
+@keyframes sc-emblem-sway {
+  0%,
+  100% {
+    transform: rotateY(-22deg) rotateX(6deg);
+  }
+  50% {
+    transform: rotateY(22deg) rotateX(-4deg);
+  }
+}
+.sc-tab-in {
+  animation: sc-tab-in 260ms ease-out both;
+}
+@keyframes sc-tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-player-card::after,
+  .sc-emblem-3d > .sc-emblem,
+  .sc-tab-in {
+    animation: none;
+  }
+}

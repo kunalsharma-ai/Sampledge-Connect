@@ -13,6 +13,7 @@ import {
   BATTLE_GONE_MS,
   BRAIN_GAMES,
   DEFAULT_RATING,
+  skillTierFor,
   FindOpponentRequestSchema,
   HUB_GAMES,
   JoinRoomRequestSchema,
@@ -69,6 +70,7 @@ import { CompetitionService } from './competition.service.js';
 import { GamesHubService } from './games-hub.service.js';
 import { MatchOnline } from './match-online.js';
 import { MatchPeople, recordOf } from './match-people.js';
+import { PlayerRanksService } from './player-ranks.service.js';
 
 const SWEEP_MS = 5_000;
 /** On a games screen in the last minute and a half: counted as online in games. */
@@ -137,6 +139,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
     private readonly notifications: NotificationsService,
     private readonly realtime: RealtimePublisher,
     private readonly rateLimit: RateLimitService,
+    private readonly ranks: PlayerRanksService,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
@@ -1134,19 +1137,14 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
         }))
         .sort((a, b) => b.playing + b.searching - (a.playing + a.searching)),
       seekers: others.map((s) => {
+        const ladder = this.ranks.rules().games;
         const c = who.get(s.userId)!;
         return {
           key: this.games.mask.id(ctx.userId, s.userId),
           name: c.name,
           avatar: c.avatar,
           game: s.game,
-          tier: recordOf({
-            rating: (s.game && s.ratings[s.game]) || DEFAULT_RATING,
-            games: 0,
-            wins: 0,
-            losses: 0,
-            draws: 0,
-          }).tier,
+          tier: skillTierFor((s.game && s.ratings[s.game]) || DEFAULT_RATING, ladder),
           since: s.since.getTime(),
         };
       }),
@@ -1596,6 +1594,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
       meet.winner === a ? 1 : meet.winner === b ? 0 : 0.5,
     );
     await t.game_meets.updateOne({ roomId: doc._id }, { $set: { change } });
+    await this.ranks.matchRated(tenantId, [a, b]);
     this.realtime.toUsers(tenantId, [a, b], 'games:changed', { scope: 'competition' });
   }
 
@@ -1652,7 +1651,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
       },
       games: ratings
         .filter((r) => MATCHABLE_IDS.has(r.game))
-        .map((r) => ({ game: r.game, ...recordOf(r) })),
+        .map((r) => ({ game: r.game, ...recordOf(r, this.ranks.rules().games) })),
       history: meets.map((m) => {
         const them = m.users.find((u) => u !== ctx.userId)!;
         const card = m.cards[them] ?? this.games.mask.madeUp(them);
@@ -1706,7 +1705,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
         rank: i + 1,
         name: cards.get(r.userId)!.name,
         avatar: cards.get(r.userId)!.avatar,
-        record: recordOf(r),
+        record: recordOf(r, this.ranks.rules().games),
         me: r.userId === ctx.userId,
       })),
     };

@@ -8,7 +8,7 @@ Telegram, email, the phone's own share menu, or as a link or picture.
   company, email, photo, full name or opponents.
 - `/share/<16 random characters>` is the public page, `/share/<code>/opengraph-image` the picture
   that link previews show. The picture is cached for an hour.
-- "Close this link" ends it. My dashboard → Shared links lists them all.
+- "Close this link" ends it. My Gaming Profile → Statistics → Links I’ve shared lists them all.
 - Certificates need a win in that game. They name the hardest level won.
 - Owner switch: Game settings → sharing. Off also closes existing links until it is on again.
 - No social account is connected and nothing is posted for the person: the app opens the network's own

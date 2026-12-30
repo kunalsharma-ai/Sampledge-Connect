@@ -225,13 +225,13 @@ game.
 
 ## Player names
 
-Everyone can pick a **player name** (My stats → Your player name). It shows instead of the profile
+Everyone can pick a **player name** ([My Gaming Profile](gaming-profile.md)). It shows instead of the profile
 name in rooms, lobbies, scoreboards, the company leaderboard, challenges, match results and
 player cards; without one, the profile name shows.
 
-- 3 to 20 characters, letters/numbers/spaces/`.`/`_`/`-`. Unique per workspace, ignoring case,
+- 3 to 20 characters, letters/numbers/spaces/`.`/`_`/`-`. Unique in all of SampConnect, ignoring case,
   spaces, punctuation and look-alike characters (`gamerNameKey`; unique index `gamer_name`,
-  migration 117). Rude words are refused, also when disguised (`gamerNameProblem`, same check on
+  migration 117, and `gaming_identities`, migration 217). Rude words are refused, also when disguised (`gamerNameProblem`, same check on
   web, phone and server); names like Admin or SampConnect are reserved.
 - `GET /v1/games/names` → `{ names: { userId: name }, mine }` (cached 60 s per workspace).
   `PUT /v1/games/me/name` `{ name | null }` (null = use profile name; 10 changes an hour).
@@ -327,23 +327,32 @@ shown as something to act on (`notification:done`).
 
 ## Rewards (points by difficulty)
 
-Every finished game is scored by the game's reward rule (`packages/contracts/src/games-rewards.ts`,
-`computeGameReward`). Default for every game: Beginner 5, Easy 10, Medium 25, Hard 50, Expert 80,
-Impossible 150 base points for a win
-(completing a puzzle counts as a win), plus a bonus up to 3 / 5 / 15 / 30 / 45 / 80 made of accuracy (60% of the
-bonus), beating the level's clock (40%, only when at least 60% accurate) and +5 per player beaten
-in multiplayer. Only a win pays; a draw pays 20% of the base; losing, skipping through, ending at
-once and quitting pay nothing ("No points without a result" below). Multiplayer
-rooms count as Medium. Bonus events multiply points (100-300%) between two dates for all or some
-games; the best running event applies. Up to 600 game points a day per person (`dailyCap`).
+Every finished game is scored by one rule (`packages/contracts/src/games-rewards.ts`, `computeGameReward`):
+the level × how well it was played.
+
+| Level      | Beginner | Easy | Medium | Hard  | Expert | Impossible |
+| ---------- | -------- | ---- | ------ | ----- | ------ | ---------- |
+| SampCoins  | 3        | 5    | 12     | 25    | 45     | 80         |
+| A win pays | 2–3      | 3–5  | 6–14   | 13–35 | 23–68  | 40–120     |
+
+- "How well" is 60% right answers and 40% time (full from half the clock, none at the whole clock). A game without a
+  count of right answers goes by the clock alone; one with neither pays the plain level, no more. Games that last as
+  long as they last (runners, sports, a fixed round) have no clock (`usualClock`).
+- Under the pass mark (40% right) a win pays nothing. Losing, skipping, ending at once and quitting never pay.
+- A win against people pays 25% more; a draw 20% of the level. Rooms count as Medium.
+- The same level of the same game pays in full 3 times in 24 hours, then half 3 times, then nothing.
+- Games and Brain Arena together: 250 SC a day and 1,200 a week (`dailyCap`, `weeklyCap`). The limits for everything
+  are in [sampcoin.md](sampcoin.md). Bonus events multiply (100-300%) between two dates; the best running one applies.
+- A version saved before 2026-12-30 had other numbers per game. `readGameRewardConfig` reads it with the new table and
+  keeps its switched-off games and events.
 
 - One wallet: the game's points are its score row's `points` (leaderboards) and the same amount
   is credited once on the rewards ledger (`reward_ledger`, docs/streaks.md). Game points have their
   own daily cap instead of the XP cap. The result shows how the points were worked out
   (`result.reward.lines`), and each game's page shows its table (`GET /v1/games/rewards/:gameId`).
 - Console → Features & modules → Game rewards (permission `games.manage`, owner/admin console
-  roles): edit each game's base, bonus limit and clock per level, accuracy for the clock bonus,
-  draw share, per-player-beaten points, on/off, the daily cap and bonus events. Saving makes a
+  roles): the table and the limits for every game; per game on/off, a percentage and its clock; bonus events.
+  MADP edits the same rules without the per-game part. Saving makes a
   new version with a start date (now or up to a year ahead, never in the past), a note, audit entry
   `platform.game_rewards_changed` with before/after. Finished games keep the points they earned.
   Shows upcoming/earlier versions and points paid per game and level in the last 30 days.
@@ -415,7 +424,7 @@ Every multiplayer room has its own players' chat, used while playing (Kunal, 202
   dots; the panel docks on the right of wide screens (the room moves left so the board is never
   covered) and is a bottom sheet above the tab bar on narrow screens (the room gains bottom
   space so the board scrolls above it). Player avatars with online/away and host crown, Everyone
-  / My team tabs, quick messages (`GAME_QUICK_MESSAGES`), emoji picker, reactions, flying emoji
+  / My team tabs, one-tap [ready-made messages](ready-messages.md), emoji picker, reactions, flying emoji
   for emoji-only messages and new reactions, big emoji messages, @mention suggestions of players,
   mention highlight, animated typing dots, mute/unmute, report. Keys typed in the chat never
   reach the game. Minimising keeps the game exactly where it was; open/closed is remembered per
@@ -431,7 +440,7 @@ for a real result, whatever rules were saved earlier:
 - **Losing, skipping, quitting, ending at once: 0** (`computeGameReward`).
 - **A match that never began** (`leftTooEarly`: somebody left in the first 30 seconds, or before 4
   moves in a turn-based game): nobody is paid. The one who stayed still wins, and the rating moves.
-- **The same players**: their first 3 matches in 24 hours pay (`PAID_MATCHES_PER_GROUP`). More are
+- **The same players**: their first 3 matches in 24 hours pay (`groupMatches`). More are
   for fun and the rating.
 - **Counts for nothing else**: a game that was left, or a solo loss under 20 seconds or without a
   score (`reallyPlayed`, `game_scores.real: false`) is in the history, but not in streaks, missions,
@@ -448,7 +457,8 @@ them by source (`GET /v1/platform/engagement/sources?days=`), only when somebody
 
 Points per result (`pointsFor`): solo win 10 (+5 Medium, +10 Hard), daily 20, vs computer win
 10+, multiplayer win 15 (team win 12), draws and plays earn a little. Leaderboards: this week,
-this month, all time, per game (best score), people or teams. 15 badges (`ACHIEVEMENTS`).
+this month, all time, per game (best score), people or teams. Achievements and ranks:
+[player-ranks.md](player-ranks.md).
 
 ## Owner controls
 

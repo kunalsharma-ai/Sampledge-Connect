@@ -35,15 +35,15 @@ Connecting with people and group conversations have no streak of their own, but 
 - **Recovery**: within 2 days, once per 30 days. The method is a Console choice: extra activity in one day (default 2), points, a recovery token, or approval in the Console. The break stays in the history next to the recovery.
 - **Protected days**: a heartbeat notices when the server was down (default 60+ minutes of a day) and protects those days before any streak is judged. While maintenance mode ([maintenance.md](maintenance.md)) is on nothing is judged, and that time is protected afterwards. The Console can also protect any time by hand. Turning the system off protects the days it was off.
 - **Break mode**: pause all streaks up to 14 days; next break 8 days after the last one ends.
-- Ranks, badges, level and points stay when a streak ends.
+- Streak titles, badges, level and points stay when a streak ends.
 
-### Ranks
+### Streak titles
 
-3 Getting Started, 7 Consistency Rookie, 14 Consistency Pro, 30 Streak Champion, 50 Dedicated Member, 100 Elite Performer, 180 Legendary Member, 365 Ultimate Streak Legend. Edited in the Console. Stored as badges `rank-<days>` with a copy of how the rank looked, so a later change never rewrites what someone earned.
+3 Spark Starter, 7 Daily Dynamo, 14 Consistency Keeper, 30 Momentum Builder, 60 Streak Warrior, 100 Unstoppable Force, 365 Eternal Flame. Each pays its own SampCoins once and nothing extra for the badge. Edited in MADP or the Console ([player-ranks.md](player-ranks.md) → Settings); a saved version that still had the former eight gets these seven. Stored as badges `rank-<days>` with a copy of how the rank looked, so a later change never rewrites what someone earned.
 
 ### Moments
 
-Saved on the profile, shown once, on any screen, never during a call and only in the account on screen (`GET /v1/streaks/moments`). Broken (the flame goes out in smoke while the number falls to 0, with the way back), restored, new rank and milestone are full screen. The rest is one small card that leaves by itself. Reduced motion shows the end state without movement. Web `components/streaks/moment.tsx` + `flame.tsx`; phone `Moments.tsx` + `Flame.tsx`.
+Saved on the profile, shown once, on any screen, never during a call and only in the account on screen (`GET /v1/streaks/moments`). Broken (the flame goes out in smoke while the number falls to 0, with the way back), restored, a new streak title, Games rank or Brain Arena rank, and a milestone are full screen. The rest is one small card that leaves by itself. Reduced motion shows the end state without movement. Web `components/streaks/moment.tsx` + `flame.tsx`; phone `Moments.tsx` + `Flame.tsx`.
 
 ### History
 
@@ -141,6 +141,7 @@ Points are earned in SampConnect and used in SampConnect: for frames, effects an
 Points are the XP you earn. In this shop they unlock cosmetic items and streak freezes; vouchers and offers are in [Rewards & Benefits](rewards-benefits.md). Spending never lowers your level, which follows lifetime points.
 
 - Ledger `reward_ledger` (migration 111): one row per credit or spend with a unique `key`, `type` (earned / redeemed / refunded / over_cap), `status` (completed / pending / failed), category (daily, game, streak, achievement, bonus, referral), title, detail, reason and a `ref` to what it came from. A credit inserts a pending row first (a duplicate key means it was already credited), then credits the profile (`recentKeys` guards retries) and completes the row; the streaks sweep reconciles anything left pending. Points over the daily cap are recorded as `over_cap` ("expired").
+- Limits for a week and a month over everything: [sampcoin.md](sampcoin.md) → Limits. A day of the SampConnect streak pays 5, a day of one activity's streak 0; its milestones at 3/7/14/30/50/100/180/365 days pay 5/10/20/50/75/125/200/300 (`points.milestones`).
 - Extra points: badges (`BADGE_POINTS` by rarity), streak milestones, weekly bonus (5 active days, 50 points), referral (100 when someone you invited joins), and nothing for the daily check-in streak (`login` kind, counted once a day when the app is open): its days, milestones and badges pay 0.
 - Redeem: `POST /v1/rewards/redeem {clientId, item, kind?}`. Validated on the server (enough points, not owned, eligible, a freeze needs a running streak below the Console's limit); the debit is atomic (`xp - spent >= cost`), failures are recorded without a charge, and a freeze that can't be added is refunded. Freeze 150 points; 8 locker items cost points (`unlock: {points}`).
 - `GET /v1/rewards/summary` (available, lifetime, redeemed, today/week, by category, pending items incl. unfinished games and restorable streaks, expired in 30 days, options, recent), `GET /v1/rewards/transactions?type&category&day&before&limit`, `GET /v1/rewards/transactions/:id`.

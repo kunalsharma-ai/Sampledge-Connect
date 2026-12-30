@@ -278,8 +278,8 @@ export function TurnBody({
                 {!canTurn(g)
                   ? ''
                   : g.turn === 'points'
-                    ? ' The points are taken whatever comes up.'
-                    : ' No points are taken.'}
+                    ? ' The SampCoins are taken whatever comes up.'
+                    : ' No SampCoins are taken.'}
               </Text>
             </View>
             {way ? (
@@ -372,7 +372,7 @@ function Result({
             ? p.points
               ? 'They are in your wallet now.'
               : 'It is in My Rewards now.'
-            : 'Nothing won this time. Your points are still yours.'}
+            : 'Nothing won this time. Your SampCoins are still yours.'}
         </Text>
         <View style={{ alignSelf: 'stretch', gap: 8, marginTop: 8 }}>
           {buttons.map(([word, press], i) => (

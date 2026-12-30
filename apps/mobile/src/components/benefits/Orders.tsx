@@ -132,7 +132,7 @@ export function TakeBody({
   const [error, setError] = useState<string | null>(null);
   const title = step === 'sure' ? 'Are you sure?' : r.title;
   useEffect(() => onTitle(title), [onTitle, title]);
-  const no = !redeem ? 'Points can’t be used yet. Come back soon.' : (r.blocked?.text ?? null);
+  const no = !redeem ? 'SampCoins can’t be used yet. Come back soon.' : (r.blocked?.text ?? null);
   const take = async () => {
     setBusy(true);
     lock(true);
@@ -336,7 +336,7 @@ export function OrderBody({
       {o.state === 'waiting' ? (
         <Text variant="label">
           Our team looks at it. You get a notification as soon as it is ready. If it can’t be
-          delivered, your points come back.
+          delivered, your SampCoins come back.
         </Text>
       ) : o.state === 'pending' ? (
         <Text variant="label">On its way. This takes a moment.</Text>
@@ -593,7 +593,7 @@ const VIEWS: [OrdersView, string][] = [
   ['all', 'History'],
 ];
 const EMPTY: Partial<Record<OrdersView, [string, string]>> = {
-  ready: ['No rewards yet', 'What you get for your points, and what you win, is kept here.'],
+  ready: ['No rewards yet', 'What you get for your SampCoins, and what you win, is kept here.'],
   gift_cards: ['No gift cards yet', 'Gift cards you redeem or win are kept here.'],
   vouchers: ['No vouchers yet', 'Vouchers you redeem or win are kept here.'],
 };

@@ -44,7 +44,7 @@ export function scoreText(board: RankingBoardId, n: number): string {
   const unit = RANKING_INFO[board].unit;
   return `${n.toLocaleString()} ${n === 1 ? unit.replace(/s$/, '') : unit}`;
 }
-export const hasPoints = (board: RankingBoardId) => RANKING_INFO[board].unit === 'points';
+export const hasPoints = (board: RankingBoardId) => RANKING_INFO[board].unit === 'SC';
 
 const START: Record<RankingBoardId, string> = {
   overall: 'Do one thing today and you are on the board',

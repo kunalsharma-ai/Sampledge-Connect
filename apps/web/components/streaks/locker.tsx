@@ -137,8 +137,8 @@ export function LockerTab({ initials = 'Me' }: { initials?: string }) {
         <Sparkles className="size-6 text-[#a855f7]" />
         <p className="text-label text-text">
           <b>{data.unlockedCount}</b> of {data.items.length} rewards unlocked. Earn more with levels
-          and badges, or unlock some with points. Rewards are just for fun: no money involved, and
-          you keep them even if a streak ends.
+          and badges, or unlock some with SampCoins. Rewards are just for fun: no money involved,
+          and you keep them even if a streak ends.
         </p>
       </div>
       {LOCKER_KINDS.map((kind) => {
@@ -198,7 +198,7 @@ export function LockerTab({ initials = 'Me' }: { initials?: string }) {
                         variant="secondary"
                         onClick={() => detail?.open({ kind: 'option', id: it.id })}
                       >
-                        Unlock · {it.cost} pts
+                        Unlock · {it.cost} SC
                       </Button>
                     ) : (
                       <p className="text-[11px] leading-snug text-text-muted">{it.how}</p>

@@ -204,7 +204,7 @@ person. `game-party.service.ts`, collection `game_parties`, routes `/v1/games/ma
 `GET /v1/games/match/profile` (yours) and `profile/:key` (somebody from one of your lists): matches,
 won, lost, win rate, favourite games with rating and rank, best tier, cups, badges and the last
 matches, without who they were against. Opens from any player in a list or in a party. "Show me on
-leaderboards" off hides all but name and avatar.
+leaderboards" off hides all but name and avatar. Your own is [My Gaming Profile](gaming-profile.md).
 
 ## Watching
 

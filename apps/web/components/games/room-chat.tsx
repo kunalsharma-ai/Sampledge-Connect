@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import {
   anyGameById,
-  GAME_QUICK_MESSAGES,
   HUB_GAME_BY_ID,
   type RoomChatInfo,
   type RoomView,
@@ -27,6 +26,7 @@ import { useGamesApi } from '@/lib/games-hub';
 import { EmojiButton } from '../workspace/emoji-picker';
 import { avatarOf, formatTime, nameOf } from '../workspace/helpers';
 import { useProfileViewer } from '../profile/profile-viewer';
+import { ReadyQuick } from '../ready-lines/ready-lines';
 import { MentionText, ReportDialog } from './game-chat';
 import { EXTENSION_OPT_OUT } from '@/lib/extension-optout';
 
@@ -628,22 +628,12 @@ function ChatBody({
           </>
         ) : null}
       </div>
-      {/* Quick messages: one tap, no typing mid-move. */}
-      <div
-        className="flex gap-1.5 scroll-fade-x overflow-x-auto px-3 pb-1.5"
-        data-testid="room-chat-quick"
-      >
-        {GAME_QUICK_MESSAGES.map((q) => (
-          <button
-            key={q}
-            type="button"
-            onClick={() => void send(q)}
-            className="shrink-0 rounded-full border border-border bg-surface-raised px-2.5 py-1 text-meta font-medium transition hover:border-accent hover:bg-accent-soft active:scale-95"
-          >
-            {q}
-          </button>
-        ))}
-      </div>
+      {/* One tap, no typing mid-move. */}
+      <ReadyQuick
+        className="px-3 pb-1.5"
+        // The words in the box stay there.
+        onSend={(line) => send(line)}
+      />
       <form
         className="relative flex items-end gap-1.5 border-t border-border p-2"
         onSubmit={(e) => {

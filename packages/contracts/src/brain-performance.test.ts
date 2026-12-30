@@ -75,7 +75,7 @@ describe('brain performance scoring', () => {
     const adv = perfLevelFor({ index: 86, runs: 40, points: 2450, categories: 6 });
     expect(adv.level).toBe('advanced');
     expect(adv.next).toBe('expert');
-    expect(adv.needs.join()).toContain('2,500 points');
+    expect(adv.needs.join()).toContain('2,500 SC');
   });
 
   it('practice streak counts consecutive days ending today or yesterday', () => {

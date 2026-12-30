@@ -1,95 +1,24 @@
 'use client';
 import * as React from 'react';
 import {
-  BRAIN_LEVELS,
   COGNITIVE_SKILL_INFO,
+  RANK_COUNT,
   brainGame,
+  rankColors,
   type BrainProgress,
   type PerformanceOverview,
   type PlayWeek,
 } from '@sampledge/contracts';
 import { PersonLink, StateView, Avatar, cn } from '@sampledge/ui';
 import { useBrainPerfApi, useBrainPerfLive } from '@/lib/brain-performance';
+import { rankStep } from '@/lib/player-ranks';
+import { Emblem } from '../../ranks/emblem';
+import { PlayerRankCard } from '../../ranks/rank-card';
 import { avatarUrl } from '../../workspace/helpers';
 import { Section, Stat, useCountUp } from './parts';
 import './performance.css';
 
 const num = (v: number) => v.toLocaleString('en');
-
-/** The ten challenge levels as a path, with the way to the next one. */
-export function LevelLadder({ progress }: { progress: BrainProgress }) {
-  const { level } = progress;
-  const here = BRAIN_LEVELS[level.level - 1]!;
-  const next = level.next ? BRAIN_LEVELS[level.next - 1]! : null;
-  const pct = Math.round(level.progress * 100);
-  return (
-    <div
-      className="relative rounded-2xl border border-border bg-surface/70 p-4 backdrop-blur"
-      data-testid="bp-levels"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-label font-semibold">
-          {next ? (
-            <>
-              Next: {next.badge} {next.label}
-            </>
-          ) : (
-            'Top level reached'
-          )}
-        </div>
-        <div className="text-meta text-text-muted">
-          {level.needs.length ? level.needs.join(' · ') : `${num(progress.xp)} Brain XP`}
-        </div>
-      </div>
-      <div
-        className="mt-2 h-2 overflow-hidden rounded-full bg-border"
-        role="progressbar"
-        aria-label={next ? `Progress to ${next.label}` : 'Progress'}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={pct}
-      >
-        <div
-          className="bp-bar h-full rounded-full"
-          style={{
-            width: `${pct}%`,
-            background: `linear-gradient(90deg, ${here.colors[0]}, ${(next ?? here).colors[1]})`,
-          }}
-        />
-      </div>
-      <ol className="mt-4 grid grid-cols-5 gap-x-1 gap-y-3 md:grid-cols-10">
-        {BRAIN_LEVELS.map((l) => (
-          <li
-            key={l.id}
-            className="flex flex-col items-center gap-1 text-center"
-            aria-current={l.n === here.n ? 'step' : undefined}
-            title={`${l.label}: ${num(l.minXp)} Brain XP${l.minSkills ? ` and ${l.minSkills} skill${l.minSkills === 1 ? '' : 's'} tried` : ''}`}
-          >
-            <span
-              className={cn(
-                'grid size-10 place-items-center rounded-full text-lg',
-                l.n > here.n ? 'opacity-40 grayscale' : 'shadow-md',
-                l.n === here.n && 'ring-2 ring-accent ring-offset-2 ring-offset-surface',
-              )}
-              style={{ background: `linear-gradient(135deg, ${l.colors[0]}, ${l.colors[1]})` }}
-              aria-hidden
-            >
-              {l.badge}
-            </span>
-            <span
-              className={cn(
-                'text-[10px] leading-tight md:text-[11px]',
-                l.n === here.n ? 'font-bold' : 'text-text-muted',
-              )}
-            >
-              {l.label}
-            </span>
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
 
 /** The eight cognitive skill scores. */
 export function SkillGrid({
@@ -176,7 +105,7 @@ function WeeklyChart({ weeks }: { weeks: PlayWeek[] }) {
           <div
             key={w.from}
             className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
-            title={`Week of ${weekLabel(w)}: ${w.games} games (${w.brain} in Brain Arena), ${w.minutes} min, ${w.points} points`}
+            title={`Week of ${weekLabel(w)}: ${w.games} games (${w.brain} in Brain Arena), ${w.minutes} min, ${w.points} SC`}
           >
             <span className="text-meta font-semibold tabular-nums">{w.games || ''}</span>
             <div
@@ -205,7 +134,7 @@ function WeeklyChart({ weeks }: { weeks: PlayWeek[] }) {
           <i className="size-2.5 rounded-sm bg-[#D946EF]" aria-hidden /> Brain Arena
         </span>
         <span>
-          This week: {last.minutes} min · {num(last.points)} points
+          This week: {last.minutes} min · {num(last.points)} SC
         </span>
       </figcaption>
     </figure>
@@ -249,34 +178,27 @@ export function PerformanceDashboard() {
     );
   if (!d) return <StateView state="loading" title="Loading your performance…" />;
   const p = d.progress;
-  const level = BRAIN_LEVELS[p.level.level - 1]!;
+  const level = rankStep('brain', p.level.level);
+  const colors = rankColors('brain', level.art);
   const best = p.strongest ? COGNITIVE_SKILL_INFO[p.strongest] : null;
   return (
     <div className="flex flex-col gap-5" data-testid="performance-dashboard">
       <section
         className="bp-hero rounded-[2rem] border border-border p-5 md:p-7"
-        style={{ ['--bp-a' as string]: level.colors[0], ['--bp-b' as string]: level.colors[1] }}
+        style={{ ['--bp-a' as string]: colors[0], ['--bp-b' as string]: colors[1] }}
       >
         <div className="relative flex flex-col gap-5">
           <div className="flex flex-wrap items-center gap-4">
-            <span
-              className="grid size-20 shrink-0 place-items-center rounded-3xl text-4xl shadow-lg"
-              style={{
-                background: `linear-gradient(135deg, ${level.colors[0]}, ${level.colors[1]})`,
-              }}
-              aria-hidden
-            >
-              {level.badge}
-            </span>
+            <Emblem system="brain" art={level.art} size={88} />
             <div className="min-w-0">
               <h2 className="text-label font-semibold text-text-muted">
                 Gaming &amp; Brain Performance
               </h2>
               <div className="text-headline font-black" data-testid="pd-level">
-                {level.label}
+                {level.title}
               </div>
               <div className="text-label text-text-muted">
-                Level {level.n} of {BRAIN_LEVELS.length} ·{' '}
+                Rank {p.level.level} of {RANK_COUNT} ·{' '}
                 <b className="tabular-nums text-text" data-testid="pd-xp">
                   {num(Math.round(xp))}
                 </b>{' '}
@@ -319,7 +241,7 @@ export function PerformanceDashboard() {
               hint={p.bestStreak ? `Best run ${p.bestStreak} in a row` : undefined}
             />
           </div>
-          <LevelLadder progress={p} />
+          <PlayerRankCard system="brain" />
         </div>
       </section>
 
@@ -413,7 +335,7 @@ export function PerformanceDashboard() {
               ))}
             </ol>
           ) : (
-            <p className="text-meta text-text-muted">Nobody has points this month yet.</p>
+            <p className="text-meta text-text-muted">Nobody has SampCoins this month yet.</p>
           )}
         </Panel>
       </div>

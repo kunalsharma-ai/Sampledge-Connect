@@ -15,6 +15,7 @@ import {
   type OnlinePlayers,
   type PanelLaunchTicket,
   type PanelPersonInput,
+  type RoomReward,
   type RoomView,
   type Session,
   type SoloSession,
@@ -226,6 +227,22 @@ describe('finding an opponent', () => {
     const end = await room(winner, done.roomId!);
     expect(end.status).toBe('finished');
     expect(end.result!.winners).toEqual([winner.user.userId]);
+
+    // Both hear what it gave: the winner their SampCoins, the other nothing, and nobody else asks.
+    const gave = (s: Session) =>
+      until(
+        async () =>
+          (
+            await as<{ reward: RoomReward | null }>(
+              s,
+              'GET',
+              `/v1/games/rooms/${done.roomId}/reward`,
+            )
+          ).body.reward,
+      );
+    expect((await gave(winner)).points).toBeGreaterThan(0);
+    expect((await gave(winner === ana ? gus : ana)).points).toBe(0);
+    expect((await as(cai, 'GET', `/v1/games/rooms/${done.roomId}/reward`)).status).toBe(404);
 
     // Statistics, history and rating of the match; nothing in the bell.
     const h1 = await until(async () => {

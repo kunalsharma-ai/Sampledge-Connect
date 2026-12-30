@@ -168,7 +168,7 @@ describe('rewards wallet', () => {
     });
     expect(fail.status).toBe(200);
     expect(fail.body.status).toBe('failed');
-    expect(fail.body.txn.reason).toContain('Not enough points');
+    expect(fail.body.txn.reason).toContain('Not enough SampCoins');
     // Give Ravi points (as if earned) to test spending.
     const db = mongo.db(h.dbName);
     await db
@@ -205,6 +205,32 @@ describe('rewards wallet', () => {
     const red = (await call<RewardTxnPage>(ravi, 'GET', '/v1/rewards/transactions?type=redeemed'))
       .body;
     expect(red.items.map((t) => t.status)).toEqual(expect.arrayContaining(['completed', 'failed']));
+  });
+
+  it('history: filters by what for and since when, and pages without losing a row', async () => {
+    const list = async (q: string) =>
+      (await call<RewardTxnPage>(ravi, 'GET', `/v1/rewards/transactions?${q}`)).body;
+    const all = (await list('limit=100')).items;
+    expect(all.length).toBeGreaterThan(2);
+    const games = (await list('category=game&limit=100')).items;
+    expect(games.length).toBeGreaterThan(0);
+    expect(games.every((t) => t.category === 'game')).toBe(true);
+    const day = all[0]!.day;
+    expect((await list(`from=${day}&limit=100`)).items.every((t) => t.day >= day)).toBe(true);
+    expect((await list('from=2999-01-01')).items).toEqual([]);
+    // Everything at one moment: each row still comes exactly once.
+    const db = mongo.db(h.dbName).collection('reward_ledger');
+    const rows = await db.find({ userId: ravi.user.userId }).toArray();
+    await db.updateMany({ userId: ravi.user.userId }, { $set: { at: new Date() } });
+    const seen: string[] = [];
+    for (let before = '', i = 0; i < 60; i++) {
+      const page = await list(`limit=1${before ? `&before=${before}` : ''}`);
+      seen.push(...page.items.map((t) => t.id));
+      if (!page.next) break;
+      before = page.next;
+    }
+    expect([...seen].sort()).toEqual(all.map((t) => t.id).sort());
+    for (const r of rows) await db.updateOne({ _id: r._id }, { $set: { at: r.at } });
   });
 
   it('a freeze needs a running streak with room; it is added and charged once', async () => {

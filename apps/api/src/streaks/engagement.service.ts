@@ -14,6 +14,7 @@ import {
   type EngagementText,
   type ProtectedWindow,
   DEFAULT_MAINTENANCE,
+  achievementList,
   maintenancePhase,
   lockCompanyEngagement,
 } from '@sampledge/contracts';
@@ -67,6 +68,15 @@ export class EngagementService {
   /** The rules as last read (call `config()` first in the same request). */
   current(): EngagementConfig {
     return this.cache?.config ?? DEFAULT_ENGAGEMENT_CONFIG;
+  }
+
+  /** Game achievements as they are set now; `all` also those that are switched off. */
+  achievements(all = false) {
+    const c = this.current();
+    return achievementList(c.achievements, c.players, all);
+  }
+  achievement(id: string) {
+    return this.achievements(true).find((a) => a.id === id) ?? null;
   }
 
   forget() {

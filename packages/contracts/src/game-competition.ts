@@ -13,6 +13,7 @@
  */
 import { z } from 'zod';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
+import { DEFAULT_RANK_RULES, rankAt, type RankStep } from './player-ranks.js';
 
 // ---------------------------------------------------------------- configuration
 
@@ -252,19 +253,19 @@ export function settleMatch(i: SettleInput): SettleOutcome {
       why: reason,
     })),
   });
-  if (i.end === 'cancelled') return zero('Cancelled matches never change points');
+  if (i.end === 'cancelled') return zero('Cancelled matches never change SampCoins');
   if (i.end === 'early')
     return zero('A player left before the match really began, so it doesn’t count');
-  if (i.end === 'technical') return zero('Technical failure: no points were won or lost');
+  if (i.end === 'technical') return zero('Technical failure: no SampCoins were won or lost');
   if (i.end === 'forfeit' && i.config.leave === 'no_points')
-    return zero('A player left; this workspace gives no points for forfeits');
+    return zero('A player left; this workspace gives no SampCoins for forfeits');
   if (i.pairCountToday >= i.config.pairDailyLimit)
     return zero(
       `You’ve already played ${i.config.pairDailyLimit} counted matches together today, so this one is just for fun`,
     );
   const rule = i.config.types[i.type];
   if (!i.config.enabled || !rule.enabled)
-    return zero('Points are off for this kind of match', true);
+    return zero('SampCoins are off for this kind of match', true);
   const p = stakesPreview(i.config, i.type, i.stakes, i.game);
   const lines = i.players.map((pl): SettleLine => {
     if (pl.result === 'win')
@@ -287,7 +288,7 @@ export function settleMatch(i: SettleInput): SettleOutcome {
     if (i.leftBy === pl.userId) why = 'Left the match before the end (counts as a loss)';
     if (i.config.zeroBalance === 'skip' && bal < take) {
       take = 0;
-      why = 'Not enough points, so nothing was deducted';
+      why = 'Not enough SampCoins, so nothing was deducted';
     } else if (i.config.zeroBalance === 'floor') {
       if (bal - take < 0) {
         take = Math.max(0, bal);
@@ -305,18 +306,14 @@ export function settleMatch(i: SettleInput): SettleOutcome {
 // ---------------------------------------------------------------- skill ratings
 
 export const DEFAULT_RATING = 1000;
-export const SKILL_TIERS = [
-  { id: 'beginner', title: 'Beginner', min: -Infinity },
-  { id: 'intermediate', title: 'Intermediate', min: 1100 },
-  { id: 'advanced', title: 'Advanced', min: 1300 },
-] as const;
-export type SkillTier = (typeof SKILL_TIERS)[number]['id'];
-
-export function skillTierFor(rating: number): SkillTier {
-  let t: SkillTier = 'beginner';
-  for (const x of SKILL_TIERS) if (rating >= x.min) t = x.id;
-  return t;
-}
+/** The Games rank (1-10) a rating is worth (docs/player-ranks.md). */
+export type SkillTier = number;
+export const skillTierFor = (
+  rating: number,
+  ladder: readonly RankStep[] = DEFAULT_RANK_RULES.games,
+): SkillTier => rankAt(ladder, rating);
+/** Beginner, intermediate and advanced players still meet when their ratings are further apart. */
+const band = (rating: number) => (rating >= 1300 ? 2 : rating >= 1100 ? 1 : 0);
 
 /** Elo with a bigger step for the first 10 games. `score` 1 = A won, 0.5 = draw, 0 = B won. */
 export function ratingUpdate(
@@ -334,18 +331,22 @@ export function ratingUpdate(
 }
 
 /**
- * Fair opponents: closest ratings first, same tier preferred, never far-apart pairings when
+ * Fair opponents: closest ratings first, players of the same band preferred, never far-apart pairings when
  * someone closer exists. Transparent: the reason is shown.
  */
 export function rankOpponents<T extends { userId: string; rating: number; games: number }>(
   me: { rating: number },
   candidates: T[],
   limit = 8,
+  ladder: readonly RankStep[] = DEFAULT_RANK_RULES.games,
 ): (T & { tier: SkillTier; gap: number; fair: boolean })[] {
-  const myTier = skillTierFor(me.rating);
   return candidates
-    .map((c) => ({ ...c, tier: skillTierFor(c.rating), gap: Math.abs(c.rating - me.rating) }))
-    .map((c) => ({ ...c, fair: c.gap <= 200 || c.tier === myTier }))
+    .map((c) => ({
+      ...c,
+      tier: skillTierFor(c.rating, ladder),
+      gap: Math.abs(c.rating - me.rating),
+    }))
+    .map((c) => ({ ...c, fair: c.gap <= 200 || band(c.rating) === band(me.rating) }))
     .sort((x, y) => Number(y.fair) - Number(x.fair) || x.gap - y.gap || y.games - x.games)
     .slice(0, limit);
 }
@@ -508,7 +509,7 @@ export interface CompetitiveRow {
 }
 
 export const COMPETITIVE_TIE_BREAKS = [
-  'Net competitive points',
+  'Net SampCoins',
   'More wins',
   'Higher win percentage',
   'Fewer losses',

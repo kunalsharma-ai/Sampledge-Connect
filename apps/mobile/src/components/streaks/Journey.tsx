@@ -18,6 +18,7 @@ import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Button } from '../Button';
 import { Text } from '../Text';
+import { Emblem } from '../ranks/Emblem';
 import { DAY_LOOK, fmtShort, useDetail } from './Details';
 import { ChallengePeopleLine } from './Duels';
 import { Flame, moodOf, useTimeLeft } from './Flame';
@@ -162,7 +163,7 @@ export function OverallCard({
       <View style={{ gap: 6 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
           <Text variant="label">
-            {data.rank ? `${data.rank.emoji} ${data.rank.title}` : 'No rank yet'}
+            {data.rank ? `${data.rank.emoji} ${data.rank.title}` : 'No title yet'}
           </Text>
           {next ? (
             <Text variant="meta" tone="muted">
@@ -244,7 +245,7 @@ export function RankLadder({ data }: { data: StreaksOverview }) {
   const { open } = useDetail();
   return (
     <View style={{ gap: space.sm }} testID="ranks">
-      <Text variant="heading">🏅 Ranks</Text>
+      <Text variant="heading">🏅 Streak titles</Text>
       <Text variant="meta" tone="muted">
         Yours for good once you reach them.
       </Text>
@@ -253,7 +254,7 @@ export function RankLadder({ data }: { data: StreaksOverview }) {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ gap: 10 }}
       >
-        {data.ranks.map((r) => (
+        {data.ranks.map((r, i) => (
           <Pressable
             key={r.days}
             accessibilityRole="button"
@@ -268,14 +269,7 @@ export function RankLadder({ data }: { data: StreaksOverview }) {
               },
             ]}
           >
-            <View
-              style={[
-                styles.medal,
-                { backgroundColor: alpha(r.color, 0.18), opacity: r.earnedAt ? 1 : 0.4 },
-              ]}
-            >
-              <Text style={{ fontSize: 24, lineHeight: 30 }}>{r.emoji}</Text>
-            </View>
+            <Emblem system="streak" art={i + 1} size={60} locked={!r.earnedAt} />
             <Text variant="label" style={{ textAlign: 'center' }} numberOfLines={2}>
               {r.title}
             </Text>
@@ -346,7 +340,7 @@ function ChallengeCard({ x, today }: { x: StreakChallengeView; today: string }) 
         <Pill text={level} color={color} />
         <Pill text={REPEAT[x.repeat]} color="#94a3b8" />
         {x.company ? <Pill text="Your company" color={c.accent} /> : null}
-        {x.points ? <Pill text={`+${x.points} points`} color="#f59e0b" /> : null}
+        {x.points ? <Pill text={`+${x.points} SC`} color="#f59e0b" /> : null}
         {x.badge ? <Pill text="🏅 Badge" color="#f59e0b" /> : null}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -371,7 +365,7 @@ function ChallengeCard({ x, today }: { x: StreakChallengeView; today: string }) 
 
 const EVENT: Record<StreakEvent['type'], [string, string]> = {
   milestone: ['🔥', 'reached'],
-  rank: ['🏅', 'earned a rank at'],
+  rank: ['🏅', 'earned a title at'],
   broken: ['💔', 'ended at'],
   frozen: ['❄️', 'saved by a freeze at'],
   recovered: ['🦅', 'brought back at'],
@@ -379,7 +373,7 @@ const EVENT: Record<StreakEvent['type'], [string, string]> = {
 };
 const METHOD = {
   activity: 'by activity',
-  points: 'with points',
+  points: 'with SampCoins',
   token: 'with a recovery token',
   approval: 'approved by SampConnect',
 };

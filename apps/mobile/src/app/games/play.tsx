@@ -1,3 +1,4 @@
+import { TurningCoin } from '../../components/coin/SampCoin';
 import { PointsNote } from '../../components/rewards/Policy';
 import { Ionicons } from '@expo/vector-icons';
 import { useSoloPresence } from '../../lib/matchFinder';
@@ -588,9 +589,13 @@ function Play() {
             </Text>
             <Text tone="muted">{result.result.summary}</Text>
             <Text variant="title">
-              Score {result.result.score} · +{result.result.points} pts
+              Score {result.result.score}
               {result.result.rank ? ` · #${result.result.rank} today` : ''}
             </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              {result.result.points > 0 ? <TurningCoin size={44} loop={false} /> : null}
+              <Text variant="title">+{result.result.points} SC</Text>
+            </View>
             <PointsNote style={{ alignSelf: 'center' }} />
             {result.result.reward && result.result.points > 0 ? (
               <RewardBreakdownView reward={result.result.reward} />

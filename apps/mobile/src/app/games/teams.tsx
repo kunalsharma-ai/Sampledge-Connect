@@ -159,7 +159,7 @@ function TeamsScreen() {
           {t.visibility === 'private' ? 'Invite only' : 'Open to join'}
         </Text>
       </View>
-      <Text variant="bodyStrong">{t.pointsWeek} pts</Text>
+      <Text variant="bodyStrong">{t.pointsWeek} SC</Text>
     </Pressable>
   );
   const b = battles.data;
@@ -284,7 +284,7 @@ function TeamsScreen() {
                   </Pressable>
                 ))
               ) : (
-                <Text tone="muted">No team has points yet.</Text>
+                <Text tone="muted">No team has SampCoins yet.</Text>
               )}
             </View>
             {data.teams.length ? (
@@ -347,10 +347,10 @@ function BattleCard({
       {b.mine ? (
         <Text tone={b.mine.deducted ? 'danger' : 'accent'} variant="bodyStrong">
           {b.mine.earned
-            ? `+${b.mine.earned} points`
+            ? `+${b.mine.earned} SC`
             : b.mine.deducted
-              ? `−${b.mine.deducted} points`
-              : 'No points'}{' '}
+              ? `−${b.mine.deducted} SC`
+              : 'No SampCoins'}{' '}
           · {b.mine.why}
         </Text>
       ) : null}
@@ -653,8 +653,8 @@ function TeamDetail({
                   options={BATTLE_HOURS.map((h) => [h, HOURS[h]!] as const)}
                 />
                 <Text variant="meta" tone="muted">
-                  Every game counts. The team with more verified points wins; members who don’t play
-                  gain or lose nothing.
+                  Every game counts. The team with more verified SampCoins wins; members who don’t
+                  play gain or lose nothing.
                 </Text>
                 <Button
                   title="Send challenge"
@@ -709,7 +709,7 @@ function TeamDetail({
                     {m.role === 'captain' ? ' 👑' : ''}
                   </Text>
                   <Text variant="meta" tone="muted">
-                    {m.pointsWeek} pts this week
+                    {m.pointsWeek} SC this week
                   </Text>
                 </View>
               ))}

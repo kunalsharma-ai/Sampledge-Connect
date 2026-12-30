@@ -613,7 +613,6 @@ function Card({
                 avatarUrl: p.avatarUrl,
               }}
               relation={r}
-              ask
             />
             {r.canFollow || r.following || r.followRequested ? (
               <Chip

@@ -211,7 +211,7 @@ export interface TeamBoardRow {
 }
 export const TEAM_BOARD_PERIODS = ['week', 'month', 'all'] as const;
 export type TeamBoardPeriod = (typeof TEAM_BOARD_PERIODS)[number];
-export const TEAM_TIE_BREAKS = ['more points', 'more wins', 'the team that was formed first'];
+export const TEAM_TIE_BREAKS = ['more SampCoins', 'more wins', 'the team that was formed first'];
 
 export interface BattleSide {
   teamId: string;

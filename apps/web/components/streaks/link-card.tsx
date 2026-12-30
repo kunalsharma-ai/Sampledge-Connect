@@ -52,9 +52,7 @@ export function AchievementLinkCard({ postId, own }: { postId: string; own: bool
           <span className="block truncate text-meta text-white/90">{p.person.name}</span>
           <span className="block text-label font-black leading-tight">{p.title}</span>
           {p.points ? (
-            <span className="block text-[11px] text-white/90">
-              +{p.points.toLocaleString()} points
-            </span>
+            <span className="block text-[11px] text-white/90">+{p.points.toLocaleString()} SC</span>
           ) : null}
         </span>
       </button>

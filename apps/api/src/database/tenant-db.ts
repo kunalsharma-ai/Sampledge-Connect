@@ -27,6 +27,7 @@ import type {
   WorldFollowDoc,
   BillingPlanDoc,
   FeatureCatalogueDoc,
+  GamingIdentityDoc,
   FeatureChangeDoc,
   SectionLayoutDoc,
   LearnArticleDoc,
@@ -46,6 +47,7 @@ import type {
   LearnRoundDoc,
   LearnSeenDoc,
   LearnSettingsDoc,
+  ReadyLineDoc,
   OccasionThemesDoc,
   CreativeLibraryDoc,
   OidcKeyDoc,
@@ -285,6 +287,11 @@ export class TenantDb {
     return this.db.collection<CalendarPolicyDoc>('calendar_policies');
   }
 
+  /** Global: MADP's changes to the ready-made messages. */
+  get readyLines(): Collection<ReadyLineDoc> {
+    return this.db.collection<ReadyLineDoc>('ready_lines');
+  }
+
   /** Global: Learning Hub. Only learning/ reads these; a person's record is found by the person. */
   get learning() {
     return {
@@ -472,6 +479,27 @@ export class TenantDb {
   /** Global: add-ons for plans. */
   get addOns(): Collection<AddOnDoc> {
     return this.db.collection<AddOnDoc>('billing_addons');
+  }
+
+  /** Is this gaming name somebody else's, in any workspace (docs/gaming-profile.md)? */
+  async gamingNamesTaken(keys: string[], mine: string | null): Promise<Set<string>> {
+    const rows = await this.db
+      .collection<GamingIdentityDoc>('gaming_identities')
+      .find(
+        {
+          $or: [{ key: { $in: keys } }, { 'held.key': { $in: keys } }],
+          ...(mine ? { _id: { $ne: mine } } : {}),
+        },
+        { projection: { key: 1, held: 1 } },
+      )
+      .toArray();
+    const now = new Date();
+    return new Set(
+      rows.flatMap((r) => [
+        ...(r.key ? [r.key] : []),
+        ...r.held.filter((h) => h.until > now).map((h) => h.key),
+      ]),
+    );
   }
 
   get raw(): Db {
@@ -690,6 +718,8 @@ export class TenantDb {
       game_seasons: c('game_seasons'),
       game_cheers: c('game_cheers'),
       game_ratings: c('game_ratings'),
+      player_ranks: c('player_ranks'),
+      gaming_identities: c('gaming_identities'),
       game_config_versions: c('game_config_versions'),
       game_achievements: c('game_achievements'),
       game_shares: c('game_shares'),

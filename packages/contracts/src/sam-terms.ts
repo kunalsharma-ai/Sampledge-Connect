@@ -103,13 +103,13 @@ export const SAM_TERMS: readonly TextSection[] = [
   },
   {
     id: 'rewards',
-    title: 'Points and rewards in SampConnect',
+    title: 'SampCoins and rewards in SampConnect',
     points: [
       REWARDS_POLICY_TEXT,
-      'This applies to everything in SampConnect that gives points, now and later: games, streaks, challenges, badges, learning, events and invitations.',
-      'Rewards & Benefits shows what points can be used for: for example vouchers and offers of partners. What is there, what it costs and in which countries it is open can change. A reward is yours once it is shown as ready. If we cannot deliver it, your points come back.',
+      'This applies to everything in SampConnect that gives SampCoins, now and later: games, streaks, challenges, badges, learning, events and invitations.',
+      'Rewards & Benefits shows what SampCoins can be used for: for example vouchers and offers of partners. What is there, what it costs and in which countries it is open can change. A reward is yours once it is shown as ready. If we cannot deliver it, your SampCoins come back.',
       'Scratch cards and wheels show the chance of every result before you play. They are open only for adults, and only where the law allows them.',
-      'One person, one account. We can check or stop a reward, and take back points, when they were earned with more than one account, with a program, or by cheating.',
+      'One person, one account. We can check or stop a reward, and take back SampCoins, when they were earned with more than one account, with a program, or by cheating.',
       'A voucher follows the terms of the brand that issues it. For some offers we receive a commission from the partner; that is said beside the offer.',
       'Rewards for completed surveys are separate. They stay on your panel and follow the panel’s own reward rules.',
     ],
@@ -179,7 +179,7 @@ export const SAM_FAQ: readonly Faq[] = [
     id: 'requests',
     question: 'How can I send and accept connection requests?',
     answer:
-      'Press Connect to send one. Requests you received are in Network under Requests, where you can accept or decline. The other person is not told when you decline. You can take back a request you sent while it is waiting.',
+      'Press Connect, pick a ready-made greeting or none, and send it. Your own words can follow once they accept. Requests you received are in Network under Requests, where you can accept or decline. The other person is not told when you decline. You can take back a request you sent while it is waiting.',
   },
   {
     id: 'messages',
@@ -248,10 +248,10 @@ export const SAM_FAQ: readonly Faq[] = [
   },
   {
     id: 'points',
-    question: 'What can I use the points from games and streaks for?',
+    question: 'What can I use the SampCoins from games and streaks for?',
     answer:
       REWARDS_POLICY_TEXT +
-      ' Your wallet in Rewards & Benefits shows how many points you can use. When a reward cannot be delivered, the points come back.',
+      ' Your wallet in Rewards & Benefits shows how many SampCoins you can use. When a reward cannot be delivered, the SampCoins come back.',
   },
   {
     id: 'support',

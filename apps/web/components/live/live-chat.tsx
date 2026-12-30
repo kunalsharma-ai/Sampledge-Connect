@@ -46,6 +46,8 @@ import { useGifConfig } from '@/lib/gifs';
 import { liveError, useCommentPicture, useLiveApi, type LiveRoom } from '@/lib/live';
 import { useNetwork } from '@/lib/network';
 import { StickerArt } from '../creative/sticker';
+import { withReadyLine } from '@sampledge/contracts';
+import { ReadyButton, ReadyStrip } from '../ready-lines/ready-lines';
 import { EmojiPicker } from '../workspace/emoji-picker';
 import { GifMessageView } from '../workspace/gif-message';
 import { GifPicker } from '../workspace/gif-picker';
@@ -579,6 +581,7 @@ export function LiveComposer({
   const [open, setOpen] = React.useState<'emoji' | 'react' | 'reactAll' | 'sticker' | 'gif' | null>(
     null,
   );
+  const [ideas, setIdeas] = React.useState(false);
   const [picture, setPicture] = React.useState<{ blob: Blob; url: string } | null>(null);
   const [naming, setNaming] = React.useState<string | null>(null);
   const input = React.useRef<HTMLInputElement>(null);
@@ -786,7 +789,24 @@ export function LiveComposer({
           </button>
         </div>
       ) : null}
+      {ideas && !blocked ? (
+        <ReadyStrip
+          dark
+          place="group"
+          onPick={(line, lines) => {
+            setText((now) => withReadyLine(now, line, lines).slice(0, LIVE_COMMENT_MAX));
+            input.current?.focus();
+          }}
+          onSend={async (line) => {
+            if (await post(line, null)) setIdeas(false);
+          }}
+          onClose={() => setIdeas(false)}
+        />
+      ) : null}
       <div className="flex items-center gap-0.5">
+        {blocked ? null : (
+          <ReadyButton open={ideas} onToggle={() => setIdeas((o) => !o)} className={tool} />
+        )}
         {media && !blocked ? (
           <>
             <button

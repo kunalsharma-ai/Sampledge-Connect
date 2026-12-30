@@ -30,7 +30,7 @@ export const newChallenge = (): Challenge => ({
 
 export function metricLabel(m: ChallengeMetric): string {
   if (m === 'active_days') return 'Active days';
-  if (m === 'points') return 'Points earned';
+  if (m === 'points') return 'SampCoins earned';
   if (m === 'streak') return 'Days in a row (SampConnect streak)';
   const i = activityInfo(m as ActivityId);
   return `${i.emoji} ${i.title}`;
@@ -176,7 +176,7 @@ export function ChallengeForm({
       {noPoints
         ? null
         : labelled({
-            label: 'Points',
+            label: 'SampCoins',
             children: (
               <input
                 className={field}

@@ -1,9 +1,11 @@
 'use client';
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import type { CreativeMessage, LoopDraft, LoopType } from '@sampledge/contracts';
+import type { CreativeMessage, LoopDraft, LoopType, ReadyPlace } from '@sampledge/contracts';
 import { LoopComposer } from '../loop/loop-composer';
 import { loadLoopDraft } from '@/lib/loop';
+import { withReadyLine } from '@sampledge/contracts';
+import { ReadyButton, ReadyStrip } from '../ready-lines/ready-lines';
 import {
   BarChart3,
   Gamepad2,
@@ -143,6 +145,7 @@ export function Composer({
   gifs: gifsProp,
   sendMark,
   noFiles = false,
+  starters,
 }: {
   /**
    * No files, voice notes, recordings, GIFs or Creative Studio. The server refuses them on the
@@ -202,6 +205,8 @@ export function Composer({
   prefill?: { text: string; nonce: number } | null;
   /** Lets the chat around the composer hand it dropped files (docs/file-sharing.md). */
   handleRef?: React.Ref<ComposerHandle>;
+  /** Ready-made messages (docs/ready-messages.md). `fresh`: nothing of yours is in this chat yet. */
+  starters?: { place: ReadyPlace; first?: string; fresh?: boolean };
   /** 'parent': the whole chat is the drop area (useChatDrop), so the box doesn't take drops itself. */
   dropZone?: 'self' | 'parent';
   /** Where the unsent text is kept on this device (default: the conversation). */
@@ -595,6 +600,11 @@ export function Composer({
     return () => cancelAnimationFrame(id);
   }, [conversationId, disabled]);
 
+  // Ready-made messages: open by themselves in a new chat, until something is sent or they are
+  // closed; everywhere else behind the small button.
+  const [startersOpen, setStartersOpen] = React.useState<boolean | null>(null);
+  React.useEffect(() => setStartersOpen(null), [conversationId]);
+  const showStarters = !!starters && !code && (startersOpen ?? !!starters.fresh);
   const [emojiOpen, setEmojiOpen] = React.useState(false);
   const [studio, setStudio] = React.useState<StudioTab | null>(null);
   const studioOn = !!onCreative && featureShown(features, 'messaging.creative');
@@ -709,6 +719,7 @@ export function Composer({
     const temp = temporary;
     // One temporary message at a time, like Snapchat: the next one is ordinary again.
     setTemporary(null);
+    setStartersOpen(false);
     await onSend(
       trimmed,
       ids,
@@ -789,6 +800,31 @@ export function Composer({
       : null;
   return (
     <div className={cn('pb-4', CHAT_GUTTER)}>
+      {starters && showStarters ? (
+        <ReadyStrip
+          key={conversationId}
+          place={starters.place}
+          first={starters.first}
+          fresh={starters.fresh}
+          className="mb-2"
+          onPick={(line, lines) => {
+            const next = withReadyLine(text, line, lines);
+            pendingSelection.current = [next.length, next.length];
+            setText(next);
+          }}
+          onSend={async (line) => {
+            // The same words may be waiting in the box; anything else there stays.
+            if (trimmed === line) setText('');
+            setStartersOpen(false);
+            stopTyping();
+            await onSend(line, [], []);
+          }}
+          onClose={() => {
+            setStartersOpen(false);
+            requestAnimationFrame(() => ref.current?.focus());
+          }}
+        />
+      ) : null}
       {/* Pop-ups are placed from this box, so they stay on it at every width. */}
       <div className="relative">
         {emojiOpen ? (
@@ -1125,6 +1161,13 @@ export function Composer({
                   <Smile className="size-4" />
                 </button>
               </Tooltip>
+              {starters && !code ? (
+                <ReadyButton
+                  open={showStarters}
+                  onToggle={() => setStartersOpen(!showStarters)}
+                  className={cn(BAR_BTN, showStarters && 'bg-accent-soft text-accent')}
+                />
+              ) : null}
               {gifs?.config?.enabled ? (
                 <Tooltip content="GIF" side="top">
                   <button

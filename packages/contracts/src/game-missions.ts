@@ -163,8 +163,8 @@ export const MISSION_TEMPLATES: MissionTemplate[] = [
   {
     id: 'w-points',
     period: 'weekly',
-    title: 'Point collector',
-    description: 'Earn 100 game points this week.',
+    title: 'SampCoin collector',
+    description: 'Earn 100 SC this week.',
     emoji: '💰',
     difficulty: 'medium',
     metric: 'points',
@@ -275,7 +275,7 @@ export const MISSION_TEMPLATES: MissionTemplate[] = [
     id: 'm-points',
     period: 'monthly',
     title: 'High earner',
-    description: 'Earn 500 game points this month.',
+    description: 'Earn 500 SC this month.',
     emoji: '💎',
     difficulty: 'hard',
     metric: 'points',
@@ -507,7 +507,7 @@ export interface GamingDashboard {
   achievements: { id: string; title: string; emoji: string; at: string }[];
   victories: { id: string; game: string; title: string; points: number; at: string }[];
   record: { wins: number; losses: number; draws: number; winRate: number };
-  suggested: { userId: string; name: string; game: string; tier: string }[];
+  suggested: { userId: string; name: string; game: string; tier: number }[];
   week: { now: PeriodStats; before: PeriodStats };
   month: { now: PeriodStats; before: PeriodStats };
   bestGame: { game: string; title: string; wins: number } | null;
@@ -535,7 +535,7 @@ export function insightsFor(week: { now: PeriodStats; before: PeriodStats }): st
         : `Your win rate is ${now.winRate}% (last week ${before.winRate}%).`,
     );
   if (now.points > before.points)
-    out.push(`${now.points - before.points} more points than last week.`);
+    out.push(`${now.points - before.points} more SampCoins than last week.`);
   return out.length ? out : ['About the same as last week.'];
 }
 
