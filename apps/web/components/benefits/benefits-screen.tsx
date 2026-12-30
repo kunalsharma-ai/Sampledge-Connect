@@ -1,9 +1,11 @@
 'use client';
 import * as React from 'react';
-import { Gift, Ticket, Wallet } from 'lucide-react';
+import { ArrowLeft, Gift, Ticket, Wallet } from 'lucide-react';
 import {
   BENEFIT_SOURCE_LABELS,
   txnSigned,
+  type BenefitArt,
+  type BenefitCampaign,
   type BenefitGame,
   type BenefitOrder,
   type BenefitPlay,
@@ -18,13 +20,15 @@ import {
   useBenefits,
   type BenefitFocus,
   type BenefitsApi,
+  type OrdersView,
 } from '@/lib/benefits';
 import { useStreaksApi } from '@/lib/streaks';
 import { Counting } from '../rankings/kit';
 import { PointsNote } from '../rewards/policy';
-import { MyRewards, OrderDialog, Pills, TakeDialog } from './orders';
-import { Bar, RewardCard, day, num, pts } from './parts';
-import { TurnDialog, Wheel } from './turn';
+import { MyRewards, OrderDialog, OrderList, Pills, TakeDialog } from './orders';
+import { Art, Bar, RewardList, day, ends, kindOf, num, paint, pts, type Kind } from './parts';
+import { TurnDialog, canTurn, turnsText, wayToTurn } from './turn';
+import { Wheel } from './wheel';
 
 /**
  * Rewards & Benefits (docs/rewards-benefits.md): what the points of SampConnect can be used for.
@@ -36,7 +40,6 @@ const TABS = [
   { id: 'mine', label: 'My Rewards', icon: Ticket },
   { id: 'wallet', label: 'Points Wallet', icon: Wallet },
 ] as const;
-const LOOK: [string, string] = ['#4C1D95', '#BE185D'];
 
 export function BenefitsScreen({
   focus,
@@ -48,6 +51,7 @@ export function BenefitsScreen({
   const { home, error, reload, api } = useBenefits();
   const { toast } = useToast();
   const [tab, setTab] = React.useState<Tab>('shop');
+  const [view, setView] = React.useState<OrdersView>('ready');
   const [version, setVersion] = React.useState(0);
   const [reward, setReward] = React.useState<BenefitReward | null>(null);
   const [order, setOrder] = React.useState<{ o: BenefitOrder; fresh?: boolean } | null>(null);
@@ -125,8 +129,12 @@ export function BenefitsScreen({
           </div>
         ) : (
           <>
-            <Hero
+            <Head
               home={home}
+              onMine={(v) => {
+                setView(v);
+                show('mine');
+              }}
               onNext={() => {
                 const r = home.rewards.find((x) => x.rewardId === home.next?.rewardId);
                 if (r) setReward(r);
@@ -142,7 +150,7 @@ export function BenefitsScreen({
                   data-testid={`benefits-tab-${t.id}`}
                   onClick={() => show(t.id)}
                   className={cn(
-                    'flex min-h-11 flex-1 items-center justify-center gap-2 rounded-2xl border px-2 text-label font-bold transition',
+                    'relative flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-2xl border px-2 text-label font-bold transition',
                     tab === t.id
                       ? 'border-accent bg-accent text-accent-fg shadow-md'
                       : 'border-border bg-surface text-text hover:border-accent',
@@ -151,7 +159,7 @@ export function BenefitsScreen({
                   <t.icon aria-hidden className="size-4 max-sm:hidden" />
                   {t.label}
                   {t.id === 'mine' && home.mine.ready ? (
-                    <span className="rounded-full bg-[#FDE047] px-1.5 text-[11px] font-black text-[#422006]">
+                    <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#FDE047] px-1 text-[11px] font-black text-[#422006] max-sm:absolute max-sm:-top-1.5 max-sm:end-1">
                       {num(home.mine.ready)}
                     </span>
                   ) : null}
@@ -162,6 +170,7 @@ export function BenefitsScreen({
               <Shop
                 home={home}
                 onReward={setReward}
+                onOrder={(o) => setOrder({ o })}
                 onTurn={(game, card) =>
                   void (card ? Promise.resolve(true) : agreed()).then(
                     (ok) => ok && setTurn({ game, card }),
@@ -172,6 +181,9 @@ export function BenefitsScreen({
               <MyRewards
                 api={api}
                 version={version}
+                view={view}
+                onView={setView}
+                waiting={home.mine.waiting}
                 onOpen={(o) => setOrder({ o })}
                 onShop={() => show('shop')}
               />
@@ -185,7 +197,6 @@ export function BenefitsScreen({
         <TakeDialog
           key={reward.rewardId}
           reward={home.rewards.find((r) => r.rewardId === reward.rewardId) ?? reward}
-          colors={colorsOf(home, reward)}
           usable={home.wallet.usable}
           redeem={home.redeem}
           api={api}
@@ -239,33 +250,59 @@ export function BenefitsScreen({
   );
 }
 
-const colorsOf = (home: BenefitsHome, r: BenefitReward): [string, string] =>
-  home.categories.find((c) => c.categoryId === r.categoryId)?.colors ?? LOOK;
-
-function Hero({ home, onNext }: { home: BenefitsHome; onNext: () => void }) {
-  const { wallet: w, next } = home;
+/** The balance and what is mine, each a way in. */
+function Head({
+  home,
+  onMine,
+  onNext,
+}: {
+  home: BenefitsHome;
+  onMine: (v: OrdersView) => void;
+  onNext: () => void;
+}) {
+  const { wallet: w, next, mine, expiring } = home;
+  const minis: { id: OrdersView; n: number; text: string }[] = [
+    {
+      id: 'gift_cards',
+      n: mine.giftCards,
+      text: mine.giftCards === 1 ? 'gift card' : 'gift cards',
+    },
+    { id: 'vouchers', n: mine.vouchers, text: mine.vouchers === 1 ? 'voucher' : 'vouchers' },
+    { id: 'ready', n: expiring.length, text: expiring.length === 1 ? 'ends soon' : 'end soon' },
+  ];
   return (
-    <header
-      className="relative overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-7"
-      style={{ backgroundImage: `linear-gradient(120deg, ${LOOK[0]}, #86198F 55%, ${LOOK[1]})` }}
-    >
-      <span aria-hidden className="absolute -end-10 -top-16 size-52 rounded-full bg-white/10" />
-      <span aria-hidden className="absolute -bottom-20 end-44 size-44 rounded-full bg-white/10" />
-      <div className="relative flex flex-wrap items-center gap-4">
-        <span aria-hidden className="sc-trophy text-6xl drop-shadow-lg">
-          🎁
-        </span>
-        <div className="min-w-0 flex-1 basis-56">
-          <h1 className="font-display text-h3 font-black">Rewards &amp; Benefits</h1>
-          <p
-            className="font-display text-[2.75rem] font-black leading-none"
+    <header className="rb-head relative overflow-hidden rounded-[28px] p-5 text-white shadow-lg sm:p-7">
+      <div className="relative flex flex-wrap items-start justify-between gap-3">
+        <h1 className="font-display text-h3 font-black">Rewards &amp; Benefits</h1>
+        <PointsNote onColour about="all" />
+      </div>
+      <div className="mt-2 grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
+        <p className="flex items-center gap-3">
+          <Art art="coin" className="w-14 shrink-0 sm:w-16" />
+          <span
+            className="font-display text-[2.75rem] font-black leading-none tabular-nums sm:text-[3.4rem]"
             data-testid="benefit-usable"
           >
             <Counting n={w.usable} />
-            <span className="ms-2 inline-block text-label font-bold">points to use</span>
-          </p>
-        </div>
-        <PointsNote onColour about="all" />
+            <span className="mt-1 block font-sans text-label font-bold">points to use</span>
+          </span>
+        </p>
+        <ul className="grid grid-cols-3 gap-2 md:w-[380px]">
+          {minis.map((m) => (
+            <li key={m.id}>
+              <button
+                type="button"
+                onClick={() => onMine(m.id)}
+                className="size-full rounded-2xl bg-white/15 px-3 py-2.5 text-start text-meta font-semibold hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <b className="block font-display text-h3 font-black leading-tight tabular-nums">
+                  {num(m.n)}
+                </b>
+                {m.text}
+              </button>
+            </li>
+          ))}
+        </ul>
       </div>
       {next ? (
         <button
@@ -285,21 +322,48 @@ function Hero({ home, onNext }: { home: BenefitsHome; onNext: () => void }) {
   );
 }
 
+/** What of the shop is open: everything, one kind, one category or one campaign. */
+type Filter = { kind: Kind | 'cat' | 'camp' | 'soon'; id: string; title: string; text: string };
+const KINDS_OF: { kind: Kind; title: string; short: string; text: string; art: BenefitArt }[] = [
+  { kind: 'gift', title: 'Gift cards', short: 'Gift cards', text: '', art: 'gift' },
+  { kind: 'voucher', title: 'Exclusive vouchers', short: 'Vouchers', text: '', art: 'ticket' },
+  {
+    kind: 'deal',
+    title: 'Partner deals',
+    short: 'Deals',
+    text: 'Offers of partners. A deal that leaves SampConnect says so.',
+    art: 'bag',
+  },
+];
+/** The usual categories have a drawing; another one takes that of its first reward. */
+const CAT_ART: Record<string, BenefitArt> = {
+  '🎁': 'gift',
+  '🛍️': 'bag',
+  '🍽️': 'food',
+  '✈️': 'fly',
+  '🎬': 'film',
+  '🛋️': 'home',
+  '🎓': 'book',
+};
+
 function Shop({
   home,
   onReward,
   onTurn,
+  onOrder,
 }: {
   home: BenefitsHome;
   onReward: (r: BenefitReward) => void;
   onTurn: (g: BenefitGame | null, card: BenefitPlay | null) => void;
+  onOrder: (o: BenefitOrder) => void;
 }) {
-  const [cat, setCat] = React.useState<string>('all');
-  const cats = home.categories.filter((c) =>
-    home.rewards.some((r) => r.categoryId === c.categoryId),
+  const [filter, setFilter] = React.useState<Filter | null>(null);
+  const [wheel, ...more] = [...home.games].sort(
+    (a, b) =>
+      Number(canTurn(b)) - Number(canTurn(a)) ||
+      Number(!a.parts.length) - Number(!b.parts.length) ||
+      Number(b.kind === 'wheel') - Number(a.kind === 'wheel'),
   );
-  const at = cats.some((c) => c.categoryId === cat) ? cat : 'all';
-  const shown = cats.filter((c) => at === 'all' || c.categoryId === at);
   const hasTurns = home.games.length + home.cards.length > 0;
   if (!home.rewards.length && !hasTurns)
     return (
@@ -313,6 +377,56 @@ function Shop({
         }
       />
     );
+  const first = (r: BenefitReward) => Number(r.out) * 4 - Number(r.featured) * 2 - Number(r.fresh);
+  const all = [...home.rewards].sort((a, b) => first(a) - first(b));
+  const soon = all.filter((r) => r.opensAt);
+  const open = all.filter((r) => !r.opensAt);
+  const usable = home.wallet.usable;
+  const list = (kind: Kind, items: BenefitReward[], row = false) => (
+    <RewardList kind={kind} items={items} usable={usable} onReward={onReward} row={row} />
+  );
+  const cats = home.categories.filter((c) => all.some((r) => r.categoryId === c.categoryId));
+  if (filter) {
+    const items = all.filter((r) =>
+      filter.kind === 'cat'
+        ? r.categoryId === filter.id
+        : filter.kind === 'camp'
+          ? r.campaignId === filter.id
+          : filter.kind === 'soon'
+            ? r.opensAt
+            : kindOf(r) === filter.kind,
+    );
+    const games =
+      filter.kind === 'camp' ? home.games.filter((g) => g.campaignId === filter.id) : [];
+    return (
+      <section aria-label={filter.title} className="grid gap-4" data-testid="benefit-filter">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            aria-label="All rewards"
+            onClick={() => setFilter(null)}
+            className="grid size-11 shrink-0 place-items-center rounded-full border border-border bg-surface text-text hover:border-accent"
+          >
+            <ArrowLeft className="size-5 rtl:-scale-x-100" />
+          </button>
+          <div className="min-w-0">
+            <h2 className="font-display text-h3 font-black text-text">{filter.title}</h2>
+            {filter.text ? <p className="text-label text-text-muted">{filter.text}</p> : null}
+          </div>
+        </div>
+        {games.map((g) => (
+          <SpinHero key={g.gameId} g={g} onOpen={() => onTurn(g, null)} />
+        ))}
+        {KINDS_OF.map((k) => {
+          const some = items.filter((r) => kindOf(r) === k.kind);
+          return some.length ? <div key={k.kind}>{list(k.kind, some)}</div> : null;
+        })}
+        {!items.length && !games.length ? (
+          <StateView state="empty" title="Nothing here right now" />
+        ) : null}
+      </section>
+    );
+  }
   return (
     <>
       {!home.redeem ? (
@@ -320,89 +434,119 @@ function Shop({
           Look around: points can be used soon.
         </p>
       ) : null}
-      {hasTurns ? (
-        <section aria-label="Scratch and spin" className="grid gap-3 sm:grid-cols-2">
-          {home.cards.map((c) => (
-            <TurnCard
-              key={c.playId}
-              colors={c.colors}
-              title={c.title}
-              text="Your card is waiting. Scratch it!"
-              art={<span className="sc-trophy text-5xl">{c.emoji}</span>}
-              button="Scratch it"
-              onOpen={() => onTurn(null, c)}
+      {home.campaigns.length ? (
+        <ul className="rb-row -mx-3 flex snap-x scroll-px-3 gap-3 overflow-x-auto px-3 sm:mx-0 sm:px-0">
+          {home.campaigns.map((c) => (
+            <CampaignBanner
+              key={c.campaignId}
+              c={c}
+              wide={home.campaigns.length === 1}
+              onOpen={() =>
+                setFilter({
+                  kind: 'camp',
+                  id: c.campaignId,
+                  title: c.title,
+                  text: c.description,
+                })
+              }
             />
           ))}
-          {home.games.map((g) => (
-            <TurnCard
-              key={g.gameId}
-              colors={g.colors}
-              title={g.title}
-              text={g.description}
-              art={
-                g.kind === 'wheel' ? (
-                  <Wheel parts={g.parts} to={null} moving={false} stopped={false} size={92} />
-                ) : (
-                  <Picture id={g.pictureId} emoji={g.emoji} />
-                )
-              }
-              button={
-                g.turns > 0 && !g.blocked
-                  ? `${g.kind === 'wheel' ? 'Spin' : 'Scratch'}${g.turn === 'points' ? ` for ${pts(g.points)}` : g.turns > 1 ? ` (${num(g.turns)})` : ''}`
-                  : 'See the prizes'
-              }
-              strong={g.turns > 0 && !g.blocked}
-              onOpen={() => onTurn(g, null)}
-            >
-              {g.progress && g.turns < 1 ? (
-                <span className="grid gap-1">
-                  <Bar
-                    onColour
-                    done={g.progress.done}
-                    goal={g.progress.goal}
-                    label={`Points for ${g.title}`}
-                  />
-                  <span className="text-meta text-white">
-                    Remaining: {pts(Math.max(0, g.progress.goal - g.progress.done))}. No points are
-                    taken.
-                  </span>
-                </span>
-              ) : null}
-            </TurnCard>
-          ))}
-        </section>
+        </ul>
       ) : null}
-      {cats.length > 1 ? (
-        <Pills
-          label="Category"
-          value={at}
-          onChange={setCat}
-          options={[
-            { id: 'all', label: 'All' },
-            ...cats.map((c) => ({ id: c.categoryId, label: `${c.emoji} ${c.name}` })),
-          ]}
-        />
-      ) : null}
-      {shown.map((c) => (
-        <section key={c.categoryId} aria-label={c.name} className="grid gap-3">
-          <Shelf c={c} />
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {home.rewards
-              .filter((r) => r.categoryId === c.categoryId)
-              .sort((a, b) => Number(b.featured) - Number(a.featured))
-              .map((r, i) => (
-                <RewardCard
-                  key={r.rewardId}
-                  r={r}
-                  usable={home.wallet.usable}
+      {hasTurns ? (
+        <section aria-label="Spin and win" className="grid gap-3">
+          {wheel ? <SpinHero g={wheel} onOpen={() => onTurn(wheel, null)} /> : null}
+          {home.cards.length + more.length ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {home.cards.map((c) => (
+                <TurnCard
+                  key={c.playId}
                   colors={c.colors}
-                  delay={Math.min(i, 8) * 40}
-                  onOpen={() => onReward(r)}
+                  title={c.title}
+                  text="Your card is waiting. Scratch it!"
+                  button="Scratch it"
+                  onOpen={() => onTurn(null, c)}
                 />
               ))}
-          </ul>
+              {more.map((g) => (
+                <TurnCard
+                  key={g.gameId}
+                  colors={g.colors}
+                  title={g.title}
+                  text={turnsText(g)}
+                  parts={g.kind === 'wheel' ? g.parts : undefined}
+                  pictureId={g.pictureId}
+                  button={goWord(g)}
+                  strong={canTurn(g)}
+                  progress={wayToTurn(g)}
+                  onOpen={() => onTurn(g, null)}
+                />
+              ))}
+            </div>
+          ) : null}
         </section>
-      ))}
+      ) : null}
+      <nav aria-label="Categories">
+        <ul className="rb-row -mx-3 flex gap-2.5 overflow-x-auto px-3 py-1 sm:mx-0 sm:flex-wrap sm:px-0">
+          {KINDS_OF.filter((k) => all.some((r) => kindOf(r) === k.kind)).map((k) => (
+            <Tile
+              key={k.kind}
+              label={k.short}
+              art={k.art}
+              color="#8A19B5"
+              onOpen={() => setFilter({ kind: k.kind, id: '', title: k.title, text: k.text })}
+            />
+          ))}
+          {cats.map((c) => (
+            <Tile
+              key={c.categoryId}
+              label={c.name}
+              picture={benefitPicture(c.iconId)}
+              art={CAT_ART[c.emoji] ?? all.find((r) => r.categoryId === c.categoryId)!.art}
+              color={c.colors[0]}
+              onOpen={() =>
+                setFilter({ kind: 'cat', id: c.categoryId, title: c.name, text: c.description })
+              }
+            />
+          ))}
+        </ul>
+      </nav>
+      {KINDS_OF.map((k) => {
+        const some = open.filter((r) => kindOf(r) === k.kind);
+        const few = some.slice(0, 6);
+        return some.length ? (
+          <Section
+            key={k.kind}
+            title={k.title}
+            onAll={
+              some.length > few.length
+                ? () => setFilter({ kind: k.kind, id: '', title: k.title, text: k.text })
+                : undefined
+            }
+          >
+            {list(k.kind, few, true)}
+          </Section>
+        ) : null;
+      })}
+      {soon.length ? (
+        <Section title="Coming soon">
+          {KINDS_OF.map((k) => {
+            const some = soon.filter((r) => kindOf(r) === k.kind);
+            return some.length ? (
+              <React.Fragment key={k.kind}>{list(k.kind, some, true)}</React.Fragment>
+            ) : null;
+          })}
+        </Section>
+      ) : null}
+      {home.expiring.length ? (
+        <Section title="Use these soon">
+          <OrderList items={home.expiring} onOpen={onOrder} />
+        </Section>
+      ) : home.recent.length ? (
+        <Section title="Your latest rewards">
+          <OrderList items={home.recent.slice(0, 4)} onOpen={onOrder} />
+        </Section>
+      ) : null}
       <p className="text-meta text-text-muted">
         Brands are shown because a voucher or an offer of theirs is here. They do not run
         SampConnect or its games.
@@ -411,35 +555,159 @@ function Shop({
   );
 }
 
-function Picture({ id, emoji }: { id: string | null; emoji: string }) {
-  const src = benefitPicture(id);
-  return src ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt="" className="size-[92px] rounded-2xl object-cover" />
-  ) : (
-    <span className="sc-trophy text-5xl">{emoji}</span>
+function Section({
+  title,
+  onAll,
+  children,
+}: {
+  title: string;
+  onAll?: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <section aria-label={title} className="grid gap-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="font-display text-h3 font-black text-text">{title}</h2>
+        {onAll ? (
+          <button
+            type="button"
+            onClick={onAll}
+            className="min-h-9 text-label font-bold text-text underline underline-offset-4"
+          >
+            See all<span className="sr-only">: {title}</span>
+          </button>
+        ) : null}
+      </div>
+      {children}
+    </section>
   );
 }
 
-function Shelf({ c }: { c: BenefitsHome['categories'][number] }) {
-  const banner = benefitPicture(c.bannerId);
-  const icon = benefitPicture(c.iconId);
+function Tile({
+  label,
+  art,
+  picture,
+  color,
+  onOpen,
+}: {
+  label: string;
+  art: BenefitArt;
+  picture?: string | null;
+  color: string;
+  onOpen: () => void;
+}) {
   return (
-    <div>
-      {banner ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={banner} alt="" className="mb-3 max-h-40 w-full rounded-2xl object-cover" />
-      ) : null}
-      <h2 className="flex items-center gap-2 text-title font-black text-text">
-        {icon ? (
+    <li className="w-[76px] shrink-0">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="grid w-full justify-items-center gap-1.5 rounded-2xl text-center text-meta font-semibold leading-tight text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span
+          className="grid size-[62px] place-items-center rounded-[20px] p-2.5"
+          style={{ background: `color-mix(in srgb, ${color} 20%, var(--sc-color-surface))` }}
+        >
+          {picture ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={picture} alt="" className="size-full object-contain" />
+          ) : (
+            <Art art={art} className="w-full" />
+          )}
+        </span>
+        {label}
+      </button>
+    </li>
+  );
+}
+
+function CampaignBanner({
+  c,
+  wide,
+  onOpen,
+}: {
+  c: BenefitCampaign;
+  wide: boolean;
+  onOpen: () => void;
+}) {
+  const picture = benefitPicture(c.pictureId);
+  return (
+    <li className={cn('shrink-0 snap-start', wide ? 'w-full' : 'w-[88%] sm:w-[48%]')}>
+      <button
+        type="button"
+        data-testid="benefit-campaign"
+        onClick={onOpen}
+        className="relative flex min-h-[104px] w-full items-center overflow-hidden rounded-[24px] p-4 pe-28 text-start text-white shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        style={paint(c.colors)}
+      >
+        {picture ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={icon} alt="" className="size-7 rounded-lg object-contain" />
+          <img src={picture} alt="" className="absolute inset-y-0 end-0 h-full w-28 object-cover" />
         ) : (
-          <span aria-hidden>{c.emoji}</span>
+          <Art art={c.art} className="absolute -bottom-2 end-3 w-24" />
         )}
-        {c.name}
-      </h2>
-      {c.description ? <p className="text-meta text-text-muted">{c.description}</p> : null}
+        <span className="grid gap-1">
+          <b className="font-display text-title font-black leading-tight">{c.title}</b>
+          {c.description ? <span className="line-clamp-2 text-label">{c.description}</span> : null}
+          {c.until ? <span className="text-meta font-bold">{ends(c.until).text}</span> : null}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+const goWord = (g: BenefitGame) =>
+  canTurn(g)
+    ? `${g.kind === 'wheel' ? 'Spin now' : 'Get a card'}${g.turn === 'points' ? ` for ${pts(g.points)}` : ''}`
+    : 'See the prizes';
+
+/** The first wheel, large. */
+function SpinHero({ g, onOpen }: { g: BenefitGame; onOpen: () => void }) {
+  const ready = canTurn(g);
+  const way = wayToTurn(g);
+  const picture = benefitPicture(g.pictureId);
+  return (
+    <div
+      data-testid="benefit-turn-card"
+      className="rb-hero relative min-h-[190px] overflow-hidden rounded-[26px] text-white sm:min-h-[230px]"
+    >
+      <span
+        aria-hidden
+        className="absolute -end-14 -top-3 w-[230px] sm:end-6 sm:top-3 sm:w-[260px] lg:end-16"
+      >
+        {g.kind === 'wheel' ? (
+          <Wheel parts={g.parts} />
+        ) : picture ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={picture} alt="" className="mt-6 w-40 rounded-2xl" />
+        ) : (
+          <Art art="gift" className="mt-6 w-40" />
+        )}
+      </span>
+      <div className="relative grid w-[56%] content-start gap-2 p-5 sm:w-[60%] sm:p-7">
+        <h2 className="font-display text-[1.65rem] font-black leading-[1.05] sm:text-h1">
+          {g.title}
+        </h2>
+        <p className="text-label sm:text-body">{turnsText(g)}</p>
+        {way ? (
+          <Bar
+            onColour
+            done={way.done}
+            goal={way.goal}
+            label={`Towards your next turn, ${g.title}`}
+          />
+        ) : null}
+        <button
+          type="button"
+          onClick={onOpen}
+          className={cn(
+            'mt-1 min-h-11 justify-self-start rounded-full px-5 text-label font-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
+            ready ? 'rb-gold' : 'bg-black/40 ring-1 ring-white/60',
+          )}
+        >
+          {goWord(g)}
+          <span className="sr-only">: {g.title}</span>
+        </button>
+      </div>
     </div>
   );
 }
@@ -448,43 +716,58 @@ function TurnCard({
   colors,
   title,
   text,
-  art,
+  parts,
+  pictureId,
   button,
   strong = true,
+  progress,
   onOpen,
-  children,
 }: {
   colors: [string, string];
   title: string;
   text: string;
-  art: React.ReactNode;
+  /** A wheel shows itself; else a card. */
+  parts?: BenefitGame['parts'];
+  pictureId?: string | null;
   button: string;
   strong?: boolean;
+  progress?: BenefitGame['progress'];
   onOpen: () => void;
-  children?: React.ReactNode;
 }) {
+  const picture = benefitPicture(pictureId ?? null);
   return (
     <div
       data-testid="benefit-turn-card"
-      className="relative flex items-center gap-4 overflow-hidden rounded-3xl p-4 text-white shadow-md"
-      // Darkened, so that white words can be read on any colour MADP chooses.
-      style={{
-        background: `linear-gradient(rgba(0,0,0,.45), rgba(0,0,0,.45)), linear-gradient(125deg, ${colors[0]}, ${colors[1]})`,
-      }}
+      className="relative flex items-center gap-4 overflow-hidden rounded-[24px] p-4 text-white shadow-md"
+      style={paint(colors, 'all')}
     >
-      <span aria-hidden className="shrink-0">
-        {art}
+      <span aria-hidden className="w-24 shrink-0">
+        {parts ? (
+          <Wheel parts={parts} />
+        ) : picture ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={picture} alt="" className="aspect-square w-full rounded-2xl object-cover" />
+        ) : (
+          <Art art="gift" className="sc-trophy w-full" />
+        )}
       </span>
       <div className="grid min-w-0 flex-1 gap-1.5">
         <h2 className="font-display text-title font-black leading-tight">{title}</h2>
-        {text ? <p className="line-clamp-2 text-meta text-white">{text}</p> : null}
-        {children}
+        {text ? <p className="line-clamp-2 text-label">{text}</p> : null}
+        {progress ? (
+          <Bar
+            onColour
+            done={progress.done}
+            goal={progress.goal}
+            label={`Towards your next turn, ${title}`}
+          />
+        ) : null}
         <button
           type="button"
           onClick={onOpen}
           className={cn(
-            'mt-1 min-h-10 justify-self-start rounded-full px-5 text-label font-black transition hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
-            strong ? 'bg-[#FDE047] text-[#422006]' : 'bg-black/40 text-white ring-1 ring-white/60',
+            'mt-1 min-h-10 justify-self-start rounded-full px-5 text-label font-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
+            strong ? 'rb-gold' : 'bg-black/40 ring-1 ring-white/60',
           )}
         >
           {button}
@@ -555,17 +838,17 @@ function WalletTab({ home }: { home: BenefitsHome }) {
   );
 }
 
-const KINDS = [
+const WHICH = [
   { id: 'all', label: 'All' },
   { id: 'earned', label: 'Earned' },
   { id: 'redeemed', label: 'Used' },
   { id: 'pending', label: 'Pending' },
   { id: 'expired', label: 'Expired' },
 ] as const;
-type Kind = (typeof KINDS)[number]['id'];
+type Which = (typeof WHICH)[number]['id'];
 function History() {
   const api = useStreaksApi();
-  const [type, setType] = React.useState<Kind>('all');
+  const [type, setType] = React.useState<Which>('all');
   const [list, setList] = React.useState<{ items: RewardTxn[]; next: string | null } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [more, setMore] = React.useState(false);
@@ -598,7 +881,7 @@ function History() {
       <Pills
         label="Which points"
         value={type}
-        options={[...KINDS]}
+        options={[...WHICH]}
         onChange={(t) => {
           setList(null);
           setType(t);

@@ -1,0 +1,182 @@
+/* Rewards & Benefits look (docs/rewards-benefits.md → Look). Reduced motion is handled globally. */
+
+.rb-head {
+  background: radial-gradient(120% 90% at 85% 0, #b01f98 0, #6b21c8 45%, #2e1065 100%);
+}
+.rb-hero {
+  background: radial-gradient(90% 130% at 100% 50%, #d9641a 0, #cf1f4e 45%, #7d0c57 100%);
+  box-shadow: 0 16px 28px -10px rgb(141 15 99 / 0.55);
+}
+.rb-gold {
+  background: linear-gradient(#ffe486, #ffb81c);
+  color: #4a1d00;
+  box-shadow:
+    0 4px 0 #b86b00,
+    0 10px 18px rgb(0 0 0 / 0.25);
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+.rb-gold:not(:disabled):active {
+  transform: translateY(3px);
+  box-shadow:
+    0 1px 0 #b86b00,
+    0 4px 8px rgb(0 0 0 / 0.25);
+}
+.rb-gold:disabled {
+  filter: saturate(0.6) brightness(0.92);
+}
+.rb-pink {
+  background: #d3125a;
+  color: #fff;
+}
+.rb-row {
+  scrollbar-width: none;
+}
+.rb-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* A gift card: light from the left, rings behind the drawing. */
+.rb-card {
+  aspect-ratio: 1.586;
+  isolation: isolate;
+  box-shadow:
+    0 12px 20px -6px rgb(28 18 51 / 0.35),
+    inset 0 1px 0 rgb(255 255 255 / 0.55);
+}
+.rb-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 100% 110%, rgb(255 255 255 / 0.22) 0 28%, transparent 28.5%),
+    radial-gradient(circle at 100% 110%, rgb(255 255 255 / 0.13) 0 46%, transparent 46.5%);
+}
+.rb-gloss::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    rgb(255 255 255 / 0.28) 0,
+    transparent 30%,
+    transparent 62%,
+    rgb(255 255 255 / 0.12) 80%,
+    transparent
+  );
+}
+.rb-art {
+  filter: drop-shadow(0 8px 7px rgb(0 0 0 / 0.32));
+  transition: transform 300ms cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+.rb-art > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+:is(button, a):hover .rb-art {
+  transform: scale(1.08) rotate(-3deg);
+}
+.rb-tilt {
+  transform: perspective(900px) rotateY(-9deg) rotateX(5deg);
+  animation: rb-float 6s ease-in-out infinite;
+}
+@keyframes rb-float {
+  50% {
+    transform: perspective(900px) rotateY(7deg) rotateX(-3deg);
+  }
+}
+
+/* A voucher: a ticket with a bite out of its top and bottom edge. */
+.rb-ticket-wrap {
+  filter: drop-shadow(0 6px 8px rgb(28 18 51 / 0.16));
+  transition: transform 200ms ease;
+}
+.rb-ticket-wrap:hover {
+  transform: translateY(-3px);
+}
+.rb-ticket {
+  --bite: 112px;
+  -webkit-mask:
+    radial-gradient(circle 10px at var(--bite) 0, transparent 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 10px at var(--bite) 100%, transparent 98%, #000) bottom / 100% 51%
+      no-repeat;
+  mask:
+    radial-gradient(circle 10px at var(--bite) 0, transparent 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 10px at var(--bite) 100%, transparent 98%, #000) bottom / 100% 51%
+      no-repeat;
+}
+[dir='rtl'] .rb-ticket {
+  --bite: calc(100% - 112px);
+}
+
+/* The stage of the wheel and of the scratch card. */
+.rb-stage {
+  background: radial-gradient(70% 42% at 50% 45%, #9a22b8 0, #5b1ab0 45%, #1d0a47 100%);
+}
+.rb-rays {
+  position: absolute;
+  left: 50%;
+  top: 330px;
+  width: 1100px;
+  height: 1100px;
+  margin: -550px;
+  background: repeating-conic-gradient(rgb(255 255 255 / 0.08) 0 8deg, transparent 8deg 18deg);
+  -webkit-mask: radial-gradient(#000, transparent 62%);
+  mask: radial-gradient(#000, transparent 62%);
+  animation: rb-turn 50s linear infinite;
+}
+@keyframes rb-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.rb-wheel svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.rb-disc {
+  transform-origin: 50% 44.2478%;
+  will-change: transform;
+}
+.rb-bulb {
+  fill: #ffd84a;
+  animation: rb-bulb 1s steps(1) infinite;
+}
+.rb-bulb:nth-child(even) {
+  animation-delay: -0.5s;
+}
+.rb-fast .rb-bulb {
+  animation-duration: 0.3s;
+}
+@keyframes rb-bulb {
+  50% {
+    fill: #fff;
+    filter: drop-shadow(0 0 5px #ffe9a0);
+  }
+}
+.rb-won {
+  animation: rb-won 0.6s ease-in-out infinite alternate;
+}
+@keyframes rb-won {
+  from {
+    opacity: 0.1;
+  }
+  to {
+    opacity: 0.6;
+  }
+}
+.rb-pop {
+  animation: rb-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes rb-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}

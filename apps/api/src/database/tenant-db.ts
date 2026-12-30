@@ -633,6 +633,7 @@ export class TenantDb {
       rb_rewards: c('rb_rewards'),
       rb_codes: c('rb_codes'),
       rb_games: c('rb_games'),
+      rb_campaigns: c('rb_campaigns'),
       rb_plays: c('rb_plays'),
       rb_orders: c('rb_orders'),
       rb_clicks: c('rb_clicks'),

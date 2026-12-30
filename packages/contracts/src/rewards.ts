@@ -127,6 +127,8 @@ export const REWARD_TXN_TYPES = [
   'lapsed',
   /** A Console Admin took points back after checking a mistake; the reason is in `detail`. */
   'corrected',
+  /** Won on a wheel or a scratch card (docs/rewards-benefits.md): no XP, no level, no ranking. */
+  'prize',
 ] as const;
 export type RewardTxnType = (typeof REWARD_TXN_TYPES)[number];
 export type RewardTxnStatus = 'completed' | 'pending' | 'failed';
@@ -142,6 +144,7 @@ export const REWARD_TXN_LABELS: Record<RewardTxnType, string> = {
   match_reversal: 'Corrected by an admin',
   lapsed: 'Expired',
   corrected: 'Corrected by SampConnect',
+  prize: 'Won',
 };
 
 /** "+50" / "−10": which way a transaction moved the balance. */
@@ -151,6 +154,7 @@ export function txnSigned(t: Pick<RewardTxn, 'type' | 'amount' | 'sign'>): strin
       ? t.sign > 0
       : t.type === 'earned' ||
         t.type === 'refunded' ||
+        t.type === 'prize' ||
         t.type === 'match_win' ||
         t.type === 'match_hold';
   if (t.type === 'over_cap') return `${t.amount}`;
@@ -195,6 +199,8 @@ export interface RewardTxn extends EngagementLedger {
   /** Why it is pending or failed. */
   reason: string | null;
   ref: RewardRef | null;
+  /** The balance before and after it, where it was written down. */
+  balance?: { before: number; after: number };
   /** The local day it counts for. */
   day: string;
   at: string;
@@ -635,11 +641,18 @@ export interface PointsBalance {
   comp?: { earned?: number; deducted?: number } | null;
   /** Points that ran out or were taken back by a correction. */
   lapsed?: number;
+  /** Points won in Rewards & Benefits (kept apart from XP). */
+  prizes?: number;
 }
-/** Points you can spend now: XP + competitive points earned − redeemed − deducted (min 0). */
+/** Points you can spend now: XP + competitive points earned + points won − redeemed − deducted (min 0). */
 export function availablePoints(p: PointsBalance): number {
   return Math.max(
     0,
-    p.xp + (p.comp?.earned ?? 0) - (p.spent ?? 0) - (p.comp?.deducted ?? 0) - (p.lapsed ?? 0),
+    p.xp +
+      (p.comp?.earned ?? 0) +
+      (p.prizes ?? 0) -
+      (p.spent ?? 0) -
+      (p.comp?.deducted ?? 0) -
+      (p.lapsed ?? 0),
   );
 }
