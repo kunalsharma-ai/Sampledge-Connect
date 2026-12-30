@@ -86,6 +86,7 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/presence' },
   { methods: ANY, path: '/v1/safety/**' },
   { methods: 'GET POST', path: '/v1/security/links/check' },
+  { methods: READ, path: '/v1/security/links/settings' },
   { methods: 'POST', path: '/v1/security/acknowledge' },
   { methods: 'POST', path: '/v1/security/reports' },
   { methods: READ, path: '/v1/security/mine' },

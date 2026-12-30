@@ -7,6 +7,7 @@ import { MongoClient, type Db } from 'mongodb';
 import { strToU8, zipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  REMOVED_LINKS,
   uuidv7,
   type Attachment,
   type Conversation,
@@ -348,26 +349,51 @@ describe('files (docs/security.md)', () => {
 });
 
 describe('links', () => {
-  it('sends good links, and blocks a short link that ends at a fake sign-in page', async () => {
-    expect((await say(ravi, 'see https://good.example.com/')).status).toBe(200);
-    const r = await say(ravi, 'urgent https://bit.ly/abc');
-    expect(r.status).toBe(422);
-    expect(notice(r)).toMatchObject({ subject: 'link', level: 'high', item: 'https://bit.ly/abc' });
-    expect(notice(r).destination).toContain('secure-pay.top');
-    expect(notice(await say(ravi, 'https://dl.example.org/setup')).level).toBe('high');
+  const said = async (r: Awaited<ReturnType<typeof say>>) => {
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    return (await db.collection('messages').findOne({ _id: r.body.message.messageId } as never))!
+      .content.text as string;
+  };
+  it('sends good and unknown links as they are, and takes only the dangerous one out', async () => {
+    for (const t of [
+      'see https://good.example.com/',
+      'nobody knows https://nothing-here.example.net/page?token=1',
+    ])
+      expect(await said(await say(ravi, t))).toBe(t);
+    expect(await said(await say(ravi, 'urgent https://bit.ly/abc call +91 98123 45678'))).toBe(
+      `urgent ${REMOVED_LINKS.fake} call +91 98123 45678`,
+    );
+    expect(await said(await say(ravi, 'https://dl.example.org/setup'))).toBe(REMOVED_LINKS.program);
     expect(await db.collection('messages').countDocuments({ 'content.text': /bit\.ly/ })).toBe(0);
+    const [i] = (await incidentsOf(owner, '?subject=link')).body.items;
+    expect(i).toMatchObject({ level: 'high', status: 'blocked' });
+    expect(i!.history[0]!.action).toBe('Link removed, the rest was delivered');
   });
 
-  it('a warning can be acknowledged by its sender; a danger can’t', async () => {
-    const text = 'https://nothing-here.example.net/page';
-    const r = await say(ravi, text);
-    expect(notice(r).level).toBe('low');
-    await api(h, 'POST', '/v1/security/acknowledge', {
+  it('takes it out of polls and planned messages too', async () => {
+    const bad = 'https://login-paypal.secure-pay.top/signin';
+    const at = `/v1/conversations/${group.conversationId}`;
+    const poll = await api(h, 'POST', `${at}/polls`, {
       token: ravi.accessToken,
-      body: { token: notice(r).ackToken },
+      body: {
+        clientMessageId: uuidv7(),
+        question: `Which? ${bad}`,
+        options: ['one', `two ${bad}`],
+      },
     });
-    expect((await say(ravi, text)).status).toBe(200);
-    expect(notice(await say(ravi, 'https://bit.ly/abc')).ackToken).toBeNull();
+    const later = await api(h, 'POST', `${at}/scheduled-messages`, {
+      token: ravi.accessToken,
+      body: {
+        clientMessageId: uuidv7(),
+        content: { text: `later ${bad}` },
+        sendAt: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+    });
+    for (const r of [poll, later]) {
+      expect(r.status, JSON.stringify(r.body)).toBeLessThan(300);
+      expect(JSON.stringify(r.body)).toContain('Link removed');
+      expect(JSON.stringify(r.body)).not.toContain('secure-pay.top');
+    }
   });
 
   it('covers other sections, and addresses inside documents', async () => {
@@ -394,7 +420,7 @@ describe('links', () => {
     expect(
       (await api(h, 'PUT', '/v1/security/policy', { token: owner.accessToken, body })).status,
     ).toBe(200);
-    expect(notice(await say(ravi, 'https://good.example.com/')).level).toBe('high');
+    expect(await said(await say(ravi, 'https://good.example.com/'))).toBe(REMOVED_LINKS.listed);
     expect(notice(await send(ravi, 'b.docm', docx({ 'word/vbaProject.bin': 'y' }))).level).not.toBe(
       'low',
     );

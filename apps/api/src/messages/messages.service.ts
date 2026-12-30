@@ -522,7 +522,8 @@ export class MessagesService {
     // Known files and links pass at once; ones from before the security gate are checked now.
     const going = { surface: 'other', conversationId: targetConversationId };
     for (const o of originals) await this.security.stored(ctx, o, going);
-    await this.security.links(ctx, findLinks(src.content.text), going, { count: false });
+    const text = await this.security.cleanText(ctx, String(snapshot.text ?? ''), going);
+    if (text !== snapshot.text) snapshot.text = text;
     const waiting = originals.find((o) => o.screen);
     if (waiting)
       throw new AppError(

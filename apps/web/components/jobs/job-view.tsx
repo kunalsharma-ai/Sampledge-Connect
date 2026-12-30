@@ -44,6 +44,7 @@ import { ReportDialog } from '../network/report-dialog';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { FileViewer } from './file-viewer';
 import { JobMark, JobPlace, JobTag, JobTags } from './job-card';
+import { TextWithSigns } from '../security/link-safety';
 
 const sizeText = (n: number) =>
   n < 1024 * 1024
@@ -568,16 +569,8 @@ function Comments({ job }: { job: Job }) {
             {c.interested ? <JobTagSmall>Interested</JobTagSmall> : null}
           </p>
           <p className="whitespace-pre-wrap break-words text-label font-normal text-text">
-            {c.text}
+            <TextWithSigns text={c.text} />
           </p>
-          {c.contact || c.masked ? (
-            <p className="mt-1 flex items-center gap-1 text-[12px] text-text-muted">
-              <Lock className="size-3 shrink-0" aria-hidden />
-              {c.contact
-                ? 'Contact details: only the two of you see them'
-                : 'Contact details are hidden'}
-            </p>
-          ) : null}
         </div>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-3 px-1 text-[12px] text-text-muted">
           <span>{sinceText(c.at)}</span>
@@ -684,8 +677,7 @@ function Comments({ job }: { job: Job }) {
               </Button>
             )}
             <span className="min-w-0 flex-1 text-[12px] text-text-muted max-sm:order-last max-sm:basis-full">
-              A phone number or e-mail address here is seen only by{' '}
-              {replyTo ? 'the two of you' : 'who posted the job'}.
+              Everybody who sees the job can read this, also a phone number or e-mail address.
             </span>
             <Button
               type="submit"

@@ -53,11 +53,25 @@ const PROVIDERS: IntegrationProviderDef[] = [
 ];
 
 const HOUR = 3_600_000;
+/** The lists change a few times a day and are 15 MB: after a good load the next one waits. */
+const FRESH_MS = 3 * HOUR;
+const LINES_AT_ONCE = 20_000;
+const MAX_PARTS = 20;
+/**
+ * Services where every page or name belongs to somebody else. A list that names the whole service
+ * means some pages on it: those pages count, the service itself doesn't.
+ */
+const EVERYBODYS = new Set(
+  'google.com sites.google.com docs.google.com drive.google.com forms.gle storage.googleapis.com firebasestorage.googleapis.com goo.gl notion.site notion.so canva.com linktr.ee medium.com wordpress.com blogspot.com weebly.com wixsite.com wix.com webflow.io framer.app framer.website carrd.co square.site godaddysites.com jimdosite.com strikingly.com github.com github.io gitlab.io vercel.app netlify.app pages.dev workers.dev r2.dev web.app firebaseapp.com herokuapp.com onrender.com glitch.me repl.co replit.app surge.sh azurewebsites.net web.core.windows.net cloudfront.net amazonaws.com s3.amazonaws.com appspot.com ipfs.io dweb.link typeform.com jotform.com dropbox.com sharepoint.com onedrive.live.com 1drv.ms bit.ly tinyurl.com t.co is.gd cutt.ly rebrand.ly rb.gy t.ly ow.ly qrco.de'.split(
+    ' ',
+  ),
+);
 
 @Injectable()
 export class Reputation implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger('Reputation');
   private timer: NodeJS.Timeout | null = null;
+  private loaded = { at: 0, urls: '' };
   private listed = { hosts: new Set<string>(), urls: new Set<string>() };
   feedState: { name: string; entries: number; at: string; error: string | null }[] = [];
 
@@ -117,15 +131,43 @@ export class Reputation implements OnModuleInit, OnModuleDestroy {
 
   // ─── lists of dangerous websites ──────────────────────────────────────────
 
+  private async fetchText(url: string): Promise<string> {
+    const r = await safeFetch(url, { maxBytes: 40 * 1024 * 1024, timeoutMs: 60_000 });
+    if (r.status !== 200) throw new Error(`answered ${r.status}`);
+    return r.body.toString('utf8');
+  }
+  /** A list, or a file that names the files next to it which make up the list (".manifest.txt"). */
+  private async listAt(url: string): Promise<string[]> {
+    const text = await this.fetchText(url);
+    if (!/\.manifest\.txt$/i.test(new URL(url).pathname)) return [text];
+    const names = [...new Set(text.split('\n').map((s) => s.trim()))].filter((s) =>
+      /^[\w.-]+\.txt$/.test(s),
+    );
+    if (!names.length || names.length > MAX_PARTS) throw new Error('the list of files is not one');
+    const parts: string[] = [];
+    for (const n of names) parts.push(await this.fetchText(new URL(n, url).toString()));
+    return parts;
+  }
+
   async loadFeeds() {
+    const feeds = (await this.settings.platform()).feeds.filter((x) => x.enabled);
+    const urls = feeds.map((f) => f.url).join(' ');
+    if (urls === this.loaded.urls && Date.now() - this.loaded.at < FRESH_MS) return;
     const next = { hosts: new Set<string>(), urls: new Set<string>() };
     const state: typeof this.feedState = [];
     let failed = false;
-    for (const f of (await this.settings.platform()).feeds.filter((x) => x.enabled)) {
+    for (const f of feeds) {
       try {
-        const r = await safeFetch(f.url, { maxBytes: 40 * 1024 * 1024, timeoutMs: 30_000 });
-        if (r.status !== 200) throw new Error(`answered ${r.status}`);
-        const n = readFeed(r.body.toString('utf8'), next);
+        let n = 0;
+        for (const part of await this.listAt(f.url)) {
+          const lines = part.split('\n');
+          for (let i = 0; i < lines.length; i += LINES_AT_ONCE) {
+            n += readFeed(lines.slice(i, i + LINES_AT_ONCE).join('\n'), next);
+            // Half a million lines: let messages through in between.
+            await new Promise((r) => setImmediate(r));
+          }
+        }
+        if (!n) throw new Error('no addresses in it');
         state.push({ name: f.name, entries: n, at: new Date().toISOString(), error: null });
       } catch (e) {
         failed = true;
@@ -145,16 +187,19 @@ export class Reputation implements OnModuleInit, OnModuleDestroy {
     }
     this.listed = next;
     this.feedState = state;
+    this.loaded = { at: failed ? 0 : Date.now(), urls };
   }
 
-  onList(address: string): boolean {
+  /** `trusted`: somebody trusts this website by name, so only a single listed page counts. */
+  onList(address: string, trusted = false): boolean {
     try {
       const u = new URL(address);
       const host = u.hostname.replace(/^www\./, '');
+      const named = (h: string) => !EVERYBODYS.has(h) && this.listed.hosts.has(h);
+      const front = u.pathname === '/' && !u.search;
       return (
-        this.listed.hosts.has(host) ||
-        this.listed.hosts.has(ownerDomain(host)) ||
-        this.listed.urls.has(plainUrl(u))
+        (!trusted && (named(host) || named(ownerDomain(host)))) ||
+        (!(front && (trusted || EVERYBODYS.has(host))) && this.listed.urls.has(plainUrl(u)))
       );
     } catch {
       return false;

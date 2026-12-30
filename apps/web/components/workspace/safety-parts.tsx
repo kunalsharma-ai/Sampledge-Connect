@@ -17,6 +17,7 @@ import { Badge, Button, Dialog, DialogContent, Textarea, useToast } from '@sampl
 import { ApiFailure } from '@/lib/api';
 import { useEngineChange } from '@/lib/engine';
 import { useSafetyApi, useSafetyStanding } from '@/lib/safety';
+import { showSecurityNotice } from '@/lib/security-gate';
 import { noticeSafety } from '@/lib/safety-lock';
 
 const errorText = (e: unknown) =>
@@ -208,7 +209,10 @@ export function SafetyReportDialog({
 export function SafetySupportListener() {
   const [message, setMessage] = React.useState<string | null>(null);
   const { toast } = useToast();
-  useEngineChange(['safety'], (e) => {
+  useEngineChange(['safety', 'security'], (e) => {
+    // Sent, but without its dangerous link (docs/security.md → Links).
+    if (e.type === 'security' && e.event.kind === 'link_removed' && e.event.details)
+      return showSecurityNotice(e.event.details.security);
     if (e.type !== 'safety') return;
     if (e.kind === 'support' && e.message) setMessage(e.message);
     // A file's check ended after it was sent.

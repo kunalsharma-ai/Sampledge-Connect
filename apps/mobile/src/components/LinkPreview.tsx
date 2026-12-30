@@ -1,9 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { Image, Pressable, Text as RNText, StyleSheet, View } from 'react-native';
+import { Alert, Image, Pressable, Text as RNText, StyleSheet, View } from 'react-native';
+import { useT } from '@sampledge/i18n/react';
 import {
+  REMOVED_LINK_TEXT,
   achievementIdOf,
   splitLinks,
+  splitRemoved,
+  type RemovedLink,
   worldCategory,
   worldEventIdOf,
   type LinkPreview,
@@ -18,9 +22,42 @@ import { CountdownPill, Cover, whenText } from './calendar/EventBits';
 import { AchievementLinkCard } from './streaks/Sphere';
 import { Text } from './Text';
 
+/** Stands where a dangerous link was taken out (docs/security.md → Links). A tap says why. */
+function RemovedSign({ kind, color }: { kind: RemovedLink; color: string }) {
+  const t = useT();
+  const { label, why } = REMOVED_LINK_TEXT[kind];
+  return (
+    <RNText
+      style={{ color, fontWeight: '700' }}
+      accessibilityRole="button"
+      onPress={() =>
+        Alert.alert(
+          t(label),
+          `${t(why)} ${t('Nobody can open it. The rest of the message was not changed.')}`,
+        )
+      }
+    >
+      {`⛔ ${t(label)}`}
+    </RNText>
+  );
+}
+
 /** Message text with its links underlined and tappable (opened in the browser). */
 export function LinkedText({ text, color }: { text: string; color: string }) {
   const openLink = useOpenLink();
+  const signs = splitRemoved(text);
+  if (signs.some((s) => s.removed))
+    return (
+      <>
+        {signs.map((s, i) =>
+          s.removed ? (
+            <RemovedSign key={i} kind={s.removed} color={color} />
+          ) : (
+            <LinkedText key={i} text={s.text} color={color} />
+          ),
+        )}
+      </>
+    );
   const parts = splitLinks(text);
   if (parts.length === 1 && !parts[0]!.href) return <>{text}</>;
   return (

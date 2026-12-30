@@ -1,5 +1,6 @@
 import type { Collection } from 'mongodb';
 import type {
+  LinkReportReason,
   SecurityFindingCode,
   SecurityIncidentStatus,
   SecurityLevel,
@@ -38,6 +39,9 @@ export interface IncidentDoc {
   scanner: { name: string; result: string } | null;
   quarantine: { file: string; tenantId: string; until: Date } | null;
   reportedBy: string | null;
+  /** Missing on records from before links had reports. */
+  reports?: { at: Date; by: string; reason: LinkReportReason; note: string }[];
+  messageRef?: string | null;
   attachmentId: string | null;
   history: { at: Date; by: string; action: string; note: string }[];
 }

@@ -578,7 +578,6 @@ export function defaultSafetySettings(): SafetySettings {
     context: { enabled: true, maxSeverity: 4, cues: DEFAULT_CUES },
     splitMessages: { enabled: true, windowSeconds: 120, maxParts: 6 },
     duplicates: { enabled: true, windowMinutes: 10, maxChats: 15 },
-    links: { blockedDomains: [], blockIpLinks: true, blockLookalikeDomains: true },
     files: {
       // Programs and scripts that run when opened. Code files (.js, .jar) and app installers
       // (.apk, .dmg) stay allowed: teams share them; the Console can add more.
@@ -628,7 +627,6 @@ export function withSafetyDefaults(saved: unknown): SafetySettings {
     duplicates: { ...d.duplicates, ...(s.duplicates ?? {}) },
     conversation: { ...d.conversation, ...(s.conversation ?? {}) },
     media: { ...d.media, ...(s.media ?? {}) },
-    links: { ...d.links, ...(s.links ?? {}) },
     files: { ...d.files, ...(s.files ?? {}) },
     retention: { ...d.retention, ...(s.retention ?? {}) },
     workspaceDefaults: { ...d.workspaceDefaults, ...(s.workspaceDefaults ?? {}) },

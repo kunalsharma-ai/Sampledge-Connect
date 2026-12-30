@@ -10,12 +10,13 @@ import {
   type SocialNetwork,
 } from '@sampledge/contracts';
 import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutLeft, LinearTransition } from 'react-native-reanimated';
 import { SocialGlyph } from '../RichProfileView';
 import { Text } from '../Text';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { openAddress } from '../../lib/openAddress';
 
 type Side = 'career' | 'social';
 const AUDIENCE: Record<(typeof SOCIAL_ACCOUNT_AUDIENCES)[number], string> = {
@@ -142,7 +143,7 @@ export function SocialLinksEditor({
               {iconBtn(
                 'open-outline',
                 `Open ${label} link to check it`,
-                () => href && void Linking.openURL(href),
+                () => href && void openAddress(href),
                 !href,
               )}
               <View>

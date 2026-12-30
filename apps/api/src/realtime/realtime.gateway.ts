@@ -41,6 +41,7 @@ import {
   moderatorsRoom,
   platformRoom,
 } from './rooms.js';
+import { SecurityGate } from '../security/security-gate.service.js';
 import { PlanExpiryService } from '../plan-expiry/plan-expiry.service.js';
 import { MaintenanceService } from '../system/maintenance.service.js';
 import { Metrics } from '../health/metrics.js';
@@ -105,6 +106,7 @@ export class RealtimeGateway
     private readonly metrics: Metrics,
     private readonly maintenance: MaintenanceService,
     private readonly planExpiry: PlanExpiryService,
+    private readonly security: SecurityGate,
   ) {}
 
   /** Counts a chat action over the live connection like a request (docs/monitoring.md). */
@@ -276,6 +278,13 @@ export class RealtimeGateway
         socket.data.ctx,
         (body as { conversationId?: unknown } | null)?.conversationId,
       );
+      // What the interceptor does for requests: a dangerous link is taken out, the rest goes.
+      const b = (body ?? {}) as { conversationId?: unknown; clientMessageId?: unknown };
+      await this.security.clean(socket.data.ctx, body, {
+        surface: 'chat_direct',
+        conversationId: typeof b.conversationId === 'string' ? b.conversationId : null,
+        messageRef: typeof b.clientMessageId === 'string' ? b.clientMessageId.slice(0, 64) : null,
+      });
       return this.entitlements.use(socket.data.ctx, [feature], () =>
         this.messages.send(socket.data.ctx, body),
       );

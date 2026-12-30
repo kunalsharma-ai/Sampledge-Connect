@@ -2,7 +2,13 @@
 import * as React from 'react';
 import { usePathname } from 'next/navigation';
 import {
+  LINK_REPORT_REASONS,
+  LINK_REPORT_REASON_LABELS,
   SECURITY_LEVEL_INFO,
+  isTrustedLink,
+  misleadingText,
+  type LinkOpening,
+  type LinkReportReason,
   type LinkVerdict,
   type SecurityLevel,
   type SecurityNotice,
@@ -75,6 +81,8 @@ export function NoticeCard({ notice: n, asks }: { notice: SecurityNotice; asks: 
   const t = useT();
   const id = React.useId();
   const look = LOOK(n.level);
+  // Everything else was sent; only this link was taken out.
+  const removed = n.rule === 'removed';
   const status =
     n.level === 'pending'
       ? 'Scan running'
@@ -115,7 +123,7 @@ export function NoticeCard({ notice: n, asks }: { notice: SecurityNotice; asks: 
       <dl className={base.facts}>
         <div className={base.fact}>
           <dt>{t('Status')}</dt>
-          <dd>{t(status)}</dd>
+          <dd>{t(removed ? 'Sent without the link' : status)}</dd>
         </div>
         {n.ref ? (
           <div className={base.fact}>
@@ -125,6 +133,7 @@ export function NoticeCard({ notice: n, asks }: { notice: SecurityNotice; asks: 
         ) : null}
       </dl>
       <p className={base.next}>{t(n.advice)}</p>
+      {removed && n.ref ? <MistakeButton refNo={n.ref} /> : null}
       <div className={css.actions}>
         <button type="button" autoFocus className={base.button} onClick={closeSecurityNotice}>
           {asks
@@ -152,6 +161,122 @@ export function NoticeCard({ notice: n, asks }: { notice: SecurityNotice; asks: 
   );
 }
 
+/** "This website is safe": waits for a person in MADP; nothing is sent again by itself. */
+function MistakeButton({ refNo }: { refNo: string }) {
+  const t = useT();
+  const report = useReport();
+  const [state, setState] = React.useState<'' | 'busy' | 'done' | 'failed'>('');
+  if (state === 'done')
+    return (
+      <p className={css.told} role="status">
+        {t('Thank you. The security team will look at it.')}
+      </p>
+    );
+  return (
+    <button
+      type="button"
+      className={css.link}
+      disabled={state === 'busy'}
+      data-testid="link-mistake"
+      onClick={() => {
+        setState('busy');
+        report({ ref: refNo, reason: 'mistake' }).then(
+          () => setState('done'),
+          () => setState('failed'),
+        );
+      }}
+    >
+      {state === 'failed'
+        ? t('Couldn’t send it. Try again.')
+        : t('This was a mistake, the website is safe')}
+    </button>
+  );
+}
+
+function useReport() {
+  const { getAccessToken } = useAuth();
+  return React.useCallback(
+    async (body: { url?: string; ref?: string; messageId?: string; reason: LinkReportReason }) =>
+      apiRequest('POST', '/v1/security/reports', { token: await getAccessToken(), body }),
+    [getAccessToken],
+  );
+}
+
+/** "Report link" for everybody, wherever a link is opened from. */
+function ReportLink({ url, messageId }: { url: string; messageId?: string }) {
+  const t = useT();
+  const report = useReport();
+  const [state, setState] = React.useState<'' | 'ask' | 'busy' | 'done' | 'failed'>('');
+  if (state === 'done')
+    return (
+      <p className={css.told} role="status">
+        {t('Reported. Thank you. The security team will check it.')}
+      </p>
+    );
+  if (!state)
+    return (
+      <button
+        type="button"
+        className={css.link}
+        onClick={() => setState('ask')}
+        data-testid="link-report"
+      >
+        {t('Report link')}
+      </button>
+    );
+  return (
+    <div className={css.report} role="group" aria-label={t('What is wrong with it?')}>
+      <p>{state === 'failed' ? t('Couldn’t send it. Try again.') : t('What is wrong with it?')}</p>
+      <div>
+        {LINK_REPORT_REASONS.filter((r) => r !== 'mistake').map((r) => (
+          <button
+            key={r}
+            type="button"
+            disabled={state === 'busy'}
+            data-testid={`link-report-${r}`}
+            onClick={() => {
+              setState('busy');
+              report({ url, reason: r, ...(messageId ? { messageId } : {}) }).then(
+                () => setState('done'),
+                () => setState('failed'),
+              );
+            }}
+          >
+            {t(LINK_REPORT_REASON_LABELS[r])}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const SETTINGS_FRESH_MS = 5 * 60_000;
+/** What MADP decided about links. Until it is known, every link asks: the careful side. */
+function useOpening(on: boolean) {
+  const { getAccessToken } = useAuth();
+  const now = React.useRef<LinkOpening>({ warn: true, reports: true, trusted: [] });
+  React.useEffect(() => {
+    if (!on) return;
+    let stop = false;
+    const load = () =>
+      void getAccessToken()
+        .then((token) => apiRequest<LinkOpening>('GET', '/v1/security/links/settings', { token }))
+        .then(
+          (o) => {
+            if (!stop) now.current = o;
+          },
+          () => undefined,
+        );
+    load();
+    const timer = setInterval(load, SETTINGS_FRESH_MS);
+    return () => {
+      stop = true;
+      clearInterval(timer);
+    };
+  }, [on, getAccessToken]);
+  return now;
+}
+
 // ─── "You are leaving SampConnect" ──────────────────────────────────────────
 
 const TRUST_KEY = 'sampconnect.links.trusted';
@@ -177,7 +302,12 @@ function LeavingQuestion() {
   const [url, setUrl] = React.useState<URL | null>(null);
   const [verdict, setVerdict] = React.useState<LinkVerdict | 'unknown' | null>(null);
   const [trust, setTrust] = React.useState(false);
+  /** The words of the link name another website than it opens. */
+  const [says, setSays] = React.useState<string | null>(null);
+  const [messageId, setMessageId] = React.useState<string>();
   const on = !!session && !path?.startsWith('/console');
+
+  const opening = useOpening(on);
 
   React.useEffect(() => {
     if (!on) return;
@@ -185,8 +315,18 @@ function LeavingQuestion() {
       if (e.defaultPrevented || (e.button !== 0 && e.button !== 1)) return;
       const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
       if (!a || a.hasAttribute('download') || !/^https?:$/.test(a.protocol)) return;
-      if (ours(a.hostname) || trusted().includes(a.hostname)) return;
+      if (ours(a.hostname)) return;
+      const other = misleadingText(a.textContent ?? '', a.href);
+      if (
+        !other &&
+        (!opening.current.warn ||
+          trusted().includes(a.hostname) ||
+          isTrustedLink(a.href, opening.current.trusted))
+      )
+        return;
       e.preventDefault();
+      setSays(other);
+      setMessageId(a.closest<HTMLElement>('[data-message-id]')?.dataset.messageId || undefined);
       setVerdict(null);
       setTrust(false);
       setUrl(new URL(a.href));
@@ -197,7 +337,7 @@ function LeavingQuestion() {
       document.removeEventListener('click', click);
       document.removeEventListener('auxclick', click);
     };
-  }, [on]);
+  }, [on, opening]);
 
   React.useEffect(() => {
     if (!url) return;
@@ -238,7 +378,11 @@ function LeavingQuestion() {
       data-testid="link-question"
     >
       <p className={base.label}>
-        {danger ? t('Dangerous link') : t('You are leaving SampConnect')}
+        {danger
+          ? t('Dangerous link')
+          : known?.trust === 'trusted' && !says
+            ? t('You are leaving SampConnect')
+            : t('This website is not verified')}
       </p>
       <h2 className={base.title}>
         {danger ? t('This link was not opened') : t('This link goes to')}
@@ -254,6 +398,11 @@ function LeavingQuestion() {
           </small>
         ) : null}
       </p>
+      {says && !danger ? (
+        <ul className={css.reasons} data-testid="link-says">
+          <li>{t('The words say {host}, but the link opens another website.', { host: says })}</li>
+        </ul>
+      ) : null}
       {known?.reasons.length ? (
         <ul className={css.reasons}>
           {known.reasons.map((r) => (
@@ -267,11 +416,12 @@ function LeavingQuestion() {
             : verdict === 'unknown'
               ? t('The website could not be checked right now. Open it only if you know it.')
               : t(
-                  'No known threat was found. Still, never type a password unless you know the website.',
+                  'We don’t know this website. That does not mean it is bad. Open it only if you trust the person, and never type a password or an OTP there.',
                 )}
         </p>
       )}
-      {known?.level === 'safe' ? (
+      {opening.current.reports ? <ReportLink url={url.href} messageId={messageId} /> : null}
+      {known?.level === 'safe' && !says ? (
         <label className={css.trust}>
           <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} />
           {t('Don’t ask again for this website on this device')}
@@ -290,7 +440,7 @@ function LeavingQuestion() {
             onClick={open}
             data-testid="link-open"
           >
-            {t('Open the website')}
+            {t('Continue to the website')}
           </button>
         )}
       </div>

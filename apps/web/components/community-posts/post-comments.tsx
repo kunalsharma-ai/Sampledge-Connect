@@ -9,6 +9,7 @@ import { sinceText } from '@/lib/jobs';
 import { newActionId } from '@/lib/network';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { ReportDialog } from '../network/report-dialog';
+import { TextWithSigns } from '../security/link-safety';
 
 /** Words only, for everybody who reads the post. */
 export function PostComments({
@@ -121,7 +122,7 @@ export function PostComments({
         ) : (
           <span className="flex items-center gap-2">
             <span className="min-w-0 flex-1 text-[12px] text-text-muted">
-              Words only. Phone numbers and e-mail addresses are hidden from others.
+              Words only. Everybody who sees the post can read them.
             </span>
             <Button
               type="submit"
@@ -161,7 +162,7 @@ export function PostComments({
               <div className="rounded-2xl rounded-ss-md bg-surface-sunken px-3 py-2">
                 <p className="truncate text-meta font-semibold text-text">{c.person.displayName}</p>
                 <p className="whitespace-pre-wrap break-words text-label font-normal text-text">
-                  {c.text}
+                  <TextWithSigns text={c.text} />
                 </p>
               </div>
               <p className="mt-0.5 flex flex-wrap items-center gap-x-3 px-1 text-[12px] text-text-muted">

@@ -11,7 +11,7 @@ import { inspectBuffer } from './file-inspect.js';
 import { levelOf, verdictOf } from './levels.js';
 import { inspectLink, isInternal, ownerDomain, readAddress, readPage } from './link-inspect.js';
 import { readFeed, webRiskExpressions } from './reputation.service.js';
-import { carried } from './security.interceptor.js';
+import { carried } from './isolate.js';
 
 const P = DEFAULT_SECURITY_POLICY;
 const look = (b: Uint8Array | string, name: string) =>
@@ -205,7 +205,7 @@ describe('rules', () => {
       button: { url: 'javascript:alert(1)' },
       photo: 'data:image/png;base64,aGk=',
     });
-    expect(c.links).toEqual([
+    expect(c.links.map((l) => l.url)).toEqual([
       'https://a.example/x',
       'https://b.example/?a=1&b=2',
       'https://c.example',

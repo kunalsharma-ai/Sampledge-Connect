@@ -1055,16 +1055,13 @@ export class CommunityPostsService implements OnModuleInit, OnModuleDestroy {
       items: page.flatMap((c) => {
         const person = people.get(c.authorId);
         if (!person || hidden.has(c.authorId)) return [];
-        const { text, found } = withoutContact(c.text);
-        const mine = c.authorId === ctx.userId;
         return [
           {
             commentId: c._id,
             person,
-            text: mine ? c.text : text,
+            text: c.text,
             at: c.createdAt.toISOString(),
-            mine,
-            masked: found,
+            mine: c.authorId === ctx.userId,
           },
         ];
       }),
@@ -1357,7 +1354,7 @@ export class CommunityPostsService implements OnModuleInit, OnModuleDestroy {
     const c = ID.test(id) ? await net.cp_comments.findOne({ _id: id }) : null;
     if (!c) throw notFound('Comment');
     await this.visible(ctx, c.postId);
-    return { subjectUserId: c.authorId, snapshot: withoutContact(c.text).text };
+    return { subjectUserId: c.authorId, snapshot: withoutContact(c.text) };
   }
   async alive(net: ScopedDb, ids: string[]): Promise<Set<string>> {
     const rows = await net.cp_comments

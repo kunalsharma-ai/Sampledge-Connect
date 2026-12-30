@@ -1,3 +1,4 @@
+import { useT } from '@sampledge/i18n/react';
 import { Ionicons } from '@expo/vector-icons';
 import { SAFETY_BLOCKED_PREFIX, SECURITY_BLOCKED_PREFIX } from '../sync/outbox';
 import {
@@ -22,6 +23,8 @@ import {
   hasBlockFormatting,
   type FormatSpan,
   splitCodeBlocks,
+  asksForSecret,
+  misleadingText,
   type Appearance,
   avatarReactionOf,
   reactionLabel,
@@ -144,6 +147,7 @@ function MessageBubbleImpl({
   onNeverTranslate,
 }: Props) {
   const { theme, motion, prefs } = useTheme();
+  const t = useT();
   const halo = useChatHalo();
   const c = theme.colors;
   const unsent = m.status === 'queued' || m.status === 'sending' || m.status === 'failed';
@@ -207,7 +211,15 @@ function MessageBubbleImpl({
             <RNText
               key={`${i}-${j}`}
               style={spanStyle(f)}
-              onPress={f.href ? () => void openAddress(f.href!) : undefined}
+              onPress={
+                f.href
+                  ? () =>
+                      void openAddress(f.href!, {
+                        says: misleadingText(f.text, f.href!),
+                        messageId: m.messageId ?? undefined,
+                      })
+                  : undefined
+              }
               accessibilityRole={f.href ? 'link' : undefined}
             >
               {f.code || f.href ? (
@@ -502,6 +514,20 @@ function MessageBubbleImpl({
               {deleted
                 ? `🚫 ${own ? 'You deleted this message' : 'This message was deleted'}`
                 : renderInline(segments)}
+            </Text>
+          ) : null}
+          {!own && !deleted && asksForSecret(m.text) ? (
+            <Text
+              variant="meta"
+              testID="secret-reminder"
+              style={{
+                marginTop: space.xs,
+                padding: space.sm,
+                borderRadius: radius.md,
+                backgroundColor: alpha(c.warning, 0.18),
+              }}
+            >
+              {`⚠️ ${t('Never give your OTP or PIN to anyone. SampConnect and your bank never ask for it in a chat.')}`}
             </Text>
           ) : null}
           {!deleted && !loop && m.messageId && messageLinks(m.text)[0] ? (

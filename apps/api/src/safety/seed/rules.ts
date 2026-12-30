@@ -490,7 +490,7 @@ export const SEED_RULES: (SafetyRuleInput & { key: string })[] = [
   },
   {
     key: 'otp-request',
-    name: 'Fraud: asking for an OTP, CVV or UPI PIN',
+    name: 'Fraud: asking for a CVV or a bank PIN',
     kind: 'combo',
     category: 'fraud_scams',
     severity: 2,
@@ -508,11 +508,11 @@ export const SEED_RULES: (SafetyRuleInput & { key: string })[] = [
         'de do',
         'bolo',
       ],
-      ['otp', 'one time password', 'cvv', 'upi pin', 'atm pin', 'card pin', 'mpin'],
+      ['cvv', 'upi pin', 'atm pin', 'card pin', 'mpin'],
     ],
     within: 4,
     ambiguous: true,
-    note: 'Never needed between colleagues; a common scam opener.',
+    note: 'Never needed by anybody else. One-time codes may be asked for: the reader gets a reminder.',
   },
   {
     key: 'drugs-sale',

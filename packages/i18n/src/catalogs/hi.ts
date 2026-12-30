@@ -490,6 +490,48 @@ const catalog: Catalog = {
   'We missed you, {name}!': 'आपकी याद आई, {name}!',
   'So glad you’re here, {name}!': 'आप आए, बहुत अच्छा लगा, {name}!',
   'Together, we connect.': 'साथ मिलकर, हम जुड़ते हैं।',
+  'This website is not verified': 'यह वेबसाइट जाँची हुई नहीं है',
+  'We don’t know this website. That does not mean it is bad. Open it only if you trust the person, and never type a password or an OTP there.':
+    'हम इस वेबसाइट को नहीं जानते। इसका मतलब यह नहीं कि यह खराब है। इसे तभी खोलें जब आपको भेजने वाले पर भरोसा हो, और वहाँ कभी पासवर्ड या OTP न डालें।',
+  'Continue to the website': 'वेबसाइट खोलें',
+  'Stay here': 'यहीं रहें',
+  'This link goes to': 'यह लिंक यहाँ खुलता है',
+  'You are leaving SampConnect': 'आप SampConnect से बाहर जा रहे हैं',
+  'Dangerous link': 'खतरनाक लिंक',
+  'This link was not opened': 'यह लिंक नहीं खोला गया',
+  'Checking the website…': 'वेबसाइट की जाँच हो रही है…',
+  'Report link': 'लिंक की शिकायत करें',
+  'What is wrong with it?': 'इसमें क्या गड़बड़ है?',
+  'Suspicious link': 'संदिग्ध लिंक',
+  'Scam website': 'धोखाधड़ी वाली वेबसाइट',
+  'Phishing attempt': 'फ़िशिंग की कोशिश',
+  'Malicious content': 'हानिकारक सामग्री',
+  'Reported. Thank you. The security team will check it.':
+    'शिकायत भेज दी गई। धन्यवाद। सुरक्षा टीम इसे जाँचेगी।',
+  'This was a mistake, the website is safe': 'यह गलती है, वेबसाइट सुरक्षित है',
+  'Thank you. The security team will look at it.': 'धन्यवाद। सुरक्षा टीम इसे देखेगी।',
+  'Couldn’t send it. Try again.': 'भेजा नहीं जा सका। फिर कोशिश करें।',
+  'Sent without the link': 'लिंक के बिना भेजा गया',
+  'A dangerous link was removed': 'एक खतरनाक लिंक हटाया गया',
+  'Everything else you wrote was sent. Only this link was taken out, and people see that it was.':
+    'आपका बाकी सब कुछ भेज दिया गया। सिर्फ़ यह लिंक हटाया गया, और लोगों को दिखता है कि लिंक हटाया गया है।',
+  'Don’t open it yourself. If you know that this website is safe, tell us below.':
+    'इसे खुद भी न खोलें। अगर आप जानते हैं कि यह वेबसाइट सुरक्षित है, तो नीचे हमें बताएँ।',
+  'Link removed: fake or fraud website': 'लिंक हटाया गया: नकली या धोखाधड़ी वाली वेबसाइट',
+  'Link removed: it downloads a program': 'लिंक हटाया गया: यह प्रोग्राम डाउनलोड करता है',
+  'Link removed: dangerous website': 'लिंक हटाया गया: खतरनाक वेबसाइट',
+  'This link opened a website that pretends to be another one to steal passwords or money.':
+    'यह लिंक एक नकली वेबसाइट खोलता था, जो पासवर्ड या पैसे चुराने के लिए किसी और का रूप लेती है।',
+  'This link downloaded a program that could harm a phone or computer.':
+    'यह लिंक एक प्रोग्राम डाउनलोड करता था, जो फ़ोन या कंप्यूटर को नुकसान पहुँचा सकता है।',
+  'This website is known for fraud or for harming phones and computers.':
+    'यह वेबसाइट धोखाधड़ी या फ़ोन और कंप्यूटर को नुकसान पहुँचाने के लिए जानी जाती है।',
+  'Nobody can open it. The rest of the message was not changed.':
+    'इसे कोई नहीं खोल सकता। बाकी संदेश में कुछ नहीं बदला गया।',
+  'Never give your OTP or PIN to anyone. SampConnect and your bank never ask for it in a chat.':
+    'अपना OTP या PIN कभी किसी को न दें। SampConnect और आपका बैंक चैट में इसे कभी नहीं माँगते।',
+  'The words say {host}, but the link opens another website.':
+    'लिखा हुआ {host} है, लेकिन लिंक दूसरी वेबसाइट खोलता है।',
 };
 
 export default catalog;

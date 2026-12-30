@@ -468,7 +468,7 @@ describe('what members do', () => {
     await remove(...more);
     ok(await mine(bela, p.postId, { pinned: true }));
   });
-  it('comments are words; contact details stay hidden', async () => {
+  it('comments are words, read as they were written', async () => {
     const say = (s: Session, text: string, o: object = {}) =>
       as<CpComments>(s, 'POST', `/v1/${P}/${p.postId}/comments`, { text, ...o });
     ok(await say(asha, 'Nice, call me on +91 98765 43210'));
@@ -476,8 +476,7 @@ describe('what members do', () => {
     expect((await say(asha, 'With a file', { attachmentId: 'x' })).status).toBe(400);
     expect((await say(asha, ' ')).status).toBe(400);
     const c = ok(await as<CpComments>(bela, 'GET', `/v1/${P}/${p.postId}/comments`));
-    expect(c.items[0]).toMatchObject({ masked: true, mine: false });
-    expect(c.items[0]!.text).not.toContain('98765');
+    expect(c.items[0]).toMatchObject({ mine: false, text: 'Nice, call me on +91 98765 43210' });
     const cid = c.items[0]!.commentId;
     expect((await as(bela, 'DELETE', `/v1/${P}/comments/${cid}`)).status).toBe(404);
     const told = await as(bela, 'POST', '/v1/network/reports', {
