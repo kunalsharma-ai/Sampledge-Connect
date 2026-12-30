@@ -882,6 +882,26 @@ export const FEATURE_HELP = [
     related: ['network', 'profile'],
   },
   {
+    id: 'live-now',
+    title: 'LIVE NOW',
+    category: 'network',
+    audience: 'everyone',
+    summary: 'Who is online in SampConnect at this moment.',
+    what: 'Everybody who has SampConnect open right now and lets it be seen: your connections and people you don’t know yet, with the exact number of them. Under Recently active you find who left within the last half hour.',
+    why: 'You see at once who can answer now, and you meet people while they are here.',
+    where: { web: 'LIVE NOW in the navigation.', mobile: 'On the web for now.' },
+    how: [
+      'Choose All online, Available, Connections, New people or Recently active, or search by name.',
+      'Press Message to write to a connection. Press Connect for anybody else; you can write to each other after they accept.',
+      'Press Who sees me here to choose who finds you, or to stay off the list.',
+    ],
+    tips: [
+      'Nobody gets a notification when you come online.',
+      'Choose Appear offline to leave the list at once.',
+    ],
+    related: ['network-people', 'presence'],
+  },
+  {
     id: 'community-posts',
     title: 'Community Posts',
     category: 'network',

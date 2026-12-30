@@ -24,6 +24,37 @@ and build communities.
   still active and the home organization still allows the network. Turning the network off or
   deactivating a member cuts access within seconds.
 
+## One e-mail, one account
+
+One mailbox has one account in the network (Kunal, 30 December 2026), whichever way somebody comes in: own sign-up,
+social sign-in, a company login or a panel.
+
+- **The same mailbox** is compared without capitals, spaces and `+tag`, and for Gmail without dots (`mailboxOf`,
+  `packages/contracts/src/email-key.ts`). Mail still goes to the address as it was written. `network_email_keys` holds an
+  HMAC of it, unique in the database, so two sign-ups at the same moment still give one account. The key is made by
+  migration 207 and never leaves the API, except to MADP, which makes the same keys.
+- A second sign-up gets the same neutral 409 as before. When the first account came from a panel, its mailbox gets one mail a
+  day at most that says so; the page that asked learns nothing.
+- A company login whose e-mail has an account of its own is told to link that one (below) instead of getting a second.
+- **From before**: migration 207 gives the mailbox to the own sign-up first, then to the oldest, and notes the others as pairs
+  (`network_email_twins`). It joins nobody.
+
+### Two accounts become one
+
+`AccountMerge` puts one account in the place of the other in every collection: chats, messages, connections, posts, follows,
+games, points. Nothing is deleted.
+
+- **Which one stays**: the own sign-up, because it has the sign-in; else the more active; else the older.
+- **Who may**: the person, after a code to the mailbox (panel members) or the password of the other one (company logins); or
+  an admin in MADP, only for a noted pair, after a preview, with a reason. An admin can't join company logins, accounts with
+  two-step sign-in, suspended ones or ones under a legal hold. **Teens are never joined.**
+- After an admin joined them, every session ends and the password is set again by e-mail, because an admin can't know who
+  made the sign-up.
+- **Undo** for 30 days, from the log (`account_merge_log`, removed after that). What changed since stays as it is and is counted.
+- Known: the same friend in both gives two chats, and a like given from both counts twice until the next count.
+- A new collection with user ids is handled by itself. One that must not move, or has one row per person, is named in
+  `account-merge-data.ts`.
+
 ## Linking an existing personal account
 
 A person who already had a personal account (made at `/signup`) can make it the Network side of
@@ -35,7 +66,8 @@ work session.
   is not verified). Wrong details answer 401 and count towards the sign-in lockout.
 - Allowed while the work account has no Network identity, or one with no connections, requests,
   follows, chats, communities or status updates. That unused identity is removed and its Network
-  sessions end. Otherwise 409, and nothing changes.
+  sessions end. One that is in use is joined with the personal account when both have the same e-mail
+  (above). Otherwise 409, and nothing changes.
 - A personal account links to one work account only (409 for a second).
 - The personal profile keeps `kind: 'personal'`, its handle, email, password, photo and privacy; it
   only gains `homeTenantId`/`homeUserId`/`organizationName` and `claimedAt`. Its personal sign-in
@@ -110,6 +142,10 @@ a profile follows the same choice, and the one for the list of connections.
 
 Requests (received, sent, declined, withdrawn: `GET /v1/network/requests/history`), connections (search, circles, remove),
 followers and following, invitations, blocked people.
+
+### LIVE NOW
+
+Who is online right now has a section of its own: [LIVE NOW](live-now.md). It is the part `liveNow` in the Console.
 
 ### Privacy
 

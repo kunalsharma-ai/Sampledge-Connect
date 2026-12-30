@@ -92,6 +92,33 @@ export class PanelNetworkAdminController {
   basics(@Body() body: unknown) {
     return this.svc.takeBasics(body);
   }
+  /** One e-mail, one account (docs/network.md): MADP makes the keys, looks at pairs and joins them. */
+  @Get('email-salt')
+  emailSalt() {
+    return this.svc.emailSalt();
+  }
+  @Get('twins')
+  twins(@Query() query: unknown) {
+    return this.svc.twins(query);
+  }
+  @Get('twins/preview')
+  twinPreview(@Query() query: unknown) {
+    return this.svc.mergePreview(query);
+  }
+  @Get('merges')
+  merges(@Query() query: unknown) {
+    return this.svc.merges(query);
+  }
+  @Post('merges')
+  @HttpCode(200)
+  merge(@Body() body: unknown, @Headers('x-madp-actor') by?: string) {
+    return this.svc.mergeByAdmin(body, actor(by));
+  }
+  @Post('merges/:id/undo')
+  @HttpCode(200)
+  undoMerge(@Param('id') id: string, @Body() body: unknown, @Headers('x-madp-actor') by?: string) {
+    return this.svc.splitAccounts(id, { kind: 'admin', id: actor(by) }, body);
+  }
   @Get('country-checks')
   countryChecks(@Query() query: unknown) {
     return this.svc.countryChecks(query);
@@ -166,6 +193,17 @@ export class MyConnectController {
   @HttpCode(200)
   terms(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.svc.acceptTerms(ctx, body);
+  }
+  /** They have an account of their own with this e-mail: a code to it, then both are one. */
+  @Post('same-person/code')
+  @HttpCode(200)
+  samePersonCode(@Ctx() ctx: TenantContext) {
+    return this.svc.samePersonCode(ctx);
+  }
+  @Post('same-person')
+  @HttpCode(200)
+  samePerson(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.svc.samePersonJoin(ctx, body);
   }
   @Post('delete')
   @HttpCode(200)

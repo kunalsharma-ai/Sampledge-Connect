@@ -37,6 +37,7 @@ import { parse } from '../common/errors.js';
 import { DiscoveryService } from './discovery.service.js';
 import { ProspectsService } from './prospects.service.js';
 import { NetworkSettingsService } from './network-settings.service.js';
+import { LiveNowService } from './live-now.service.js';
 import { PeopleDirectoryService } from './people-directory.service.js';
 import { RecentSearchesService } from './recent-searches.service.js';
 import { SavedSearchesService } from './saved-searches.service.js';
@@ -64,6 +65,7 @@ export class NetworkController {
     private readonly console: NetworkSettingsService,
     private readonly directory: PeopleDirectoryService,
     private readonly presence: PresenceService,
+    private readonly liveNow: LiveNowService,
   ) {}
 
   // Work session → network session
@@ -98,6 +100,20 @@ export class NetworkController {
   @Get('active')
   active(@Ctx() ctx: TenantContext) {
     return this.directory.active(ctx);
+  }
+
+  /** LIVE NOW: who is online at this moment (docs/live-now.md). */
+  @Get('live-now')
+  live(@Ctx() ctx: TenantContext, @Query() q: unknown) {
+    return this.liveNow.list(ctx, q);
+  }
+  @Get('live-now/beat')
+  liveBeat(@Ctx() ctx: TenantContext, @Query() q: unknown) {
+    return this.liveNow.beat(ctx, q);
+  }
+  @Get('live-now/pulse')
+  livePulse(@Ctx() ctx: TenantContext) {
+    return this.liveNow.pulse(ctx);
   }
 
   // Profile and people

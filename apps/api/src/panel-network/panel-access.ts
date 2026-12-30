@@ -207,6 +207,23 @@ export class PanelAccess implements OnModuleInit, OnApplicationShutdown {
     return member;
   }
 
+  /**
+   * Who this session belongs to on a panel's side. An account of their own is an ordinary member of
+   * the Network everywhere (`member` knows nothing of it), but inside a panel the panel's rules decide.
+   */
+  async memberIn(ctx: Pick<TenantContext, 'userId' | 'context'>): Promise<PanelMember | null> {
+    const member = await this.member(ctx.userId);
+    if (member || ctx.context !== 'panel') return member;
+    const p = await this.store.people.findOne({ userId: ctx.userId, own: true, mergedInto: null });
+    return {
+      audience: p?.audience ?? 'adult',
+      groups: p?.groups ?? [],
+      terms: p?.terms?.version === SAM_TERMS_VERSION,
+      // Nobody's any more (taken off the panel, split again): closed, never the whole app.
+      state: p?.state ?? 'off',
+    };
+  }
+
   forget(userId?: string) {
     if (userId) this.members.delete(userId);
     else {
@@ -250,7 +267,7 @@ export class PanelAccess implements OnModuleInit, OnApplicationShutdown {
     headers: Record<string, unknown> = {},
   ): Promise<boolean> {
     if (!this.on || !(await this.network.isNetwork(ctx.tenantId))) return false;
-    const [settings, member] = await Promise.all([this.settings(), this.member(ctx.userId)]);
+    const [settings, member] = await Promise.all([this.settings(), this.memberIn(ctx)]);
     if (!member) return false;
     const path = routePath(url);
     const route = memberRoute(method, path);
@@ -303,7 +320,7 @@ export class PanelAccess implements OnModuleInit, OnApplicationShutdown {
    */
   async assertLive(ctx: TenantContext): Promise<boolean> {
     if (!this.on || !(await this.network.isNetwork(ctx.tenantId))) return false;
-    const [settings, member] = await Promise.all([this.settings(), this.member(ctx.userId)]);
+    const [settings, member] = await Promise.all([this.settings(), this.memberIn(ctx)]);
     if (!member) return false;
     this.assertTerms(member);
     if (!settings.enabled || member.state !== 'listed')

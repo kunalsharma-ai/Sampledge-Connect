@@ -64,6 +64,7 @@ describe('section identities', () => {
       'ai',
       'people',
       'jobs',
+      'live-now',
       'community-posts',
       'communities',
     ] as const;

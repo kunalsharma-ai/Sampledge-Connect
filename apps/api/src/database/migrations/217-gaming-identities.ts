@@ -18,7 +18,7 @@ export const gamingIdentitiesMigration: Migration = {
         key: { key: 1 },
         name: 'name',
         unique: true,
-        partialFilterExpression: { key: { $type: 'string' } },
+        partialFilterExpression: { key: { $gt: '' } },
       },
       { key: { 'held.key': 1 }, name: 'held', sparse: true },
     ]);

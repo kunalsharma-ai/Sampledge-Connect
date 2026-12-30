@@ -64,6 +64,9 @@ import * as insight from '../insights/insight-events.js';
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 import { sendSms } from '../integration-settings/sms.js';
 import { NetworkTenant } from './network-tenant.js';
+import { SAMPCONNECT_BRAND, renderMail } from '../mail/layout.js';
+import { EmailKeys, type EmailKeyDoc } from './email-keys.service.js';
+import { AccountMerge } from './account-merge.service.js';
 import { NetworkPolicyService } from './network-policy.service.js';
 import { NetworkGate, closedReason } from './network-gate.js';
 import { SafetyService } from '../safety/safety.service.js';
@@ -128,6 +131,8 @@ export class NetworkService {
     private readonly mailer: MailerService,
     private readonly panel: PanelAccess,
     private readonly console: NetworkSettingsService,
+    private readonly emails: EmailKeys,
+    private readonly merger: AccountMerge,
   ) {}
 
   // ─── helpers ────────────────────────────────────────────────────────────────
@@ -516,21 +521,36 @@ export class NetworkService {
           net.network_statuses.countDocuments({ userId: own.userId } as never),
         ])
       ).some((n) => n > 0);
-      if (used)
+      const same =
+        !!own.email &&
+        (await this.emails.keyOf(own.email)) === (await this.emails.keyOf(personal.email ?? ''));
+      if (used && !same)
         throw new AppError(
           'CONFLICT',
           'Your work account already has its own SampConnect Network identity with connections or chats, so it cannot be swapped for your personal account.',
         );
-      // Opened (or made for colleague listing) but never used: replaced by the personal one, and
-      // its open Network sessions end so the app switches to the personal identity.
-      const sessions = await net.devices.find({ userId: own.userId, revokedAt: null }).toArray();
-      for (const d of sessions)
-        await this.sessions.revoke(netId, d._id, 'network_identity_replaced');
-      await Promise.all([
-        net.network_profiles.deleteMany({ _id: own._id }),
-        net.memberships.deleteMany({ userId: own.userId }),
-        net.users.deleteMany({ _id: own.userId }),
-      ]);
+      if (used) {
+        // One e-mail, one account. Both are in use, and both are shown to be theirs: this work session, and the other password.
+        await this.merger.merge(
+          personal.userId,
+          own.userId,
+          { kind: 'member', id: personal.userId },
+          'The person signed in to both',
+          personal.userId,
+        );
+      } else {
+        // Opened (or made for colleague listing) but never used: replaced by the personal one, and
+        // its open Network sessions end so the app switches to the personal identity.
+        const sessions = await net.devices.find({ userId: own.userId, revokedAt: null }).toArray();
+        for (const d of sessions)
+          await this.sessions.revoke(netId, d._id, 'network_identity_replaced');
+        await Promise.all([
+          net.network_profiles.deleteMany({ _id: own._id }),
+          net.memberships.deleteMany({ userId: own.userId }),
+          net.users.deleteMany({ _id: own.userId }),
+          this.emails.move(own.userId, personal.userId),
+        ]);
+      }
     }
     const tenant = await this.db.tenants.findOne({ _id: ctx.tenantId });
     try {
@@ -591,6 +611,15 @@ export class NetworkService {
     });
     if (!profile) {
       if (req.handle) await this.assertHandleFree(net, req.handle);
+      const key = await this.emails.keyOf(user.email);
+      const owner = await this.emails.owner(key);
+      // They have an account of their own with this e-mail: that one is opened, not a second one.
+      if (owner?.source === 'signup')
+        throw new AppError(
+          'CONFLICT',
+          'You already have a personal SampConnect account with this email. Open Settings, then Privacy, and choose “Link my personal account”.',
+          { reason: 'same_person' },
+        );
       const handle = req.handle ?? (await this.uniqueHandle(net, user.displayName));
       const now = new Date();
       const netUser = await net.users.insertOne({
@@ -657,6 +686,8 @@ export class NetworkService {
           profile = raced;
         } else throw e;
       }
+      const same = await this.emails.claim(key, profile.userId, 'work');
+      if (same) await this.emails.noteTwin(same.userId, profile.userId);
       await this.auditBoth(
         profile,
         'network.linked',
@@ -736,6 +767,23 @@ export class NetworkService {
         );
       throw e;
     }
+    // The same mailbox in another spelling is the same account. After the row, so of two sign-ups at
+    // the same moment one always sees the other.
+    const key = await this.emails.keyOf(a.email);
+    const taken = await this.emails.claim(key, user._id, 'signup').catch(async (e: unknown) => {
+      await net.users.deleteMany({ _id: user._id });
+      throw e;
+    });
+    if (taken) {
+      await net.users.deleteMany({ _id: user._id });
+      if (taken.source === 'panel') await this.tellMemberOf(taken, a.email, a.displayName);
+      // Never says what kind of account it is: whoever types an address must not learn that.
+      throw new AppError(
+        'CONFLICT',
+        'An account with that email already exists. Sign in instead.',
+        { reason: 'account_exists' },
+      );
+    }
     await net.memberships.insertOne({
       userId: user._id,
       workspaceId,
@@ -787,6 +835,32 @@ export class NetworkService {
       workspaceId,
     };
     return { session, ctx, profile };
+  }
+
+  /**
+   * Somebody signs up with the e-mail of an account that a panel opens and that has no password. Only
+   * the mailbox is told how to get in, at most once a day, and no panel is named.
+   */
+  private async tellMemberOf(key: EmailKeyDoc, email: string, name: string): Promise<void> {
+    if (!(await this.mailer.enabled(null)) || !(await this.emails.mayTell(key._id))) return;
+    await this.mailer
+      .send(
+        null,
+        renderMail({ name, email }, 'You already have a SampConnect account', SAMPCONNECT_BRAND, {
+          art: 'code',
+          tone: 'security',
+          eyebrow: 'SampConnect',
+          preview: 'It opens from your member dashboard, without another password.',
+          title: 'You already have an account',
+          paragraphs: [
+            'Somebody, probably you, tried to sign up for SampConnect with this email address. It already has an account, so no second one was made.',
+            'Open SampConnect from the dashboard of the website where you are a member. You don’t need another password.',
+          ],
+          note: 'If this wasn’t you, you don’t have to do anything.',
+        }),
+        { category: 'email_verification' },
+      )
+      .catch(() => undefined);
   }
 
   // ─── profile ───────────────────────────────────────────────────────────────
@@ -1444,7 +1518,11 @@ export class NetworkService {
       fromUserId: me.userId,
       createdAt: { $gt: new Date(Date.now() - 3_600_000) },
     });
-    if (hour >= s.antiSpam.perHour) {
+    // MADP may allow its members fewer than the Console allows everybody.
+    const most = me.panel
+      ? Math.min(s.antiSpam.perHour, (await this.panel.settings()).requestsPerHour)
+      : s.antiSpam.perHour;
+    if (hour >= most) {
       await this.console.flag(me.userId, 'too_fast');
       throw new AppError(
         'FORBIDDEN',

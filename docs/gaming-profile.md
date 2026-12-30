@@ -18,6 +18,9 @@ SampConnect inside a panel and in the phone app.
   only, so nobody can pose as them. MADP sets all three and the blocked words.
 - Two people who had the same name in two workspaces before this: the first keeps it, the other is asked to pick a new one.
 
+When two accounts of one person are joined ([network.md](network.md)), the kept account keeps its own name and Player ID; the
+higher rank stays. An undo brings both back.
+
 ## The card
 
 Avatar, name, Player ID, status, both ranks with their emblems, SampCoins and achievements, in one of six looks
