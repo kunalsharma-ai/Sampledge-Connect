@@ -183,7 +183,7 @@ export class RewardsService {
         amount,
         wanted: null,
         status: 'completed',
-        title: 'Points expired',
+        title: 'SampCoins expired',
         detail: `Not used within ${afterDays} days.`,
         reason: null,
         ref: null,
@@ -295,8 +295,8 @@ export class RewardsService {
         emoji: game.emoji,
         points: XP_RULES.game + XP_RULES.gameWin,
         reason:
-          'Game points are credited only when you win or solve it and the server checked the game.',
-        next: `Resume ${game.title} and win it for ${XP_RULES.game + XP_RULES.gameWin} points or more. Leaving or losing pays nothing.`,
+          'SampCoins are credited only when you win or solve it and the server checked the game.',
+        next: `Resume ${game.title} and win it for ${XP_RULES.game + XP_RULES.gameWin} SC or more. Leaving or losing pays nothing.`,
         progress: g.progress?.pct != null ? { done: Math.round(g.progress.pct), goal: 100 } : null,
         ref: { kind: 'game', id: g._id },
       });
@@ -306,7 +306,7 @@ export class RewardsService {
       title: `Over the daily cap on ${c._id}`,
       emoji: '⌛',
       points: c.points,
-      reason: `${c.count} reward${c.count === 1 ? '' : 's'} came after the ${cfg.points.dailyCap}-point daily cap was reached, so ${c.points} points were not credited.`,
+      reason: `${c.count} reward${c.count === 1 ? '' : 's'} came after the ${cfg.points.dailyCap}-SampCoin daily cap was reached, so ${c.points} SC were not credited.`,
       day: c._id,
       ref: null,
     }));
@@ -452,7 +452,7 @@ export class RewardsService {
     });
     const anyFreezable = streaks.some((s) => !freezeBlocked(s, max));
     const short = (cost: number) =>
-      available < cost ? `You need ${cost - available} more points.` : null;
+      available < cost ? `You need ${cost - available} more SampCoins.` : null;
     const freeze: RedeemOption = {
       id: 'freeze',
       kind: 'freeze',
@@ -465,7 +465,7 @@ export class RewardsService {
         'Goes on one streak you choose, which must be running.',
         `A streak can hold at most ${max} freeze${max === 1 ? '' : 's'}.`,
         'Used automatically on a day you miss; never expires while the streak runs.',
-        'Points are taken only if the freeze is added; otherwise nothing is charged.',
+        'SampCoins are taken only if the freeze is added; otherwise nothing is charged.',
       ],
       eligible: anyFreezable && available >= freezeCost,
       blocked: !anyFreezable
@@ -491,7 +491,7 @@ export class RewardsService {
               : 'The confetti colours of your celebrations.',
         conditions: [
           'Yours forever once unlocked; put it on or take it off in the Locker.',
-          'Spending points never lowers your level.',
+          'Spending SampCoins never lowers your level.',
           'Cosmetic only: no money value and can’t be transferred.',
         ],
         eligible: !has && available >= i.unlock.points,
@@ -544,7 +544,7 @@ export class RewardsService {
     const req = parse(RedeemRequestSchema, body);
     const { o, p, today, cfg, t } = await this.me(ctx);
     if (!cfg.enabled || !cfg.points.redeem)
-      throw new AppError('CONFLICT', 'Unlocking with points is switched off right now');
+      throw new AppError('CONFLICT', 'Unlocking with SampCoins is switched off right now');
     if (p.suspended)
       throw new AppError('FORBIDDEN', 'Rewards are paused for your account', { reason: 'paused' });
     const key = `redeem:${req.clientId}`;
@@ -576,7 +576,7 @@ export class RewardsService {
     }
     const available = availablePoints(p);
     if (!blocked && available < cost)
-      blocked = `Not enough points: you have ${available}, it needs ${cost}.`;
+      blocked = `Not enough SampCoins: you have ${available}, it needs ${cost}.`;
 
     let row: RewardLedgerDoc;
     try {
@@ -590,7 +590,7 @@ export class RewardsService {
         wanted: null,
         status: blocked ? 'failed' : 'pending',
         title,
-        detail: blocked ? 'Nothing was charged.' : `Unlocked for ${cost} points.`,
+        detail: blocked ? 'Nothing was charged.' : `Unlocked for ${cost} SC.`,
         reason: blocked ?? 'Being processed.',
         ref: { kind: 'item', id: item },
         item,
@@ -621,7 +621,7 @@ export class RewardsService {
     if (availablePoints(p) < cost)
       throw new AppError(
         'CONFLICT',
-        `Not enough points: you have ${availablePoints(p)}, it needs ${cost}.`,
+        `Not enough SampCoins: you have ${availablePoints(p)}, it needs ${cost}.`,
         { reason: 'points' },
       );
     const title = `Restore: ${streakInfo(kind).title}`;
@@ -635,7 +635,7 @@ export class RewardsService {
       wanted: null,
       status: 'pending',
       title,
-      detail: `Paid ${cost} points to bring the streak back.`,
+      detail: `Paid ${cost} SC to bring the streak back.`,
       reason: 'Being processed.',
       ref: { kind: 'streak', id: kind },
       item: `recover:${kind}`,
@@ -653,7 +653,7 @@ export class RewardsService {
     await t.reward_profiles.updateOne({ userId: o.userId }, { $inc: { spent: -row.amount, v: 1 } });
     await t.reward_ledger.updateOne(
       { _id: row._id },
-      { $set: { status: 'failed', detail: `Refunded ${row.amount} points.`, reason } },
+      { $set: { status: 'failed', detail: `Refunded ${row.amount} SC.`, reason } },
     );
     await t.reward_ledger
       .insertOne({
@@ -708,7 +708,7 @@ export class RewardsService {
             $set: {
               status: 'failed',
               detail: 'Nothing was charged.',
-              reason: `Not enough points: you have ${availablePoints(p)}, it needs ${row.amount}.`,
+              reason: `Not enough SampCoins: you have ${availablePoints(p)}, it needs ${row.amount}.`,
             },
           },
         );
@@ -733,7 +733,7 @@ export class RewardsService {
           o,
           row,
           `The streak already has the most freezes (${max}).`,
-          'The freeze couldn’t be added, so the points came back.',
+          'The freeze couldn’t be added, so the SampCoins came back.',
         );
       }
     }
@@ -756,7 +756,7 @@ export class RewardsService {
             o,
             row,
             'This streak can’t be restored any more.',
-            'The streak couldn’t be restored, so the points came back.',
+            'The streak couldn’t be restored, so the SampCoins came back.',
           );
         }
       await t.reward_ledger.updateOne(
@@ -775,7 +775,7 @@ export class RewardsService {
       'reward_redeemed',
       `redeem:${row._id}`,
       `Unlocked: ${row.title}`,
-      `You used ${row.amount} points. ${isItem ? 'Put it on in Streaks → Locker.' : 'It covers your next missed day.'}`,
+      `You used ${row.amount} SC. ${isItem ? 'Put it on in Streaks → Locker.' : 'It covers your next missed day.'}`,
       'achievements',
     );
     await this.streaks.ping(o);
@@ -867,7 +867,7 @@ export class RewardsService {
         wanted: null,
         status: 'pending',
         title: x.title,
-        detail: `Used ${x.amount} points in Rewards & Benefits.`,
+        detail: `Used ${x.amount} SC in Rewards & Benefits.`,
         reason: 'Being processed.',
         ref: null,
         item: `benefit:${x.ref}`,
@@ -903,7 +903,7 @@ export class RewardsService {
       {
         $set: paid
           ? { status: 'completed', reason: null, ...balanceOf(debit, -x.amount) }
-          : { status: 'failed', detail: 'Nothing was charged.', reason: 'Not enough points.' },
+          : { status: 'failed', detail: 'Nothing was charged.', reason: 'Not enough SampCoins.' },
       },
     );
     if (paid) await this.streaks.ping(o);
@@ -973,7 +973,7 @@ export class RewardsService {
         wanted: null,
         status: 'pending',
         title: x.title,
-        detail: `Won ${x.amount} points in Rewards & Benefits.`,
+        detail: `Won ${x.amount} SC in Rewards & Benefits.`,
         reason: null,
         ref: null,
         item: `benefit:${x.ref}`,

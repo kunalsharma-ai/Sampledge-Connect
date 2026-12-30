@@ -20,7 +20,7 @@ import { benefitPicture } from '@/lib/benefits';
 
 /** Shared pieces of Rewards & Benefits (docs/rewards-benefits.md → Look). */
 export const num = (n: number) => n.toLocaleString();
-export const pts = (n: number) => `${num(n)} ${n === 1 ? 'point' : 'points'}`;
+export const pts = (n: number) => `${num(n)} SC`;
 export const price = (n: number) => (n ? pts(n) : 'Free');
 export const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -209,7 +209,7 @@ const Press = ({ r, usable, word }: { r: BenefitReward; usable: number; word: st
 const Missing = ({ r, usable }: { r: BenefitReward; usable: number }) =>
   r.points > usable && !r.out && !r.opensAt ? (
     <span className="grid gap-1">
-      <Bar done={usable} goal={r.points} label={`Points for ${r.title}`} />
+      <Bar done={usable} goal={r.points} label={`SampCoins for ${r.title}`} />
       <span className="text-meta text-text-muted">Remaining: {pts(r.points - usable)}</span>
     </span>
   ) : null;

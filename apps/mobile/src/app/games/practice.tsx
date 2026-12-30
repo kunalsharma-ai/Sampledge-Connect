@@ -58,7 +58,7 @@ function Practice() {
           onHold={(on) => setScrollOn(!on)}
         />
         <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
-          Practice doesn’t count for points or rankings.
+          Practice doesn’t count for SampCoins or rankings.
         </Text>
       </ScrollView>
     </Screen>

@@ -103,8 +103,8 @@ export function GameOfTheDayCard({ onPlay }: { onPlay: (g: HubGame) => void }) {
               <span className="rounded-full bg-white/70 px-2 py-0.5">⏱ {g.minutes}</span>
               <span className="rounded-full bg-white/70 px-2 py-0.5">
                 {g.difficulty
-                  ? `Easy ${g.points.easy} · Medium ${g.points.medium} · Hard ${g.points.hard} points`
-                  : `${g.points.medium} points`}
+                  ? `Easy ${g.points.easy} · Medium ${g.points.medium} · Hard ${g.points.hard} SC`
+                  : `${g.points.medium} SC`}
               </span>
               {g.bonus ? (
                 <span className="rounded-full bg-white/70 px-2 py-0.5">
@@ -146,7 +146,7 @@ export function GameOfTheDayCard({ onPlay }: { onPlay: (g: HubGame) => void }) {
               <span className="truncate">
                 <b>#{r.rank}</b> {r.me ? 'You' : <PersonLink userId={r.userId} name={r.name} />}
               </span>
-              <span className="tabular-nums">{r.points} pts</span>
+              <span className="tabular-nums">{r.points} SC</span>
             </li>
           ))}
         </ol>
@@ -196,7 +196,7 @@ function MissionRow({
         </div>
         <div className="shrink-0 text-right">
           <div className="font-bold tabular-nums">+{m.points}</div>
-          <div className="text-meta text-text-muted">points</div>
+          <div className="text-meta text-text-muted">SampCoins</div>
         </div>
       </div>
       <div
@@ -223,7 +223,7 @@ function MissionRow({
           <span className="font-semibold text-emerald-600">Claimed ✓</span>
         ) : m.status === 'complete' ? (
           <Button size="sm" onClick={() => onClaim(m)} disabled={busy}>
-            <Gift /> Claim {m.points} points
+            <Gift /> Claim {m.points} SC
           </Button>
         ) : (
           <span>{left}</span>
@@ -260,7 +260,7 @@ export function MissionsTab() {
         missions: data.missions.map((x) => (x.key === m.key ? r.mission : x)),
       });
       toast({
-        title: r.credited ? `+${r.credited} points added to your wallet` : 'Already claimed',
+        title: r.credited ? `+${r.credited} SC added to your wallet` : 'Already claimed',
         tone: 'success',
       });
     } catch (e) {
@@ -284,8 +284,7 @@ export function MissionsTab() {
         </div>
         <div className="text-right text-meta">
           <div>
-            <b className="tabular-nums">{data.budget.used}</b> / {data.budget.limit} mission points
-            this month
+            <b className="tabular-nums">{data.budget.used}</b> / {data.budget.limit} SC this month
           </div>
           {ready ? (
             <div className="font-semibold text-emerald-600">{ready} ready to claim</div>
@@ -336,7 +335,7 @@ function Compare({ title, now, before }: { title: string; now: PeriodStats; befo
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Delta label="Played" now={now.played} before={before.played} />
         <Delta label="Wins" now={now.wins} before={before.wins} />
-        <Delta label="Points" now={now.points} before={before.points} />
+        <Delta label="SampCoins" now={now.points} before={before.points} />
         <Delta label="Win %" now={now.winRate} before={before.winRate} />
       </div>
     </div>
@@ -367,8 +366,8 @@ export function GamingDashboardPanel({ onMissions }: { onMissions: () => void })
           d.rank.players ? `of ${d.rank.players} players` : undefined,
         )}
         {tile('Rank this month', d.rank.month ? `#${d.rank.month}` : '–')}
-        {tile('Available points', d.points.available, 'to spend on rewards')}
-        {tile('Lifetime points', d.points.lifetime, `competitive net ${d.points.competitive}`)}
+        {tile('Available SampCoins', d.points.available, 'to spend on rewards')}
+        {tile('Lifetime SampCoins', d.points.lifetime, `competitive net ${d.points.competitive}`)}
         {tile('Playing streak', `${d.streak.current}d`, `longest ${d.streak.best} days`)}
         {tile(
           '1v1 record',
@@ -554,7 +553,7 @@ export function MissionsAdmin() {
             ))}
           </div>
           <label className="flex flex-col gap-1 text-meta">
-            Most mission points per person per month
+            Most mission SampCoins per person per month
             <input
               type="number"
               min={0}
@@ -565,8 +564,8 @@ export function MissionsAdmin() {
             />
           </label>
           <p className="text-meta text-text-muted">
-            You can make a mission pay less than SampConnect set, not more: points can be used for
-            vouchers.
+            You can make a mission pay less than SampConnect set, not more: SampCoins can be used
+            for vouchers.
           </p>
           <div className="rounded-xl bg-surface-raised p-3">
             <div className="text-label font-semibold">Pin a Game of the Day</div>
@@ -648,7 +647,7 @@ export function MissionsAdmin() {
                     type="number"
                     min={0}
                     max={m.points}
-                    aria-label={`${m.title} points`}
+                    aria-label={`${m.title} SC`}
                     className="w-16 rounded-lg border border-border bg-surface px-1 py-0.5 text-right"
                     value={draft.points[m.id] ?? m.points}
                     onChange={(e) =>

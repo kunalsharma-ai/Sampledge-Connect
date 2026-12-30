@@ -64,7 +64,7 @@ function valueOf(r: RankRow, sort: RankSort): string {
     case 'defeated':
       return `${r.defeated} beaten`;
     default:
-      return `${r.points} pts`;
+      return `${r.points} SC`;
   }
 }
 
@@ -315,7 +315,7 @@ export function CompanyBoard({
               <tr>
                 <th className="px-3 py-2">#</th>
                 <th className="px-3 py-2">Player</th>
-                <th className="px-3 py-2 text-right">Points</th>
+                <th className="px-3 py-2 text-right">SampCoins</th>
                 <th className="px-3 py-2 text-right">Played</th>
                 <th className="px-3 py-2 text-right">Wins</th>
                 <th className="px-3 py-2 text-right">Win %</th>
@@ -476,7 +476,7 @@ export function PlayerProfileDialog({ userId, onClose }: { userId: string; onClo
                 {t ? (
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {[
-                      ['Points', t.points],
+                      ['SampCoins', t.points],
                       ['Played', t.played],
                       ['Completed', t.completed],
                       ['Wins', t.wins],
@@ -501,7 +501,7 @@ export function PlayerProfileDialog({ userId, onClose }: { userId: string; onClo
                           <div className="text-label font-semibold">{DIFF_LABEL[d]}</div>
                           <div className="text-meta text-text-muted">
                             {t.byDifficulty[d].played} played · {t.byDifficulty[d].wins} wins ·{' '}
-                            {t.byDifficulty[d].points} pts
+                            {t.byDifficulty[d].points} SC
                           </div>
                         </div>
                       ))}
@@ -519,7 +519,7 @@ export function PlayerProfileDialog({ userId, onClose }: { userId: string; onClo
                             {g.wins}/{g.played} won · best {g.best}
                           </span>
                           <span className="w-16 text-right font-bold tabular-nums">
-                            {g.points} pts
+                            {g.points} SC
                           </span>
                         </div>
                       ))}
@@ -588,16 +588,14 @@ export function RewardTableCard({ gameId }: { gameId: string }) {
   if (!t) return null;
   if (!t.enabled)
     return (
-      <div className="text-meta text-text-muted">
-        This game doesn’t pay reward points right now.
-      </div>
+      <div className="text-meta text-text-muted">This game doesn’t pay SampCoins right now.</div>
     );
   const fmt = (s: number | null) =>
     s === null ? null : s >= 120 ? `${Math.round(s / 60)} min` : `${s} s`;
   return (
     <div className="rounded-2xl border border-border bg-surface p-3" data-testid="reward-table">
       <div className="mb-2 flex items-center gap-2 text-label font-semibold">
-        <Trophy className="size-4 text-accent" /> Reward points
+        <Trophy className="size-4 text-accent" /> SC
         {t.event ? (
           <span className="rounded-full bg-amber-500 px-2 py-0.5 text-meta font-semibold text-white">
             {t.event.title} ×{(t.event.multiplierPct / 100).toFixed(1)}
@@ -630,9 +628,9 @@ export function RewardTableCard({ gameId }: { gameId: string }) {
         ) : null}
         <li>
           {t.partialPct
-            ? `Only a win pays; a draw pays ${t.partialPct}% of the level’s points.`
-            : 'Only wins pay points.'}{' '}
-          Losing, skipping and quitting pay nothing. Up to {t.dailyCap} game points a day.
+            ? `Only a win pays; a draw pays ${t.partialPct}% of the level’s SampCoins.`
+            : 'Only wins pay SampCoins.'}{' '}
+          Losing, skipping and quitting pay nothing. Up to {t.dailyCap} SC a day.
         </li>
       </ul>
     </div>
@@ -644,7 +642,7 @@ export function RewardBreakdownView({ reward }: { reward: GameRewardBreakdown })
   return (
     <div className="rounded-xl bg-surface-raised p-3 text-left" data-testid="reward-breakdown">
       <div className="flex items-center gap-2 text-label font-semibold">
-        <Crown className="size-4 text-amber-500" /> +{reward.total} reward points
+        <Crown className="size-4 text-amber-500" /> +{reward.total} SC
         <span className="text-meta font-normal text-text-muted">({reward.difficulty})</span>
       </div>
       <ul className="mt-1 space-y-0.5 text-meta text-text-muted">

@@ -381,7 +381,7 @@ function Landing({
         <div className="relative mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <HeroStat icon={Flame} label="Days in a row" value={data.totals.streak} />
           <HeroStat icon={Gamepad2} label="Rounds played" value={data.totals.played} />
-          <HeroStat icon={Star} label="Reward points" value={data.totals.points} />
+          <HeroStat icon={Star} label="SampCoins" value={data.totals.points} />
           <HeroStat icon={CalendarDays} label="Days practised" value={data.totals.days} />
         </div>
         <div className="relative mt-4 flex flex-wrap gap-2">
@@ -612,7 +612,7 @@ function CategoryPage({
               {mine?.played ?? 0} rounds played
             </span>
             <span className="rounded-full bg-black/25 px-3 py-1">
-              {mine?.points ?? 0} points earned
+              {mine?.points ?? 0} SC earned
             </span>
           </div>
         </div>

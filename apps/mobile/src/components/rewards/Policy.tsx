@@ -160,7 +160,7 @@ function PolicySheet({
           testID="rewards-policy-dialog"
         >
           <ScrollView contentContainerStyle={{ gap: space.md }}>
-            <Text variant="title">{first ? 'Before you start' : 'About your points'}</Text>
+            <Text variant="title">{first ? 'Before you start' : 'About your SampCoins'}</Text>
             <RewardsPolicyCard about={about} />
             <Fact icon="sparkles">Unlock looks and streak freezes in the app</Fact>
             <Fact icon="trophy">Climb levels and leaderboards</Fact>

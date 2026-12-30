@@ -753,7 +753,7 @@ export function SoloRunner({
       <ConfirmDialog
         open={confirmRestart}
         title="Restart this game?"
-        description="Your progress in this game is lost and it starts again from the beginning. The game you restart earns no points."
+        description="Your progress in this game is lost and it starts again from the beginning. The game you restart earns no SampCoins."
         confirm="Restart"
         tone="danger"
         onClose={() => setConfirmRestart(false)}
@@ -870,7 +870,7 @@ export function LocalRunner({
           won={outcome.winners.length === 1}
           draw={outcome.winners.length !== 1}
           title={outcome.winners.length === 1 ? `${names[outcome.winners[0]!]} won!` : 'A draw'}
-          summary={`${outcome.reason[0]!.toUpperCase()}${outcome.reason.slice(1)}. Games on one device earn no points.`}
+          summary={`${outcome.reason[0]!.toUpperCase()}${outcome.reason.slice(1)}. Games on one device earn no SampCoins.`}
           onAgain={again}
           onExit={onExit}
         />
@@ -973,7 +973,7 @@ function ResultCard({
         {score !== undefined ? <Stat label="Score" value={<CountUp to={score} />} /> : null}
         {points !== undefined ? (
           <Stat
-            label="Points"
+            label="SampCoins"
             value={
               <>
                 <Coin />

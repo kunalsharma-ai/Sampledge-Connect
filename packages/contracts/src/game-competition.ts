@@ -252,19 +252,19 @@ export function settleMatch(i: SettleInput): SettleOutcome {
       why: reason,
     })),
   });
-  if (i.end === 'cancelled') return zero('Cancelled matches never change points');
+  if (i.end === 'cancelled') return zero('Cancelled matches never change SampCoins');
   if (i.end === 'early')
     return zero('A player left before the match really began, so it doesn’t count');
-  if (i.end === 'technical') return zero('Technical failure: no points were won or lost');
+  if (i.end === 'technical') return zero('Technical failure: no SampCoins were won or lost');
   if (i.end === 'forfeit' && i.config.leave === 'no_points')
-    return zero('A player left; this workspace gives no points for forfeits');
+    return zero('A player left; this workspace gives no SampCoins for forfeits');
   if (i.pairCountToday >= i.config.pairDailyLimit)
     return zero(
       `You’ve already played ${i.config.pairDailyLimit} counted matches together today, so this one is just for fun`,
     );
   const rule = i.config.types[i.type];
   if (!i.config.enabled || !rule.enabled)
-    return zero('Points are off for this kind of match', true);
+    return zero('SampCoins are off for this kind of match', true);
   const p = stakesPreview(i.config, i.type, i.stakes, i.game);
   const lines = i.players.map((pl): SettleLine => {
     if (pl.result === 'win')
@@ -287,7 +287,7 @@ export function settleMatch(i: SettleInput): SettleOutcome {
     if (i.leftBy === pl.userId) why = 'Left the match before the end (counts as a loss)';
     if (i.config.zeroBalance === 'skip' && bal < take) {
       take = 0;
-      why = 'Not enough points, so nothing was deducted';
+      why = 'Not enough SampCoins, so nothing was deducted';
     } else if (i.config.zeroBalance === 'floor') {
       if (bal - take < 0) {
         take = Math.max(0, bal);
@@ -508,7 +508,7 @@ export interface CompetitiveRow {
 }
 
 export const COMPETITIVE_TIE_BREAKS = [
-  'Net competitive points',
+  'Net SampCoins',
   'More wins',
   'Higher win percentage',
   'Fewer losses',

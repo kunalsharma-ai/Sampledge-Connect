@@ -1,6 +1,5 @@
 'use client';
 import * as React from 'react';
-import { PointsNote } from '../rewards/policy';
 import { ArrowRight, Bookmark, Flame, History, Medal, Star, Trash2 } from 'lucide-react';
 import {
   LEARN_BADGES,
@@ -135,7 +134,7 @@ export function MyLearningPage({
           {(
             [
               [<Flame key="f" aria-hidden />, me.streak.now, 'days in a row'],
-              [<Star key="s" aria-hidden />, me.points, 'points'],
+              [<Star key="s" aria-hidden />, me.points, 'learning points'],
               [<Medal key="m" aria-hidden />, me.badges.length, 'badges'],
             ] as const
           ).map(([icon, v, label]) => (
@@ -150,7 +149,6 @@ export function MyLearningPage({
               <p className="text-meta font-normal text-white/90">{label}</p>
             </div>
           ))}
-          <PointsNote about="all" onColour className="col-span-3 justify-self-start" />
         </div>
       }
     >

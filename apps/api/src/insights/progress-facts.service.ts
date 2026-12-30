@@ -98,7 +98,7 @@ export class ProgressFactsService {
       },
       breakdowns: {
         pointsByCategory: {
-          title: 'Where your points came from',
+          title: 'Where your SampCoins came from',
           unit: 'points',
           items: wallet.byCategory
             .filter((c) => c.points > 0)
@@ -109,7 +109,7 @@ export class ProgressFactsService {
       },
       heatmaps: {},
       calendar: {
-        title: 'Activity points',
+        title: 'Activity SampCoins',
         noun: 'points',
         days: activity
           .filter((d) => d.xp > 0 || Object.values(d.counts).some((n) => n > 0))

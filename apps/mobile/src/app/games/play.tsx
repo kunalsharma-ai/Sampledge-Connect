@@ -588,7 +588,7 @@ function Play() {
             </Text>
             <Text tone="muted">{result.result.summary}</Text>
             <Text variant="title">
-              Score {result.result.score} · +{result.result.points} pts
+              Score {result.result.score} · +{result.result.points} SC
               {result.result.rank ? ` · #${result.result.rank} today` : ''}
             </Text>
             <PointsNote style={{ alignSelf: 'center' }} />

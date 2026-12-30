@@ -67,7 +67,7 @@ export const REWARD_CATEGORIES = [
     title: 'Achievements',
     emoji: '🏅',
     color: '#a855f7',
-    blurb: 'Points for each badge you earn: more for rarer badges.',
+    blurb: 'SampCoins for each badge you earn: more for rarer badges.',
   },
   {
     id: 'bonus',
@@ -339,9 +339,9 @@ export interface RewardsSummary extends EngagementLedger {
 /** How points expire, in plain words. */
 export function expiryNote(afterDays: number | null, restoreDays = RESTORE_WINDOW_DAYS): string {
   const points = afterDays
-    ? `Points you don’t use run out ${afterDays} days after you earned them, oldest first. Your level never drops.`
-    : 'Points never expire.';
-  return `${points} Points over the daily cap are not credited, and a lost streak can be restored only within ${restoreDays} days.`;
+    ? `SampCoins you don’t use run out ${afterDays} days after you earned them, oldest first. Your level never drops.`
+    : 'SampCoins never expire.';
+  return `${points} SampCoins over the daily cap are not credited, and a lost streak can be restored only within ${restoreDays} days.`;
 }
 
 // ─── streak details ──────────────────────────────────────────────────────────

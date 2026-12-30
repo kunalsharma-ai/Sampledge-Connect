@@ -144,7 +144,7 @@ function Landing({ data }: { data: BrainOverview | null }) {
         </Text>
         <View style={styles.heroStats}>
           <HeroStat label="Played" value={data?.totals.played ?? '–'} />
-          <HeroStat label="Points" value={data?.totals.points ?? '–'} />
+          <HeroStat label="SampCoins" value={data?.totals.points ?? '–'} />
           <HeroStat label="Days" value={data?.totals.days ?? '–'} />
           <HeroStat label="Streak" value={data ? `${data.totals.streak}🔥` : '–'} />
         </View>

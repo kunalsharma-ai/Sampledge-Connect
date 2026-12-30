@@ -94,7 +94,7 @@ export class CompetitionService {
 
   private assertAdmin(ctx: TenantContext) {
     if (!tenantCan(ctx, 'tenant.manage'))
-      throw forbidden('Only the workspace owner can change competitive points rules');
+      throw forbidden('Only the workspace owner can change SampCoins rules');
   }
 
   /** Rules anyone can read before playing (stakes, deductions on/off, tie-breaks). */
@@ -550,12 +550,12 @@ export class CompetitionService {
   /** Text for the result notification. */
   static resultText(l: Line | undefined, title: string): string | null {
     if (!l) return null;
-    const bal = l.balanceAfter !== null ? ` Your balance is ${l.balanceAfter} points.` : '';
+    const bal = l.balanceAfter !== null ? ` Your balance is ${l.balanceAfter} SC.` : '';
     if (l.result === 'win')
-      return l.earned ? `Victory! You earned ${l.earned} points in ${title}.${bal}` : null;
+      return l.earned ? `Victory! You earned ${l.earned} SC in ${title}.${bal}` : null;
     if (l.result === 'draw')
-      return l.earned ? `Draw in ${title}: ${l.earned} points each.${bal}` : null;
-    if (l.deducted) return `Match lost: ${l.deducted} points were deducted (${l.why}).${bal}`;
+      return l.earned ? `Draw in ${title}: ${l.earned} SC each.${bal}` : null;
+    if (l.deducted) return `Match lost: ${l.deducted} SC were deducted (${l.why}).${bal}`;
     return null;
   }
 
@@ -857,7 +857,7 @@ export class CompetitionService {
       preview:
         req.decision === 'uphold'
           ? `The result stands. ${req.note}`
-          : `The result was cancelled and its points undone. ${req.note}`,
+          : `The result was cancelled and its SampCoins undone. ${req.note}`,
       push: false,
       done: req.decision === 'uphold' ? 'Upheld' : 'Cancelled',
     });
@@ -898,7 +898,7 @@ export class CompetitionService {
       roomId: upd.roomId,
       actorId: ctx.userId,
       title: `↩️ ${hubGameTitle(upd.game)}: result reversed`,
-      preview: `An admin reversed this result and undid its points. ${req.note}`,
+      preview: `An admin reversed this result and undid its SampCoins. ${req.note}`,
       push: false,
       done: 'Reversed',
     });

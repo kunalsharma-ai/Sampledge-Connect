@@ -532,7 +532,7 @@ export function perfLevelFor(
   const parts: [number, number, string][] = [
     [input.index ?? 0, r.minIndex, `index ${r.minIndex}`],
     [input.runs, r.minRuns, `${r.minRuns} games in the last window`],
-    [input.points, r.minPoints, `${r.minPoints.toLocaleString('en')} points`],
+    [input.points, r.minPoints, `${r.minPoints.toLocaleString('en')} SC`],
     [input.categories, r.minCategories, `${r.minCategories} categories played`],
   ];
   const ratios = parts.map(([v, need]) => (need <= 0 ? 1 : Math.min(1, v / need)));

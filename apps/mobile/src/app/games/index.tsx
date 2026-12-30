@@ -118,7 +118,7 @@ function GamesHome() {
           </Text>
           {me ? (
             <View style={styles.heroStats}>
-              <HeroStat label="This week" value={`${me.pointsThisWeek} pts`} />
+              <HeroStat label="This week" value={`${me.pointsThisWeek} SC`} />
               <HeroStat label="Rank" value={me.rankThisWeek ? `#${me.rankThisWeek}` : '–'} />
               <HeroStat label="Streak" value={`🔥 ${me.streak}`} />
               <HeroStat label="Wins" value={String(me.wins)} />
@@ -723,7 +723,7 @@ function Me() {
       <PlayerNameCard />
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         {[
-          ['Points', s.points, '#6366F1'],
+          ['SampCoins', s.points, '#6366F1'],
           ['Wins', s.wins, '#16A34A'],
           ['Played', s.played, '#0EA5E9'],
           ['Best daily streak', s.bestStreak, '#F59E0B'],

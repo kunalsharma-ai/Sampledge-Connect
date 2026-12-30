@@ -57,7 +57,7 @@ function valueOf(r: RankRow, sort: RankSort): string {
   if (sort === 'winStreak') return `${r.winStreak} in a row`;
   if (sort === 'achievements') return `${r.achievements} badges`;
   if (sort === 'defeated') return `${r.defeated} beaten`;
-  return `${r.points} pts`;
+  return `${r.points} SC`;
 }
 
 function Chip({ on, label, onPress }: { on: boolean; label: string; onPress: () => void }) {
@@ -262,11 +262,11 @@ export function RewardTableCard({ gameId }: { gameId: string }) {
       .catch(() => setT(null));
   }, [api, gameId]);
   if (!t) return null;
-  if (!t.enabled) return <Text tone="muted">This game doesn’t pay reward points right now.</Text>;
+  if (!t.enabled) return <Text tone="muted">This game doesn’t pay SampCoins right now.</Text>;
   return (
     <View style={{ gap: 6 }} testID="reward-table">
       <Text variant="label">
-        🏆 Reward points
+        🏆 SampCoins
         {t.event ? ` · ${t.event.title} ×${(t.event.multiplierPct / 100).toFixed(1)}` : ''}
       </Text>
       <View style={styles.row}>
@@ -305,7 +305,7 @@ export function RewardBreakdownView({ reward }: { reward: GameRewardBreakdown })
   return (
     <View style={{ gap: 2, alignSelf: 'stretch' }} testID="reward-breakdown">
       <Text variant="label">
-        👑 +{reward.total} reward points ({reward.difficulty})
+        👑 +{reward.total} SC ({reward.difficulty})
       </Text>
       {reward.lines.map((l) => (
         <Text key={l} variant="meta" tone="muted">

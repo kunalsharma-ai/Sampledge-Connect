@@ -456,7 +456,7 @@ function Hero({
             <button
               type="button"
               onClick={() => open({ kind: 'level' })}
-              title="Level and points details"
+              title="Level and SampCoins details"
               className="rounded-2xl p-1 text-left transition hover:bg-white/10"
             >
               <LevelRing data={data} />
@@ -956,7 +956,7 @@ function HowItWorks({ data }: { data: StreaksOverview }) {
           {r.freeze.enabled ? (
             <li>
               ❄️ Every {r.freeze.every} days kept earns a freeze (hold up to {r.freeze.max}). A
-              missed day uses one automatically. You can also get one for {r.freeze.cost} points.
+              missed day uses one automatically. You can also get one for {r.freeze.cost} SC.
             </li>
           ) : null}
           {r.recovery.enabled ? (
@@ -965,7 +965,7 @@ function HowItWorks({ data }: { data: StreaksOverview }) {
               {r.recovery.method === 'activity'
                 ? `by finishing ${r.recovery.needs} in one day`
                 : r.recovery.method === 'points'
-                  ? `for ${r.recovery.cost} points`
+                  ? `for ${r.recovery.cost} SC`
                   : r.recovery.method === 'token'
                     ? `with a recovery token (one every ${r.recovery.tokenEvery} days in a row)`
                     : 'by asking SampConnect'}

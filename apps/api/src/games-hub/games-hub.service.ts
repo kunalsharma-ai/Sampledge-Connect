@@ -150,8 +150,8 @@ const SEEN_EVERY_MS = 20_000;
 const DAY_MS = 86_400_000;
 /** Quick match only pairs you with games opened in the last 10 minutes. */
 /** Why a match paid nothing (the player reads it under the result). */
-const NOT_BEGUN = 'No points: a player left before the match really began.';
-const PAID_OUT = `No points: only the first ${PAID_MATCHES_PER_GROUP} matches in 24 hours between the same players pay. This one was for fun.`;
+const NOT_BEGUN = 'No SampCoins: a player left before the match really began.';
+const PAID_OUT = `No SampCoins: only the first ${PAID_MATCHES_PER_GROUP} matches in 24 hours between the same players pay. This one was for fun.`;
 const QUICK_WAIT_MS = 10 * 60_000;
 const PUZZLES = new Set([
   'sudoku',
@@ -1490,7 +1490,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const config = await this.competition.config(ctx.tenantId);
     const p = stakesPreview(config, c.type, c.stakes, game);
     const stake = p.win
-      ? `win ${p.win} points${p.deducts ? `, a loss costs ${p.loss}` : ''}`
+      ? `win ${p.win} SC${p.deducts ? `, a loss costs ${p.loss}` : ''}`
       : 'just for fun';
     return {
       competition: { type: c.type, stakes: c.stakes, challengeId: null },

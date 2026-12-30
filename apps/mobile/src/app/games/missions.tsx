@@ -47,7 +47,7 @@ function MissionsScreen() {
     void api
       .claim(m.key)
       .then((r) => {
-        setNote(r.credited ? `+${r.credited} points added to your wallet` : 'Already claimed');
+        setNote(r.credited ? `+${r.credited} SC added to your wallet` : 'Already claimed');
         if (data)
           missions.setData({
             ...data,
@@ -107,8 +107,8 @@ function MissionsScreen() {
             <Text variant="meta" tone="muted">
               ⏱ {gotd.minutes} ·{' '}
               {gotd.difficulty
-                ? `Easy ${gotd.points.easy} · Medium ${gotd.points.medium} · Hard ${gotd.points.hard} pts`
-                : `${gotd.points.medium} pts`}
+                ? `Easy ${gotd.points.easy} · Medium ${gotd.points.medium} · Hard ${gotd.points.hard} SC`
+                : `${gotd.points.medium} SC`}
               {gotd.bonus ? ` · +${gotd.bonus} mission bonus` : ''}
             </Text>
             <Text variant="meta" tone="muted">
@@ -117,7 +117,7 @@ function MissionsScreen() {
             </Text>
             {gotd.board.slice(0, 3).map((r) => (
               <Text key={r.userId} variant="meta">
-                #{r.rank} {r.me ? 'You' : r.name} · {r.points} pts
+                #{r.rank} {r.me ? 'You' : r.name} · {r.points} SC
               </Text>
             ))}
             <Button
@@ -160,7 +160,7 @@ function MissionsScreen() {
         {data?.enabled ? (
           <Text variant="meta" tone="muted">
             Optional goals, checked by the server. {data.budget.used} / {data.budget.limit} mission
-            points claimed this month.
+            SampCoins claimed this month.
           </Text>
         ) : null}
         {data?.enabled
@@ -210,7 +210,7 @@ function MissionsScreen() {
                       </Text>
                       {m.status === 'complete' ? (
                         <Button
-                          title={`Claim ${m.points} points`}
+                          title={`Claim ${m.points} SC`}
                           icon="gift"
                           busy={busy === m.key}
                           onPress={() => claim(m)}

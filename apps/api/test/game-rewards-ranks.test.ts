@@ -77,7 +77,7 @@ describe('game rewards by difficulty', () => {
     expect(r.total).toBe(easy.result!.points);
     expect(r.total).toBeGreaterThanOrEqual(10);
     expect(r.total).toBeLessThanOrEqual(15);
-    expect(r.lines[0]).toContain('10 points');
+    expect(r.lines[0]).toContain('10 SC');
 
     const hard = (await numberGuess(ravi, 'hard')).body.result!;
     expect(hard.reward!.base).toBe(50);
@@ -273,9 +273,7 @@ describe('company leaderboard', () => {
       await new Promise((r) => setTimeout(r, 200));
     }
     expect(items.filter((n) => n.kind === 'game_points')).toHaveLength(1);
-    expect(items.find((n) => n.kind === 'game_points')!.preview).toMatch(
-      /You earned \d+ reward points/,
-    );
+    expect(items.find((n) => n.kind === 'game_points')!.preview).toMatch(/You earned \d+ SC/);
     expect(items.some((n) => n.kind === 'game_rank')).toBe(true);
   });
 });

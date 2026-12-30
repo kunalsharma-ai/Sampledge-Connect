@@ -38,7 +38,7 @@ type Tab = 'shop' | 'mine' | 'wallet';
 const TABS = [
   { id: 'shop', label: 'Rewards', icon: Gift },
   { id: 'mine', label: 'My Rewards', icon: Ticket },
-  { id: 'wallet', label: 'Points Wallet', icon: Wallet },
+  { id: 'wallet', label: 'SampCoins Wallet', icon: Wallet },
 ] as const;
 
 export function BenefitsScreen({
@@ -107,7 +107,7 @@ export function BenefitsScreen({
           }
           description={
             why === 'benefits_off'
-              ? 'Your points are safe and keep adding up.'
+              ? 'Your SampCoins are safe and keep adding up.'
               : (error as Error).message
           }
           action={why ? undefined : <Button onClick={() => void reload()}>Try again</Button>}
@@ -284,7 +284,7 @@ function Head({
             data-testid="benefit-usable"
           >
             <Counting n={w.usable} />
-            <span className="mt-1 block font-sans text-label font-bold">points to use</span>
+            <span className="mt-1 block font-sans text-label font-bold">SampCoins to use</span>
           </span>
         </p>
         <ul className="grid grid-cols-3 gap-2 md:w-[380px]">
@@ -315,7 +315,7 @@ function Head({
             <b>Next: {next.title}</b>
             <span className="font-bold tabular-nums">Remaining: {pts(next.missing)}</span>
           </span>
-          <Bar onColour done={w.usable} goal={next.points} label={`Points for ${next.title}`} />
+          <Bar onColour done={w.usable} goal={next.points} label={`SampCoins for ${next.title}`} />
         </button>
       ) : null}
     </header>
@@ -372,7 +372,7 @@ function Shop({
         title="New rewards are on their way"
         description={
           home.country
-            ? 'There is nothing for your country yet. Your points keep adding up.'
+            ? 'There is nothing for your country yet. Your SampCoins keep adding up.'
             : 'Add your country in your profile: some rewards are only for some countries.'
         }
       />
@@ -431,7 +431,7 @@ function Shop({
     <>
       {!home.redeem ? (
         <p role="note" className="rounded-2xl bg-surface-raised p-3 text-label text-text">
-          Look around: points can be used soon.
+          Look around: SampCoins can be used soon.
         </p>
       ) : null}
       {home.campaigns.length ? (
@@ -796,7 +796,7 @@ function WalletTab({ home }: { home: BenefitsHome }) {
   ];
   const most = Math.max(1, ...w.sources.map((s) => s.points));
   return (
-    <section aria-label="Points Wallet" className="grid gap-4" data-testid="benefit-wallet">
+    <section aria-label="SampCoins Wallet" className="grid gap-4" data-testid="benefit-wallet">
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {boxes.map(([label, n, hint]) => (
           <div key={label} className="rounded-2xl border border-border bg-surface p-3">
@@ -815,7 +815,7 @@ function WalletTab({ home }: { home: BenefitsHome }) {
       <p className="text-meta text-text-muted">{w.expiry}</p>
       {w.sources.length ? (
         <div className="grid gap-2 rounded-2xl border border-border bg-surface p-4">
-          <h2 className="text-label font-black text-text">Where your points come from</h2>
+          <h2 className="text-label font-black text-text">Where your SampCoins come from</h2>
           <ul className="grid gap-2">
             {w.sources.map((s) => (
               <li key={s.id} className="grid gap-1 text-label text-text">
@@ -879,7 +879,7 @@ function History() {
     <div className="grid gap-3 rounded-2xl border border-border bg-surface p-4">
       <h2 className="text-label font-black text-text">History</h2>
       <Pills
-        label="Which points"
+        label="Which SampCoins"
         value={type}
         options={[...WHICH]}
         onChange={(t) => {

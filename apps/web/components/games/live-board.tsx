@@ -104,7 +104,7 @@ export function LivePractice({ game, onClose }: { game: HubGame; onClose: () => 
           <LevelPicker game={game.id} value={level} onChange={setLevel} />
           <PracticeBoard key={level} game={game} level={level} />
           <p className="text-center text-meta text-text-muted">
-            Practice doesn’t count for points or rankings.
+            Practice doesn’t count for SampCoins or rankings.
           </p>
         </div>
       </DialogContent>

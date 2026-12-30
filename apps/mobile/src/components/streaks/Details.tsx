@@ -146,7 +146,7 @@ export function DetailProvider({
 function titleOf(d: Detail, c: Ctx): string {
   switch (d.kind) {
     case 'points':
-      return 'Available points';
+      return 'Available SampCoins';
     case 'lifetime':
       return 'Lifetime earnings';
     case 'redeemed':
@@ -191,7 +191,7 @@ function titleOf(d: Detail, c: Ctx): string {
       return m ? `${m.days}-day ${streakName(streakInfo(m.kind).title)}` : 'Milestone';
     }
     case 'level':
-      return 'Level and points';
+      return 'Level and SampCoins';
     case 'weekly-bonus':
       return 'Weekly bonus';
   }
@@ -559,7 +559,7 @@ function PointsDetail({ which }: { which: 'points' | 'lifetime' | 'redeemed' }) 
               : 'Spent on rewards'}
         </Text>
         <Text variant="display" style={{ color: '#fff' }}>
-          {n.toLocaleString()} points
+          {n.toLocaleString()} SC
         </Text>
         <Text variant="meta" style={{ color: '#fff', opacity: 0.9 }}>
           {r.lifetime.toLocaleString()} earned − {r.redeemed.toLocaleString()} used ={' '}
@@ -570,7 +570,7 @@ function PointsDetail({ which }: { which: 'points' | 'lifetime' | 'redeemed' }) 
         <HistoryList initial={{ type: 'redeemed' }} />
       ) : (
         <>
-          <H>Where your points came from</H>
+          <H>Where your SampCoins came from</H>
           {r.byCategory.map((c) => {
             const info = rewardCategoryInfo(c.id);
             return (
@@ -588,7 +588,7 @@ function PointsDetail({ which }: { which: 'points' | 'lifetime' | 'redeemed' }) 
           {r.earlier ? (
             <RowButton
               icon="✨"
-              title="Earlier points"
+              title="Earlier SampCoins"
               sub="Earned before the rewards history began"
               value={r.earlier.toLocaleString()}
               onPress={() => open({ kind: 'lifetime' })}
@@ -604,12 +604,12 @@ function PointsDetail({ which }: { which: 'points' | 'lifetime' | 'redeemed' }) 
           />
           <Facts
             rows={[
-              ['Earned today', `${r.today} points`],
-              ['Earned this week', `${r.thisWeek} points`],
-              ['Pending', `${r.pending.count} (${r.pending.points} points)`],
+              ['Earned today', `${r.today} SC`],
+              ['Earned this week', `${r.thisWeek} SC`],
+              ['Pending', `${r.pending.count} (${r.pending.points} SC)`],
             ]}
           />
-          <Note>{r.expiryNote} Spending points never lowers your level.</Note>
+          <Note>{r.expiryNote} Spending SampCoins never lowers your level.</Note>
           <Button
             title="See all transactions"
             kind="quiet"
@@ -630,7 +630,7 @@ function CategoryDetail({ id }: { id: RewardCategory }) {
       <View style={[styles.banner, { backgroundColor: alpha(info.color, 0.12) }]}>
         <Text style={{ fontSize: 32 }}>{info.emoji}</Text>
         <View>
-          <Text variant="title">{(c?.points ?? 0).toLocaleString()} points</Text>
+          <Text variant="title">{(c?.points ?? 0).toLocaleString()} SC</Text>
           <Text variant="meta" tone="muted">
             {c?.count ?? 0} reward{c?.count === 1 ? '' : 's'} so far
           </Text>
@@ -733,7 +733,7 @@ export function HistoryList({ initial }: { initial: RewardTxnQuery }) {
         <Note>
           Nothing here yet.
           {q.type === 'expired'
-            ? ' Points never expire; only points over the daily cap show here.'
+            ? ' SampCoins never expire; only SampCoins over the daily cap show here.'
             : ''}
         </Note>
       ) : (
@@ -784,7 +784,7 @@ function TxnDetail({ id }: { id: string }) {
             t.type === 'over_cap' || t.status === 'failed' ? 'line-through' : 'none',
         }}
       >
-        {signed(t)} points
+        {signed(t)} SC
       </Text>
       <Facts
         rows={[
@@ -792,7 +792,7 @@ function TxnDetail({ id }: { id: string }) {
           ['Category', cat ? `${cat.emoji} ${cat.title}` : 'Redemption'],
           ['Counts for', fmtLong(t.day)],
           ...(t.wanted && t.wanted !== t.amount
-            ? ([['Would have been', `${t.wanted} points`]] as [string, string][])
+            ? ([['Would have been', `${t.wanted} SC`]] as [string, string][])
             : []),
         ]}
       />
@@ -861,8 +861,8 @@ function OptionDetail({ id }: { id: string }) {
       <Text tone="muted">{o.description}</Text>
       <Facts
         rows={[
-          ['Required points', o.cost.toLocaleString()],
-          ['Your points', rewards.available.toLocaleString()],
+          ['Required SampCoins', o.cost.toLocaleString()],
+          ['Your SampCoins', rewards.available.toLocaleString()],
           ['Eligible now', o.owned ? 'Already yours' : canRedeem ? 'Yes' : 'Not yet'],
           ['Expiry', o.kind === 'freeze' ? 'Lasts until used' : 'Never expires'],
         ]}
@@ -929,14 +929,14 @@ function OptionDetail({ id }: { id: string }) {
         <>
           {!canRedeem && o.blocked ? <Note warn>{o.blocked}</Note> : null}
           <Button
-            title={`Unlock for ${o.cost.toLocaleString()} points`}
+            title={`Unlock for ${o.cost.toLocaleString()} SC`}
             icon="gift"
             busy={busy}
             disabled={!canRedeem}
             onPress={() =>
               confirmThen(
                 `Unlock ${o.title}?`,
-                `${o.cost.toLocaleString()} points will be taken from your ${rewards.available.toLocaleString()} available points. Your level doesn’t change.`,
+                `${o.cost.toLocaleString()} SC will be taken from your ${rewards.available.toLocaleString()} available SampCoins. Your level doesn’t change.`,
                 'Unlock',
                 () => void redeem(),
               )
@@ -1027,7 +1027,7 @@ function PendingDetail({ item: p }: { item: PendingReward }) {
         <View style={{ flex: 1, gap: 4, alignItems: 'flex-start' }}>
           <StatusChip status="pending" />
           <Text variant="title">
-            {p.points ? `${p.points} points when it completes` : 'A reward on its way'}
+            {p.points ? `${p.points} SC when it completes` : 'A reward on its way'}
           </Text>
         </View>
       </View>
@@ -1079,7 +1079,7 @@ function ExpiredDetail({ item: p }: { item: ExpiredReward }) {
       <Text tone="muted">{p.reason}</Text>
       <Facts
         rows={[
-          ['Points not credited', p.points ? `${p.points}` : '–'],
+          ['SampCoins not credited', p.points ? `${p.points}` : '–'],
           ['Ended', fmtLong(p.day)],
         ]}
       />
@@ -1108,7 +1108,7 @@ function WeeklyBonusDetail() {
     <>
       <Text tone="muted">
         Be active (anything that counts for a streak) on {w.goal} days of a week, Monday to Sunday
-        in your time zone, for {w.points} bonus points. Once a week, on top of the daily cap.
+        in your time zone, for {w.points} SC. Once a week, on top of the daily cap.
       </Text>
       <Bar done={Math.min(w.days, w.goal)} goal={w.goal} label="active days this week" />
       <Note>
@@ -1153,7 +1153,7 @@ function BadgeDetail({ id }: { id: string }) {
       <Facts
         rows={[
           ['Earned', d?.earnedAt ? fmtAt(d.earnedAt) : 'Not yet'],
-          ['Points', `${BADGE_POINTS[info.rarity]}${d?.txn ? ' (credited)' : ''}`],
+          ['SampCoins', `${BADGE_POINTS[info.rarity]}${d?.txn ? ' (credited)' : ''}`],
           ...(unlocks.length
             ? ([['Unlocks', unlocks.map((u) => `${u.emoji} ${u.title}`).join(', ')]] as [
                 string,
@@ -1164,7 +1164,7 @@ function BadgeDetail({ id }: { id: string }) {
       />
       {d?.txn ? (
         <Button
-          title="See the points"
+          title="See the SampCoins"
           kind="quiet"
           onPress={() => open({ kind: 'txn', id: d.txn!.id })}
         />
@@ -1193,7 +1193,7 @@ function LevelDetail() {
             Level {x.level} · {x.tier.title}
           </Text>
           <Text variant="meta" tone="muted">
-            {x.total.toLocaleString()} lifetime points
+            {x.total.toLocaleString()} lifetime SampCoins
           </Text>
         </View>
       </View>
@@ -1201,12 +1201,12 @@ function LevelDetail() {
         <Bar
           done={x.total - x.levelStart}
           goal={x.nextLevel - x.levelStart}
-          label={`points to level ${x.level + 1}`}
+          label={`SampCoins to level ${x.level + 1}`}
         />
       ) : (
         <Note>Top level reached 👑</Note>
       )}
-      <Bar done={x.today} goal={x.cap} label="points today (daily cap; bonuses are on top)" />
+      <Bar done={x.today} goal={x.cap} label="SampCoins today (daily cap; bonuses are on top)" />
       <View style={{ gap: 6 }} accessibilityLabel="Recognition levels">
         {[...overview.levels]
           .sort((a, b) => a.from - b.from)
@@ -1232,9 +1232,9 @@ function LevelDetail() {
             </View>
           ))}
       </View>
-      <Note>Your level follows lifetime points, so using points never lowers it.</Note>
+      <Note>Your level follows lifetime SampCoins, so using SampCoins never lowers it.</Note>
       {rewards ? (
-        <Button title="Points breakdown" kind="quiet" onPress={() => open({ kind: 'points' })} />
+        <Button title="SampCoins breakdown" kind="quiet" onPress={() => open({ kind: 'points' })} />
       ) : null}
     </>
   );
@@ -1397,7 +1397,7 @@ export function MilestoneRow({ m }: { m: MilestoneView }) {
           {m.state === 'completed'
             ? `Earned ${m.earnedAt?.slice(0, 10)}`
             : m.remaining !== null
-              ? `${m.remaining} day${m.remaining === 1 ? '' : 's'} to go · +${m.points} pts`
+              ? `${m.remaining} day${m.remaining === 1 ? '' : 's'} to go · +${m.points} SC`
               : ''}
         </Text>
       </View>
@@ -1429,7 +1429,7 @@ function MilestoneDetail({ id }: { id: string }) {
       ) : null}
       <H>Rewards</H>
       <Text variant="meta" tone="muted">
-        🎁 {m.points} points ({m.points - badgePts} milestone bonus
+        🎁 {m.points} SC ({m.points - badgePts} milestone bonus
         {m.badge ? ` + ${badgePts} for the badge` : ''})
       </Text>
       {m.badge ? (
@@ -1602,7 +1602,7 @@ function DayView({ day }: { day: string }) {
   };
   return (
     <>
-      <Facts rows={[['Points earned', `${d.xp}`]]} />
+      <Facts rows={[['SampCoins earned', `${d.xp}`]]} />
       {d.kinds.map((k) => {
         const l = DAY_LOOK[k.state] ?? DAY_LOOK.none!;
         return (
@@ -1638,11 +1638,11 @@ function DayView({ day }: { day: string }) {
           </View>
         );
       })}
-      <H>Points that day</H>
+      <H>SampCoins that day</H>
       {d.transactions.length ? (
         d.transactions.map((t) => <TxnRow key={t.id} t={t} />)
       ) : (
-        <Note>No points recorded that day.</Note>
+        <Note>No SampCoins recorded that day.</Note>
       )}
     </>
   );
@@ -1673,7 +1673,7 @@ export function RewardsTab() {
   }[] = [
     {
       d: { kind: 'points' },
-      label: 'Available points',
+      label: 'Available SampCoins',
       value: r.available.toLocaleString(),
       emoji: '✨',
       tone: '#f97316',
@@ -1782,7 +1782,7 @@ export function RewardsTab() {
       </View>
 
       <View style={{ gap: 8 }}>
-        <Text variant="heading">Unlock with points</Text>
+        <Text variant="heading">Unlock with SampCoins</Text>
         <Text variant="meta" tone="muted">
           Cosmetic items and streak freezes. Spending never lowers your level.
         </Text>
@@ -1800,7 +1800,7 @@ export function RewardsTab() {
               </Text>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <Text variant="meta" style={{ color: '#f97316', fontWeight: '800' }}>
-                  {o.cost.toLocaleString()} pts
+                  {o.cost.toLocaleString()} SC
                 </Text>
                 <Text
                   variant="meta"
@@ -1835,7 +1835,7 @@ export function RewardsTab() {
         {r.recent.length ? (
           r.recent.map((t) => <TxnRow key={t.id} t={t} />)
         ) : (
-          <Note>Your points history starts with your next activity.</Note>
+          <Note>Your SampCoins history starts with your next activity.</Note>
         )}
       </View>
 

@@ -205,8 +205,8 @@ export function PerformanceCenter({
       </View>
       {!data.rules.enabled ? (
         <Text variant="meta" tone="muted">
-          Tracking is paused by your workspace. Games still earn points but don&apos;t change these
-          scores.
+          Tracking is paused by your workspace. Games still earn SampCoins but don&apos;t change
+          these scores.
         </Text>
       ) : null}
       {tab === 'me' ? (
@@ -237,7 +237,7 @@ function Overview({
   const T = s.totals;
   const [period, setPeriod] = useState<'weekly' | 'monthly'>('weekly');
   const stats: [string, string, string][] = [
-    ['🪙', 'Total points', T.points.toLocaleString('en')],
+    ['🪙', 'Total SampCoins', T.points.toLocaleString('en')],
     ['🎯', 'Accuracy', pct(T.accuracy)],
     ['🎮', 'Games', String(T.runs)],
     ['⏱️', 'Practice hours', String(T.hours)],

@@ -170,7 +170,7 @@ function Rules() {
             />
           </Row>
           <p className="text-meta text-text-muted">
-            Points per game and difficulty, daily challenges and weekly competitions are set in
+            SampCoins per game and difficulty, daily challenges and weekly competitions are set in
             Games → Game rewards and Missions, so there is one rewards wallet.
           </p>
         </Card>
@@ -203,7 +203,7 @@ function Rules() {
                   <th>Form</th>
                   <th>Index</th>
                   <th>Games</th>
-                  <th>Points</th>
+                  <th>SampCoins</th>
                   <th>Categories</th>
                 </tr>
               </thead>

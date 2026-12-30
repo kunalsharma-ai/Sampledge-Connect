@@ -12,6 +12,7 @@ import {
   gameShareText,
   outcomeOf,
   type GameShare,
+  sc,
   type GameShareCard,
   type GameShareKind,
 } from '@sampledge/contracts';
@@ -167,7 +168,7 @@ export class GameSharesService {
       return {
         emoji: g.emoji,
         title: g.title,
-        headline: r.score > 0 ? `${what} with ${count(r.score, 'point')}` : what,
+        headline: r.score > 0 ? `${what} with ${sc(r.score)}` : what,
         detail: how(r),
         facts: [
           { label: 'Score', value: n(r.score) },
@@ -241,13 +242,13 @@ export class GameSharesService {
     }
     if (kind === 'rank') {
       if (!stats.rankThisWeek)
-        throw new AppError('CONFLICT', 'Score some points this week to get a place first');
+        throw new AppError('CONFLICT', 'Score some SampCoins this week to get a place first');
       return {
         emoji: stats.rankThisWeek === 1 ? '👑' : '🏅',
         title: 'Weekly leaderboard',
         headline: `#${n(stats.rankThisWeek)} this week`,
-        detail: `${count(stats.pointsThisWeek, 'point')} from verified games`,
-        facts: [{ label: 'Points', value: n(stats.pointsThisWeek) }],
+        detail: `${sc(stats.pointsThisWeek)} from verified games`,
+        facts: [{ label: 'SampCoins', value: n(stats.pointsThisWeek) }],
         colors: ['#2563EB', '#7C3AED'],
         on: today,
       };

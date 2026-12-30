@@ -142,7 +142,7 @@ function PolicyDialog({
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        title={first ? 'Before you start' : 'About your points'}
+        title={first ? 'Before you start' : 'About your SampCoins'}
         className="max-w-xl"
         data-testid="rewards-policy-dialog"
       >

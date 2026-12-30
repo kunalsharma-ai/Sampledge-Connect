@@ -30,7 +30,7 @@ export const BENEFIT_ART_LABELS: Record<BenefitArt, string> = {
   home: 'Home',
   book: 'Books',
   ticket: 'Ticket',
-  coin: 'Points',
+  coin: 'SampCoins',
   star: 'Star',
   luck: 'Better luck next time',
   again: 'Try again',

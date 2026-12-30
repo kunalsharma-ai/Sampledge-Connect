@@ -247,7 +247,7 @@ export function PerfLeaderboard({ me, onPrefs }: { me: BrainPerfMe; onPrefs: () 
                   <th className="p-3">Department</th>
                   <th className="p-3 text-right">Score</th>
                   <th className="p-3">Level</th>
-                  <th className="p-3 text-right">Points</th>
+                  <th className="p-3 text-right">SampCoins</th>
                   <th className="p-3 text-right">Games</th>
                 </tr>
               </thead>

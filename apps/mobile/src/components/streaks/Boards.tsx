@@ -45,9 +45,9 @@ function useBoard(q: Query | null) {
 type View_ = 'global' | 'week' | 'month' | 'legends' | 'category' | 'organization' | 'more';
 const VIEWS: Record<View_, [string, string]> = {
   global: ['🌍 Global top 10', 'The longest streaks running right now'],
-  week: ['⚡ Weekly top performers', 'Points earned since Monday'],
-  month: ['🏆 Monthly champions', 'Points earned this month'],
-  legends: ['👑 All-time legends', 'Lifetime points, never reset'],
+  week: ['⚡ Weekly top performers', 'SampCoins earned since Monday'],
+  month: ['🏆 Monthly champions', 'SampCoins earned this month'],
+  legends: ['👑 All-time legends', 'Lifetime SampCoins, never reset'],
   category: ['🎯 Category champions', 'Days each activity was finished'],
   organization: ['🏢 My organization', 'You and your colleagues'],
   more: ['All boards', 'Pick the board, period and circle yourself'],
@@ -281,7 +281,7 @@ export function CommunityTab({ me }: { me: StreaksOverview }) {
                 [
                   ['Now', r.streak],
                   ['Longest', r.longest],
-                  ['Points', r.points],
+                  ['SampCoins', r.points],
                 ] as const
               ).map(([l, n]) => (
                 <View key={l} style={{ flex: 1, alignItems: 'center' }}>

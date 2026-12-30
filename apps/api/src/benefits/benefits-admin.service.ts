@@ -402,7 +402,7 @@ export class BenefitsAdminService {
       await this.engagement.save(
         { ...cfg, points: { ...cfg.points, expireAfterDays: settings.expireAfterDays } },
         by,
-        'When points run out, set in MADP',
+        'When SampCoins run out, set in MADP',
       );
     }
     this.benefits.forgetSettings();
@@ -434,7 +434,7 @@ export class BenefitsAdminService {
         },
       },
       by,
-      'Points for activities, set in MADP',
+      'SampCoins for activities, set in MADP',
     );
     await this.gamePoints.setDailyCap(v.gamesDay, by);
     await this.record('earning_updated', 'earning', { by, ...v });

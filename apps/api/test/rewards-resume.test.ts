@@ -168,7 +168,7 @@ describe('rewards wallet', () => {
     });
     expect(fail.status).toBe(200);
     expect(fail.body.status).toBe('failed');
-    expect(fail.body.txn.reason).toContain('Not enough points');
+    expect(fail.body.txn.reason).toContain('Not enough SampCoins');
     // Give Ravi points (as if earned) to test spending.
     const db = mongo.db(h.dbName);
     await db

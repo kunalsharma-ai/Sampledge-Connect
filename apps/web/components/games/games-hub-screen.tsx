@@ -496,7 +496,7 @@ function HubHeader({
             <HeaderStat
               icon={<Trophy className="size-4" />}
               label="This week"
-              value={`${me.pointsThisWeek} pts`}
+              value={`${me.pointsThisWeek} SC`}
             />
             <HeaderStat
               icon={<Crown className="size-4" />}
@@ -1569,7 +1569,7 @@ function LeaderboardTab({ hub }: { hub: GamesHub }) {
                 {r.wins} wins · {r.played} played
               </span>
               <span className="w-20 text-right text-label font-bold tabular-nums">
-                {game && r.best !== null ? r.best : `${r.points} pts`}
+                {game && r.best !== null ? r.best : `${r.points} SC`}
               </span>
             </div>
           ))}
@@ -1598,7 +1598,7 @@ function MeTab({ onResume }: { onResume: (s: UnfinishedGame) => void }) {
     <div className="flex flex-col gap-6">
       <PlayerNameCard />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <BigStat label="Points" value={s.points} accent="#6366F1" />
+        <BigStat label="SampCoins" value={s.points} accent="#6366F1" />
         <BigStat label="Wins" value={s.wins} accent="#16A34A" />
         <BigStat label="Played" value={s.played} accent="#0EA5E9" />
         <BigStat label="Best daily streak" value={s.bestStreak} accent="#F59E0B" suffix=" days" />

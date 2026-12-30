@@ -102,7 +102,7 @@ export class GameRewardsService {
       effectiveFrom: now,
       createdAt: now,
       createdBy: by,
-      note: 'Most game points a day, set in MADP',
+      note: 'Most SampCoins a day, set in MADP',
     };
     await this.db.platformSettings.updateOne(
       { _id: 'game-rewards' },
@@ -123,7 +123,7 @@ export class GameRewardsService {
     if (effectiveFrom.getTime() < now.getTime() - 60_000)
       throw new AppError(
         'VALIDATION_FAILED',
-        'New rules can’t start in the past: points already earned never change',
+        'New rules can’t start in the past: SampCoins already earned never change',
       );
     if (effectiveFrom.getTime() > now.getTime() + YEAR_MS)
       throw new AppError('VALIDATION_FAILED', 'Pick a start date within a year');

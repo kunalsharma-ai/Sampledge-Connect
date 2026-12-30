@@ -563,7 +563,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.network_paused': 'Paused or resumed someone’s connection requests',
   'platform.engagement_changed': 'Changed the streak and reward rules',
   'platform.engagement_protected': 'Changed the protected days for streaks',
-  'platform.engagement_corrected': 'Corrected someone’s streak or points',
+  'platform.engagement_corrected': 'Corrected someone’s streak or SampCoins',
   'platform.engagement_suspended': 'Changed someone’s right to earn rewards',
   'platform.engagement_recovery': 'Decided a streak recovery request',
   'platform.engagement_report': 'Decided a reported achievement or comment',

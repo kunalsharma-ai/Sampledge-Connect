@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { addDays } from './insights.js';
 import { FREEZE_COST, WEEKLY_BONUS_DAYS, WEEKLY_BONUS_POINTS, weekOf } from './rewards.js';
 import { RANKING_SWITCHES, RankingSwitchSchema } from './rankings.js';
+import { sampCoinWords } from './sampcoin.js';
 import {
   ACTIVITY_IDS,
   DEFAULT_STREAK_RULES,
@@ -320,7 +321,7 @@ export const ENGAGEMENT_TEXTS = {
     label: 'A challenge was completed',
     vars: ['challenge', 'points'],
     title: 'Challenge complete: {challenge}',
-    body: 'You earned {points} points.',
+    body: 'You earned {points} SC.',
   },
   climb: {
     label: 'Climbing the weekly leaderboard',
@@ -580,6 +581,15 @@ export const DEFAULT_ENGAGEMENT_CONFIG: EngagementConfig = {
 };
 export const MAX_RECOVERY_TOKENS = 3;
 
+/** Saved texts say SampCoin too, also when they were saved while it was called points. */
+const coinTexts = (saved: Partial<EngagementConfig['texts']> | undefined) =>
+  Object.fromEntries(
+    Object.entries(saved ?? {}).map(([k, t]) => [
+      k,
+      { ...t, title: sampCoinWords(t.title, 80), body: sampCoinWords(t.body, 140) },
+    ]),
+  );
+
 /**
  * A stored version read by a newer server: anything it doesn't know yet comes from the
  * defaults, so adding an activity or a text never needs a migration.
@@ -593,15 +603,18 @@ export function fillEngagementConfig(saved: unknown): EngagementConfig {
     ...s,
     // Opening the app pays nothing, also where an earlier version of the rules says so.
     activities: { ...activities, login: { ...activities.login, points: 0, overall: false } },
-    challenges: (s.challenges ?? d.challenges).map((c) =>
-      c.metric === 'login' ? { ...c, points: 0 } : c,
-    ),
+    challenges: (s.challenges ?? d.challenges).map((c) => ({
+      ...c,
+      title: sampCoinWords(c.title),
+      description: sampCoinWords(c.description),
+      ...(c.metric === 'login' && { points: 0 }),
+    })),
     day: { ...d.day, ...s.day },
     freeze: { ...d.freeze, ...s.freeze },
     recovery: { ...d.recovery, ...s.recovery },
     points: { ...d.points, ...s.points },
     boards: { ...d.boards, ...s.boards },
-    texts: { ...d.texts, ...s.texts },
+    texts: { ...d.texts, ...coinTexts(s.texts) },
     protection: { ...d.protection, ...s.protection },
     company: { ...d.company, ...s.company },
     social: { ...d.social, ...s.social },

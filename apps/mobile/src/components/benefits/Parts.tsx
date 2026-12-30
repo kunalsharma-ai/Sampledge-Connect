@@ -32,7 +32,7 @@ import { Text } from '../Text';
 
 /** Shared pieces of Rewards & Benefits on the phone (docs/rewards-benefits.md → Look). */
 export const num = (n: number) => n.toLocaleString();
-export const pts = (n: number) => `${num(n)} ${n === 1 ? 'point' : 'points'}`;
+export const pts = (n: number) => `${num(n)} SC`;
 export const price = (n: number) => (n ? pts(n) : 'Free');
 export const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -275,7 +275,7 @@ function Press({ r, usable, word }: { r: BenefitReward; usable: number; word: st
 const Missing = ({ r, usable }: { r: BenefitReward; usable: number }) =>
   r.points > usable && !r.out && !r.opensAt ? (
     <View style={{ gap: 4 }}>
-      <Bar done={usable} goal={r.points} label={`Points for ${r.title}`} />
+      <Bar done={usable} goal={r.points} label={`SampCoins for ${r.title}`} />
       <Text variant="meta" tone="muted">
         Remaining: {pts(r.points - usable)}
       </Text>

@@ -128,7 +128,7 @@ export const GameRewardConfigSchema = z
         ctx.addIssue({
           code: 'custom',
           path: [where],
-          message: `${where}: base points must not drop from Beginner up to Impossible`,
+          message: `${where}: base SampCoins must not drop from Beginner up to Impossible`,
         });
     };
     check(c.defaults, 'defaults');
@@ -280,7 +280,7 @@ export function computeGameReward(
   const d = rewardDifficulty(x.difficulty);
   const none = (why: string) => noGameReward(why, x.difficulty);
   if (!rule.enabled) return none('Rewards are off for this game.');
-  if (!x.done) return none('Games left before the end earn no points.');
+  if (!x.done) return none('Games left before the end earn no SampCoins.');
   const base = rule.base[d];
   const bonusMax = rule.bonusMax[d];
   const lines: string[] = [];
@@ -293,7 +293,7 @@ export function computeGameReward(
   if (success) {
     b = base;
     lines.push(
-      `${base} points for ${x.mode === 'solo' || x.mode === 'daily' ? 'completing' : 'winning'} on ${d}`,
+      `${base} SC for ${x.mode === 'solo' || x.mode === 'daily' ? 'completing' : 'winning'} on ${d}`,
     );
     const a = x.accuracy === null ? 1 : Math.max(0, Math.min(1, x.accuracy));
     const timeShare = rule.timeSharePct / 100;
@@ -314,12 +314,12 @@ export function computeGameReward(
   } else if (x.draw) {
     partial = Math.round((base * rule.partialPct) / 100);
     if (partial) lines.push(`${partial} for a draw (${rule.partialPct}% of ${base})`);
-    else lines.push('A draw pays no points at this game.');
+    else lines.push('A draw pays no SampCoins at this game.');
   } else
     lines.push(
       x.mode === 'solo' || x.mode === 'daily'
-        ? 'No points: the goal of this game was not reached.'
-        : 'No points without a win.',
+        ? 'No SampCoins: the goal of this game was not reached.'
+        : 'No SampCoins without a win.',
     );
   let total = b + Math.min(bonusMax, acc + time + def) + partial;
   // Bonus events (the best one that applies).
@@ -473,9 +473,9 @@ export const RANK_SORTS = [
 export type RankSort = (typeof RANK_SORTS)[number];
 export const RANK_SORT_INFO: Record<RankSort, { title: string; emoji: string; blurb: string }> = {
   points: {
-    title: 'Reward points',
+    title: 'SampCoins',
     emoji: '🏅',
-    blurb: 'Most points from verified finished games.',
+    blurb: 'Most SampCoins from verified finished games.',
   },
   wins: { title: 'Most wins', emoji: '🏆', blurb: 'Most games won.' },
   winRate: {
@@ -519,25 +519,25 @@ export const PLAYER_TITLE_INFO: Record<
     title: 'Company Champion',
     emoji: '👑',
     color: '#f59e0b',
-    rule: 'Number 1 on the all-time points leaderboard.',
+    rule: 'Number 1 on the all-time SampCoins leaderboard.',
   },
   'top-performer': {
     title: 'Top Performer',
     emoji: '🚀',
     color: '#6366f1',
-    rule: 'Number 1 on this week’s points leaderboard.',
+    rule: 'Number 1 on this week’s SampCoins leaderboard.',
   },
   'monthly-winner': {
     title: 'Monthly Winner',
     emoji: '📅',
     color: '#0ea5e9',
-    rule: 'Number 1 on last month’s points leaderboard.',
+    rule: 'Number 1 on last month’s SampCoins leaderboard.',
   },
   'highest-earner': {
     title: 'Highest Reward Earner',
     emoji: '💰',
     color: '#10b981',
-    rule: 'Most reward points from games this month.',
+    rule: 'Most SampCoins from games this month.',
   },
   'most-wins': {
     title: 'Most Games Won',
@@ -567,7 +567,7 @@ export const PLAYER_TITLE_INFO: Record<
     title: 'Rising Star',
     emoji: '🌟',
     color: '#a855f7',
-    rule: 'Biggest jump in points this week compared with last week.',
+    rule: 'Biggest jump in SampCoins this week compared with last week.',
   },
   'gaming-master': {
     title: 'Gaming Master',
@@ -627,9 +627,9 @@ export interface RankBoard {
 
 export const RANK_RULES = [
   'Only verified finished games count: the server replays every single-player game and records multiplayer results itself.',
-  'Quitting a game is never a win and earns no points.',
-  'Ties: more points, then more wins, then a higher win percentage, then whoever got there first.',
-  'Total points earned count here; spending points on rewards never lowers your place.',
+  'Quitting a game is never a win and earns no SampCoins.',
+  'Ties: more SampCoins, then more wins, then a higher win percentage, then whoever got there first.',
+  'Total SampCoins earned count here; spending SampCoins on rewards never lowers your place.',
 ];
 
 export interface GamePlayerProfile {

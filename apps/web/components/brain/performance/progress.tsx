@@ -176,7 +176,7 @@ function WeeklyChart({ weeks }: { weeks: PlayWeek[] }) {
           <div
             key={w.from}
             className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
-            title={`Week of ${weekLabel(w)}: ${w.games} games (${w.brain} in Brain Arena), ${w.minutes} min, ${w.points} points`}
+            title={`Week of ${weekLabel(w)}: ${w.games} games (${w.brain} in Brain Arena), ${w.minutes} min, ${w.points} SC`}
           >
             <span className="text-meta font-semibold tabular-nums">{w.games || ''}</span>
             <div
@@ -205,7 +205,7 @@ function WeeklyChart({ weeks }: { weeks: PlayWeek[] }) {
           <i className="size-2.5 rounded-sm bg-[#D946EF]" aria-hidden /> Brain Arena
         </span>
         <span>
-          This week: {last.minutes} min · {num(last.points)} points
+          This week: {last.minutes} min · {num(last.points)} SC
         </span>
       </figcaption>
     </figure>
@@ -413,7 +413,7 @@ export function PerformanceDashboard() {
               ))}
             </ol>
           ) : (
-            <p className="text-meta text-text-muted">Nobody has points this month yet.</p>
+            <p className="text-meta text-text-muted">Nobody has SampCoins this month yet.</p>
           )}
         </Panel>
       </div>

@@ -346,7 +346,7 @@ function ChallengeCard({ x, today }: { x: StreakChallengeView; today: string }) 
         <Pill text={level} color={color} />
         <Pill text={REPEAT[x.repeat]} color="#94a3b8" />
         {x.company ? <Pill text="Your company" color={c.accent} /> : null}
-        {x.points ? <Pill text={`+${x.points} points`} color="#f59e0b" /> : null}
+        {x.points ? <Pill text={`+${x.points} SC`} color="#f59e0b" /> : null}
         {x.badge ? <Pill text="🏅 Badge" color="#f59e0b" /> : null}
       </View>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -379,7 +379,7 @@ const EVENT: Record<StreakEvent['type'], [string, string]> = {
 };
 const METHOD = {
   activity: 'by activity',
-  points: 'with points',
+  points: 'with SampCoins',
   token: 'with a recovery token',
   approval: 'approved by SampConnect',
 };

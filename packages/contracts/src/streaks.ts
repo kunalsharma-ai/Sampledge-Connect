@@ -1179,10 +1179,10 @@ export const STREAK_BOARD_INFO: Record<
   streak: { title: 'Longest active streak', emoji: '🔥', unit: 'days' },
   consistent: { title: 'Most consistent', emoji: '📆', unit: 'active days' },
   badges: { title: 'Achievements', emoji: '🏅', unit: 'badges' },
-  games: { title: 'Games', emoji: '🎮', unit: 'points' },
-  publishing: { title: 'Publishing', emoji: '✍️', unit: 'points' },
-  learning: { title: 'Learning', emoji: '🧠', unit: 'points' },
-  community: { title: 'Community', emoji: '👥', unit: 'points' },
+  games: { title: 'Games', emoji: '🎮', unit: 'SC' },
+  publishing: { title: 'Publishing', emoji: '✍️', unit: 'SC' },
+  learning: { title: 'Learning', emoji: '🧠', unit: 'SC' },
+  community: { title: 'Community', emoji: '👥', unit: 'SC' },
 };
 export const StreakLeaderboardQuerySchema = z.object({
   board: z.enum(STREAK_BOARDS).default('xp'),
@@ -1398,7 +1398,7 @@ export function isUnlocked(
 
 /** How to unlock an item, in plain words. */
 export function unlockText(i: LockerItem): string {
-  if ('points' in i.unlock) return `Redeem for ${i.unlock.points} points`;
+  if ('points' in i.unlock) return `Redeem for ${i.unlock.points} SC`;
   if ('level' in i.unlock) return `Reach level ${i.unlock.level}`;
   const b = badgeInfo(i.unlock.badge);
   return b ? `Earn the “${b.title}” badge` : 'Keep your streaks going';
@@ -1554,7 +1554,7 @@ export function restoreText(
   if (pending) return 'You asked to have it back. SampConnect will decide soon.';
   switch (r.method) {
     case 'points':
-      return `Bring it back for ${r.cost} points, ${by}.`;
+      return `Bring it back for ${r.cost} SC, ${by}.`;
     case 'token':
       return `Bring it back with a recovery token, ${by}.`;
     case 'approval':
@@ -1623,7 +1623,7 @@ export function overallWords(data: Pick<StreaksOverview, 'overall' | 'ranks' | '
     case 'lost':
       return {
         title: `Your ${o.lost?.length ?? ''}-day streak has ended`,
-        body: 'Your badges, rank and points stay yours. Start again today, stronger.',
+        body: 'Your badges, rank and SampCoins stay yours. Start again today, stronger.',
       };
     case 'none':
       return {

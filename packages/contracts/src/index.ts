@@ -211,6 +211,7 @@ export * from './social-publishing.js';
 export * from './streaks.js';
 export * from './rewards.js';
 export * from './rewards-policy.js';
+export * from './sampcoin.js';
 export * from './engagement.js';
 export * from './streak-social.js';
 export * from './avatar.js';

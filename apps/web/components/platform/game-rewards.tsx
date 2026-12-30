@@ -132,14 +132,14 @@ export function GameRewardsTab({ online }: { online: boolean }) {
           <Trophy className="size-5 text-accent" /> Game rewards
         </div>
         <p className="mt-1 text-body text-text-muted">
-          Points each game pays when it is finished, by difficulty. Winners get the base points plus
-          a bonus (accuracy, beating the clock, players beaten) up to the bonus limit; quitting pays
-          nothing. Every change is a new version with a start date, so points already earned never
-          change. Applies to every workspace.
+          SampCoins each game pays when it is finished, by difficulty. Winners get the base
+          SampCoins plus a bonus (accuracy, beating the clock, players beaten) up to the bonus
+          limit; quitting pays nothing. Every change is a new version with a start date, so
+          SampCoins already earned never change. Applies to every workspace.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-4 text-label">
           <label className="flex items-center gap-2">
-            Daily game points cap per person
+            Daily SampCoins cap per person
             <Num
               label="Daily cap"
               value={draft.dailyCap}
@@ -166,7 +166,7 @@ export function GameRewardsTab({ online }: { online: boolean }) {
             className="h-9 w-56"
           />
           <span className="text-meta text-text-muted">
-            Base points · bonus limit · time limit in seconds (empty = no clock bonus)
+            Base SampCoins · bonus limit · time limit in seconds (empty = no clock bonus)
           </span>
         </div>
         <table className="w-full min-w-[980px] text-left text-label">
@@ -198,7 +198,7 @@ export function GameRewardsTab({ online }: { online: boolean }) {
                   <td className="px-2 py-1.5">
                     <input
                       type="checkbox"
-                      aria-label={`${g.title} pays points`}
+                      aria-label={`${g.title} pays SampCoins`}
                       checked={r.enabled}
                       onChange={(e) => setRule(g.id, (x) => ({ ...x, enabled: e.target.checked }))}
                     />
@@ -245,7 +245,7 @@ export function GameRewardsTab({ online }: { online: boolean }) {
                   </td>
                   <td className="px-2 py-1.5">
                     <Num
-                      label={`${g.title} points per player beaten`}
+                      label={`${g.title} SC per player beaten`}
                       value={r.perDefeated}
                       max={100}
                       onChange={(v) => setRule(g.id, (x) => ({ ...x, perDefeated: v ?? 0 }))}
@@ -271,7 +271,7 @@ export function GameRewardsTab({ online }: { online: boolean }) {
                   ...draft.events,
                   {
                     id: `event-${Date.now().toString(36)}`,
-                    title: 'Double points weekend',
+                    title: 'Double SampCoins weekend',
                     multiplierPct: 200,
                     from: new Date().toISOString(),
                     to: new Date(Date.now() + 2 * 86_400_000).toISOString(),
@@ -287,7 +287,7 @@ export function GameRewardsTab({ online }: { online: boolean }) {
         </div>
         {!draft.events.length ? (
           <div className="text-meta text-text-muted">
-            No events. Events multiply the points of the games they cover between two dates.
+            No events. Events multiply the SampCoins of the games they cover between two dates.
           </div>
         ) : null}
         {draft.events.map((e, i) => {

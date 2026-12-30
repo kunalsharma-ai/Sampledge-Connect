@@ -66,7 +66,7 @@ function MysteryBoxCard() {
           <div data-testid="mystery-reward">
             <div className="text-title font-black">{m.reward.label}!</div>
             <div className="text-body text-text-muted">
-              +{m.reward.points} points added to your wallet. A new box next week.
+              +{m.reward.points} SC added to your wallet. A new box next week.
             </div>
           </div>
         ) : m.status === 'ready' ? (
@@ -109,7 +109,7 @@ function MysteryBoxCard() {
           {m.odds.map((o) => (
             <li key={o.label} className="flex justify-between">
               <span>
-                {o.emoji} {o.label} · {o.points} pts
+                {o.emoji} {o.label} · {o.points} SC
               </span>
               <span className="tabular-nums text-text-muted">{o.chance}%</span>
             </li>
@@ -215,7 +215,7 @@ export function TrophyRoom({ userId }: { userId: string }) {
                 className="flex justify-between rounded-lg bg-surface-raised px-3 py-2"
               >
                 <span>{hubGameTitle(x.game)}</span>
-                <span className="font-bold tabular-nums">{x.best} pts</span>
+                <span className="font-bold tabular-nums">{x.best} SC</span>
               </li>
             ))}
           </ul>
@@ -390,7 +390,7 @@ export function HallOfFameTab() {
             </section>
             <div className="grid gap-4 md:grid-cols-2">
               {board('Tournament champions', '🏆', h.tournaments, 'wins', 'hof-tournaments')}
-              {board('All-time points', '💰', h.points, 'pts', 'hof-points')}
+              {board('All-time SampCoins', '💰', h.points, 'SC', 'hof-points')}
               {board('Longest win streaks', '🔥', h.winStreaks, 'in a row', 'hof-streaks')}
               {board('Most badges', '🏅', h.achievers, '', 'hof-badges')}
               {board('Most cheered', '👏', h.cheered, '', 'hof-cheered')}

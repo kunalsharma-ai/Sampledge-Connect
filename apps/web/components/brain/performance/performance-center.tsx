@@ -99,8 +99,8 @@ export function BrainPerformanceCenter({
       </header>
       {!data.rules.enabled ? (
         <div className="rounded-2xl border border-warning/40 bg-warning/10 p-3 text-label">
-          Performance tracking is paused by your workspace. Games you play now still earn points but
-          don&apos;t change these scores.
+          Performance tracking is paused by your workspace. Games you play now still earn SampCoins
+          but don&apos;t change these scores.
         </div>
       ) : null}
       {tab === 'overview' ? <Overview data={data} onPractise={onPractise} onGame={onGame} /> : null}
@@ -139,7 +139,7 @@ function Overview({
           <div className="grid grid-cols-2 gap-3">
             <Stat
               icon="🪙"
-              label="Total game points"
+              label="Total SampCoins"
               value={T.points.toLocaleString('en')}
               delay={80}
             />
@@ -544,7 +544,7 @@ function HowItWorks({ data }: { data: BrainPerfMe }) {
             <th>Form</th>
             <th>Index</th>
             <th>Games</th>
-            <th>Points</th>
+            <th>SampCoins</th>
             <th>Categories</th>
           </tr>
         </thead>
@@ -563,9 +563,9 @@ function HowItWorks({ data }: { data: BrainPerfMe }) {
         </tbody>
       </table>
       <p>
-        <b>Points</b> are your Brain Arena points in the one rewards wallet, and <b>ranking</b> only
-        includes people who chose to appear on leaderboards. Nobody, including admins, can edit a
-        score. Rules version {r.version}.
+        <b>SampCoins</b> are your Brain Arena SampCoins in the one rewards wallet, and{' '}
+        <b>ranking</b> only includes people who chose to appear on leaderboards. Nobody, including
+        admins, can edit a score. Rules version {r.version}.
       </p>
       <p className="text-text-muted">{data.disclaimer}</p>
     </div>

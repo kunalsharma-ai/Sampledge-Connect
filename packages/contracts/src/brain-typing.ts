@@ -452,7 +452,7 @@ export const TYPING_BRAIN_GAMES: BrainGame[] = [
       'The clock starts with your first key. Type the highlighted text; mistakes turn red.',
       'Backspace fixes mistakes (Expert: only in the current word; Impossible: none, and 5 mistakes end the test).',
       'Net WPM counts only correct characters (5 characters = 1 word). Accuracy counts every key you pressed.',
-      'Pass the level by reaching its speed and accuracy. The server re-checks every key before points are paid.',
+      'Pass the level by reaching its speed and accuracy. The server re-checks every key before SampCoins are paid.',
     ],
     tags: ['typing', 'wpm', 'keyboard', 'speed', 'accuracy'],
     solo: 'brain-typing',

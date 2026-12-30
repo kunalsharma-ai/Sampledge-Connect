@@ -178,7 +178,7 @@ function Head({
             />
           </div>
           <p className="mt-1 text-[11px] text-white/85">
-            {(d.levelProgress.to - s.points).toLocaleString()} points to level {s.level + 1}
+            {(d.levelProgress.to - s.points).toLocaleString()} SC to level {s.level + 1}
           </p>
         </div>
       ) : null}
@@ -259,7 +259,7 @@ function Body({ data: d }: { data: AchievementProfile }) {
     ['Longest streak', s.longest],
     ['Active streaks', s.activeStreaks],
     ['Streaks built', s.streaksBuilt],
-    ['Points', s.points],
+    ['SampCoins', s.points],
     ['Rewards earned', s.badges],
     ['Milestones', s.milestones],
   ];
@@ -436,12 +436,12 @@ function Compare({ userId }: { userId: string }) {
     row('🔥 Current streak', 'current'),
     row('🏔️ Longest streak', 'longest'),
     row('🎯 Consistency', 'consistency'),
-    row('💰 Points', 'points'),
+    row('💰 SampCoins', 'points'),
     row('🏅 Rewards', 'badges'),
     ...d.periods
       .filter((p) => p.period === 'week' || p.period === 'month')
       .map((p) => ({
-        label: `⚡ Points ${PERIOD[p.period].toLowerCase()}`,
+        label: `⚡ SampCoins ${PERIOD[p.period].toLowerCase()}`,
         me: p.me.points,
         them: p.them.points,
       })),

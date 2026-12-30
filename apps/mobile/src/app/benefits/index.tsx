@@ -140,7 +140,7 @@ function Benefits() {
             }
             body={
               why === 'benefits_off'
-                ? 'Your points are safe and keep adding up.'
+                ? 'Your SampCoins are safe and keep adding up.'
                 : (error as Error).message
             }
           >
@@ -168,7 +168,7 @@ function Benefits() {
               options={[
                 ['shop', 'Rewards'],
                 ['mine', `My Rewards${home.mine.ready ? ` (${num(home.mine.ready)})` : ''}`],
-                ['wallet', 'Points Wallet'],
+                ['wallet', 'SampCoins Wallet'],
               ]}
             />
             {lost ? <Text accessibilityRole="alert">{lost}</Text> : null}
@@ -309,7 +309,7 @@ function Head({
             {num(w.usable)}
           </Text>
           <Text variant="label" style={[styles.white, { fontWeight: '800' }]}>
-            points to use
+            SampCoins to use
           </Text>
         </View>
       </View>
@@ -341,7 +341,7 @@ function Head({
           <Text variant="label" style={[styles.white, { fontWeight: '900' }]}>
             Next: {next.title}
           </Text>
-          <Bar onColour done={w.usable} goal={next.points} label={`Points for ${next.title}`} />
+          <Bar onColour done={w.usable} goal={next.points} label={`SampCoins for ${next.title}`} />
           <Text variant="meta" style={styles.white}>
             Remaining: {pts(next.missing)}
           </Text>
@@ -397,7 +397,7 @@ function Shop({
         title="New rewards are on their way"
         body={
           home.country
-            ? 'There is nothing for your country yet. Your points keep adding up.'
+            ? 'There is nothing for your country yet. Your SampCoins keep adding up.'
             : 'Add your country in your profile: some rewards are only for some countries.'
         }
       />
@@ -475,7 +475,7 @@ function Shop({
     <>
       {!home.redeem ? (
         <Panel>
-          <Text variant="label">Look around: points can be used soon.</Text>
+          <Text variant="label">Look around: SampCoins can be used soon.</Text>
         </Panel>
       ) : null}
       {home.campaigns.map((x) => (
@@ -868,7 +868,7 @@ function Wallet({ home, version }: { home: BenefitsHome; version: number }) {
       </Text>
       {w.sources.length ? (
         <Panel>
-          <Text variant="heading">Where your points come from</Text>
+          <Text variant="heading">Where your SampCoins come from</Text>
           {w.sources.map((s) => (
             <View key={s.id} style={{ gap: 4 }}>
               <View style={styles.line}>
@@ -913,7 +913,7 @@ function History({ version }: { version: number }) {
     <Panel>
       <Text variant="heading">History</Text>
       <PillRow
-        label="Which points"
+        label="Which SampCoins"
         value={type}
         options={WHICH}
         onChange={(t) => {

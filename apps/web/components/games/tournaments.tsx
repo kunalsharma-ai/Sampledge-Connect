@@ -273,10 +273,10 @@ function CupBanner({
 
 const prizeLine = (t: TournamentView) =>
   t.prizes.some(Boolean)
-    ? `${t.prizes.map((p, i) => `${MEDALS[i]} ${p}`).join('  ')} points${
+    ? `${t.prizes.map((p, i) => `${MEDALS[i]} ${p}`).join('  ')} SC${
         t.minPlayed ? ` when ${t.minPlayed} or more people play` : ''
       }`
-    : 'For fun, without points';
+    : 'For fun, without SampCoins';
 
 /** This week's cups of a section on its first page and in the Gaming Arena. */
 export function WeeklyCups({
@@ -334,7 +334,7 @@ function TournamentRow({ t, onOpen }: { t: TournamentView; onOpen: () => void })
               : left
                 ? `Ends in ${left.replace(' left', '')}`
                 : ''}
-          {t.prizes[0] ? ` · Prizes ${t.prizes.filter(Boolean).join(' / ')} pts` : ''}
+          {t.prizes[0] ? ` · Prizes ${t.prizes.filter(Boolean).join(' / ')} SC` : ''}
         </span>
       </button>
     </li>
@@ -358,8 +358,8 @@ function SeasonCard() {
       aside={<span className="text-meta text-text-muted">{left}</span>}
     >
       <p className="mb-3 text-meta text-text-muted">
-        Season points are every verified game point you earn this season. When it ends the top three
-        win {s.prizes.join(' / ')} points.
+        Season SampCoins are every verified game SampCoin you earn this season. When it ends the top
+        three win {s.prizes.join(' / ')} SC.
       </p>
       {s.rows.length ? (
         <ol className="flex flex-col gap-1">
@@ -380,11 +380,11 @@ function SeasonCard() {
           ))}
         </ol>
       ) : (
-        <p className="text-body text-text-muted">Nobody has season points yet.</p>
+        <p className="text-body text-text-muted">Nobody has season SampCoins yet.</p>
       )}
       {s.me && !s.rows.some((r) => r.me) ? (
         <p className="mt-2 rounded-lg bg-accent-soft px-2 py-1.5 text-label">
-          You’re #{s.me.rank} with {s.me.points} points.
+          You’re #{s.me.rank} with {s.me.points} SC.
         </p>
       ) : null}
       {s.past.length ? (
@@ -512,7 +512,7 @@ function TournamentPage({
               <span>
                 <span className="block font-bold">{p.name}</span>
                 <span className="text-meta text-text-muted">
-                  {p.prize ? `+${p.prize} points` : `Place ${p.place}`}
+                  {p.prize ? `+${p.prize} SC` : `Place ${p.place}`}
                 </span>
               </span>
             </div>
@@ -719,7 +719,7 @@ function CreateTournament({
           </label>
           {everyone ? (
             <p className="rounded-xl bg-accent-soft p-3 text-label">
-              Everybody can sign up. It is for fun: no points are won or lost.
+              Everybody can sign up. It is for fun: no SampCoins are won or lost.
             </p>
           ) : (
             <label className="flex flex-col gap-1">
@@ -817,7 +817,7 @@ function CreateTournament({
           {everyone ? null : (
             <div>
               <div className="mb-1 text-label font-semibold">
-                Prizes (points, at most {settings.maxPrize} each)
+                Prizes (SampCoins, at most {settings.maxPrize} each)
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {prizes.map((p, i) => (
@@ -850,8 +850,8 @@ function CreateTournament({
           )}
           <p className="text-meta text-text-muted">
             {format === 'knockout'
-              ? 'Players are seeded by season points. Each round, the better best result in the game goes through.' +
-                (everyone ? '' : ' Match points follow the workspace’s tournament rules.')
+              ? 'Players are seeded by season SampCoins. Each round, the better best result in the game goes through.' +
+                (everyone ? '' : ' Match SampCoins follow the workspace’s tournament rules.')
               : 'Everyone plays during the window; the best single result ranks.' +
                 (everyone ? '' : ' Only prizes are paid.')}
           </p>
@@ -942,7 +942,7 @@ export function TournamentsAdmin() {
             <span>
               <span className="block font-semibold">Seasons</span>
               <span className="text-meta text-text-muted">
-                A season board of verified points; prizes for the top three when it ends.
+                A season board of verified SampCoins; prizes for the top three when it ends.
               </span>
             </span>
             <Switch

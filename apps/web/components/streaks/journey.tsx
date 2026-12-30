@@ -136,7 +136,7 @@ export function OverallCard({
               ) : null}
               {data.rules.event ? (
                 <StatePill className="bg-[#f59e0b]/20 text-text">
-                  ⚡ {data.rules.event.title}: {data.rules.event.multiplierPct / 100}× points
+                  ⚡ {data.rules.event.title}: {data.rules.event.multiplierPct / 100}× SampCoins
                 </StatePill>
               ) : null}
             </div>
@@ -422,7 +422,7 @@ function ChallengeGrid({
                   <StatePill className="bg-accent/15 text-text">Your company</StatePill>
                 ) : null}
                 {c.points ? (
-                  <StatePill className="bg-warning/15 text-text">+{c.points} points</StatePill>
+                  <StatePill className="bg-warning/15 text-text">+{c.points} SC</StatePill>
                 ) : null}
                 {c.badge ? (
                   <StatePill className="bg-warning/15 text-text">🏅 Badge</StatePill>
@@ -476,7 +476,7 @@ const EVENT: Record<StreakEvent['type'], { icon: string; words: string }> = {
 };
 const METHOD = {
   activity: 'by activity',
-  points: 'with points',
+  points: 'with SampCoins',
   token: 'with a recovery token',
   approval: 'approved by SampConnect',
 };

@@ -233,7 +233,7 @@ const ACTIVITY_TITLE: Record<ActivityId, string> = {
   login: 'Daily check-in',
 };
 const overCap = (cap: number) =>
-  `Over today’s ${cap}-point cap, so not credited. The cap resets at midnight in your time zone.`;
+  `Over today’s ${cap}-SampCoin cap, so not credited. The cap resets at midnight in your time zone.`;
 const PAUSED = 'Rewards are paused for your account by SampConnect, so this was not credited.';
 const MIN_CHAT_CHARS = 10;
 const MIN_CALL_SEC = 60;
@@ -683,7 +683,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       this.share(o, {
         key: `points:${reached}`,
         type: 'points',
-        title: `Earned ${reached.toLocaleString('en')} points`,
+        title: `Earned ${reached.toLocaleString('en')} SC`,
         body: 'Every one of them from something really done on SampConnect.',
         emoji: '💰',
         color: '#eab308',
@@ -1365,7 +1365,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     await this.celebrate(o, {
       kind: 'broken',
       title: `Your ${top.length}-day ${streakName(info.title)} has ended`,
-      body: `${more ? `${more} other streak${more === 1 ? '' : 's'} ended too. ` : ''}Your badges, rank and points stay yours.`,
+      body: `${more ? `${more} other streak${more === 1 ? '' : 's'} ended too. ` : ''}Your badges, rank and SampCoins stay yours.`,
       emoji: '💔',
       color: '#475569',
       value: top.length,
@@ -1642,7 +1642,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
     await this.celebrate(o, {
       kind: 'challenge',
       title: c.title,
-      body: c.points ? `Challenge complete. You earned ${c.points} points.` : 'Challenge complete.',
+      body: c.points ? `Challenge complete. You earned ${c.points} SC.` : 'Challenge complete.',
       emoji: c.emoji,
       color: c.color,
       value: c.points,
@@ -1852,7 +1852,7 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       title: `${row.won ? 'Won' : row.draw ? 'Drew' : 'Finished'} ${gameTitle}${diff}`,
       detail: reward
         ? `${reward.lines.join('; ')}. Credited after the server checked the finished game.`
-        : `${XP_RULES.game + XP_RULES.gameWin} points for the win. Credited after the server checked the finished game.`,
+        : `${XP_RULES.game + XP_RULES.gameWin} SC for the win. Credited after the server checked the finished game.`,
       ref: { kind: 'game', id: row.sourceId },
       ...(reward ? { gameCap: row.gameCap ?? undefined } : {}),
     });
@@ -2739,7 +2739,9 @@ export class StreaksService implements OnModuleInit, OnApplicationShutdown {
       this.realtime.toPlatform('platform:changed', { area: 'engagement' });
       await this.ping(o);
     } else
-      throw new AppError('CONFLICT', 'This streak is restored with points', { reason: 'points' });
+      throw new AppError('CONFLICT', 'This streak is restored with SampCoins', {
+        reason: 'points',
+      });
     const fresh = await this.streakDoc(o, kind);
     const view = viewOf(kind, fresh, this.dayFor(fresh, p.tz), this.breakOf(p), false, cfg);
     if (method === 'approval' && view.restore) view.restore.pending = true;

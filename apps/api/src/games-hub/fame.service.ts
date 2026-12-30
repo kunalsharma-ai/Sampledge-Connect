@@ -257,7 +257,7 @@ export class FameService {
         kind: 'tournament',
         emoji: MEDALS[p.place - 1]!,
         title: p.place === 1 ? `Won ${x.name}` : `Place ${p.place} in ${x.name}`,
-        detail: `${hubGameTitle(x.game)} tournament${p.prize ? ` · +${p.prize} points` : ''}`,
+        detail: `${hubGameTitle(x.game)} tournament${p.prize ? ` · +${p.prize} SC` : ''}`,
         place: p.place,
         at: (x.finishedAt ?? new Date(0)).toISOString(),
       });
@@ -269,7 +269,7 @@ export class FameService {
         kind: 'season',
         emoji: MEDALS[r.place - 1]!,
         title: `${seasonLabel(x.key)}: place ${r.place}`,
-        detail: `${r.points} season points${r.prize ? ` · +${r.prize} points` : ''}`,
+        detail: `${r.points} SC${r.prize ? ` · +${r.prize} SC` : ''}`,
         place: r.place,
         at: (x.settledAt ?? new Date(0)).toISOString(),
       });
@@ -483,7 +483,7 @@ export class FameService {
         at: (x.settledAt ?? now).toISOString(),
         userId: w.userId,
         emoji: '👑',
-        text: `${nm(w.userId)} ${w.userId === ctx.userId ? 'are' : 'is'} the champion of ${seasonLabel(x.key)} with ${w.points} points`,
+        text: `${nm(w.userId)} ${w.userId === ctx.userId ? 'are' : 'is'} the champion of ${seasonLabel(x.key)} with ${w.points} SC`,
       });
     }
     for (const b of battles) {

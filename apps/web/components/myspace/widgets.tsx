@@ -885,7 +885,7 @@ function GamesBody({ env }: WidgetProps) {
       ) : (
         <>
           <div className="grid grid-cols-3 gap-2 text-center">
-            <Stat label="Points this week" value={hub.me.pointsThisWeek} />
+            <Stat label="SampCoins this week" value={hub.me.pointsThisWeek} />
             <Stat
               label="Your rank"
               value={hub.me.rankThisWeek ?? 0}
@@ -926,7 +926,7 @@ function GamesBody({ env }: WidgetProps) {
                       </span>
                       <span className="block truncate text-meta text-text-subtle">
                         {d.done
-                          ? `Done · ${d.score ?? 0} points${d.rank ? ` · #${d.rank} of ${d.players}` : ''}`
+                          ? `Done · ${d.score ?? 0} SC${d.rank ? ` · #${d.rank} of ${d.players}` : ''}`
                           : `${d.players} played today`}
                       </span>
                     </span>

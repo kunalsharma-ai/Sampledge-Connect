@@ -441,7 +441,7 @@ export class MissionsService {
     if (left <= 0)
       throw new AppError(
         'VALIDATION_FAILED',
-        'You’ve claimed this month’s mission points. New ones open on the 1st.',
+        'You’ve claimed this month’s mission SampCoins. New ones open on the 1st.',
       );
     const amount = Math.min(m.points, left);
     const owner = await this.streaks.ownerOf(ctx.tenantId, ctx.userId);
@@ -455,7 +455,7 @@ export class MissionsService {
         title: `Mission: ${m.title}`,
         detail:
           amount < m.points
-            ? `${amount} of ${m.points} points: the rest is over this month’s mission budget.`
+            ? `${amount} of ${m.points} SC: the rest is over this month’s mission budget.`
             : `${m.description} Checked by the server from your finished games.`,
         ref: { kind: 'mission', id: key },
       },
