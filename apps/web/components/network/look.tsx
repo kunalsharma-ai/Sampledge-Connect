@@ -233,7 +233,6 @@ export function NextPerson({
       <button
         type="button"
         onClick={onNext}
-        aria-label={next ? `Next person: ${next.displayName}` : 'Next'}
         data-testid={testId}
         className={cn(
           'group flex h-16 min-w-0 flex-1 items-center gap-3 rounded-full bg-surface p-1.5 text-start shadow-sm',
@@ -247,7 +246,10 @@ export function NextPerson({
           <span className="block truncate text-meta text-text-muted">
             {place ? `Next, ${place}` : 'Next'}
           </span>
-          <span className="block truncate font-display text-body font-bold leading-tight text-text">
+          <span
+            data-testid="next-name"
+            className="block truncate font-display text-body font-bold leading-tight text-text"
+          >
             {next ? next.displayName : 'See what comes'}
           </span>
         </span>
