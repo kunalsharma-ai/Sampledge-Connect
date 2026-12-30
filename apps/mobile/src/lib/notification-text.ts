@@ -101,6 +101,8 @@ const VERB: Record<NotificationKind, string> = {
   reward_climb: '· you climbed the leaderboard',
   level_up: '· you reached a new level',
   reward_redeemed: '· you unlocked something with your points',
+  benefit_order: '· news about your reward',
+  benefit_news: '· something new for you',
   reward_expiring: '· last day to restore a streak',
   business_alert: '· from a Business workflow',
   security_sign_in: 'signed in on a new device',

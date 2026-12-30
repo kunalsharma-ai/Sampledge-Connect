@@ -45,3 +45,9 @@ A `link` reward opens the partner's address, marked as an affiliate link when it
 ## Data
 
 Migration `200-rewards-benefits`: `rb_settings`, `rb_categories`, `rb_brands`, `rb_rewards`, `rb_codes`, `rb_games`, `rb_pictures`, `rb_orders`, `rb_plays`, `rb_clicks`, `rb_members`. Points move in `reward_ledger` with `item: "benefit:…"`. Erasing an account deletes its orders, turns and clicks; its codes stay used up. Tests: `apps/api/test/benefits.test.ts`.
+
+## Screens
+
+- **Web and panels:** `apps/web/components/benefits/` (`benefits-screen`, `orders`, `turn`, `parts`), client in `apps/web/lib/benefits.ts`.
+- **Phone:** `apps/mobile/src/app/benefits/index.tsx`, `src/components/benefits/`, client in `src/lib/benefits.ts`. Everything opens in one sheet, because iOS can't put a second one up while the first goes away.
+- The menu shows the section only when `NetworkConfig.benefits` (or `section.benefits` of the Network link) is true, so it appears once MADP switches it on.

@@ -120,6 +120,7 @@ const SOCIAL_PATHS = [
   '/games',
   '/streaks',
   '/rankings',
+  '/benefits',
   '/publishing',
   '/social',
   '/your-day',
