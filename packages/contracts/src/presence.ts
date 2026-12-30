@@ -54,6 +54,10 @@ export const PRESENCE_AUDIENCE_LABEL: Record<PresenceAudience, string> = {
   nobody: 'Nobody',
 };
 
+/** Who finds somebody in LIVE NOW while they are online (docs/live-now.md → Who is shown). */
+export const LIVE_VISIBILITIES = ['everyone', 'connections', 'nobody'] as const;
+export type LiveVisibility = (typeof LIVE_VISIBILITIES)[number];
+
 export const PresenceSettingsSchema = z.object({
   /** Who sees your coloured badge (Available, Busy, Away…). Others see no badge at all. */
   showOnline: PresenceAudienceSchema.default('everyone'),
@@ -73,6 +77,13 @@ export const PresenceSettingsSchema = z.object({
   readReceipts: z.boolean().default(true),
   /** Minutes without using SampConnect before you show as Away. */
   awayAfterMinutes: z.number().int().min(1).max(120).default(5),
+  /**
+   * LIVE NOW. Left out by an app that doesn't know them: what the person chose before then stays,
+   * so an older phone never puts somebody back on the list.
+   */
+  liveNow: z.enum(LIVE_VISIBILITIES).optional(),
+  /** Whether LIVE NOW says that they are in a game or a call. */
+  liveActivity: z.boolean().optional(),
 });
 export type PresenceSettings = z.infer<typeof PresenceSettingsSchema>;
 export const DEFAULT_PRESENCE_SETTINGS: PresenceSettings = {

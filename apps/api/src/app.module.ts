@@ -68,6 +68,8 @@ import { ConsoleSetupService } from './platform/console-setup.service.js';
 import { OrgPurgeWorker } from './platform/org-purge.worker.js';
 import { DirectoryController } from './directory/directory.controller.js';
 import { AvatarsController, ProfileController } from './directory/profile.controller.js';
+import { LookController } from './directory/look.controller.js';
+import { LookService } from './directory/look.service.js';
 import { RichProfileController } from './directory/rich-profile.controller.js';
 import {
   ProfileIdentityController,
@@ -498,6 +500,7 @@ import { MadpLinkService } from './panel-network/madp-link.service.js';
 import { PanelAlertsService } from './panel-network/panel-alerts.service.js';
 import { PanelNetworkService } from './panel-network/panel-network.service.js';
 import { NetworkSettingsService } from './network/network-settings.service.js';
+import { LiveNowService } from './network/live-now.service.js';
 import { PeopleDirectoryService } from './network/people-directory.service.js';
 import { PanelSecurityController } from './panel-network/panel-security.controller.js';
 import { PanelOversightService } from './panel-network/panel-oversight.service.js';
@@ -670,6 +673,7 @@ export class AppModule {
         DirectoryController,
         ProfileController,
         RichProfileController,
+        LookController,
         ProfileIdentityController,
         JobsController,
         RankingsController,
@@ -1027,6 +1031,7 @@ export class AppModule {
         AvatarStudioService,
         ProfileCompletionService,
         ProfileIdentityService,
+        LookService,
         IconsService,
         TextStudioService,
         KnowledgeService,
@@ -1142,6 +1147,7 @@ export class AppModule {
         PanelBroadcastService,
         PanelGrievanceService,
         PeopleDirectoryService,
+        LiveNowService,
         NetworkSettingsService,
         PanelOversightService,
         MadpKeyGuard,

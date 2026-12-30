@@ -5,6 +5,8 @@ import {
   type BusinessModuleKey,
   type MyEntitlements,
   type TenantPermission,
+  LIVE_NOW_LABEL,
+  type NetworkPart,
 } from '@sampledge/contracts';
 import {
   Bell,
@@ -64,6 +66,7 @@ import {
   Mic,
   Smile,
   Megaphone,
+  Podcast,
   MessageSquareHeart,
   Target,
   Workflow,
@@ -110,6 +113,7 @@ export type ModuleId =
   | 'network'
   | 'network-home'
   | 'people'
+  | 'live-now'
   | 'community-posts'
   | 'jobs'
   | 'communities'
@@ -613,6 +617,8 @@ export const NETWORK_MODULES: ModuleDef[] = [
   // Each account has its own Vault (docs/vault.md).
   { id: 'vault', label: 'Vault', icon: Vault, built: true },
   { id: 'people', label: NETWORK_LABEL, icon: UserRoundPlus, built: true },
+  // Who is online at this moment (docs/live-now.md).
+  { id: 'live-now', label: LIVE_NOW_LABEL, icon: Podcast, built: true },
   // News from MADP, which members read and answer (docs/community-posts.md).
   { id: 'community-posts', label: 'Community Posts', icon: Megaphone, built: true },
   // Post a job, find one, apply (docs/jobs.md).
@@ -673,6 +679,7 @@ export function tabsOf(
  */
 const NETWORK_ENTRIES: ModuleId[] = [
   'people',
+  'live-now',
   'community-posts',
   'jobs',
   'benefits',
@@ -684,13 +691,22 @@ const NETWORK_ENTRIES: ModuleId[] = [
  */
 export function withNetworkSection(
   list: ModuleDef[],
-  section: { enabled: boolean; name: string; benefits?: boolean },
+  section: {
+    enabled: boolean;
+    name: string;
+    benefits?: boolean;
+    parts?: Partial<Record<NetworkPart, boolean>>;
+  },
 ): ModuleDef[] {
   return (
     list
       .filter(
-        (m) => !['people', 'community-posts', 'jobs', 'benefits'].includes(m.id) || section.enabled,
+        (m) =>
+          !['people', 'live-now', 'community-posts', 'jobs', 'benefits'].includes(m.id) ||
+          section.enabled,
       )
+      // The Console switches it on and off by itself (docs/live-now.md).
+      .filter((m) => m.id !== 'live-now' || section.parts?.liveNow !== false)
       // Switched on in MADP (docs/rewards-benefits.md); until then nobody sees it.
       .filter((m) => m.id !== 'benefits' || !!section.benefits)
       .map((m) =>
@@ -723,6 +739,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
   if (
     [
       'people',
+      'live-now',
       'community-posts',
       'jobs',
       'benefits',
@@ -825,6 +842,7 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   // Brain & Skills Arena (docs/brain-arena.md; Kunal 2026-12-18: on the Connect side).
   'brain',
   'people',
+  'live-now',
   'community-posts',
   'jobs',
   // Your Voice (docs/your-voice.md).

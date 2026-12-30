@@ -1,0 +1,148 @@
+/* LIVE NOW (docs/live-now.md → The screen). Everything that moves stands still for people who ask
+   for less motion; what it says is always in words too. */
+.hero {
+  background:
+    radial-gradient(70% 120% at 82% 40%, #12857a 0, #0a5f60 38%, transparent 70%),
+    linear-gradient(115deg, #052f36, #07474c);
+}
+.dot {
+  position: relative;
+  background: #ff5a4d;
+}
+.dot::before,
+.dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #ff5a4d;
+  animation: ripple 2.4s infinite ease-out;
+}
+.dot::after {
+  animation-delay: 1.2s;
+}
+@keyframes ripple {
+  from {
+    opacity: 0.65;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+.wave {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 340px;
+  height: 340px;
+  border-radius: 50%;
+  background: rgb(122 240 208 / 0.13);
+  animation: wave 4.5s infinite ease-out;
+}
+.wave + .wave {
+  animation-delay: 2.2s;
+}
+@keyframes wave {
+  from {
+    transform: scale(0.25);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.15);
+    opacity: 0;
+  }
+}
+.track {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 50%;
+  border: 1.5px dashed rgb(255 255 255 / 0.3);
+  animation: turn var(--t) linear infinite;
+}
+.seat {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  transform: rotate(var(--a)) translateX(var(--r)) rotate(calc(-1 * var(--a)));
+}
+.seat > span {
+  display: block;
+  width: 0;
+  height: 0;
+  animation: turn var(--t) linear infinite reverse;
+}
+.back {
+  animation-direction: reverse;
+}
+.back .seat > span {
+  animation-direction: normal;
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ring {
+  background: #c3ced1;
+}
+.ring[data-s='available'] {
+  background: conic-gradient(#12a150, #7df0ae, #12a150, #0a7a3b, #12a150);
+}
+.ring[data-s='playing'] {
+  background: conic-gradient(#ff8a1f, #ffd34d, #ff8a1f, #e8463a, #ff8a1f);
+}
+.ring[data-s='available'],
+.ring[data-s='playing'] {
+  animation: turn 5s linear infinite;
+}
+.ring[data-s='busy'] {
+  background: #d92c3a;
+}
+.ring[data-s='away'] {
+  background: #e7a812;
+}
+.card {
+  animation: arrive 0.45s both;
+  transition:
+    transform 0.25s,
+    box-shadow 0.25s,
+    opacity 0.5s;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+}
+.leaving {
+  animation: none;
+  opacity: 0;
+  transform: scale(0.94);
+}
+.bump {
+  display: inline-block;
+  animation: bump 0.5s;
+}
+@keyframes bump {
+  40% {
+    transform: scale(1.18);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot::before,
+  .dot::after,
+  .wave,
+  .track,
+  .seat > span,
+  .ring,
+  .card,
+  .bump {
+    animation: none !important;
+    transition: none;
+  }
+}

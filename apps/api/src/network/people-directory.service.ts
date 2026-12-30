@@ -127,7 +127,7 @@ function filtersOf(q: z.output<typeof ConnectPeopleQuerySchema>): object[] {
   ];
 }
 /** The interests the app itself offers. */
-const OPEN_INTERESTS = new Set(
+export const OPEN_INTERESTS = new Set(
   [...INTEREST_GROUPS.flatMap((g) => g.items), ...Object.values(NETWORK_TOPICS).flat()]
     .filter((t) => t !== 'Healthcare')
     .map((t) => t.toLowerCase()),
@@ -154,7 +154,7 @@ export class PeopleDirectoryService {
   private off: { at: number; ids: string[] } | null = null;
 
   /** Organizations that turned SampConnect Network off: their members are not listed. */
-  private async closedOrganizations(): Promise<string[]> {
+  async closedOrganizations(): Promise<string[]> {
     if (this.off && Date.now() - this.off.at < POLICY_TTL_MS) return this.off.ids;
     const rows = await this.db.raw
       .collection<{ tenantId: string }>('tenant_settings')
@@ -438,10 +438,7 @@ export class PeopleDirectoryService {
       }));
   }
 
-  private async cards(
-    meId: string,
-    page: NetworkProfileDoc[],
-  ): Promise<ConnectPeoplePage['items']> {
+  async cards(meId: string, page: NetworkProfileDoc[]): Promise<ConnectPeoplePage['items']> {
     const [rel, jobs] = await Promise.all([
       this.network.withRelationships(meId, page),
       this.jobs.openOf(page.map((p) => p.userId)),

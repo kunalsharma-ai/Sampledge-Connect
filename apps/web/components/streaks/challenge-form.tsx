@@ -45,7 +45,10 @@ export function ChallengeForm({
   busy,
   onSave,
   onCancel,
+  noPoints = false,
 }: {
+  /** A company's own challenge: progress and a badge, no points. */
+  noPoints?: boolean;
   value: Challenge;
   busy?: boolean;
   onSave: (c: Challenge) => void | Promise<void>;
@@ -170,17 +173,19 @@ export function ChallengeForm({
           </select>
         ),
       })}
-      {labelled({
-        label: 'Points',
-        children: (
-          <input
-            className={field}
-            inputMode="numeric"
-            value={c.points}
-            onChange={(e) => set({ points: num(e.target.value, 10_000) })}
-          />
-        ),
-      })}
+      {noPoints
+        ? null
+        : labelled({
+            label: 'Points',
+            children: (
+              <input
+                className={field}
+                inputMode="numeric"
+                value={c.points}
+                onChange={(e) => set({ points: num(e.target.value, 10_000) })}
+              />
+            ),
+          })}
       {labelled({
         label: 'Runs',
         children: (

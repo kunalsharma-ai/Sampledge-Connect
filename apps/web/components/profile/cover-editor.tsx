@@ -28,6 +28,7 @@ export function CoverEditor({
   onCancel,
   onSave,
   onPickAnother,
+  saveLabel = 'Save cover',
 }: {
   open: boolean;
   src: string | null;
@@ -37,6 +38,7 @@ export function CoverEditor({
   onCancel: () => void;
   onSave: (f: CoverFraming) => void;
   onPickAnother?: () => void;
+  saveLabel?: string;
 }) {
   const [f, setF] = React.useState<CoverFraming>(initial ?? DEFAULT_COVER_FRAMING);
   const box = React.useRef<HTMLDivElement>(null);
@@ -200,7 +202,7 @@ export function CoverEditor({
               Cancel
             </Button>
             <Button onClick={() => onSave(f)} loading={busy} data-testid="cover-save">
-              Save cover
+              {saveLabel}
             </Button>
           </div>
         </div>

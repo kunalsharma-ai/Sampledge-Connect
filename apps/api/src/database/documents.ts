@@ -503,6 +503,11 @@ export interface UserDoc extends TenantOwned {
   timeZone?: string | null;
   /** Key of the current row in `user_avatars`; a new key per photo. */
   avatarKey?: string | null;
+  /** The studio design behind the current photo or cover, when there is one. */
+  photoLook?: import('@sampledge/contracts').PhotoLook | null;
+  coverLook?: import('@sampledge/contracts').CoverLook | null;
+  /** Avatar & Cover Studio: favourite designs and the last ones used, newest first. */
+  lookPrefs?: { favourites?: string[]; recent?: string[] };
   /**
    * SampConnect Network work identities: the organization account's photo
    * (`/v1/avatars/<home tenant>/<key>`), shown while the network account has none (issue #143).
@@ -606,6 +611,9 @@ export interface UserDoc extends TenantOwned {
     /** Read receipts off: others see delivered, not seen (docs/presence.md). Absent = on. */
     readReceipts?: boolean;
     awayAfterMinutes: number;
+    /** LIVE NOW (docs/live-now.md). Absent = what holds for everybody. */
+    liveNow?: 'everyone' | 'connections' | 'nobody';
+    liveActivity?: boolean;
   } | null;
   /** People who don't see this person online, typing or reading (docs/network.md → Restrict). */
   restrictedIds?: string[];
@@ -1454,6 +1462,11 @@ export interface GameScoreDoc extends TenantOwned {
   wrong?: number | null;
   /** Verified play time (rooms: from the start to the end). */
   elapsedMs?: number;
+  /**
+   * Really played (`reallyPlayed`). False: ended at once, skipped through or left, so it counts for
+   * no streak, mission, mystery box or badge. Absent on rows from before 2026-12-30: they count.
+   */
+  real?: boolean;
 }
 /**
  * One verified competitive match (docs/game-competition.md). Written once per room (unique
@@ -2306,6 +2319,20 @@ export interface UserAvatarDoc extends TenantOwned {
   data: Buffer;
   size: number;
   createdAt: Date;
+  /**
+   * An older photo or cover of its owner, kept in their Wardrobe. Nobody else can open it: the
+   * public address answers "not found" from the moment it is kept.
+   */
+  kept?: {
+    kind: import('@sampledge/contracts').WardrobeKind;
+    at: Date;
+    name: string | null;
+    pinned: boolean;
+    photo: import('@sampledge/contracts').PhotoLook | null;
+    cover: import('@sampledge/contracts').CoverLook | null;
+    framing: import('@sampledge/contracts').CoverFraming | null;
+    dimensions: { width: number; height: number } | null;
+  };
 }
 
 /** A person's call background choice, synced to all of their devices. */
@@ -4953,7 +4980,7 @@ export interface NetworkProfileDoc extends TenantOwned {
     /** MADP switched SampConnect on for this teen. */
     teenAccess?: boolean;
     groups: string[];
-    /** The version of the SAM Network Terms they agreed to. */
+    /** The version of the SampConnect Terms they agreed to. */
     terms?: string | null;
     /** When they were first listed ("Recently joined"). */
     listedAt?: Date | null;

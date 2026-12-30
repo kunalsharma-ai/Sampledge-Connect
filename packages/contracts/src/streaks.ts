@@ -571,8 +571,8 @@ export const XP_RULES = {
   work: 15,
   network: 15,
   group: 5,
-  /** Daily check-in (opening the app, once a day). */
-  login: 5,
+  /** Opening the app keeps its own check-in streak, and pays nothing (Kunal, 2026-12-30). */
+  login: 0,
   /** Streak day completed (any kind), on top of the action itself. */
   streakDay: 5,
 } as const;

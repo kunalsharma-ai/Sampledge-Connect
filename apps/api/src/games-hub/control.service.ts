@@ -74,7 +74,7 @@ export class GamesControlService {
         id: 'competition',
         label: 'Win/loss points',
         on: on && c.enabled,
-        detail: c.deductions ? 'Loss deductions on' : 'Loss deductions off',
+        detail: 'A loss lowers the rating, never points',
         anchor: 'competition-admin',
       },
       {

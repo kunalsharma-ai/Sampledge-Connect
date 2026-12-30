@@ -140,6 +140,7 @@ export const PERSONAL_MODULES: ReadonlySet<string> = new Set([
   'benefits',
   'avatar',
   'people',
+  'live-now',
   'community-posts',
   'jobs',
   'communities',

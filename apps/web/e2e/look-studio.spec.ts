@@ -1,0 +1,221 @@
+/**
+ * Avatar & Cover Studio (docs/avatar-cover-studio.md): click your photo or cover, choose, preview,
+ * apply; the picture that is replaced waits in the Wardrobe. In the full app, and as a panel member
+ * when PANEL_NETWORK_KEY is set (see connect.spec.ts). LOOK_SHOTS=<folder> saves pictures.
+ */
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Page } from '@playwright/test';
+import { SAM_TERMS_VERSION } from '@sampledge/contracts';
+
+const API = process.env.API_URL ?? 'http://localhost:8080/api';
+const KEY = process.env.PANEL_NETWORK_KEY ?? '';
+const SHOTS = process.env.LOOK_SHOTS;
+const PASSWORD = 'look studio check 2026';
+const RUN = randomUUID().slice(0, 6);
+test.setTimeout(120_000);
+
+const post = async <T>(method: string, path: string, body?: unknown, token?: string) => {
+  const res = await fetch(`${API}/v1/${path}`, {
+    method,
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  expect(res.ok, `${method} ${path}: ${res.status}`).toBe(true);
+  return (await res.json()) as T;
+};
+
+async function enterFull(page: Page, who: string) {
+  const slug = `look-${who}-${RUN}`;
+  await post('POST', 'auth/register', {
+    organizationName: slug,
+    tenantSlug: slug,
+    ownerName: 'Asha Rao',
+    ownerEmail: `asha@${slug}.test`,
+    password: PASSWORD,
+    device: { deviceId: randomUUID(), name: 'e2e', platform: 'web' },
+  });
+  await page.goto('/login');
+  await page.fill('#workspace', slug);
+  await page.fill('#email', `asha@${slug}.test`);
+  await page.fill('#password', PASSWORD);
+  await page.keyboard.press('Enter');
+  await page.waitForURL(/\/app.*[?&]s=/);
+  await page.goto('/app?s=profile');
+}
+
+async function enterPanel(page: Page, panel: string, who: string) {
+  await post('PATCH', 'panel-network/admin/settings', { enabled: true }, KEY);
+  await post(
+    'PUT',
+    `panel-network/admin/panels/${panel}`,
+    {
+      name: 'Demo panel',
+      origins: ['https://panel.example.invalid'],
+      enabled: true,
+      listing: 'notice',
+    },
+    KEY,
+  );
+  const { key } = await post<{ key: string }>(
+    'POST',
+    `panel-network/admin/panels/${panel}/key`,
+    undefined,
+    KEY,
+  );
+  const id = `demo-look-${panel}-${who}-${RUN}`;
+  await post(
+    'POST',
+    'panel-network/admin/people',
+    {
+      people: [
+        {
+          personId: id,
+          displayName: 'Asha Demo',
+          audience: 'adult',
+          accounts: [{ panel, externalUserId: id }],
+          noticeAt: new Date(Date.now() - 20 * 86_400_000).toISOString(),
+        },
+      ],
+    },
+    KEY,
+  );
+  const { url } = await post<{ url: string }>(
+    'POST',
+    'panel-network/launch',
+    {
+      externalUserId: id,
+      terms: { version: SAM_TERMS_VERSION, acceptedAt: new Date().toISOString() },
+    },
+    key,
+  );
+  await page.goto(url);
+  await page.waitForURL('**/app**');
+  await page.goto('/app?s=profile');
+}
+
+/** Nothing wider than the screen, and every control inside the window. */
+async function fits(page: Page) {
+  const wide = await page.evaluate(() => {
+    const d = document.querySelector('[data-testid="look-studio"]')!;
+    const r = d.getBoundingClientRect();
+    const out = [...d.querySelectorAll('footer button, [role=tab], [data-testid="look-preview"]')]
+      .map((e) => [e.textContent, e.getBoundingClientRect()] as const)
+      .filter(
+        ([, b]) => b.width && (b.left < r.left - 1 || b.right > r.right + 1 || b.bottom > innerHeight + 1), // prettier-ignore
+      )
+      .map(([t, b]) => `${t}: ${b.left}-${b.right}, down to ${b.bottom} of ${innerHeight}`);
+    if (document.documentElement.scrollWidth > innerWidth) out.push('the page');
+    return out;
+  });
+  expect(wide, 'something sticks out').toEqual([]);
+}
+
+async function journey(page: Page, phone: boolean, tag: string) {
+  const shot = async (n: string) => {
+    if (!SHOTS) return;
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: `${SHOTS}/${tag}-${n}.png` });
+  };
+  const studio = page.getByTestId('look-studio');
+  const styles = async (on: boolean) => {
+    if (phone)
+      await studio
+        .getByRole('button', { name: on ? /^Colour, (frame|text)/ : 'Designs', exact: !on })
+        .click();
+  };
+  const face = page.getByTestId('profile-photo').first();
+  // The small camera button: it stands still when the photo moves.
+  const photo = page.getByRole('button', { name: 'Change your photo', exact: true }).last();
+
+  await photo.click();
+  await expect(studio).toBeVisible();
+  await expect(studio.getByTestId('look-apply')).toBeDisabled();
+  await fits(page);
+  await shot('1-open');
+
+  await studio.getByTestId('look-search').fill('fox');
+  const first = studio.locator('[data-testid^="look-design-"]').first();
+  const fox = (await first.getAttribute('data-testid'))!;
+  await first.click();
+  await studio
+    .getByRole('button', { name: /^Add .* to favourites$/ })
+    .first()
+    .click();
+  await styles(true);
+  await studio.getByTestId('look-frame-neon').locator('visible=true').click();
+  await studio.getByTestId('look-motion-float').locator('visible=true').click();
+  await shot('2-style');
+  await styles(false);
+  await studio.getByTestId('look-tab-cover').click();
+  await studio.locator('[data-testid^="look-cover-"]:not(input)').nth(2).click();
+  await styles(true);
+  await studio.getByTestId('look-cover-text').locator('visible=true').fill('Asha');
+  await fits(page);
+  await shot('3-cover');
+  await studio.getByTestId('look-apply').click();
+  await expect(studio).toHaveCount(0);
+
+  // It is on the profile, for good, and the photo moves there.
+  await page.reload();
+  await expect(face.locator('img')).toHaveAttribute('src', /avatar/);
+  await expect(page.locator('.sc-look-float')).toHaveCount(1);
+  await shot('4-profile');
+
+  // A theme over it, then back to the first photo from the Wardrobe.
+  await photo.click();
+  await studio.getByTestId('look-shelf-favourites').click();
+  await expect(studio.getByTestId(fox)).toHaveCount(1);
+  await studio.getByTestId('look-tab-identity').click();
+  await studio.getByTestId('look-identity-gamer').click();
+  await fits(page);
+  await shot('5-theme');
+  await studio.getByTestId('look-apply').click();
+  await expect(studio).toHaveCount(0);
+  await photo.click();
+  await studio.getByTestId('look-tab-wardrobe').click();
+  const kept = studio.getByTestId('look-wardrobe').getByRole('listitem');
+  await expect(kept).toHaveCount(2);
+  await expect(kept.locator('img')).toHaveCount(2);
+  await fits(page);
+  await shot('6-wardrobe');
+  await kept.first().getByRole('button', { name: 'Use', exact: true }).click();
+  await expect(kept.first()).toBeVisible();
+  await expect(page.locator('.sc-look-float').first()).toBeVisible();
+
+  // Your own photo: cropped here, framed, and leaving asks first.
+  await studio.getByTestId('look-tab-photo').click();
+  const png = await page.screenshot({ clip: { x: 0, y: 0, width: 360, height: 360 } });
+  await studio
+    .getByTestId('look-photo-file')
+    .setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png });
+  await page.getByRole('button', { name: 'Use photo' }).click();
+  await expect(studio.getByTestId('look-apply')).toBeEnabled();
+  await expect(page.getByRole('dialog', { name: 'Crop your photo' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(studio.getByRole('alert')).toContainText('Leave without applying?');
+  await studio.getByRole('button', { name: 'Keep editing' }).click();
+  await studio.getByTestId('look-tab-cover').click();
+  await studio
+    .getByTestId('look-cover-file')
+    .setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: await page.screenshot() });
+  await shot('7-crop');
+  await page.getByRole('button', { name: 'Use this cover' }).click();
+  await studio.getByTestId('look-apply').click();
+  await expect(studio).toHaveCount(0);
+}
+
+test('the full app: photo and cover from the studio', async ({ page }, info) => {
+  test.skip(!!KEY, 'this server is for panel members');
+  await enterFull(page, info.project.name);
+  await journey(page, info.project.name === 'phone', `full-${info.project.name}`);
+});
+
+for (const panel of ['t2o', 'mfr', 'mho'])
+  test(`a ${panel} member: photo and cover from the studio`, async ({ page }, info) => {
+    test.skip(!KEY, 'needs an installation for panel members (PANEL_NETWORK_KEY)');
+    await enterPanel(page, `demo-look-${panel}-${info.project.name}`, info.project.name);
+    await journey(page, info.project.name === 'phone', `${panel}-${info.project.name}`);
+  });

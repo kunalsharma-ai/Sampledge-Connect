@@ -43,6 +43,9 @@ const SWEEP_MS = 30_000;
 const socketsKey = (t: string, u: string) => `presence:${t}:${u}`;
 /** Everybody with an open connection, by when it was last heard of. */
 const onlineKey = (t: string) => `presence-online:${t}`;
+/** Whose last device went, and when: who is "recently active" in LIVE NOW (docs/live-now.md). */
+const leftKey = (t: string) => `presence-left:${t}`;
+const LEFT_TTL_S = 3600;
 const seenKey = (t: string, u: string) => `presence:seen:${t}:${u}`;
 const pubKey = (t: string, u: string) => `presence:pub:${t}:${u}`;
 /** Set while the last device is gone but the offline grace period hasn't run out (a reload). */
@@ -282,6 +285,7 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
       .hsetnx(socketsKey(tenantId, userId), socketId, 'active')
       .expire(socketsKey(tenantId, userId), PRESENCE_TTL_S)
       .zadd(onlineKey(tenantId), Date.now(), userId)
+      .zrem(leftKey(tenantId), userId)
       .del(graceKey(tenantId, userId))
       .set(seenKey(tenantId, userId), String(Date.now()), 'EX', SEEN_TTL_S)
       .exec();
@@ -325,18 +329,25 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
     const { tenantId, userId } = ctx;
     const key = socketsKey(tenantId, userId);
     const prev = await this.redis.hget(key, socketId);
-    const m = this.redis.multi().hdel(key, socketId);
+    // Everything at once: at no moment is somebody neither here, nor in the grace period, nor gone.
+    // The marker and the time they left say nothing while another device is connected. Last device
+    // gone: we wait out the grace period before saying "offline", so a reload or a flaky network
+    // doesn't flash grey or move the last-seen time. The marker makes every replica answer lookups
+    // with the last published state meanwhile: a page that reloads reads presence before its new
+    // connection is registered, and no push corrects it later because the published state never
+    // changed.
+    const m = this.redis
+      .multi()
+      .hdel(key, socketId)
+      .set(graceKey(tenantId, userId), '1', 'PX', this.offlineGraceMs + 5000)
+      .zadd(leftKey(tenantId), Date.now(), userId)
+      .zremrangebyscore(leftKey(tenantId), '-inf', Date.now() - LEFT_TTL_S * 1000)
+      .expire(leftKey(tenantId), LEFT_TTL_S);
     if (prev && parseDevice(prev).state === 'active')
       m.set(seenKey(tenantId, userId), String(Date.now()), 'EX', SEEN_TTL_S);
     await m.exec();
     if ((await this.redis.hlen(key)) > 0) return void (await this.refresh(tenantId, userId));
     await this.redis.zrem(onlineKey(tenantId), userId);
-    // Last device gone: wait out the grace period before saying "offline", so a reload or a
-    // flaky network doesn't flash grey or move the last-seen time. The marker makes every
-    // replica answer lookups with the last published state meanwhile: a page that reloads
-    // reads presence before its new connection is registered, and no push corrects it later
-    // because the published state never changed.
-    await this.redis.set(graceKey(tenantId, userId), '1', 'PX', this.offlineGraceMs + 5000);
     const k = `${tenantId}:${userId}`;
     clearTimeout(this.offlineTimers.get(k));
     const t = setTimeout(() => {
@@ -378,9 +389,17 @@ export class PresenceService implements OnModuleInit, OnApplicationShutdown {
   async onlineIds(tenantId: string, limit: number): Promise<string[]> {
     const key = onlineKey(tenantId);
     await this.redis.zremrangebyscore(key, '-inf', Date.now() - PRESENCE_TTL_S * 1000);
-    const ids = await this.redis.zrevrange(key, 0, limit - 1);
+    const ids = await this.redis.zrevrange(key, 0, Math.min(limit, 1_000_000) - 1);
     const open = await this.connected(tenantId, ids);
     return ids.filter((u) => open.has(u));
+  }
+
+  /** Who closed their last device since then, and when. Who may know it is up to the caller. */
+  async leftSince(tenantId: string, since: number): Promise<Map<string, number>> {
+    const rows = await this.redis.zrangebyscore(leftKey(tenantId), since, '+inf', 'WITHSCORES');
+    const out = new Map<string, number>();
+    for (let i = 0; i < rows.length; i += 2) out.set(rows[i]!, Number(rows[i + 1]));
+    return out;
   }
 
   /** Which of these people have a connection open now, on any device. */

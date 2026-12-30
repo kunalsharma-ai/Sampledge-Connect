@@ -51,7 +51,8 @@ describe('missions', () => {
       'u',
       'x',
     );
-    expect(all.find((m) => m.id === 'd-easy')?.points ?? 99).toBe(99);
+    // An owner can pay less than the template, never more.
+    expect(all.find((m) => m.id === 'd-easy')?.points ?? 10).toBe(10);
     expect(pickMissions({ ...s, enabled: false }, 'daily', 'u1', '2026-12-17')).toEqual([]);
   });
 });

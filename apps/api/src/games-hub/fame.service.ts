@@ -20,6 +20,7 @@ import {
   type MysteryView,
   type TrophyRoomView,
   type TrophyView,
+  lockFame,
 } from '@sampledge/contracts';
 import { AuditService } from '../audit/audit.service.js';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
@@ -69,9 +70,9 @@ export class FameService {
     const s = await this.db
       .for(tenantId)
       .tenant_settings.findOne({}, { projection: { gameFame: 1, games: 1 } });
-    const cur = s?.gameFame
-      ? (FameSettingsSchema.safeParse(s.gameFame).data ?? DEFAULT_FAME_SETTINGS)
-      : DEFAULT_FAME_SETTINGS;
+    const cur = lockFame(
+      (s?.gameFame && FameSettingsSchema.safeParse(s.gameFame).data) || DEFAULT_FAME_SETTINGS,
+    );
     const games = s?.games ? GamesSettingsSchema.safeParse(s.games).data : null;
     return games && !games.enabled
       ? {
@@ -110,7 +111,7 @@ export class FameService {
 
   async setSettings(ctx: TenantContext, body: unknown) {
     if (!this.isAdmin(ctx)) throw forbidden('Only the workspace owner can change these rules');
-    const next = parse(FameSettingsSchema, body);
+    const next = lockFame(parse(FameSettingsSchema, body));
     const t = this.db.for(ctx.tenantId);
     const cur = await t.tenant_settings.findOne(
       {},
@@ -345,7 +346,7 @@ export class FameService {
     const rows = await this.db
       .for(tenantId)
       .game_scores.aggregate<{ _id: string }>([
-        { $match: { userId, at: { $gte: from, $lt: to } } },
+        { $match: { userId, at: { $gte: from, $lt: to }, real: { $ne: false } } },
         { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$at' } } } },
       ])
       .toArray();

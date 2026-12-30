@@ -1444,7 +1444,11 @@ export class NetworkService {
       fromUserId: me.userId,
       createdAt: { $gt: new Date(Date.now() - 3_600_000) },
     });
-    if (hour >= s.antiSpam.perHour) {
+    // MADP may allow its members fewer than the Console allows everybody.
+    const most = me.panel
+      ? Math.min(s.antiSpam.perHour, (await this.panel.settings()).requestsPerHour)
+      : s.antiSpam.perHour;
+    if (hour >= most) {
       await this.console.flag(me.userId, 'too_fast');
       throw new AppError(
         'FORBIDDEN',

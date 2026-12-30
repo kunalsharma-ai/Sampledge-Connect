@@ -162,6 +162,7 @@ test('every section opens, without an error and without sideways scrolling', asy
     ...['network-home', 'my-calendy', 'journey', 'streaks', 'avatar'],
     ...['celebrations', 'insights', 'games', 'brain', 'reading', 'my-notes', 'learning', 'people'],
     'community-posts',
+    'live-now',
     ...['messages', 'settings', 'profile', 'notifications'],
   ]) {
     await go(page, s);
@@ -936,6 +937,9 @@ test('agreeing to the terms is joining, in one step', async ({ browser }) => {
 });
 
 test('teens, where MADP has them on, get games and no other people', async ({ browser }) => {
+  const early = await enter(browser, 'Tim', LISTS, undefined, false);
+  await expect(early.getByText('Your parent or guardian needs to agree')).toBeVisible();
+  await expect(early.getByRole('checkbox')).toHaveCount(0);
   const page = await enter(browser, 'Tim');
   await expect(page.getByTestId('connect-teen')).toBeVisible();
   await expect(page.getByRole('button', { name: /Network|Messages|Search/ })).toHaveCount(0);

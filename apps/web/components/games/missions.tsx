@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { CalendarClock, Gift, Sparkles, Star, Target, TrendingUp, Trophy } from 'lucide-react';
 import {
+  DEFAULT_MISSION_SETTINGS,
   fmtPct,
   HUB_GAME_BY_ID,
   MISSION_PERIOD_LABELS,
@@ -557,11 +558,16 @@ export function MissionsAdmin() {
             <input
               type="number"
               min={0}
+              max={DEFAULT_MISSION_SETTINGS.monthlyBudget}
               className="rounded-lg border border-border bg-surface px-2 py-1"
               value={draft.monthlyBudget}
               onChange={(e) => set({ monthlyBudget: Number(e.target.value) || 0 })}
             />
           </label>
+          <p className="text-meta text-text-muted">
+            You can make a mission pay less than SampConnect set, not more: points can be used for
+            vouchers.
+          </p>
           <div className="rounded-xl bg-surface-raised p-3">
             <div className="text-label font-semibold">Pin a Game of the Day</div>
             <div className="mt-2 flex flex-wrap items-end gap-2">
@@ -641,7 +647,7 @@ export function MissionsAdmin() {
                   <input
                     type="number"
                     min={0}
-                    max={500}
+                    max={m.points}
                     aria-label={`${m.title} points`}
                     className="w-16 rounded-lg border border-border bg-surface px-1 py-0.5 text-right"
                     value={draft.points[m.id] ?? m.points}
