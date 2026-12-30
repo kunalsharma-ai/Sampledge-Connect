@@ -589,17 +589,21 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
    * Fetched when somebody first looks, then kept: the publisher never sees a reader. Only a picture
    * that came with an article under a free licence has an id here, so nothing else can be fetched.
    */
-  async picture(id: string): Promise<{ type: string; data: Buffer } | null> {
+  /** Who asks at the same moment shares the look into the store too, so a picture is fetched once. */
+  picture(id: string): Promise<{ type: string; data: Buffer } | null> {
+    let got = this.fetching.get(id);
+    if (!got) {
+      got = this.stored(id).finally(() => this.fetching.delete(id));
+      this.fetching.set(id, got);
+    }
+    return got;
+  }
+  private async stored(id: string) {
     const d = await this.c.pictures.findOne({ _id: id });
     if (!d) return null;
     if (d.data) return { type: d.type, data: Buffer.from(d.data.buffer) };
     if (d.tries >= 3 && d.triedAt && Date.now() - d.triedAt.getTime() < DAY) return null;
-    let got = this.fetching.get(id);
-    if (!got) {
-      got = this.take(id, d.url).finally(() => this.fetching.delete(id));
-      this.fetching.set(id, got);
-    }
-    return got;
+    return this.take(id, d.url);
   }
   private readonly fetching = new Map<string, Promise<{ type: string; data: Buffer } | null>>();
   private async take(id: string, url: string) {
