@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   APPEARANCE_PRESETS,
+  appFont,
   appIconById,
   chatDisplayOf,
   type Appearance,
@@ -368,6 +369,20 @@ export default function AppearanceScreen() {
           </Glass>
         </Section>
 
+        <Section title="Font">
+          <Pressable
+            onPress={() => router.push('/settings/font' as Href)}
+            accessibilityRole="button"
+            accessibilityLabel={`Font: ${appFont(appearance.font).name}`}
+            testID="open-fonts"
+            style={styles.fontRow}
+          >
+            <Text style={{ flex: 1 }}>{appFont(appearance.font).name}</Text>
+            <Text variant="label" tone="accent">
+              {t('Choose a font')}
+            </Text>
+          </Pressable>
+        </Section>
         <Section title="Text size">
           <Segmented
             value={appearance.fontSize ?? 'medium'}
@@ -571,6 +586,7 @@ export default function AppearanceScreen() {
               custom: null,
               density: null,
               fontSize: null,
+              font: null,
               bubbleStyle: null,
               corners: null,
               motion: null,
@@ -817,5 +833,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   sample: { paddingHorizontal: 12, paddingVertical: 8, maxWidth: '70%' },
+  fontRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   reset: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: space.sm },
 });

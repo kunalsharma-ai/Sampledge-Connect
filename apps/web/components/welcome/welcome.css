@@ -246,7 +246,7 @@
   text-align: center;
   font-size: clamp(11px, 1.4vw, 13px);
   line-height: 16px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--wg-soft);
 }
 .wg-spark {
@@ -454,7 +454,7 @@
 .wg-hello,
 .wg-finale {
   font-family: var(--font-display, inherit);
-  font-weight: 700;
+  font-weight: 500;
   line-height: 1.15;
   letter-spacing: -0.025em;
   text-wrap: balance;
@@ -513,7 +513,7 @@
   border: 1px solid var(--wg-edge);
   background: var(--wg-glass);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 20px;
   animation: wg-chip 0.5s 1s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
 }
@@ -540,7 +540,7 @@
   background: var(--wg-glass);
   color: inherit;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
 }
 .wg-controls button:hover {

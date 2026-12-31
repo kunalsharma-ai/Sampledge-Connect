@@ -2,6 +2,7 @@
 @import '@sampledge/design-tokens/themes.css';
 @import '@sampledge/design-tokens/tailwind.css';
 @import '@sampledge/ui/styles.css';
+@import './fonts.css';
 @import './sections.css';
 @import './jobs.css';
 @import './iconverse.css';
@@ -11,6 +12,13 @@
 @import './network.css';
 
 @source '../node_modules/@sampledge/ui/dist';
+
+/* Bold in a text is medium too, also in the letters of the device. */
+@layer base {
+  :is(b, strong, th) {
+    font-weight: 500;
+  }
+}
 
 body {
   min-height: 100dvh;
@@ -347,6 +355,8 @@ svg {
   /* follows the app theme (each theme sets color-scheme) */
   --sc-l: light-dark(#0f9a6e, #27ce95);
   letter-spacing: -0.035em;
+  /* Part of the logo: it keeps its own letters. */
+  font-family: var(--sc-font-device);
 }
 .sc-wordmark__mark {
   width: 1.3em;
@@ -2678,7 +2688,7 @@ img[data-broken] {
   border-radius: 999px;
   padding: 4px 14px;
   color: #fff;
-  font-weight: 700;
+  font-weight: 500;
   white-space: nowrap;
   animation-name: sc-side-name;
 }

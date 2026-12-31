@@ -58,6 +58,25 @@ Settings → Appearance & Personalisation (web studio; phone More → Appearance
 
 The web applies these without a reload as attributes on `<html>` (`data-density`, `data-bubblestyle`, `data-corners`, `data-motion`, `data-sidebar`, `data-effects`) and a root font size. The phone applies text size in `Text`, bubble shapes in `MessageBubble`, reduced motion in `ThemeProvider`.
 
+## The font
+
+Everything is in **Poppins**, and nothing looks bold: 500 is the heaviest weight, also where a style asks for more. Settings
+→ Appearance → Font offers 65 fonts (`appearance.font`; empty is Poppins, `device` is the device's own), in the full app, in
+the panels and on the phone. Only the picked font is downloaded, from our own server, never from another site.
+
+- **The list** is `APP_FONTS` in contracts. To add a font, add its name to `scripts/app-fonts.py` and run it: it makes the
+  files in `apps/web/public/fonts/app` and the list. Fonts with small letters get a `scale`, so that every font looks
+  equally large. All have the SIL Open Font License.
+- **Web:** `--sc-app-font` on `<html>` goes in front of Poppins (`applyPrefsToDocument`, and before the first paint
+  `themeInitScript`). Poppins itself is in `app/fonts.css`; its 500 file also answers for every heavier weight, so a browser
+  never thickens the letters itself. Tailwind's `font-semibold` to `font-black` are all 500.
+- **Phone:** Poppins is inside the app (`assets/fonts`, a new native build). `ui/reactNative.js` stands in for
+  `react-native` everywhere (metro.config.js) and gives every `Text` and `TextInput` the family for its weight, so screens
+  only set a weight and never a family. Another font comes from the workspace's site, and the app stays in what it has until
+  the font is there.
+- What keeps letters of its own: the SampConnect wordmark, code, book covers and pages, Creative Studio, e-mails and PDFs.
+- Scripts a font lacks (Arabic, Tamil...) use the device's font.
+
 Festive looks around festivals and the greeting when the app opens have their own tab there:
 [occasion-themes.md](occasion-themes.md).
 
