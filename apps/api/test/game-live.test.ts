@@ -308,8 +308,9 @@ describe('live games', () => {
   it.each(DUEL_IDS)(
     '%s: two play it to the end, and who only stands there loses',
     async (game) => {
-      // One round is left, so that all of them are quick.
-      const each = { bladeduel: 2, skyjoust: 4, headfootball: 4 }[game as string] ?? 1;
+      // One round is left, so that nearly all of them are quick.
+      // Head Football needs two goals: one alone may be an own goal, as in the real game.
+      const each = { bladeduel: 2, skyjoust: 4, headfootball: 3 }[game as string] ?? 1;
       const { id, seat } = await start(game, {
         scores: [each, each],
         // These two always run to the end of their clock.

@@ -308,6 +308,22 @@ describe('live games', () => {
     }, 0);
     expect(won, g).toBeGreaterThanOrEqual(3);
   });
+  it('head football: the best computer does not lose to somebody who stands still', () => {
+    for (let i = 0; i < 40; i++) {
+      const me = i % 2;
+      const s = liveCreate('headfootball', { score: [3, 3] });
+      s.t = i * 97;
+      let was = NONE;
+      while (s.phase !== 'over' && s.t < 30_000) {
+        const p = liveBot('headfootball', s, me, 'impossible', was);
+        const go = { ...p, hit: p.b & ~was.b };
+        const still = { ...NONE, hit: 0 };
+        liveStep('headfootball', s, me ? [still, go] : [go, still]);
+        was = p;
+      }
+      expect(s.won, `match ${i}`).toBe(me);
+    }
+  });
   it.each([...LIVE_GAMES])('%s: is small on the way', (g) => {
     expect(JSON.stringify(livePack(match(g, ['medium', 'medium']).s)).length).toBeLessThan(1_050);
   });

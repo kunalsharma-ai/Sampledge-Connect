@@ -1438,7 +1438,7 @@ const GUIDE: Record<string, Entry> = {
     win: 'First to five goals, or more goals after 90 seconds. Level: the next goal wins.',
     time: '90 seconds, and 30 more when it is level.',
     tips: [
-      'Stay behind the ball. In front of it you can only watch.',
+      'Stay behind the ball. When it is past you, run back and kick: the heel gets it too.',
       'Jump at a high ball: a header while you rise goes far.',
       'You have three seconds for the kick after K.',
     ],

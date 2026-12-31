@@ -16,6 +16,7 @@ export const FOOT = {
   head: 17,
   r: 9.5,
   v: 74,
+  save: 96,
   jump: 128,
   g: 330,
   ballG: 190,
@@ -27,6 +28,9 @@ export const FOOT = {
   /** What the power shot needs. */
   full: 100,
   pause: sec(1.7),
+  /** The most a body gives the ball towards its own goal. */
+  nudge: 26,
+  heel: 14,
 } as const;
 export interface Footballer {
   x: number;
@@ -96,7 +100,9 @@ export const headfootball: DuelRules<FootballState> = {
       r.stun = less(r.stun);
       r.power = Math.min(FOOT.full, r.power + 0.13);
       const x = r.stun ? 0 : clamp(p.x, -1, 1);
-      r.vx += (x * FOOT.v - r.vx) * (r.y > 0 ? 0.09 : 0.24);
+      // Back to the own goal, behind the ball, they run faster: it can still be saved.
+      const save = x * (i ? -1 : 1) < 0 && (b.x - r.x) * (i ? -1 : 1) < -6;
+      r.vx += (x * (save ? FOOT.save : FOOT.v) - r.vx) * (r.y > 0 ? 0.09 : 0.24);
       r.x = clamp(r.x + r.vx / LIVE_HZ, 8, FOOT.w - 8);
       if (p.hit & LIVE_BTN.jump && r.y <= 0 && !r.stun) {
         r.vy = FOOT.jump;
@@ -117,7 +123,7 @@ export const headfootball: DuelRules<FootballState> = {
     const [a, z] = s.p as [Footballer, Footballer];
     if (Math.abs(a.y - z.y) < 20) apart(a, z, 15, 8, FOOT.w - 8);
     b.vy -= (s.burn ? 40 : FOOT.ballG) / LIVE_HZ;
-    b.vx *= 0.9985;
+    b.vx *= 0.997;
     b.x += b.vx / LIVE_HZ;
     b.y += b.vy / LIVE_HZ;
     if (b.y < FOOT.ball) {
@@ -142,19 +148,21 @@ export const headfootball: DuelRules<FootballState> = {
       }
       if (deep < FOOT.ball) {
         b.x = side > 0 ? FOOT.ball : FOOT.w - FOOT.ball;
-        b.vx = side * Math.abs(b.vx) * 0.75;
+        b.vx = side * Math.abs(b.vx) * 0.42;
         fx(s, 'wall', b.x, b.y);
       }
     } else if (deep < FOOT.goal && b.y > FOOT.bar - FOOT.ball && b.vy > 0) b.vy *= -0.5;
     s.p.forEach((r, i) => {
       const dir = i ? -1 : 1;
       const mine = s.fire === i && s.burn > 0;
-      // The foot: in front, low.
+      // The foot: in front, low; the heel gets a ball that is just behind.
       const fx0 = (b.x - r.x) * dir;
       const low = b.y - r.y;
-      if (r.kick > 3 && fx0 > -5 && fx0 < 19 && low > -4 && low < 19 && !mine) {
+      if (r.kick > 3 && fx0 > -FOOT.heel && fx0 < 19 && low > -4 && low < 19 && !mine) {
         const hot = r.hot > 0;
         const up = clamp(low / 17, 0, 1);
+        // From the heel it comes round to the front, not into the own back.
+        if (fx0 < 12) b.x = r.x + dir * 12;
         b.vx = dir * (hot ? 262 : 142 + Math.abs(r.vx) * 0.35);
         b.vy = hot ? 34 : 62 + up * 62;
         r.kick = 3;
@@ -167,7 +175,7 @@ export const headfootball: DuelRules<FootballState> = {
       }
       // Head and body push the ball off.
       for (const [h, size, back] of [
-        [FOOT.head, FOOT.r, 0.92],
+        [FOOT.head, FOOT.r, 0.7],
         [6, 5.6, 0.55],
       ] as const) {
         const dx = b.x - r.x;
@@ -194,8 +202,11 @@ export const headfootball: DuelRules<FootballState> = {
         b.y = Math.max(FOOT.ball, r.y + h + ny * room);
         const rel = (b.vx - r.vx) * nx + (b.vy - r.vy) * ny;
         if (rel >= 0) continue;
+        const was = b.vx;
         b.vx -= (1 + back) * rel * nx;
         b.vy -= (1 + back) * rel * ny;
+        // Running back into the ball only nudges it: nobody shoots at their own goal by accident.
+        if (b.vx * dir < 0 && nx * dir < 0) b.vx = -dir * Math.min(Math.abs(b.vx), Math.max(-was * dir, FOOT.nudge)); // prettier-ignore
         if (h === FOOT.head) b.vy += r.vy > 20 ? 26 : 12;
         if (rel < -30) fx(s, 'hit', b.x, b.y);
       }
@@ -250,17 +261,23 @@ export const headfootball: DuelRules<FootballState> = {
     // Late: first behind it.
     if (bx < mx - 2) want = bx - 16;
     // The good ones stay home when the ball is far away and comes back.
-    if (k > 2 && bx > 128 && bv < 10) want = Math.min(want, 78);
+    if (k > 2 && bx > 128 && bv < -8) want = Math.min(want, 78);
+    // A high one comes back off the wall: they wait for it in the middle.
+    if (k > 1 && bx > 140 && q.y > FOOT.bar) want = Math.min(want, 112);
     want = Math.max(want, 16);
     const x = clamp((want - mx) / 7, -1, 1) * dir;
     const front = bx - mx;
     const low = q.y - me.y;
     let b = 0;
-    if (front > -6 && front < 20 + Math.max(0, -bv) * 0.05 && low < 21 && c < 0.24 + smart * 0.75) b |= LIVE_BTN.punch; // prettier-ignore
+    if (front > 1 - FOOT.heel && front < 20 + Math.max(0, -bv) * 0.05 && low < 21 && c < 0.24 + smart * 0.75) b |= LIVE_BTN.punch; // prettier-ignore
     if (me.y <= 0 && Math.abs(front) < 17 && q.y > 27 && q.y < 58 && q.vy < 45 && c < 0.12 + smart * 0.6) b |= LIVE_BTN.jump; // prettier-ignore
+    // The other one stands in the way: over them.
+    const gap = (o.x - me.x) * Math.sign(x);
+    if (me.y <= 0 && Math.abs(x) > 0.5 && gap > 0 && gap < 19 && o.y < 8 && c < 0.1 + smart * 0.6) b |= LIVE_BTN.jump; // prettier-ignore
     if (s.burn && s.fire !== seat && c < smart * 0.7 && me.y <= 0) b |= LIVE_BTN.jump;
     if (me.power >= FOOT.full && c < 0.08 + smart * 0.4 && front > 0 && front < 45 && flip(o.x) < 175) b |= LIVE_BTN.bolt; // prettier-ignore
-    return { x, y: 0, b };
+    // A button is let go before it is pressed again.
+    return { x, y: 0, b: b & ~prev.b };
   },
   spots: (s) => [...s.p, s.b],
   pad: (s, i) => ({ x: clamp(s.p[i]!.vx / FOOT.v, -1, 1), y: 0, b: 0 }),
