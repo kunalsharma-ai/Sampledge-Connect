@@ -86,7 +86,7 @@ import { withSection } from '../../../ui/section';
 const isClassic = (k: string): k is GameKind => (GAME_KINDS as readonly string[]).includes(k);
 
 /** Live games whose buttons leave the corner free, not the middle. */
-const CORNER_CHAT = ['puckclash', 'tagtitans', 'monstermash'];
+const CORNER_CHAT = ['puckclash', 'tagtitans', 'monstermash', 'tugtitans'];
 
 /** A multiplayer game room on the phone: waiting room, live game and result (docs/games-hub.md). */
 function RoomScreen() {

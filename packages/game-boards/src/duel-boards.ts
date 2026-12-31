@@ -1,7 +1,8 @@
 /** What each duel puts on the page: its picture, its buttons and its keys (docs/games-duels.md). */
-import { BTN_MORE, LIVE_BTN, type DuelId, type DuelState, type JoustState } from '@sampledge/contracts'; // prettier-ignore
+import { BTN_MORE, LIVE_BTN, type DuelId, type DuelState, type FootballState, type JoustState } from '@sampledge/contracts'; // prettier-ignore
 import type { LivePaint, PaintOptions } from './live-paint.js';
 import { bladePaint, monsterPaint, tagPaint } from './duel-paint-side.js';
+import { footballPaint, orbitPaint, paintPaint, tugPaint } from './duel-paint-team.js';
 import { dodgePaint, fortPaint, joustPaint, tankPaint, wizardPaint } from './duel-paint-field.js';
 
 export interface DuelBoard {
@@ -10,6 +11,8 @@ export interface DuelBoard {
   paint(o: PaintOptions): LivePaint;
   /** Moves in every direction: a stick on phones. */
   stick?: boolean;
+  /** Nowhere to go: no arrows under the picture. */
+  still?: boolean;
   /** One round only. */
   single?: boolean;
   /** Under the picture on phones: text, name, look, button. */
@@ -143,5 +146,61 @@ export const DUEL_BOARDS: Record<DuelId, DuelBoard> = {
     map: FREE,
     keys: [['a', punch], ['b', guard], ['c', bolt], ['e', bolt]],
     hint: 'Arrows or W A S D run · hold Space, let go to throw · K catch · L dash',
+  },
+  tugtitans: {
+    name: ['Tug Titans', 'A rope over a mud pit'],
+    paint: tugPaint,
+    still: true,
+    buttons: [
+      ['Dig in', 'Dig in', '', guard],
+      ['Heave', 'Great heave', 'hot', bolt],
+      ['Pull', 'Pull on the beat', 'main', punch],
+    ],
+    map: { ...FREE, l: 'd', shift: 'd' },
+    keys: [['a', punch], ['b', bolt], ['d', guard]],
+    hint: 'Space or J pull when the marks meet · hold L or ↓ dig in · K heave',
+  },
+  orbitduel: {
+    name: ['Orbit Duel', 'Space round a planet'],
+    paint: orbitPaint,
+    stick: true,
+    buttons: [
+      ['Seeker', 'Seeker', 'hot', bolt],
+      ['Shield', 'Shield', '', guard],
+      ['Fire', 'Fire', 'main wide', punch],
+    ],
+    map: FREE,
+    keys: [['a', punch], ['b', bolt], ['c', guard], ['e', guard]],
+    hint: 'Arrows or W A S D fly · hold Space fire · K seeker · L shield',
+  },
+  paintwars: {
+    name: ['Paint Wars', 'The floor, seen from above'],
+    paint: paintPaint,
+    stick: true,
+    single: true,
+    buttons: [
+      ['Bomb', 'Paint bomb', 'hot wide', bolt],
+      ['Spray', 'Spray', 'main wide', punch],
+    ],
+    map: { ...FREE, l: 'b' },
+    keys: [['a', punch], ['b', bolt]],
+    hint: 'Arrows or W A S D run and paint · hold Space spray · K paint bomb',
+  },
+  headfootball: {
+    name: ['Head Football', 'A small pitch with two goals'],
+    paint: footballPaint,
+    single: true,
+    buttons: [
+      ['Jump', 'Jump', '', jump],
+      ['Power', 'Power shot', 'hot', bolt],
+      ['Kick', 'Kick', 'main wide', punch],
+    ],
+    map: FREE,
+    keys: [['a', punch], ['b', bolt], ['u', jump]],
+    hint: '← → run · ↑ jump · Space or J kick · K power shot, then kick',
+    say: (s) => {
+      const f = s as FootballState;
+      return f.rest && f.last !== null ? 'Goal!' : f.gold && f.left > 1620 ? 'Next goal wins!' : '';
+    },
   },
 }; // prettier-ignore

@@ -162,7 +162,12 @@ const CSS = `
 .gb-live-stick{width:132px;height:132px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#f8fafc,#cbd5e1);box-shadow:inset 0 0 0 3px #94a3b8,0 4px 0 #94a3b8;position:relative;touch-action:none}
 .gb-live-stick i{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#a5b4fc,#4338ca);box-shadow:0 5px 12px rgba(15,23,42,.4)}
 .gb-live-pad .big{width:132px;height:132px;border-radius:50%!important;font-size:20px!important}
-.gb-live-pad .wide{grid-column:1/-1}
+/* The corner stays free for the chat button. */
+.gb-live-pad.still{padding-right:54px}
+.gb-live-pad.still>div:first-child{display:none}
+.gb-live-pad.still>div{flex:1;grid-template-columns:1fr 1fr 1.7fr}
+.gb-live-pad.still button{height:84px}
+.gb-live-pad .wide{grid-column:1/-1;min-width:124px}
 .gb-live-pad>.three{grid-template-columns:repeat(3,1fr);gap:7px}
 .gb-live-pad>.three button{min-width:0;width:100%;padding:0 3px;font-size:13px!important}
 .gb-live-pad>.three{flex:0 1 176px;min-width:0}
@@ -383,7 +388,7 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
         move.addEventListener(t, drag);
       if (!own) acts.append(key('Dash', 'Dash', 'main big', btn(LIVE_BTN.punch)));
     } else {
-      move.append(key('◀', 'Left', 'go', go(-1)), key('▶', 'Right', 'go', go(1)));
+      if (!own?.still) move.append(key('◀', 'Left', 'go', go(-1)), key('▶', 'Right', 'go', go(1)));
       if (own) {
         // Below, the same for all duels.
       } else if (race)
@@ -404,6 +409,7 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
       for (const [text, label, cls, bit] of own.buttons)
         acts.append(key(text, label, cls, btn(bit)));
     }
+    if (own?.still) pad.classList.add('still');
     pad.append(move, acts);
     const hint = own
       ? own.hint

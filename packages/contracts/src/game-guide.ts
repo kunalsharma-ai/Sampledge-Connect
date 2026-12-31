@@ -1383,6 +1383,66 @@ const GUIDE: Record<string, Entry> = {
       'There are three balls. Holding two on your side means the other one can only wait.',
     ],
   },
+  tugtitans: {
+    goal: 'Drag the ribbon over your own flag, twice.',
+    controls: [
+      'Pull: Space or J, when the two marks meet in the green. Dig in: hold L or ↓. Great heave: K.',
+      'On a phone: three buttons under the picture.',
+    ],
+    scoring: ['Every round won counts 1.'],
+    win: 'Win two rounds. When the time is up, the side the ribbon hangs on takes the round.',
+    time: '40 seconds a round, at most three rounds. The beat gets quicker.',
+    tips: [
+      'Perfect pulls in a row pull harder each time.',
+      'Heave while the other one slips, never while they are dug in.',
+      'Is their power full? Dig in between two beats.',
+    ],
+  },
+  orbitduel: {
+    goal: 'Hit the other ship four times, twice.',
+    controls: [
+      'Fly: the arrow keys or W A S D. Fire: hold Space or J. Seeker: K. Shield: L.',
+      'On a phone: the stick on the left and three buttons.',
+    ],
+    scoring: ['Every round won counts 1.'],
+    win: 'Win two rounds. When the time is up, more hearts win the round.',
+    time: '50 seconds a round, at most three rounds.',
+    tips: [
+      'You keep flying without the motor. Push sideways to stay up, not away from the planet.',
+      'Shots bend: aim past the planet to hit somebody behind it.',
+      'The shield sends shots back. Wait for the seeker, then raise it.',
+    ],
+  },
+  paintwars: {
+    goal: 'Have more floor in your colour when the time is up.',
+    controls: [
+      'Run: the arrow keys or W A S D. Spray: hold Space or J. Paint bomb: K, when the bar is full.',
+      'On a phone: the stick on the left and two buttons.',
+    ],
+    scoring: ['The score is how much of the floor is yours, in percent.'],
+    win: 'More floor after one minute.',
+    time: 'One minute.',
+    tips: [
+      'Paint over the other colour: that counts twice, you gain and they lose.',
+      'Spray fills up faster while you stand on your own colour.',
+      'Keep the bomb for the last ten seconds, or for when they are close.',
+    ],
+  },
+  headfootball: {
+    goal: 'Score more goals than the other big head.',
+    controls: [
+      'Run: ← → or A D. Jump: ↑ or W. Kick: Space or J. Power shot: K, then kick.',
+      'On a phone: two arrows and three buttons.',
+    ],
+    scoring: ['Every goal counts 1.'],
+    win: 'First to five goals, or more goals after 90 seconds. Level: the next goal wins.',
+    time: '90 seconds, and 30 more when it is level.',
+    tips: [
+      'Stay behind the ball. In front of it you can only watch.',
+      'Jump at a high ball: a header while you rise goes far.',
+      'You have three seconds for the kick after K.',
+    ],
+  },
   gridrivals: {
     goal: 'Be the first over the line after three laps.',
     controls: [

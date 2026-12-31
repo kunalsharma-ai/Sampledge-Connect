@@ -800,6 +800,10 @@ test('every live game can be played with the computer', async ({ browser, isMobi
     ['Fort Fight', /^\d:\d\d$/],
     ['Monster Mash', /^\d:\d\d$/],
     ['Dodge Storm', /^\d:\d\d$/],
+    ['Tug Titans', /^\d:\d\d$/],
+    ['Orbit Duel', /^\d:\d\d$/],
+    ['Paint Wars', /^\d:\d\d$/],
+    ['Head Football', /^\d:\d\d$/],
   ] as const) {
     await a.goto('/app?s=games');
     await a

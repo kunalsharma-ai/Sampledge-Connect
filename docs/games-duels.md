@@ -1,6 +1,6 @@
-# The eight duels
+# The live duels
 
-Fighting games for two on the live engine (docs/games-live.md). Two people play them through Find an
+Games for two on the live engine (docs/games-live.md). Two people play them through Find an
 opponent, a room code or a challenge; one person plays them with the computer on six levels. They are
 in the full app, the panels and the phone app from the same code.
 
@@ -20,7 +20,8 @@ in the full app, the panels and the phone app from the same code.
 - Rules and computers: `packages/contracts/src/games-duel-<name>.ts`, one file a game, on
   `games-duel-kit.ts`; the list is `DUELS` in `games-duels.ts`, the ids `DUEL_IDS` in
   `games-live-base.ts`. Equal steps, 60 a second, no chance that both sides don't share.
-- Pictures: `duel-paint-side.ts`, `duel-paint-field.ts`, `duel-art.ts` in `packages/game-boards`;
+- Pictures: `duel-paint-side.ts`, `duel-paint-field.ts`, `duel-paint-team.ts`,
+  `duel-art.ts` in `packages/game-boards`;
   buttons, keys and hints: `DUEL_BOARDS` in `duel-boards.ts`. Everything is drawn in code.
 - Card, guide and card picture: `games-hub.ts`, `game-guide.ts`, `games-art.ts`.
 

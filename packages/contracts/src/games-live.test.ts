@@ -21,12 +21,16 @@ import {
   gridStep,
   gridTrack,
   isDuel,
+  paintTiles,
   liveBot,
   liveCreate,
   liveOut,
   livePack,
   liveStep,
   liveWinners,
+  type FootballState,
+  type PaintState,
+  type TugState,
   type BotsState,
   type GridState,
   type LiveGameId,
@@ -193,6 +197,38 @@ describe('live games', () => {
     expect(play(punch, guard, 2)).toEqual([5, 5]);
     expect(play(bolt, guard, 2)).toEqual([5, 4]);
     expect(play(bolt, punch, 0)).toEqual([4, 5]);
+  });
+  it('tug titans: a pull on the beat moves the rope, one beside it makes you slip', () => {
+    const pull = (at: number) => {
+      const s = liveCreate('tugtitans') as unknown as TugState;
+      s.phase = 'play';
+      for (let n = 1; n <= at; n++)
+        liveStep('tugtitans', s as never, [
+          { ...NONE, hit: n === at ? LIVE_BTN.punch : 0 },
+          { ...NONE, hit: 0 },
+        ]);
+      return s;
+    };
+    expect(pull(33).v).toBeLessThan(-5);
+    expect(pull(10)).toMatchObject({ v: 0, p: [{ how: 0 }, {}] });
+  });
+  it('paint wars: the floor is packed without losing a tile, and goes on after a break', () => {
+    const s = liveCreate('paintwars', { score: [30, 12] }) as unknown as PaintState;
+    const t = paintTiles(s.g);
+    expect(t.filter((x) => x === '#')).toHaveLength(20);
+    expect(Math.round((t.filter((x) => x === '0').length / 396) * 100)).toBe(30);
+    expect(Math.round((t.filter((x) => x === '1').length / 396) * 100)).toBe(12);
+  });
+  it('head football: a goal counts once, and they start again', () => {
+    const s = liveCreate('headfootball') as unknown as FootballState;
+    s.phase = 'play';
+    Object.assign(s.b, { x: 180, y: 12, vx: 150, vy: 0 });
+    Object.assign(s.p[1]!, { x: 60 });
+    Object.assign(s.p[0]!, { x: 20 });
+    for (let n = 0; n < 150; n++) liveStep('headfootball', s as never, []);
+    expect(s.score).toEqual([1, 0]);
+    expect(s.rest).toBe(0);
+    expect(s.p[1]!.x).toBeGreaterThan(130);
   });
   it('duels: a stronger computer wins more often than the one below it', () => {
     for (const g of DUEL_IDS) {
