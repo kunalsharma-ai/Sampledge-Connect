@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { MonitorOff, PersonStanding, RotateCw } from 'lucide-react';
+import { Monitor, PersonStanding, RotateCw } from 'lucide-react';
 import { useT } from '@sampledge/i18n/react';
 import { Button, useToast } from '@sampledge/ui';
 import { useProfileViewer } from '../profile/profile-viewer';
@@ -30,7 +30,7 @@ export function No3dNotice({ mine, onBack }: { mine: boolean; onBack: () => void
       className="flex flex-col gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-4 sm:p-5"
     >
       <div className="flex items-start gap-3">
-        <MonitorOff className="mt-0.5 size-6 shrink-0" aria-hidden />
+        <Monitor className="mt-0.5 size-6 shrink-0" aria-hidden />
         <div className="min-w-0">
           <h2 className="text-title font-bold">{t('3D is off on this device')}</h2>
           <p className="mt-1 text-small">
