@@ -13,6 +13,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Button } from '../../components/Button';
 import { ChessTable } from '../../components/games/CanvasBoard';
+import { FullViewBars, FullViewButton, fullContent } from '../../components/games/FullView';
+import { useFullView } from '../../lib/fullView';
 import { Board } from '../../components/games/GameCard';
 import { ClassicTable } from '../../components/games/ClassicTable';
 import { SceneView } from '../../components/games/SceneView';
@@ -46,6 +48,7 @@ function Local() {
     }) as unknown;
   };
   const [g, setG] = useState<unknown>(begin);
+  const [full] = useFullView();
   const [n, setN] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const outcome = rules.outcome(g as never);
@@ -74,12 +77,16 @@ function Local() {
   };
   const view = rules.view(g as never, turn);
   return (
-    <Screen edges={['bottom']}>
+    <Screen edges={full ? ['top', 'bottom'] : ['bottom']}>
       <Stack.Screen options={{ title: game.title }} />
+      <FullViewBars />
       <ScrollView
-        contentContainerStyle={{ padding: space.md, gap: space.md, paddingBottom: 80 }}
+        contentContainerStyle={
+          full ? fullContent : { padding: space.md, gap: space.md, paddingBottom: 80 }
+        }
         testID="local-runner"
       >
+        <FullViewButton style={{ alignSelf: 'flex-end' }} />
         <Text variant="title" style={{ textAlign: 'center' }}>
           {!outcome
             ? `${names[turn]}’s turn`

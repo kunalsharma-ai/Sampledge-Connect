@@ -3,6 +3,13 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { LiveBoard } from '../../components/games/CanvasBoard';
+import {
+  FullViewBars,
+  FullViewButton,
+  fullBoard,
+  fullContent,
+} from '../../components/games/FullView';
+import { useFullView } from '../../lib/fullView';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { radius, space } from '../../theme/themes';
@@ -15,14 +22,16 @@ function Practice() {
   const { theme } = useTheme();
   const c = theme.colors;
   const { height } = useWindowDimensions();
+  const [full] = useFullView();
   const [level, setLevel] = useState<Difficulty>('easy');
   const [scrollOn, setScrollOn] = useState(true);
   if (!isLiveGame(game)) return null;
   return (
-    <Screen edges={['bottom']}>
+    <Screen edges={full ? ['top', 'bottom'] : ['bottom']}>
       <Stack.Screen options={{ title: `${HUB_GAME_BY_ID[game]!.title}: practice` }} />
+      <FullViewBars />
       <ScrollView
-        contentContainerStyle={{ padding: space.lg, gap: space.md }}
+        contentContainerStyle={full ? fullContent : { padding: space.lg, gap: space.md }}
         scrollEnabled={scrollOn}
         testID="live-practice"
       >
@@ -47,16 +56,19 @@ function Practice() {
               </Text>
             </Pressable>
           ))}
+          <FullViewButton style={{ marginLeft: 'auto' }} />
         </View>
-        <LiveBoard
-          key={level}
-          game={game}
-          seat={0}
-          names={practiceNames(game)}
-          practice={level}
-          maxHeight={Math.round(height * 0.58)}
-          onHold={(on) => setScrollOn(!on)}
-        />
+        <View style={full && fullBoard}>
+          <LiveBoard
+            key={`${level}:${full}`}
+            game={game}
+            seat={0}
+            names={practiceNames(game)}
+            practice={level}
+            maxHeight={Math.round(height * (full ? 0.74 : 0.58))}
+            onHold={(on) => setScrollOn(!on)}
+          />
+        </View>
         <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
           Practice doesn’t count for SampCoins or rankings.
         </Text>

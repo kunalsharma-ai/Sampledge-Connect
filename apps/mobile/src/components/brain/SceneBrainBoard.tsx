@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
-import { ScrollView } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useBrainRun, useTicker } from '../../lib/brain';
 import { space } from '../../theme/themes';
+import { useFullView } from '../../lib/fullView';
+import { fullBoard, fullContent } from '../games/FullView';
 import { SceneView } from '../games/SceneView';
 import { RunFrame } from './BrainBits';
 import type { BrainBoardProps } from './MathBoard';
@@ -25,17 +27,20 @@ export function SceneBrainBoard({ game, difficulty, variant, onExit }: BrainBoar
     );
     return () => clearTimeout(id);
   });
+  const [full] = useFullView();
   return (
     <RunFrame game={game} difficulty={difficulty} run={run} onExit={onExit}>
-      <ScrollView contentContainerStyle={{ padding: space.lg }}>
+      <ScrollView contentContainerStyle={full ? fullContent : { padding: space.lg }}>
         {scene ? (
-          <SceneView
-            game={game.id}
-            scene={scene}
-            disabled={!playing}
-            now={run.now}
-            onAction={(a) => run.act((a ?? {}) as Record<string, unknown>)}
-          />
+          <View style={full && fullBoard}>
+            <SceneView
+              game={game.id}
+              scene={scene}
+              disabled={!playing}
+              now={run.now}
+              onAction={(a) => run.act((a ?? {}) as Record<string, unknown>)}
+            />
+          </View>
         ) : null}
       </ScrollView>
     </RunFrame>

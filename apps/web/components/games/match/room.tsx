@@ -491,12 +491,15 @@ export function MatchChat({
   setRoom,
   onOpenChange,
   onBlocked,
+  full,
 }: {
   room: RoomView;
   me: string;
   setRoom: SetRoom;
   onOpenChange?: (open: boolean) => void;
   onBlocked: () => void;
+  /** The game goes into full view: the chat closes, its button stays. */
+  full?: boolean;
 }) {
   const api = useGamesApi();
   const { toast } = useToast();
@@ -526,6 +529,10 @@ export function MatchChat({
     onOpenChange?.(open);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  React.useEffect(() => {
+    if (full) setOpen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [full]);
   const end = React.useRef<HTMLDivElement>(null);
   const newest = m.chat[m.chat.length - 1];
   const known = React.useRef(newest?.id);

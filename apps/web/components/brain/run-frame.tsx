@@ -2,7 +2,7 @@
 import { AnimatedLogo } from '../brand';
 import * as React from 'react';
 import { PointsNote } from '../rewards/policy';
-import { ArrowLeft, Maximize2, Minimize2, RotateCcw, Trophy, Medal } from 'lucide-react';
+import { ArrowLeft, RotateCcw, Trophy, Medal } from 'lucide-react';
 import {
   computerScore,
   BRAIN_CATEGORY_BY_ID,
@@ -14,7 +14,8 @@ import {
 } from '@sampledge/contracts';
 import { Button, StateView, cn } from '@sampledge/ui';
 import { ComputerContext, type BrainRun } from '@/lib/brain';
-import { FULL_SCREEN, usePlayScreen } from '@/lib/play-screen';
+import { FULL_SCREEN, useEscapeFull, useGrowScreen, usePlayScreen } from '@/lib/play-screen';
+import { FullViewButton } from '../games/play-view';
 import { useShortcut } from '@/lib/shortcuts';
 import { CategoryBackdrop } from './patterns';
 import './brain.css';
@@ -91,6 +92,9 @@ export function RunFrame<S>({
 
   const screen = usePlayScreen();
   useShortcut('game.fullscreen', screen.toggle);
+  useEscapeFull(screen.full, screen.toggle);
+  const board = React.useRef<HTMLDivElement>(null);
+  useGrowScreen(board, screen.full && (phase === 'ready' || phase === 'playing'));
 
   const leave = () => {
     if (run.phase === 'playing') void run.finish(true);
@@ -103,10 +107,10 @@ export function RunFrame<S>({
       data-testid="brain-run"
       data-play-full={screen.full || undefined}
     >
-      <div className="relative overflow-hidden">
+      <div className="relative overflow-hidden in-data-play-full:sticky in-data-play-full:top-0 in-data-play-full:z-30 in-data-play-full:shrink-0">
         <CategoryBackdrop cat={cat} className="absolute inset-0 size-full" animated={false} />
         <div className="absolute inset-0 bg-black/35" aria-hidden />
-        <div className="relative flex flex-wrap items-center gap-3 px-4 py-3 text-white">
+        <div className="relative flex flex-wrap items-center gap-3 px-4 py-3 text-white in-data-play-full:flex-nowrap in-data-play-full:gap-2 in-data-play-full:px-2 in-data-play-full:py-1.5">
           <Button
             variant="ghost"
             size="sm"
@@ -116,17 +120,17 @@ export function RunFrame<S>({
           >
             <ArrowLeft /> {run.phase === 'playing' ? 'Leave' : 'Back'}
           </Button>
-          <span className="text-2xl" aria-hidden>
+          <span className="text-2xl in-data-play-full:hidden" aria-hidden>
             {game.emoji}
           </span>
           <div className="min-w-0">
             <div className="truncate text-h3 font-bold">{game.title}</div>
-            <div className="text-meta opacity-85">{cat.short}</div>
+            <div className="text-meta opacity-85 in-data-play-full:hidden">{cat.short}</div>
           </div>
-          <LevelBadge d={difficulty} className="bg-black/20" />
+          <LevelBadge d={difficulty} className="bg-black/20 max-sm:in-data-play-full:hidden" />
           {computer ? (
             <span
-              className="rounded-full bg-black/25 px-2.5 py-0.5 text-meta font-semibold"
+              className="whitespace-nowrap rounded-full bg-black/25 px-2.5 py-0.5 text-meta font-semibold"
               data-testid="brain-computer"
             >
               🤖 {mark === null ? 'Reach the computer’s mark' : `Beat ${mark.toLocaleString()}`}
@@ -135,19 +139,10 @@ export function RunFrame<S>({
           <div className="ml-auto text-h3 font-bold tabular-nums">
             {run.phase === 'playing' ? clock : null}
           </div>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className="text-white hover:bg-white/15 hover:text-white"
-            aria-label={screen.full ? 'Leave full screen' : 'Full screen'}
-            onClick={screen.toggle}
-            data-testid="game-fullscreen"
-          >
-            {screen.full ? <Minimize2 /> : <Maximize2 />}
-          </Button>
+          <FullViewButton full={screen.full} onClick={screen.toggle} />
         </div>
       </div>
-      <div className="relative flex-1">
+      <div className="relative flex flex-1 flex-col">
         {run.phase === 'starting' ? (
           <StateView state="loading" title="Getting your round ready…" />
         ) : run.phase === 'error' ? (
@@ -172,7 +167,9 @@ export function RunFrame<S>({
           </ResultPanel>
         ) : (
           <>
-            {children}
+            <div ref={board} className="w-full in-data-play-full:my-auto">
+              {children}
+            </div>
             {run.phase === 'ready' && countdown && count !== null ? (
               <div className="absolute inset-0 z-10 flex items-center justify-center bg-bg/70 backdrop-blur-sm">
                 <div key={count} className="sc-brain-count text-[7rem] font-black text-accent">

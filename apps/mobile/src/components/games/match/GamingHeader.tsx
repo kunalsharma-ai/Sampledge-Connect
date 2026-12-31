@@ -1,16 +1,10 @@
-import { Ionicons } from '@expo/vector-icons';
-import { rankColors, type MyGamingProfile } from '@sampledge/contracts';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { hubGameTitle, type MyGamingProfile } from '@sampledge/contracts';
+import { useCallback, useEffect, useState } from 'react';
 import { useGamesApi } from '../../../lib/gamesHub';
 import { useWorkspace } from '../../../state/AppProvider';
-import { space } from '../../../theme/themes';
-import { useTheme } from '../../../theme/ThemeProvider';
-import { SampCoin } from '../../coin/SampCoin';
-import { Emblem } from '../../ranks/Emblem';
-import { Text } from '../../Text';
-import { PlayerFace } from './PlayerFace';
+import { ArenaCard } from './ArenaCard';
+import type { CardStat } from './cardParts';
+import { MindCard } from './MindCard';
 
 /** Your gaming profile, read again a moment after a match or a reward has been counted. */
 function useMyGaming(): MyGamingProfile | null {
@@ -41,36 +35,7 @@ function useMyGaming(): MyGamingProfile | null {
   return me;
 }
 
-/** Rolls to a new value, from the one that was there. */
-function Rolling({ to, end = '' }: { to: number; end?: string }) {
-  const { reducedMotion } = useTheme();
-  const [v, setV] = useState(reducedMotion ? to : 0);
-  const at = useRef(v);
-  useEffect(() => {
-    const from = at.current;
-    if (reducedMotion || from === to) {
-      at.current = to;
-      setV(to);
-      return;
-    }
-    let n = 0;
-    const id = setInterval(() => {
-      const k = Math.min(1, ++n / 18);
-      at.current = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3)));
-      setV(at.current);
-      if (k === 1) clearInterval(id);
-    }, 45);
-    return () => clearInterval(id);
-  }, [to, reducedMotion]);
-  return (
-    <Text variant="heading" style={styles.value} numberOfLines={1} adjustsFontSizeToFit>
-      {v.toLocaleString('en-IN')}
-      {end}
-    </Text>
-  );
-}
-
-/** You as a player, on top of Games: the same as on the web (docs/gaming-profile.md). */
+/** You as a player, on top of both halves: the same as on the web (docs/gaming-center.md). */
 export function GamingHeader({
   section = 'games',
   onOpen,
@@ -79,120 +44,71 @@ export function GamingHeader({
   onOpen?: () => void;
 }) {
   const me = useMyGaming();
-  if (!me) return null;
-  const rank = me.card[section];
-  const place = me[section].place;
-  const near = section === 'games' && !me.ranks.games.game ? me.ranks.games.towards : null;
-  const { played, wins, losses, winRate } = me.people;
-  const icon = (name: 'trophy' | 'shield-half' | 'flash' | 'stats-chart', tone: string) => (
-    <Ionicons name={name} size={16} color={tone} />
-  );
-  const stat = (
-    id: string,
-    label: string,
-    tone: string,
-    art: React.ReactNode,
-    value: React.ReactNode,
-  ) => (
-    <View key={id} style={[styles.stat, { borderColor: tone }]} testID={`gamer-${id}`}>
-      {art}
-      {value}
-      <Text style={[styles.soft, styles.small]} numberOfLines={1}>
-        {label}
-      </Text>
-    </View>
-  );
+  // `self` comes with this version of the server.
+  if (!me?.self) return null;
+  const mine = me.ranks[section];
+  const waiting = section === 'games' && !me.ranks.games.game;
+  const done = me.ranks.games.towards?.done ?? 0;
+  const placement = me.ranks.rules.placement;
+  const { played, wins, losses, lossRate, run, bestRun } = me[section].people;
+  const best = me[section].best;
+  const stats: CardStat[] = [
+    { id: 'played', label: 'Matches', icon: 'flash', value: played },
+    { id: 'wins', label: 'Wins', icon: 'trophy', value: wins },
+    { id: 'losses', label: 'Defeats', icon: 'shield-half', value: losses },
+    {
+      id: 'loss-rate',
+      label: 'Loss rate',
+      icon: 'trending-down',
+      value: lossRate === null ? '–' : `${lossRate}%`,
+    },
+    { id: 'run', label: 'Winning streak', icon: 'flame', value: run },
+    { id: 'best-run', label: 'Best streak', icon: 'medal', value: bestRun },
+    ...(section === 'brain'
+      ? ([
+          {
+            id: 'practice',
+            label: 'Practice streak',
+            icon: 'calendar',
+            value: `${me.practice.streak} ${me.practice.streak === 1 ? 'day' : 'days'}`,
+          },
+          {
+            id: 'practice-days',
+            label: 'Practice days',
+            icon: 'calendar-number',
+            value: me.practice.days,
+          },
+          {
+            id: 'best',
+            label: best ? `Best score, ${hubGameTitle(best.game)}` : 'Best score',
+            icon: 'star',
+            value: best ? best.score.toLocaleString('en-IN') : '–',
+          },
+        ] satisfies CardStat[])
+      : []),
+    {
+      id: 'achievements',
+      label: 'Achievements',
+      icon: 'ribbon',
+      value: `${me.achievements.filter((a) => a.earnedAt).length} of ${me.achievements.length}`,
+    },
+  ];
+  const Card = section === 'brain' ? MindCard : ArenaCard;
   return (
-    <LinearGradient
-      colors={['#14202b', '#1f3a46', rankColors(section, rank.art)[1]]}
-      locations={[0, 0.65, 1]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 0.3 }}
-      style={styles.card}
-      testID="gaming-header"
-    >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="My gaming profile"
-        disabled={!onOpen}
-        onPress={onOpen}
-        style={styles.row}
-      >
-        <PlayerFace avatar={me.card.avatar} name={me.card.name} size={52} />
-        <View style={{ flex: 1 }}>
-          <Text variant="heading" style={styles.white} numberOfLines={1} adjustsFontSizeToFit>
-            {me.card.name}
-          </Text>
-          <Text variant="meta" style={styles.soft} numberOfLines={1}>
-            {me.card.playerId}
-            {place ? ` · #${place} by rating` : ''}
-          </Text>
-        </View>
-        {onOpen ? <Ionicons name="chevron-forward" size={20} color="#fff" /> : null}
-      </Pressable>
-      <View style={[styles.row, styles.rank]} testID="gamer-rank">
-        <Emblem system={section} art={rank.art} size={42} />
-        <View style={{ flex: 1 }}>
-          <Text variant="meta" style={styles.soft}>
-            My rank
-          </Text>
-          <Text variant="heading" style={styles.white} numberOfLines={1} adjustsFontSizeToFit>
-            {rank.title}
-          </Text>
-          {near ? (
-            <Text variant="meta" style={styles.soft}>
-              {near.done} of {me.ranks.rules.placement} rated matches
-            </Text>
-          ) : null}
-        </View>
-        <View style={styles.coins} testID="gamer-coins">
-          <SampCoin size={24} />
-          <View>
-            <Rolling to={me.card.coins ?? 0} />
-            <Text style={[styles.soft, styles.small]}>SampCoins</Text>
-          </View>
-        </View>
-      </View>
-      <View style={styles.stats}>
-        {stat('wins', 'Won', '#34d399', icon('trophy', '#34d399'), <Rolling to={wins} />)}
-        {stat('losses', 'Lost', '#fb7185', icon('shield-half', '#fb7185'), <Rolling to={losses} />)}
-        {stat('played', 'Played', '#60a5fa', icon('flash', '#60a5fa'), <Rolling to={played} />)}
-        {stat(
-          'rate',
-          'Win rate',
-          '#c084fc',
-          icon('stats-chart', '#c084fc'),
-          winRate === null ? (
-            <Text variant="heading" style={styles.value}>
-              –
-            </Text>
-          ) : (
-            <Rolling to={winRate} end="%" />
-          ),
-        )}
-      </View>
-    </LinearGradient>
+    <Card
+      me={me}
+      rank={me.card[section]}
+      place={me[section].place}
+      progress={waiting ? Math.min(1, done / placement) : mine.progress}
+      standing={
+        waiting
+          ? `${done} of ${placement} rated matches`
+          : mine.rating
+            ? `Rating ${mine.rating.toLocaleString('en-IN')}`
+            : 'Play a round to get your rating'
+      }
+      stats={stats}
+      onOpen={onOpen}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  card: { borderRadius: 24, padding: space.md, gap: space.md },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  rank: { backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 18, padding: 10 },
-  white: { color: '#fff' },
-  soft: { color: 'rgba(255,255,255,0.82)' },
-  small: { fontSize: 11, lineHeight: 15 },
-  value: { color: '#fff' },
-  coins: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 130 },
-  stats: { flexDirection: 'row', gap: 6 },
-  stat: {
-    flex: 1,
-    minWidth: 0,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingVertical: 8,
-    paddingHorizontal: 2,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-  },
-});

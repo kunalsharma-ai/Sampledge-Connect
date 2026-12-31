@@ -26,6 +26,9 @@ import { ChessTable } from '../CanvasBoard';
 import { ClassicTable } from '../ClassicTable';
 import { Board } from '../GameCard';
 import { LudoTable } from '../LudoTable';
+import { StatusBar } from 'expo-status-bar';
+import { useFullView } from '../../../lib/fullView';
+import { FullViewButton, fullContent } from '../FullView';
 import { SceneView } from '../SceneView';
 import { useNow } from './Battle';
 import { PlayerFace } from './PlayerFace';
@@ -109,6 +112,7 @@ export function WatchScreen({ roomId, onClose }: { roomId: string; onClose: () =
   const [over, setOver] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const now = useNow(v?.serverNow);
+  const [full] = useFullView();
   const take = useCallback(
     (n: WatchView) => setV((cur) => (cur && cur.version > n.version ? cur : n)),
     [],
@@ -169,11 +173,19 @@ export function WatchScreen({ roomId, onClose }: { roomId: string; onClose: () =
               : 'Playing';
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: c.background, paddingTop: insets.top + space.md }}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: c.background,
+          paddingTop: insets.top + (full ? 4 : space.md),
+        }}
+      >
+        {full ? <StatusBar hidden /> : null}
         <View style={styles.head}>
           <Text variant="title" style={{ flex: 1 }} numberOfLines={1}>
             {v ? `${anyGameById(v.game)?.emoji} ${hubGameTitle(v.game)}` : 'Watch a match'}
           </Text>
+          <FullViewButton style={{ marginRight: space.md }} />
           <Pressable
             onPress={onClose}
             accessibilityRole="button"
@@ -185,8 +197,7 @@ export function WatchScreen({ roomId, onClose }: { roomId: string; onClose: () =
         </View>
         <ScrollView
           contentContainerStyle={{
-            padding: space.lg,
-            gap: space.md,
+            ...(full ? fullContent : { padding: space.lg, gap: space.md }),
             paddingBottom: insets.bottom + space.xl,
           }}
           testID="watch"

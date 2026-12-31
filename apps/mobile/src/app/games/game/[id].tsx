@@ -39,6 +39,7 @@ import { useApp } from '../../../state/AppProvider';
 import type { DirectoryEntry } from '../../../state/hooks';
 import { alpha, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
+import { PlayViewChoice } from '../../../components/games/FullView';
 import { withSection } from '../../../ui/section';
 
 /** One game: pick how to play (solo, vs computer, two players, group, teams) and who to invite. */
@@ -451,6 +452,7 @@ function GameDetail() {
         />
       </View>
       {error ? <Text tone="danger">{error}</Text> : null}
+      <PlayViewChoice />
       {isRoom ? (
         <>
           {canGuests ? (

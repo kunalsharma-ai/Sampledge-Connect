@@ -40,6 +40,13 @@ import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { Button } from '../../components/Button';
 import { RewardBreakdownView } from '../../components/games/CompanyBoard';
 import { Board } from '../../components/games/GameCard';
+import {
+  FullViewBars,
+  FullViewButton,
+  fullBoard,
+  fullContent,
+} from '../../components/games/FullView';
+import { useFullView } from '../../lib/fullView';
 import { Prize } from '../../components/games/Prize';
 import { CanvasBoard, ChessTable } from '../../components/games/CanvasBoard';
 import { LudoTable } from '../../components/games/LudoTable';
@@ -94,6 +101,7 @@ function Play() {
   const [result, setResult] = useState<SoloSession | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [full] = useFullView();
   const [paused, setPaused] = useState(false);
   const [round, setRound] = useState(0);
   const [openId, setOpenId] = useState<string | undefined>(p.resume);
@@ -511,22 +519,26 @@ function Play() {
 
   const t = Math.floor(elapsed() / 1000);
   return (
-    <Screen edges={['bottom']}>
+    <Screen edges={full ? ['top', 'bottom'] : ['bottom']}>
       <Stack.Screen options={{ title: game.title }} />
+      <FullViewBars />
       <ScrollView
-        contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}
+        contentContainerStyle={
+          full ? fullContent : { padding: space.lg, gap: space.lg, paddingBottom: 80 }
+        }
         scrollEnabled={scrollOn}
+        stickyHeaderIndices={full ? [0] : undefined}
         testID="solo-runner"
       >
         <LinearGradient
           colors={game.colors}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={styles.head}
+          style={[styles.head, full && styles.headFull]}
         >
-          <Text style={{ fontSize: 28 }}>{game.emoji}</Text>
+          {full ? null : <Text style={{ fontSize: 28 }}>{game.emoji}</Text>}
           <View style={{ flex: 1 }}>
-            <Text variant="bodyStrong" style={{ color: '#fff' }}>
+            <Text variant="bodyStrong" style={{ color: '#fff' }} numberOfLines={full ? 1 : 2}>
               {game.title}
             </Text>
             <Text variant="meta" style={{ color: '#fff', opacity: 0.9 }}>
@@ -536,6 +548,7 @@ function Play() {
               {!result ? ` · ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : ''}
             </Text>
           </View>
+          <FullViewButton />
           {!result ? (
             <>
               <Pressable
@@ -627,7 +640,13 @@ function Play() {
             <Button title="Resume" icon="play" onPress={togglePause} />
           </View>
         ) : (
-          <View style={[styles.stage, { borderTopColor: CATEGORY_LOOKS[game.category].from }]}>
+          <View
+            style={[
+              styles.stage,
+              { borderTopColor: CATEGORY_LOOKS[game.category].from },
+              full && fullBoard,
+            ]}
+          >
             {scene && game.board === 'jigdi' && sess?.rules.startsWith('jigdi') ? (
               <JigdiBoard
                 state={state as JigdiState}
@@ -677,6 +696,7 @@ function PlayScreen() {
 export default withSection('games', PlayScreen);
 
 const styles = StyleSheet.create({
+  headFull: { borderRadius: 14, paddingVertical: 7, paddingHorizontal: 12, gap: 10 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, padding: 14 },
   result: { alignItems: 'center', gap: 10, borderRadius: radius.lg, padding: space.xl },
   stage: { borderTopWidth: 4, borderRadius: radius.lg, paddingTop: space.sm, gap: space.md },

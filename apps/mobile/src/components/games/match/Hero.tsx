@@ -24,6 +24,7 @@ import {
 import { radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { Text } from '../../Text';
+import { PlayViewChoice } from '../FullView';
 import { PlayTiles, ResumeBar } from './Battle';
 import { STAGE, usePulse } from './MatchLayer';
 
@@ -118,6 +119,7 @@ export function FindOpponentHero({
           </Text>
           <Ionicons name="chevron-down" size={16} color="#fff" />
         </Pressable>
+        {slim ? null : <PlayViewChoice />}
         {arena ? (
           <View style={styles.row} testID="arena-numbers">
             <Num dot text={`${arena.online} other player${arena.online === 1 ? '' : 's'} online`} />

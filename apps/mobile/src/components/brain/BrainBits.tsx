@@ -13,6 +13,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Polyline } from 'react-native-svg';
+import { useFullView } from '../../lib/fullView';
+import { FullViewBars, FullViewButton } from '../games/FullView';
 import { ComputerContext, type BrainRun } from '../../lib/brain';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -200,6 +202,7 @@ export function RunFrame<S>({
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
+  const [full] = useFullView();
   const cat = BRAIN_CATEGORY_BY_ID[game.arena];
   const computer = useContext(ComputerContext);
   const mark = computer ? computerScore(game.solo ?? game.id, difficulty) : null;
@@ -227,11 +230,12 @@ export function RunFrame<S>({
 
   return (
     <View style={{ flex: 1 }} testID="brain-run">
+      <FullViewBars header={false} />
       <LinearGradient
         colors={cat.colors as [string, string]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={styles.runHead}
+        style={[styles.runHead, full && { paddingVertical: 6 }]}
       >
         <Pressable
           onPress={leave}
@@ -241,7 +245,7 @@ export function RunFrame<S>({
         >
           <Ionicons name="close" size={24} color="#fff" />
         </Pressable>
-        <Text style={{ fontSize: 24 }}>{game.emoji}</Text>
+        {full ? null : <Text style={{ fontSize: 24 }}>{game.emoji}</Text>}
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text variant="bodyStrong" style={{ color: '#fff' }} numberOfLines={1}>
             {game.title}
@@ -252,12 +256,13 @@ export function RunFrame<S>({
               : cat.short}
           </Text>
         </View>
-        <LevelBadge d={difficulty} />
+        {full ? null : <LevelBadge d={difficulty} />}
         {run.phase === 'playing' && clock ? (
           <Text variant="title" style={{ color: '#fff', fontVariant: ['tabular-nums'] }}>
             {clock}
           </Text>
         ) : null}
+        <FullViewButton />
       </LinearGradient>
       <View style={{ flex: 1 }}>
         {run.phase === 'starting' ? (

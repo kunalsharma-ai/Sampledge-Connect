@@ -1,0 +1,450 @@
+/* The gaming card of Brain Arena, a crystal in a web of thoughts (docs/gaming-center.md → The
+   card). The coins, the match chips and a few movements come from arena-card.css. What repeats
+   moves by transform or opacity only and rests out of sight; reduced motion is handled globally,
+   so every element also looks right standing still. */
+.sc-mind {
+  --ink: #1e1b4b;
+  --soft: #43407a;
+  --line: rgb(99 102 241 / 0.32);
+  --node: #6366f1;
+  --glass: rgb(255 255 255 / 0.78);
+  --rim: rgb(255 255 255 / 0.95);
+  --step: rgb(99 102 241 / 0.18);
+  --ahead: #9d174d;
+  color: var(--ink);
+  background: linear-gradient(115deg, #cffafe, #e0e7ff 38%, #f5d0fe 74%, #fed7aa);
+  box-shadow:
+    inset 0 0 0 1.5px rgb(255 255 255 / 0.85),
+    0 18px 40px -20px rgb(99 102 241 / 0.6);
+}
+[data-mode='dark'] .sc-mind {
+  --ink: #fff;
+  --soft: #cdd5ff;
+  --line: rgb(165 180 252 / 0.28);
+  --node: #a5f3fc;
+  --glass: rgb(9 12 48 / 0.62);
+  --rim: rgb(199 210 254 / 0.25);
+  --step: rgb(199 210 254 / 0.18);
+  --ahead: #fbcfe8;
+  background: linear-gradient(115deg, #083344, #1e1b4b 42%, #4a044e);
+  box-shadow: inset 0 0 0 1.5px rgb(165 180 252 / 0.3);
+}
+.sc-mind-soft {
+  color: var(--soft);
+}
+.sc-mind-ahead {
+  color: var(--ahead);
+}
+.sc-mind-glass {
+  background: var(--glass);
+  box-shadow:
+    inset 0 0 0 1px var(--rim),
+    0 8px 20px -14px rgb(49 46 129 / 0.55);
+}
+button.sc-mind-glass:focus-visible {
+  outline: 2px solid var(--ink);
+}
+
+/* On a phone: rank, you, then win rate and coins. */
+.sc-mind-top {
+  grid-template-areas: 'gem rank rank' 'who who who' 'dial dial coins';
+  grid-template-columns: auto auto minmax(0, 1fr);
+}
+@container (min-width: 48rem) {
+  .sc-mind-top {
+    grid-template-areas: 'gem rank dial' 'coins who dial';
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}
+@container (min-width: 64rem) {
+  .sc-mind-top {
+    grid-template-areas: 'gem rank rank dial' 'gem who coins dial';
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+  }
+}
+
+/* ---------- the web of thoughts ---------- */
+.sc-mind-stage,
+.sc-mind-stage > * {
+  position: absolute;
+  pointer-events: none;
+}
+.sc-mind-stage {
+  inset: 0;
+  overflow: hidden;
+}
+.sc-mind-glow {
+  width: 30rem;
+  height: 24rem;
+  border-radius: 50%;
+}
+.sc-mind-glow[data-n='1'] {
+  left: -9rem;
+  top: -8rem;
+  background: radial-gradient(closest-side, rgb(34 211 238 / 0.5), transparent);
+  animation: sc-gamer-drift 12s ease-in-out infinite alternate;
+}
+.sc-mind-glow[data-n='2'] {
+  left: 38%;
+  bottom: -14rem;
+  background: radial-gradient(closest-side, rgb(167 139 250 / 0.55), transparent);
+  animation: sc-gamer-drift 16s -5s ease-in-out infinite alternate-reverse;
+}
+.sc-mind-glow[data-n='3'] {
+  right: -10rem;
+  top: -10rem;
+  background: radial-gradient(closest-side, rgb(244 114 182 / 0.45), transparent);
+  animation: sc-gamer-drift 14s -9s ease-in-out infinite alternate-reverse;
+}
+.sc-mind-links {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  stroke: var(--line);
+  stroke-width: 1.25;
+}
+.sc-mind-node {
+  width: 9px;
+  height: 9px;
+  margin: -4.5px;
+  border-radius: 50%;
+  opacity: 0.75;
+  background: radial-gradient(
+    var(--node) 0 35%,
+    color-mix(in srgb, var(--node) 25%, transparent) 40%
+  );
+  animation: sc-mind-blink 4s ease-in-out infinite;
+}
+/* As large as the card, with a dot in its corner: per cent of itself is per cent of the card. */
+.sc-mind-thought {
+  inset: 0;
+  opacity: 0;
+  animation: sc-mind-think 5s ease-in-out infinite;
+}
+.sc-mind-thought::before {
+  content: '';
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px;
+  border-radius: 50%;
+  background: radial-gradient(#fff 0 18%, #ec4899 30%, transparent 70%);
+}
+.sc-mind-sign {
+  bottom: -2rem;
+  font-style: normal;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--node);
+  opacity: 0;
+  animation: sc-mind-float 17s linear infinite;
+}
+
+/* ---------- the crystal ---------- */
+.sc-mind-crystal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 5.5rem;
+  height: 5.5rem;
+  perspective: 40rem;
+}
+@container (min-width: 48rem) {
+  .sc-mind-crystal {
+    width: 7.5rem;
+    height: 7.5rem;
+    justify-self: center;
+  }
+}
+@container (min-width: 64rem) {
+  .sc-mind-crystal {
+    width: 11rem;
+    height: 11rem;
+  }
+}
+.sc-mind-crystal::before {
+  content: '';
+  position: absolute;
+  inset: -6%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--rank-a, #6366f1) 80%, #fff),
+    transparent
+  );
+  animation: sc-gamer-breathe 4s ease-in-out infinite;
+}
+.sc-mind-gem {
+  position: relative;
+  width: 70%;
+  height: 70%;
+  animation: sc-mind-hover 7s ease-in-out infinite;
+}
+/* Three paths around it, each leaning its own way, with a light on it. */
+.sc-mind-orbit {
+  position: absolute;
+  inset: 2%;
+  transform: rotateZ(var(--lean)) rotateX(68deg);
+  transform-style: preserve-3d;
+}
+.sc-mind-orbit[data-n='1'] {
+  --lean: 0deg;
+  --tone: #0891b2;
+}
+.sc-mind-orbit[data-n='2'] {
+  --lean: 60deg;
+  --tone: #db2777;
+}
+.sc-mind-orbit[data-n='3'] {
+  --lean: 120deg;
+  --tone: #d97706;
+}
+.sc-mind-orbit > i {
+  position: absolute;
+  inset: 0;
+  border: 2px solid color-mix(in srgb, var(--tone) 55%, transparent);
+  border-radius: 50%;
+  animation: sc-gamer-turn 4.5s linear infinite;
+}
+.sc-mind-orbit[data-n='2'] > i {
+  animation-duration: 6s;
+  animation-direction: reverse;
+}
+.sc-mind-orbit[data-n='3'] > i {
+  animation-duration: 7.5s;
+}
+.sc-mind-orbit > i::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 13px;
+  height: 13px;
+  margin: -7.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff, var(--tone) 65%);
+}
+
+/* ---------- the way up ---------- */
+.sc-mind-step {
+  position: relative;
+  overflow: hidden;
+  background: var(--step);
+}
+.sc-mind-step > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #06b6d4, #6366f1, #ec4899);
+  background-size: 1000% 100%;
+  background-position: calc(var(--i) * 11.11%) 0;
+  transform-origin: left;
+  animation: sc-gamer-grow 380ms calc(250ms + var(--i) * 130ms) ease-out both;
+}
+.sc-mind-step[data-now]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.85), transparent);
+  transform: translateX(-110%);
+  animation: sc-mind-pass 2.4s ease-in-out infinite;
+}
+
+/* ---------- you ---------- */
+.sc-mind-face {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 3.6rem;
+  height: 4rem;
+  overflow: hidden;
+}
+.sc-mind-face,
+.sc-mind-face > span {
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+.sc-mind-face::before {
+  content: '';
+  position: absolute;
+  width: 160%;
+  aspect-ratio: 1;
+  background: conic-gradient(#06b6d4, #6366f1, #ec4899, #f59e0b, #06b6d4);
+  animation: sc-gamer-turn 5s linear infinite;
+}
+.sc-mind-face > span {
+  position: relative;
+  width: calc(100% - 6px);
+  height: calc(100% - 6px);
+  background: #fff;
+}
+.sc-mind-face > span > * {
+  display: grid;
+}
+
+/* ---------- win rate ---------- */
+.sc-mind-dial {
+  stroke: var(--step);
+}
+
+/* ---------- the numbers ---------- */
+.sc-mind-tile {
+  --a: #22d3ee;
+  --b: #0e7490;
+  position: relative;
+  overflow: hidden;
+  background: var(--glass);
+  box-shadow:
+    inset 0 0 0 1px var(--rim),
+    0 12px 22px -16px var(--b);
+  transition: transform 260ms cubic-bezier(0.2, 1.4, 0.4, 1);
+  animation: sc-mind-unfold 620ms calc(200ms + var(--i) * 110ms) cubic-bezier(0.2, 1.1, 0.4, 1)
+    backwards;
+}
+.sc-mind-tile::before {
+  content: '';
+  position: absolute;
+  inset: auto -20% -70% auto;
+  width: 9rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--a) 60%, transparent),
+    transparent
+  );
+  animation: sc-gamer-breathe 5s calc(var(--i) * -1.2s) ease-in-out infinite;
+}
+.sc-mind-tile > * {
+  position: relative;
+}
+@media (hover: hover) {
+  .sc-mind-tile:hover {
+    transform: translateY(-4px) scale(1.02);
+  }
+}
+.sc-mind-tile[data-kind='practice'] {
+  --a: #fb923c;
+  --b: #c2410c;
+}
+.sc-mind-tile[data-kind='best'] {
+  --a: #facc15;
+  --b: #b45309;
+}
+.sc-mind-tile[data-kind='achievements'] {
+  --a: #e879f9;
+  --b: #a21caf;
+}
+/* The icon stands in a crystal of six sides. */
+.sc-mind-icon {
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.9rem;
+  color: #fff;
+  background: linear-gradient(150deg, var(--a), var(--b) 62%);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  animation: sc-mind-turn 7s calc(1s + var(--i) * 900ms) ease-in-out infinite;
+}
+.sc-mind-icon > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.sc-mind-fact {
+  --tone: #2563eb;
+}
+.sc-mind-fact + .sc-mind-fact {
+  border-inline-start: 1px solid var(--line);
+}
+.sc-mind-fact svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  color: color-mix(in srgb, var(--tone) 85%, var(--ink));
+}
+.sc-mind-fact[data-kind='wins'] {
+  --tone: #059669;
+}
+.sc-mind-fact[data-kind='losses'],
+.sc-mind-fact[data-kind='loss-rate'] {
+  --tone: #e11d48;
+}
+.sc-mind-fact[data-kind='run'] {
+  --tone: #ea580c;
+}
+.sc-mind-fact[data-kind='best-run'] {
+  --tone: #b45309;
+}
+[data-mode='dark'] .sc-mind-fact svg {
+  color: color-mix(in srgb, var(--tone) 45%, #fff);
+}
+
+/* While it loads. */
+.sc-mind-wait {
+  background: linear-gradient(115deg, #cffafe, #e0e7ff 38%, #f5d0fe 74%, #fed7aa);
+}
+[data-mode='dark'] .sc-mind-wait {
+  background: linear-gradient(115deg, #083344, #1e1b4b 42%, #4a044e);
+}
+
+@keyframes sc-mind-blink {
+  50% {
+    opacity: 1;
+    transform: scale(1.7);
+  }
+}
+@keyframes sc-mind-think {
+  0% {
+    opacity: 0;
+    transform: var(--from);
+  }
+  15%,
+  70% {
+    opacity: 1;
+  }
+  85%,
+  100% {
+    opacity: 0;
+    transform: var(--to);
+  }
+}
+@keyframes sc-mind-float {
+  15%,
+  70% {
+    opacity: 0.4;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-26rem) rotate(35deg);
+  }
+}
+@keyframes sc-mind-hover {
+  25% {
+    transform: translateY(-4%) rotateY(28deg);
+  }
+  75% {
+    transform: translateY(3%) rotateY(-28deg);
+  }
+}
+@keyframes sc-mind-pass {
+  60%,
+  100% {
+    transform: translateX(110%);
+  }
+}
+@keyframes sc-mind-unfold {
+  from {
+    opacity: 0;
+    transform: perspective(30rem) rotateX(-70deg);
+  }
+}
+@keyframes sc-mind-turn {
+  0%,
+  78%,
+  100% {
+    transform: rotateY(0);
+  }
+  89% {
+    transform: perspective(12rem) rotateY(180deg);
+  }
+}

@@ -21,6 +21,7 @@ import { RotateCcw } from 'lucide-react';
 import { useBrainApi, useBrainRun } from '@/lib/brain';
 import type { BrainBoardProps } from '../registry';
 import { LineChart, RunFrame, StatTile } from '../run-frame';
+import { useFullView } from '../../games/play-view';
 import { Keyboard } from './keyboard';
 
 /**
@@ -408,17 +409,45 @@ export function TypingPractice({ level, onExit }: { level: Difficulty; onExit: (
           </div>
         </div>
       ) : (
-        <TypingSurface
-          state={state}
-          elapsed={elapsed}
-          active
-          onKey={(ch) => {
-            if (t0.current === null) t0.current = performance.now();
-            return apply({ k: ch });
-          }}
-          onBackspace={() => apply({ b: 1 })}
-        />
+        <PracticeView onBack={() => setState(null)}>
+          <TypingSurface
+            state={state}
+            elapsed={elapsed}
+            active
+            onKey={(ch) => {
+              if (t0.current === null) t0.current = performance.now();
+              return apply({ k: ch });
+            }}
+            onBackspace={() => apply({ b: 1 })}
+          />
+        </PracticeView>
       )}
+    </div>
+  );
+}
+
+/** The bar over your own text, with the way into full view. */
+function PracticeView({ onBack, children }: { onBack: () => void; children: React.ReactNode }) {
+  const view = useFullView('page');
+  return (
+    <div
+      {...view.surfaceProps}
+      className={cn('flex flex-col gap-3', view.surfaceProps.className)}
+      data-testid="typing-practice"
+    >
+      <div className="flex items-center gap-3 rounded-xl bg-slate-800 px-3 py-1.5 text-white">
+        <span className="min-w-0 flex-1 truncate text-label">Practice, your own text</span>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-white hover:bg-white/20 hover:text-white"
+          onClick={onBack}
+        >
+          Stop
+        </Button>
+        {view.button}
+      </div>
+      {children}
     </div>
   );
 }

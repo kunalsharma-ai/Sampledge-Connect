@@ -156,7 +156,7 @@ export function CenterHead({
       ) : null}
 
       <div
-        className="grid grid-cols-5 gap-1 rounded-2xl border border-border bg-surface p-1"
+        className="grid grid-cols-5 rounded-2xl border border-border bg-surface p-1 sm:gap-1"
         role="tablist"
         aria-label={GAMING_CENTER}
       >
@@ -182,7 +182,7 @@ export function CenterHead({
               }}
               data-testid={`center-${t.id}`}
               className={cn(
-                'flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0 text-[10px] tracking-tight sm:tracking-normal transition-colors sm:flex-row sm:gap-2 sm:text-label',
+                'flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0 text-[10px] tracking-tighter sm:tracking-normal transition-colors sm:flex-row sm:gap-2 sm:text-label',
                 on ? 'bg-accent text-accent-fg' : 'text-text-muted hover:text-text',
               )}
             >

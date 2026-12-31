@@ -14,10 +14,11 @@ import {
 } from '@sampledge/contracts';
 
 import type { LiveBoardOptions, LiveBoardView } from '@sampledge/game-boards';
-import { Dialog, DialogContent } from '@sampledge/ui';
+import { Dialog, DialogContent, cn } from '@sampledge/ui';
 import { useEngine } from '@/lib/engine';
 import { useGameMuted } from '@/lib/shortcuts';
 import { LevelPicker } from './game-art';
+import { useFullView } from './play-view';
 
 /** Loads the board when it is needed; `ready` gets it, and what it gives back ends with it. */
 function useLiveBoard(
@@ -93,15 +94,24 @@ function PracticeBoard({ game, level }: { game: HubGame; level: Difficulty }) {
 /** Against the computer, to learn the controls: nothing is sent and nothing counts. */
 export function LivePractice({ game, onClose }: { game: HubGame; onClose: () => void }) {
   const [level, setLevel] = React.useState<Difficulty>('easy');
+  const view = useFullView('dialog');
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         title={`${game.emoji} ${game.title}: practice`}
-        className="w-[min(820px,calc(100vw-1rem))]"
-        bodyClassName="p-3 sm:p-5"
+        {...view.dialogProps}
+        className={cn('w-[min(820px,calc(100vw-1rem))]', view.dialogProps.className)}
+        bodyClassName={cn('p-3 sm:p-5', view.dialogProps.bodyClassName)}
       >
-        <div className="flex flex-col gap-3" data-testid="live-practice">
-          <LevelPicker game={game.id} value={level} onChange={setLevel} />
+        <div
+          {...view.surfaceProps}
+          className={cn('flex flex-col gap-3', view.surfaceProps.className)}
+          data-testid="live-practice"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <LevelPicker game={game.id} value={level} onChange={setLevel} />
+            {view.button}
+          </div>
           <PracticeBoard key={level} game={game} level={level} />
           <p className="text-center text-meta text-text-muted">
             Practice doesn’t count for SampCoins or rankings.

@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Keyboard, Maximize2, Minimize2, Volume2, VolumeX } from 'lucide-react';
+import { Keyboard, Volume2, VolumeX } from 'lucide-react';
 import { Button, cn } from '@sampledge/ui';
 import {
   openShortcutHelp,
@@ -10,6 +10,7 @@ import {
   useShortcutMap,
 } from '@/lib/shortcuts';
 import { FIT_SCREEN, FULL_SCREEN, useFitScreen, usePlayScreen } from '@/lib/play-screen';
+import { FullViewButton } from './play-view';
 
 /**
  * The game controls every game screen shares (docs/shortcuts.md): your keys for pause, resume,
@@ -80,17 +81,7 @@ export function useGameKeys(opts: {
       <Button
         size="icon-sm"
         variant="ghost"
-        className={button}
-        aria-label={full ? 'Leave full screen' : 'Full screen'}
-        onClick={fullscreen}
-        data-testid="game-fullscreen"
-      >
-        {full ? <Minimize2 /> : <Maximize2 />}
-      </Button>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        className={cn(button, 'hidden [@media(hover:hover)]:inline-flex')}
+        className={cn(button, 'hidden [@media(hover:hover)]:inline-flex in-data-play-full:hidden')}
         aria-label="Keyboard keys"
         title="Keyboard keys (?)"
         onClick={() => openShortcutHelp('game')}
@@ -98,6 +89,7 @@ export function useGameKeys(opts: {
       >
         <Keyboard />
       </Button>
+      <FullViewButton full={full} onClick={fullscreen} />
     </>
   );
   return {
@@ -105,8 +97,9 @@ export function useGameKeys(opts: {
       ref: surface,
       'data-game-surface': '',
       'data-play-full': full || undefined,
-      className: cn(full && FULL_SCREEN, full && FIT_SCREEN),
+      className: cn(full && FULL_SCREEN, full && FIT_SCREEN, full && 'gap-2 p-1.5 sm:gap-2 sm:p-2'),
     },
+    full,
     howToRef: howTo,
     buttons,
     muted,

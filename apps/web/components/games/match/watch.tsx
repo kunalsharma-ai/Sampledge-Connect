@@ -19,6 +19,7 @@ import { Button, Dialog, DialogContent, StateView, cn, useToast } from '@sampled
 import { useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { useGamesApi, useServerNow } from '@/lib/games-hub';
 import { GameTable, isClassic } from '../game-table';
+import { useFullView } from '../play-view';
 import { useFinder, type Section } from './finder';
 import { PlayerFace } from './player-face';
 import './match.css';
@@ -101,6 +102,7 @@ export function WatchDialog({ roomId, onClose }: { roomId: string; onClose: () =
   const [v, setV] = React.useState<WatchView | null>(null);
   const [over, setOver] = React.useState<string | null>(null);
   const now = useServerNow(v?.serverNow);
+  const view = useFullView('dialog');
   const take = React.useCallback(
     (n: WatchView) => setV((c) => (c && c.version > n.version ? c : n)),
     [],
@@ -145,14 +147,19 @@ export function WatchDialog({ roomId, onClose }: { roomId: string; onClose: () =
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
         title={v ? `${anyGameById(v.game)?.emoji} ${hubGameTitle(v.game)}` : 'Watch a match'}
-        className="w-[min(860px,calc(100vw-1.5rem))]"
+        {...view.dialogProps}
+        className={cn('w-[min(860px,calc(100vw-1.5rem))]', view.dialogProps.className)}
       >
         {over ? (
           <StateView state="empty" title="This match is over for viewers" description={over} />
         ) : !v || !rules ? (
           <StateView state="loading" title="Opening the match…" />
         ) : (
-          <div className="flex flex-col gap-4" data-testid="watch">
+          <div
+            {...view.surfaceProps}
+            className={cn('flex flex-col gap-4', view.surfaceProps.className)}
+            data-testid="watch"
+          >
             <ul className="flex flex-wrap items-stretch justify-center gap-2">
               {v.seats.map((s, i) => (
                 <li
@@ -245,6 +252,7 @@ export function WatchDialog({ roomId, onClose }: { roomId: string; onClose: () =
               <span className="flex items-center gap-1.5 text-label text-text-muted">
                 <Eye className="size-4" /> {v.watching} watching
               </span>
+              {view.button}
             </div>
           </div>
         )}

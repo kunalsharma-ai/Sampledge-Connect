@@ -52,6 +52,7 @@ import { JigdiPicturePicker } from './jigdi-board';
 import { LookPicker } from './look-picker';
 import { WaysToPlay } from './match/arena';
 import type { SoloExtra } from './play';
+import { PlayViewChoice } from './play-view';
 
 export function Chip({
   active,
@@ -471,6 +472,7 @@ export function GameDetail({
                 </div>
               </>
             ) : null}
+            <PlayViewChoice className="max-sm:self-center" />
             <div className="flex flex-wrap gap-2 border-t border-border pt-4 [&>button]:max-sm:w-full">
               {isRoom ? (
                 <Button
