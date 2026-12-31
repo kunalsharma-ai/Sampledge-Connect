@@ -27,7 +27,7 @@ import {
   type PartnerSafetyNoticeView,
   type PartnerView,
 } from '@sampledge/contracts';
-import { Badge, Button, Card, Field, Input, StateView, useToast } from '@sampledge/ui';
+import { Badge, Button, Card, Field, Input, StateView, useToast, LogoLoader } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { API_URL } from '@/lib/config';
 import { SampAppLogo } from '../samp-app-logo';
@@ -100,8 +100,19 @@ export function PartnersTab({ online }: { online: boolean }) {
   React.useEffect(load, [load]);
 
   if (error)
-    return <StateView state="error" title="Could not load the partner links" description={error} />;
-  if (!rows || !apps) return <p className="text-meta text-text-muted">Loading…</p>;
+    return (
+      <StateView
+        state="error"
+        title="Could not load the partner links"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  if (!rows || !apps) return <LogoLoader label="Loading…" size="sm" row />;
   return (
     <div className="flex max-w-4xl flex-col gap-8">
       <section aria-labelledby="connected-apps" className="flex flex-col gap-4">
@@ -933,7 +944,7 @@ function PartnerOrgs({
         <Building2 className="size-4" aria-hidden /> {name} organizations
       </h2>
       {!orgs ? (
-        <p className="text-meta text-text-muted">Loading…</p>
+        <LogoLoader label="Loading…" size="sm" row />
       ) : orgs.length === 0 ? (
         <p className="text-sm">None yet.</p>
       ) : (

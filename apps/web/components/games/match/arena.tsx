@@ -5,6 +5,7 @@
  * matches. Every number is counted by the server at this moment; nothing is made up.
  */
 import * as React from 'react';
+import { WaitingSpace } from '../../waiting-space';
 import {
   ArrowRight,
   ChevronDown,
@@ -109,7 +110,8 @@ export function FindOpponentHero({
 }) {
   const finder = useFinder();
   const { arena, refused } = useGamingArena(section);
-  if (!finder || refused) return null;
+  if (refused) return null;
+  if (!finder) return <WaitingSpace className="h-[333px] w-full rounded-3xl sm:h-[292px]" />;
   const saved = finder.lastGame(section);
   const last = saved === undefined ? (arena?.me.lastGame ?? undefined) : saved;
   const g = last ? anyGameById(last) : null;

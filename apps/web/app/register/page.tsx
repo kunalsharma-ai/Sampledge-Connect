@@ -12,6 +12,7 @@ import { ApiFailure, apiRequest } from '@/lib/api';
 import type { SignupOptions } from '@sampledge/contracts';
 import { useAuth } from '@/lib/auth';
 import { requestGreeting, setRememberChoice } from '@/lib/remember-me';
+import { LogoSpinner } from '@sampledge/ui';
 
 const SLUG = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
 const slugify = (s: string) =>
@@ -107,7 +108,7 @@ export default function RegisterPage() {
     return (
       <AuthShell title={t('Create your organization')} subtitle="" footer={null}>
         <div className="flex justify-center py-8" aria-busy="true">
-          <span className="size-6 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+          <LogoSpinner className="size-6" />
         </div>
       </AuthShell>
     );

@@ -16,7 +16,7 @@ import {
   type MissionView,
   type PeriodStats,
 } from '@sampledge/contracts';
-import { Button, StateView, Switch, cn, useToast, PersonLink } from '@sampledge/ui';
+import { Button, StateView, Switch, cn, useToast, PersonLink, LogoLoader } from '@sampledge/ui';
 import { rankStep } from '@/lib/player-ranks';
 import { useCompetitionLive } from '@/lib/game-competition';
 import { PerformanceDashboard } from '../brain/performance/progress';
@@ -242,7 +242,7 @@ export function MissionsTab() {
   const [busy, setBusy] = React.useState<string | null>(null);
   if (error && !data)
     return <StateView state="error" title="Missions didn’t load" description={error} />;
-  if (!data) return <div className="p-10 text-center text-text-muted">Loading missions…</div>;
+  if (!data) return <LogoLoader label="Loading missions…" />;
   if (!data.enabled)
     return (
       <StateView
@@ -348,7 +348,7 @@ export function GamingDashboardPanel({ onMissions }: { onMissions: () => void })
   const api = useMissionsApi();
   const read = React.useCallback(() => api.dashboard(), [api]);
   const { data: d } = useCompetitionLive<GamingDashboard>(read);
-  if (!d) return <div className="p-6 text-center text-text-muted">Loading your dashboard…</div>;
+  if (!d) return <LogoLoader label="Loading your dashboard…" size="sm" row />;
   const tile = (label: string, value: React.ReactNode, sub?: string) => (
     <div className="rounded-2xl border border-border bg-surface p-4">
       <div className="text-meta text-text-muted">{label}</div>

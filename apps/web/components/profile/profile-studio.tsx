@@ -42,7 +42,16 @@ import {
   type RichProfile,
   type UpdateRichProfile,
 } from '@sampledge/contracts';
-import { Button, Field, Input, Textarea, cn, useToast, useZoneSurface } from '@sampledge/ui';
+import {
+  Button,
+  Field,
+  Input,
+  Textarea,
+  cn,
+  useToast,
+  useZoneSurface,
+  LogoLoader,
+} from '@sampledge/ui';
 import { avatarUrl } from '@/components/workspace/helpers';
 import { isConnect } from '@/lib/connect-mode';
 import { useEngine } from '@/lib/engine';
@@ -618,7 +627,7 @@ function Studio({
         )}
         <div ref={body} className="min-w-0 flex-1 overflow-y-auto" data-testid={`studio-${step}`}>
           {!p || !draft ? (
-            <p className="p-6 text-label font-normal text-text-muted">Loading your profile…</p>
+            <LogoLoader label="Loading your profile…" size="sm" row />
           ) : (
             <AnimatePresence mode="wait" initial={false}>
               <motion.div

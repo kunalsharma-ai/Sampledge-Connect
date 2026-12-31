@@ -7,7 +7,7 @@ import {
   type BusinessModuleKey,
   type BusinessPerson,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Input, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
+import { Button, Avatar, Badge, Input, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { useBusinessApi, useBusinessChange } from '@/lib/business';
 import { avatarUrl } from '@/components/workspace/helpers';
@@ -63,7 +63,15 @@ export function BusinessAccessPanel() {
         </p>
         {!view ? (
           error ? (
-            <StateView state="error" description={error} />
+            <StateView
+              state="error"
+              description={error}
+              action={
+                <Button size="sm" variant="secondary" onClick={() => void load()}>
+                  Try again
+                </Button>
+              }
+            />
           ) : (
             <StateView state="loading" title="Loading people" />
           )

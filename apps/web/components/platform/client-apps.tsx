@@ -545,7 +545,17 @@ export function ClientAppsCard({
           </Button>
         ) : null}
       </div>
-      {error ? <StateView state="error" description={error} /> : null}
+      {error ? (
+        <StateView
+          state="error"
+          description={error}
+          action={
+            <Button size="sm" variant="secondary" onClick={() => void load()}>
+              Try again
+            </Button>
+          }
+        />
+      ) : null}
       {apps?.length ? (
         <ul className="mt-3 divide-y divide-border">
           {apps.map((a) => (

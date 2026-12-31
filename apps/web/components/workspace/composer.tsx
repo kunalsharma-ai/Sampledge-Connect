@@ -2,7 +2,6 @@
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { CreativeMessage, LoopDraft, LoopType, ReadyPlace } from '@sampledge/contracts';
-import { LoopComposer } from '../loop/loop-composer';
 import { loadLoopDraft } from '@/lib/loop';
 import { withReadyLine } from '@sampledge/contracts';
 import { ReadyButton, ReadyStrip } from '../ready-lines/ready-lines';
@@ -56,7 +55,7 @@ import type { ApiFailure } from '@/lib/api';
 import { useFileSharing } from '@/lib/file-sharing';
 import { recordUnavailableReason, type ClipKind, type RecordedClip } from '@/lib/recorder';
 import { EmojiPicker } from './emoji-picker';
-import { CreativeStudio, type StudioTab } from '../creative/studio';
+import type { StudioTab } from '../creative/studio';
 import { useCardActions } from '../creative/card-actions';
 import { preloadEmojiLibrary } from '@/lib/creative';
 import { GifPicker, readGifFile } from './gif-picker';
@@ -71,7 +70,6 @@ export interface ComposerHandle {
   /** Puts this text in the box, before anything already there. */
   write(text: string): void;
 }
-import { RecordClipDialog } from './recordings';
 import { useActivitySignal, useTypingSignal } from '@/lib/typing';
 import { CodeDisplayMenu, CodeLanguagePicker } from './code-snippet';
 import { useChatDisplay } from '@/lib/chat-display';
@@ -83,15 +81,26 @@ import { CHAT_GUTTER, avatarUrl } from './helpers';
 import { EXTENSION_OPT_OUT } from '@/lib/extension-optout';
 import { useFeatures } from '@/lib/features';
 import { featureShown, type TypingActivity } from '@sampledge/contracts';
+import dynamic from 'next/dynamic';
+import { NO_FILES } from '@/lib/no-files';
+import { onDemand } from '@/lib/on-demand';
+
+const CreativeStudio = onDemand(
+  () => import('../creative/studio').then((m) => m.CreativeStudio),
+  (p) => p.open,
+);
+const LoopComposer = dynamic(() => import('../loop/loop-composer').then((m) => m.LoopComposer), {
+  ssr: false,
+});
+const RecordClipDialog = dynamic(() => import('./recordings').then((m) => m.RecordClipDialog), {
+  ssr: false,
+});
 
 const RECORD_TOOLS: { kind: ClipKind; icon: typeof Mic; label: string }[] = [
   { kind: 'voice', icon: Mic, label: 'Record a voice message' },
   { kind: 'video', icon: Video, label: 'Record a video message' },
   { kind: 'screen', icon: MonitorUp, label: 'Record your screen' },
 ];
-
-export const NO_FILES =
-  'Files, pictures and recordings can’t be sent here, so everybody stays safe.';
 
 const BAR_BTN =
   'flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text disabled:opacity-40 disabled:hover:bg-transparent';

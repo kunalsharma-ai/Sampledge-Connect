@@ -7,7 +7,9 @@ import {
   Maximize2,
   Minimize2,
   Minus,
+  Pause,
   PersonStanding,
+  Play,
   Plus,
   RotateCcw,
   RotateCw,
@@ -19,6 +21,7 @@ import { useT } from '@sampledge/i18n/react';
 import { cn, useToast } from '@sampledge/ui';
 import type { Act, Focus, LiveAvatar } from '@/lib/avatar3d/live';
 import { downloadFile } from '@/lib/avatar';
+import { useReducedMotion } from '@/lib/use-reduced-motion';
 
 const CLIP_MS = 5000;
 /** The best video this browser can record: MP4 opens everywhere, WebM is the fallback. */
@@ -29,17 +32,6 @@ const clipType = () =>
         (t) => MediaRecorder.isTypeSupported(t),
       ) ?? null);
 
-const useReducedMotion = () =>
-  React.useSyncExternalStore(
-    (f) => {
-      const m = matchMedia('(prefers-reduced-motion: reduce)');
-      m.addEventListener('change', f);
-      return () => m.removeEventListener('change', f);
-    },
-    () => matchMedia('(prefers-reduced-motion: reduce)').matches,
-    () => true,
-  );
-
 /**
  * The avatar, live: drag to turn it round, pinch or scroll to zoom, watch it breathe and move.
  * `onFail` runs when this device cannot draw it (docs/avatar-studio.md → 3D avatars).
@@ -49,6 +41,7 @@ export function Stage3d({
   act,
   focus,
   moving,
+  paused = false,
   onFail,
   className,
   children,
@@ -62,8 +55,13 @@ export function Stage3d({
   spec: AvatarSpec;
   act: Act;
   focus: Focus;
-  /** The person's "play animations" choice; the device's reduced-motion setting also counts. */
+  /**
+   * The person's "play animations" choice. Settings → Appearance → Animations and the device
+   * count too; the Play button on the stage goes before all of them.
+   */
   moving: boolean;
+  /** Held still from outside, for a photo. */
+  paused?: boolean;
   onFail: () => void;
   className?: string;
   children?: React.ReactNode;
@@ -87,7 +85,11 @@ export function Stage3d({
   const [first, setFirst] = React.useState(true);
   const [recording, setRecording] = React.useState(false);
   const [full, setFull] = React.useState(false);
-  const still = useReducedMotion() || !moving;
+  const calm = useReducedMotion();
+  /** What the button on the stage was last set to; null = not touched. */
+  const [play, setPlay] = React.useState<boolean | null>(null);
+  const plays = play ?? (moving && !calm);
+  const still = paused || !plays;
   const fail = React.useRef(onFail);
   fail.current = onFail;
 
@@ -216,6 +218,7 @@ export function Stage3d({
       style={{ background: `linear-gradient(${spec.bg2}, ${spec.bg1})` }}
       data-testid="avatar-stage"
       data-ready={ready && !first ? 'true' : 'false'}
+      data-moving={!still}
     >
       <div
         className={cn(
@@ -277,6 +280,24 @@ export function Stage3d({
           {t('Recording a clip…')}
         </span>
       ) : null}
+      {ready && !first && !paused && !plays && play === null ? (
+        // Never a frozen avatar without a word: say why, and let one tap start it.
+        <div className="pointer-events-none absolute inset-x-14 bottom-16 flex flex-col items-center gap-2 text-center">
+          <button
+            type="button"
+            onClick={() => setPlay(true)}
+            data-testid="avatar-play"
+            className="pointer-events-auto inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-5 text-label font-semibold text-accent-fg shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          >
+            <Play className="size-5 fill-current" aria-hidden /> {t('Play the animation')}
+          </button>
+          <span className="rounded-xl bg-black/60 px-3 py-1 text-meta text-white">
+            {moving
+              ? t('Animations are off in your settings or on this device.')
+              : t('Animated avatars are off in your avatar privacy settings.')}
+          </span>
+        </div>
+      ) : null}
       <div className="absolute end-3 top-3 flex flex-col gap-2">
         {views.map(([f, label, Icon]) => (
           <button
@@ -329,6 +350,22 @@ export function Stage3d({
           >
             <RotateCcw className="size-4" aria-hidden />
           </button>
+          {paused ? null : (
+            <button
+              type="button"
+              className={tool}
+              aria-label={plays ? t('Stop the animation') : t('Play the animation')}
+              title={plays ? t('Stop the animation') : t('Play the animation')}
+              onClick={() => setPlay(!plays)}
+              data-testid="avatar-play-toggle"
+            >
+              {plays ? (
+                <Pause className="size-4" aria-hidden />
+              ) : (
+                <Play className="size-4" aria-hidden />
+              )}
+            </button>
+          )}
         </div>
         {children}
         <div className="flex gap-2">

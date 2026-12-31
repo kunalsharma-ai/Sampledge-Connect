@@ -12,7 +12,6 @@ import {
   File as FileIcon,
   Forward,
   ImageIcon,
-  Loader2,
   Pause,
   Play,
   Presentation,
@@ -21,7 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { extensionOf, fileGroupOf, formatClipDuration } from '@sampledge/contracts';
-import { cn } from '@sampledge/ui';
+import { cn, LogoSpinner } from '@sampledge/ui';
 import { formatBytesLong, type UploadPhase } from '@/lib/uploads';
 import type { ClipKind } from '@/lib/recorder';
 import type { Attachment } from '@sampledge/contracts';
@@ -266,7 +265,7 @@ export function DraftTray({
                     <RotateCw className="size-3.5" />
                   </IconButton>
                 ) : busy ? (
-                  <Loader2 className="size-4 shrink-0 animate-spin text-text-subtle" aria-hidden />
+                  <LogoSpinner className="size-4 shrink-0" />
                 ) : null}
                 <IconButton
                   label={d.state === 'uploading' ? `Cancel ${d.name}` : `Remove ${d.name}`}

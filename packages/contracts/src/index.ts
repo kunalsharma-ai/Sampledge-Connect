@@ -269,6 +269,7 @@ export * from './learning-paths.js';
 export * from './learning-content.js';
 export * from './journey.js';
 export * from './journey-logic.js';
+export * from './journey-target.js';
 export * from './journey-view.js';
 export * from './voice.js';
 export * from './live.js';

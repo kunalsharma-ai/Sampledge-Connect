@@ -71,7 +71,15 @@ export function EmailTab({ online }: { online: boolean }) {
 
   if (!data)
     return error ? (
-      <StateView state="error" description={error} />
+      <StateView
+        state="error"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
     ) : (
       <StateView state="loading" title="Loading email settings" />
     );
@@ -540,7 +548,15 @@ function Log({
       </div>
       {!items ? (
         error ? (
-          <StateView state="error" description={error} />
+          <StateView
+            state="error"
+            description={error}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => void reload()}>
+                Try again
+              </Button>
+            }
+          />
         ) : (
           <StateView state="loading" title="Loading emails" />
         )

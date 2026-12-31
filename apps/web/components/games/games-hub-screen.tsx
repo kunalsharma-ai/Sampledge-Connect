@@ -58,6 +58,7 @@ import {
   type RoomView,
 } from '@sampledge/contracts';
 import {
+  Skeleton,
   Avatar,
   Button,
   Dialog,
@@ -66,6 +67,7 @@ import {
   cn,
   useToast,
   PersonLink,
+  LogoLoader,
 } from '@sampledge/ui';
 import { AvatarImage, useAvatarLookup, useAvatarMotion } from '@/lib/avatar';
 import { useAuth } from '@/lib/auth';
@@ -87,7 +89,7 @@ import { DiscoverTab } from './discover';
 import { PlayerRankCard } from '../ranks/rank-card';
 import { GamingProfileScreen, ProfileButton } from '../gaming-profile/screen';
 import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from './match/arena';
-import { useFinder } from './match/finder';
+import { useWhenFinder } from './match/finder-context';
 import { OnlinePlayersCard } from './match/online';
 import { PlayerNamesAdmin } from './player-name';
 import { GameArt, LevelPicker } from './game-art';
@@ -158,9 +160,7 @@ export function GamesHubScreen({
   const [detail, setDetail] = React.useState<HubGame | null>(null);
   const [inviteTo, setInviteTo] = React.useState<RoomView | null>(null);
   const { hub, error, reload } = useGamesHub();
-  const finder = useFinder();
-  const findRef = React.useRef(finder);
-  findRef.current = finder;
+  const whenFinder = useWhenFinder();
 
   React.useEffect(() => {
     if (!openRoomId) return;
@@ -169,7 +169,7 @@ export function GamesHubScreen({
       setView({ kind: 'hub' });
       setTab('play');
       const game = openRoomId.slice(5) || null;
-      void findRef.current?.find({ game, section: 'games' });
+      whenFinder((f) => void f.find({ game, section: 'games' }));
     } else if (openRoomId === 'leaderboard') {
       setView({ kind: 'hub' });
       setTab('leaderboard');
@@ -187,7 +187,7 @@ export function GamesHubScreen({
       setTeamFocus(openRoomId.startsWith('battle:') ? null : openRoomId.split(':')[1]!);
     } else setView({ kind: 'room', roomId: openRoomId });
     onRoomOpened?.();
-  }, [openRoomId, onRoomOpened]);
+  }, [openRoomId, onRoomOpened, whenFinder]);
   React.useEffect(() => {
     if (!openGame || !hub) return;
     const id =
@@ -298,7 +298,7 @@ export function GamesHubScreen({
             onOpenRoom={(roomId) => setView({ kind: 'room', roomId })}
           />
         ) : (
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
+          <div data-keep className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
             {tab === 'play' && hub?.settings.enabled ? (
               <>
                 <FindOpponentHero
@@ -311,7 +311,7 @@ export function GamesHubScreen({
                 <FloatingFind section="games" />
               </>
             ) : null}
-            {tab === 'me' ? null : (
+            {tab === 'me' || (!hub && !error) ? null : (
               <HubHeader hub={hub} tab={tab} setTab={setTab} isOwner={isOwner} />
             )}
             {hub?.settings.enabled && tab === 'play' ? <PlayerRankCard system="games" /> : null}
@@ -319,10 +319,28 @@ export function GamesHubScreen({
               <RankCard board="games" />
             ) : null}
             {error && !hub ? (
-              <StateView state="error" title="Games didn’t load" description={error} />
+              <StateView
+                state="error"
+                title="Games didn’t load"
+                description={error}
+                action={
+                  <Button size="sm" variant="secondary" onClick={() => void reload()}>
+                    Try again
+                  </Button>
+                }
+              />
             ) : null}
             {!hub && !error ? (
-              <div className="p-10 text-center text-text-muted">Loading games…</div>
+              <div role="status" className="flex flex-col gap-5">
+                <span className="sr-only">Loading games…</span>
+                <Skeleton className="h-[333px] w-full rounded-3xl sm:h-[292px]" />
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {[0, 1, 2, 3].map((i) => (
+                    <Skeleton key={i} className="h-44 rounded-2xl" />
+                  ))}
+                </div>
+                <Skeleton className="h-40 w-full rounded-3xl" />
+              </div>
             ) : null}
             {hub?.settings.enabled &&
             (tab === 'missions' ||
@@ -1472,7 +1490,7 @@ function LeaderboardTab({ hub }: { hub: GamesHub }) {
           ))}
         </select>
       </div>
-      {rows === null ? <div className="p-10 text-center text-text-muted">Loading…</div> : null}
+      {rows === null ? <LogoLoader label="Loading…" /> : null}
       {rows && !rows.length ? (
         <StateView
           state="empty"
@@ -1659,7 +1677,7 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
       toast({ title: (e as Error).message, tone: 'danger' });
     }
   };
-  if (!s) return <div className="p-10 text-center text-text-muted">Loading…</div>;
+  if (!s) return <LogoLoader label="Loading…" />;
   const toggle = (
     k: 'enabled' | 'publicRooms' | 'guestLinks' | 'sharing' | 'leaderboards' | 'dailyChallenges',
     label: string,

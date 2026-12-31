@@ -4,6 +4,7 @@
   "private": true,
   "description": "SampConnect translations: language list, catalogs, t(), locale-aware formatting and the React provider (web and mobile)",
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

@@ -42,7 +42,15 @@ export function IntegrationHealthTab() {
 
   if (!d)
     return error ? (
-      <StateView state="error" description={error} />
+      <StateView
+        state="error"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
     ) : (
       <StateView state="loading" title="Checking every workspace" />
     );

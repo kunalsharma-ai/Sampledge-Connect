@@ -76,25 +76,13 @@ export function BrandLoader({
       role="status"
       aria-live="polite"
     >
-      <AnimatedLogo className="size-20" />
+      <span className="sc-wait-glow">
+        <AnimatedLogo className="size-20" />
+      </span>
       <div className="flex flex-col items-center gap-3">
         <p className="text-label font-normal text-text-muted">{label}</p>
         <ProgressLine progress={progress} />
       </div>
-    </div>
-  );
-}
-
-/** Small inline loader (panels, lists, uploads). */
-export function InlineBrandLoader({ label, className }: { label: string; className?: string }) {
-  return (
-    <div
-      className={cn('flex items-center justify-center gap-3 py-8', className)}
-      role="status"
-      aria-live="polite"
-    >
-      <AnimatedLogo className="size-9" />
-      <span className="text-label font-normal text-text-muted">{label}</span>
     </div>
   );
 }

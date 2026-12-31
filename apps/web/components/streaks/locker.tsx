@@ -126,7 +126,18 @@ export function LockerTab({ initials = 'Me' }: { initials?: string }) {
   };
 
   if (error && !data)
-    return <StateView state="error" title="Your locker didn’t load" description={error} />;
+    return (
+      <StateView
+        state="error"
+        title="Your locker didn’t load"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
+    );
   if (!data) return <div className="h-64 animate-pulse rounded-2xl bg-surface-raised" />;
   return (
     <div className="flex flex-col gap-5" data-testid="streaks-locker">

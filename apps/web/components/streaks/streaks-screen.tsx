@@ -242,7 +242,16 @@ function StreaksBody({
           <RewardsPolicyCard about={tab === 'challenges' ? 'games' : 'all'} />
         ) : null}
         {error && !data ? (
-          <StateView state="error" title="Streaks didn’t load" description={error} />
+          <StateView
+            state="error"
+            title="Streaks didn’t load"
+            description={error}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => void reload()}>
+                Try again
+              </Button>
+            }
+          />
         ) : null}
         {!data && !error ? <Skeleton /> : null}
         {data && !data.enabled ? (

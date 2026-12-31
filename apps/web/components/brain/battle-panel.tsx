@@ -15,7 +15,7 @@ import {
   type RoomActionRequest,
   type RoomView,
 } from '@sampledge/contracts';
-import { Button } from '@sampledge/ui';
+import { Button, LogoLoader } from '@sampledge/ui';
 import { BattleSourceContext, type BattleSource } from '@/lib/brain';
 import { usePackLoaded } from '@/lib/brain-packs';
 import { LevelBadge } from './run-frame';
@@ -81,9 +81,7 @@ export function BrainBattlePanel({
         data-testid="battle-run"
       >
         <BattleSourceContext.Provider value={source}>
-          <React.Suspense
-            fallback={<div className="grid h-72 place-items-center text-text-muted">Loading…</div>}
-          >
+          <React.Suspense fallback={<LogoLoader label="Loading…" className="h-72" />}>
             <Board
               game={g}
               difficulty={v.difficulty}

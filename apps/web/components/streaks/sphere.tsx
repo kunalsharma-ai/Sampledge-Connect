@@ -142,7 +142,16 @@ export function SphereTab({
           />
           {one ? <PostCard post={one} onChange={change} onGone={drop} open highlighted /> : null}
           {error ? (
-            <StateView state="error" title="StreakSphere didn’t load" description={error} />
+            <StateView
+              state="error"
+              title="StreakSphere didn’t load"
+              description={error}
+              action={
+                <Button size="sm" variant="secondary" onClick={() => void load()}>
+                  Try again
+                </Button>
+              }
+            />
           ) : null}
           {!items && !error
             ? [0, 1, 2].map((i) => (

@@ -38,7 +38,7 @@ import { PeopleYouMayKnow } from '../network/suggestions';
 import { SectionIcon, useSectionStyles } from '../section/section-identity';
 import type { ModuleDef, ModuleId } from '../workspace/modules';
 import { relativeShort } from '../workspace/helpers';
-import { actorOf, iconOf, verbOf } from '../workspace/notifications-screen';
+import { actorOf, iconOf, verbOf } from '../workspace/notification-words';
 import { StatusDialog } from '../workspace/status';
 import { RankCard } from '../rankings/rank-card';
 

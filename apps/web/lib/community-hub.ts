@@ -48,7 +48,7 @@ import { useAuth } from './auth';
 import { toApiUrl } from './config';
 import { useEngine, useEngineChange } from './engine';
 import { insightsQuery, type InsightsSelection } from './insights';
-import { saveBlob } from './knowledge-export';
+import { saveBlob } from './save-blob';
 import { useLiveList, useLiveRead } from './live-read';
 import { imageSize, putBytes } from './uploads';
 

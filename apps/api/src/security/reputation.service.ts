@@ -55,7 +55,7 @@ const PROVIDERS: IntegrationProviderDef[] = [
 const HOUR = 3_600_000;
 /** The lists change a few times a day and are 15 MB: after a good load the next one waits. */
 const FRESH_MS = 3 * HOUR;
-const LINES_AT_ONCE = 20_000;
+const LINES_AT_ONCE = 3_000;
 const MAX_PARTS = 20;
 /**
  * Services where every page or name belongs to somebody else. A list that names the whole service

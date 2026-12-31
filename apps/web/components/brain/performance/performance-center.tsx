@@ -17,7 +17,7 @@ import {
   type PerfCategory,
   type PerfMode,
 } from '@sampledge/contracts';
-import { Dialog, DialogContent, StateView, cn } from '@sampledge/ui';
+import { Button, Dialog, DialogContent, StateView, cn } from '@sampledge/ui';
 import { PlayerRankCard } from '../../ranks/rank-card';
 import { rankStep } from '@/lib/player-ranks';
 import { useBrainPerfApi, useBrainPerfLive } from '@/lib/brain-performance';
@@ -54,7 +54,18 @@ export function BrainPerformanceCenter({
   const { data, error, reload } = useBrainPerfLive(api.me);
   const [tab, setTab] = React.useState<Tab>('overview');
   if (error)
-    return <StateView state="error" title="Couldn't load your dashboard" description={error} />;
+    return (
+      <StateView
+        state="error"
+        title="Couldn't load your dashboard"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void reload()}>
+            Try again
+          </Button>
+        }
+      />
+    );
   if (!data) return <StateView state="loading" title="Loading your performance…" />;
   const tabs: [Tab, string, React.ReactNode][] = [
     ['overview', 'My performance', <BarChart3 key="o" className="size-4" />],

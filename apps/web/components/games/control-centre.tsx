@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { BarChart3, HeartPulse, LayoutDashboard } from 'lucide-react';
 import { hubGameTitle, type GamesInsights, type GamesOverview } from '@sampledge/contracts';
-import { cn } from '@sampledge/ui';
+import { cn, LogoLoader } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useCompetitionLive } from '@/lib/game-competition';
@@ -80,7 +80,7 @@ export function GamesControlCentre() {
             </details>
           </>
         ) : (
-          <p className="text-meta text-text-muted">Loading…</p>
+          <LogoLoader label="Loading…" size="sm" row />
         )}
       </Card>
       <Card title="Wellbeing and fairness" icon={<HeartPulse />} className="self-start">
@@ -176,7 +176,7 @@ export function GamesControlCentre() {
             </div>
           </div>
         ) : (
-          <p className="text-meta text-text-muted">Loading…</p>
+          <LogoLoader label="Loading…" size="sm" row />
         )}
       </Card>
     </div>
