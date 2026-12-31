@@ -178,7 +178,7 @@ function CountdownRing({
         textAnchor="middle"
         dominantBaseline="middle"
         fontSize={size * 0.34}
-        fontWeight={600}
+        fontWeight={500}
         fill={colour}
       >
         {Math.max(0, daysLeft)}

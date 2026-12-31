@@ -1166,6 +1166,31 @@ export const FEATURE_HELP = [
     related: ['knowledge-hub'],
   },
   {
+    id: 'language-universe',
+    title: 'Language Universe',
+    category: 'discover',
+    audience: 'everyone',
+    summary: 'Learn a language step by step: listen, read, build sentences, write and speak.',
+    what: 'Courses with short lessons. Each lesson brings a few words and sentences, one grammar point, listening, reading, writing and a small test. Words you met come back on cards before you forget them.',
+    why: 'Ten minutes a day are enough to greet, order and find your way in another language.',
+    where: {
+      web: 'Connect > My Library > Language Universe in the left navigation.',
+      mobile: 'Connect → Learn and play → Language Universe.',
+    },
+    how: [
+      'Open Explore, choose the language you speak and the one you want to learn.',
+      'Press Start and follow the steps. The next lesson opens when one is finished.',
+      'Open Practice for listening, cards, conversations and the Translation Lab.',
+      'Open My Words to find every word you met or saved.',
+    ],
+    tips: [
+      'Beside every voice it says whether a person, a computer or your own device speaks.',
+      'Your progress is private. Nobody else can see it, administrators included.',
+      'A language without lessons yet can be asked for. Votes decide what is prepared next.',
+    ],
+    related: ['learning-hub', 'knowledge-hub'],
+  },
+  {
     id: 'vibelive',
     title: 'Vibe Live',
     category: 'basics',

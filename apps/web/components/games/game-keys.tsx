@@ -4,12 +4,12 @@ import { Keyboard, Maximize2, Minimize2, Volume2, VolumeX } from 'lucide-react';
 import { Button, cn } from '@sampledge/ui';
 import {
   openShortcutHelp,
-  toggleFullscreen,
   useGameMuted,
   useGameShortcutProfile,
   useShortcut,
   useShortcutMap,
 } from '@/lib/shortcuts';
+import { FIT_SCREEN, FULL_SCREEN, useFitScreen, usePlayScreen } from '@/lib/play-screen';
 
 /**
  * The game controls every game screen shares (docs/shortcuts.md): your keys for pause, resume,
@@ -34,12 +34,8 @@ export function useGameKeys(opts: {
   const surface = React.useRef<HTMLDivElement>(null);
   const howTo = React.useRef<HTMLDetailsElement>(null);
   const [muted, toggleMute] = useGameMuted();
-  const [full, setFull] = React.useState(false);
-  React.useEffect(() => {
-    const on = () => setFull(!!document.fullscreenElement);
-    document.addEventListener('fullscreenchange', on);
-    return () => document.removeEventListener('fullscreenchange', on);
-  }, []);
+  const { full, toggle: fullscreen } = usePlayScreen();
+  useFitScreen(surface, full);
   useGameShortcutProfile(opts.category);
   const call = (f?: (() => void) | null) => (f ? (f(), undefined) : false);
   useShortcut('game.pause', () => call(opts.onPause), { enabled: !!opts.onPause });
@@ -50,10 +46,10 @@ export function useGameKeys(opts: {
   useShortcut('game.exit', () => {
     // Escape leaves full screen first (the browser does that itself).
     if (document.fullscreenElement) return false;
+    if (full) return void fullscreen();
     opts.onExit();
   });
   useShortcut('game.mute', () => toggleMute(), { enabled: !!opts.sound });
-  const fullscreen = () => toggleFullscreen(surface.current);
   useShortcut('game.fullscreen', fullscreen);
   const instructions = () => {
     const d = howTo.current;
@@ -108,7 +104,8 @@ export function useGameKeys(opts: {
     surfaceProps: {
       ref: surface,
       'data-game-surface': '',
-      className: cn(full && 'overflow-y-auto bg-bg'),
+      'data-play-full': full || undefined,
+      className: cn(full && FULL_SCREEN, full && FIT_SCREEN),
     },
     howToRef: howTo,
     buttons,

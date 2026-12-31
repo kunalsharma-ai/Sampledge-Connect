@@ -76,10 +76,12 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   },
   // Jobs (docs/jobs.md): post, find, apply. MADP holds its switches.
   { id: 'jobs', label: 'Jobs', side: 'social', features: ['professional.discovery'] },
-  // My Library (docs/learning-hub.md): three sections, one switch in the plans.
+  // My Library (docs/learning-hub.md): four sections, one switch in the plans.
   { id: 'reading', label: 'Knowledge Hub', side: 'social', features: ['learning.hub'] },
   { id: 'my-notes', label: 'My Notes', side: 'social', features: ['learning.hub'] },
   { id: 'learning', label: 'Discovery Hub', side: 'social', features: ['learning.hub'] },
+  // docs/language-universe.md: language courses, run from MADP.
+  { id: 'languages', label: 'Language Universe', side: 'social', features: ['learning.hub'] },
   // Your Voice (docs/your-voice.md): feedback, questions, ideas and their answers.
   { id: 'voice', label: 'Your Voice', side: 'social', features: ['voice.hub'] },
   // Business shows only to people with a Business seat; these can hide a module for everyone.

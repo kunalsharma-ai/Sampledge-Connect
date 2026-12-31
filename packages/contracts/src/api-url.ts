@@ -20,6 +20,11 @@ export function apiBaseFor(siteOrApiUrl: string): string {
   return trimmed.endsWith(API_PREFIX) ? trimmed : trimmed + API_PREFIX;
 }
 
+/** The site address of an API base (`https://x/api`), where the web app's own files are. */
+export function siteOf(siteOrApiUrl: string): string {
+  return apiBaseFor(siteOrApiUrl).slice(0, -API_PREFIX.length);
+}
+
 /**
  * Joins an API path (`/v1/...`) to an API base (`https://x/api`, or `/api` in a browser on
  * the same site). Absolute URLs (`https://...`, `blob:`, `data:`) come back unchanged.

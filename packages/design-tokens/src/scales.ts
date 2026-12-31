@@ -4,36 +4,42 @@
  */
 
 /**
- * The device's own font, as social apps use: San Francisco (Apple), Segoe UI (Windows), Roboto
- * (Android). Nothing is downloaded, and other scripts (Devanagari, Arabic, CJK...) come from the
- * device too. `system-ui` is left out: on Chinese, Japanese and Korean Windows it picks a font
- * that draws Latin text badly.
+ * The device's own font: San Francisco (Apple), Segoe UI (Windows), Roboto (Android). For scripts
+ * the app's font lacks (Arabic, Tamil, CJK...), and for our name in the logo. `system-ui` is left
+ * out: on Chinese, Japanese and Korean Windows it picks a font that draws Latin text badly.
  */
-const SYSTEM_SANS =
+const DEVICE_SANS =
   '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif';
 
+/**
+ * The font somebody picked (`--sc-app-font`, set by the theme), else Poppins from our own server
+ * (apps/web/app/fonts.css; the phone app carries it). Letters a picked font lacks are Poppins too.
+ */
+const APP_SANS = `var(--sc-app-font, Poppins), Poppins, "Poppins Wait", ${DEVICE_SANS}`;
+
 export const fonts = {
-  sans: SYSTEM_SANS,
-  display: SYSTEM_SANS,
+  sans: APP_SANS,
+  display: APP_SANS,
+  device: DEVICE_SANS,
   mono: 'ui-monospace, SFMono-Regular, Menlo, monospace',
 } as const;
 
 /**
  * Type scale: [font-size, line-height, letter-spacing, weight].
- * Line heights are tighter for display sizes and roomier for reading text. Headings are big and
- * extra bold on purpose: with the device's own font, weight and size are what catches the eye.
+ * Line heights are tighter for display sizes and roomier for reading text. Nothing is
+ * bold (Kunal, 31 December 2026): 500 is the heaviest, and size makes a heading.
  */
 export const typeScale = {
-  'display-lg': ['3.25rem', '1.08', '-0.02em', '800'],
-  display: ['2.5rem', '1.12', '-0.018em', '800'],
-  h1: ['1.95rem', '1.16', '-0.015em', '800'],
-  h2: ['1.5rem', '1.22', '-0.01em', '800'],
-  h3: ['1.1875rem', '1.3', '-0.005em', '700'],
+  'display-lg': ['3.25rem', '1.08', '-0.02em', '500'],
+  display: ['2.5rem', '1.12', '-0.018em', '500'],
+  h1: ['1.95rem', '1.16', '-0.015em', '500'],
+  h2: ['1.5rem', '1.22', '-0.01em', '500'],
+  h3: ['1.1875rem', '1.3', '-0.005em', '500'],
   body: ['0.9375rem', '1.55', '-0.003em', '400'],
   message: ['0.9375rem', '1.5', '-0.003em', '400'],
-  label: ['0.8125rem', '1.35', '0', '550'],
-  meta: ['0.75rem', '1.35', '0.005em', '450'],
-  overline: ['0.6875rem', '1.3', '0.08em', '600'],
+  label: ['0.8125rem', '1.35', '0', '500'],
+  meta: ['0.75rem', '1.35', '0.005em', '400'],
+  overline: ['0.6875rem', '1.3', '0.08em', '500'],
 } as const;
 
 export const radii = {
