@@ -43,7 +43,7 @@ import {
   type BrainOverview,
   type Difficulty,
 } from '@sampledge/contracts';
-import { Avatar, Button, StateView, cn, PersonLink } from '@sampledge/ui';
+import { Avatar, Button, StateView, cn, PersonLink, LogoLoader } from '@sampledge/ui';
 import { ComputerContext, useBrainApi, useBrainOverview } from '@/lib/brain';
 import { CategoryBackdrop } from './patterns';
 import { boardFor } from './registry';
@@ -1199,7 +1199,7 @@ function Leaderboard({ game, variant }: { game: string; variant: string | null }
       {failed ? (
         <p className="text-meta text-danger">Couldn’t load the leaderboard.</p>
       ) : !board ? (
-        <p className="text-meta text-text-muted">Loading…</p>
+        <LogoLoader label="Loading…" size="sm" row />
       ) : !board.rows.length ? (
         <p className="text-meta text-text-muted">Nobody has played this way yet. Be the first!</p>
       ) : (

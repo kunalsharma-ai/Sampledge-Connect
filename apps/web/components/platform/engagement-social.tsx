@@ -15,7 +15,7 @@ import {
   RANKING_SWITCHES,
   RANKING_SWITCH_LABELS,
 } from '@sampledge/contracts';
-import { Badge, Button, Input, Switch, cn, useToast } from '@sampledge/ui';
+import { Badge, Button, Input, Switch, cn, useToast, LogoLoader } from '@sampledge/ui';
 import { errorText } from './api';
 import { Line, Num, Title, box, field, type P } from './engagement-ui';
 
@@ -446,7 +446,7 @@ export function ReportsPane({
         Reported posts
       </Title>
       {error ? <p className="text-meta text-danger">{error}</p> : null}
-      {!rows && !error ? <p className="text-meta text-text-muted">Loading…</p> : null}
+      {!rows && !error ? <LogoLoader label="Loading…" size="sm" row /> : null}
       {rows && !rows.length ? (
         <p className="text-meta text-text-muted">Nothing has been reported.</p>
       ) : null}

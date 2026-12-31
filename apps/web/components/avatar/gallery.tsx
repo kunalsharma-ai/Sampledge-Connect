@@ -90,7 +90,19 @@ function Everyone({ view }: { view: View }) {
       setBusy(false);
     }
   };
-  if (error) return <StateView state="error" title="The gallery didn’t load" description={error} />;
+  if (error)
+    return (
+      <StateView
+        state="error"
+        title="The gallery didn’t load"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
+    );
   if (!data) return <Loading />;
   if (!data.items.length)
     return (

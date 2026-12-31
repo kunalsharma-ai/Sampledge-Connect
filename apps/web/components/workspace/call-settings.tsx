@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   CircleSlash,
-  Loader2,
   Megaphone,
   Music2,
   Pause,
@@ -28,7 +27,7 @@ import {
 } from '@sampledge/contracts';
 import { useI18n } from '@sampledge/i18n/react';
 import { playAnnouncement, stopAnnouncement } from '@/lib/call-announcer';
-import { Badge, Button, Switch, cn } from '@sampledge/ui';
+import { Badge, Button, Switch, cn, LogoSpinner } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useCallSounds, usePreview } from '@/lib/call-sounds';
 import { runCallTest, type DeviceCheck } from '@/lib/call-test';
@@ -561,11 +560,7 @@ export function CallDiagnosticsCard({ autoRun }: { autoRun?: boolean }) {
               data-status={c.running ? 'running' : c.status}
             >
               <p className="flex items-center gap-2 text-label text-text">
-                {c.running ? (
-                  <Loader2 className="size-4 animate-spin text-text-muted" />
-                ) : (
-                  ICONS[c.status]
-                )}
+                {c.running ? <LogoSpinner className="size-4" /> : ICONS[c.status]}
                 {c.label}
               </p>
               <p className="mt-0.5 pl-6 text-meta text-text-muted">{c.detail}</p>

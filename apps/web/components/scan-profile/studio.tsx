@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { motion } from 'motion/react';
-import { AlertTriangle, CheckCircle2, Loader2, RotateCcw, Save, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import {
   CAPTION_SUGGESTIONS,
   QR_CENTERS,
@@ -20,7 +20,7 @@ import {
   type QrFill,
   type QrTemplateCategory,
 } from '@sampledge/contracts';
-import { Button, Input, cn, useToast } from '@sampledge/ui';
+import { Button, Input, cn, useToast, LogoSpinner } from '@sampledge/ui';
 import { cardSvg, useDebounced, useScanCheck, type FullCheck } from '@/lib/scan-profile';
 import { QrCardView } from './card-profile';
 
@@ -327,7 +327,7 @@ export function ScanMeter({ check }: { check: FullCheck | null }) {
     <div className="rounded-2xl border border-border bg-surface p-3" aria-live="polite">
       <div className="flex items-center gap-2">
         {pending ? (
-          <Loader2 className="size-4 animate-spin text-text-muted" aria-hidden />
+          <LogoSpinner className="size-4" />
         ) : check.ok ? (
           <ShieldCheck className={cn('size-4', tone)} aria-hidden />
         ) : (

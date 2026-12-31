@@ -48,6 +48,7 @@ import {
   Textarea,
   cn,
   useToast,
+  LogoLoader,
 } from '@sampledge/ui';
 import { dropQueryKeys } from '@/lib/section-url';
 import {
@@ -856,7 +857,7 @@ export function PostsTab({
           </button>
         ))}
       </div>
-      {!page ? <div className="p-8 text-center text-text-muted">Loading…</div> : null}
+      {!page ? <LogoLoader label="Loading…" /> : null}
       {show.length ? (
         <section className="space-y-3" data-testid="social-asked">
           <h3 className="text-label font-semibold text-text">People ask you to read</h3>

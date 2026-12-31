@@ -8,7 +8,6 @@ import {
   Clock,
   ExternalLink,
   FlaskConical,
-  LoaderCircle,
 } from 'lucide-react';
 import type {
   ConnectorMode,
@@ -17,7 +16,7 @@ import type {
   InboxConversation,
   InboxPriority,
 } from '@sampledge/contracts';
-import { cn } from '@sampledge/ui';
+import { cn, LogoSpinner } from '@sampledge/ui';
 
 /** Neutral two-letter marks (no third-party logos) with a stable hue per channel. */
 export const PROVIDER_META: Record<ConnectorProvider, { name: string; mark: string; hue: string }> =
@@ -162,7 +161,7 @@ export function DeliveryState({
     case 'sending':
       return (
         <span className={cn(base, 'text-text-subtle')} title={error ?? undefined}>
-          <LoaderCircle className="size-3 animate-spin motion-reduce:animate-none" />
+          <LogoSpinner className="size-3" />
           {error?.startsWith('Waiting') ? error : state === 'queued' ? 'Queued' : 'Sending'}
         </span>
       );

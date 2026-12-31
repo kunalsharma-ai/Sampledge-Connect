@@ -67,6 +67,7 @@ import {
   cn,
   useToast,
   PersonLink,
+  LogoLoader,
 } from '@sampledge/ui';
 import { AvatarImage, useAvatarLookup, useAvatarMotion } from '@/lib/avatar';
 import { useAuth } from '@/lib/auth';
@@ -318,7 +319,16 @@ export function GamesHubScreen({
               <RankCard board="games" />
             ) : null}
             {error && !hub ? (
-              <StateView state="error" title="Games didn’t load" description={error} />
+              <StateView
+                state="error"
+                title="Games didn’t load"
+                description={error}
+                action={
+                  <Button size="sm" variant="secondary" onClick={() => void reload()}>
+                    Try again
+                  </Button>
+                }
+              />
             ) : null}
             {!hub && !error ? (
               <div role="status" className="flex flex-col gap-5">
@@ -1480,7 +1490,7 @@ function LeaderboardTab({ hub }: { hub: GamesHub }) {
           ))}
         </select>
       </div>
-      {rows === null ? <div className="p-10 text-center text-text-muted">Loading…</div> : null}
+      {rows === null ? <LogoLoader label="Loading…" /> : null}
       {rows && !rows.length ? (
         <StateView
           state="empty"
@@ -1667,7 +1677,7 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
       toast({ title: (e as Error).message, tone: 'danger' });
     }
   };
-  if (!s) return <div className="p-10 text-center text-text-muted">Loading…</div>;
+  if (!s) return <LogoLoader label="Loading…" />;
   const toggle = (
     k: 'enabled' | 'publicRooms' | 'guestLinks' | 'sharing' | 'leaderboards' | 'dailyChallenges',
     label: string,

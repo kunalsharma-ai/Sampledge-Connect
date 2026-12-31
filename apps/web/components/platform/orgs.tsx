@@ -208,7 +208,15 @@ export function OrganizationsTab({
 
       {!data ? (
         error ? (
-          <StateView state="error" description={error} />
+          <StateView
+            state="error"
+            description={error}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => void load()}>
+                Try again
+              </Button>
+            }
+          />
         ) : (
           <StateView state="loading" title="Loading organizations" />
         )
@@ -372,7 +380,15 @@ function OrgDetail({
       <div className="flex flex-col gap-4">
         <BackLink onBack={onBack} />
         {error ? (
-          <StateView state="error" description={error} />
+          <StateView
+            state="error"
+            description={error}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => void load()}>
+                Try again
+              </Button>
+            }
+          />
         ) : (
           <StateView state="loading" title="Loading organization" />
         )}

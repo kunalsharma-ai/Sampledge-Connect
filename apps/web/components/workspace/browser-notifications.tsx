@@ -5,7 +5,6 @@ import {
   BellRing,
   CheckCircle2,
   ChevronDown,
-  CircleDashed,
   Clock,
   Laptop,
   RefreshCw,
@@ -20,7 +19,7 @@ import {
   type TestNotificationResult,
   type WebPushConfig,
 } from '@sampledge/contracts';
-import { Badge, Button, cn } from '@sampledge/ui';
+import { Badge, Button, cn, LogoSpinner } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { sendTestNotification, useWebPush, type WebPushState } from '@/lib/web-push';
@@ -152,9 +151,7 @@ function Mark({ c }: { c: Check }) {
   if (c === 'bad') return <XCircle className="size-4 shrink-0 text-danger" aria-label="Problem" />;
   if (c === 'warn')
     return <AlertTriangle className="size-4 shrink-0 text-warning" aria-label="Check this" />;
-  return (
-    <CircleDashed className="size-4 shrink-0 animate-spin text-text-subtle" aria-label="Checking" />
-  );
+  return <LogoSpinner className="size-4 shrink-0" label="Checking" />;
 }
 
 function Row({ c, title, detail }: { c: Check; title: string; detail?: React.ReactNode }) {

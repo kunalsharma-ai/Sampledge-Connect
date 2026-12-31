@@ -16,7 +16,7 @@ import {
   type NetworkWorkspaceRule,
   type PlatformOrg,
 } from '@sampledge/contracts';
-import { Avatar, Button, Input, StateView, Switch, cn, useToast } from '@sampledge/ui';
+import { Avatar, Button, Input, StateView, Switch, cn, useToast, LogoLoader } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { errorText, usePlatformApi } from './api';
@@ -720,7 +720,7 @@ function Suspicious({ online }: { online: boolean }) {
       {failed ? (
         <p className="py-3 text-label font-normal text-danger">{failed}</p>
       ) : !items ? (
-        <p className="py-3 text-label font-normal text-text-muted">Loading…</p>
+        <LogoLoader label="Loading…" size="sm" row />
       ) : !items.length ? (
         <p className="flex items-center gap-2 py-3 text-label font-normal text-text-muted">
           <ShieldAlert className="size-4" aria-hidden /> Nothing to look at.

@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { Link2, Share2, Trash2 } from 'lucide-react';
 import type { GameShare, GameShareKind } from '@sampledge/contracts';
-import { Button, Dialog, DialogContent, useToast } from '@sampledge/ui';
+import { Button, Dialog, DialogContent, useToast, LogoLoader } from '@sampledge/ui';
 import { useGamesApi } from '@/lib/games-hub';
 import { ShareCard } from './share-card';
 import { ShareSheet } from './share-sheet';
@@ -150,7 +150,7 @@ export function SharedLinks() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent title="Links I’ve shared" className="max-w-lg">
           {!list ? (
-            <p className="text-text-muted">Loading…</p>
+            <LogoLoader label="Loading…" size="sm" row />
           ) : !list.length ? (
             <p className="text-text-muted">Nothing shared yet.</p>
           ) : (

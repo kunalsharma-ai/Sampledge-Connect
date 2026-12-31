@@ -37,7 +37,7 @@ import {
   type TemporaryView,
 } from '@sampledge/contracts';
 import { useT } from '@sampledge/i18n/react';
-import { Button, Dialog, DialogContent, Tooltip, cn, useToast } from '@sampledge/ui';
+import { Button, Dialog, DialogContent, Tooltip, cn, useToast, LogoSpinner } from '@sampledge/ui';
 import { apiRequest, ApiFailure } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
@@ -768,7 +768,7 @@ function TemporaryViewer({
             </div>
           ) : !view ? (
             <div className="flex min-h-[200px] items-center justify-center">
-              <span className="size-8 animate-spin rounded-full border-2 border-white/20 border-t-orange-400" />
+              <LogoSpinner className="size-8" />
             </div>
           ) : (
             <motion.div
