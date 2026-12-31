@@ -535,7 +535,7 @@ describe('messages', () => {
     );
   });
   it('have every look and their own reminders, and no plan', async () => {
-    const look = { palette: 'royal', mode: 'dark', appIcon: 'gold' };
+    const look = { palette: 'royal', mode: 'dark', appIcon: 'gold', font: 'lora' };
     const put = await as(a, 'PUT', '/v1/me/appearance', look);
     expect(put.status, JSON.stringify(put.body)).toBe(200);
     const conversationId = (await dm(a, c)).body.conversationId;
