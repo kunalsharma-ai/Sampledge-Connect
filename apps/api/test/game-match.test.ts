@@ -1158,7 +1158,9 @@ describe('online players and challenges', () => {
       friend: 'Demo Secretcai',
       state: 'offline',
     });
-    const { playerId } = (await db.for(net).gaming_identities.findOne({ userId: gus.user.userId }))!;
+    const { playerId } = (await db
+      .for(net)
+      .gaming_identities.findOne({ userId: gus.user.userId }))!;
     for (const q of [playerId, playerId.toLowerCase().replaceAll('-', '')])
       expect(await names(q)).toEqual([['Comet Rider', undefined]]);
     await prefs(cai, { hidden: true });
