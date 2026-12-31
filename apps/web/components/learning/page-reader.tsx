@@ -37,7 +37,7 @@ import { useMine } from './me';
 import { useReading } from './reading';
 import { keepPad, keptPad, Notepad, PadPill, usePadRoom, useSheets, type PadScope, type PadSize } from './notepad'; // prettier-ignore
 import { pageVars } from './page-look';
-import { FeelChoices, useFeel } from './feel';
+import { FeelChoices, SoundButton, useFeel } from './feel';
 import { useLeaf } from './leaf';
 import { Room } from './pages';
 import { Find, Line, Side, type Place } from './reader';
@@ -493,6 +493,7 @@ export function PageReader({
         </div>
         <div className="flex items-center justify-between gap-1 px-2 py-1">
           <span className="sm:hidden"><Turn d={b.rtl ? 1 : -1} /></span>
+          <SoundButton book={book_} className={cn(tool, 'sm:hidden')} testId="pages-sound-phone" />
           <button type="button" className={tool} aria-label="Smaller" title="Smaller" disabled={!zoom} onClick={() => zoomBy(-1)} data-testid="pages-out"><ZoomOut aria-hidden /></button>
           <p className="min-w-0 flex-1 truncate text-center text-meta font-normal tabular-nums text-[var(--rd-soft)]" data-testid="pages-place" aria-live="polite">
             Page {n + 1} of {b.pages.length}{zoom ? `, ${Math.round(ZOOMS[zoom]! * 100)}%` : ''}{n === last && b.credit ? ` · ${b.credit}` : ''}
