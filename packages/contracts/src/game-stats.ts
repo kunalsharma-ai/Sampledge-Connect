@@ -55,6 +55,9 @@ export function roomOutcomeFor(
   return top ? 'win' : 'loss';
 }
 
+/** Ways to play without another person: never in a record against people. */
+export const ALONE_MODES = ['solo', 'computer', 'daily'] as const;
+
 /** How a score row counts, also for rows written before outcomes were stored. */
 export function outcomeOf(row: {
   outcome?: GameOutcomeKind | null;

@@ -41,7 +41,7 @@ const CSS = `
 .gb-stage:fullscreen{border-radius:0}
 .gb-3d{position:absolute;inset:0;opacity:0;transition:opacity .35s}
 .gb-3d.on{opacity:1}
-.gb-load{position:absolute;left:0;right:0;bottom:14px;text-align:center;color:#fff;font-weight:700;font-size:13px;text-shadow:0 1px 3px #000;pointer-events:none}
+.gb-load{position:absolute;left:0;right:0;bottom:14px;text-align:center;color:#fff;font-weight:500;font-size:13px;text-shadow:0 1px 3px #000;pointer-events:none}
 .gb-stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .gb button{font:inherit;cursor:pointer;border:0;touch-action:manipulation}
 .gb button:focus-visible{outline:3px solid #6366f1;outline-offset:2px}
@@ -49,10 +49,10 @@ const CSS = `
 .gb-pad{display:flex;justify-content:space-between;gap:10px}
 .gb-pad>div{display:flex;gap:10px}
 .gb-aim{flex-wrap:wrap;align-items:center}
-.gb-slider{display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:700;color:#0f172a;background:#e2e8f0;border-radius:12px;padding:6px 10px;min-width:120px}
+.gb-slider{display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:500;color:#0f172a;background:#e2e8f0;border-radius:12px;padding:6px 10px;min-width:120px}
 .gb-slider input{width:100%;accent-color:#6366f1;touch-action:none}
 .gb-key:disabled{opacity:.45}
-.gb-key{min-width:64px;flex:none;padding:0 14px;height:58px;border-radius:16px!important;background:#e2e8f0;color:#0f172a;white-space:nowrap;font-size:24px!important;font-weight:800;box-shadow:0 4px 0 #94a3b8;transition:transform .08s,box-shadow .08s}
+.gb-key{min-width:64px;flex:none;padding:0 14px;height:58px;border-radius:16px!important;background:#e2e8f0;color:#0f172a;white-space:nowrap;font-size:24px!important;font-weight:500;box-shadow:0 4px 0 #94a3b8;transition:transform .08s,box-shadow .08s}
 .gb-key.on,.gb-key:active{transform:translateY(3px);box-shadow:0 1px 0 #94a3b8}
 .gb-key.main{background:#6366f1;color:#fff;box-shadow:0 4px 0 #4338ca;min-width:110px}
 @media (max-width:480px){.gb-key{flex:0 1 auto;min-width:52px;padding:0 9px;font-size:18px!important}.gb-key.main{min-width:80px}.gb-pad,.gb-pad>div{gap:7px}}
@@ -65,16 +65,18 @@ const CSS = `
 .gb-top .gb-gear,.gb-top .gb-sound{bottom:auto;top:16px;right:18%!important}
 .gb-top .gb-sound{right:calc(18% + 44px)!important}
 @container (max-width:480px){.gb-top .gb-gear,.gb-top .gb-sound{top:5px}.gb-top .gb-sound{right:calc(18% + 34px)!important}}
+.gb-pad .gb-tools{display:flex;gap:7px;align-items:center}
+.gb-pad .gb-tools button{position:static!important;width:42px!important;height:42px!important;background:rgba(100,116,139,.55);opacity:1}
 .gb-panel{position:absolute;right:10px;bottom:56px;z-index:5;width:min(270px,calc(100% - 20px));max-height:calc(100% - 66px);overflow:auto;border-radius:16px;padding:12px;background:rgba(15,23,42,.94);color:#fff;font-size:13px;box-shadow:0 12px 34px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:9px;touch-action:auto}
-.gb-panel h3{margin:0;font-size:12px;font-weight:700;opacity:.75}
+.gb-panel h3{margin:0;font-size:12px;font-weight:500;opacity:.75}
 .gb-seg{display:flex;gap:4px;padding:3px;border-radius:12px;background:rgba(255,255,255,.1)}
-.gb-seg button{flex:1;padding:7px 4px;border-radius:9px!important;background:transparent;color:#fff;font-weight:700;font-size:13px!important}
+.gb-seg button{flex:1;padding:7px 4px;border-radius:9px!important;background:transparent;color:#fff;font-weight:500;font-size:13px!important}
 .gb-seg button[aria-pressed=true]{background:#6366f1}
 .gb-swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
 .gb-swatches button{aspect-ratio:1;border-radius:9px!important;border:2px solid rgba(255,255,255,.25)!important}
 .gb-swatches button[aria-pressed=true]{border-color:#fff!important;box-shadow:0 0 0 2px #6366f1}
 .gb-row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
-.gb-chip{padding:10px 14px;border-radius:14px!important;background:#fff;color:#0f172a;font-weight:700;border:2px solid #e2e8f0!important;transition:transform .12s,border-color .12s}
+.gb-chip{padding:10px 14px;border-radius:14px!important;background:#fff;color:#0f172a;font-weight:500;border:2px solid #e2e8f0!important;transition:transform .12s,border-color .12s}
 .gb-chip:hover{transform:translateY(-2px)}
 .gb-chip.on{border-color:#6366f1!important;background:#eef2ff}
 .gb-chip.main{background:#6366f1;color:#fff;border-color:#6366f1!important}
@@ -358,7 +360,7 @@ export function text(
   size: number,
   fill = '#fff',
   align: CanvasTextAlign = 'center',
-  weight = 800,
+  weight = 500,
 ) {
   c.font = `${weight} ${size}px system-ui,-apple-system,"Segoe UI",Roboto,"Noto Color Emoji",sans-serif`;
   c.textAlign = align;
@@ -398,7 +400,7 @@ export function hearts(c: Ctx, n: number, x: number, y: number) {
 }
 /** Score, lives and time over the picture; `y` moves it off a board whose top row matters. */
 export function hud(c: Ctx, left: string, right: string, lives: number, y = 12) {
-  c.font = '800 18px system-ui,sans-serif';
+  c.font = '500 18px system-ui,sans-serif';
   const w = Math.max(110, c.measureText(left).width + 28);
   rr(c, 12, y, w, 34, 17, 'rgba(15,23,42,.6)');
   text(c, left, 12 + w / 2, y + 18, 18);

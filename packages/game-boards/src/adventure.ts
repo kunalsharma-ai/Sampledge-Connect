@@ -544,7 +544,7 @@ export const festiveCatchPainter = (): Painter<FestiveCatchState> => {
         c.lineWidth = 8;
         c.lineJoin = 'round';
         c.strokeStyle = 'rgba(15,23,42,.55)';
-        c.font = '900 46px system-ui,sans-serif';
+        c.font = '500 46px system-ui,sans-serif';
         c.textAlign = 'center';
         c.textBaseline = 'middle';
         c.strokeText(banner.text, W / 2, 170);

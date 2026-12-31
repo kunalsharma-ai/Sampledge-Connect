@@ -120,6 +120,8 @@ import {
   leftTooEarly,
   noGameReward,
   reallyPlayed,
+  BRAIN_SECTION,
+  gamesOfArena,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { PlayerMask } from './match-mask.js';
@@ -165,6 +167,7 @@ const paidOutText = (most: number) =>
 const QUICK_WAIT_MS = 10 * 60_000;
 const HARD_LEVELS: Difficulty[] = ['hard', 'expert', 'impossible'];
 const STRATEGY = HUB_GAMES.filter((g) => g.category === 'strategy').map((g) => g.id);
+const IN_BRAIN = { $regexMatch: { input: '$game', regex: BRAIN_SECTION } };
 const PUZZLES = new Set([
   'sudoku',
   'mines',
@@ -2580,6 +2583,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         strategyWins: number;
         perfect: number;
         puzzleWins: number;
+        gamesWins: number;
+        brainWins: number;
+        mathWins: number;
         dailyDone: number;
         games: string[];
         opponents: string[][];
@@ -2600,6 +2606,9 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
             }),
             perfect: countIf('$perfect'),
             puzzleWins: countIf({ $and: ['$won', { $in: ['$game', [...PUZZLES]] }] }),
+            gamesWins: countIf({ $and: ['$won', { $not: [IN_BRAIN] }] }),
+            brainWins: countIf({ $and: ['$won', IN_BRAIN] }),
+            mathWins: countIf({ $and: ['$won', { $in: ['$game', gamesOfArena('math')] }] }),
             dailyDone: countIf({ $ne: ['$daily', null] }),
             games: { $addToSet: '$game' },
             opponents: { $push: '$with' },
@@ -2659,6 +2668,11 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       dailyRun: streakOf(agg.days.filter((x): x is string => !!x)).best,
       perfectQuiz: agg.perfect,
       puzzleWins: agg.puzzleWins,
+      gamesWins: agg.gamesWins,
+      gamesTried: agg.games.filter((g) => sectionOfGame(g) === 'games').length,
+      brainWins: agg.brainWins,
+      brainTried: agg.games.filter((g) => sectionOfGame(g) === 'brain').length,
+      mathWins: agg.mathWins,
       weekTop: weekTop ? 1 : 0,
       winRun: best,
       fastWins: fast.filter((r) => {

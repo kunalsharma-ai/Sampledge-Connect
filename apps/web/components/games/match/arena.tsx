@@ -477,6 +477,7 @@ export function WaysToPlay({
           />
         ) : null}
       </div>
+      {strangers ? <OnlinePlayersCard section={sectionOfGame(game.id)} game={game.id} /> : null}
       {practice ? <LivePractice game={game} onClose={() => setPractice(false)} /> : null}
     </div>
   );

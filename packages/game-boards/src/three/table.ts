@@ -231,9 +231,9 @@ export function tablePicture(
           if (text.startsWith('card:')) return card(g, N, text.slice(5), fg);
           if (text === 'back') return cardBack(g, N);
           if (text.startsWith('dom:')) return domino(g, N, N, text.slice(4), true);
-          g.font = `800 ${N * font}px ${FONT}`;
+          g.font = `500 ${N * font}px ${FONT}`;
           const wide = g.measureText(text).width;
-          if (wide > N * 0.9) g.font = `800 ${(N * font * N * 0.9) / wide}px ${FONT}`;
+          if (wide > N * 0.9) g.font = `500 ${(N * font * N * 0.9) / wide}px ${FONT}`;
           g.textAlign = 'center';
           g.textBaseline = 'middle';
           g.fillStyle = fg;
@@ -274,7 +274,7 @@ export function tablePicture(
           g.textAlign = 'center';
           g.textBaseline = 'middle';
           g.fillStyle = '#ffffff';
-          g.font = `700 ${px}px ${FONT}`;
+          g.font = `500 ${px}px ${FONT}`;
           const lines = wrap(g, s.text, (w - 0.3) * k);
           const all = lines.length * px * 1.25 + (s.hint ? px * 0.9 : 0);
           let y = (d * k - all) / 2 + px * 0.65;
@@ -283,7 +283,7 @@ export function tablePicture(
             y += px * 1.25;
           }
           if (s.hint) {
-            g.font = `600 ${px * 0.62}px ${FONT}`;
+            g.font = `500 ${px * 0.62}px ${FONT}`;
             g.globalAlpha = 0.85;
             g.fillText(s.hint, (w * k) / 2, y - px * 0.18);
           }
@@ -294,7 +294,7 @@ export function tablePicture(
     );
   const pen = document.createElement('canvas').getContext('2d')!;
   const measure = (text: string, font: number, width: number) => {
-    pen.font = `700 100px ${FONT}`;
+    pen.font = `500 100px ${FONT}`;
     const f = font / 100;
     const lines = wrap(pen, text, width / f);
     return { lines: lines.length, wide: Math.max(...lines.map((l) => pen.measureText(l).width)) * f }; // prettier-ignore
@@ -504,7 +504,7 @@ export function tablePicture(
           c.textAlign = 'center';
           c.textBaseline = 'middle';
           let px = s.font * k;
-          c.font = `700 ${px}px ${FONT}`;
+          c.font = `500 ${px}px ${FONT}`;
           if (s.picture) {
             const wide = c.measureText(s.text).width;
             if (wide > s.w * k * 0.92) px *= (s.w * k * 0.92) / wide;
@@ -1016,10 +1016,10 @@ function frameGeometry() {
 function caption(text: string, ratio: number, sky: string) {
   const H = 64;
   return canvasTexture(Math.ceil(H * ratio), H, (g) => {
-    g.font = `800 40px ${FONT}`;
+    g.font = `500 40px ${FONT}`;
     const wide = g.measureText(text).width;
     const W = H * ratio;
-    if (wide > W * 0.96) g.font = `800 ${(40 * W * 0.96) / wide}px ${FONT}`;
+    if (wide > W * 0.96) g.font = `500 ${(40 * W * 0.96) / wide}px ${FONT}`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.lineWidth = 8;
@@ -1038,7 +1038,7 @@ function card(g: CanvasRenderingContext2D, N: number, face: string, fg: string) 
   const rank = face.slice(0, -1);
   // The label is stretched to the card's shape, so draw it squeezed.
   g.scale(1, 0.72);
-  g.font = `800 ${N * 0.36}px ${FONT}`;
+  g.font = `500 ${N * 0.36}px ${FONT}`;
   g.fillText(rank, N * 0.24, N * 0.22);
   g.font = `${N * 0.3}px ${FONT}`;
   g.fillText(suit, N * 0.75, N * 0.22);

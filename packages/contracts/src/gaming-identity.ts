@@ -260,6 +260,27 @@ export interface MatchLog {
   next: string | null;
 }
 
+/** GET /v1/games/match/me/progress?section=games|brain */
+export const PROGRESS_WEEKS = 12;
+export const ProgressQuerySchema = z.object({ section: z.enum(['games', 'brain']) });
+export interface ProgressWeek {
+  /** Monday, UTC. */
+  from: string;
+  /** Finished games, alone ones too. */
+  finished: number;
+  /** Finished matches against people. */
+  won: number;
+  drawn: number;
+  lost: number;
+  coins: number;
+}
+export interface GamingProgress {
+  /** Oldest first, the last one is this week. */
+  weeks: ProgressWeek[];
+  /** By shelf, most played first. */
+  kinds: { id: string; title: string; emoji: string; finished: number; won: number }[];
+}
+
 // ─── boards ──────────────────────────────────────────────────────────────────
 
 export const PLAYER_BOARDS = [
@@ -277,6 +298,7 @@ export const PLAYER_BOARDS = [
     how: 'What checked games of this week were worth: harder and better play counts more.',
   },
   { id: 'month', title: 'This month', how: 'The same for this calendar month.' },
+  { id: 'ever', title: 'All time', how: 'The same for everything ever played.' },
   {
     id: 'cups',
     title: 'Tournaments',
@@ -284,8 +306,13 @@ export const PLAYER_BOARDS = [
   },
 ] as const;
 export type PlayerBoardId = (typeof PLAYER_BOARDS)[number]['id'];
+/** What the boards by time and the tournaments count. */
+export const BOARD_SCOPES = ['all', 'games', 'brain', 'math', 'iq', 'game'] as const;
+export type BoardScope = (typeof BOARD_SCOPES)[number];
 export const PlayerBoardQuerySchema = z.object({
   board: z.enum(PLAYER_BOARDS.map((b) => b.id) as [PlayerBoardId, ...PlayerBoardId[]]),
+  /** For week, month, ever and cups; `game` counts one game. */
+  scope: z.enum(BOARD_SCOPES).default('all'),
   game: z
     .string()
     .regex(/^[a-z0-9-]{1,40}$/)

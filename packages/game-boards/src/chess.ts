@@ -147,7 +147,7 @@ const CSS = `
 @container (min-width:900px){.gc-in.full{grid-template-columns:minmax(0,1fr) 240px;align-items:stretch}.gc-in.full .gc-side{height:100%}.gc-in.full .gc-moves{flex:1;max-height:none;min-height:160px;flex-direction:column;overflow:hidden auto}}
 @container (max-width:560px){.gc.is3d .gb-stage{aspect-ratio:1}.gc .gc-main{max-width:100%}}
 #board .gc-main{max-width:680px}
-.gc-who{display:flex;align-items:center;gap:8px;min-height:38px;padding:4px 10px;border-radius:12px;background:rgba(100,116,139,.12);font-weight:700;font-size:14px;color:var(--gc-ink,inherit);transition:box-shadow .2s}
+.gc-who{display:flex;align-items:center;gap:8px;min-height:38px;padding:4px 10px;border-radius:12px;background:rgba(100,116,139,.12);font-weight:500;font-size:14px;color:var(--gc-ink,inherit);transition:box-shadow .2s}
 .gc-who.on{box-shadow:inset 0 0 0 2px #22c55e}
 .gc-dot{width:16px;height:16px;border-radius:50%;border:2px solid #64748b;flex:none}
 .gc-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:38%}
@@ -158,9 +158,9 @@ const CSS = `
 .gc-note[data-tone=good]{background:rgba(34,197,94,.28)}
 .gc-note[data-tone=bad]{background:rgba(239,68,68,.25)}
 .gc-right{margin-left:auto;white-space:nowrap}
-.gc-clock{margin-left:auto;font-variant-numeric:tabular-nums;font-size:19px;font-weight:800;padding:2px 10px;border-radius:9px;background:rgba(15,23,42,.85);color:#fff}
+.gc-clock{margin-left:auto;font-variant-numeric:tabular-nums;font-size:19px;font-weight:500;padding:2px 10px;border-radius:9px;background:rgba(15,23,42,.85);color:#fff}
 .gc-clock.low{background:#dc2626}
-.gc-think{font-weight:600;font-size:12px;opacity:.7;white-space:nowrap}
+.gc-think{font-weight:500;font-size:12px;opacity:.7;white-space:nowrap}
 .gc-flat{position:absolute;inset:0;display:grid;padding:3.4%}
 .gc-frame{position:absolute;inset:0}
 .gc-grid{position:relative;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:100%;height:100%;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
@@ -181,19 +181,19 @@ const CSS = `
 .gc-man svg{transition:transform .12s}
 .gc-man.mated svg{transform:rotate(82deg) translateY(12%);transition:transform .7s cubic-bezier(.5,0,.8,.6) .2s}
 @keyframes gc-pulse{50%{opacity:.45}}
-.gc-coord{position:absolute;font-size:min(13px,2.4cqw);font-weight:800;line-height:1;pointer-events:none}
+.gc-coord{position:absolute;font-size:min(13px,2.4cqw);font-weight:500;line-height:1;pointer-events:none}
 .gc-pop{position:absolute;inset:0;z-index:12;display:grid;place-items:center;background:rgba(15,23,42,.5)}
 .gc-pop>div{display:flex;gap:6px;padding:10px;border-radius:18px;background:#fff;box-shadow:0 16px 50px rgba(0,0,0,.5)}
 .gc-pop button{width:min(72px,19cqw);height:min(72px,19cqw);border-radius:14px!important;background:#e2e8f0;padding:4px}
 .gc-pop button:hover{background:#c7d2fe}
 .gc-pop svg{width:100%;height:100%}
-.gc-say{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:10;padding:10px 26px;border-radius:16px;background:rgba(15,23,42,.82);color:#fff;font-weight:900;font-size:min(34px,7cqw);letter-spacing:.01em;pointer-events:none;white-space:nowrap;animation:gb-pop .35s ease-out}
+.gc-say{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:10;padding:10px 26px;border-radius:16px;background:rgba(15,23,42,.82);color:#fff;font-weight:500;font-size:min(34px,7cqw);letter-spacing:.01em;pointer-events:none;white-space:nowrap;animation:gb-pop .35s ease-out}
 .gc-tools{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center}
-.gc-tools button{min-width:42px;height:40px;padding:0 12px;border-radius:12px!important;background:rgba(100,116,139,.16);color:inherit;font-weight:700;font-size:14px!important;display:inline-flex;gap:6px;align-items:center;justify-content:center}
+.gc-tools button{min-width:42px;height:40px;padding:0 12px;border-radius:12px!important;background:rgba(100,116,139,.16);color:inherit;font-weight:500;font-size:14px!important;display:inline-flex;gap:6px;align-items:center;justify-content:center}
 .gc-tools button:hover:not(:disabled){background:rgba(99,102,241,.25)}
 .gc-tools button:disabled{opacity:.4;cursor:default}
 .gc-tools .gb-gear,.gc-tools .gb-sound{position:static;width:42px;height:40px;background:rgba(100,116,139,.16);color:inherit;opacity:1}
-.gc-moves{display:flex;gap:2px 10px;max-height:44px;overflow:auto hidden;padding:8px 10px;border-radius:12px;background:rgba(100,116,139,.12);font-size:14px;font-weight:600;scrollbar-width:thin}
+.gc-moves{display:flex;gap:2px 10px;max-height:44px;overflow:auto hidden;padding:8px 10px;border-radius:12px;background:rgba(100,116,139,.12);font-size:14px;font-weight:500;scrollbar-width:thin}
 .gc-moves>div{display:flex;gap:6px;white-space:nowrap}
 .gc-moves i{font-style:normal;opacity:.55;min-width:22px;text-align:right}
 .gc-moves span{min-width:46px;padding:0 5px;border-radius:6px}

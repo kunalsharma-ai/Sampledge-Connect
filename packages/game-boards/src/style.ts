@@ -171,12 +171,12 @@ const CSS = `
 .sr-on .sr-need{background:rgba(255,255,255,.86);border-radius:16px;padding:0 10px;box-shadow:0 3px 10px rgba(15,23,42,.22)}
 .sr-on .sr-chair:focus-visible{outline:3px solid #db2777;outline-offset:-6px;border-radius:22px!important}
 .gs-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:#0f172a}
-.gs-pill{background:#0f172a;color:#fff;border-radius:999px;padding:6px 14px;font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}
+.gs-pill{background:#0f172a;color:#fff;border-radius:999px;padding:6px 14px;font-weight:500;font-size:15px;font-variant-numeric:tabular-nums}
 .gs-bar{flex:1;min-width:120px;height:10px;border-radius:9px;background:#e2e8f0;overflow:hidden}
 .gs-bar>i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#22c55e,#84cc16);transition:width .1s linear}
 .gs-bar.low>i{background:linear-gradient(90deg,#f43f5e,#fb923c)}
 .gs-scene{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.gs-card{position:relative;border-radius:22px;padding:12px;background:linear-gradient(160deg,#fdf2f8,#ede9fe);box-shadow:0 8px 22px rgba(15,23,42,.14);text-align:center;font-weight:800;color:#4c1d95}
+.gs-card{position:relative;border-radius:22px;padding:12px;background:linear-gradient(160deg,#fdf2f8,#ede9fe);box-shadow:0 8px 22px rgba(15,23,42,.14);text-align:center;font-weight:500;color:#4c1d95}
 .gs-card img{display:block;width:100%;max-width:250px;aspect-ratio:1;margin:6px auto 0;border-radius:18px}
 .gs-shut{display:grid;place-items:center;width:100%;max-width:250px;aspect-ratio:1;margin:6px auto 0;border-radius:18px;background:repeating-linear-gradient(45deg,#7c3aed 0 14px,#6d28d9 14px 28px);color:#fff;font-size:44px}
 .gs-parts{display:grid;gap:8px}
@@ -190,9 +190,9 @@ const CSS = `
 .gs-opt.wrong{border-color:#e11d48!important;background:#ffe4e6}
 .gs-opt img{width:100%;height:100%;border-radius:10px;display:block}
 .gs-toast{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:4}
-.gs-toast span{background:rgba(15,23,42,.86);color:#fff;border-radius:20px;padding:14px 26px;font-size:24px;font-weight:900}
+.gs-toast span{background:rgba(15,23,42,.86);color:#fff;border-radius:20px;padding:14px 26px;font-size:24px;font-weight:500}
 .sr-room{position:relative;border-radius:20px;overflow:hidden;padding:14px 14px 18px;background:linear-gradient(#fce7f3 0 62%,#c4b5fd 62% 64%,#e9d5ff 64%);box-shadow:0 8px 24px rgba(15,23,42,.2)}
-.sr-wait{display:flex;gap:6px;align-items:center;min-height:52px;font-weight:800;color:#831843;font-size:14px;padding-right:44px;overflow:hidden}
+.sr-wait{display:flex;gap:6px;align-items:center;min-height:52px;font-weight:500;color:#831843;font-size:14px;padding-right:44px;overflow:hidden}
 .sr-wait .w{position:relative;width:46px;height:46px;flex:none;border-radius:50%;overflow:hidden;border:3px solid #22c55e}
 .sr-wait img{width:100%;height:100%}
 .sr-chairs{display:grid;gap:12px;margin-top:8px}
@@ -207,7 +207,7 @@ const CSS = `
 .sr-work{position:absolute;left:50%;top:32%;font-size:52px;pointer-events:none;animation:gb-work .35s ease-in-out infinite alternate}
 @keyframes gb-work{from{transform:translate(-70%,-10%) rotate(-18deg)}to{transform:translate(-30%,10%) rotate(18deg)}}
 .sr-tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:8px}
-.sr-tool{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px!important;border-radius:16px!important;background:#fff;border:3px solid #e2e8f0!important;color:#0f172a;font-weight:800;font-size:12px!important}
+.sr-tool{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px!important;border-radius:16px!important;background:#fff;border:3px solid #e2e8f0!important;color:#0f172a;font-weight:500;font-size:12px!important}
 .sr-tool i{font-style:normal;font-size:28px;line-height:1.1}
 .sr-tool.on{border-color:#db2777!important;background:#fdf2f8;transform:translateY(-3px)}
 @media (max-width:560px){.sr-room.sr-on{aspect-ratio:1}.gs-on{aspect-ratio:4/3}.gs-on .gs-card{font-size:13px}.gs-scene{gap:8px}.gs-card{padding:8px;font-size:12px}.gs-opt{width:48px;height:48px}.gs-part b{width:54px;font-size:11px}.sr-chair{min-height:180px;padding:6px!important}.sr-need{font-size:15px;gap:2px}.sr-need .now{font-size:22px;padding:0 3px}.gb-chip{padding:8px 11px}}
@@ -394,7 +394,7 @@ export function snipStudioBoard(o: BoardOptions): BoardView<SnipState> {
     const bar = (y: number, v: number, fill: string, label: string) => {
       rr(c, 566, y, 202, 12, 6, '#e2e8f0');
       if (v > 0) rr(c, 566, y, Math.max(12, 202 * v), 12, 6, fill);
-      text(c, label, 566, y + 22, 12, '#64748b', 'left', 700);
+      text(c, label, 566, y + 22, 12, '#64748b', 'left');
     };
     const left = cl.ticks - (o.now() / STEP_MS - s.from);
     const share = Math.max(0, Math.min(1, left / cl.ticks));
@@ -512,7 +512,7 @@ export function snipStudioBoard(o: BoardOptions): BoardView<SnipState> {
       return b;
     };
     const hint = el('div', 'gb-row');
-    hint.style.cssText = 'font-weight:700;align-items:center;width:100%';
+    hint.style.cssText = 'font-weight:500;align-items:center;width:100%';
     if (s.over) row.replaceChildren();
     else if (s.stage === 'wash')
       row.replaceChildren(Object.assign(hint, { textContent: '🫧 Rub away all the bubbles' })); // prettier-ignore

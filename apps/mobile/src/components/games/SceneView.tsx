@@ -292,13 +292,14 @@ function Grid({
   const avail = half
     ? Math.min((width - space.lg * 2 - 16) / 2, 260)
     : Math.min(width - space.lg * 2 - 8, max);
+  const most = grid.big ? 96 : 60;
   const byHeight =
     grid.rows > 10
       ? Math.floor((height * (count > 1 ? 0.3 : 0.55) - gap * (grid.rows + 1)) / grid.rows)
-      : 60;
+      : most;
   const cell = Math.max(
     grid.rows === 1 ? 6 : 12,
-    Math.min(60, byHeight, Math.floor((avail - gap * (grid.cols + 1)) / grid.cols)),
+    Math.min(most, byHeight, Math.floor((avail - gap * (grid.cols + 1)) / grid.cols)),
   );
   const r = gap <= 2 ? 2 : cell < 26 ? 4 : 8;
   return (

@@ -8,7 +8,8 @@ import { cn } from '@sampledge/ui';
 const server = getLook;
 export const useGameLook = () => React.useSyncExternalStore(onLook, getLook, server);
 
-export function LookPicker() {
+/** `flat`: the game has one picture, so only the music is a choice. */
+export function LookPicker({ flat = false }: { flat?: boolean }) {
   const look = useGameLook();
   const pill = (on: boolean) =>
     cn(
@@ -17,13 +18,14 @@ export function LookPicker() {
     );
   return (
     <div data-testid="look-picker">
-      <div className="mb-1.5 text-label font-semibold">Picture</div>
+      <div className="mb-1.5 text-label font-medium">{flat ? 'Sound' : 'Picture'}</div>
       <div className="flex flex-wrap items-center gap-2">
-        {(
-          [
-            ['3d', '3D', Box],
-            ['2d', '2D', Square],
-          ] as const
+        {(flat
+          ? []
+          : ([
+              ['3d', '3D', Box],
+              ['2d', '2D', Square],
+            ] as const)
         ).map(([v, name, Icon]) => (
           <button
             key={v}
@@ -36,7 +38,7 @@ export function LookPicker() {
             <Icon className="size-4" /> {name}
           </button>
         ))}
-        {look.view === '3d' ? (
+        {look.view === '3d' && !flat ? (
           <label className="flex items-center gap-2 text-label text-text-muted">
             Quality
             <select
@@ -60,10 +62,12 @@ export function LookPicker() {
           <Music className="size-4" /> Music
         </button>
       </div>
-      <p className="mt-1 text-meta text-text-muted">
-        Same game and SampCoins in both. Choose 2D on a slower device. You can switch while you
-        play.
-      </p>
+      {flat ? null : (
+        <p className="mt-1 text-meta text-text-muted">
+          Same game and SampCoins in both. Choose 2D on a slower device. You can switch while you
+          play.
+        </p>
+      )}
     </div>
   );
 }

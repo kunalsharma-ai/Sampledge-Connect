@@ -35,6 +35,8 @@ import {
   type MyGamingProfile,
   type PlayerBoard,
   type PlayerBoardId,
+  type BoardScope,
+  type GamingProgress,
   type PlayerCardPrefs,
   type ProfileSection,
   type MyParty,
@@ -218,10 +220,12 @@ export function useGamesApi() {
             'GET',
             `/v1/games/match/me/log?${new URLSearchParams({ section, ...(before ? { before } : {}) })}`,
           ),
-        board: (board: PlayerBoardId, game?: string) =>
+        progress: (section: 'games' | 'brain') =>
+          call<GamingProgress>('GET', `/v1/games/match/me/progress?section=${section}`),
+        board: (board: PlayerBoardId, game?: string, scope: BoardScope = 'all') =>
           call<PlayerBoard>(
             'GET',
-            `/v1/games/match/boards?${new URLSearchParams({ board, ...(game ? { game } : {}) })}`,
+            `/v1/games/match/boards?${new URLSearchParams({ board, scope, ...(game ? { game } : {}) })}`,
           ),
         party: () => call<MyParty>('GET', '/v1/games/match/party'),
         partyCreate: () => call<MyParty>('POST', '/v1/games/match/party', {}),
