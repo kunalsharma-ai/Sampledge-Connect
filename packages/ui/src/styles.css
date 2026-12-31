@@ -250,7 +250,7 @@
 .sc-face-mark b {
   position: absolute;
   top: 0;
-  right: -1%;
+  left: -1%;
   display: none;
   width: clamp(14px, 25cqmin, 40px);
   aspect-ratio: 1;
@@ -261,7 +261,7 @@
 }
 .sc-face-mark[data-box='true'] b {
   top: clamp(4px, 5cqmin, 14px);
-  right: clamp(4px, 5cqmin, 14px);
+  left: clamp(4px, 5cqmin, 14px);
 }
 .sc-face-mark svg {
   width: 72%;

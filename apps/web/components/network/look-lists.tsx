@@ -238,9 +238,10 @@ export function PhotoCards({ items, onMessage }: ListProps) {
               person={m.person}
               box
               className="absolute inset-0 [--face-lift:104px]"
-              face="size-full rounded-none transition-transform duration-500 group-hover:scale-105 motion-reduce:group-hover:scale-100 [&>span:last-child:not(:first-child)]:bottom-auto [&>span:last-child:not(:first-child)]:left-12 [&>span:last-child:not(:first-child)]:right-auto [&>span:last-child:not(:first-child)]:top-[18px]"
+              face="size-full rounded-none transition-transform duration-500 group-hover:scale-105 motion-reduce:group-hover:scale-100 [&>span:last-child:not(:first-child)]:bottom-auto [&>span:last-child:not(:first-child)]:right-12 [&>span:last-child:not(:first-child)]:top-[18px]"
             />
-            <div className="absolute start-2 top-2">
+            {/* Not `end`: the small logo is at the left in every language. */}
+            <div className="absolute right-2 top-2">
               <MoreActions
                 person={m.person}
                 relation={m.relation}
