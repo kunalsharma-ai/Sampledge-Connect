@@ -222,8 +222,9 @@ export class EntitlementsService {
           r.access = 'locked';
           r.reason = 'plan';
         }
-    // Members of MADP's panels, and everybody inside a panel, have a fixed set of features and no plans: the rest, calls first of
-    // all, is hidden in the app and refused on the server (docs/panel-network.md).
+    // Members of MADP's panels, and everybody inside a panel, have a fixed set of features and no
+    // plans: the rest, calls first of all, is hidden in the app and refused on the server
+    // (docs/panel-network.md).
     if (await this.network.isNetwork(ctx.tenantId)) {
       const panel =
         inPanel ||
