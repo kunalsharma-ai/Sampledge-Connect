@@ -12,7 +12,7 @@ import {
   ChevronRight,
   Flame,
   Medal,
-  ShieldX,
+  ShieldOff,
   Star,
   Swords,
   TrendingDown,
@@ -164,7 +164,7 @@ export function GamingHeader({
   const stats: { id: string; label: string; icon: React.ReactNode; value: React.ReactNode }[] = [
     { id: 'played', label: 'Matches', icon: <Swords />, value: <Rolling to={played} /> },
     { id: 'wins', label: 'Wins', icon: <Trophy />, value: <Rolling to={wins} /> },
-    { id: 'losses', label: 'Defeats', icon: <ShieldX />, value: <Rolling to={losses} /> },
+    { id: 'losses', label: 'Defeats', icon: <ShieldOff />, value: <Rolling to={losses} /> },
     {
       id: 'loss-rate',
       label: 'Loss rate',
