@@ -512,12 +512,27 @@ See `docs/game-fame.md`.
 
 Game controls (pause, restart, exit, moves, rotate, drop, hint, undo, how to play, full screen, mute) follow the person's own keys and per-category profiles: `useGameKeys` / `useShortcut` in [shortcuts.md](shortcuts.md).
 
-## Full screen and normal
+## Full view and normal
 
-Every game has the button, in Games and in Brain Arena (`usePlayScreen` in `apps/web/lib/play-screen.ts`): over the whole screen, or
-inside the app. The choice is kept on the device for the next game. The game always covers the app's own menus; where the
-browser allows it, the window fills the display too. An iPhone allows that only for videos, so there the game fills the
-page. The page itself goes full screen, not the game's element, so dialogs, toasts and challenges stay visible. Escape or the
-browser's own button goes back to normal.
+Every game runs in full view too: Your Games, Brain Arena, and matches with others. A game opens the way the person chose
+last. They choose in three places, and the choice is kept on the device for every game (`sc.games.screen`):
+
+- "Normal view | Full view" beside Play, and under Find an opponent (`PlayViewChoice` in
+  `apps/web/components/games/play-view.tsx`).
+- The white **Full view** button in the game's own bar; there it says **Exit full view**.
+- Escape goes back to normal. The game goes on.
+
+In full view the game covers the app's menus, its bar gets slim, and what is not the game (how to play, the SampCoin note, the
+report link) is hidden. Boards fit the height of the window (`useFitScreen`); brain games with a small board are drawn larger
+(`useGrowScreen`). On a phone in the browser a long board scrolls.
+
+Where the browser allows it, the window fills the display too. An iPhone allows that only for videos, and a panel's dashboard
+may not pass it on, so there the game fills the page. The page itself goes full screen, not the game's element, so dialogs,
+toasts and challenges stay visible.
+
+A new screen with a game gets it from `useGameKeys`, from `RunFrame` (brain), or from `useFullView` (guest page, watching, live
+practice, typing your own text). In the phone app: `FullViewBars`, `FullViewButton` and `PlayViewChoice` in
+`src/components/games/FullView.tsx`; there the title bar and the phone's status bar are hidden, and Android's back button
+leaves full view first.
 
 The "Turn on notifications" card does not show in Games and Brain Arena: it lay over the boards.

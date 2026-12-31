@@ -45,8 +45,11 @@ type Fly = { id: number; emoji: string; left: number };
 export function RoomChatDock({
   room,
   onOpenChange,
+  full,
 }: {
   room: RoomView;
+  /** The game goes into full view: the chat makes room, its button stays. */
+  full?: boolean;
   /** The panel opened or closed (the room makes space for it on wide screens). */
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -63,6 +66,9 @@ export function RoomChatDock({
       return false;
     }
   });
+  React.useEffect(() => {
+    if (full) setOpenState(false);
+  }, [full]);
   const [info, setInfo] = React.useState<RoomChatInfo | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [tab, setTab] = React.useState<Tab>('all');

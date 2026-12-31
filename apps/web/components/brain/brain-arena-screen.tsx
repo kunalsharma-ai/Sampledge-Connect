@@ -71,6 +71,7 @@ import { useWhenFinder, useSoloPresence } from '../games/match/finder-context';
 import { useGamesHub } from '@/lib/games-hub';
 import { ContinuePlaying } from '../games/continue-playing';
 import { GameDetail } from '../games/game-detail';
+import { PlayViewChoice } from '../games/play-view';
 import { LocalRunner, SoloRunner, type SoloExtra } from '../games/play';
 import { Browse } from '../gaming-center/browse';
 import { FindBar } from '../gaming-center/find-bar';
@@ -854,6 +855,7 @@ function GamePage({
             />
           )}
 
+          <PlayViewChoice className="max-sm:self-center" />
           <div className="flex flex-wrap gap-2">
             <Button
               size="lg"

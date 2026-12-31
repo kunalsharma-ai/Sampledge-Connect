@@ -10,6 +10,7 @@ import { SceneTable } from './CanvasBoard';
 import type { SceneParts } from './canvasBoardTypes';
 import { LookSwitch } from './LookSwitch';
 import { SceneMarkView } from './SceneMarkView';
+import { useFullView } from '../../lib/fullView';
 import { playTune } from '../../lib/tune';
 
 /** What the 3D table takes over until it says otherwise. */
@@ -287,6 +288,7 @@ function Grid({
   max?: number;
 }) {
   const { width, height } = useWindowDimensions();
+  const [full] = useFullView();
   const { theme } = useTheme();
   const gap = grid.gap ?? 4;
   const avail = half
@@ -295,7 +297,9 @@ function Grid({
   const most = grid.big ? 96 : 60;
   const byHeight =
     grid.rows > 10
-      ? Math.floor((height * (count > 1 ? 0.3 : 0.55) - gap * (grid.rows + 1)) / grid.rows)
+      ? Math.floor(
+          (height * (count > 1 ? 0.3 : full ? 0.66 : 0.55) - gap * (grid.rows + 1)) / grid.rows,
+        )
       : most;
   const cell = Math.max(
     grid.rows === 1 ? 6 : 12,

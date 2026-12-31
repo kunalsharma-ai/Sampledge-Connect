@@ -119,7 +119,7 @@ function GameHeader({
 }) {
   return (
     <div
-      className="flex items-center gap-3 rounded-2xl px-4 py-3 text-white shadow-md max-sm:gap-1.5 max-sm:px-2.5"
+      className="flex items-center gap-3 rounded-2xl px-4 py-3 text-white shadow-md in-data-play-full:sticky in-data-play-full:top-0 in-data-play-full:z-30 in-data-play-full:rounded-xl in-data-play-full:px-2 in-data-play-full:py-1 max-sm:gap-1.5 max-sm:px-2.5"
       style={{ background: `linear-gradient(120deg, ${game.colors[0]}, ${game.colors[1]})` }}
     >
       <Button
@@ -131,7 +131,9 @@ function GameHeader({
       >
         <ArrowLeft />
       </Button>
-      <div className={cn('text-3xl', right && 'max-sm:hidden')}>{game.emoji}</div>
+      <div className={cn('text-3xl in-data-play-full:hidden', right && 'max-sm:hidden')}>
+        {game.emoji}
+      </div>
       <div className="min-w-0 flex-1">
         <div className="text-title font-medium max-sm:text-label sm:truncate">{game.title}</div>
         <div className="truncate text-meta opacity-90">{sub}</div>
@@ -918,7 +920,7 @@ function HowTo({
   return (
     <details
       ref={detailsRef}
-      className="rounded-xl border border-border bg-surface-raised/50 p-3 text-body"
+      className="rounded-xl border border-border bg-surface-raised/50 p-3 text-body in-data-play-full:not-open:hidden"
     >
       <summary className="cursor-pointer font-semibold">How to play</summary>
       <ul className="mt-2 list-disc space-y-1 pl-5 text-text-muted">
@@ -1362,6 +1364,7 @@ export function RoomScreen({
         !chatOpen && match && 'pb-28 md:pb-20',
         chatOpen && 'pb-[62dvh] lg:max-w-[calc(56rem+392px)] lg:pr-[392px] lg:pb-4',
         keys.surfaceProps.className,
+        keys.full && (chatOpen ? 'max-lg:pb-[62dvh]' : 'pb-28 md:pb-20'),
       )}
       data-testid="game-room"
     >
@@ -1409,11 +1412,12 @@ export function RoomScreen({
           setRoom={setRoom}
           onOpenChange={setChatOpen}
           onBlocked={onExit}
+          full={keys.full}
         />
       ) : withGuests ? null : room.status === 'lobby' ||
         room.status === 'active' ||
         room.status === 'finished' ? (
-        <RoomChatDock room={room} onOpenChange={setChatOpen} />
+        <RoomChatDock room={room} onOpenChange={setChatOpen} full={keys.full} />
       ) : null}
       <ConfirmDialog
         open={confirmLeave}
@@ -1442,13 +1446,13 @@ export function RoomScreen({
         />
       ) : null}
       {room.status === 'active' || (room.status === 'finished' && !strangers) ? (
-        <PointsNote className="self-center" />
+        <PointsNote className="self-center in-data-play-full:hidden" />
       ) : null}
       <HowTo game={game} detailsRef={keys.howToRef} />
       {room.status !== 'lobby' && !strangers ? (
         <button
           type="button"
-          className="self-center text-meta text-text-subtle underline-offset-2 hover:underline"
+          className="self-center text-meta text-text-subtle underline-offset-2 hover:underline in-data-play-full:hidden"
           onClick={() =>
             void api
               .report(room.roomId, { reason: 'other', details: 'Reported from the game screen' })

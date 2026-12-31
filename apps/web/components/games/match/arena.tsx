@@ -48,6 +48,7 @@ import { useGamesApi, lastPlayed, useServerNow } from '@/lib/games-hub';
 import { avatarUrl } from '../../workspace/helpers';
 import { GamePicker, MATCH_GAMES, useFinder, type Section } from './finder';
 import { LivePractice } from '../live-board';
+import { PlayViewChoice } from '../play-view';
 import { PointsNote } from '../../rewards/policy';
 import { OnlinePlayersCard } from './online';
 import {
@@ -159,6 +160,7 @@ function FindOpponentHero({
             {last === undefined ? 'Choose a game' : g ? `${g.emoji} ${g.title}` : '🎲 Any game'}
             <ChevronDown className="size-4" />
           </button>
+          <PlayViewChoice className="self-center" />
           {arena ? (
             <div
               className="flex flex-wrap items-center justify-center gap-2 text-label font-semibold"

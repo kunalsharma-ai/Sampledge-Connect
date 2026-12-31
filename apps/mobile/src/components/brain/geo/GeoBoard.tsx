@@ -26,6 +26,7 @@ import { useDeep } from '../../../lib/gameLook';
 import type { Exhibit } from '../../games/canvasBoardTypes';
 import { ExhibitBox } from '../../games/ExhibitBox';
 import { LookSwitch } from '../../games/LookSwitch';
+import { useTheme } from '../../../theme/ThemeProvider';
 import { Text } from '../../Text';
 
 /**
@@ -487,6 +488,7 @@ export function GeoBoard({
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
   }, [timed, disabled]);
+  const { theme } = useTheme();
   const [W, setW] = useState(320);
   const act = (a: Record<string, unknown>) => {
     if (disabled) return;
@@ -529,7 +531,7 @@ export function GeoBoard({
             Your answers
           </Text>
           {s.hist.map((h, i) => (
-            <View key={i} style={styles.card}>
+            <View key={i} style={[styles.card, { backgroundColor: theme.colors.surfaceRaised }]}>
               <Text variant="label">{`${h.ok ? '✅' : '❌'} ${s.qs[i]?.ask ?? ''}`}</Text>
               <Text variant="meta" tone="muted">
                 {h.ok ? s.qs[i]?.answerText : `You: ${h.given} · Answer: ${s.qs[i]?.answerText}`}
@@ -728,7 +730,9 @@ function Answer({
             {o.flag ? (
               <GeoFlag code={o.flag} width={(width - 40) / 2} />
             ) : (
-              <Text variant="bodyStrong">{o.label}</Text>
+              <Text variant="bodyStrong" style={{ color: '#0F172A' }}>
+                {o.label}
+              </Text>
             )}
           </Pressable>
         ))}
@@ -859,9 +863,19 @@ function Review({
   q: GeoQuestion;
   act: (a: Record<string, unknown>) => void;
 }) {
+  const { theme } = useTheme();
   const l = s.last!;
   return (
-    <View style={[styles.card, { borderColor: l.ok ? '#22C55E' : '#EF4444', borderWidth: 2 }]}>
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: theme.colors.surfaceRaised,
+          borderColor: l.ok ? '#22C55E' : '#EF4444',
+          borderWidth: 2,
+        },
+      ]}
+    >
       <Text variant="heading">
         {l.ok
           ? `✅ Right! +${l.points}`
@@ -944,7 +958,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  card: { backgroundColor: '#fff', borderRadius: 16, padding: 12, gap: 6 },
+  card: { borderRadius: 16, padding: 12, gap: 6 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
   pairFlag: { padding: 4, borderRadius: 10, backgroundColor: '#ffffffcc' },
   sel: { borderWidth: 3, borderColor: '#FCD34D' },

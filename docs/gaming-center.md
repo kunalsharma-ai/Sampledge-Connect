@@ -48,6 +48,17 @@ the one who left. The win rate is wins out of the matches that had a winner; a d
 such a match the card shows a dash, never a made-up number. Brain Arena adds practice days in a row, practice days and
 the best score.
 
+The two halves have cards of their own, fed by the same numbers (`games/match/gaming-header.tsx`):
+
+- **Your Games**, `arena-card.tsx`: a neon arena. Light runs around the edge, a floor of lines runs towards you, rays
+  turn behind the emblem, and each number has its own tile.
+- **Brain Arena**, `mind-card.tsx`: a crystal with three orbits in a web of thoughts, light in light themes and deep
+  in dark ones. The ten ranks are a row of steps; practice, best score and achievements come before the matches.
+
+Both follow the width of their own place (container queries), not of the screen, so they also fit beside a panel's
+menu. With reduced motion they stand still and look complete. The phone app has the same two: `ArenaCard.tsx`,
+`MindCard.tsx`.
+
 The photo and real name on the card (`self`) are for its owner only. Others see the player name and avatar.
 
 ## Performance and boards

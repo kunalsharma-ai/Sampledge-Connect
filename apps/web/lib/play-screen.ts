@@ -3,7 +3,7 @@ import * as React from 'react';
 
 /**
  * How somebody likes to play: the game over the whole screen, or inside the app
- * (docs/games-hub.md → Full screen). Kept on this device and used for every game.
+ * (docs/games-hub.md → Full view and normal). Kept on this device and used for every game.
  */
 export type PlayScreen = 'full' | 'normal';
 const KEY = 'sc.games.screen';
@@ -21,6 +21,17 @@ function savePlayScreen(v: PlayScreen) {
   } catch {
     /* private mode: it holds until the game is closed */
   }
+}
+
+/** What is chosen now, for a switch outside the game. */
+export function usePlayScreenChoice() {
+  const [view, setView] = React.useState<PlayScreen>('normal');
+  React.useEffect(() => setView(readPlayScreen()), []);
+  const choose = React.useCallback((v: PlayScreen) => {
+    savePlayScreen(v);
+    setView(v);
+  }, []);
+  return [view, choose] as const;
 }
 
 /**
@@ -87,17 +98,78 @@ export function usePlayScreen() {
   return { full, toggle };
 }
 
-/** For the game's root in full screen: its children keep their height, and the board fits the window. */
+/** Escape leaves the full view, also from a text box. The browser does it itself when the display is filled. */
+export function useEscapeFull(on: boolean, leave: () => void) {
+  React.useEffect(() => {
+    if (!on) return;
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing || document.fullscreenElement) return;
+      // Whatever lies over the game closes first.
+      if (document.querySelector('[role="dialog"],[role="alertdialog"]')) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      leave();
+    };
+    window.addEventListener('keydown', esc, true);
+    return () => window.removeEventListener('keydown', esc, true);
+  }, [on, leave]);
+}
+
+/**
+ * Boards that keep a size of their own look small in a large window: this draws them larger, and
+ * those that are a little too tall smaller, to what fits under the game's bar. It only ever gets smaller afterwards, so the next question does not jump.
+ */
+export function useGrowScreen(inner: React.RefObject<HTMLElement | null>, on: boolean) {
+  React.useLayoutEffect(() => {
+    const el = inner.current;
+    const room = el?.parentElement;
+    if (!on || !el || !room) return;
+    let most = 1.6;
+    let win = '';
+    const fit = () => {
+      const now = `${innerWidth}x${innerHeight}`;
+      if (now !== win) most = 1.6;
+      win = now;
+      el.style.removeProperty('zoom');
+      // A phone is filled already, and 3D boards fill the window themselves.
+      if (innerWidth < 640 || el.querySelector('canvas') || !el.offsetHeight) return;
+      // The whole window under the bar, also while the board is still taller than that.
+      const space = innerHeight - (room.offsetTop || 0);
+      for (let z = most; z > 0.72; z -= 0.05) {
+        el.style.zoom = z.toFixed(2);
+        if (el.getBoundingClientRect().height <= space) return void (most = z);
+      }
+      // Too long in any case: it scrolls, in its own size.
+      most = 1;
+      el.style.removeProperty('zoom');
+    };
+    fit();
+    const seen = new ResizeObserver(fit);
+    seen.observe(el);
+    window.addEventListener('resize', fit);
+    return () => {
+      seen.disconnect();
+      window.removeEventListener('resize', fit);
+      el.style.removeProperty('zoom');
+    };
+  }, [inner, on]);
+}
+
+/** For the game's root in full screen: its children (not a chat that floats) keep their height, and the board fits the window. */
 export const FIT_SCREEN =
-  '[&>*]:shrink-0 [&>*:not(:first-child)]:mx-auto [&>*:not(:first-child)]:w-full [&>*:not(:first-child)]:max-w-[var(--play-w,100%)]';
+  '[&>*]:shrink-0 [&>*:nth-child(2)]:my-auto [&>*:not(:first-child,.fixed)]:mx-auto [&>*:not(:first-child,.fixed)]:w-full [&>*:not(:first-child,.fixed)]:max-w-[var(--play-w,100%)]';
 
 /**
  * Boards grow with their width, so on a wide screen they would be taller than the window. This finds
  * the widest board that still fits in height, and again when the window or the game changes.
  */
 export function useFitScreen(root: React.RefObject<HTMLElement | null>, on: boolean) {
+  // A match shows a waiting screen first, so the root can come in later.
+  const [el, setEl] = React.useState<HTMLElement | null>(null);
   React.useLayoutEffect(() => {
-    const el = root.current;
+    if (root.current !== el) setEl(root.current);
+  });
+  React.useLayoutEffect(() => {
     if (!on || !el) return;
     let last = '';
     const fit = () => {
@@ -146,5 +218,5 @@ export function useFitScreen(root: React.RefObject<HTMLElement | null>, on: bool
       el.style.removeProperty('--play-w');
       for (const c of el.children) (c as HTMLElement).style.removeProperty('zoom');
     };
-  }, [root, on]);
+  }, [el, on]);
 }

@@ -51,6 +51,13 @@ import { LogoLoader } from '../../../components/AnimatedLogo';
 import { Button } from '../../../components/Button';
 import { Board } from '../../../components/games/GameCard';
 import { TurningCoin } from '../../../components/coin/SampCoin';
+import {
+  FullViewBars,
+  FullViewButton,
+  fullBoard,
+  fullContent,
+} from '../../../components/games/FullView';
+import { useFullView } from '../../../lib/fullView';
 import { Prize } from '../../../components/games/Prize';
 import { BrainBattlePanel } from '../../../components/brain/BattlePanel';
 import { ArenaRunPanel } from '../../../components/games/ArenaRun';
@@ -91,6 +98,7 @@ function RoomScreen() {
   // Guests and computers carry their names in the room.
   const extra = (u: string) => room?.members.find((m) => m.userId === u)?.name;
   const nameOf = (u: string) => extra(u) ?? peopleName(u);
+  const [full] = useFullView();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [local, setLocal] = useState<Record<string, unknown>>({});
@@ -551,20 +559,26 @@ function RoomScreen() {
   }
 
   return (
-    <Screen edges={['bottom']}>
+    <Screen edges={full ? ['top', 'bottom'] : ['bottom']}>
       <Stack.Screen options={{ title: g.title }} />
+      <FullViewBars />
       <ScrollView
-        contentContainerStyle={{ padding: space.lg, gap: space.lg, paddingBottom: 80 }}
+        contentContainerStyle={
+          full
+            ? { ...fullContent, paddingBottom: 80 }
+            : { padding: space.lg, gap: space.lg, paddingBottom: 80 }
+        }
         scrollEnabled={scrollOn || room.status !== 'active'}
+        stickyHeaderIndices={full ? [0] : undefined}
         testID="game-room"
       >
         <LinearGradient
           colors={g.colors}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={styles.head}
+          style={[styles.head, full && styles.headFull]}
         >
-          <Text style={{ fontSize: 28 }}>{g.emoji}</Text>
+          {full ? null : <Text style={{ fontSize: 28 }}>{g.emoji}</Text>}
           <View style={{ flex: 1 }}>
             <Text variant="bodyStrong" style={{ color: '#fff' }}>
               {g.title}
@@ -585,6 +599,7 @@ function RoomScreen() {
                         : 'Game over'}
             </Text>
           </View>
+          <FullViewButton />
           {room.status === 'lobby' || room.status === 'active' ? (
             <Pressable
               onPress={() => {
@@ -618,8 +633,8 @@ function RoomScreen() {
             <Text style={{ color: '#fff' }}>{msg}</Text>
           </View>
         ) : null}
-        {body}
-        {room.status === 'active' || (room.status === 'finished' && !strangers) ? (
+        <View style={full && fullBoard}>{body}</View>
+        {!full && (room.status === 'active' || (room.status === 'finished' && !strangers)) ? (
           <PointsNote style={{ alignSelf: 'center' }} />
         ) : null}
         {withGuests && !match ? <GuestChat room={room} onRoom={setRoom} /> : null}
@@ -780,6 +795,7 @@ function Sketch({ room, canDraw, round }: { room: RoomView; canDraw: boolean; ro
 }
 
 const styles = StyleSheet.create({
+  headFull: { borderRadius: 14, paddingVertical: 7, paddingHorizontal: 12, gap: 10 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, padding: 14 },
   card: { borderRadius: radius.lg, padding: space.lg, gap: space.md },
   member: { flexDirection: 'row', alignItems: 'center', gap: 10 },

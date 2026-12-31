@@ -845,3 +845,65 @@ test('Last Bot Standing: who stays on the platform wins, and all see it', async 
   for (const p of [b, c]) await expect(p.getByText('You won!')).toHaveCount(0);
   await Promise.all(all.map((p) => p.context().close()));
 });
+
+/** The game covers the whole page, and the way back lies on top. */
+async function fillsThePage(game: Locator) {
+  await expect
+    .poll(() =>
+      game.evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        const way = e.ownerDocument
+          .querySelector('[data-testid="game-fullscreen"]')!
+          .getBoundingClientRect();
+        const on = document.elementFromPoint(way.x + way.width / 2, way.y + way.height / 2);
+        return [
+          [r.x, r.y].every((n) => Math.abs(n) < 1),
+          innerWidth - r.width < 1 && innerHeight - r.height < 1,
+          !!on?.closest('[data-testid="game-fullscreen"]'),
+          e.scrollWidth - e.clientWidth < 2,
+        ];
+      }),
+    )
+    .toEqual([true, true, true, true]);
+}
+
+test('full view: chosen before the game, for a game alone, a brain game and a match', async ({
+  browser,
+  isMobile,
+}) => {
+  const [a, b] = await Promise.all([
+    person(browser, 'Zoe', isMobile),
+    person(browser, 'Max', isMobile),
+  ]);
+  const full = a.locator('[data-play-full]');
+  await a.goto('/app?s=games');
+  await a.getByTestId('games-search').fill('Sudoku');
+  await a.getByTestId('game-tile-sudoku').first().click();
+  await expect(a.getByTestId('play-view-normal')).toBeChecked();
+  await a.getByTestId('play-view-full').click();
+  await a.getByTestId('play-now').click();
+  const alone = a.getByTestId('solo-runner');
+  await fillsThePage(alone);
+  await expect(alone.getByText('How to play')).toBeHidden();
+  // Back to normal and in again: the game goes on.
+  await a.getByRole('button', { name: 'Exit full view' }).click();
+  await expect(full).toHaveCount(0);
+  await expect(alone).toBeVisible();
+  await expect(alone.getByText('How to play')).toBeVisible();
+  await a.getByRole('button', { name: 'Full view', exact: true }).click();
+  await fillsThePage(alone);
+
+  // The next game opens the same way, in Brain Arena too.
+  await a.goto('/app?s=brain');
+  await a.getByTestId('games-search').fill('Quick Calculation');
+  await a.locator('[data-testid$="brain-quickcalc"]').first().click();
+  await a.getByTestId('brain-play').click();
+  await fillsThePage(a.getByTestId('brain-run'));
+
+  // And in a match, for the one who chose it.
+  await meet([a, b], 'games', 'puckclash');
+  await Promise.all([a, b].map((p) => p.getByTestId('live-board').locator('canvas').waitFor()));
+  await fillsThePage(a.getByTestId('game-room'));
+  await expect(b.locator('[data-play-full]')).toHaveCount(0);
+  await Promise.all([a, b].map((p) => p.context().close()));
+});

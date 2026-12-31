@@ -33,6 +33,7 @@ import { Text } from '../../components/Text';
 import { useBrainApi, useBrainOverview } from '../../lib/brain';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
+import { PlayViewChoice } from '../../components/games/FullView';
 import { withSection } from '../../ui/section';
 
 /** The last level and variants picked, kept while the app is open. */
@@ -149,6 +150,9 @@ function BrainGamePage() {
         {off ? (
           <Text tone="danger">Your workspace owner has switched this game off.</Text>
         ) : (
+          <PlayViewChoice />
+        )}
+        {off ? null : (
           <GradientButton
             title="Play"
             icon="play"

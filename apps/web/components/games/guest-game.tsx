@@ -32,6 +32,7 @@ import { GameTable, isClassic, playerEntry, useRoomNews } from './game-table';
 import { GuideButton } from './game-guide';
 import { Prize } from './game-art';
 import { GuestChat } from './guest-link';
+import { useFullView } from './play-view';
 import { playTune } from './scene-sound';
 
 const words = (e: unknown) =>
@@ -249,6 +250,7 @@ function GuestRoom({
   const [busy, setBusy] = React.useState(false);
   const [local, setLocal] = React.useState<Record<string, unknown>>({});
   const [practise, setPractise] = React.useState(false);
+  const view = useFullView('page');
   const [muted] = useGameMuted();
   const mark = React.useRef('');
   const path = `/v1/game-guest/play/${keyOf}`;
@@ -372,9 +374,16 @@ function GuestRoom({
   const won = !!room.result?.winners.includes(room.me);
   const canPractise = !!HUB_GAME_BY_ID[room.game]?.modes.includes('computer');
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-4 p-3 sm:p-4" data-testid="guest-room">
+    <div
+      {...view.surfaceProps}
+      className={cn(
+        'mx-auto flex max-w-4xl flex-col gap-4 p-3 sm:p-4',
+        view.surfaceProps.className,
+      )}
+      data-testid="guest-room"
+    >
       <div
-        className="flex items-center gap-3 rounded-2xl px-4 py-3 text-white shadow-md"
+        className="flex items-center gap-3 rounded-2xl px-4 py-3 text-white shadow-md in-data-play-full:sticky in-data-play-full:top-0 in-data-play-full:z-30 in-data-play-full:py-1.5"
         style={{ background: `linear-gradient(120deg, ${game.colors[0]}, ${game.colors[1]})` }}
       >
         <span className="text-3xl">{game.emoji}</span>
@@ -390,6 +399,7 @@ function GuestRoom({
                 : 'Game over'}
           </div>
         </div>
+        {view.button}
         {room.status === 'lobby' || active ? (
           <Button
             size="sm"
@@ -495,7 +505,7 @@ function GuestRoom({
           apiRequest<GuestRoomView>('POST', `${path}/chat`, { body: { text } }).then(take)
         }
       />
-      <details className="rounded-xl border border-border bg-surface-raised/50 p-3 text-body">
+      <details className="rounded-xl border border-border bg-surface-raised/50 p-3 text-body in-data-play-full:hidden">
         <summary className="cursor-pointer font-semibold">How to play</summary>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-text-muted">
           {game.howTo.map((h) => (
