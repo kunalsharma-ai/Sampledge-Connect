@@ -12,6 +12,8 @@
   border: 0;
   background: transparent;
   color: var(--sc-color-text);
+  /* An open window switches presses off for the whole page; the notice has to keep them. */
+  pointer-events: auto;
   overflow: auto;
 }
 .host[open] {
@@ -32,6 +34,7 @@
   width: min(420px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   color: var(--sc-color-text);
+  pointer-events: auto; /* as above */
 }
 .card {
   --hue: 37 99 235;
