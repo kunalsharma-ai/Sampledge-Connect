@@ -3,12 +3,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   DEFAULT_NETWORK_POLICY,
   SAM_TERMS_VERSION,
+  loopOf,
+  newLoopDraft,
   uuidv7,
   type ConnectPeoplePage,
   type Connection,
   type ConnectionRequest,
   type Conversation,
   type DiscoverPage,
+  type Message,
   type PanelAnalytics,
   type PanelLaunchTicket,
   type PanelPersonInput,
@@ -237,6 +240,12 @@ describe('everyone finds everyone', () => {
 
 describe('connecting across', () => {
   let chat: string;
+  let loopId: string;
+  const edit = (s: Session, value: string) =>
+    as<Message & { error?: { message: string } }>(s, 'POST', `/v1/messages/${loopId}/loop`, {
+      opId: uuidv7(),
+      ops: [{ op: 'title', value }],
+    });
   it('needs a yes before the first word, in both directions', async () => {
     for (const [from, to] of [
       [wade, mia],
@@ -300,9 +309,36 @@ describe('connecting across', () => {
       await net.calls.countDocuments({ 'participants.userId': mia.user.userId } as never),
     ).toBe(0);
   });
+  it('lets a member work on a Loop component they were sent, but not send one', async () => {
+    const send = (s: Session) =>
+      as<{ message: Message }>(s, 'POST', `/v1/conversations/${chat}/messages`, {
+        clientMessageId: uuidv7(),
+        conversationId: chat,
+        content: { text: '' },
+        loop: { ...newLoopDraft('paragraph'), title: 'Notes' },
+      });
+    const sent = await send(wade);
+    expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+    loopId = sent.body.message.messageId;
+    const r = await edit(mia, 'Notes from Mia');
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(loopOf(r.body)).toMatchObject({
+      title: 'Notes from Mia',
+      createdBy: wade.user.userId,
+      updatedBy: mia.user.userId,
+    });
+    expect((await edit(wade, 'Notes from both')).status).toBe(200);
+    for (const what of ['history', 'mine'])
+      expect((await as(mia, 'GET', `/v1/messages/${loopId}/loop/${what}`)).status, what).toBe(200);
+    // Not somebody outside the chat, and members still make none themselves.
+    expect((await edit(max, 'Not mine')).status).toBe(404);
+    expect((await send(mia)).status).toBe(403);
+  });
   it('closes the chat when the connection ends', async () => {
     await as(mia, 'DELETE', `/v1/network/connections/${wade.user.userId}`);
     expect((await say(wade, chat, 'still there?')).status).toBe(403);
+    // Nor by way of a Loop component that is still there.
+    for (const s of [wade, mia]) expect((await edit(s, 'still there?')).status).toBe(403);
     expect((await accept(mia, (await ask(wade, mia)).body.requestId)).status).toBe(200);
     expect((await say(wade, chat, 'back')).status).toBeLessThan(300);
   });
