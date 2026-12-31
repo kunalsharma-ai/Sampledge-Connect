@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { ClientIdSchema } from './ids.js';
 import { STAKES, type Stakes } from './game-competition.js';
-import { DAILY_GAMES, HUB_GAME_BY_ID, hubGameTitle } from './games-hub.js';
+import { DAILY_GAMES, HUB_GAMES, HUB_GAME_BY_ID, hubGameTitle } from './games-hub.js';
+import { sectionOfGame } from './brain-puzzles.js';
 import { BRAIN_GAMES } from './brain-registry.js';
 import { matchableGame } from './games-match.js';
 
@@ -255,8 +256,15 @@ export function cupWeekStart(d: Date): Date {
 
 /** Games everybody can play alone at any time, with a result the server has checked. */
 export const CUP_GAMES: Record<CupSection, string[]> = {
-  games: DAILY_GAMES.filter((g) => matchableGame(HUB_GAME_BY_ID[g])),
-  brain: BRAIN_GAMES.filter((g) => matchableGame(g)).map((g) => g.id),
+  games: HUB_GAMES.filter(
+    (g) =>
+      g.solo && !g.variants && !g.retired && matchableGame(g) && sectionOfGame(g.id) === 'games',
+  ).map((g) => g.id),
+  // The daily puzzles moved to Brain Arena (docs/gaming-center.md), and their cups with them.
+  brain: [
+    ...DAILY_GAMES.filter((g) => matchableGame(HUB_GAME_BY_ID[g]) && sectionOfGame(g) === 'brain'),
+    ...BRAIN_GAMES.filter((g) => matchableGame(g)).map((g) => g.id),
+  ],
 };
 
 /**
