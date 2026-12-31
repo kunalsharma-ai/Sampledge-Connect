@@ -9,17 +9,15 @@ type Prop = { enum?: string[] };
 export const businessSupportMigration: Migration = {
   id: '233-business-support',
   async up(db) {
-    await db
-      .collection('chatbots')
-      .createIndexes([
-        { key: { tenantId: 1, updatedAt: -1 }, name: 'list' },
-        {
-          key: { tenantId: 1, onSampConnect: 1 },
-          name: 'one_answers_sampconnect',
-          unique: true,
-          partialFilterExpression: { onSampConnect: true },
-        },
-      ]);
+    await db.collection('chatbots').createIndexes([
+      { key: { tenantId: 1, updatedAt: -1 }, name: 'list' },
+      {
+        key: { tenantId: 1, onSampConnect: 1 },
+        name: 'one_answers_sampconnect',
+        unique: true,
+        partialFilterExpression: { onSampConnect: true },
+      },
+    ]);
     await db
       .collection('chatbot_versions')
       .createIndex({ tenantId: 1, botId: 1, version: -1 }, { name: 'version', unique: true });
