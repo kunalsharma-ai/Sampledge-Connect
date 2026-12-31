@@ -53,6 +53,11 @@ it, so new screens get it for free:
   `ProfileOpenerContext`; use `<PersonLink>` for names, `<PersonAvatar openProfile>` or
   `<PersonPress>` for photos, only where they are not inside another Pressable (a nested
   Pressable takes the tap from its row).
+- Profiles over other windows (Kunal, 2026-12-31: the card opened behind Group info): a profile
+  opened from inside a dialog is drawn on top of it, and closing it brings that dialog back.
+  Message, a call, a status or another screen closes both. Own windows built on Radix (not
+  `DialogContent`) that can open over a dialog pass `liftOverDialogs` as the `ref` of their
+  backdrop and content (`packages/ui/src/layers.ts`).
 - Privacy and blocks are the card's job: it shows only what that person allows, and a blocked
   person's card says so.
 - Where profiles do not open on purpose: your own name shown as "You", the console (separate
