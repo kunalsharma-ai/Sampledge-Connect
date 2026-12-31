@@ -16,6 +16,7 @@ import {
   CENTER_IDS,
   GAME_GENRES,
   HUB_MODE_LABELS,
+  hasLevels,
   INVITE_REASON_LABEL,
   categoryTitle,
   gameGenres,
@@ -244,7 +245,7 @@ export function GameDetail({
               <Clock /> {gameTimeLabel(g)}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Layers /> {g.difficulty ? 'Six levels' : 'One level'}
+              <Layers /> {hasLevels(g) ? 'Six levels' : 'One level'}
             </span>
           </div>
         </div>
@@ -273,8 +274,8 @@ export function GameDetail({
             }}
             onComputer={
               g.modes.includes('computer')
-                ? () =>
-                    onSolo('computer', difficulty, {
+                ? (level) =>
+                    onSolo('computer', level, {
                       variant,
                       art: null,
                       photo: null,

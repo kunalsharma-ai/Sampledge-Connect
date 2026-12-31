@@ -6,8 +6,10 @@ import {
   ROOM_RULES,
   type RoomRecord,
 } from './games-hub.js';
+import { DUELS, type BladeState } from './games-duels.js';
 import { matchableGame } from './games-match.js';
 import {
+  DUEL_IDS,
   GRID,
   LIVE_BTN,
   LIVE_GAMES,
@@ -18,6 +20,7 @@ import {
   cleanLiveInput,
   gridStep,
   gridTrack,
+  isDuel,
   liveBot,
   liveCreate,
   liveOut,
@@ -86,6 +89,19 @@ function check(game: LiveGameId, s: LiveSim) {
   } else if (game === 'lastbot') {
     for (const b of (s as BotsState).b)
       if (![b.x, b.y, b.vx, b.vy].every(Number.isFinite)) throw new Error('not a number');
+  } else if (isDuel(game)) {
+    const flat = (v: unknown): number[] =>
+      typeof v === 'number'
+        ? [v]
+        : v && typeof v === 'object'
+          ? Object.values(v).flatMap(flat)
+          : [];
+    const { won: _won, last: _last, ...rest } = s as unknown as Record<string, unknown>;
+    if (!flat(rest).every(Number.isFinite)) throw new Error('not a number');
+    // A screen joins two pictures by these places (live.ts), so they are always numbers.
+    for (const p of DUELS[game].spots(s as never) as { x: number; y?: number }[])
+      if (!Number.isFinite(p.x) || (p.y !== undefined && !Number.isFinite(p.y)))
+        throw new Error('no place');
   } else
     for (const r of (s as RoboState).r) {
       if (![r.x, r.y, r.hp, r.en].every(Number.isFinite)) throw new Error('not a number');
@@ -154,6 +170,52 @@ describe('live games', () => {
     for (let i = 0; i < 60 && s.phase === 'play'; i++)
       liveStep('lastbot', s, [{ x: i < 12 ? 1 : 0, y: 0, b: LIVE_BTN.punch, hit: i ? 0 : LIVE_BTN.punch }]); // prettier-ignore
     expect(s.score).toEqual([1, 0]);
+  });
+  it('duels: the stick is held in, and every button gets through', () => {
+    expect(cleanLiveInput('tankarena', { x: 9, y: -9, b: 255 })).toEqual({ x: 1, y: -1, b: 31 });
+    expect(cleanLiveInput('bladeduel', { x: 0, y: NaN, b: 0 })).toBeNull();
+  });
+  it('blade duel: the parry beats the high cut, the low cut beats the parry', () => {
+    const play = (mine: number, theirs: number, late: number) => {
+      const s = liveCreate('bladeduel') as unknown as BladeState;
+      s.phase = 'play';
+      s.p[0]!.x = 85;
+      s.p[1]!.x = 112;
+      for (let n = 0; n < 40; n++)
+        liveStep('bladeduel', s as never, [
+          { ...NONE, hit: n === 0 ? mine : 0 },
+          { ...NONE, hit: n === late ? theirs : 0 },
+        ]);
+      return s.p.map((p) => p.hp);
+    };
+    const { punch, bolt, guard } = LIVE_BTN;
+    expect(play(punch, 0, 0)).toEqual([5, 4]);
+    expect(play(punch, guard, 2)).toEqual([5, 5]);
+    expect(play(bolt, guard, 2)).toEqual([5, 4]);
+    expect(play(bolt, punch, 0)).toEqual([4, 5]);
+  });
+  it('duels: a stronger computer wins more often than the one below it', () => {
+    for (const g of DUEL_IDS) {
+      const won = [0, 0, 0, 0].reduce((n, _, i) => {
+        const strong = i % 2;
+        const s = liveCreate(g);
+        s.t = i * 1013;
+        let was = [NONE, NONE];
+        while (s.phase !== 'over' && s.t < 30_000) {
+          const now = was.map((p, k) =>
+            liveBot(g, s, k, k === strong ? 'impossible' : 'medium', p),
+          );
+          liveStep(
+            g,
+            s,
+            now.map((p, k) => ({ ...p, hit: p.b & ~was[k]!.b })),
+          );
+          was = now;
+        }
+        return n + Number(s.won === strong);
+      }, 0);
+      expect(won, g).toBeGreaterThanOrEqual(3);
+    }
   });
   it('is small on the way', () => {
     for (const g of LIVE_GAMES)

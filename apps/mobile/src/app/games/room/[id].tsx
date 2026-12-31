@@ -85,6 +85,9 @@ import { withSection } from '../../../ui/section';
 
 const isClassic = (k: string): k is GameKind => (GAME_KINDS as readonly string[]).includes(k);
 
+/** Live games whose buttons leave the corner free, not the middle. */
+const CORNER_CHAT = ['puckclash', 'tagtitans', 'monstermash'];
+
 /** A multiplayer game room on the phone: waiting room, live game and result (docs/games-hub.md). */
 function RoomScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -115,17 +118,17 @@ function RoomScreen() {
   const starting = useMatchStart(room, now);
   const [scrollOn, setScrollOn] = useState(true);
   // Live games need the corner under the thumb: the chat button goes beside the table, or between
-  // the buttons of the ring.
+  // the buttons of the ring. With five buttons the place after the last one is free.
   const liveGame =
     room?.kind === 'live' && room.status === 'active' ? (room.board as LiveRoomState).game : null;
   const tableH = Math.round(
-    liveGame === 'gridrivals' || liveGame === 'lastbot'
+    liveGame && liveGame !== 'puckclash' && liveGame !== 'roboring'
       ? // On a short screen the board gives way, so that the buttons under it are in sight.
         Math.max(240, Math.min(screenH * 0.58, screenH - 380))
       : Math.min(screenH * 0.58, Math.max(300, (screenW - 130) / 0.655)),
   );
   const chatPlace = liveGame
-    ? { width: 46, height: 46, right: liveGame === 'puckclash' ? 8 : (screenW - 46) / 2 }
+    ? { width: 46, height: 46, right: CORNER_CHAT.includes(liveGame) ? 8 : (screenW - 46) / 2 }
     : null;
   // Both pressed Play again: on to the next match.
   const next = room?.match?.nextRoomId;

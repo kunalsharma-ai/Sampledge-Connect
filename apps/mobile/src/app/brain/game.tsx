@@ -177,10 +177,10 @@ function BrainGamePage() {
                 params: { game: g.id, level, ...(v ? { variant: v } : {}) },
               })
             }
-            onComputer={() =>
+            onComputer={(l) =>
               router.push({
                 pathname: '/brain/play',
-                params: { id: g.id, level, computer: '1', ...(v ? { variant: v } : {}) },
+                params: { id: g.id, level: l, computer: '1', ...(v ? { variant: v } : {}) },
               })
             }
           />

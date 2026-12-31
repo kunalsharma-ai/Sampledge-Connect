@@ -180,12 +180,14 @@ describe('against the computer', () => {
       for (let k = 0; k < 600 && !rules.status(s).done; k++) {
         // Seat 0 (the player) is played by an easy bot here.
         const toMove = ROOM_RULES[g.room!]!.toMove(s.g as never);
-        let a: { seat?: number; move: unknown; t: number };
-        if (toMove.includes(0)) a = { move: BOTS[g.room!]!(s.g, 0, 'easy', rand), t: k * 100 };
+        let a: { seat?: number; move?: unknown; t: number; tick?: boolean };
+        if (!toMove.length) a = { tick: true, t: ROOM_RULES[g.room!]!.deadline!(s.g as never)! };
+        else if (toMove.includes(0)) a = { move: BOTS[g.room!]!(s.g, 0, 'easy', rand), t: k * 100 };
         else {
           const b = botMove(s, rand)!;
           a = { seat: b.seat, move: b.move, t: k * 100 };
         }
+        a.t = Math.max(a.t, s.lastT);
         log.push(a);
         s = rules.apply(s, a);
       }

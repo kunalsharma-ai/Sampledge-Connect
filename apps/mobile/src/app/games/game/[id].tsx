@@ -9,6 +9,7 @@ import {
   quizRoomSettings,
   quizVariant,
   HUB_MODE_LABELS,
+  hasLevels,
   INVITE_REASON_LABEL,
   type InvitablePeople,
   JIGDI_ART,
@@ -216,7 +217,7 @@ function GameDetail() {
                 : `${g.players.min}-${g.players.max}`,
           ],
           ['Time', g.minutes],
-          ['Levels', g.difficulty ? `${DIFFICULTIES.length}, up to Impossible` : 'One'],
+          ['Levels', hasLevels(g) ? `${DIFFICULTIES.length}, up to Impossible` : 'One'],
           [
             'Multiplayer',
             g.modes.some((m) => m === 'two' || m === 'group' || m === 'teams')
@@ -261,13 +262,13 @@ function GameDetail() {
         }}
         onComputer={
           g.modes.includes('computer')
-            ? () =>
+            ? (l) =>
                 router.replace({
                   pathname: '/games/play',
                   params: {
                     game: g.id,
                     mode: 'computer',
-                    difficulty,
+                    difficulty: l,
                     ...(variant && variant !== 'custom' ? { variant } : {}),
                     ...(g.id === 'chess' ? { side, clock: timer } : {}),
                   },

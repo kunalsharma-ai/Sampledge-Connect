@@ -19,6 +19,7 @@ import {
   type RoomKind,
   computerMoves,
 } from './games-hub.js';
+import { isLiveGame } from './games-live-base.js';
 import { matchableGame } from './games-match.js';
 import { computerScore } from './games-computer.js';
 import { RACE_KINDS, RACE_MS } from './games-race.js';
@@ -1262,6 +1263,126 @@ const GUIDE: Record<string, Entry> = {
       'Watch your energy: without it neither bolts nor blocks work.',
     ],
   },
+  tagtitans: {
+    goal: 'Knock out both fighters of the other side.',
+    controls: [
+      'Move: ← → or A D. Jump: ↑ or W. Punch: J or Space. Power move: K. Block: hold L or ↓. Change fighter: I or E.',
+      'On a phone: the buttons under the ring.',
+    ],
+    scoring: ['Every fighter you knock out counts 1.'],
+    win: 'First to knock out both. At the bell the side with more knock-outs wins, then the one with more power left.',
+    time: 'A minute and 50 seconds, one round.',
+    tips: [
+      'Change fighter while you still have power: the one outside gets some of it back.',
+      'Volt is best against somebody who misses, Boulder against somebody who blocks.',
+      'The third punch in a row throws the other one up.',
+    ],
+  },
+  bladeduel: {
+    goal: 'Take all five hearts of the other fighter.',
+    controls: [
+      'Move: ← → or A D. High cut: J or Space. Low cut: K. Parry: L or ↓. Dash: ↑, W or I.',
+      'On a phone: the buttons under the bridge.',
+    ],
+    scoring: ['Every round won counts 1.'],
+    win: 'Win three rounds. When the time is up, more hearts win the round.',
+    time: '30 seconds a round, at most five rounds.',
+    tips: [
+      'High beats low, low beats the parry, the parry beats high.',
+      'A cut on a stunned fighter takes two hearts.',
+      'Cuts, parries and dashes use breath, the green bar. Step back to get it again.',
+    ],
+  },
+  wizardclash: {
+    goal: 'Take all the power from the other wizard, twice.',
+    controls: [
+      'Fly: the arrow keys or W A S D. Fire: J or Space. Ice: K. Lightning: I. Shield: hold L.',
+      'On a phone: the stick on the left and four buttons.',
+    ],
+    scoring: ['Every round won counts 1.'],
+    win: 'Win two rounds. When the time is up, the wizard with more power left wins the round.',
+    time: '45 seconds a round, at most three rounds.',
+    tips: [
+      'Raise the shield at the last moment and the spell flies back.',
+      'Ice first, then lightning: a slow wizard doesn’t get out of the circle.',
+      'Keep some mana for the shield.',
+    ],
+  },
+  tankarena: {
+    goal: 'Hit the other tank five times, twice.',
+    controls: [
+      'Drive: the arrow keys or W A S D. Fire: J or Space. Mine: K. Boost: L.',
+      'On a phone: the stick on the left and three buttons.',
+    ],
+    scoring: ['Every round won counts 1.'],
+    win: 'Win two rounds. When the time is up, the tank with fewer hits wins the round.',
+    time: '45 seconds a round, at most three rounds, each on another ground.',
+    tips: [
+      'A shell bounces off a wall twice: shoot round the corner.',
+      'A mine takes two hearts. Leave it where they must drive.',
+      'Your own shell can hit you once it has bounced.',
+    ],
+  },
+  skyjoust: {
+    goal: 'Meet the other rider from above.',
+    controls: [
+      'Steer: ← → or A D. Flap: Space, ↑ or W. Dive: ↓, S or L. Fire: J or K.',
+      'On a phone: the buttons under the sky.',
+    ],
+    scoring: ['Every joust won counts 1.'],
+    win: 'First to five jousts, or more jousts after 90 seconds. Level: the next joust wins.',
+    time: '90 seconds, and a little more when it is level.',
+    tips: [
+      'Short, quick flaps keep you just above the other lance.',
+      'The sky goes round: fly out on the left and you are back on the right.',
+      'Fire makes them fall. Then come down on them.',
+    ],
+  },
+  fortfight: {
+    goal: 'Hit the crown of the other fort four times, twice.',
+    controls: [
+      'Aim: ← → or A D. Throw: hold Space or J and let go. Three stones: K. Shield: L or ↓.',
+      'On a phone: the buttons under the field.',
+    ],
+    scoring: ['Every round won counts 1.'],
+    win: 'Win two rounds. When the time is up, the fort with more of its crown left wins the round.',
+    time: '50 seconds a round, at most three rounds.',
+    tips: [
+      'Your first stone shows you the wind. Correct the second.',
+      'Break the wall under the crown: it comes down and is easier to hit.',
+      'Raise the shield when three stones are on the way.',
+    ],
+  },
+  monstermash: {
+    goal: 'Take all the power from the other giant, twice.',
+    controls: [
+      'Walk: ← → or A D. Claw: J or Space. House: K, once to lift, again to throw. Stomp: ↑. Block: hold L or ↓. Beam: I or E.',
+      'On a phone: the buttons under the town.',
+    ],
+    scoring: ['Every round won counts 1.'],
+    win: 'Win two rounds. When the time is up, the giant with more power left wins the round.',
+    time: '48 seconds a round, at most three rounds.',
+    tips: [
+      'A thrown house hits from far away. A stomp stops somebody who is lifting one.',
+      'Being hit fills your rage as well: a beam can turn the round.',
+      'The beam can be blocked. Fire it when they are busy.',
+    ],
+  },
+  dodgestorm: {
+    goal: 'Hit the other player three times, twice.',
+    controls: [
+      'Run: the arrow keys or W A S D. Throw: hold Space or J and let go. Catch: K. Dash: L.',
+      'On a phone: the stick on the left and three buttons.',
+    ],
+    scoring: ['Every round won counts 1.'],
+    win: 'Win two rounds. When the time is up, more hearts win the round.',
+    time: '45 seconds a round, at most three rounds.',
+    tips: [
+      'Move while you let go: the ball goes the way you run.',
+      'A catch costs the thrower a heart, and the ball is yours.',
+      'There are three balls. Holding two on your side means the other one can only wait.',
+    ],
+  },
   gridrivals: {
     goal: 'Be the first over the line after three laps.',
     controls: [
@@ -1609,6 +1730,9 @@ const GUIDE: Record<string, Entry> = {
 
 /** How each computer plays, following DIFFICULTIES (docs/games-ai.md; tested in games-ai.test.ts). */
 const COMPUTER: Partial<Record<RoomKind, string[]>> = {
+  wordchain: ['Knows short words, often stuck', 'Knows short words, sometimes stuck', 'Knows most words', 'Quick, and picks a harder letter for you', 'Rarely stuck, leaves you hard letters', 'Never stuck, always leaves you the hardest letter'],
+  scramblebattle: ['About 27 seconds a word', 'About 21 seconds a word', 'About 15 seconds a word', 'About 10 seconds a word', 'About 6 seconds a word', 'About 4 seconds a word'],
+  teamsudoku: ['Fills a square every 8 seconds', 'Fills a square every 10 seconds', 'Fills a square every 13 seconds', 'Fills a square every 17 seconds', 'Fills a square every 22 seconds', 'Fills a square every 30 seconds'],
   tictactoe: ['Mostly random', 'Sees some wins and blocks', 'Always wins or blocks when it can', 'Nearly perfect', 'Perfect', 'Perfect, and sets traps'],
   connect4: ['Looks 1 move ahead', 'Looks 2 moves ahead', 'Looks 4 moves ahead', 'Looks 6 moves ahead', 'Looks up to 9 moves ahead', 'Looks up to 12 moves ahead'],
   chess: ['Looks 1 move ahead, often careless', 'Looks 2 moves ahead, with slips', 'Looks 3 moves ahead', 'Looks 5 moves ahead', 'Looks up to 8 moves ahead', 'Looks as far as time allows, often 10 moves'],
@@ -1763,6 +1887,11 @@ const markRules = (g: HubGame) =>
   g.variants && !g.id.startsWith('brain-') ? `${g.solo}/${g.variants[0]!.id}` : g.solo!;
 
 function computerOf(g: HubGame): string[] {
+  if (isLiveGame(g.id))
+    return [
+      'Play with the computer on six levels, from Beginner to Impossible.',
+      'That game runs on your own device and doesn’t count for SampCoins or rankings. Matches against people do.',
+    ];
   if (!g.modes.includes('computer'))
     return [
       g.modes.some((m) => m === 'two' || m === 'group' || m === 'teams')
@@ -1775,6 +1904,12 @@ function computerOf(g: HubGame): string[] {
       computerScore(markRules(g), 'medium') === null
         ? 'In this game its mark is the goal of the game itself: reach it and you win.'
         : 'You see its score before you start. Beat it and you win.',
+    ];
+  if (g.room === 'teamsudoku')
+    return [
+      'The computer is your partner: it fills a right square every now and then, and you win together.',
+      'You need to fill at least a fifth of the squares yourself for a win. The more you fill, up to half, the more points you get.',
+      'On higher levels the Sudoku is harder and the partner helps less.',
     ];
   const most = maxComputers(g);
   return [
