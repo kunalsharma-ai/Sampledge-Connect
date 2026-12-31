@@ -5,7 +5,9 @@ import {
   DIFFICULTY_COLORS,
   DIFFICULTY_EMOJI,
   levelName,
-  cardLabel,
+  brainGame,
+  categoryTitle,
+  gameTimeLabel,
   gameArt3d,
   type ArtShape,
   type Difficulty,
@@ -25,6 +27,7 @@ import Svg, {
   Text as SvgText,
 } from 'react-native-svg';
 import { Text } from '../Text';
+import { Block } from './Prize';
 import { radius } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 
@@ -39,6 +42,21 @@ export const GameArt = memo(function GameArt({
   const look = CATEGORY_LOOKS[game.category];
   const art = useMemo(() => gameArt3d(game), [game]);
   const id = `ga-${game.id}`;
+  const brain = brainGame(game.id);
+  // Brain Arena's games: their own colours and sign, as on their screens.
+  if (brain)
+    return (
+      <View style={[{ overflow: 'hidden' }, style]}>
+        <LinearGradient
+          colors={brain.colors}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[StyleSheet.absoluteFill, styles.sign]}
+        >
+          <Block emoji={game.emoji} colors={brain.colors} size={50} />
+        </LinearGradient>
+      </View>
+    );
   return (
     <View style={[{ overflow: 'hidden' }, style]}>
       <Svg width="100%" height="100%" viewBox="0 0 160 100" preserveAspectRatio="xMidYMid slice">
@@ -177,10 +195,10 @@ export function GameCard({
       <View>
         <GameArt game={g} style={styles.art} />
         <View style={[styles.pill, { left: 6, top: 6 }]}>
-          <Text style={styles.pillText}>{cardLabel(g)}</Text>
+          <Text style={styles.pillText}>{categoryTitle(g)}</Text>
         </View>
         <View style={[styles.pill, { right: 6, bottom: 6 }]}>
-          <Text style={styles.pillText}>⏱ {g.minutes}</Text>
+          <Text style={styles.pillText}>⏱ {gameTimeLabel(g)}</Text>
         </View>
         {badge ? (
           <View style={[styles.pill, { left: 6, bottom: 6, backgroundColor: '#fff' }]}>
@@ -308,6 +326,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   pillText: { color: '#fff', fontSize: 10, fontWeight: '700' },
+  sign: { alignItems: 'center', justifyContent: 'center' },
   star: {
     position: 'absolute',
     right: 6,

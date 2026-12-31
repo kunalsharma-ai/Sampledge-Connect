@@ -65,3 +65,10 @@ SampCoins until MADP sets some.
 ## Rules for new screens here
 
 Medium weight at most, no bold. Only transform and opacity move. No card or button floats over a game.
+
+## Phone app
+
+The same two halves and five pages: `apps/mobile/src/app/games/index.tsx` and `brain/index.tsx`, with
+`src/components/games/center/` (`Head.tsx`: name, card, halves, pages; `Browse.tsx`: search, filters and shelves
+from the same `filterCenter`). Pages that are long on their own (arena, teams, tournaments, trophies) open from a
+row on their page instead of a second row of tabs. The menu has one entry, Gaming Center.

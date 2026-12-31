@@ -63,7 +63,7 @@ function Rolling({ to, end = '' }: { to: number; end?: string }) {
     return () => clearInterval(id);
   }, [to, reducedMotion]);
   return (
-    <Text variant="title" style={styles.value} numberOfLines={1} adjustsFontSizeToFit>
+    <Text variant="heading" style={styles.value} numberOfLines={1} adjustsFontSizeToFit>
       {v.toLocaleString('en-IN')}
       {end}
     </Text>
@@ -85,7 +85,7 @@ export function GamingHeader({
   const near = section === 'games' && !me.ranks.games.game ? me.ranks.games.towards : null;
   const { played, wins, losses, winRate } = me.people;
   const icon = (name: 'trophy' | 'shield-half' | 'flash' | 'stats-chart', tone: string) => (
-    <Ionicons name={name} size={20} color={tone} />
+    <Ionicons name={name} size={16} color={tone} />
   );
   const stat = (
     id: string,
@@ -93,20 +93,13 @@ export function GamingHeader({
     tone: string,
     art: React.ReactNode,
     value: React.ReactNode,
-    wide = false,
   ) => (
-    <View
-      key={id}
-      style={[styles.stat, { borderColor: tone, flexBasis: wide ? '100%' : '46%' }]}
-      testID={`gamer-${id}`}
-    >
+    <View key={id} style={[styles.stat, { borderColor: tone }]} testID={`gamer-${id}`}>
       {art}
-      <View style={{ flex: 1 }}>
-        {value}
-        <Text variant="meta" style={styles.soft}>
-          {label}
-        </Text>
-      </View>
+      {value}
+      <Text style={[styles.soft, styles.small]} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
   return (
@@ -127,7 +120,7 @@ export function GamingHeader({
       >
         <PlayerFace avatar={me.card.avatar} name={me.card.name} size={52} />
         <View style={{ flex: 1 }}>
-          <Text variant="title" style={styles.white} numberOfLines={1}>
+          <Text variant="heading" style={styles.white} numberOfLines={1} adjustsFontSizeToFit>
             {me.card.name}
           </Text>
           <Text variant="meta" style={styles.soft} numberOfLines={1}>
@@ -138,12 +131,12 @@ export function GamingHeader({
         {onOpen ? <Ionicons name="chevron-forward" size={20} color="#fff" /> : null}
       </Pressable>
       <View style={[styles.row, styles.rank]} testID="gamer-rank">
-        <Emblem system={section} art={rank.art} size={48} />
+        <Emblem system={section} art={rank.art} size={42} />
         <View style={{ flex: 1 }}>
           <Text variant="meta" style={styles.soft}>
             My rank
           </Text>
-          <Text variant="title" style={styles.white} numberOfLines={1}>
+          <Text variant="heading" style={styles.white} numberOfLines={1} adjustsFontSizeToFit>
             {rank.title}
           </Text>
           {near ? (
@@ -152,38 +145,25 @@ export function GamingHeader({
             </Text>
           ) : null}
         </View>
+        <View style={styles.coins} testID="gamer-coins">
+          <SampCoin size={24} />
+          <View>
+            <Rolling to={me.card.coins ?? 0} />
+            <Text style={[styles.soft, styles.small]}>SampCoins</Text>
+          </View>
+        </View>
       </View>
       <View style={styles.stats}>
-        {stat(
-          'coins',
-          'SampCoins',
-          '#fbbf24',
-          <SampCoin size={26} />,
-          <Rolling to={me.card.coins ?? 0} />,
-          true,
-        )}
-        {stat('wins', 'Battles won', '#34d399', icon('trophy', '#34d399'), <Rolling to={wins} />)}
-        {stat(
-          'losses',
-          'Battles lost',
-          '#fb7185',
-          icon('shield-half', '#fb7185'),
-          <Rolling to={losses} />,
-        )}
-        {stat(
-          'played',
-          'Matches played',
-          '#60a5fa',
-          icon('flash', '#60a5fa'),
-          <Rolling to={played} />,
-        )}
+        {stat('wins', 'Won', '#34d399', icon('trophy', '#34d399'), <Rolling to={wins} />)}
+        {stat('losses', 'Lost', '#fb7185', icon('shield-half', '#fb7185'), <Rolling to={losses} />)}
+        {stat('played', 'Played', '#60a5fa', icon('flash', '#60a5fa'), <Rolling to={played} />)}
         {stat(
           'rate',
           'Win rate',
           '#c084fc',
           icon('stats-chart', '#c084fc'),
           winRate === null ? (
-            <Text variant="title" style={styles.value}>
+            <Text variant="heading" style={styles.value}>
               –
             </Text>
           ) : (
@@ -197,20 +177,22 @@ export function GamingHeader({
 
 const styles = StyleSheet.create({
   card: { borderRadius: 24, padding: space.md, gap: space.md },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rank: { backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 18, padding: 10 },
-  white: { color: '#fff', fontWeight: '700' },
+  white: { color: '#fff' },
   soft: { color: 'rgba(255,255,255,0.82)' },
-  value: { color: '#fff', fontWeight: '800' },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  small: { fontSize: 11, lineHeight: 15 },
+  value: { color: '#fff' },
+  coins: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 130 },
+  stats: { flexDirection: 'row', gap: 6 },
   stat: {
-    flexGrow: 1,
-    flexDirection: 'row',
+    flex: 1,
+    minWidth: 0,
     alignItems: 'center',
-    gap: 10,
     borderWidth: 1,
-    borderRadius: 16,
-    padding: 10,
+    borderRadius: 14,
+    paddingVertical: 8,
+    paddingHorizontal: 2,
     backgroundColor: 'rgba(255,255,255,0.06)',
   },
 });
