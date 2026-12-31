@@ -564,12 +564,16 @@ void main() {
       for (const r of ringMats) r.m.opacity = r.full * far;
       moonTurn.rotation.y = time * 0.045 + 0.9;
       moonTurn.visible = !o.small;
+      // Nearer to the ground than the Moon is, it would only stand in the way.
+      moon.scale.setScalar(Math.max(0.001, Math.min(1, (dist - 2.3) / 0.6)));
       if (clouds) {
         const want = o.clouds() ? far * 0.62 : 0;
         cloudShow.value += (want - cloudShow.value) * Math.min(1, dt * 4);
         clouds.visible = cloudShow.value > 0.01;
       }
-      fade.value += (1 - fade.value) * Math.min(1, dt * 1.5);
+      // Trails that are only decoration would be broad stripes there; those of a country stay.
+      const lit = own ? 1 : Math.max(0, Math.min(1, (dist - 1.5) / 0.6));
+      fade.value += (lit - fade.value) * Math.min(1, dt * (lit < fade.value ? 4 : 1.5));
       beacon.scale.setScalar(Math.max(0.012, (dist - 1) * 0.16));
     },
     dispose() {
