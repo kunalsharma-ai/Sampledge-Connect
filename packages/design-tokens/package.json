@@ -4,7 +4,9 @@
   "private": true,
   "description": "SampConnect design tokens: five themes, typography, spacing, elevation and motion",
   "type": "module",
-  "sideEffects": ["**/*.css"],
+  "sideEffects": [
+    "**/*.css"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
