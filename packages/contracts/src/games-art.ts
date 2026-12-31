@@ -234,6 +234,14 @@ const T = (
   o,
 });
 
+const P = (d: string, fill?: string, stroke?: string, sw?: number, o?: number): ArtShape => ({
+  k: 'path',
+  d,
+  fill: fill ?? 'none',
+  ...(stroke ? { stroke, sw } : {}),
+  ...(o === undefined ? {} : { o }),
+});
+
 /** Background pattern shapes for a category look. */
 function patternShapes(look: CategoryLook, seed: number): ArtShape[] {
   const rand = seededRandom(seed);
@@ -1119,6 +1127,278 @@ function motif(g: HubGame, seed: number): ArtShape[] {
       ...robo(54, 1, '#4338CA', '#A5B4FC'),
       ...robo(106, -1, '#EA580C', '#FED7AA'),
       T(80, 44, '⚡', 12),
+    ];
+  }
+  if (id === 'tagtitans') {
+    // Two pairs in the ring, ropes behind.
+    const man = (
+      x: number,
+      y: number,
+      k: number,
+      d: 1 | -1,
+      body: string,
+      skin: string,
+      hair: string,
+    ): ArtShape[] => [
+      P(
+        `M${x - 4 * k},${y + 16 * k} L${x - 7 * k},${y + 30 * k} M${x + 4 * k},${y + 16 * k} L${x + 8 * k},${y + 30 * k}`,
+        undefined,
+        '#1E293B',
+        5 * k,
+      ),
+      R(x - 9 * k, y - 2 * k, 18 * k, 20 * k, body, 6 * k),
+      P(
+        `M${x + d * 6 * k},${y + 3 * k} L${x + d * 20 * k},${y + 1 * k} M${x - d * 6 * k},${y + 4 * k} L${x + d * 9 * k},${y + 11 * k}`,
+        undefined,
+        skin,
+        5 * k,
+      ),
+      C(x + d * 21 * k, y + 1 * k, 4.6 * k, '#FACC15'),
+      C(x + d * 10 * k, y + 11 * k, 4.2 * k, '#FACC15'),
+      C(x, y - 10 * k, 7.6 * k, skin),
+      P(
+        `M${x - 8 * k},${y - 11 * k} L${x - 6 * k},${y - 20 * k} L${x - 1 * k},${y - 16 * k} L${x + 4 * k},${y - 21 * k} L${x + 8 * k},${y - 11 * k} Z`,
+        hair,
+      ),
+      C(x + d * 3.4 * k, y - 9 * k, 1.3 * k, '#0F172A'),
+    ];
+    return [
+      P('M6,88 L154,88 L148,78 L12,78 Z', '#FBBF24'),
+      ...[40, 51, 62].map((y, i) => R(8, y, 144, 2, ['#38BDF8', '#FFFFFF', '#F43F5E'][i]!, 1)),
+      ...man(26, 50, 0.72, 1, '#0EA5E9', '#D9A077', '#78350F'),
+      ...man(134, 50, 0.72, -1, '#F97316', '#F2C29B', '#FDE047'),
+      ...man(58, 52, 1.12, 1, '#0891B2', '#F2C29B', '#FDE047'),
+      ...man(104, 52, 1.12, -1, '#EA580C', '#C48F68', '#57534E'),
+      P(
+        'M81,34 L85,44 L95,42 L88,50 L94,59 L84,56 L79,66 L77,55 L66,56 L74,49 L68,40 L78,44 Z',
+        '#FFFFFF',
+      ),
+    ];
+  }
+  if (id === 'bladeduel') {
+    // Two fighters, blades crossed, in front of a big sun.
+    const man = (x: number, d: 1 | -1, body: string, hat: string): ArtShape[] => [
+      P(`M${x},66 L${x - d * 11},86 M${x},66 L${x + d * 10},86`, undefined, '#1E1B4B', 6),
+      P(`M${x - 8},44 L${x + 8},44 L${x + 9},69 L${x - 9},69 Z`, body),
+      R(x - 9, 61, 18, 3, '#FDE68A', 1),
+      P(`M${x + d * 3},48 L${x + d * 17},50`, undefined, body, 5.5),
+      P(`M${x + d * 16},52 L${x + d * 34},20`, undefined, '#F8FAFC', 3),
+      P(`M${x + d * 13},47 L${x + d * 20},52`, undefined, '#FACC15', 3),
+      C(x, 36, 7, '#F2C29B'),
+      P(`M${x - 13},35 L${x},23 L${x + 13},35 Z`, hat),
+      C(x + d * 3.6, 38, 1.2, '#0F172A'),
+    ];
+    return [
+      C(80, 48, 34, '#FFF1F2'),
+      C(80, 48, 40, '#FFFFFF', 0.25),
+      R(6, 84, 148, 6, '#C2703D', 2),
+      ...man(50, 1, '#0891B2', '#EAB308'),
+      ...man(110, -1, '#EA580C', '#7C2D12'),
+      P(
+        'M80,20 L83,28 L91,24 L86,32 L94,36 L85,37 L87,46 L80,40 L73,46 L75,37 L66,36 L74,32 L69,24 L77,28 Z',
+        '#FDE047',
+      ),
+      ...[
+        [18, 24],
+        [30, 44],
+        [134, 22],
+        [146, 48],
+        [60, 14],
+        [108, 12],
+      ].map(([x, y]) => C(x!, y!, 2.6, '#F9A8D4')),
+    ];
+  }
+  if (id === 'wizardclash') {
+    const mage = (x: number, d: 1 | -1, robe: string, orb: string): ArtShape[] => [
+      P(`M${x - 7},48 L${x + 7},48 L${x + 14},86 L${x - 14},86 Z`, robe),
+      R(x - 9, 60, 18, 3, '#FACC15', 1),
+      C(x, 42, 7.5, '#F2C29B'),
+      C(x + d * 3, 42, 1.3, '#0F172A'),
+      P(`M${x - 14},38 L${x + 14},38 L${x + 6},34 L${x - d * 4},10 L${x - 7},34 Z`, robe),
+      C(x, 32, 2, '#FACC15'),
+      P(`M${x + d * 6},54 L${x + d * 19},50`, undefined, robe, 5.5),
+      P(`M${x + d * 20},72 L${x + d * 20},34`, undefined, '#78350F', 2.6),
+      C(x + d * 20, 31, 8, orb, 0.4),
+      C(x + d * 20, 31, 4.6, orb),
+    ];
+    return [
+      ...mage(32, 1, '#0891B2', '#FB923C'),
+      ...mage(128, -1, '#C2410C', '#7DD3FC'),
+      C(68, 44, 8, '#F97316'),
+      C(65, 44, 5, '#FEF08A'),
+      P('M60,38 L44,36 L58,44 L46,50 L62,50 Z', '#FB923C', undefined, undefined, 0.85),
+      P('M92,36 L94,44 L101,48 L94,52 L92,60 L89,52 L82,48 L89,44 Z', '#E0F2FE'),
+      P('M84,12 L74,28 L81,28 L77,40 L90,23 L83,23 Z', '#FDE047'),
+    ];
+  }
+  if (id === 'tankarena') {
+    // From above: two tanks, a wall, a shell that bounces.
+    const tank = (x: number, y: number, d: 1 | -1, body: string, light: string): ArtShape[] => [
+      R(x - 17, y - 15, 34, 7, '#292524', 3),
+      R(x - 17, y + 8, 34, 7, '#292524', 3),
+      R(x - 15, y - 10, 30, 20, body, 5),
+      R(d > 0 ? x + 2 : x - 26, y - 3, 24, 6, '#1E293B', 2),
+      C(x, y, 8, light),
+      C(x, y, 5, body),
+    ];
+    return [
+      R(8, 20, 144, 68, '#A3D977', 8),
+      R(72, 20, 14, 28, '#B8733C', 2),
+      R(72, 18, 14, 27, '#E2A76F', 2),
+      R(100, 72, 14, 14, '#D97706', 2),
+      P('M101,73 L113,85 M113,73 L101,85', undefined, '#78350F', 1.6),
+      ...tank(36, 66, 1, '#0891B2', '#A5F3FC'),
+      ...tank(124, 40, -1, '#EA580C', '#FED7AA'),
+      P('M64,62 L92,26 L104,36', undefined, '#FFFFFF', 1.8, 0.8),
+      C(64, 62, 4, '#0F172A'),
+      C(64, 62, 2.4, '#FDE047'),
+      C(88, 70, 5, '#475569'),
+      C(88, 70, 2, '#F43F5E'),
+    ];
+  }
+  if (id === 'skyjoust') {
+    const rider = (
+      x: number,
+      y: number,
+      d: 1 | -1,
+      skin: string,
+      deep: string,
+      knight: string,
+    ): ArtShape[] => [
+      P(`M${x - d * 6},${y} Q${x - d * 26},${y + 12} ${x - d * 32},${y - 3}`, undefined, skin, 5),
+      P(
+        `M${x - d * 2},${y - 2} L${x - d * 26},${y - 24} L${x - d * 21},${y - 10} L${x - d * 13},${y - 9} L${x + d * 6},${y + 3} Z`,
+        deep,
+      ),
+      P(`M${x + d * 8},${y} L${x + d * 20},${y - 10}`, undefined, skin, 7),
+      R(x - 14, y - 7, 28, 15, skin, 7),
+      R(d > 0 ? x + 14 : x - 32, y - 17, 18, 10, skin, 4),
+      C(x + d * 22, y - 13, 1.8, '#0F172A'),
+      R(x - 6, y - 22, 12, 16, knight, 4),
+      C(x, y - 26, 6, '#F1F5F9'),
+      R(d > 0 ? x : x - 6, y - 28, 6, 3, '#0F172A', 1),
+      P(`M${x - d * 8},${y - 13} L${x + d * 40},${y - 7}`, undefined, '#FDE68A', 2.6),
+    ];
+    return [
+      C(126, 20, 11, '#FEF9C3'),
+      ...[
+        [24, 84, 15],
+        [44, 88, 13],
+        [112, 86, 15],
+        [136, 82, 14],
+        [80, 92, 11],
+      ].map(([x, y, r]) => C(x!, y!, r!, '#FFFFFF', 0.92)),
+      ...rider(46, 44, 1, '#F472B6', '#BE185D', '#0891B2'),
+      ...rider(114, 66, -1, '#34D399', '#047857', '#EA580C'),
+    ];
+  }
+  if (id === 'fortfight') {
+    const fort = (x: number, d: 1 | -1, roof: string): ArtShape[] => [
+      ...[0, 1, 2].map((k) =>
+        R(
+          x - 21 + k * 14,
+          74 - (k === 1 ? 28 : 16),
+          14,
+          k === 1 ? 40 : 28,
+          k === 1 ? '#E7DFCF' : '#D6CBB6',
+          1,
+        ),
+      ),
+      R(x - 3, 56, 6, 9, '#475569', 3),
+      P(
+        `M${x - 22},58 L${x - 14},45 L${x - 6},58 Z M${x + 6},58 L${x + 14},45 L${x + 22},58 Z`,
+        roof,
+      ),
+      P(
+        `M${x - 8},44 L${x - 9},32 L${x - 4},38 L${x},29 L${x + 4},38 L${x + 9},32 L${x + 8},44 Z`,
+        '#FACC15',
+      ),
+      P(`M${x + d * 30},84 L${x + d * 24},62`, undefined, '#92400E', 3.4),
+      R(x + d * 30 - 8, 80, 16, 5, '#B45309', 2),
+      C(x + d * 30 - 5, 86, 3.4, '#1E293B'),
+      C(x + d * 30 + 5, 86, 3.4, '#1E293B'),
+    ];
+    return [
+      P('M0,86 Q80,76 160,86 L160,100 L0,100 Z', '#65A30D'),
+      ...fort(28, 1, '#0891B2'),
+      ...fort(132, -1, '#EA580C'),
+      P('M54,58 Q82,6 122,34', undefined, '#FFFFFF', 1.8, 0.75),
+      C(82, 24, 5.4, '#57534E'),
+      C(80.4, 22.4, 2, '#E7E5E4'),
+      P(
+        'M116,24 L120,30 L127,27 L123,33 L129,38 L121,37 L118,43 L116,36 L109,36 L115,32 Z',
+        '#FDE047',
+      ),
+    ];
+  }
+  if (id === 'monstermash') {
+    const giant = (x: number, d: 1 | -1, skin: string, dark: string, belly: string): ArtShape[] => [
+      P(`M${x - d * 8},74 Q${x - d * 30},84 ${x - d * 36},68`, undefined, dark, 8),
+      ...[0, 1, 2].map((k) =>
+        P(
+          `M${x - d * 11},${38 + k * 11} L${x - d * 21},${40 + k * 11} L${x - d * 11},${47 + k * 11} Z`,
+          '#22D3EE',
+        ),
+      ),
+      R(x - 13, 76, 11, 12, dark, 3),
+      R(x + 2, 76, 11, 12, skin, 3),
+      R(x - 14, 40, 28, 42, skin, 13),
+      R(x - 7 + d * 3, 50, 15, 28, belly, 7),
+      C(x + d * 2, 32, 12, skin),
+      R(d > 0 ? x + 2 : x - 20, 29, 18, 11, skin, 4),
+      R(d > 0 ? x + 6 : x - 19, 36, 13, 2.4, '#FFFFFF', 1),
+      C(x + d * 5, 26, 3.4, '#FFFFFF'),
+      C(x + d * 6, 26, 1.7, '#0F172A'),
+      P(`M${x + d * 8},50 L${x + d * 23},45`, undefined, skin, 7),
+    ];
+    const home = (x: number, h: number, c: string): ArtShape[] => [
+      R(x, 88 - h, 15, h, c, 1),
+      P(`M${x - 2},${88 - h} L${x + 7.5},${80 - h} L${x + 17},${88 - h} Z`, '#B45309'),
+      R(x + 3, 92 - h, 3.6, 4, '#FFFBEB', 0.5),
+      R(x + 8.6, 92 - h, 3.6, 4, '#FFFBEB', 0.5),
+    ];
+    return [
+      ...home(2, 24, '#FDA4AF'),
+      ...home(142, 28, '#93C5FD'),
+      ...home(72, 17, '#FDE68A'),
+      R(0, 87, 160, 5, '#64748B', 0),
+      ...giant(44, 1, '#818CF8', '#4338CA', '#E0E7FF'),
+      ...giant(116, -1, '#FB923C', '#C2410C', '#FFEDD5'),
+      P(
+        'M80,26 L84,36 L94,33 L88,42 L95,50 L84,48 L80,58 L76,48 L65,50 L72,42 L66,33 L76,36 Z',
+        '#FEF08A',
+      ),
+    ];
+  }
+  if (id === 'dodgestorm') {
+    const kid = (x: number, d: 1 | -1, shirt: string, hair: string): ArtShape[] => [
+      P(`M${x - 3},66 L${x - 9},84 M${x + 3},66 L${x + 10},82`, undefined, '#F8FAFC', 6),
+      R(x - 9, 44, 18, 25, shirt, 6),
+      T(x, 61, d > 0 ? '9' : '7', 11),
+      P(
+        `M${x + d * 7},49 L${x + d * 21},${d > 0 ? 36 : 47} M${x - d * 7},49 L${x - d * 15},58`,
+        undefined,
+        '#E7B08A',
+        5,
+      ),
+      C(x, 35, 8.6, '#E7B08A'),
+      P(`M${x - 9},34 Q${x - 8},24 ${x},24 Q${x + 9},24 ${x + 9},33 Z`, hair),
+      R(x - 9, 30, 18, 3, shirt, 1),
+      C(x + d * 4, 37, 1.4, '#0F172A'),
+    ];
+    const ball = (x: number, y: number, r: number, c: string): ArtShape[] => [
+      C(x, y, r, c),
+      P(`M${x - r},${y} Q${x},${y - r * 0.8} ${x + r},${y}`, undefined, '#FFFFFF', 1.6, 0.9),
+    ];
+    return [
+      P('M4,90 L156,90 L142,72 L18,72 Z', '#FCD9A8'),
+      R(79, 72, 2.4, 18, '#FFFFFF', 0),
+      ...kid(34, 1, '#0891B2', '#92400E'),
+      ...kid(126, -1, '#EA580C', '#27272A'),
+      P('M60,40 L78,43 M58,47 L76,49', undefined, '#FFFFFF', 2, 0.7),
+      ...ball(90, 46, 8.5, '#EF4444'),
+      ...ball(70, 82, 5.5, '#22C55E'),
+      ...ball(98, 84, 5.5, '#EAB308'),
     ];
   }
   if (id === 'gridrivals') {

@@ -3,11 +3,13 @@ import {
   LIVE_BTN,
   LIVE_HZ,
   LIVE_STEP_MS,
+  DUELS,
   GRID,
   NO_PAD,
   PUCK,
   RING,
   liveBot,
+  isDuel,
   gridOrder,
   gridSteer,
   liveCreate,
@@ -17,6 +19,8 @@ import {
   puckTurn,
   type BotsState,
   type Difficulty,
+  type DuelId,
+  type DuelState,
   type GridState,
   type LiveFx,
   type LiveGameId,
@@ -30,6 +34,7 @@ import {
 import { Sound, el, reduced, root } from './kit.js';
 import { puckPaint, roboPaint, SEATS } from './live-paint.js';
 import { botsPaint, gridPaint } from './live-paint-more.js';
+import { DUEL_BOARDS } from './duel-boards.js';
 import { getLook } from './look.js';
 
 /**
@@ -79,9 +84,39 @@ const SOUNDS: Partial<Record<LiveFx[1], string>> = {
   finish: 'stage',
   dash: 'air',
   fall: 'hurt',
+  swish: 'swish',
+  slash: 'slash',
+  parry: 'clang',
+  smash: 'smash',
+  tag: 'gate',
+  fire: 'fire',
+  ice: 'ice',
+  zap: 'zap',
+  burn: 'burn',
+  boom: 'boom',
+  shot: 'shot',
+  crate: 'crash',
+  flap: 'flap',
+  throw: 'throw',
+  land: 'rail',
+  ward: 'shield',
+  roar: 'roar',
+  catch: 'gem',
 };
 /** Told by the server only: a guess must not cheer. */
-const SURE = new Set<LiveFx[1]>(['goal', 'ko', 'break', 'fall', 'lap', 'finish', 'orb']);
+const SURE = new Set<LiveFx[1]>([
+  'goal',
+  'ko',
+  'break',
+  'fall',
+  'lap',
+  'finish',
+  'orb',
+  'slash',
+  'smash',
+  'catch',
+  'boom',
+]);
 
 const CSS = `
 .gb-live{align-items:center;gap:8px}
@@ -127,6 +162,9 @@ const CSS = `
 .gb-live-stick{width:132px;height:132px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#f8fafc,#cbd5e1);box-shadow:inset 0 0 0 3px #94a3b8,0 4px 0 #94a3b8;position:relative;touch-action:none}
 .gb-live-stick i{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#a5b4fc,#4338ca);box-shadow:0 5px 12px rgba(15,23,42,.4)}
 .gb-live-pad .big{width:132px;height:132px;border-radius:50%!important;font-size:20px!important}
+.gb-live-pad .wide{grid-column:1/-1}
+.gb-live-pad>.three{grid-template-columns:repeat(3,1fr);gap:7px}
+.gb-live-pad>.three button{min-width:52px;padding:0 4px}
 .gb-live-pad>div:has(.big),.gb-live-pad>div.gb-live-stick{display:block}
 @media (pointer:coarse){.gb-live-pad{display:flex}.gb-live-keys{display:none}}
 @media (max-width:480px){.gb-live-pad{display:flex}}
@@ -145,12 +183,20 @@ const NAMES: Record<LiveGameId, [string, string]> = {
   roboring: ['Robo Ring', 'The ring'],
   gridrivals: ['Grid Rivals race', 'The circuit, seen from above'],
   lastbot: ['Last Bot Standing', 'The platform, seen from above'],
+  ...(Object.fromEntries(Object.entries(DUEL_BOARDS).map(([id, b]) => [id, b.name])) as Record<
+    DuelId,
+    [string, string]
+  >),
 };
 const PAINT = {
   puckclash: puckPaint,
   roboring: roboPaint,
   gridrivals: gridPaint,
   lastbot: botsPaint,
+  ...(Object.fromEntries(Object.entries(DUEL_BOARDS).map(([id, b]) => [id, b.paint])) as Record<
+    DuelId,
+    typeof puckPaint
+  >),
 };
 const place = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n % 10 > 3 || (n > 10 && n < 14) ? 0 : n % 10]}`; // prettier-ignore
 
@@ -160,6 +206,10 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
   const race = game === 'gridrivals';
   const bots = game === 'lastbot';
   const duel = liveDuel(game);
+  /** One of games-duels.ts: its own buttons, everything else in common. */
+  const rules = isDuel(game) ? DUELS[game] : null;
+  const own = isDuel(game) ? DUEL_BOARDS[game] : null;
+  const sticks = bots || !!own?.stick;
   const box = root(o.host, NAMES[game][0]);
   box.classList.add('gb-live');
   if (!document.getElementById('gb-live-css')) {
@@ -224,7 +274,11 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
     j: 'punch', ' ': 'punch', x: 'punch', k: 'bolt', c: 'bolt', l: 'd',
   }; // prettier-ignore
   // The race and the bots have one button; up is for speed, not to jump.
-  const buttons = () =>
+  const buttons = () => {
+    if (own) return own.keys.reduce((b, [k, bit]) => (held.has(k) ? b | bit : b), touch.b);
+    return oldButtons();
+  };
+  const oldButtons = () =>
     touch.b |
     (held.has('u') && !bots ? (race ? LIVE_BTN.punch : LIVE_BTN.jump) : 0) |
     (held.has('d') && !bots ? LIVE_BTN.guard : 0) |
@@ -233,13 +287,14 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
   const now = (): LiveInput => {
     if (!puck) {
       const x = touch.x || Number(held.has('r')) - Number(held.has('l'));
-      const y = bots ? touch.y || Number(held.has('d')) - Number(held.has('u')) : 0;
+      const y = sticks ? touch.y || Number(held.has('d')) - Number(held.has('u')) : 0;
       return { x, y, b: buttons() };
     }
     return { ...(seat ? puckTurn(hand) : hand), b: 0 };
   };
   const onKey = (e: KeyboardEvent) => {
-    const k = KEYS[e.key.toLowerCase()];
+    const typed = e.key.toLowerCase();
+    const k = own?.map[typed] ?? KEYS[typed];
     if (!k) return;
     const down = e.type === 'keydown';
     if (down && (typing(e.target, box) || e.ctrlKey || e.metaKey || e.altKey)) return;
@@ -301,7 +356,7 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
     };
     const move = el('div');
     const acts = el('div');
-    if (bots) {
+    if (sticks) {
       const knob = el('i');
       move.className = 'gb-live-stick';
       move.setAttribute('role', 'application');
@@ -322,10 +377,12 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
       };
       for (const t of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const)
         move.addEventListener(t, drag);
-      acts.append(key('Dash', 'Dash', 'main big', btn(LIVE_BTN.punch)));
+      if (!own) acts.append(key('Dash', 'Dash', 'main big', btn(LIVE_BTN.punch)));
     } else {
       move.append(key('◀', 'Left', 'go', go(-1)), key('▶', 'Right', 'go', go(1)));
-      if (race)
+      if (own) {
+        // Below, the same for all duels.
+      } else if (race)
         acts.append(
           key('Brake', 'Brake', 'go txt', btn(LIVE_BTN.guard)),
           key('Boost', 'Boost', 'go txt main', btn(LIVE_BTN.punch)),
@@ -338,12 +395,19 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
           key('Punch', 'Punch', 'main', btn(LIVE_BTN.punch)),
         );
     }
+    if (own) {
+      if (own.buttons.length > 4) acts.className = 'three';
+      for (const [text, label, cls, bit] of own.buttons)
+        acts.append(key(text, label, cls, btn(bit)));
+    }
     pad.append(move, acts);
-    const hint = race
-      ? '← → steer · Space or ↑ boost · ↓ brake'
-      : bots
-        ? 'Arrow keys or W A S D move · Space dash'
-        : '← → move · ↑ jump · J punch · K bolt · L or ↓ block';
+    const hint = own
+      ? own.hint
+      : race
+        ? '← → steer · Space or ↑ boost · ↓ brake'
+        : bots
+          ? 'Arrow keys or W A S D move · Space dash'
+          : '← → move · ↑ jump · J punch · K bolt · L or ↓ block';
     box.append(pad, el('div', 'gb-live-hint gb-live-keys', hint));
   }
   const keep = () => {
@@ -396,6 +460,7 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
       const m = (s as PuckState).m[i]!;
       return { x: m.x + m.vx / LIVE_HZ, y: m.y + m.vy / LIVE_HZ, b: 0, hit: 0 };
     }
+    if (rules) return { ...rules.pad(s as DuelState, i), hit: 0 };
     if (race) {
       const q = (s as GridState).c[i]!;
       return { ...NO_PAD, x: q.v > 10 ? gridSteer(s as GridState, q, 8) : 0 };
@@ -432,13 +497,15 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
 
   // What was guessed wrong goes away over a few pictures instead of jumping.
   const spots = (s: LiveSim): { x: number; y: number }[] =>
-    race
-      ? (s as GridState).c
-      : bots
-        ? (s as BotsState).b
-        : puck
-          ? [(s as PuckState).puck, ...(s as PuckState).m]
-          : (s as RoboState).r;
+    rules
+      ? rules.spots(s as DuelState)
+      : race
+        ? (s as GridState).c
+        : bots
+          ? (s as BotsState).b
+          : puck
+            ? [(s as PuckState).puck, ...(s as PuckState).m]
+            : (s as RoboState).r;
   let shown: { x: number; y: number }[] | null = null;
   let off: { x: number; y: number }[] = [];
   let shownPhase = '';
@@ -522,7 +589,7 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
     } // prettier-ignore
     if (s.phase === 'ready')
       return tell(
-        puck || race ? 'Get ready' : `Round ${(s as RoboState | BotsState).round}`,
+        puck || race || own?.single ? 'Get ready' : `Round ${(s as RoboState | BotsState).round}`,
         s.wait < 40 ? 'Go!' : '',
       );
     if (race) {
@@ -545,6 +612,13 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
       const me = (s as BotsState).b[seat]!;
       return tell('', !me.on && me.fell < 150 ? 'You are out until the next round' : '');
     }
+    if (own && s.phase === 'point') {
+      const l = (s as DuelState).last;
+      if (own.single)
+        return tell(l === null ? 'Time!' : l === seat ? 'You win! 🏆' : `${name(l)} wins`);
+      return tell(s.left <= 0 ? 'Time!' : 'K.O.!', l === null ? 'Nobody takes the round' : l === seat ? 'The round is yours' : `${name(l)} takes the round`); // prettier-ignore
+    }
+    if (own) return tell(own.say?.(s as DuelState, seat) ?? '');
     if (s.phase === 'point') {
       if (puck) {
         const f = s.fx.findLast((x) => x[1] === 'goal');

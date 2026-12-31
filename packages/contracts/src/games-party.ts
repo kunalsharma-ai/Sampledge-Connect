@@ -24,7 +24,7 @@ import {
   type GameRules,
 } from './games-rules.js';
 import { SCENE, type Scene, type SceneButton, type SceneCell } from './games-scene.js';
-import { makeSudoku, sudokuGrid } from './games-solo.js';
+import { DIFFICULTIES, makeSudoku, sudokuGrid } from './games-solo.js';
 import { rngNext } from './games-solo.js';
 import { scrambleWord, scrambleWords } from './games-solo-quick.js';
 
@@ -708,7 +708,7 @@ const wordchain: RoomRules<ChainState> = {
   },
   toMove: (s) => (wordchain.outcome(s) ? [] : [s.turn]),
   mayAct: (s, seat, move) => (move?.reject ? chainActive(s).includes(seat) : s.turn === seat),
-  play(s, seat, move: { word?: string; reject?: boolean; at?: number }) {
+  play(s, seat, move: { word?: string; reject?: boolean; pass?: boolean; at?: number }) {
     const n = clone(s);
     const now = atOf(move);
     if (move?.reject) {
@@ -727,6 +727,13 @@ const wordchain: RoomRules<ChainState> = {
       return n;
     }
     if (n.turn !== seat) fail('It’s not your turn');
+    // Giving up a word costs a life, like the clock, without the wait.
+    if (move?.pass) {
+      n.lives[seat] = Math.max(0, n.lives[seat]! - 1);
+      n.last = 'No word found';
+      chainAdvance(n, now);
+      return n;
+    }
     const w = letters(cleanText(move?.word, 24, 'a word'));
     if (w.length < 3) fail('Use at least 3 letters');
     if (w[0] !== n.letter) fail(`Start with ${n.letter}`);
@@ -797,14 +804,22 @@ const wordchain: RoomRules<ChainState> = {
       input: ctx.myTurn
         ? { placeholder: `${v.letter}…`, key: 'word', maxLength: 24, submitLabel: 'Play' }
         : undefined,
-      controls:
-        last &&
+      controls: [
+        ...(last &&
         last.seat !== seat &&
         !last.votes.includes(seat) &&
         !v.out.includes(seat) &&
         v.lives[seat] > 0
-          ? [{ label: `👎 “${last.w}” isn’t a word`, action: { reject: true }, tone: 'bad' }]
-          : [],
+          ? [
+              {
+                label: `👎 “${last.w}” isn’t a word`,
+                action: { reject: true },
+                tone: 'bad' as const,
+              },
+            ]
+          : []),
+        ...(ctx.myTurn ? [{ label: 'No word: lose a life', action: { pass: true } }] : []),
+      ],
     };
   },
 };
@@ -1218,7 +1233,7 @@ const scramblebattle: RoomRules<ScrambleRoomState> = {
   setup(seats, rand, opts) {
     const words = scrambleWords(
       Math.floor(rand() * 2 ** 31),
-      (opts?.settings?.difficulty as 'easy') ?? 'medium',
+      ((opts?.settings?.difficulty ?? opts?.settings?.solo) as 'easy') ?? 'medium',
       8,
     );
     return {
@@ -1814,10 +1829,10 @@ export interface TeamSudokuState {
 export const TEAM_SUDOKU_MISTAKES = 8;
 const teamsudoku: RoomRules<TeamSudokuState> = {
   setup(seats, rand, opts) {
-    const diff = (opts?.settings?.difficulty as 'easy' | 'medium' | 'hard') ?? 'medium';
+    const diff = opts?.settings?.difficulty ?? opts?.settings?.solo;
     const [puzzle, solution] = makeSudoku(
       Math.floor(rand() * 2 ** 31),
-      ['easy', 'medium', 'hard'].includes(diff) ? diff : 'medium',
+      DIFFICULTIES.find((d) => d === diff) ?? 'medium',
     );
     return {
       puzzle,

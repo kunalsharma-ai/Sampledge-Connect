@@ -59,8 +59,10 @@ function series(kind: string, level: Difficulty, n: number, player: Difficulty |
     let s = vr.create(500 + k, level);
     for (let step = 0; step < 4000 && !vr.status(s).done; step++) {
       const seat = botSeat(s);
-      let a: { seat?: number; move: unknown; t: number };
-      if (seat === null) {
+      let a: { seat?: number; move?: unknown; t: number; tick?: boolean };
+      if (seat === null && !rules.toMove(s.g as never).length)
+        a = { tick: true, t: rules.deadline!(s.g as never)! };
+      else if (seat === null) {
         const move =
           player === 'random'
             ? (legalMoves(s, 0)[Math.floor(rand() * legalMoves(s, 0).length)] ?? null)

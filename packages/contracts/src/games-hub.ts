@@ -11,7 +11,7 @@ import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { CHESS_LEVELS } from './games-chess.js';
 import { BOTS, BOT_CANDIDATES } from './games-ai.js';
 import { TRIVIA_CATEGORY_NAMES, type TriviaCategory } from './games-hub-content.js';
-import { PARTY_RULES, type RoomRules, type SceneCtx } from './games-party.js';
+import { PARTY_RULES, SCRAMBLE_ROUND_MS, type RoomRules, type SceneCtx } from './games-party.js';
 import {
   GAME_RULES,
   GameMoveError,
@@ -1735,6 +1735,185 @@ const GAME_LIST: HubGame[] = [
     addedAt: '2026-12-30',
   }),
   g({
+    id: 'tagtitans',
+    title: 'Tag Titans',
+    emoji: '🤼',
+    blurb:
+      'Live tag-team fighting: fast Volt and strong Boulder on your side. Change fighter at the right moment.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '3 min',
+    colors: ['#7C3AED', '#F59E0B'],
+    howTo: [
+      'Move with the arrows, jump with ↑. J punches, K is the power move, L or ↓ blocks.',
+      'I changes fighter: the one outside gets some power back.',
+      'Volt is quick and flies in with a kick. Boulder is slow and shakes the floor.',
+      'Knock out both fighters of the other side, or have more power left at the bell.',
+    ],
+    tags: ['fighting', 'tag team', 'wrestling', 'boxing', 'pair', 'double', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'tagtitans' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'bladeduel',
+    title: 'Blade Duel',
+    emoji: '⚔️',
+    blurb:
+      'A live sword duel on a garden bridge. High beats low, low beats the parry, the parry beats high.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '3 min',
+    colors: ['#DB2777', '#0EA5E9'],
+    howTo: [
+      'J is the high cut, K the low cut, L or ↓ the parry, ↑ a dash.',
+      'High beats low, low beats the parry, the parry beats high.',
+      'A parried fighter stands stunned for a moment: that cut takes two hearts.',
+      'Five hearts a round. Three rounds win the duel.',
+    ],
+    tags: ['fighting', 'sword', 'samurai', 'fencing', 'duel', 'reaction', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'bladeduel' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'wizardclash',
+    title: 'Wizard Clash',
+    emoji: '🧙',
+    blurb:
+      'Live magic duel over a gorge: fire, ice, lightning and a shield that throws spells back.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '3 min',
+    colors: ['#6D28D9', '#EC4899'],
+    howTo: [
+      'Fly with the arrows or W A S D, on a phone with the stick.',
+      'J fire hurts, K ice slows, I lightning strikes where your rival is standing: move out of the circle.',
+      'L raises the shield. In its first moment it throws the spell back.',
+      'Spells cost mana, which comes back by itself. Two rounds win.',
+    ],
+    tags: ['fighting', 'magic', 'wizard', 'spells', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'wizardclash' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'tankarena',
+    title: 'Tank Arena',
+    emoji: '🛡️',
+    blurb: 'Live tank battle on three grounds. Shells bounce off walls, crates break, mines wait.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '3 min',
+    colors: ['#15803D', '#F97316'],
+    howTo: [
+      'Drive with the arrows or W A S D, on a phone with the stick.',
+      'J or Space fires. A shell bounces off walls twice, and yours can hit you too.',
+      'K lays a mine, L is a short boost.',
+      'Five hits take a tank out. Two rounds win.',
+    ],
+    tags: ['tank', 'fighting', 'battle', 'shooting', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'tankarena' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'skyjoust',
+    title: 'Sky Joust',
+    emoji: '🐉',
+    blurb: 'Live dragon riders in the sky. Whoever is higher when they meet wins the joust.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '2 min',
+    colors: ['#0284C7', '#DB2777'],
+    howTo: [
+      'Flap with Space or ↑, steer with ← and →, dive with ↓.',
+      'When two riders meet, the higher lance wins.',
+      'J breathes fire: it knocks the other dragon down for a moment.',
+      'First to five jousts. Level after 90 seconds: one golden joust.',
+    ],
+    tags: ['fighting', 'dragon', 'flying', 'joust', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'skyjoust' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'fortfight',
+    title: 'Fort Fight',
+    emoji: '🏰',
+    blurb: 'Live catapults: aim, watch the wind, break the walls and hit the crown.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '2 min',
+    colors: ['#B45309', '#0EA5E9'],
+    howTo: [
+      '← and → set the angle. Hold Space to draw, let go to throw.',
+      'The wind changes every round and carries the stones.',
+      'K loads three stones, L raises a shield for a moment.',
+      'Four hits on the crown win a round. Two rounds win.',
+    ],
+    tags: ['catapult', 'castle', 'aim', 'fighting', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'fortfight' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'monstermash',
+    title: 'Monster Mash',
+    emoji: '🦖',
+    blurb: 'Two live giants in a toy town: claws, stomps, thrown houses and a great beam.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '3 min',
+    colors: ['#4F46E5', '#EA580C'],
+    howTo: [
+      'J claws, ↑ stomps: the shock runs along the street.',
+      'K lifts a house and throws it.',
+      'L or ↓ blocks. Hits fill your rage; when it is full, I fires the beam.',
+      'Two rounds win. Nobody in the town is hurt: it is made of toys.',
+    ],
+    tags: ['fighting', 'monster', 'kaiju', 'giant', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'monstermash' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'dodgestorm',
+    title: 'Dodge Storm',
+    emoji: '🤾',
+    blurb: 'Live dodgeball for two: draw, throw, dodge and catch.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '2 min',
+    colors: ['#E11D48', '#2563EB'],
+    howTo: [
+      'Run with the arrows or W A S D, on a phone with the stick.',
+      'You pick balls up by running over them. Hold Space for power, let go to throw.',
+      'K catches: a caught ball costs the thrower a heart, and it is yours.',
+      'L dashes. Three hearts a round, two rounds win.',
+    ],
+    tags: ['dodgeball', 'sport', 'throwing', 'fighting', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'dodgestorm' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
     id: 'gridrivals',
     title: 'Grid Rivals',
     emoji: '🏎️',
@@ -2002,9 +2181,10 @@ const GAME_LIST: HubGame[] = [
     emoji: '🔗',
     blurb: 'Each word starts with the last letter of the one before.',
     category: 'social',
-    modes: ['group'],
+    modes: ['computer', 'group'],
     players: { min: 2, max: 8 },
     minutes: '5 min',
+    difficulty: true,
     colors: ['#0EA5E9', '#6366F1'],
     howTo: [
       'Your word must start with the last letter of the previous word.',
@@ -2075,9 +2255,10 @@ const GAME_LIST: HubGame[] = [
     emoji: '🔀',
     blurb: 'Everyone races to unscramble the same word.',
     category: 'social',
-    modes: ['group', 'teams'],
+    modes: ['computer', 'group', 'teams'],
     players: { min: 2, max: 20 },
     minutes: '4 min',
+    difficulty: true,
     colors: ['#F59E0B', '#EF4444'],
     howTo: ['8 scrambled words, 30 seconds each.', 'First right answer 150, others 100.'],
     tags: ['words', 'speed', 'party'],
@@ -2307,11 +2488,16 @@ const GAME_LIST: HubGame[] = [
     emoji: '🧩',
     blurb: 'Solve one Sudoku together, live.',
     category: 'team',
-    modes: ['group'],
+    modes: ['computer', 'group'],
     players: { min: 2, max: 8 },
     minutes: '10 min',
+    difficulty: true,
     colors: ['#4F46E5', '#14B8A6'],
-    howTo: ['Everyone fills the same grid at once.', 'The team shares 8 mistakes.'],
+    howTo: [
+      'Everyone fills the same grid at once.',
+      'The team shares 8 mistakes.',
+      'With the computer: it is your partner and fills a square now and then.',
+    ],
     tags: ['collaborative', 'puzzle', 'co-op'],
     room: 'teamsudoku',
   }),
@@ -2399,6 +2585,24 @@ export interface VersusState {
   moves: number;
   lastT: number;
 }
+/** Room games whose moves carry the time (`at`). */
+const CLOCKED: readonly RoomKind[] = ['wordchain', 'scramblebattle', 'teamsudoku'];
+/** In Team Sudoku the computer is a partner: you win together, and your share is what counts. */
+function partnerStatus(s: VersusState, reason: string | null, solved: boolean) {
+  const [mine = 0, its = 0] = (s.g as { scores: number[] }).scores;
+  const share = Math.min(1, (2 * mine) / Math.max(1, mine + its));
+  const score = solved ? Math.round(byLevel(s.level, 60, 100, 200, 300, 450, 700) * share) : 0;
+  return {
+    done: reason !== null,
+    // Watching the computer do it is no win.
+    won: solved && share >= 0.4,
+    score,
+    summary:
+      reason === null
+        ? `${mine / 10} squares by you, ${its / 10} by the computer`
+        : `${reason[0]!.toUpperCase()}${reason.slice(1)}: ${mine / 10} squares by you, ${its / 10} by the computer`,
+  };
+}
 export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
   const rules = ROOM_RULES[kind]!;
   const self: SoloRules<VersusState> = {
@@ -2429,13 +2633,16 @@ export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
         : rules.toMove(s.g as never).includes(seat);
       if (!may) throw new GameMoveError('It’s not your turn');
       const n = clone(s);
-      n.g = rules.play(n.g as never, seat, a?.move ?? {}, t);
+      // Games with a clock read the time from the move: here it is the time on this game's clock.
+      const move = CLOCKED.includes(kind) ? { ...a?.move, at: t } : (a?.move ?? {});
+      n.g = rules.play(n.g as never, seat, move, t);
       n.moves += 1;
       n.lastT = t;
       return n;
     },
     status(s) {
       const o = rules.outcome(s.g as never);
+      if (kind === 'teamsudoku') return partnerStatus(s, o?.reason ?? null, !!o?.winners.length);
       const won = !!o && o.winners.length === 1 && o.winners[0] === 0;
       // Tied at the top with the computer; two computers tying above you is a loss.
       const draw = !!o && !won && (!o.winners.length || (o.draw && o.winners.includes(0)));
@@ -2466,6 +2673,29 @@ export function botSeat(s: VersusState): number | null {
   // Seat 0 is always the player: the computer never moves for them.
   const seat = rules.toMove(s.g as never).find((k) => k > 0 && k < s.seats);
   return seat ?? null;
+}
+
+/**
+ * How long the computer thinks before its move, at `now` on the game's clock (docs/games-ai.md).
+ * In games against the clock this is what makes it strong or weak.
+ */
+export function botWait(s: VersusState, seed: number, now: number): number {
+  const jitter = ((seed >>> 0) + s.moves * 97) % 400;
+  if (s.kind === 'wordchain') return byLevel(s.level, 5200, 4200, 3300, 2500, 1800, 1200) + jitter;
+  if (s.kind === 'scramblebattle') {
+    const g = s.g as { i: number; ends: number; solved: number[] };
+    const luck = seededRandom((seed ^ ((g.i + 1) * 2654435761)) >>> 0)();
+    const think = byLevel(s.level, 27_000, 21_000, 15_000, 10_000, 6500, 3600) * (0.65 + luck * 0.7); // prettier-ignore
+    const wait = Math.max(400, g.ends - SCRAMBLE_ROUND_MS + think - now);
+    // Once you have the word nobody waits long.
+    return g.solved.includes(0) ? Math.min(wait, 1500) : wait;
+  }
+  if (s.kind === 'teamsudoku') {
+    // A square every so often, on a beat of its own, however fast you are.
+    const beat = byLevel(s.level, 8000, 10_000, 13_000, 17_000, 22_000, 30_000);
+    return beat - ((now + 300) % beat) + 300;
+  }
+  return 450 + jitter;
 }
 
 /**
