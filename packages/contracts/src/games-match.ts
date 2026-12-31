@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import type { AvatarSpec } from './avatar.js';
-import { brainGame } from './brain-registry.js';
+
 import { DEFAULT_RATING, skillTierFor, type SkillTier } from './game-competition.js';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { DIFFICULTIES, type Difficulty } from './games-solo.js';

@@ -9,8 +9,7 @@ import { createPortal } from 'react-dom';
 import { Check, Search, SkipForward, Swords, X } from 'lucide-react';
 import {
   anyGameById,
-  HUB_GAMES,
-  BRAIN_GAMES,
+  DIVISION_GAMES,
   matchableGame,
   SEEK_BEAT_MS,
   sectionOfGame,
@@ -1118,8 +1117,8 @@ function WaitingBanner({
 
 /** Every game strangers can be matched in, by section. */
 export const MATCH_GAMES: Record<Section, HubGame[]> = {
-  games: HUB_GAMES.filter((g) => matchableGame(g) && sectionOfGame(g.id) === 'games'),
-  brain: BRAIN_GAMES.map((g) => anyGameById(g.id)!).filter(matchableGame),
+  games: DIVISION_GAMES.games.filter(matchableGame),
+  brain: DIVISION_GAMES.brain.filter(matchableGame),
 };
 
 export function GamePicker({

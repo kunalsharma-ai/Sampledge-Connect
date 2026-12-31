@@ -5,18 +5,12 @@ import {
   ArrowLeft,
   BookOpen,
   Brain,
-  Flame,
-  Gamepad2,
   Medal,
   Play,
-  Sparkles,
-  Star,
   Target,
   Trophy,
-  CalendarDays,
   PenLine,
   Swords,
-  Settings2,
 } from 'lucide-react';
 import {
   anyGameById,

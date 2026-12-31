@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_TOURNAMENT_SETTINGS,
-  BRAIN_GAMES,
+  DIVISION_GAMES,
   HUB_GAMES,
   STAKES,
   STAKES_LABELS,
@@ -679,10 +679,7 @@ function CreateTournament({
   const [name, setName] = React.useState('');
   const [description, setDescription] = React.useState('');
   const games = React.useMemo(
-    () =>
-      everyone
-        ? (section === 'brain' ? BRAIN_GAMES : HUB_GAMES).filter((g) => matchableGame(g))
-        : HUB_GAMES,
+    () => (everyone ? DIVISION_GAMES[section].filter(matchableGame) : HUB_GAMES),
     [everyone, section],
   );
   const [game, setGame] = React.useState(games[0]!.id);

@@ -3,6 +3,7 @@ import {
   BRAIN_GAMES,
   BRAIN_PUZZLES,
   BRAIN_SECTION,
+  DIVISION_GAMES,
   HUB_GAMES,
   HUB_GAME_BY_ID,
   NO_CENTER_FILTER,
@@ -111,9 +112,18 @@ describe('the record against people', () => {
       lossRate: 17,
       run: 2,
       bestRun: 3,
+      form: ['win', 'win', 'loss', 'win', 'win'],
     });
   });
   it('has no rate before the first result', () => {
     expect(peopleRecord([])).toMatchObject({ played: 0, winRate: null, lossRate: null });
   });
+});
+
+it('every game stands in exactly one half', () => {
+  const ids = [...DIVISION_GAMES.games, ...DIVISION_GAMES.brain].map((g) => g.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(ids).toHaveLength(HUB_GAMES.length + BRAIN_GAMES.length);
+  expect(DIVISION_GAMES.brain.map((g) => g.id)).toContain('sudoku');
+  expect(DIVISION_GAMES.games.map((g) => g.id)).not.toContain('sudoku');
 });

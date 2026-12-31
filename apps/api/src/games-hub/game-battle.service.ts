@@ -241,8 +241,7 @@ export class GameBattleService {
     ready = false,
   ): Promise<GameRoomDoc | null> {
     const rooms = (await this.waiting(ctx.tenantId, w)).filter(
-      (r) =>
-        only(r) && sections.includes(sectionOfGame(r.game)) && !this.match.inRoom(r, ctx.userId),
+      (r) => only(r) && sections.includes(sectionOfGame(r.game)) && !this.match.inRoom(r, ctx.userId),
     );
     let tries = 0;
     for (const r of rooms) {

@@ -4,7 +4,7 @@ import {
   MATCH_GONE_MS,
   gamerNameKey,
   isAccount,
-  sectionOfGame,
+  gameOpenIn,
   type GamePrefs,
   type OnlinePlayer,
   type OnlinePlayers,
@@ -246,7 +246,7 @@ export class MatchOnline {
       this.knownOf(ctx, ids),
       this.keep(ctx, ids),
     ]);
-    const visible = (g: string | null) => (g && mine.includes(sectionOfGame(g)) ? g : null);
+    const visible = (g: string | null) => (g && gameOpenIn(mine, g) ? g : null);
     return {
       online: all.length,
       available: count('available'),

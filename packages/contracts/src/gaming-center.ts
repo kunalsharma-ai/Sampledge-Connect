@@ -7,7 +7,14 @@ import type { BrainCategoryId } from './brain-arena.js';
 import { BRAIN_CATEGORIES, BRAIN_CATEGORY_BY_ID } from './brain-arena.js';
 import { BRAIN_PUZZLES, isBrainPuzzle, sectionOfGame } from './brain-puzzles.js';
 import { BRAIN_GAMES, brainGame } from './brain-registry.js';
-import { HUB_CATEGORIES, gameGenres, type GameGenre, type HubGame } from './games-hub.js';
+import {
+  anyGameById,
+  HUB_CATEGORIES,
+  HUB_GAMES,
+  gameGenres,
+  type GameGenre,
+  type HubGame,
+} from './games-hub.js';
 
 export const GAMING_CENTER = 'Gaming Center';
 export type Division = 'games' | 'brain';
@@ -230,3 +237,12 @@ export function filterCenter(
   };
   return [...list].sort(by[f.sort]);
 }
+
+/** Every game of one half, puzzles included, in the shape of the Games list. */
+export const DIVISION_GAMES: Record<Division, HubGame[]> = {
+  games: HUB_GAMES.filter((g) => sectionOfGame(g.id) === 'games'),
+  brain: [
+    ...(BRAIN_GAMES as readonly { id: string }[]).map((g) => anyGameById(g.id)!),
+    ...HUB_GAMES.filter((g) => isBrainPuzzle(g.id)),
+  ],
+};

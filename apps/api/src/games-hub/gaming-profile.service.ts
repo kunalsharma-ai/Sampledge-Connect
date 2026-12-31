@@ -9,6 +9,7 @@ import {
   BRAIN_SECTION,
   outcomeOf,
   peopleRecord,
+  gameOpenIn,
   sectionOfGame,
   todayIn,
   winRateOfMatches,
@@ -401,7 +402,7 @@ export class GamingProfileService {
     const who = { ...ctx, userId } as TenantContext;
     // Only the sections the viewer has as well.
     const mine = await this.people.sections(ctx.tenantId, ctx.userId);
-    const seen = (g: string) => mine.includes(sectionOfGame(g));
+    const seen = (g: string) => gameOpenIn(mine, g);
     const [history, hidden, earned, cups, shownCard] = await Promise.all([
       this.match.history(who),
       this.fame.hiddenPeople(ctx.tenantId),

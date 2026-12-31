@@ -8,6 +8,7 @@ import {
   WatchCheerRequestSchema,
   anyGameById,
   isAccount,
+  gameOpenIn,
   sectionOfGame,
   watchableGame,
   type HubGame,
@@ -141,7 +142,7 @@ export class GameWatchService {
       !doc ||
       !fresh ||
       !this.public(doc) ||
-      !mine.includes(sectionOfGame(doc.game)) ||
+      !gameOpenIn(mine, doc.game) ||
       doc.seats.includes(ctx.userId)
     )
       throw notFound('Match');

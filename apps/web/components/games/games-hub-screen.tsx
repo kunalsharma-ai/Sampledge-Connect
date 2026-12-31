@@ -1,62 +1,26 @@
 'use client';
 import * as React from 'react';
-import { WalletButton } from '../coin/wallet';
-import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
+
+import { RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
 import { isConnect } from '@/lib/connect-mode';
-import { ChessOptions, readChessChoice, type ChessChoice } from './chess-options';
-import { LookPicker } from './look-picker';
+import { readChessChoice, type ChessChoice } from './chess-options';
+
+import { ArrowLeft, BookOpen, Gamepad2, Play, Users } from 'lucide-react';
 import {
-  ArrowLeft,
-  BookOpen,
-  Award,
-  Gift,
-  Landmark,
-  Crown,
-  Flame,
-  Gamepad2,
-  Medal,
-  MessageCircle,
-  Play,
-  Settings2,
-  Shield,
-  Sparkles,
-  Swords,
-  Target,
-  Trophy,
-  UserPlus,
-  Users,
-  Zap,
-} from 'lucide-react';
-import {
-  guestGameOk,
-  localGameOk,
-  maxComputers,
-  roomComputersOk,
   GAMING_CENTER,
   anyGameById,
   gamesOfDivision,
   type CenterTab,
-  DIFFICULTIES,
-  DIFFICULTY_LABELS,
-  GAME_GENRES,
-  gameGenres,
   listedHubGames,
-  quizRoomSettings,
-  quizVariant,
   HUB_CATEGORIES,
   HUB_GAMES,
   HUB_GAME_BY_ID,
-  HUB_MODE_LABELS,
   hubGameTitle,
   type Difficulty,
   type GamesActivity,
   type GamesHub,
   type GamesSettings,
   type HubGame,
-  type HubMode,
-  INVITE_REASON_LABEL,
-  type InvitablePeople,
-  type InvitablePerson,
   type LeaderboardRow,
   type UnfinishedGame,
   type RoomView,
@@ -65,8 +29,6 @@ import {
   Skeleton,
   Avatar,
   Button,
-  Dialog,
-  DialogContent,
   StateView,
   cn,
   useToast,
@@ -77,18 +39,18 @@ import { AvatarImage, useAvatarLookup, useAvatarMotion } from '@/lib/avatar';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { useGamesApi, useGamesHub, usePlayerName } from '@/lib/games-hub';
-import { avatarOf, avatarUrl, nameOf } from '../workspace/helpers';
+import { avatarOf, nameOf } from '../workspace/helpers';
 import { LocalRunner, RoomScreen, SoloRunner, type SoloExtra } from './play';
-import { JigdiPicturePicker } from './jigdi-board';
+
 import { ContinuePlaying } from './continue-playing';
 import { ChallengesTab, CompetitionAdmin } from './challenges';
 import { MissionsAdmin, MissionsTab } from './missions';
 import { TeamsAdmin, TeamsTab } from './teams';
-import { TournamentsAdmin, TournamentsTab, WeeklyCups } from './tournaments';
+import { TournamentsAdmin, TournamentsTab } from './tournaments';
 import { FameAdmin, HallOfFameTab, TrophiesTab } from './fame';
 import { GamesControlCentre } from './control-centre';
-import { CompanyBoard, RewardTableCard } from './company-board';
-import { GameChatPanel } from './game-chat';
+import { CompanyBoard } from './company-board';
+
 import { GameOfTheDayCard } from './missions';
 import { Chip, GameDetail, InviteMore, OtherAccountGames } from './game-detail';
 import { Browse, ShelfTitle } from '../gaming-center/browse';
@@ -97,16 +59,14 @@ import { CenterHead, SubTabs, setCenterTab, useCenterTab } from '../gaming-cente
 import { FindBar } from '../gaming-center/find-bar';
 import { AchievementsPage, BoardsPage } from '../gaming-center/pages';
 import { useKeptScroll } from '../gaming-center/scroll';
-import { PlayerRankCard } from '../ranks/rank-card';
-import { GamingProfileScreen, ProfileButton } from '../gaming-profile/screen';
-import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from './match/arena';
+
+import { GamingProfileScreen } from '../gaming-profile/screen';
+import { GamingArenaPage } from './match/arena';
 import { GamingHeader } from './match/gaming-header';
 import { useWhenFinder } from './match/finder-context';
-import { OnlinePlayersCard } from './match/online';
 import { PlayerNamesAdmin } from './player-name';
-import { GameArt, LevelPicker } from './game-art';
-import { GuideButton, GuideTab } from './game-guide';
-import { RankCard } from '../rankings/rank-card';
+
+import { GuideTab } from './game-guide';
 
 type Dir = Map<string, DirectoryEntry>;
 type View =
