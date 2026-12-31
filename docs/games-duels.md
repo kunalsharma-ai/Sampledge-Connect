@@ -22,6 +22,10 @@ in the full app, the panels and the phone app from the same code.
 | Army Lanes    | Side  | Three roads, four kinds of soldiers that beat each other in a ring         |
 | Kingdom Cards | Side  | Open cards that need a moment: answer them in time                         |
 | Hex Empire    | Above | Lead soldiers over hexagons, take the castle or more land                  |
+| Kitchen Rush  | Above | One kitchen, shared orders: stars together, coins against each other       |
+| Escape Rooms  | Above | Six rooms, the same for both: key, levers, lights                          |
+| Shadow Heist  | Above | Thieves and guards with lamps; loot counts in the own van                  |
+| Beat Stage    | Side  | The same song for both, four lanes; long runs count more                   |
 
 ## Code
 
@@ -29,6 +33,7 @@ in the full app, the panels and the phone app from the same code.
   `games-duel-kit.ts`; the list is `DUELS` in `games-duels.ts`, the ids `DUEL_IDS` in
   `games-live-base.ts`. Equal steps, 60 a second, no chance that both sides don't share.
 - Pictures: `duel-paint-side.ts`, `duel-paint-field.ts`, `duel-paint-team.ts`, `duel-paint-plan.ts`,
+  `duel-paint-play.ts`,
   `duel-art.ts` in `packages/game-boards`;
   buttons, keys and hints: `DUEL_BOARDS` in `duel-boards.ts`. Everything is drawn in code.
 - Card, guide and card picture: `games-hub.ts`, `game-guide.ts`, `games-art.ts`.
@@ -42,6 +47,8 @@ in the full app, the panels and the phone app from the same code.
 
 A match may differ from the one before: `create` gets the room's `seed` (maps, cards). What a game
 keeps small on the way it packs into letters (Paint Wars, Hex Empire).
+
+Music that must fit the clock is played by the board (`play` in `DUEL_BOARDS`), never sent.
 
 The computer sees what the player sees. Levels differ in how late it reacts, how often it picks the
 right answer and how well it aims.

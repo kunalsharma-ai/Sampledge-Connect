@@ -21,6 +21,11 @@ import {
   gridStep,
   gridTrack,
   isDuel,
+  BEAT,
+  BEAT_BITS,
+  CARD,
+  beatNote,
+  hexRead,
   paintTiles,
   liveBot,
   liveCreate,
@@ -29,6 +34,9 @@ import {
   liveStep,
   liveWinners,
   type FootballState,
+  type BeatState,
+  type CardsState,
+  type HexState,
   type PaintState,
   type TugState,
   type BotsState,
@@ -229,6 +237,56 @@ describe('live games', () => {
     expect(s.score).toEqual([1, 0]);
     expect(s.rest).toBe(0);
     expect(s.p[1]!.x).toBeGreaterThan(130);
+  });
+  it('hex empire: every number of soldiers survives the packing, and taking the castle ends it', () => {
+    const s = liveCreate('hexempire', { track: 5 }) as unknown as HexState;
+    s.phase = 'play';
+    const men = (n: number) => hexRead(s.g)[n]!.men;
+    const home = s.p[0]!.at;
+    const seen = new Set<number>();
+    for (let n = 0; n < 5_000; n++) {
+      liveStep('hexempire', s as never, []);
+      seen.add(men(home));
+    }
+    // One more at a time, none left out.
+    expect([...seen].slice(0, 80)).toEqual(Array.from({ length: 80 }, (_, n) => n + 8));
+    expect(new Set(s.g).has('\\')).toBe(false);
+  });
+  it('kingdom cards: arrows bring down a dragon, a mirror sends a knight home', () => {
+    const s = liveCreate('kingdomcards') as unknown as CardsState;
+    s.phase = 'play';
+    s.p[0]!.q = [[CARD.dragon, 100]];
+    s.p[1]!.q = [[CARD.arrows, 5]];
+    for (let n = 0; n < 6; n++) liveStep('kingdomcards', s as never, []);
+    expect(s.p[0]).toMatchObject({ q: [], hp: 28 });
+    s.p[0]!.q = [[CARD.knight, 40]];
+    s.p[1]!.q = [[CARD.mirror, 10]];
+    for (let n = 0; n < 41; n++) liveStep('kingdomcards', s as never, []);
+    expect([s.p[0]!.hp, s.p[1]!.hp]).toEqual([23, 30]);
+  });
+  it('kitchen rush: good cooks never block each other', () => {
+    for (const track of [1013, 519, 25, 7, 1501]) {
+      const s = liveCreate('kitchenrush', { track });
+      let was: LiveInput[] = [NONE, NONE];
+      for (let n = 0; n < 3_600; n++) {
+        const now = was.map((p, i) => liveBot('kitchenrush', s, i, i ? 'impossible' : 'expert', p));
+        liveStep('kitchenrush', s, now.map((p, i) => ({ ...p, hit: p.b & ~was[i]!.b }))); // prettier-ignore
+        was = now;
+      }
+      expect(s.score[0]! + s.score[1]!).toBeGreaterThan(15);
+    }
+  });
+  it('beat stage: a note on the line is perfect, one too many ends the run', () => {
+    const s = liveCreate('beatstage', { track: 3 }) as unknown as BeatState;
+    s.phase = 'play';
+    const n = [6, 7, 8, 9, 10].find((x) => beatNote(3, x) >= 0)!;
+    const bit = BEAT_BITS[beatNote(3, n)]!;
+    const press = (at: number) => liveStep('beatstage', s as never, [{ ...NONE, b: at, hit: at }]);
+    for (let k = 1; k < n * BEAT.half; k++) press(0);
+    press(bit);
+    expect(s.p[0]).toMatchObject({ points: 2, run: 1, how: 2 });
+    press(bit);
+    expect(s.p[0]).toMatchObject({ points: 2, run: 0, how: 0 });
   });
   it('duels: a stronger computer wins more often than the one below it', () => {
     for (const g of DUEL_IDS) {

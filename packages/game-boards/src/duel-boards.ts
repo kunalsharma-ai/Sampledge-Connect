@@ -1,9 +1,11 @@
 /** What each duel puts on the page: its picture, its buttons and its keys (docs/games-duels.md). */
-import { BTN_MORE, LIVE_BTN, type DuelId, type DuelState, type FootballState, type JoustState } from '@sampledge/contracts'; // prettier-ignore
+import { BEAT, BEAT_CHORDS, beatNow, type BeatState, BTN_MORE, LIVE_BTN, type DuelId, type DuelState, type FootballState, type JoustState } from '@sampledge/contracts'; // prettier-ignore
+import type { Sound } from './kit.js';
 import type { LivePaint, PaintOptions } from './live-paint.js';
 import { bladePaint, monsterPaint, tagPaint } from './duel-paint-side.js';
 import { footballPaint, orbitPaint, paintPaint, tugPaint } from './duel-paint-team.js';
 import { armyPaint, cardsPaint, hexPaint, towerPaint } from './duel-paint-plan.js';
+import { beatPaint, escapePaint, heistPaint, kitchenPaint } from './duel-paint-play.js';
 import { dodgePaint, fortPaint, joustPaint, tankPaint, wizardPaint } from './duel-paint-field.js';
 
 export interface DuelBoard {
@@ -25,6 +27,8 @@ export interface DuelBoard {
   keys: [string, number][];
   hint: string;
   say?(s: DuelState, seat: number): string;
+  /** Music that goes with the clock of the game. */
+  play?(s: DuelState, sound: Sound): void;
 }
 const { jump, punch, bolt, guard } = LIVE_BTN;
 const more = BTN_MORE;
@@ -40,6 +44,21 @@ const FREE = {
   i: 'e',
   e: 'e',
   v: 'e',
+};
+/** Drum and bass of Beat Stage, on the very steps the notes fall to. */
+const band = () => {
+  let was = -1;
+  return (s: DuelState, sound: Sound) => {
+    if (s.phase !== 'play') return;
+    const n = Math.floor(beatNow(s as BeatState) / BEAT.half);
+    if (n === was) return;
+    was = n;
+    const low = BEAT_CHORDS[Math.floor(n / 16) % 4]![0]!;
+    if (n % 4 === 0) sound.tone(-33, 0.16, 0.16, 'sine');
+    if (n % 4 === 2) sound.tone(34, 0.02, 0.05, 'square');
+    if (n % 2 === 0) sound.tone(low - 12, 0.05, 0.24);
+    if (n % 8 === 7) sound.tone(low - 5, 0.04, 0.16);
+  };
 };
 export const DUEL_BOARDS: Record<DuelId, DuelBoard> = {
   tagtitans: {
@@ -263,5 +282,62 @@ export const DUEL_BOARDS: Record<DuelId, DuelBoard> = {
     map: FREE,
     keys: [['a', punch], ['b', bolt], ['c', guard], ['e', guard]],
     hint: 'Arrows or W A S D look round · hold Space and move: lead · hold K: half · L call',
+  },
+  kitchenrush: {
+    name: ['Kitchen Rush', 'One kitchen with two cooks, seen from above'],
+    paint: kitchenPaint,
+    stick: true,
+    single: true,
+    buttons: [
+      ['Dash', 'Dash', '', bolt],
+      ['Bin', 'Into the bin', 'hot', guard],
+      ['Use', 'Take, put down or serve', 'main wide', punch],
+    ],
+    map: FREE,
+    keys: [['a', punch], ['b', bolt], ['c', guard], ['e', guard]],
+    hint: 'Arrows or W A S D walk · Space take, put down, serve · K dash · L bin',
+  },
+  escaperooms: {
+    name: ['Escape Rooms', 'Two rooms side by side, seen from above'],
+    paint: escapePaint,
+    stick: true,
+    single: true,
+    buttons: [
+      ['Hint', 'Show me the next one', 'wide', bolt],
+      ['Use', 'Search, pull or open', 'main wide', punch],
+    ],
+    map: { ...FREE, l: 'b' },
+    keys: [['a', punch], ['b', bolt]],
+    hint: 'Arrows or W A S D walk · Space search, pull, press, open the door · K hint',
+  },
+  shadowheist: {
+    name: ['Shadow Heist', 'A museum at night, seen from above'],
+    paint: heistPaint,
+    stick: true,
+    single: true,
+    buttons: [
+      ['Dash', 'Dash', '', jump],
+      ['Smoke', 'Smoke', 'hot', bolt],
+      ['Whistle', 'Whistle for a guard', 'main wide', punch],
+    ],
+    map: FREE,
+    keys: [['a', punch], ['b', bolt], ['c', jump], ['e', jump]],
+    hint: 'Arrows or W A S D sneak · Space whistle · K smoke · L dash',
+  },
+  beatstage: {
+    name: ['Beat Stage', 'A stage with two dancers and four lanes of notes'],
+    paint: beatPaint,
+    still: true,
+    single: true,
+    buttons: [
+      ['1', 'First lane', 'l1', punch],
+      ['2', 'Second lane', 'l2', bolt],
+      ['3', 'Third lane', 'l3', guard],
+      ['4', 'Fourth lane', 'l4', more],
+    ],
+    map: { 1: 'a', 2: 'b', 3: 'c', 4: 'e', d: 'a', f: 'b', j: 'c', k: 'e', arrowleft: 'a', arrowdown: 'b', arrowup: 'c', arrowright: 'e' },
+    keys: [['a', punch], ['b', bolt], ['c', guard], ['e', more]],
+    hint: 'D F J K, the keys 1 to 4 or the arrows, when the note is on the line',
+    play: band(),
   },
 }; // prettier-ignore

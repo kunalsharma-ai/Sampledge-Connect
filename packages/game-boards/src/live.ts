@@ -124,7 +124,7 @@ const CSS = `
 .gb-live-stage canvas{display:block;width:100%;height:100%}
 .gb-live-stage[data-game=puckclash]{cursor:none}
 /* The cards lie at the bottom. */
-.gb-live-stage[data-game=kingdomcards] .gb-sound{bottom:auto;top:38%;right:50%;transform:translateX(50%)}
+.gb-live-stage[data-game=kingdomcards] .gb-sound{bottom:auto;top:8px;right:50%;transform:translateX(50%)}
 .gb-live-bar{display:flex;align-items:center;gap:8px;width:100%;font-weight:500;font-size:14px;color:#0f172a;background:#fff;border-radius:14px;padding:7px 12px;box-shadow:0 2px 10px rgba(15,23,42,.12)}
 .gb-live-bar .who{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:7px}
 .gb-live-bar .who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -151,6 +151,10 @@ const CSS = `
 .gb-live-pad button.on{transform:translateY(3px);box-shadow:0 1px 0 #94a3b8}
 .gb-live-pad .main{background:#4f46e5;color:#fff;box-shadow:0 4px 0 #312e81}
 .gb-live-pad .hot{background:#ea580c;color:#fff;box-shadow:0 4px 0 #7c2d12}
+.gb-live-pad .l1{background:#f43f5e;color:#fff;box-shadow:0 4px 0 #9f1239}
+.gb-live-pad .l2{background:#22d3ee;box-shadow:0 4px 0 #0e7490}
+.gb-live-pad .l3{background:#a3e635;box-shadow:0 4px 0 #4d7c0f}
+.gb-live-pad .l4{background:#facc15;box-shadow:0 4px 0 #a16207}
 .gb-live-list{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 10px;width:100%;background:#fff;color:#0f172a;border-radius:14px;padding:7px 10px;box-shadow:0 2px 10px rgba(15,23,42,.12);font-weight:500;font-size:13px}
 .gb-live-list ol{display:flex;flex-wrap:wrap;gap:5px;margin:0;padding:0;list-style:none;min-width:0}
 .gb-live-list li{display:flex;align-items:center;gap:5px;max-width:150px;border-radius:999px;background:#eef2f7;padding:3px 9px 3px 5px}
@@ -534,6 +538,8 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
   const happen = (f: LiveFx, quiet: boolean) => {
     paint.fx(f);
     if (quiet) return;
+    // Beat Stage: whoever hits a note plays it.
+    if (f[1] === 'note') sound.tone(f[2], Math.floor(f[3] / 100) === seat ? 0.09 : 0.02, 0.38);
     const name = SOUNDS[f[1]];
     if (name) sound.play(name);
   };
@@ -728,6 +734,7 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
       } else fresh = 0;
     }
     const s = sim ? practice(dt) : guess(t);
+    if (s && own?.play) own.play(s as DuelState, sound);
     words(s ?? idle, t);
     if (!s) return;
     const place = spots(s);

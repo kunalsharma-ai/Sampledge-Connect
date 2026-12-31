@@ -789,6 +789,7 @@ for (const games of [
   ['Tank Arena', 'Sky Joust', 'Fort Fight', 'Monster Mash', 'Dodge Storm'],
   ['Tug Titans', 'Orbit Duel', 'Paint Wars', 'Head Football'],
   ['Tower Guard', 'Army Lanes', 'Kingdom Cards', 'Hex Empire'],
+  ['Kitchen Rush', 'Escape Rooms', 'Shadow Heist', 'Beat Stage'],
 ])
   test(`played with the computer: ${games.join(', ')}`, async ({ browser, isMobile }) => {
     const a = await person(browser, 'Mia', isMobile);
