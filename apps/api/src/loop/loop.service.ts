@@ -97,6 +97,8 @@ export class LoopService implements OnModuleInit, OnApplicationShutdown {
   async apply(ctx: TenantContext, messageId: string, input: unknown): Promise<Message> {
     const req = parse(LoopOpsRequestSchema, input);
     const { m, conversation } = await this.load(ctx, messageId, 'message.react');
+    // A change reaches the other person like a new message: a block or a removed connection stops it.
+    await this.conversations.assertCanEditTo(ctx, conversation);
     const t = this.db.for(ctx.tenantId);
     // Platform safety (docs/safety.md): the same check as any chat text.
     const surface = chatSurface(conversation);

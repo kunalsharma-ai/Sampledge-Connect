@@ -69,7 +69,7 @@ overlay), and the server stays the single source for permissions, notifications 
   people / only the creator / view only. Only the creator changes permissions, rules and
   open/closed. Ticks, votes and form answers stay open to everyone in the chat unless view-only;
   a task's assignee can always tick it, change status and notes. Chat permissions apply first
-  (who can post/react in the chat).
+  (who can post/react in the chat; in a direct chat a block or a removed connection stops changes too).
 - **Limits:** 500 items, 20 columns, 200-char title, 2,000/8,000-char text, 100 ops per batch,
   512 KB per component, 50 restorable deletions.
 - **Not allowed:** forwarding a component, editing it as text, sending it as a temporary
