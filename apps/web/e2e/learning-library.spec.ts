@@ -733,14 +733,18 @@ test('books: a book opens and closes, its pages turn with a sound, pictures and 
   await calm(text).toContainText('Line 1 of chapter 1');
   await expect(page.getByTestId('book-picture')).toHaveCount(0);
 
-  // Silent until somebody asks for it, and it is kept for the next book.
-  expect(played).toEqual([]);
+  // Heard from the start, with the switch in sight on every screen; what somebody chooses is kept.
+  await expect.poll(() => played.length).toBeGreaterThan(3);
+  const speaker = page.getByTestId(info.project.name === 'phone' ? 'reader-sound-phone' : 'reader-sound'); // prettier-ignore
+  await expect(speaker).toHaveAttribute('aria-pressed', 'true');
+  await speaker.click();
+  await expect(speaker).toHaveAttribute('aria-pressed', 'false');
+  await sound(page, 'sound-off');
   await page.getByTestId('reader-look').click();
   await expect(page.getByTestId('feel-sound')).toHaveAttribute('aria-checked', 'false');
   await expect(page.getByTestId('feel-volume')).toBeDisabled();
   await page.getByTestId('feel-sound').click();
   await expect(page.getByTestId('feel-sound')).toHaveAttribute('aria-checked', 'true');
-  await expect.poll(() => played.length).toBeGreaterThan(3);
   await page.getByTestId('feel-volume').fill('30');
   await expect(page.getByTestId('feel-volume')).toHaveAttribute('aria-valuetext', '30 percent');
   await page.getByTestId('feel-turn').scrollIntoViewIfNeeded();
