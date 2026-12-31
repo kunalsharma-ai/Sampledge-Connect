@@ -207,6 +207,15 @@ than 80 years (`LEARN_PD_YEARS`), not only that it is free in the United States.
 - **Without movement**: "Pages turn like paper" can be switched off, and it is off where the device or the organisation asks
   for less movement. Pages then change at once.
 
+#### Full view (`full-view.tsx`)
+
+**Full view** (key `F`, in the bar at the top, on phones at the bottom) puts the page of a text book or a comic
+over the whole window and, where the browser allows it, over the whole display. An iPhone, or a dashboard that does
+not pass full screen on, still gets the page over all of SampConnect (`useWholeScreen` in `lib/play-screen.ts`,
+shared with the games). The bars wait outside: the mouse at an edge, a tap on the page or the Tab key brings them.
+**Exit full view** stands on the page too, on a narrow one only for the first moments; Escape closes what is open first and then the view. The notepad
+closes on the way in and comes back on the way out.
+
 #### Pictures (`book-art.ts`, `book-art.service.ts`, `plates.tsx`)
 
 A picture stands between two paragraphs. Highlights and places are counted in letters of the text, so no picture moves them.

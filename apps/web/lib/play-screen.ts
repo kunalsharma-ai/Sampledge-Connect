@@ -34,6 +34,8 @@ export function usePlayScreenChoice() {
   return [view, choose] as const;
 }
 
+const keepNormal = () => savePlayScreen('normal');
+
 /**
  * Over the app's menus (up to 40), under dialogs (50 and up), so those can still be answered.
  * Goes with `data-play-full` on the same element: it lifts the app's main area over the menus.
@@ -42,14 +44,15 @@ export const FULL_SCREEN =
   'fixed inset-0 z-[48] m-0 max-w-none overflow-y-auto bg-bg lg:max-w-none';
 
 /**
- * Full screen for a game. The game always fills the window by itself; where the browser allows it,
+ * Something over the whole screen. It always fills the window by itself; where the browser allows it,
  * the window fills the display too. An iPhone allows that only for videos, and a dashboard may not
- * pass it on to the page inside it: there the game still covers everything SampConnect has.
- * The page is what goes full screen, not the game, so dialogs and challenges stay visible.
+ * pass it on to the page inside it: there it still covers everything SampConnect has.
+ * The page is what goes full screen, not the game or the book, so dialogs stay visible.
+ * `onOut`: somebody left with Escape or the browser's own button.
  */
-export function usePlayScreen() {
+export function useWholeScreen(onOut?: () => void) {
   const [full, setFull] = React.useState(false);
-  /** The browser went full screen for this game, so leaving the game gives it back. */
+  /** The browser went full screen for this, so leaving it gives it back. */
   const asked = React.useRef(false);
 
   const enter = React.useCallback(() => {
@@ -74,22 +77,30 @@ export function usePlayScreen() {
     giveBack();
   }, [giveBack]);
 
-  React.useEffect(() => {
-    if (readPlayScreen() === 'full') enter();
-    return giveBack;
-  }, [enter, giveBack]);
+  React.useEffect(() => giveBack, [giveBack]);
+  const out = React.useRef(onOut);
+  out.current = onOut;
   React.useEffect(() => {
     // Escape or the browser's own button.
     const on = () => {
       if (document.fullscreenElement || !asked.current) return;
       asked.current = false;
       setFull(false);
-      savePlayScreen('normal');
+      out.current?.();
     };
     document.addEventListener('fullscreenchange', on);
     return () => document.removeEventListener('fullscreenchange', on);
   }, []);
 
+  return { full, enter, leave };
+}
+
+/** Full screen for a game, as somebody left it the last time. */
+export function usePlayScreen() {
+  const { full, enter, leave } = useWholeScreen(keepNormal);
+  React.useEffect(() => {
+    if (readPlayScreen() === 'full') enter();
+  }, [enter]);
   const toggle = React.useCallback(() => {
     savePlayScreen(full ? 'normal' : 'full');
     if (full) leave();

@@ -8,8 +8,6 @@ import {
   ChevronRight,
   FileText,
   LayoutGrid,
-  Maximize,
-  Minimize,
   NotebookPen,
   Rows3,
   Search,
@@ -27,6 +25,7 @@ import type {
   LearnMark,
 } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
+import { FULL_SCREEN } from '@/lib/play-screen';
 import { useAsk } from './ask';
 import { byline } from './books';
 import { bookPicture, Opening } from './cover';
@@ -38,6 +37,7 @@ import { useReading } from './reading';
 import { keepPad, keptPad, Notepad, PadPill, usePadRoom, useSheets, type PadScope, type PadSize } from './notepad'; // prettier-ignore
 import { pageVars } from './page-look';
 import { FeelChoices, SoundButton, useFeel } from './feel';
+import { ExitFullView, FullViewButton, useFullView } from './full-view';
 import { useLeaf } from './leaf';
 import { Room } from './pages';
 import { Find, Line, Side, type Place } from './reader';
@@ -122,7 +122,6 @@ export function PageReader({
   const [panel, setPanel] = React.useState<Panel | null>(null);
   const [marks, setMarks] = React.useState(had);
   const [said, setSaid] = React.useState('');
-  const [full, setFull] = React.useState(false);
   const [box, setBox] = React.useState({ w: 0, h: 0 });
   const root = React.useRef<HTMLDivElement>(null);
   /** Where on the screen the next thing that is kept comes from. */
@@ -257,7 +256,16 @@ export function PageReader({
       // Until the page is closed.
     }
   };
-  const fullScreen = () => void (full ? document.exitFullscreen() : root.current?.requestFullscreen())?.catch(() => undefined); // prettier-ignore
+  const view = useFullView({
+    page,
+    busy: !!panel || pad !== 'min',
+    onEnter: (how) => {
+      setPanel(null);
+      setPadSize('min');
+      setSaid(how);
+    },
+    onLeave: () => setPadSize(keptPad(root.current?.clientWidth ?? 0)),
+  });
   const keys = React.useRef<(k: string) => boolean>(() => false);
   keys.current = (k) => {
     // A book that is read from right to left turns the other way.
@@ -270,8 +278,9 @@ export function PageReader({
     else if (k === '+' || k === '=') zoomBy(1);
     else if (k === '-') zoomBy(-1);
     else if (k === '0') setZoom(0);
-    else if (k === 'f') fullScreen();
+    else if (k === 'f') view.toggle();
     else if (k === 'Escape' && panel) setPanel(null);
+    else if (k === 'Escape' && view.full) view.leave();
     else return false;
     return true;
   };
@@ -282,13 +291,8 @@ export function PageReader({
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (keys.current(e.key)) e.preventDefault();
     };
-    const screen = () => setFull(!!document.fullscreenElement);
     window.addEventListener('keydown', on);
-    document.addEventListener('fullscreenchange', screen);
-    return () => {
-      window.removeEventListener('keydown', on);
-      document.removeEventListener('fullscreenchange', screen);
-    };
+    return () => window.removeEventListener('keydown', on);
   }, []);
   // Ctrl and the wheel, or two fingers on a trackpad: React's own listener could not stop the page's zoom.
   React.useEffect(() => {
@@ -399,7 +403,8 @@ export function PageReader({
       data-testid="page-reader"
       data-mode={mode}
       data-copy={b.rules.copy ? 'yes' : 'no'}
-      className="lh-reader relative flex min-h-0 flex-1 flex-col"
+      className={cn('lh-reader flex min-h-0 flex-1 flex-col', view.full ? FULL_SCREEN : 'relative')}
+      {...view.hold}
       style={{ ...vars, background: 'var(--rd-paper)', color: 'var(--rd-ink)' } as React.CSSProperties} // prettier-ignore
     >
       <header className="flex items-center gap-1 border-b border-[var(--rd-edge)] px-2 py-1">
@@ -408,6 +413,7 @@ export function PageReader({
           <h1 lang={b.lang} dir="auto" className="truncate text-label">{b.title}</h1>
           <p className="truncate text-meta font-normal text-[var(--rd-soft)]">{byline(b)}</p>
         </div>
+        <FullViewButton full={view.full} onClick={view.toggle} className={tool} />
         {Tool('pages', 'All pages', <LayoutGrid aria-hidden />)}
         {b.words ? <span className="max-sm:hidden">{Tool('search', 'Search in this book', <Search aria-hidden />)}</span> : null}
         {b.words ? <span className="max-sm:hidden">{Tool('text', 'Words on this page', <FileText aria-hidden />)}</span> : null}
@@ -416,16 +422,14 @@ export function PageReader({
         <button type="button" className={tool} aria-label="My notepad" title="My notepad" aria-expanded={pad !== 'min'} data-testid="pages-notes" onClick={() => setPad(pad === 'min' ? 'side' : 'min')}><NotebookPen aria-hidden /></button>
         <button type="button" className={tool} onClick={() => void mark()} aria-label="Bookmark this page" title="Bookmark this page" data-testid="pages-mark"><Bookmark aria-hidden /></button>
         <button type="button" className={tool} aria-pressed={mode === 'strip'} aria-label="One long strip" title="One long strip" onClick={changeMode} data-testid="pages-strip"><Rows3 aria-hidden /></button>
-        {typeof document !== 'undefined' && document.fullscreenEnabled ? (
-          <button type="button" className={cn(tool, 'max-sm:hidden')} aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'} onClick={fullScreen} data-testid="pages-full">{full ? <Minimize aria-hidden /> : <Maximize aria-hidden />}</button>
-        ) : null}
       </header>
 
       <div className="rd-row" data-pad={pad === 'min' ? undefined : room}>
         <div className="rd-room min-w-0 flex-1">
           <Room arts={arts} />
+          {view.full ? <ExitFullView onClick={view.leave} /> : null}
           {mode === 'page' ? <span className="max-sm:hidden"><Turn d={-1} /><Turn d={1} /></span> : null}
-          <div ref={page} tabIndex={0} role="region" aria-label="Pages" onScroll={scrolled} {...hands} className={cn('absolute inset-0 overflow-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white', zoom && 'cursor-grab active:cursor-grabbing')} style={{ touchAction: zoom || mode === 'strip' ? 'pan-x pan-y' : 'pan-y' }}>
+          <div ref={page} tabIndex={0} role="region" aria-label="Pages" onScroll={scrolled} onClick={view.onTap} {...hands} className={cn('absolute inset-0 overflow-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white', view.full && 'focus-visible:ring-0', zoom && 'cursor-grab active:cursor-grabbing')} style={{ touchAction: zoom || mode === 'strip' ? 'pan-x pan-y' : 'pan-y' }}>
             {!box.w ? null : mode === 'page' ? (
               <div className="flex min-h-full w-max min-w-full items-center p-2">
                 <Picture key={b.pages[n]!.id} leaf={n} onSize={onSize} pic={pages[n]!} alt={alt(n)} width={widthOf(pages[n]!)} eager guard={guard} />
@@ -482,7 +486,7 @@ export function PageReader({
         ) : null}
         <Notepad vars={vars} room={room} title={b.title} notes={notes} sheets={sheets} size={pad} dark comic here={spotOf} onSize={setPad} onEdit={() => undefined} onOpen={(x) => go(x.part)} />
         {pad === 'min' && !panel ? <PadPill n={notes.list.filter((x) => x.text).length} onOpen={() => setPad('side')} /> : null}
-        {said ? <p role="status" className="absolute bottom-4 left-1/2 z-30 max-w-[90%] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-[var(--rd-ink)] px-5 py-2 text-label text-[var(--rd-paper)]">{said}</p> : null}
+        {said ? <p role="status" className="lh-said absolute bottom-4 left-1/2 z-30 max-w-[90%] -translate-x-1/2 truncate whitespace-nowrap rounded-full bg-[var(--rd-ink)] px-5 py-2 text-label text-[var(--rd-paper)]">{said}</p> : null}
       </div>
 
       {cover ? <Opening key={cover} book={b} way={cover} onDone={() => (cover === 'open' ? setCover(null) : void saved.current.then(onBack))} /> : null}
@@ -494,6 +498,7 @@ export function PageReader({
         <div className="flex items-center justify-between gap-1 px-2 py-1">
           <span className="sm:hidden"><Turn d={b.rtl ? 1 : -1} /></span>
           <SoundButton book={book_} className={cn(tool, 'sm:hidden')} testId="pages-sound-phone" />
+          <FullViewButton phone full={view.full} onClick={view.toggle} className={tool} />
           <button type="button" className={tool} aria-label="Smaller" title="Smaller" disabled={!zoom} onClick={() => zoomBy(-1)} data-testid="pages-out"><ZoomOut aria-hidden /></button>
           <p className="min-w-0 flex-1 truncate text-center text-meta font-normal tabular-nums text-[var(--rd-soft)]" data-testid="pages-place" aria-live="polite">
             Page {n + 1} of {b.pages.length}{zoom ? `, ${Math.round(ZOOMS[zoom]! * 100)}%` : ''}{n === last && b.credit ? ` · ${b.credit}` : ''}
