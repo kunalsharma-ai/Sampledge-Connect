@@ -58,9 +58,9 @@ import {
   RouletteDialog,
   roomModeLabel,
 } from './battle';
-import { PartyDialog, PartyPanel } from './party';
+import { PartyPanel } from './party';
 import { PlayerFace, recordLine } from './player-face';
-import { WatchList, WatchListDialog } from './watch';
+import { WatchList } from './watch';
 import { WeeklyCups } from '../tournaments';
 import './match.css';
 
@@ -96,15 +96,18 @@ export function useGamingArena(section: Section) {
 
 const n = (x: number) => x.toLocaleString();
 
-/** FIND AN OPPONENT, on top of Games and Brain Arena. */
-export function FindOpponentHero({
+/** To a card further down on the same page. */
+const toCard = (id: string) =>
+  document
+    .querySelector(`[data-testid="${id}"]`)
+    ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+/** FIND AN OPPONENT, on top of Multiplayer. */
+function FindOpponentHero({
   section,
-  onArena,
   other,
 }: {
   section: Section;
-  /** Opens the Gaming Arena. */
-  onArena?: () => void;
   /** A work account that is linked to SampConnect: play with everyone there. */
   other?: { to: 'work' | 'network'; go: () => void } | null;
 }) {
@@ -118,9 +121,7 @@ export function FindOpponentHero({
   const start = () =>
     last === undefined ? finder.choose(section) : void finder.find({ game: last ?? null, section });
   const now = useServerNow(arena?.serverNow);
-  const [box, setBox] = React.useState<'roulette' | 'room' | 'battle' | 'party' | 'watch' | null>(
-    null,
-  );
+  const [box, setBox] = React.useState<'roulette' | 'room' | 'battle' | null>(null);
   const popular = (arena?.games ?? []).filter((x) => x.playing + x.searching > 0).slice(0, 4);
   return (
     <>
@@ -189,18 +190,7 @@ export function FindOpponentHero({
             </p>
           ) : null}
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-label font-semibold">
-            {onArena ? (
-              <button
-                type="button"
-                onClick={onArena}
-                className="flex min-h-8 items-center gap-1 px-1 underline-offset-4 hover:underline"
-                data-testid="open-arena"
-              >
-                Gaming Arena: players and rooms <ArrowRight className="size-4" />
-              </button>
-            ) : (
-              <PointsNote onColour />
-            )}
+            <PointsNote onColour />
             {other?.to === 'network' ? (
               <button
                 type="button"
@@ -256,22 +246,20 @@ export function FindOpponentHero({
           sub="One group, many games"
           badge={finder.party?.party ? finder.party.party.members.length : 0}
           badgeText="together"
-          onClick={() => setBox('party')}
+          onClick={() => toCard('arena-party')}
           id="party"
         />
         <Tile
           emoji="👀"
           title="Watch live"
           sub="See others play and cheer"
-          onClick={() => setBox('watch')}
+          onClick={() => toCard('arena-watch')}
           id="watch"
         />
       </div>
       {box === 'roulette' ? (
         <RouletteDialog section={section} onClose={() => setBox(null)} />
       ) : null}
-      {box === 'party' ? <PartyDialog section={section} onClose={() => setBox(null)} /> : null}
-      {box === 'watch' ? <WatchListDialog section={section} onClose={() => setBox(null)} /> : null}
       {box === 'battle' ? (
         <BattleSetup
           section={section}
@@ -395,42 +383,6 @@ function Num({
       {dot ? <span className="size-2 rounded-full bg-emerald-400" aria-hidden /> : null}
       <b className="tabular-nums">{n(value)}</b> {value === 1 ? one : many}
     </span>
-  );
-}
-
-/** The small button that stays while you scroll through a section. */
-export function FloatingFind({ section }: { section: Section }) {
-  const finder = useFinder();
-  const [away, setAway] = React.useState(false);
-  React.useEffect(() => {
-    // Only once the big button has scrolled out of sight.
-    const hero = document.querySelector('[data-testid="find-opponent-hero"]');
-    if (!hero || typeof IntersectionObserver === 'undefined') return;
-    const o = new IntersectionObserver((e) => setAway(!e[0]!.isIntersecting));
-    o.observe(hero);
-    return () => o.disconnect();
-  });
-  if (!finder || finder.looking) return null;
-  const saved = finder.lastGame(section);
-  return (
-    <>
-      {away ? (
-        <button
-          type="button"
-          onClick={() =>
-            saved === undefined
-              ? finder.choose(section)
-              : void finder.find({ game: saved, section })
-          }
-          className="sc-game-badge fixed bottom-20 right-3 z-30 grid size-12 place-items-center rounded-full bg-gradient-to-r from-[#4F46E5] to-[#DB2777] text-white shadow-2xl transition hover:brightness-110 md:bottom-6"
-          aria-label="Find an opponent"
-          title="Find an opponent"
-          data-testid="find-opponent-float"
-        >
-          <Swords className="size-5" />
-        </button>
-      ) : null}
-    </>
   );
 }
 

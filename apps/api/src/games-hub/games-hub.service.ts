@@ -114,6 +114,8 @@ import {
   battleVariant,
   battleRulesId,
   isBrainGameId,
+  anyGameById,
+  sectionOfGame,
   type HubGame,
   leftTooEarly,
   noGameReward,
@@ -292,7 +294,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
 
   async setFavourite(ctx: TenantContext, body: unknown): Promise<{ favourites: string[] }> {
     const req = parse(SetFavouriteRequestSchema, body);
-    if (!HUB_GAME_BY_ID[req.game]) throw new AppError('NOT_FOUND', 'Unknown game');
+    if (!anyGameById(req.game)) throw new AppError('NOT_FOUND', 'Unknown game');
     const t = this.db.for(ctx.tenantId);
     const row = await t.game_prefs.findOneAndUpdate(
       { userId: ctx.userId },
@@ -523,7 +525,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
         popular: rows
           .map((r) => ({ game: r._id, plays: r.plays, players: r.players.length }))
           .sort((a, b) => b.plays - a.plays)
-          .slice(0, 20),
+          .slice(0, 200),
         trending: rows
           .filter((r) => r.week >= 2 && r.week > r.before)
           .map((r) => ({
@@ -532,7 +534,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
             growth: r.before ? Math.round(((r.week - r.before) / r.before) * 100) : 100,
           }))
           .sort((a, b) => b.growth - a.growth || b.plays - a.plays)
-          .slice(0, 12),
+          .slice(0, 24),
       };
       await this.redis.set(key, JSON.stringify(counts), 'EX', 600).catch(() => undefined);
     }
@@ -544,7 +546,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     ]);
     return {
       ...counts,
-      recent: [...new Set(recent.map((r) => r.game))].slice(0, 12),
+      recent: [...new Set(recent.map((r) => r.game))].slice(0, 30),
       favourites: prefs?.favourites ?? [],
     };
   }
@@ -974,6 +976,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       lobbyMs: number;
       /** Three or more, or two teams: the room begins by itself (docs/multiplayer.md). */
       battle?: { fill: boolean; ready: boolean };
+      /** Two who found each other: it begins when both have it on the screen. */
+      connect?: boolean;
       id?: string;
     },
   ): Promise<GameRoomDoc> {
@@ -1005,6 +1009,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     record.match = o.match;
     record.turnMs = matchTurnMs(record.kind);
     record.deadlineAt = now.getTime() + o.lobbyMs;
+    if (o.connect) record.connect = { here: [], until: record.deadlineAt };
     if (o.battle)
       record.battle = {
         fill: o.battle.fill,
@@ -2294,7 +2299,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
 
   /** A started game given up: shown in My stats, never part of a percentage. */
   private async countLeft(ctx: TenantContext, d: GameSoloDoc) {
-    if (isBrainGameId(d.game))
+    if (sectionOfGame(d.game) === 'brain')
       await this.playerRanks.brainLeft(ctx.tenantId, ctx.userId, d.game, d.difficulty);
     await this.db.for(ctx.tenantId).game_prefs.updateOne(
       { userId: ctx.userId },
@@ -2336,7 +2341,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
           gameCap: { day: config.dailyCap, week: config.weeklyCap },
         })
         .catch(() => undefined);
-    if (isBrainGameId(row.game)) await this.playerRanks.brainPlayed(tenantId, row.userId);
+    if (sectionOfGame(row.game) === 'brain')
+      await this.playerRanks.brainPlayed(tenantId, row.userId);
     // Company leaderboards refresh live; the player hears what the game earned (quietly).
     this.ranks.changed(tenantId);
     void this.prefs(tenantId, row.userId)

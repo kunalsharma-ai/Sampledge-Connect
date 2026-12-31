@@ -1,5 +1,7 @@
 # Games hub
 
+> The screens moved into the [Gaming Center](gaming-center.md): one entry, two halves, five tabs.
+
 The **Games** section (Social side of the menu, `ModuleId 'games'`, phone `/games`) is a
 LinkedIn-style games corner: daily challenges, solo puzzles, games against the computer and
 real multiplayer rooms with colleagues (work) or connections (personal account), with

@@ -41,6 +41,8 @@ export interface Finder {
   join: (r: JoinRoomRequest) => Promise<boolean>;
   /** Asks the server again where you are: a game you are still in. */
   reload: () => Promise<void>;
+  /** From a notification: into the match that is on, or what waits for an answer. */
+  back: () => Promise<void>;
   /** Your Gaming Party and invitations; null: not known yet, or not open for you. */
   party: MyParty | null;
   setParty: (p: MyParty) => void;

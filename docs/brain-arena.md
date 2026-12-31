@@ -1,5 +1,7 @@
 # Brain & Skills Arena
 
+> Brain Arena is one half of the [Gaming Center](gaming-center.md), which also brings the puzzles here.
+
 A section of its own on the **Connect** side, next to Games (web menu and phone "Me" tiles / More), for practice and intelligence games: typing, maths, geography, memory, logic and more. It works for work accounts and personal (network) accounts.
 
 ## How it fits together

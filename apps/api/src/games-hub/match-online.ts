@@ -4,7 +4,7 @@ import {
   MATCH_GONE_MS,
   gamerNameKey,
   isAccount,
-  sectionOfGame,
+  gameOpenIn,
   type GamePrefs,
   type OnlinePlayer,
   type OnlinePlayers,
@@ -93,7 +93,8 @@ export class MatchOnline {
         .find(
           {
             memberIds: { $in: ids },
-            status: 'active',
+            // Also a match both are just being brought into.
+            $or: [{ status: 'active' }, { status: 'lobby', 'connect.until': { $gt: now } }],
             activityAt: { $gt: new Date(now - 10 * 60_000).toISOString() },
           } as never,
           { projection: { game: 1, members: 1 }, limit: 1000 },
@@ -245,7 +246,7 @@ export class MatchOnline {
       this.knownOf(ctx, ids),
       this.keep(ctx, ids),
     ]);
-    const visible = (g: string | null) => (g && mine.includes(sectionOfGame(g)) ? g : null);
+    const visible = (g: string | null) => (g && gameOpenIn(mine, g) ? g : null);
     return {
       online: all.length,
       available: count('available'),

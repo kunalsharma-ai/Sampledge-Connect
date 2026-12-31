@@ -52,7 +52,8 @@ import { useAuth } from '@/lib/auth';
 import { useBrainApi } from '@/lib/brain';
 import { usePacksApi } from '@/lib/brain-packs';
 import { useGamesApi } from '@/lib/games-hub';
-import { InviteMore, PeoplePicker, RoomList } from '../games/games-hub-screen';
+import { InviteMore, PeoplePicker } from '../games/game-detail';
+import { RoomList } from '../games/games-hub-screen';
 import { RoomScreen } from '../games/play';
 import { LevelBadge } from './run-frame';
 
@@ -376,11 +377,9 @@ export function ChallengeDialog({
 /** The Battles arena: your brain battles, and a button to start one. */
 export function BattlesPage({
   data,
-  onBack,
   onRoom,
 }: {
   data: BrainOverview;
-  onBack: () => void;
   onRoom: (roomId: string) => void;
 }) {
   const gamesApi = useGamesApi();
@@ -399,20 +398,12 @@ export function BattlesPage({
   const active = rooms?.filter((r) => r.status !== 'finished' && r.status !== 'cancelled') ?? [];
   const done = rooms?.filter((r) => r.status === 'finished') ?? [];
   return (
-    <div className="flex flex-col pb-10" data-testid="brain-battles">
-      <section className="bg-gradient-to-br from-rose-600 to-orange-500 px-5 pb-6 pt-3 text-white sm:px-8">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-white hover:bg-white/15 hover:text-white"
-          onClick={onBack}
-        >
-          <ArrowLeft /> All arenas
-        </Button>
-        <div className="mt-2 flex flex-wrap items-center gap-4">
+    <div className="flex flex-col" data-testid="brain-battles">
+      <section className="bg-gradient-to-br from-rose-700 to-orange-700 rounded-2xl px-5 py-5 text-white">
+        <div className="flex flex-wrap items-center gap-4">
           <Swords className="size-12" />
           <div className="min-w-0 flex-1">
-            <h1 className="text-h1 font-black">Brain battles</h1>
+            <h2 className="text-h3 font-medium">Brain battles</h2>
             <p className="max-w-xl text-body opacity-90">
               Challenge one person or a group to any arena game. Same round for everyone, one go
               each, the best checked score wins.
@@ -428,7 +419,7 @@ export function BattlesPage({
           </Button>
         </div>
       </section>
-      <div className="flex flex-col gap-5 px-5 pt-5 sm:px-8">
+      <div className="flex flex-col gap-5 pt-5">
         {!rooms ? (
           <StateView state="loading" title="Loading your battles…" />
         ) : !rooms.length ? (

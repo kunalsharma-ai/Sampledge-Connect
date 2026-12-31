@@ -3,6 +3,7 @@ import {
   CLOSE_GAMES,
   COMPANY_GAMES,
   CUP_GAMES,
+  sectionOfGame,
   cupWeekStart,
   matchableGame,
   anyGameById,
@@ -35,6 +36,13 @@ describe('weekly cups', () => {
     const b = weeklyCups(new Date('2027-01-06T12:00:00Z'));
     expect(new Set([...a, ...b].map((c) => c.series)).size).toBe(8);
     for (const [i, c] of a.entries()) expect(b[i]!.game).not.toBe(c.game);
+  });
+
+  it('every cup is for a game of its own half', () => {
+    for (const half of ['games', 'brain'] as const) {
+      expect(CUP_GAMES[half].length).toBeGreaterThan(10);
+      for (const id of CUP_GAMES[half]) expect(sectionOfGame(id), id).toBe(half);
+    }
   });
 
   it('only games strangers may play, none that is switched off', () => {

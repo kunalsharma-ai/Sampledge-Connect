@@ -35,6 +35,8 @@ import {
   type RoomMatch,
   type RoomRecord,
   type Scene,
+  matchRating,
+  type RoomMatchView,
 } from './index.js';
 
 const T0 = Date.parse('2026-12-29T10:00:00Z');
@@ -465,5 +467,32 @@ describe('Battle Rooms', () => {
     expect(r.status).toBe('active');
     r = step(r, 'd', 'leave', 9500);
     expect(r.result).toMatchObject({ winners: ['a', 'c'], winningTeams: [0] });
+  });
+});
+
+describe('rated or not', () => {
+  const m = { source: 'random', rated: true } as RoomMatchView;
+  const base = { status: 'active', seats: ['a', 'b'], result: null } as const;
+  const say = (over: object) => matchRating({ ...base, seats: ['a', 'b'], ...over } as never);
+  it('says nothing before the match begins', () => {
+    expect(say({ status: 'lobby', match: m })).toBeNull();
+  });
+  it('two who were matched count, the fourth match in a day does not', () => {
+    expect(say({ match: m })?.rated).toBe(true);
+    expect(say({ match: { ...m, rated: false } })).toMatchObject({
+      rated: false,
+      why: expect.stringContaining('3 rated matches'),
+    });
+  });
+  it('rooms, invitations, more than two and friendly matches do not', () => {
+    for (const source of ['open', 'code', 'invite'])
+      expect(say({ match: { ...m, source, rated: false } })?.rated, source).toBe(false);
+    expect(say({ match: null })?.rated).toBe(false);
+    expect(say({ match: m, seats: ['a', 'b', 'c'] })?.rated).toBe(false);
+    expect(say({ competition: { type: 'friendly' } })?.rated).toBe(false);
+    expect(say({ competition: { type: 'ranked' } })?.rated).toBe(true);
+  });
+  it('a match nobody finished does not', () => {
+    expect(say({ status: 'finished', match: m, result: { unfinished: true } })?.rated).toBe(false);
   });
 });

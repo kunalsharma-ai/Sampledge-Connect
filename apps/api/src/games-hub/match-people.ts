@@ -3,7 +3,7 @@ import {
   HUB_GAME_BY_ID,
   NEW_PLAYER,
   brainGame,
-  sectionOfGame,
+  gameOpenIn,
   skillTierFor,
   type RankStep,
   type HubGame,
@@ -76,7 +76,7 @@ export class MatchPeople {
   async assertMayMeet(ctx: TenantContext, game?: string): Promise<GameSection[]> {
     const s = await this.sections(ctx.tenantId, ctx.userId);
     if (!s.length) throw forbidden('Playing with other players is not open for this account');
-    if (game && !s.includes(sectionOfGame(game))) throw forbidden('This section is switched off');
+    if (game && !gameOpenIn(s, game)) throw forbidden('This section is switched off');
     return s;
   }
 
@@ -94,13 +94,12 @@ export class MatchPeople {
 
   /** May these two be put together? Asked again right before it happens. */
   async mayPair(tenantId: string, a: string, b: string, game: string): Promise<boolean> {
-    const section = sectionOfGame(game);
     const [x, y, blocked] = await Promise.all([
       this.sections(tenantId, a),
       this.sections(tenantId, b),
       this.blocked(tenantId, a),
     ]);
-    if (!x.includes(section) || !y.includes(section) || blocked.includes(b)) return false;
+    if (!gameOpenIn(x, game) || !gameOpenIn(y, game) || blocked.includes(b)) return false;
     if (!(await this.network.isNetwork(tenantId))) return true;
     // An organization that keeps its people from others keeps them out of here as well.
     return this.people.mayMeet(a, b);

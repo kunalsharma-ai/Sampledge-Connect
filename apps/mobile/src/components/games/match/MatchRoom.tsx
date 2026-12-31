@@ -6,6 +6,8 @@ import {
   MATCH_CHAT_MAX,
   MATCH_REACTIONS,
   anyGameById,
+  isLiveGame,
+  matchRating,
   matchTextProblem,
   matchableGame,
   sectionOfGame,
@@ -34,6 +36,7 @@ import { useGamesApi } from '../../../lib/gamesHub';
 import { clockText, useMatchFinder } from '../../../lib/matchFinder';
 import { alpha, radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
+import { LogoLoader } from '../../AnimatedLogo';
 import { Button } from '../../Button';
 import { ReadyQuick } from '../../ReadyLines';
 import { Text } from '../../Text';
@@ -53,6 +56,14 @@ const face = (room: RoomView, u: string) =>
 const nameIn = (room: RoomView, u: string) =>
   room.members.find((m) => m.userId === u)?.name ?? face(room, u).name;
 
+/** While two screens are being brought together it is said this often. */
+const CONNECT_BEAT_MS = 1_500;
+
+/** The two are being brought into this room, or it did not work out. */
+export const connecting = (room: RoomView) => room.status === 'lobby' && !!room.connect;
+export const connectFailed = (room: RoomView) =>
+  !!room.connect && (room.status === 'expired' || room.status === 'cancelled');
+
 /** Tells the server this phone is in the match, so the other side sees who dropped out. */
 export function useMatchHere(
   room: RoomView | null,
@@ -68,6 +79,7 @@ export function useMatchHere(
   const on =
     !!room?.match && inIt && (room.status === 'active' || room.status === 'lobby' || !!room.result);
   const id = room?.roomId;
+  const joining = room?.status === 'lobby' && !!room.connect;
   useEffect(() => {
     if (!on || !id) return;
     const beat = () => {
@@ -82,14 +94,14 @@ export function useMatchHere(
         .catch(() => undefined);
     };
     beat();
-    const t = setInterval(beat, HERE_MS);
+    const t = setInterval(beat, joining ? CONNECT_BEAT_MS : HERE_MS);
     // Back in the app: catch up at once.
     const sub = AppState.addEventListener('change', beat);
     return () => {
       clearInterval(t);
       sub.remove();
     };
-  }, [on, id, api, setRoom]);
+  }, [on, id, joining, api, setRoom]);
 }
 
 /** Milliseconds until the match starts (0 once it has). */
@@ -197,6 +209,126 @@ export function MatchPlayers({ room, me, now }: { room: RoomView; me: string; no
         );
       })}
     </View>
+  );
+}
+
+/** Rated or not, and why, on every match, as on the web. */
+export function RatedTag({ room }: { room: RoomView }) {
+  const c = useTheme().theme.colors;
+  const r = matchRating(room);
+  // A live board of many needs the whole phone.
+  if (!r || (room.status === 'active' && room.seats.length > 2 && isLiveGame(room.game)))
+    return null;
+  return (
+    <View style={styles.rated} testID="match-rated">
+      <View style={[styles.ratedTag, { borderColor: r.rated ? c.accent : c.border }]}>
+        <Text variant="meta" style={{ fontWeight: '700' }}>
+          {r.rated ? '★ Rated' : 'Not rated'}
+        </Text>
+      </View>
+      <Text variant="meta" tone="muted" style={{ flexShrink: 1 }}>
+        {r.why}
+      </Text>
+    </View>
+  );
+}
+
+/** From yes to the first move, as on the web: both on one card, and what to do when one never comes. */
+export function MatchConnect({
+  room,
+  me,
+  game,
+  now,
+  onCancel,
+  onExit,
+}: {
+  room: RoomView;
+  me: string;
+  game: HubGame;
+  now: () => number;
+  onCancel: () => void;
+  onExit: () => void;
+}) {
+  const f = useMatchFinder();
+  const [, tick] = useReducer((x: number) => x + 1, 0);
+  const failed = connectFailed(room);
+  useEffect(() => {
+    if (failed) return;
+    const id = setInterval(tick, 500);
+    return () => clearInterval(id);
+  }, [failed]);
+  const k = room.connect!;
+  const other = room.members.find((m) => m.userId !== me)?.userId ?? '';
+  const them = nameIn(room, other);
+  const left = Math.max(0, Math.ceil((k.until - now()) / 1000));
+  const side = (u: string, name: string, here: boolean) => (
+    <View style={{ flex: 1, alignItems: 'center', gap: 4 }}>
+      <PlayerFace avatar={face(room, u).avatar} name={name} size={76} />
+      <Text variant="bodyStrong" style={{ color: '#fff' }} numberOfLines={1}>
+        {name}
+      </Text>
+      <Text variant="meta" style={{ color: '#fff' }}>
+        {here ? '✓ Connected' : 'Connecting…'}
+      </Text>
+    </View>
+  );
+  return (
+    <LinearGradient
+      colors={STAGE}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={styles.connect}
+      testID={failed ? 'match-failed' : 'match-connecting'}
+    >
+      <Text variant="title" style={{ color: '#fff' }}>
+        {game.emoji} {game.title}
+      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch' }}>
+        {side(me, 'You', k.me)}
+        <Text variant="display" style={{ color: '#fff' }}>
+          VS
+        </Text>
+        {side(other, them, k.them)}
+      </View>
+      {failed ? (
+        <>
+          <Text variant="title" style={{ color: '#fff', textAlign: 'center' }}>
+            The match didn’t start
+          </Text>
+          <Text style={{ color: '#fff', textAlign: 'center' }}>
+            {room.status === 'cancelled'
+              ? 'It was cancelled before it began.'
+              : k.them
+                ? 'Your connection was away.'
+                : `${them} didn’t connect in time.`}{' '}
+            Nobody loses anything.
+          </Text>
+          {f && matchableGame(game) ? (
+            <StageButton
+              title="Try again"
+              solid
+              onPress={() => {
+                onExit();
+                void f.find({ game: room.game });
+              }}
+              testID="match-retry"
+            />
+          ) : null}
+          <StageButton title="Back to games" onPress={onExit} />
+        </>
+      ) : (
+        <>
+          <LogoLoader size={44} color="#fff" />
+          <Text variant="bodyStrong" style={{ color: '#fff', textAlign: 'center' }}>
+            {k.me && !k.them ? `Waiting for ${them}… ${left}s` : 'Connecting players…'}
+          </Text>
+          <Text variant="meta" style={{ color: '#fff' }}>
+            The match starts by itself
+          </Text>
+          <StageButton title="Cancel" onPress={onCancel} testID="match-connect-cancel" />
+        </>
+      )}
+    </LinearGradient>
   );
 }
 
@@ -766,6 +898,15 @@ export function MatchChat({
 }
 
 const styles = StyleSheet.create({
+  connect: { borderRadius: 24, padding: space.lg, gap: 14, alignItems: 'center' },
+  rated: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  ratedTag: { borderWidth: 1, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 2 },
   white: { color: '#fff' },
   count: {
     ...StyleSheet.absoluteFill,

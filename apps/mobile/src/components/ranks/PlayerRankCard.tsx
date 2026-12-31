@@ -1,7 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
   RANK_SYSTEM_TITLE,
+  RATED_HOW,
+  anyGameById,
   hubGameTitle,
+  matchableGame,
   rankColors,
   type MyRank,
   type MyRanks,
@@ -12,6 +15,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useMatchFinder } from '../../lib/matchFinder';
 import { useMyRanks } from '../../lib/playerRanks';
 import { alpha, radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -39,16 +43,24 @@ function source(system: RankSystem, d: MyRanks): string {
 export function PlayerRankCard({ system }: { system: RankSystem }) {
   const data = useMyRanks();
   const [open, setOpen] = useState(false);
+  const finder = useMatchFinder();
   if (!data) return null;
   const me: MyRank = data[system];
   const ladder = data.rules[system];
   const step = ladder[me.rank - 1]!;
   const next = me.next ? ladder[me.next - 1]! : null;
-  const unrated = system === 'games' && !data.games.game;
-  const progress = unrated ? 0 : me.progress;
-  const line = unrated
-    ? me.need
-    : `Rating ${num(me.rating)}${next && me.left ? `. ${num(me.left)} more to ${next.title}.` : ''}${next ? '' : '. The highest rank.'}${me.need ? ` ${me.need}` : ''}`;
+  const games = system === 'games';
+  const unrated = games && !data.games.game;
+  const placement = data.rules.placement;
+  // Three in ONE game: the button goes on with the game that is nearest.
+  const near = unrated ? (data.games.towards ?? null) : null;
+  const on = near && matchableGame(anyGameById(near.game)) ? near.game : null;
+  const progress = unrated ? Math.min(1, (near?.done ?? 0) / placement) : me.progress;
+  const line = near
+    ? `${near.done} of ${placement} rated matches in ${hubGameTitle(near.game)}. ${placement - near.done} more in this game and you get your rating.`
+    : unrated
+      ? me.need
+      : `Rating ${num(me.rating)}${next && me.left ? `. ${num(me.left)} more to ${next.title}.` : ''}${next ? '' : '. The highest rank.'}${me.need ? ` ${me.need}` : ''}`;
   return (
     <LinearGradient
       colors={['#111827', '#1f2937']}
@@ -80,12 +92,34 @@ export function PlayerRankCard({ system }: { system: RankSystem }) {
       <Text variant="label" style={styles.white}>
         {line}
       </Text>
-      <Pressable accessibilityRole="button" onPress={() => setOpen(true)} style={styles.all}>
-        <Text variant="label" style={{ color: '#0f172a', fontWeight: '700' }}>
-          All ranks
+      {games ? (
+        <Text variant="meta" style={styles.soft}>
+          {RATED_HOW}
         </Text>
-        <Ionicons name="chevron-forward" size={16} color="#0f172a" />
-      </Pressable>
+      ) : null}
+      <View style={styles.buttons}>
+        {games && finder ? (
+          <Pressable
+            accessibilityRole="button"
+            disabled={finder.looking}
+            onPress={() =>
+              on ? void finder.find({ game: on, section: 'games' }) : finder.choose('games')
+            }
+            style={[styles.all, styles.play]}
+            testID="play-rated"
+          >
+            <Text variant="label" style={{ color: '#0f172a', fontWeight: '700' }}>
+              {finder.looking ? 'Looking…' : 'Play rated match'}
+            </Text>
+          </Pressable>
+        ) : null}
+        <Pressable accessibilityRole="button" onPress={() => setOpen(true)} style={styles.all}>
+          <Text variant="label" style={{ color: '#0f172a', fontWeight: '700' }}>
+            All ranks
+          </Text>
+          <Ionicons name="chevron-forward" size={16} color="#0f172a" />
+        </Pressable>
+      </View>
       {open ? (
         <Ladder
           system={system}
@@ -194,6 +228,8 @@ const styles = StyleSheet.create({
     borderRadius: 99,
     backgroundColor: '#fff',
   },
+  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  play: { backgroundColor: '#fcd34d' },
   head: { flexDirection: 'row', alignItems: 'center', padding: space.lg },
   close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
