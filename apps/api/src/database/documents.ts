@@ -34,6 +34,13 @@ import type { BotFlow, BotReply, BotState, BotStatus, WebchatSettings } from '@s
 import type {
   BookingServiceItem,
   BusinessSavedReport,
+  ClaimState,
+  EntryKind,
+  FeedbackAbout,
+  FeedbackQuestion,
+  FeedbackSettings,
+  LoyaltySettings,
+  RewardKind,
   BookingSettings,
   BookingStep,
   ServicePlace,
@@ -228,6 +235,7 @@ export interface TenantDoc {
     maxProducts?: number | null;
     maxServices?: number | null;
     maxReports?: number | null;
+    maxMembers?: number | null;
     onlinePayments?: boolean;
   };
   businessReach?: { dailyMessages: number | null; everyone: boolean };
@@ -4514,6 +4522,8 @@ export interface ShopProductDoc
   updatedAt: Date;
 }
 export interface ShopCouponDoc extends TenantOwned, Omit<Coupon, 'id'> {
+  /** Made from a loyalty reward: only on that customer's points card (docs/loyalty.md). */
+  memberId?: string;
   createdBy: string;
   createdAt: Date;
 }
@@ -4561,6 +4571,7 @@ export interface ServiceBookingDoc extends TenantOwned {
   personId: string | null;
   contactId: string | null;
   contactGuess: boolean;
+  ref?: string;
   history: { at: Date; text: string; by: string | null; public: boolean }[];
   /** The next reminder to the customer. */
   remindAt: Date | null;
@@ -4568,6 +4579,80 @@ export interface ServiceBookingDoc extends TenantOwned {
   createdBy: string | null;
   createdAt: Date;
   updatedAt: Date;
+}
+/** One programme per workspace: points, and asking for feedback (docs/loyalty.md). */
+export interface LoyaltyProgramDoc extends TenantOwned {
+  slug: string;
+  settings: LoyaltySettings;
+  feedback: FeedbackSettings;
+  /** Orders, bookings and conversations changed until here were looked at. */
+  seenAt: Date;
+  /** When points and questions were switched on: what was over before doesn't count. */
+  pointsSince: Date;
+  askSince: Date;
+  updatedBy: string;
+  updatedAt: Date;
+}
+export interface LoyaltyMemberDoc extends TenantOwned {
+  contactId: string;
+  /** Their SampConnect account, once they joined or bought signed in. */
+  personId?: string;
+  code: string;
+  /** Worked out from the entries with every change. */
+  points: number;
+  earned: number;
+  levelId: string | null;
+  joinedAt: Date;
+  lastAt: Date;
+}
+export interface LoyaltyEntryDoc extends TenantOwned {
+  memberId: string;
+  /** Once per reason: "welcome", "referral:<contact>", or made by the browser. */
+  key: string;
+  kind: EntryKind;
+  points: number;
+  /** The factor of their level when an order or booking first counted; it stays. */
+  times?: number;
+  text: string;
+  /** "order:<id>": what is given for one order is corrected when it is returned. */
+  about: string | null;
+  by: string | null;
+  at: Date;
+}
+export interface LoyaltyClaimDoc extends TenantOwned {
+  memberId: string;
+  key: string;
+  rewardId: string;
+  name: string;
+  kind: RewardKind;
+  points: number;
+  state: ClaimState;
+  code: string | null;
+  endsAt: Date | null;
+  by: string | null;
+  at: Date;
+  updatedAt: Date;
+}
+export interface BusinessFeedbackDoc extends TenantOwned {
+  about: FeedbackAbout;
+  refId: string;
+  what: string;
+  question: FeedbackQuestion;
+  state: 'waiting' | 'sent' | 'skipped' | 'answered';
+  /** Why it was not asked. */
+  why: string | null;
+  sendAt: Date | null;
+  sentAt: Date | null;
+  contactId: string | null;
+  personId: string | null;
+  customer: { name: string; email: string };
+  staffId: string | null;
+  score: number | null;
+  comment: string;
+  low: boolean;
+  answeredAt: Date | null;
+  done: { at: Date; by: string; note: string } | null;
+  createdAt: Date;
 }
 /** A saved report, and when it is sent by email (docs/business-reports.md). */
 export interface BusinessReportDoc
@@ -4599,6 +4684,8 @@ export interface ShopOrderDoc extends TenantOwned, OrderTotals {
   personId: string | null;
   contactId: string | null;
   contactGuess: boolean;
+  /** The code of the member who sent them (docs/loyalty.md). */
+  ref?: string;
   payments: { id: string; kind: 'payment' | 'refund'; amount: number; how: string; reference: string; at: Date; by: string | null }[]; // prettier-ignore
   history: { at: Date; text: string; by: string | null; public: boolean }[];
   return: { state: ReturnState; reason: string; at: Date } | null;
@@ -5061,6 +5148,11 @@ export interface TenantCollections {
   bookable_services: BookableServiceDoc;
   service_bookings: ServiceBookingDoc;
   business_reports: BusinessReportDoc;
+  loyalty_programs: LoyaltyProgramDoc;
+  loyalty_members: LoyaltyMemberDoc;
+  loyalty_entries: LoyaltyEntryDoc;
+  loyalty_claims: LoyaltyClaimDoc;
+  business_feedback: BusinessFeedbackDoc;
   web_visitors: WebVisitorDoc;
   inbox_agents: InboxAgentDoc;
   journey_profiles: JourneyProfileDoc;

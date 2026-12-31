@@ -85,6 +85,7 @@ const BUSINESS: Nav[] = [
   ['broadcasts', 'Broadcasts', 'megaphone', 'megaphone-live', 'megaphone'],
   ['automation', 'Automation', 'workflow', 'workflow-run', 'git-branch'],
   ['business-reports', 'Analytics & Reports', 'chart-column', 'chart-grow', 'bar-chart'],
+  ['loyalty', 'Loyalty & Feedback', 'gift', 'gift-open', 'gift'],
   ['business-profile', 'Business profile', 'store', 'shop-front', 'storefront'],
 ];
 /** Account and header places, on every side. */

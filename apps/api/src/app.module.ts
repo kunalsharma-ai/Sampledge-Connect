@@ -21,6 +21,15 @@ import { ServiceBookingsService } from './business/bookings/service-bookings.ser
 import { BusinessReportsController } from './business/reports/business-reports.controller.js';
 import { BusinessReportsService } from './business/reports/business-reports.service.js';
 import { ReportNumbers } from './business/reports/report-numbers.service.js';
+import {
+  LoyaltyController,
+  MyPointsController,
+  PublicFeedbackController,
+  PublicPointsController,
+} from './business/loyalty/loyalty.controller.js';
+import { FeedbackService } from './business/loyalty/feedback.service.js';
+import { LoyaltyPoints } from './business/loyalty/loyalty-points.service.js';
+import { LoyaltyService } from './business/loyalty/loyalty.service.js';
 import { ShopService } from './business/shop/shop.service.js';
 import { WebchatService } from './business/support/webchat.service.js';
 import {
@@ -840,6 +849,10 @@ export class AppModule {
         PublicVisitController,
         MyBookingsController,
         BusinessReportsController,
+        LoyaltyController,
+        PublicPointsController,
+        PublicFeedbackController,
+        MyPointsController,
         ChatbotsController,
         LiveSupportController,
         WebchatAdminController,
@@ -1134,6 +1147,9 @@ export class AppModule {
         ServiceBookingsService,
         ReportNumbers,
         BusinessReportsService,
+        LoyaltyPoints,
+        FeedbackService,
+        LoyaltyService,
         MarketingService,
         MarketingSender,
         AutomationBus,

@@ -185,6 +185,7 @@ const TRIGGER_GROUPS: { label: string; types: WorkflowTrigger['type'][] }[] = [
   },
   { label: 'Orders', types: ['order_placed', 'order_status', 'order_paid'] },
   { label: 'Bookings', types: ['booking_made', 'booking_status'] },
+  { label: 'Loyalty and feedback', types: ['level_reached', 'feedback_given'] },
   { label: 'SampConnect', types: ['joined', 'connected'] },
   { label: 'Date or by hand', types: ['date', 'yearly_date', 'manual'] },
 ];
@@ -989,6 +990,19 @@ function TriggerCard({
                   {BOOKING_STEP_LABELS[x]}
                 </option>
               ))}
+            </select>
+          </Field>
+        ) : t.type === 'feedback_given' ? (
+          <Field label="From" htmlFor="wf-feedback">
+            <select
+              id="wf-feedback"
+              className={selectCls}
+              value={t.feedback ?? 'any'}
+              onChange={(e) => setT({ feedback: e.target.value as WorkflowTrigger['feedback'] })}
+            >
+              <option value="any">Everybody who answers</option>
+              <option value="top">Happy customers</option>
+              <option value="low">Unhappy customers</option>
             </select>
           </Field>
         ) : t.type === 'lifecycle_changed' ? (

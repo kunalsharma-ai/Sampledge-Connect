@@ -59,6 +59,7 @@ import {
 } from '@sampledge/ui';
 import { money, totals, useBusinessApi, useBusinessChange, type BusinessApi } from '@/lib/business';
 import { ContactBookings } from './booking-parts';
+import { ContactPoints } from './loyalty-parts';
 import { ContactOrders } from './shop-parts';
 import { CrmReports, DuplicatesDialog, LostDialog } from './crm-reports';
 import { avatarUrl } from '@/components/workspace/helpers';
@@ -101,6 +102,7 @@ export function CrmScreen({
   me,
   focusContactId,
   showOrders,
+  showPoints,
   showBookings,
   onOpenOrder,
   onOpenBooking,
@@ -110,6 +112,7 @@ export function CrmScreen({
   /** Open this contact (e.g. from Business Inbox). */
   focusContactId?: string | null;
   showOrders?: boolean;
+  showPoints?: boolean;
   showBookings?: boolean;
   onOpenOrder?: (orderId: string) => void;
   onOpenBooking?: (bookingId: string) => void;
@@ -275,6 +278,7 @@ export function CrmScreen({
           onOpenContact={setContactId}
           onNewDeal={(cid) => setNewDeal({ contactId: cid })}
           onOpenOrder={showOrders ? onOpenOrder : undefined}
+          showPoints={showPoints}
           onOpenBooking={showBookings ? onOpenBooking : undefined}
           onChanged={refresh}
         />
@@ -1092,6 +1096,7 @@ function ContactDrawer({
   onOpenContact,
   onNewDeal,
   onOpenOrder,
+  showPoints,
   onOpenBooking,
   onChanged,
 }: {
@@ -1104,6 +1109,7 @@ function ContactDrawer({
   onOpenContact: (id: string) => void;
   onNewDeal: (contactId: string) => void;
   onOpenOrder?: (orderId: string) => void;
+  showPoints?: boolean;
   onOpenBooking?: (bookingId: string) => void;
   onChanged: () => void;
 }) {
@@ -1294,6 +1300,7 @@ function ContactDrawer({
           </section>
           {onOpenBooking ? <ContactBookings contactId={c.id} onOpen={onOpenBooking} /> : null}
           {onOpenOrder ? <ContactOrders contactId={c.id} onOpen={onOpenOrder} /> : null}
+          {showPoints && c.kind === 'person' ? <ContactPoints contactId={c.id} /> : null}
           <Timeline
             api={api}
             activities={c.activities}

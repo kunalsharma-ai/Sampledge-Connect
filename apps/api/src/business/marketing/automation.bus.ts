@@ -33,6 +33,10 @@ export interface AutomationEvent {
   bookingStatus?: string;
   /** "Booking 7, Haircut", said in the log. */
   booking?: string;
+  level?: string;
+  /** What they gave: 5 of 5, and whether that is good or bad. */
+  score?: string;
+  mood?: 'top' | 'low' | 'middle';
   /** "Order 12 (₹1,200)", said in the log. */
   order?: string;
 }

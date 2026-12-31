@@ -43,6 +43,8 @@ export const WORKFLOW_TRIGGERS = [
   'order_paid',
   'booking_made',
   'booking_status',
+  'level_reached',
+  'feedback_given',
   'message_sent',
   'answered',
   'finished',
@@ -119,6 +121,14 @@ export const TRIGGER_LABELS: Record<WorkflowTriggerType, { label: string; hint: 
   booking_status: {
     label: 'A booking changes',
     hint: 'It is confirmed, done, cancelled, or the customer did not come',
+  },
+  level_reached: {
+    label: 'They reach a loyalty level',
+    hint: 'With enough points in Loyalty & Feedback, for a thank-you or a special offer',
+  },
+  feedback_given: {
+    label: 'They tell you how it was',
+    hint: 'After an order, a booking or a conversation, or on your feedback page',
   },
   message_sent: {
     label: 'A broadcast reaches them',
@@ -200,6 +210,8 @@ export const WorkflowTriggerSchema = z
     orderStatus: z.enum(ORDER_STATUSES).nullable().default(null),
     /** booking_status: the new step (null = any). */
     bookingStatus: z.enum(BOOKING_STEPS).nullable().default(null),
+    /** feedback_given: happy (4-5, 9-10), unhappy (1-2, 0-6), or any. */
+    feedback: z.enum(['any', 'top', 'low']).default('any'),
     /** date: who, when (instant) and how often. */
     audienceId: z.string().max(64).nullable().default(null),
     at: z.iso.datetime().nullable().default(null),
@@ -1132,6 +1144,10 @@ export function workflowTriggerText(t: WorkflowTrigger, n: AutomationNames = {})
       return t.bookingStatus
         ? `A booking: ${BOOKING_STEP_LABELS[t.bookingStatus].toLowerCase()}`
         : base;
+    case 'feedback_given':
+      return t.feedback === 'any'
+        ? base
+        : `Feedback from ${t.feedback === 'top' ? 'a happy' : 'an unhappy'} customer`;
     case 'bot_option':
       return `${t.answer ? `Presses “${t.answer}”` : base}${t.botId ? ` in “${n.bots?.get(t.botId) ?? 'a deleted chatbot'}”` : ''}`;
     case 'date':

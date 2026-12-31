@@ -66,6 +66,7 @@ export const SECTION_IONICON: Record<SectionKey, IconName> = {
   chatbot: 'hardware-chip',
   webchat: 'globe',
   bookings: 'calendar-number',
+  loyalty: 'gift',
   'business-reports': 'bar-chart',
   orders: 'cube',
   catalog: 'bag-handle',

@@ -25,6 +25,7 @@ export const BUSINESS_MODULE_KEYS = [
   'catalog',
   'orders',
   'bookings',
+  'loyalty',
   'support',
   'analytics',
   'profile',
@@ -153,6 +154,16 @@ export const BUSINESS_MODULES: readonly BusinessModuleInfo[] = [
     phase: 2,
   },
   {
+    key: 'loyalty',
+    label: 'Loyalty & Feedback',
+    feature: 'business.loyalty',
+    group: 'growth',
+    description:
+      'Points, levels and rewards for returning customers, and asking them how it was. Needs CRM & Leads',
+    built: true,
+    phase: 3,
+  },
+  {
     key: 'support',
     label: 'Customer Support',
     feature: 'business.support',
@@ -239,6 +250,8 @@ export const ConsoleBusinessSchema = z.object({
   maxProducts: z.number().int().min(0).max(100_000).nullable().optional(),
   /** Services that can be booked. null = no limit. */
   maxServices: z.number().int().min(0).max(10_000).nullable().optional(),
+  /** Members of the points programme. null = no limit. */
+  maxMembers: z.number().int().min(0).max(10_000_000).nullable().optional(),
   /** Saved reports, also the ones sent by email. null = no limit. */
   maxReports: z.number().int().min(0).max(1000).nullable().optional(),
   /** The shop may take payments online, through the business's own Razorpay or Stripe. */
@@ -951,6 +964,7 @@ export interface BusinessChangedEvent {
     | 'shop'
     | 'orders'
     | 'bookings'
-    | 'reports';
+    | 'reports'
+    | 'loyalty';
   id?: string;
 }

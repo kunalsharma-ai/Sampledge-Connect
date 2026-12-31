@@ -512,6 +512,16 @@ export class CrmService {
       t.crm_activities.deleteMany({ contactId: id, dealId: null }),
       t.shop_orders.updateMany({ contactId: id }, { $set: { contactId: null } }),
       t.service_bookings.updateMany({ contactId: id }, { $set: { contactId: null } }),
+      t.business_feedback.updateMany(
+        { contactId: id },
+        { $set: { contactId: null, personId: null, 'customer.email': '' } },
+      ),
+      t.loyalty_members.findOne({ contactId: id }).then(async (m) => {
+        if (!m) return;
+        await t.loyalty_entries.deleteMany({ memberId: m._id });
+        await t.loyalty_claims.deleteMany({ memberId: m._id });
+        await t.loyalty_members.deleteMany({ _id: m._id });
+      }),
       t.crm_deals.updateMany({ contactId: id }, { $set: { contactId: null } }),
       t.crm_deals.updateMany({ companyId: id }, { $set: { companyId: null } }),
       t.crm_contacts.updateMany({ companyId: id }, { $set: { companyId: null } }),

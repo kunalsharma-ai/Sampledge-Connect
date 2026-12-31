@@ -39,6 +39,8 @@ export const DEFAULT_SUPPORT_LIMITS = {
   maxProducts: 500,
   /** Services that can be booked (docs/bookings.md). */
   maxServices: 100,
+  /** Members of the points programme (docs/loyalty.md). */
+  maxMembers: 10_000,
   /** Saved reports (docs/business-reports.md). */
   maxReports: 50,
 };
@@ -411,6 +413,7 @@ export class BusinessAccessService {
       webhooks,
       maxProducts,
       maxServices,
+      maxMembers,
       maxReports,
       onlinePayments,
     } = input;
@@ -423,6 +426,7 @@ export class BusinessAccessService {
         webhooks,
         maxProducts,
         maxServices,
+        maxMembers,
         maxReports,
         onlinePayments,
       ].some((v) => v !== undefined)
@@ -440,6 +444,7 @@ export class BusinessAccessService {
               webhooks: webhooks ?? now.webhooks,
               maxProducts: maxProducts === undefined ? now.maxProducts : maxProducts,
               maxServices: maxServices === undefined ? now.maxServices : maxServices,
+              maxMembers: maxMembers === undefined ? now.maxMembers : maxMembers,
               maxReports: maxReports === undefined ? now.maxReports : maxReports,
               onlinePayments: onlinePayments ?? now.onlinePayments,
             },
@@ -469,6 +474,7 @@ export class BusinessAccessService {
         webhooks,
         maxProducts,
         maxServices,
+        maxMembers,
         maxReports,
         onlinePayments,
       },

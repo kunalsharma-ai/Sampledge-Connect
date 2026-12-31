@@ -11,6 +11,7 @@ import {
   currencyDigits,
   dayDiff,
   fromWallClock,
+  isTopScore,
   reportRange,
   wallClock,
   type BusinessReport,
@@ -643,6 +644,125 @@ export class ReportNumbers {
 
   // ─── conversations and support ──────────────────────────────────────────
 
+  // ─── loyalty and feedback ───────────────────────────────────────────────
+
+  async loyalty(s: Span): Promise<Measured> {
+    const t = this.db.for(s.tenantId);
+    // Given back, ended and corrected points are no reward and no purchase.
+    const [joined, entries, rewards, friends, asked, answers] = await Promise.all([
+      t.loyalty_members.countDocuments({ joinedAt: s.at }),
+      t.loyalty_entries
+        .aggregate<{ _id: string; given: number; used: number }>([
+          { $match: { at: s.at, kind: { $nin: ['back', 'ended'] } } },
+          {
+            $group: {
+              _id: this.dayOf(s, '$at'),
+              given: { $sum: { $cond: [{ $eq: ['$kind', 'reward'] }, 0, '$points'] } },
+              used: { $sum: { $cond: [{ $eq: ['$kind', 'reward'] }, '$points', 0] } },
+            },
+          },
+        ])
+        .toArray(),
+      t.loyalty_claims
+        .find(
+          { at: s.at, state: { $ne: 'cancelled' } },
+          { projection: { name: 1, points: 1 }, limit: MOST_ROWS },
+        )
+        .toArray(),
+      t.loyalty_entries.countDocuments({ at: s.at, kind: 'referral' }),
+      t.business_feedback
+        .find({ sentAt: s.at }, { projection: { answeredAt: 1 }, limit: MOST_ROWS })
+        .toArray(),
+      t.business_feedback
+        .find(
+          { answeredAt: s.at },
+          {
+            projection: { question: 1, score: 1, low: 1, answeredAt: 1, about: 1, staffId: 1 },
+            limit: MOST_ROWS,
+          },
+        )
+        .toArray(),
+    ]);
+    const csat = answers.filter((a) => a.question === 'csat');
+    const nps = answers.filter((a) => a.question === 'nps');
+    const good = (xs: typeof answers) =>
+      share(xs.filter((a) => isTopScore('csat', a.score ?? 0)).length, xs.length);
+    const top = nps.filter((a) => isTopScore('nps', a.score ?? 0)).length;
+    const low = nps.filter((a) => a.low).length;
+    const day = (d: Date) => wallClock(d, s.tz).date;
+    const tables: ReportTable[] = [];
+    if (s.tables) {
+      const names = [...new Set(rewards.map((r) => r.name))].sort();
+      tables.push({
+        key: 'rewards',
+        title: 'Rewards',
+        hint: null,
+        head: ['Reward', 'Taken', 'Points used'],
+        units: ['count', 'count'],
+        rows: names.map((x) => {
+          const mine = rewards.filter((r) => r.name === x);
+          return [x, mine.length, mine.reduce((n, r) => n + r.points, 0)];
+        }),
+      });
+      const staff = [...new Set(answers.map((a) => a.staffId).filter((x): x is string => !!x))];
+      tables.push({
+        key: 'feedback_team',
+        title: 'Feedback by person',
+        hint: 'After bookings and conversations they looked after',
+        head: ['Person', 'Answers', 'Satisfied', 'Low scores'],
+        units: ['count', 'percent', 'count'],
+        rows: (
+          await this.team(
+            s,
+            staff.map((_id) => ({ _id })),
+          )
+        ).map(({ name, row }) => {
+          const mine = answers.filter((a) => a.staffId === row._id);
+          return [
+            name,
+            mine.length,
+            good(mine.filter((a) => a.question === 'csat')),
+            mine.filter((a) => a.low).length,
+          ];
+        }),
+      });
+    }
+    const days = new Map<string, number>();
+    for (const a of answers) days.set(day(a.answeredAt!), (days.get(day(a.answeredAt!)) ?? 0) + 1);
+    return {
+      values: {
+        members_new: joined,
+        points_given: entries.reduce((n, r) => n + r.given, 0),
+        points_used: -entries.reduce((n, r) => n + r.used, 0) || 0,
+        rewards_taken: rewards.length,
+        friends_brought: friends,
+        feedback_answers: answers.length,
+        feedback_rate: share(asked.filter((a) => a.answeredAt).length, asked.length),
+        feedback_csat: good(csat),
+        feedback_nps: nps.length ? Math.round(((top - low) / nps.length) * 100) : null,
+      },
+      series: [
+        {
+          key: 'points_given',
+          label: 'Points collected',
+          values: this.byDay(
+            s,
+            entries.map((r) => ({ _id: r._id, n: r.given })),
+          ),
+        },
+        {
+          key: 'feedback_answers',
+          label: 'Feedback answers',
+          values: this.byDay(
+            s,
+            [...days].map(([_id, n]) => ({ _id, n })),
+          ),
+        },
+      ],
+      tables,
+    };
+  }
+
   async support(s: Span): Promise<Measured> {
     const t = this.db.for(s.tenantId);
     const [rows, bots, replies] = await Promise.all([
@@ -829,6 +949,16 @@ export class ReportNumbers {
           section: 'broadcasts',
           urgent: false,
         })),
+      on.includes('loyalty') &&
+        t.business_feedback
+          .countDocuments({ answeredAt: { $gt: new Date(0) }, low: true, done: null })
+          .then((count) => ({
+            key: 'feedback_low' as const,
+            label: 'Customers who were not happy',
+            count,
+            section: 'loyalty',
+            urgent: true,
+          })),
     ];
     return (await Promise.all(rows.filter((x): x is Promise<BusinessWaiting> => !!x))).filter(
       (x) => x.count,

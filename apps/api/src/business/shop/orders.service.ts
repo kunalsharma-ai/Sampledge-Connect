@@ -340,6 +340,7 @@ export class OrdersService implements OnModuleInit, OnApplicationShutdown {
         personId: p.personId,
         contactId: contact?.id ?? null,
         contactGuess: contact?.guess ?? false,
+        ...(p.ref ? { ref: p.ref } : {}),
         payments: [],
         history: [
           { at: now, text: p.source === 'team' ? 'Order written down' : 'Order placed', by, public: true }, // prettier-ignore

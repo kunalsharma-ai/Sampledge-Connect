@@ -9,7 +9,7 @@ import type { BusinessModuleKey } from './business.js';
  * from the records when it is asked for; what nobody confirmed (a read, a delivery) is not counted.
  */
 
-export const REPORT_PARTS = ['customers', 'orders', 'bookings', 'messages', 'support'] as const;
+export const REPORT_PARTS = ['customers', 'orders', 'bookings', 'messages', 'support', 'loyalty'] as const;
 export type ReportPart = (typeof REPORT_PARTS)[number];
 export const REPORT_PART_LABELS: Record<ReportPart, string> = {
   customers: 'Customers and sales',
@@ -17,6 +17,7 @@ export const REPORT_PART_LABELS: Record<ReportPart, string> = {
   bookings: 'Bookings',
   messages: 'Broadcasts and campaigns',
   support: 'Conversations and support',
+  loyalty: 'Loyalty and feedback',
 };
 /** The part is there while the workspace has one of these modules. */
 export const REPORT_PART_MODULES: Record<ReportPart, readonly BusinessModuleKey[]> = {
@@ -25,6 +26,7 @@ export const REPORT_PART_MODULES: Record<ReportPart, readonly BusinessModuleKey[
   bookings: ['bookings'],
   messages: ['broadcasts'],
   support: ['inbox'],
+  loyalty: ['loyalty'],
 };
 
 export type ReportUnit = 'count' | 'percent' | 'minutes' | 'money' | 'score';
@@ -75,6 +77,16 @@ export const REPORT_METRICS = {
   bot_chats: ['support', 'Chats with the chatbot', 'count', 'up'],
   bot_solved: ['support', 'Solved by the chatbot alone', 'percent', 'up'],
   bot_human: ['support', 'Passed on to a person', 'percent', 'down'],
+  // Loyalty and feedback
+  members_new: ['loyalty', 'New members', 'count', 'up'],
+  points_given: ['loyalty', 'Points collected', 'count', 'up'],
+  points_used: ['loyalty', 'Points used for rewards', 'count', 'up'],
+  rewards_taken: ['loyalty', 'Rewards taken', 'count', 'up'],
+  friends_brought: ['loyalty', 'Customers brought by a friend', 'count', 'up'],
+  feedback_answers: ['loyalty', 'Feedback answers', 'count', 'up'],
+  feedback_rate: ['loyalty', 'Answered when asked', 'percent', 'up'],
+  feedback_csat: ['loyalty', 'Satisfied customers', 'percent', 'up'],
+  feedback_nps: ['loyalty', 'Recommendation (NPS)', 'score', 'up'],
 } as const satisfies Record<string, readonly [ReportPart, string, ReportUnit, 'up' | 'down']>;
 export type ReportMetricKey = keyof typeof REPORT_METRICS;
 export const REPORT_METRIC_KEYS = Object.keys(REPORT_METRICS) as [

@@ -47,6 +47,7 @@ import {
   CatalogScreen,
   BookingsScreen,
   ReportsScreen,
+  LoyaltyScreen,
   OrdersScreen,
   CampaignsScreen,
   TeamStatusScreen,
@@ -441,6 +442,7 @@ const sumUnread = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a
 /** Business alerts name their part of Business: "reports:<id>" (notifyBusiness on the server). */
 const BUSINESS_TARGETS: Record<string, ModuleId> = {
   reports: 'business-reports',
+  feedback: 'loyalty',
 };
 
 function useStoredBool(key: string, initial: boolean) {
@@ -3141,6 +3143,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             focusContactId={crmFocus}
                             onFocusHandled={() => setCrmFocus(null)}
                             showOrders={business.modules.includes('orders')}
+                            showPoints={business.modules.includes('loyalty')}
                             onOpenOrder={(id) => {
                               setOrderFocus(id);
                               setModule('orders');
@@ -3159,6 +3162,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             onOpenSection={(id) =>
                               navModules.some((m) => m.id === id)
                                 ? () => setModule(id as ModuleId)
+                                : undefined
+                            }
+                          />
+                        ) : module === 'loyalty' && navModules.some((m) => m.id === module) ? (
+                          <LoyaltyScreen
+                            focusId={businessFocusOf('loyalty')}
+                            onFocusHandled={clearBusinessFocus}
+                            onOpenCrmContact={
+                              business.modules.includes('crm')
+                                ? (id) => {
+                                    setCrmFocus(id);
+                                    setModule('crm');
+                                  }
                                 : undefined
                             }
                           />

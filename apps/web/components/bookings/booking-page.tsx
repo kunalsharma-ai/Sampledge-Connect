@@ -27,6 +27,7 @@ import { ShopButton, ShopShell, pageError } from '@/components/shop/shop-parts';
 import { usePersonRequest } from '@/components/webchat/chat-link-pages';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useReferral } from '@/lib/loyalty';
 import { bookingQuery } from '@/lib/bookings';
 import { SlotPicker } from './slot-picker';
 
@@ -41,6 +42,7 @@ export const WHERE: Record<ServicePlace, string> = {
 /** /bookings/<slug>: choose a service, a time, and say who you are (docs/bookings.md). */
 export function BookingPage({ slug }: { slug: string }) {
   const path = `/v1/bookings/${encodeURIComponent(slug)}`;
+  useReferral(slug);
   const [page, setPage] = React.useState<PublicBookings | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [chosen, setChosen] = React.useState<string | null>(null);
@@ -234,6 +236,7 @@ function Book({
 }) {
   const auth = useAuth();
   const asPerson = usePersonRequest();
+  const referral = useReferral(page.slug);
   const [people, setPeople] = React.useState(1);
   const [staffId, setStaffId] = React.useState('');
   const [at, setAt] = React.useState<string | null>(null);
@@ -283,6 +286,7 @@ function Book({
       customer: who,
       note,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      ref: referral(),
     });
     if (!ok.success) return setError(ok.error.issues[0]!.message);
     setBusy(true);

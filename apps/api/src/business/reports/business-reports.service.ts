@@ -53,6 +53,8 @@ const OVERVIEW: ReportMetricKey[] = [
   'chats_new',
   'chats_first_reply',
   'chats_solved',
+  'members_new',
+  'feedback_csat',
 ];
 
 /** The next time a report is sent, after `now`, at the business's own clock. */

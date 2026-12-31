@@ -755,6 +755,14 @@ export class BusinessReachService implements OnModuleInit {
     else await this.inbox.ingest(connector, m);
   }
 
+  /** Only for what the person asked for themselves; never shown to a business without that. */
+  async emailOf(userId: string): Promise<string> {
+    const net = await this.network.scoped();
+    const u = await net.users.findOne({ _id: userId }, { projection: { email: 1 } });
+    if (!u) throw notFound('SampConnect account');
+    return u.email;
+  }
+
   /** Who wrote: they sent it in their own name, as in any chat. */
   async person(userId: string) {
     const net = await this.network.scoped();

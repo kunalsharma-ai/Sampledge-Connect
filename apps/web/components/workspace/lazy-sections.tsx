@@ -174,6 +174,10 @@ export const ReportsScreen = dynamic(
   () => import('@/components/business/reports-screen').then((m) => m.ReportsScreen),
   { loading },
 );
+export const LoyaltyScreen = dynamic(
+  () => import('@/components/business/loyalty-screen').then((m) => m.LoyaltyScreen),
+  { loading },
+);
 export const BookingsScreen = dynamic(
   () => import('@/components/business/bookings-screen').then((m) => m.BookingsScreen),
   { loading },

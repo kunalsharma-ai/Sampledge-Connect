@@ -188,7 +188,9 @@ export class ShopService implements OnModuleInit {
     const t = this.db.for(ctx.tenantId);
     const [products, coupons, limits, gateways] = await Promise.all([
       t.shop_products.find({}, { sort: { createdAt: -1 } }).toArray(),
-      t.shop_coupons.find({}, { sort: { createdAt: -1 }, limit: 500 }).toArray(),
+      t.shop_coupons
+        .find({ memberId: { $exists: false } }, { sort: { createdAt: -1 }, limit: 500 })
+        .toArray(),
       this.access.supportLimits(ctx.tenantId),
       this.gateways(ctx.tenantId),
     ]);

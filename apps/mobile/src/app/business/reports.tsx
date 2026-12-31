@@ -36,6 +36,7 @@ const PAGES: Record<string, { path: Href; module: string }> = {
   orders: { path: '/business/orders' as Href, module: 'orders' },
   bookings: { path: '/business/bookings' as Href, module: 'bookings' },
   broadcasts: { path: '/business/broadcasts' as Href, module: 'broadcasts' },
+  loyalty: { path: '/business/loyalty' as Href, module: 'loyalty' },
 };
 const PERIODS = REPORT_PERIODS.filter((p) => p !== 'custom');
 const shortDay = (d: string) => dayName(d, { day: 'numeric', month: 'short' });
@@ -281,4 +282,5 @@ const PART_SHORT: Record<ReportPart, string> = {
   bookings: 'Bookings',
   messages: 'Broadcasts',
   support: 'Support',
+  loyalty: 'Loyalty',
 };

@@ -211,6 +211,8 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   // "reports:<id>": the part of Business, and what to open there.
   if (n.kind === 'business_alert' && n.businessTarget) {
     const [part, id = ''] = n.businessTarget.split(':');
+    if (part === 'feedback')
+      return { pathname: '/business/loyalty', params: { answer: id } } as Href;
     if (part === 'reports') return { pathname: '/business/reports', params: { id } } as Href;
   }
   if (n.kind === 'business_alert' && n.crmContactId)

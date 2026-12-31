@@ -179,6 +179,13 @@ export class TenantDb {
       shops: this.db.collection<TenantCollections['shops']>('shops'),
       shop_orders: this.db.collection<TenantCollections['shop_orders']>('shop_orders'),
       booking_desks: this.db.collection<TenantCollections['booking_desks']>('booking_desks'),
+      loyalty_programs:
+        this.db.collection<TenantCollections['loyalty_programs']>('loyalty_programs'),
+      loyalty_members: this.db.collection<TenantCollections['loyalty_members']>('loyalty_members'),
+      loyalty_entries: this.db.collection<TenantCollections['loyalty_entries']>('loyalty_entries'),
+      loyalty_claims: this.db.collection<TenantCollections['loyalty_claims']>('loyalty_claims'),
+      business_feedback:
+        this.db.collection<TenantCollections['business_feedback']>('business_feedback'),
       business_reports:
         this.db.collection<TenantCollections['business_reports']>('business_reports'),
       service_bookings:
@@ -798,6 +805,11 @@ export class TenantDb {
       bookable_services: c('bookable_services'),
       service_bookings: c('service_bookings'),
       business_reports: c('business_reports'),
+      loyalty_programs: c('loyalty_programs'),
+      loyalty_members: c('loyalty_members'),
+      loyalty_entries: c('loyalty_entries'),
+      loyalty_claims: c('loyalty_claims'),
+      business_feedback: c('business_feedback'),
       web_visitors: c('web_visitors'),
       inbox_agents: c('inbox_agents'),
       marketing_audiences: c('marketing_audiences'),

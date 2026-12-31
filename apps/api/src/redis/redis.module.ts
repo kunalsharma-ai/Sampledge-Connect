@@ -71,6 +71,11 @@ const POLICIES = {
   visit_open: { points: 240, duration: 60 },
   visit_book: { points: 15, duration: 3600 },
   visit_do: { points: 60, duration: 60 },
+  /** Points cards and feedback pages (docs/loyalty.md). */
+  points_open: { points: 120, duration: 60 },
+  points_find: { points: 10, duration: 3600 },
+  feedback_open: { points: 120, duration: 60 },
+  feedback_give: { points: 10, duration: 3600 },
   /** Public booking: confirmed bookings per IP. */
   booking_create: { points: 10, duration: 3600 },
   /** Public booking form: files attached per IP. */

@@ -6,6 +6,7 @@ import {
   type BusinessButton,
   type BusinessMessagePreferences,
   type Conversation,
+  type MyPointsCard,
 } from '@sampledge/contracts';
 import { useT } from '@sampledge/i18n/react';
 import { Button, Switch, cn, useToast } from '@sampledge/ui';
@@ -23,6 +24,10 @@ export function useBusinessMessagesApi() {
     return {
       press: (messageId: string, buttonId: string) =>
         req<{ picked: string }>('POST', '/press', { messageId, buttonId }),
+      cards: async () =>
+        apiRequest<{ cards: MyPointsCard[] }>('GET', '/v1/network/points', {
+          token: await getAccessToken(),
+        }),
       preferences: () => req<BusinessMessagePreferences>('GET', '/preferences'),
       setAllow: (allow: boolean) =>
         req<BusinessMessagePreferences>('PUT', '/preferences', { allow }),
@@ -189,11 +194,16 @@ export function BusinessMessagesSettings() {
   const api = useBusinessMessagesApi();
   const { toast } = useToast();
   const [p, setP] = React.useState<BusinessMessagePreferences | null>(null);
+  const [cards, setCards] = React.useState<MyPointsCard[]>([]);
   React.useEffect(() => {
     let live = true;
     // Without a SampConnect account there is nothing to choose: the part stays away.
     api.preferences().then(
       (v) => live && setP(v),
+      () => undefined,
+    );
+    api.cards().then(
+      (v) => live && setCards(v.cards),
       () => undefined,
     );
     return () => {
@@ -253,6 +263,23 @@ export function BusinessMessagesSettings() {
           )}
         </div>
       ))}
+      {cards.length ? (
+        <div className="grid gap-2 border-t border-border pt-3" data-testid="my-points-cards">
+          <p className="text-label text-text">{t('Points cards')}</p>
+          {cards.map((x) => (
+            <div key={x.link} className="flex items-center gap-3">
+              <span className="min-w-0 flex-1 truncate text-label font-normal text-text">
+                {x.businessName}: {x.points.toLocaleString()} {x.pointsName}
+              </span>
+              <Button asChild size="sm" variant="secondary">
+                <a href={new URL(x.link).pathname} target="_blank" rel="noreferrer">
+                  {t('Open')}
+                </a>
+              </Button>
+            </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
