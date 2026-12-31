@@ -40,6 +40,17 @@
   min-width: 0;
 }
 
+/* Pictures of the library, here in the flow of a card instead of on a cover. */
+.lu .cv-art {
+  position: relative;
+  bottom: auto;
+  width: 100%;
+  mask:
+    linear-gradient(#000 86%, transparent 99%),
+    linear-gradient(90deg, transparent 1%, #000 9% 91%, transparent 99%);
+  mask-composite: intersect;
+}
+
 /* ── top ── */
 .lu-hero {
   position: relative;
@@ -84,16 +95,8 @@
 .lu-sky {
   position: relative;
 }
-.lu .cv-art {
-  mask:
-    linear-gradient(#000 86%, transparent 99%),
-    linear-gradient(90deg, transparent 1%, #000 9% 91%, transparent 99%);
-  mask-composite: intersect;
-}
-.lu-sky > .cv-art {
+.lu-sky .lu-globe {
   position: absolute;
-}
-.lu-globe {
   top: 50%;
   left: 50%;
   width: min(19rem, 76%);
@@ -417,6 +420,7 @@ button.lu-card {
   min-width: 0;
 }
 .lu-step h2 {
+  font-weight: 800;
   font-size: 1.65rem;
   line-height: 1.2;
 }

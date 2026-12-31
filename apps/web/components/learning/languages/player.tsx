@@ -409,7 +409,7 @@ function Write({ step, mark, busy, onAnswer }: Answering<'write'>) {
   };
   return (
     <form className="contents" onSubmit={(e) => { e.preventDefault(); if (text.trim() && !done && !busy) onAnswer(text.trim()); }}>
-      <h2 tabIndex={-1}>{t('Write it in {language}', { language: lang.native })}</h2>
+      <h2 tabIndex={-1}>{t('Write it in {language}', { language: t(lang.name) })}</h2>
       <p className="lu-strong" dir="auto">{step.text}</p>
       <input ref={field} className="lu-in" value={text} onChange={(e) => setText(e.target.value)} readOnly={done} lang={lang.code} dir={lang.rtl ? 'rtl' : 'auto'} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} maxLength={300} aria-label={t('Your answer')} placeholder={t('Type here')} />
       {done ? null : (

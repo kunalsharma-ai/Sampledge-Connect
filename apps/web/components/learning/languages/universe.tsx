@@ -400,7 +400,7 @@ function Words({ c }: { c: LuCourseView }) {
   const n = data?.counts;
   const back = (d: number | null) => d === null ? t('Saved, not learned yet') : d === 0 ? t('Comes back today') : d === 1 ? t('Comes back tomorrow') : t('Comes back in {n} days', { n: d });
   return (
-    <Section title={t('My Words')} text={t('Every word you met or saved in {language}', { language: c.lang.native })} action={<button type="button" className="lu-btn lu-go" onClick={u.cards}><Repeat aria-hidden /> {t('Revise')}{n?.due ? ` (${n.due})` : ''}</button>}>
+    <Section title={t('My Words')} text={t('Every word you met or saved in {language}', { language: t(c.lang.name) })} action={<button type="button" className="lu-btn lu-go" onClick={u.cards}><Repeat aria-hidden /> {t('Revise')}{n?.due ? ` (${n.due})` : ''}</button>}>
       <div className="mb-3 grid gap-3">
         <div className="lu-pick">{([['all', t('All')], ['saved', t('Saved')], ['due', t('Due today')], ['known', t('Known')]] as const).map(([id, label]) => <button key={id} type="button" aria-pressed={show === id} onClick={() => setShow(id)}>{label} {n?.[id] ?? ''}</button>)}</div>
         <div className="flex flex-wrap gap-2">
