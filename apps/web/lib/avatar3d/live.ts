@@ -97,6 +97,8 @@ export class LiveAvatar {
     readonly canvas: HTMLCanvasElement,
     private readonly on: { busy?: (b: boolean) => void; error?: (e: unknown) => void },
     private still: boolean,
+    /** In a list: fingers and the wheel scroll the page, and there is no place to stand in. */
+    quiet = false,
   ) {
     this.r = new THREE.WebGLRenderer({
       canvas,
@@ -131,7 +133,7 @@ export class LiveAvatar {
       () => seen.disconnect(),
       () => document.removeEventListener('visibilitychange', tab),
       () => canvas.removeEventListener('webglcontextlost', lost),
-      this.touch(),
+      quiet ? () => undefined : this.touch(),
     );
     this.resize();
   }

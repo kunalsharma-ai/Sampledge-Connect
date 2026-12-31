@@ -250,6 +250,11 @@ async function character(page: Page, tag: string) {
   await expect(studio.getByTestId('character-preview')).toHaveAttribute('data-pose', 'wave');
   await studio.getByTestId('character-redo').click();
   await expect(studio.getByTestId('character-preview')).toHaveAttribute('data-pose', 'victory');
+  // Walking, by hand from any pose.
+  await studio.getByTestId('character-walk').click();
+  await expect(studio.getByTestId('walking-figure')).toHaveAttribute('data-ready', 'true');
+  await studio.getByTestId('character-walk').click();
+  await expect(studio.getByTestId('walking-figure')).toHaveCount(0);
   await tab('scene');
   await studio.getByTestId('character-scene-diwali').click();
   await shot('c5-scene');
@@ -459,6 +464,10 @@ async function sharing(page: Page, tag: string, network: boolean) {
   await gallery();
   if (network) {
     const card = look.getByTestId('shown-avatar').filter({ hasText: name });
+    await card.getByTestId('shown-play').click();
+    await expect(card.getByTestId('walking-figure')).toHaveAttribute('data-ready', 'true');
+    await card.getByTestId('shown-play').click();
+    await expect(card.getByTestId('walking-figure')).toHaveCount(0);
     await card.getByTestId('shown-like').click();
     await expect(card.getByTestId('shown-like')).toHaveText('1');
     await shot('s4-gallery');
