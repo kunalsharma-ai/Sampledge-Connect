@@ -23,6 +23,7 @@ type Draft = {
   webhooks: boolean;
   maxProducts: number | null;
   maxServices: number | null;
+  maxReports: number | null;
   onlinePayments: boolean;
 };
 const draftOf = (v: ConsoleBusinessView): Draft => ({
@@ -38,6 +39,7 @@ const draftOf = (v: ConsoleBusinessView): Draft => ({
   webhooks: v.webhooks,
   maxProducts: v.maxProducts,
   maxServices: v.maxServices,
+  maxReports: v.maxReports,
   onlinePayments: v.onlinePayments,
 });
 
@@ -242,6 +244,7 @@ export function WorkspaceBusinessCard({
               ],
               ['maxProducts', 'Products and services', 'In their catalogue.'],
               ['maxServices', 'Services to book', 'In Bookings.'],
+              ['maxReports', 'Saved reports', 'In Analytics & Reports, also those sent by email.'],
             ] as const
           ).map(([key, label, hint]) => (
             <Field

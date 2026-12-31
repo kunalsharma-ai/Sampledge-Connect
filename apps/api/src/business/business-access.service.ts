@@ -39,6 +39,8 @@ export const DEFAULT_SUPPORT_LIMITS = {
   maxProducts: 500,
   /** Services that can be booked (docs/bookings.md). */
   maxServices: 100,
+  /** Saved reports (docs/business-reports.md). */
+  maxReports: 50,
 };
 export type SupportLimits = Record<keyof typeof DEFAULT_SUPPORT_LIMITS, number | null> & {
   webhooks: boolean;
@@ -91,6 +93,11 @@ export class BusinessAccessService {
   /** Is the module on for this workspace? For what runs without a signed-in person. */
   async allows(tenantId: string, module: BusinessModuleKey): Promise<boolean> {
     return (await this.workspace(tenantId)).allowed.includes(module);
+  }
+
+  /** The modules on for this workspace, whoever has them. */
+  async allowed(tenantId: string): Promise<BusinessModuleKey[]> {
+    return (await this.workspace(tenantId)).allowed;
   }
 
   async supportLimits(tenantId: string): Promise<SupportLimits> {
@@ -404,6 +411,7 @@ export class BusinessAccessService {
       webhooks,
       maxProducts,
       maxServices,
+      maxReports,
       onlinePayments,
     } = input;
     if (
@@ -415,6 +423,7 @@ export class BusinessAccessService {
         webhooks,
         maxProducts,
         maxServices,
+        maxReports,
         onlinePayments,
       ].some((v) => v !== undefined)
     ) {
@@ -431,6 +440,7 @@ export class BusinessAccessService {
               webhooks: webhooks ?? now.webhooks,
               maxProducts: maxProducts === undefined ? now.maxProducts : maxProducts,
               maxServices: maxServices === undefined ? now.maxServices : maxServices,
+              maxReports: maxReports === undefined ? now.maxReports : maxReports,
               onlinePayments: onlinePayments ?? now.onlinePayments,
             },
           },
@@ -459,6 +469,7 @@ export class BusinessAccessService {
         webhooks,
         maxProducts,
         maxServices,
+        maxReports,
         onlinePayments,
       },
       ip,

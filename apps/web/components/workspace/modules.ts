@@ -11,6 +11,7 @@ import {
 } from '@sampledge/contracts';
 import {
   Bell,
+  ChartColumn,
   BookUser,
   CakeSlice,
   Bookmark,
@@ -164,6 +165,7 @@ export type ModuleId =
   | 'catalog'
   | 'orders'
   | 'bookings'
+  | 'business-reports'
   | 'business-profile'
   | 'business-access'
   | 'call-records'
@@ -533,6 +535,13 @@ export const MODULES: ModuleDef[] = [
     business: 'catalog',
   },
   { id: 'orders', label: 'Orders', icon: PackageCheck, built: true, business: 'orders' },
+  {
+    id: 'business-reports',
+    label: 'Analytics & Reports',
+    icon: ChartColumn,
+    built: true,
+    business: 'analytics',
+  },
   { id: 'bookings', label: 'Bookings', icon: CalendarCheck, built: true, business: 'bookings' },
   {
     id: 'business-profile',
@@ -925,6 +934,7 @@ export const BUSINESS_ENTRIES: ModuleId[] = [
   'automation',
   'chatbot',
   'webchat',
+  'business-reports',
   'business-profile',
 ];
 export const SIDE_HOME: Record<MenuSide, ModuleId> = {

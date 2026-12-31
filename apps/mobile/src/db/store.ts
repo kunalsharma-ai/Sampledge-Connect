@@ -2676,6 +2676,7 @@ const TARGET_KEYS = [
   'crmContactId',
   'shopOrderId',
   'serviceBookingId',
+  'businessTarget',
   'inboxConversationId',
   'callId',
   'meetingId',

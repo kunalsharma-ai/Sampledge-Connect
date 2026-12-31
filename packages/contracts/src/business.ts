@@ -176,8 +176,9 @@ export const BUSINESS_MODULES: readonly BusinessModuleInfo[] = [
     label: 'Analytics & Reports',
     feature: 'business.analytics',
     group: 'intelligence',
-    description: 'Leads, conversion, response times and revenue',
-    built: false,
+    description:
+      'The numbers of every Business section next to the period before, with Excel, PDF and reports by email',
+    built: true,
     phase: 4,
   },
   {
@@ -238,6 +239,8 @@ export const ConsoleBusinessSchema = z.object({
   maxProducts: z.number().int().min(0).max(100_000).nullable().optional(),
   /** Services that can be booked. null = no limit. */
   maxServices: z.number().int().min(0).max(10_000).nullable().optional(),
+  /** Saved reports, also the ones sent by email. null = no limit. */
+  maxReports: z.number().int().min(0).max(1000).nullable().optional(),
   /** The shop may take payments online, through the business's own Razorpay or Stripe. */
   onlinePayments: z.boolean().optional(),
 });
@@ -947,6 +950,7 @@ export interface BusinessChangedEvent {
     | 'webchat'
     | 'shop'
     | 'orders'
-    | 'bookings';
+    | 'bookings'
+    | 'reports';
   id?: string;
 }

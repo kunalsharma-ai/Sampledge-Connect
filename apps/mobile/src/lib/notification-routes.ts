@@ -32,6 +32,7 @@ export type NotificationLike = Pick<
       | 'crmContactId'
       | 'shopOrderId'
       | 'serviceBookingId'
+      | 'businessTarget'
       | 'inboxConversationId'
       | 'knowledgeId'
       | 'voiceId'
@@ -207,6 +208,11 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
     return { pathname: '/business/order/[id]', params: { id: n.shopOrderId } };
   if (n.kind === 'business_alert' && n.serviceBookingId)
     return { pathname: '/business/booking/[id]', params: { id: n.serviceBookingId } };
+  // "reports:<id>": the part of Business, and what to open there.
+  if (n.kind === 'business_alert' && n.businessTarget) {
+    const [part, id = ''] = n.businessTarget.split(':');
+    if (part === 'reports') return { pathname: '/business/reports', params: { id } } as Href;
+  }
   if (n.kind === 'business_alert' && n.crmContactId)
     return { pathname: '/business/contact/[id]', params: { id: n.crmContactId } };
   if (n.kind === 'prospect_reminder') return '/network/to-invite';
@@ -284,6 +290,7 @@ export function pushHref(data: Record<string, unknown>, selfId: string): Href | 
         crmContactId: s(data, 'crmContactId'),
         shopOrderId: s(data, 'shopOrderId'),
         serviceBookingId: s(data, 'serviceBookingId'),
+        businessTarget: s(data, 'businessTarget'),
         inboxConversationId: s(data, 'inboxConversationId'),
         knowledgeId: s(data, 'knowledgeId'),
         voiceId: s(data, 'voiceId'),

@@ -42,6 +42,7 @@ export * from './chatbot.js';
 export * from './webchat.js';
 export * from './shop.js';
 export * from './service-bookings.js';
+export * from './business-reports.js';
 export * from './marketing.js';
 export * from './automation.js';
 export * from './campaigns.js';

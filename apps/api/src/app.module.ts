@@ -18,6 +18,9 @@ import {
 } from './business/bookings/bookings.controller.js';
 import { BookingDeskService } from './business/bookings/booking-desk.service.js';
 import { ServiceBookingsService } from './business/bookings/service-bookings.service.js';
+import { BusinessReportsController } from './business/reports/business-reports.controller.js';
+import { BusinessReportsService } from './business/reports/business-reports.service.js';
+import { ReportNumbers } from './business/reports/report-numbers.service.js';
 import { ShopService } from './business/shop/shop.service.js';
 import { WebchatService } from './business/support/webchat.service.js';
 import {
@@ -836,6 +839,7 @@ export class AppModule {
         PublicBookingsController,
         PublicVisitController,
         MyBookingsController,
+        BusinessReportsController,
         ChatbotsController,
         LiveSupportController,
         WebchatAdminController,
@@ -1128,6 +1132,8 @@ export class AppModule {
         CustomersService,
         BookingDeskService,
         ServiceBookingsService,
+        ReportNumbers,
+        BusinessReportsService,
         MarketingService,
         MarketingSender,
         AutomationBus,

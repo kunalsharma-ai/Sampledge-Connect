@@ -97,6 +97,12 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   { id: 'catalog', label: 'Catalogue & Shop', side: 'business', features: ['business.catalog'] },
   { id: 'orders', label: 'Orders', side: 'business', features: ['business.orders'] },
   { id: 'bookings', label: 'Bookings', side: 'business', features: ['business.bookings'] },
+  {
+    id: 'business-reports',
+    label: 'Analytics & Reports',
+    side: 'business',
+    features: ['business.analytics'],
+  },
   { id: 'crm', label: 'CRM & Leads', side: 'business', features: ['business.crm'] },
   { id: 'campaigns', label: 'Campaigns', side: 'business', features: ['business.campaigns'] },
   { id: 'broadcasts', label: 'Broadcasts', side: 'business', features: ['business.broadcasts'] },

@@ -61,6 +61,7 @@ export type SectionKey =
   | 'catalog'
   | 'orders'
   | 'bookings'
+  | 'business-reports'
   | 'broadcasts'
   | 'automation'
   | 'business-profile'
@@ -425,6 +426,12 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     vibe: 'Violet to amber, a shop window',
     work: { from: '#7E22CE', via: '#DB2777', to: '#F59E0B' },
     motion: 'float',
+    scene: 'cards',
+  },
+  'business-reports': {
+    vibe: 'Navy to mint, the numbers climbing',
+    work: { from: '#1E3A8A', via: '#0F766E', to: '#6EE7B7' },
+    motion: 'rise',
     scene: 'cards',
   },
   bookings: {

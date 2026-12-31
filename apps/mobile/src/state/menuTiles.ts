@@ -84,6 +84,7 @@ export const TILE_LOOK: Record<string, string> = {
   chatbot: 'chatbot',
   webchat: 'webchat',
   bookings: 'bookings',
+  'business-reports': 'business-reports',
   orders: 'orders',
   catalog: 'catalog',
   'business-profile': 'business-profile',
@@ -105,6 +106,14 @@ const BUSINESS_TILES: (Omit<MenuTile, 'account'> & { module: BusinessModuleKey }
     icon: 'people-circle',
     section: 'tasks',
     href: '/(tabs)/business' as Href,
+  },
+  {
+    module: 'analytics',
+    key: 'business-reports',
+    title: 'Analytics & Reports',
+    icon: 'bar-chart',
+    section: 'tasks',
+    href: '/business/reports' as Href,
   },
   {
     module: 'bookings',

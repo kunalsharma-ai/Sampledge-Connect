@@ -42,6 +42,8 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['crm', 'crmContactId'],
   ['order', 'shopOrderId'],
   ['visit', 'serviceBookingId'],
+  // A Business section and what to open there: "reports:<id>", "support:<id>".
+  ['biz', 'businessTarget'],
   ['inbox', 'inboxConversationId'],
   ['note', 'knowledgeId'],
   ['project', 'projectId'],
@@ -92,6 +94,7 @@ export function notificationLink(data: NotificationTarget): string {
   set('crm', 'crmContactId');
   set('order', 'shopOrderId');
   set('visit', 'serviceBookingId');
+  set('biz', 'businessTarget');
   set('inbox', 'inboxConversationId');
   set('note', 'knowledgeId');
   set('project', 'projectId');
@@ -191,6 +194,7 @@ export function notificationTargetOf(
         | 'crmContactId'
         | 'shopOrderId'
         | 'serviceBookingId'
+        | 'businessTarget'
         | 'inboxConversationId'
         | 'knowledgeId'
         | 'projectId'
@@ -236,6 +240,7 @@ export function notificationTargetOf(
     'crmContactId',
     'shopOrderId',
     'serviceBookingId',
+    'businessTarget',
     'inboxConversationId',
     'knowledgeId',
     'projectId',

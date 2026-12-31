@@ -179,6 +179,8 @@ export class TenantDb {
       shops: this.db.collection<TenantCollections['shops']>('shops'),
       shop_orders: this.db.collection<TenantCollections['shop_orders']>('shop_orders'),
       booking_desks: this.db.collection<TenantCollections['booking_desks']>('booking_desks'),
+      business_reports:
+        this.db.collection<TenantCollections['business_reports']>('business_reports'),
       service_bookings:
         this.db.collection<TenantCollections['service_bookings']>('service_bookings'),
       web_widgets: this.db.collection<TenantCollections['web_widgets']>('web_widgets'),
@@ -795,6 +797,7 @@ export class TenantDb {
       booking_desks: c('booking_desks'),
       bookable_services: c('bookable_services'),
       service_bookings: c('service_bookings'),
+      business_reports: c('business_reports'),
       web_visitors: c('web_visitors'),
       inbox_agents: c('inbox_agents'),
       marketing_audiences: c('marketing_audiences'),

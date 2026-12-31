@@ -46,6 +46,7 @@ import {
   WebchatScreen,
   CatalogScreen,
   BookingsScreen,
+  ReportsScreen,
   OrdersScreen,
   CampaignsScreen,
   TeamStatusScreen,
@@ -437,6 +438,11 @@ const PANEL_W = { initial: 320, min: 280, max: 520 };
 
 const sumUnread = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a + b, 0);
 
+/** Business alerts name their part of Business: "reports:<id>" (notifyBusiness on the server). */
+const BUSINESS_TARGETS: Record<string, ModuleId> = {
+  reports: 'business-reports',
+};
+
 function useStoredBool(key: string, initial: boolean) {
   const [v, setV] = React.useState(initial);
   React.useEffect(() => {
@@ -598,6 +604,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [crmFocus, setCrmFocus] = React.useState<string | null>(null);
   const [orderFocus, setOrderFocus] = React.useState<string | null>(null);
   const [bookingFocus, setBookingFocus] = React.useState<string | null>(null);
+  const [businessFocus, setBusinessFocus] = React.useState<{ section: ModuleId; id: string }>();
+  const clearBusinessFocus = React.useCallback(() => setBusinessFocus(undefined), []);
+  const businessFocusOf = (id: ModuleId) =>
+    businessFocus?.section === id ? businessFocus.id : null;
   const clearOrderFocus = React.useCallback(() => setOrderFocus(null), []);
   const clearBookingFocus = React.useCallback(() => setBookingFocus(null), []);
   // Business → Campaigns opens a broadcast or workflow in its own screen.
@@ -1427,6 +1437,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
         setBookingFocus(n.serviceBookingId);
         return setModule('bookings');
       }
+      if (n.businessTarget) {
+        // "reports:<id>": the part of Business, and what to open there.
+        const [part, id] = n.businessTarget.split(':');
+        const section = BUSINESS_TARGETS[part ?? ''];
+        if (section) {
+          setBusinessFocus({ section, id: id ?? '' });
+          return setModule(section);
+        }
+      }
       if (n.crmContactId) setCrmFocus(n.crmContactId);
       return setModule('crm');
     }
@@ -1692,6 +1711,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         crmContactId: str('crmContactId'),
         shopOrderId: str('shopOrderId'),
         serviceBookingId: str('serviceBookingId'),
+        businessTarget: str('businessTarget'),
         inboxConversationId: str('inboxConversationId'),
         calendarEventId: str('calendarEventId'),
         calendarDate: str('calendarDate'),
@@ -3130,6 +3150,17 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               setBookingFocus(id);
                               setModule('bookings');
                             }}
+                          />
+                        ) : module === 'business-reports' &&
+                          navModules.some((m) => m.id === module) ? (
+                          <ReportsScreen
+                            focusId={businessFocusOf('business-reports')}
+                            onFocusHandled={clearBusinessFocus}
+                            onOpenSection={(id) =>
+                              navModules.some((m) => m.id === id)
+                                ? () => setModule(id as ModuleId)
+                                : undefined
+                            }
                           />
                         ) : module === 'bookings' && navModules.some((m) => m.id === module) ? (
                           <BookingsScreen

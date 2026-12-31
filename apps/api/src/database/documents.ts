@@ -33,6 +33,7 @@ import type {
 import type { BotFlow, BotReply, BotState, BotStatus, WebchatSettings } from '@sampledge/contracts';
 import type {
   BookingServiceItem,
+  BusinessSavedReport,
   BookingSettings,
   BookingStep,
   ServicePlace,
@@ -226,6 +227,7 @@ export interface TenantDoc {
     webhooks?: boolean;
     maxProducts?: number | null;
     maxServices?: number | null;
+    maxReports?: number | null;
     onlinePayments?: boolean;
   };
   businessReach?: { dailyMessages: number | null; everyone: boolean };
@@ -1290,6 +1292,7 @@ export interface NotificationDoc extends TenantOwned {
   crmContactId?: string | null;
   shopOrderId?: string | null;
   serviceBookingId?: string | null;
+  businessTarget?: string | null;
   inboxConversationId?: string | null;
   /** Knowledge Hub: the note, page or notebook to open. */
   knowledgeId?: string | null;
@@ -4566,6 +4569,15 @@ export interface ServiceBookingDoc extends TenantOwned {
   createdAt: Date;
   updatedAt: Date;
 }
+/** A saved report, and when it is sent by email (docs/business-reports.md). */
+export interface BusinessReportDoc
+  extends TenantOwned, Omit<BusinessSavedReport, 'id' | 'createdByName' | 'nextAt' | 'lastSentAt'> {
+  nextAt: Date | null;
+  lastSentAt: Date | null;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
 export interface ShopOrderDoc extends TenantOwned, OrderTotals {
   number: number;
   /** Made by the browser: pressing twice makes one order. */
@@ -5048,6 +5060,7 @@ export interface TenantCollections {
   booking_desks: BookingDeskDoc;
   bookable_services: BookableServiceDoc;
   service_bookings: ServiceBookingDoc;
+  business_reports: BusinessReportDoc;
   web_visitors: WebVisitorDoc;
   inbox_agents: InboxAgentDoc;
   journey_profiles: JourneyProfileDoc;
