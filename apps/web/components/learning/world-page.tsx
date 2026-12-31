@@ -62,7 +62,8 @@ export function WorldPage() {
     if (phone && (mode === 'dark' || mode === 'light')) setAppearance({ ...appearance, mode });
     setAt({
       phone,
-      hub: ([...LEARN_HUB_IDS, 'notes', 'languages'] as const).find((h) => h === q.get('hub')) ?? null,
+      hub:
+        ([...LEARN_HUB_IDS, 'notes', 'languages'] as const).find((h) => h === q.get('hub')) ?? null,
       // An older app can't ask for the page; then the hub works without the personal part.
       call: phone && q.get('me') === '1' ? phoneCall(phone) : null,
       globe: q.get('globe') !== '0',
