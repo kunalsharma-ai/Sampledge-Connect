@@ -78,6 +78,7 @@ const inbound = (text: string, at = AT): InboxMessage => ({
   createdAt: at,
   sentAt: null,
   bot: false,
+  auto: false,
   options: [],
 });
 

@@ -77,6 +77,13 @@ contact's stage, score and "Open in CRM".
 - **Timeline**: notes, calls, meetings, emails, follow-ups (with due time, done tick), plus
   automatic entries (created, stage, won/lost, owner, lifecycle).
 - **Follow-ups**: Overdue / Today / Upcoming for you.
+- **Birthday and anniversary** on people, used by the Automation trigger.
+- **Reports**: 30 days, 90 days or a year. New contacts, win rate, days to win, forecast by closing month
+  (value × the chance of the stage, set in Pipeline → Stages), sources with conversion, lost reasons,
+  team. A contact with two or more won deals is a repeat customer.
+- **Duplicates**: same email or phone. Merging moves deals, timeline, lists and messages to the one you
+  keep; a "no" to messages always wins over a "yes". It can't be undone.
+- **Export**: CSV of the contacts, Business managers only, on the web, written to the audit log.
 - Who can edit: anyone with the CRM module works on contacts and deals; only the owner, a
   manager (`business.manage`) or the creator can delete a contact; only managers change stages.
 

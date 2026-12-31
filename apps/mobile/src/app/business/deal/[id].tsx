@@ -1,4 +1,10 @@
-import { dealMoney, type CrmActivity, type CrmDeal, type PipelineView } from '@sampledge/contracts';
+import {
+  LOST_REASONS,
+  dealMoney,
+  type CrmActivity,
+  type CrmDeal,
+  type PipelineView,
+} from '@sampledge/contracts';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
@@ -20,24 +26,22 @@ export default function DealScreen() {
   );
   const p = useBusinessPath<PipelineView>('/v1/business/crm/pipeline', ['pipeline']);
   const [busy, setBusy] = useState(false);
+  const [losing, setLosing] = useState<string | null>(null);
   const deal = d.data;
   const stages = p.data?.stages ?? [];
 
-  const move = (stageId: string) => {
-    const to = stages.find((s) => s.id === stageId);
-    const send = (lostReason?: string) => {
-      setBusy(true);
-      act('PATCH', `/v1/business/crm/deals/${id}`, {
-        stageId,
-        ...(lostReason !== undefined ? { lostReason } : {}),
-      })
-        .then(d.reload)
-        .catch((e: Error) => Alert.alert('Couldn’t move the deal', e.message))
-        .finally(() => setBusy(false));
-    };
-    if (to?.kind === 'lost' && typeof Alert.prompt === 'function')
-      Alert.prompt('Why was it lost?', 'Optional', (reason) => send(reason ?? ''));
-    else send();
+  const move = (stageId: string, lostReason?: string) => {
+    if (!lostReason && stages.find((s) => s.id === stageId)?.kind === 'lost')
+      return setLosing(stageId);
+    setLosing(null);
+    setBusy(true);
+    act('PATCH', `/v1/business/crm/deals/${id}`, {
+      stageId,
+      ...(lostReason ? { lostReason } : {}),
+    })
+      .then(d.reload)
+      .catch((e: Error) => Alert.alert('Couldn’t move the deal', e.message))
+      .finally(() => setBusy(false));
   };
   const remove = () =>
     Alert.alert('Delete this deal?', 'Its timeline goes too.', [
@@ -108,6 +112,17 @@ export default function DealScreen() {
               />
             ))}
           </View>
+          {losing ? (
+            <View style={{ gap: space.xs, marginTop: space.sm }}>
+              <Text variant="label">Why was it lost?</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+                {LOST_REASONS.map((r) => (
+                  <Pill key={r} label={r} on={false} onPress={() => move(losing, r)} />
+                ))}
+                <Pill label="Cancel" on={false} onPress={() => setLosing(null)} />
+              </View>
+            </View>
+          ) : null}
           {deal.nextFollowUpAt ? (
             <Text variant="meta" tone="muted" style={{ marginTop: space.sm }}>
               Next follow-up {shortWhen(deal.nextFollowUpAt)}

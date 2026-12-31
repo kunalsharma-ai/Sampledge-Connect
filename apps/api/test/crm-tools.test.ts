@@ -67,7 +67,7 @@ it('weighs the pipeline, forecasts by month, and compares sources, reasons and t
   const lost = await deal(nina.id, 300, 'New Lead');
   await as(owner, 'PATCH', `${CRM}/deals/${lost.id}`, {
     stageId: stages.find((s) => s.kind === 'lost')!.id,
-    lostReason: 'Price',
+    lostReason: 'Price: twice the others',
   });
   const r = (await as<CrmReport>(owner, 'GET', `${CRM}/reports?days=90`)).body;
   expect(r.days).toBe(90);

@@ -197,6 +197,7 @@ export function timelineWithPending(
               createdAt: x.createdAt,
               sentAt: null,
               bot: false,
+              auto: false,
               options: [],
               pendingLocal: true as const,
               syncError: x.error,

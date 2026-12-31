@@ -23,6 +23,7 @@ import {
   shortWhen,
 } from '../../components/BusinessBits';
 import { ConnectivityBanner } from '../../components/Connectivity';
+import { CrmReports } from '../../components/CrmReports';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useBusinessAct, useBusinessMe, useBusinessPath } from '../../state/useBusiness';
@@ -32,7 +33,17 @@ import { BackToConnect } from '../../ui/AppHeader';
 import { withSection } from '../../ui/section';
 import { EmptyIcon } from '../../components/AnimatedLogo';
 
-type Tab = 'pipeline' | 'contacts' | 'follow_ups';
+/** The other Business sections, by name: one row that scrolls, however many there are. */
+const SECTIONS = [
+  { module: 'broadcasts', label: 'Broadcasts', path: '/business/broadcasts' },
+  { module: 'campaigns', label: 'Campaigns', path: '/business/campaigns' },
+  { module: 'automation', label: 'Automation', path: '/business/automation' },
+  { module: 'chatbot', label: 'Chatbot', path: '/business/chatbot' },
+  { module: 'webchat', label: 'Website Chat', path: '/business/webchat' },
+  { module: 'profile', label: 'Business profile', path: '/business/profile' },
+] as const;
+
+type Tab = 'pipeline' | 'contacts' | 'follow_ups' | 'reports';
 
 /**
  * Business → CRM on the phone (docs/business.md): the pipeline by stage, leads and contacts,
@@ -42,6 +53,7 @@ function BusinessHome() {
   const me = useBusinessMe();
   const crm = me.modules.includes('crm');
   const [tab, setTab] = useState<Tab>('pipeline');
+  const links = SECTIONS.filter((x) => me.modules.includes(x.module));
 
   return (
     <Screen>
@@ -52,68 +64,36 @@ function BusinessHome() {
             {crm ? 'CRM' : 'Business'}
           </Text>
         </View>
-        <View style={{ flexDirection: 'row', gap: space.xs }}>
-          {me.modules.includes('broadcasts') ? (
-            <IconButton
-              icon="megaphone-outline"
-              label="Broadcasts"
-              onPress={() => router.push('/business/broadcasts')}
-            />
-          ) : null}
-          {me.modules.includes('campaigns') ? (
-            <IconButton
-              icon="flag-outline"
-              label="Campaigns"
-              onPress={() => router.push('/business/campaigns')}
-            />
-          ) : null}
-          {me.modules.includes('automation') ? (
-            <IconButton
-              icon="git-branch-outline"
-              label="Automation"
-              onPress={() => router.push('/business/automation')}
-            />
-          ) : null}
-          {me.modules.includes('chatbot') ? (
-            <IconButton
-              icon="hardware-chip-outline"
-              label="Chatbot"
-              onPress={() => router.push('/business/chatbot')}
-            />
-          ) : null}
-          {me.modules.includes('webchat') ? (
-            <IconButton
-              icon="globe-outline"
-              label="Website Chat"
-              onPress={() => router.push('/business/webchat')}
-            />
-          ) : null}
-          {me.modules.includes('profile') ? (
-            <IconButton
-              icon="storefront-outline"
-              label="Business profile"
-              onPress={() => router.push('/business/profile')}
-            />
-          ) : null}
-          {crm ? (
-            <IconButton
-              icon="add"
-              filled
-              label={tab === 'pipeline' ? 'New deal' : 'New contact'}
-              onPress={() =>
-                router.push(tab === 'pipeline' ? '/business/deal/new' : '/business/contact/new')
-              }
-            />
-          ) : null}
-        </View>
+        {crm ? (
+          <IconButton
+            icon="add"
+            filled
+            label={tab === 'pipeline' ? 'New deal' : 'New contact'}
+            onPress={() =>
+              router.push(tab === 'pipeline' ? '/business/deal/new' : '/business/contact/new')
+            }
+          />
+        ) : null}
       </View>
       <ConnectivityBanner />
+      {links.length ? (
+        <PillRow label="Business sections" links>
+          {links.map((l) => (
+            <Pill
+              key={l.path}
+              label={l.label}
+              link
+              on={false}
+              onPress={() => router.push(l.path)}
+            />
+          ))}
+        </PillRow>
+      ) : null}
       {!me.loaded ? null : !crm ? (
         <View style={bs.empty}>
           <EmptyIcon icon="briefcase-outline" />
           <Text tone="muted" style={{ textAlign: 'center' }}>
-            Your workspace owner hasn’t given you the CRM. Business Inbox and the business profile
-            are in the bar below.
+            Your workspace owner hasn’t given you the CRM. Your other sections are above.
           </Text>
         </View>
       ) : (
@@ -130,8 +110,17 @@ function BusinessHome() {
               on={tab === 'follow_ups'}
               onPress={() => setTab('follow_ups')}
             />
+            <Pill label="Reports" on={tab === 'reports'} onPress={() => setTab('reports')} />
           </PillRow>
-          {tab === 'pipeline' ? <Pipeline /> : tab === 'contacts' ? <Contacts /> : <FollowUps />}
+          {tab === 'pipeline' ? (
+            <Pipeline />
+          ) : tab === 'contacts' ? (
+            <Contacts />
+          ) : tab === 'reports' ? (
+            <CrmReports />
+          ) : (
+            <FollowUps />
+          )}
         </>
       )}
     </Screen>
@@ -317,6 +306,15 @@ function Contacts() {
           />
         ))}
       </ScrollView>
+      {list.data?.counts.all ? (
+        <View style={{ alignSelf: 'flex-start' }}>
+          <Pill
+            label="Find duplicates"
+            on={false}
+            onPress={() => router.push('/business/duplicates')}
+          />
+        </View>
+      ) : null}
       {list.error && !list.data ? (
         <Text tone="danger">{list.error}</Text>
       ) : list.loading ? (

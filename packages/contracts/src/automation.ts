@@ -299,7 +299,10 @@ export const STEP_TYPES = [
 export type StepType = (typeof STEP_TYPES)[number];
 
 export const STEP_LABELS: Record<StepType, { label: string; hint: string }> = {
-  send: { label: 'Send a message', hint: 'WhatsApp, email or SMS template, with fallbacks' },
+  send: {
+    label: 'Send a message',
+    hint: 'SampConnect, WhatsApp, email or SMS template, with fallbacks',
+  },
   wait: { label: 'Wait', hint: 'Minutes, hours or days before the next step' },
   if: { label: 'If / else', hint: 'Split by the contact’s details or what they did' },
   update_contact: { label: 'Update the contact', hint: 'Lifecycle and tags' },

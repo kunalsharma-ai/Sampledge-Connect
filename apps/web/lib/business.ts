@@ -18,14 +18,17 @@ import type {
   CrmDeal,
   CrmDealInput,
   CrmDealPatch,
+  CrmDuplicateGroup,
   CrmFollowUps,
   CrmPersonRef,
+  CrmReport,
   CrmStage,
   PipelineView,
   SetBusinessPersonRequest,
   SetPipelineRequest,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
+import { API_URL } from './config';
 import { useAuth } from './auth';
 import { useEngineChange } from './engine';
 
@@ -69,6 +72,23 @@ export function useBusinessApi() {
         req<PipelineView>('GET', `/v1/business/crm/pipeline?${qs(q)}`),
       setStages: (body: SetPipelineRequest) =>
         req<CrmStage[]>('PUT', '/v1/business/crm/pipeline/stages', body),
+      reports: (days: number) => req<CrmReport>('GET', `/v1/business/crm/reports?days=${days}`),
+      duplicates: () => req<CrmDuplicateGroup[]>('GET', '/v1/business/crm/duplicates'),
+      merge: (keepId: string, mergeId: string) =>
+        req<CrmContactDetail>('POST', '/v1/business/crm/contacts/merge', { keepId, mergeId }),
+      /** The list as filtered, as a file. Business managers only. */
+      exportContacts: async (q: Record<string, string | undefined>) => {
+        const res = await fetch(`${API_URL}/v1/business/crm/contacts/export?${qs(q)}`, {
+          headers: { authorization: `Bearer ${await getAccessToken()}` },
+        });
+        if (!res.ok) throw new Error(`Export failed (${res.status})`);
+        const url = URL.createObjectURL(await res.blob());
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'contacts.csv';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
       createDeal: (body: CrmDealInput) => req<CrmDeal>('POST', '/v1/business/crm/deals', body),
       deal: (id: string) =>
         req<CrmDeal & { activities: CrmActivity[] }>('GET', `/v1/business/crm/deals/${enc(id)}`),

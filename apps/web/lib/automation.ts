@@ -1,12 +1,14 @@
 'use client';
 import * as React from 'react';
 import type {
+  BroadcastChannel,
   ChannelStatus,
   WorkflowInput,
   Workflow,
   WorkflowLogEntry,
   WorkflowRun,
   WorkflowTestResult,
+  WorkflowVersion,
 } from '@sampledge/contracts';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
@@ -14,13 +16,25 @@ import { useAuth } from './auth';
 const A = '/v1/business/automation';
 
 export interface AutomationOptions {
-  templates: { id: string; name: string; channel: 'whatsapp' | 'email' | 'sms'; ready: boolean }[];
-  audiences: { id: string; name: string; kind: 'list' | 'segment' }[];
+  templates: { id: string; name: string; channel: BroadcastChannel; ready: boolean }[];
+  audiences: { id: string; name: string; kind: 'list' | 'segment' | 'network' }[];
   stages: { id: string; name: string }[];
   team: { userId: string; displayName: string }[];
   broadcasts: { id: string; name: string }[];
   tags: string[];
   channels: ChannelStatus[];
+  chatbots: { id: string; name: string; options: string[] }[];
+  teams: { id: string; name: string }[];
+  /** People who can open the Business Inbox. */
+  agents: { userId: string; displayName: string }[];
+  workflows: { id: string; name: string; status: Workflow['status'] }[];
+  /** How many may be on at once (null = no limit) and how many are. */
+  maxActive: number | null;
+  active: number;
+  webhooks: boolean;
+  /** Managers only. */
+  webhookSecret: string | null;
+  everyoneAllowed: boolean;
 }
 
 export interface ContactWorkflowRun {
@@ -54,7 +68,13 @@ export function useAutomationApi() {
       pause: (id: string) => req<Workflow>('POST', `/workflows/${enc(id)}/pause`),
       test: (
         id: string,
-        b: { contactId: string; assumeReplied: boolean; assumeClicked: boolean },
+        b: {
+          contactId: string;
+          assumeReplied: boolean;
+          assumeClicked: boolean;
+          assumeFinished: boolean;
+          assumeAnswer: string;
+        },
       ) => req<WorkflowTestResult>('POST', `/workflows/${enc(id)}/test`, b),
       enrol: (id: string, b: { contactIds?: string[]; audienceId?: string | null }) =>
         req<{ entered: number; notEntered: Record<string, number> }>(
@@ -62,6 +82,9 @@ export function useAutomationApi() {
           `/workflows/${enc(id)}/enrol`,
           b,
         ),
+      versions: (id: string) => req<WorkflowVersion[]>('GET', `/workflows/${enc(id)}/versions`),
+      restore: (id: string, version: number) =>
+        req<Workflow>('POST', `/workflows/${enc(id)}/versions/${version}/restore`),
       runs: (id: string, status = '', page = 0) =>
         req<{ items: WorkflowRun[]; total: number }>(
           'GET',

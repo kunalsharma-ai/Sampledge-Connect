@@ -7,6 +7,10 @@ export interface AutomationOptions {
   stages: { id: string; name: string }[];
   team: { userId: string; displayName: string }[];
   broadcasts: { id: string; name: string }[];
+  chatbots: { id: string; name: string }[];
+  teams: { id: string; name: string }[];
+  agents: { userId: string; displayName: string }[];
+  workflows: { id: string; name: string }[];
 }
 
 export const useAutomationOptions = () =>
@@ -23,6 +27,11 @@ export function namesOf(o: AutomationOptions | undefined): AutomationNames {
     broadcasts: new Map(o?.broadcasts.map((x) => [x.id, x.name])),
     templates: new Map(o?.templates.map((x) => [x.id, x.name])),
     audiences: new Map(o?.audiences.map((x) => [x.id, x.name])),
-    people: new Map(o?.team.map((x) => [x.userId, x.displayName])),
+    people: new Map(
+      [...(o?.agents ?? []), ...(o?.team ?? [])].map((x) => [x.userId, x.displayName]),
+    ),
+    bots: new Map(o?.chatbots?.map((x) => [x.id, x.name])),
+    teams: new Map(o?.teams?.map((x) => [x.id, x.name])),
+    workflows: new Map(o?.workflows?.map((x) => [x.id, x.name])),
   };
 }

@@ -268,6 +268,38 @@ export const HELP_FAQS: readonly HelpFaq[] = [
     featureId: 'client-inbox',
   },
   {
+    id: 'automation-reply',
+    category: 'clients',
+    question: 'Can a workflow answer new enquiries for me?',
+    answer:
+      'Yes. In Business > Automation, start with “A new enquiry comes in”, then add “Write in their chat” and “Wait for them”. An If after it can give the chat to your team or create a follow-up.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'automation-versions',
+    category: 'clients',
+    question: 'How do I go back to an older version of a workflow?',
+    answer:
+      'Pause the workflow, open Versions and press Bring back. Nothing runs until you turn it on again.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'crm-duplicates',
+    category: 'clients',
+    question: 'How do I merge duplicate contacts?',
+    answer:
+      'Open Business > CRM & Leads > Leads & contacts and press Duplicates. Pick the one that stays and press Merge: deals, notes and lists move to it. This can’t be undone.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'crm-forecast',
+    category: 'clients',
+    question: 'How is the sales forecast worked out?',
+    answer:
+      'Each open deal counts for its value times the chance of its stage, in the month it should close. A Business manager sets the chances in Pipeline > Stages.',
+    featureId: 'client-inbox',
+  },
+  {
     id: 'inbox-notes',
     category: 'clients',
     question: 'Can clients see internal notes?',

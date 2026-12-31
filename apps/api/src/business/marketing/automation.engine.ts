@@ -250,6 +250,8 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
         return `Replied on ${e.channel ? CHANNEL_GUIDES[e.channel].label : 'a channel'}`;
       case 'unsubscribed':
         return `Opted out of ${e.channel ? CHANNEL_GUIDES[e.channel].label : 'messages'}`;
+      case 'wrote':
+        return 'Replied in their conversation';
       case 'enquiry':
         return `Wrote to you${e.provider ? ` (${CONNECTOR_CATALOG[e.provider].name})` : ''}`;
       case 'bot_option':

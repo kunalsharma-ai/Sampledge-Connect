@@ -530,8 +530,16 @@ function TimelineItem({
   return (
     <View style={{ alignItems: out ? 'flex-end' : 'flex-start' }}>
       <Text variant="meta" tone="subtle" style={{ marginBottom: 2, marginHorizontal: 4 }}>
-        {out ? (m.bot ? 'Chatbot' : m.authorId ? nameOf(m.authorId) : 'Agent') : clientName} ·{' '}
-        {clock(m.createdAt)}
+        {out
+          ? m.bot
+            ? m.auto
+              ? 'Automatic message'
+              : 'Chatbot'
+            : m.authorId
+              ? nameOf(m.authorId)
+              : 'Agent'
+          : clientName}{' '}
+        · {clock(m.createdAt)}
       </Text>
       <View
         style={[

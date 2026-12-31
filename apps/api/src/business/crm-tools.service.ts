@@ -5,6 +5,7 @@ import {
   LEAD_SOURCE_LABELS,
   LEAD_SOURCES,
   LIFECYCLE_LABELS,
+  LOST_REASONS,
   MergeContactsSchema,
   type CrmContactDetail,
   type CrmDuplicateGroup,
@@ -160,7 +161,9 @@ export class CrmToolsService {
 
     const reasons = new Map<string, number>();
     for (const d of lost) {
-      const reason = d.lostReason?.trim() || 'No reason given';
+      const said = d.lostReason?.trim() || 'No reason given';
+      // A note can follow one of the known reasons ("Price: ...").
+      const reason = LOST_REASONS.find((x) => said === x || said.startsWith(`${x}: `)) ?? said;
       reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
     }
 

@@ -36,6 +36,7 @@ export default function NewContactScreen() {
   const [title, setTitle] = useState('');
   const [email, setEmail] = useState(params.email ?? '');
   const [phone, setPhone] = useState(params.phone ?? '');
+  const [birthday, setBirthday] = useState('');
   const [source, setSource] = useState<LeadSource>(params.inboxClientId ? 'inbox' : 'manual');
   const [lifecycle, setLifecycle] = useState<LifecycleStage>('lead');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -48,6 +49,7 @@ export default function NewContactScreen() {
       title: title || null,
       emails: email.trim() ? [email.trim()] : [],
       phones: phone.trim() ? [phone.trim()] : [],
+      birthday: (kind === 'person' && birthday.trim()) || null,
       source,
       lifecycle: kind === 'company' ? 'customer' : lifecycle,
       inboxClientId: params.inboxClientId ?? null,
@@ -93,6 +95,16 @@ export default function NewContactScreen() {
           keyboardType="phone-pad"
           error={errors.phones}
         />
+        {kind === 'person' ? (
+          <FieldInput
+            label="Birthday (optional)"
+            value={birthday}
+            onChangeText={setBirthday}
+            placeholder="1990-04-23"
+            keyboardType="numbers-and-punctuation"
+            error={errors.birthday}
+          />
+        ) : null}
         {kind === 'person' ? (
           <>
             <Text variant="label" tone="muted">
