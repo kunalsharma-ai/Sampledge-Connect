@@ -8,6 +8,7 @@ import {
   settingsTabs,
   sideOf,
   tabsOf,
+  withGamingCenter,
   unifiedMenu,
 } from './modules';
 
@@ -233,5 +234,27 @@ describe('your own menu order (docs/navigation.md)', () => {
     expect(net.findIndex((m) => m.id === 'network-home')).toBeLessThan(
       net.findIndex((m) => m.id === 'games'),
     );
+  });
+});
+
+describe('Gaming Center: one entry for both halves (docs/gaming-center.md)', () => {
+  const pick = (...ids: string[]) => NETWORK_MODULES.filter((m) => ids.includes(m.id));
+
+  it('lists it once, and keeps both sections reachable', () => {
+    const list = withGamingCenter(pick('games', 'brain', 'people'));
+    expect(list.filter((m) => !m.hidden && m.id !== 'people').map((m) => [m.id, m.label])).toEqual([
+      ['games', 'Gaming Center'],
+    ]);
+    expect(navEntryOf('brain', list)).toBe('games');
+    expect(tabsOf('brain', list, () => true)).toEqual([]);
+    expect(withGamingCenter(list)).toEqual(list);
+  });
+
+  it('with only one half open, that one has the entry', () => {
+    expect(withGamingCenter(pick('brain')).map((m) => [m.label, !!m.hidden])).toEqual([
+      ['Gaming Center', false],
+    ]);
+    const locked = pick('games', 'brain').map((m) => ({ ...m, locked: m.id === 'games' }));
+    expect(withGamingCenter(locked).filter((m) => !m.hidden)).toHaveLength(2);
   });
 });

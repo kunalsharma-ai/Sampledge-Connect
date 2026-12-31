@@ -134,8 +134,8 @@ test('opens signed in, with the sections in their groups and no other menus', as
   const menu = isMobile ? page.getByRole('dialog') : page.getByTestId('connect-nav');
   for (const label of [
     ...['My Space', 'My Calendar', 'My Journey', 'Streaks & Rewards'],
-    ...['Avatar Studio', 'Celebration', 'Insights', 'Games'],
-    ...['Brain Arena', 'Knowledge Hub', 'My Notes', 'Discovery Hub', 'Network', 'Messages', 'Jobs'],
+    ...['Avatar Studio', 'Celebration', 'Insights', 'Gaming Center'],
+    ...['Knowledge Hub', 'My Notes', 'Discovery Hub', 'Network', 'Messages', 'Jobs'],
     'Community Posts',
   ])
     await expect(menu.getByRole('button', { name: label }).first()).toBeAttached();

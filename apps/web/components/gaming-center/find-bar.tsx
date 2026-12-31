@@ -32,7 +32,7 @@ export function FindBar({ division, onMore }: { division: Division; onMore: () =
               : void finder.find({ game: last ?? null, section: division })
           }
           disabled={finder.looking}
-          className="sc-match-cta inline-flex min-h-12 flex-1 items-center justify-center gap-2.5 rounded-full px-6 text-title font-medium outline-none transition focus-visible:ring-4 focus-visible:ring-white disabled:opacity-70 sm:flex-none"
+          className="sc-match-cta inline-flex min-h-12 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-label font-medium sm:gap-2.5 sm:px-6 sm:text-title outline-none transition focus-visible:ring-4 focus-visible:ring-white disabled:opacity-70 sm:flex-none"
           data-testid="find-opponent"
         >
           <Swords className="size-5 shrink-0" />

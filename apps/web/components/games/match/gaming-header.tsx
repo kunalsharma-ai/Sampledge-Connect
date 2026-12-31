@@ -82,7 +82,7 @@ function RateRing({ rate }: { rate: number | null }) {
   const id = React.useId().replace(/[^a-zA-Z0-9]/g, '');
   const len = 2 * Math.PI * 42;
   return (
-    <div className="relative size-24 shrink-0 sm:size-28" data-testid="gamer-rate">
+    <div className="relative size-20 shrink-0 sm:size-28" data-testid="gamer-rate">
       <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden>
         <defs>
           <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
@@ -114,7 +114,7 @@ function RateRing({ rate }: { rate: number | null }) {
         ) : null}
       </svg>
       <dl className="absolute inset-0 flex flex-col-reverse items-center justify-center">
-        <dt className="text-[11px] text-white/75">Win rate</dt>
+        <dt className="text-[10px] text-white/75 sm:text-[11px]">Win rate</dt>
         <dd className="text-title font-medium leading-tight">
           {rate === null ? (
             '–'
@@ -148,8 +148,9 @@ export function GamingHeader({
   className?: string;
 }) {
   const me = useMyGaming();
-  if (!me)
-    return <div className="sc-gamer h-[27rem] animate-pulse rounded-3xl sm:h-64" aria-hidden />;
+  // `self` comes with this version of the server: during an update the card waits.
+  if (!me?.self)
+    return <div className="sc-gamer h-72 animate-pulse rounded-3xl sm:h-64" aria-hidden />;
   const rank = me.card[section];
   const mine = me.ranks[section];
   const place = me[section].place;
@@ -246,8 +247,8 @@ export function GamingHeader({
       aria-label={`My gaming card, ${section === 'games' ? 'Your Games' : 'Brain Arena'}`}
       data-testid="gaming-header"
     >
-      <div className="grid items-center gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_auto] md:gap-5">
-        <div className="flex min-w-0 flex-col gap-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_auto] md:gap-5">
+        <div className="col-span-2 flex min-w-0 flex-col gap-2 md:col-span-1">
           {onOpen ? (
             <button
               type="button"
@@ -273,11 +274,11 @@ export function GamingHeader({
           </dl>
         </div>
         <div
-          className="flex min-w-0 items-center gap-3 rounded-2xl bg-white/[0.07] px-3 py-2 ring-1 ring-white/10"
+          className="flex min-w-0 items-center gap-2 rounded-2xl bg-white/[0.07] px-2 py-2 sm:gap-3 sm:px-3 ring-1 ring-white/10"
           data-testid="gamer-rank"
         >
           <span className="sc-gamer-emblem">
-            <Emblem system={section} art={rank.art} size={76} />
+            <Emblem system={section} art={rank.art} size={76} className="max-sm:!size-[52px]" />
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-meta text-white/70">My rank</span>
@@ -298,13 +299,15 @@ export function GamingHeader({
             <span className="mt-1 block text-meta text-white/75">
               {waiting
                 ? `${near?.done ?? 0} of ${placement} rated matches`
-                : `Rating ${mine.rating.toLocaleString('en-IN')}`}
+                : mine.rating
+                  ? `Rating ${mine.rating.toLocaleString('en-IN')}`
+                  : 'Play a round to get your rating'}
             </span>
           </span>
         </div>
         <div className="flex items-center justify-center gap-4 md:justify-end">
           <RateRing rate={winRate} />
-          <div className="min-w-0">
+          <div className="hidden min-w-0 sm:block">
             <div className="text-meta text-white/70">Last matches</div>
             {form.length ? (
               <ol className="mt-1.5 flex gap-1" data-testid="gamer-form">
@@ -331,17 +334,18 @@ export function GamingHeader({
         </div>
       </div>
       <dl
+        tabIndex={0}
+        aria-label="My numbers"
         className={cn(
-          'mt-3 grid gap-px overflow-hidden rounded-2xl bg-white/10 ring-1 ring-white/10 sm:mt-4',
-          section === 'brain'
-            ? 'grid-cols-2 min-[420px]:grid-cols-5 xl:grid-cols-10'
-            : 'grid-cols-[repeat(auto-fit,minmax(6.4rem,1fr))]',
+          // On a phone one row to swipe, so the games are near.
+          'scrollbar-none mt-3 flex snap-x gap-px overflow-x-auto rounded-2xl bg-white/10 ring-1 ring-white/10 sm:mt-4 sm:grid sm:overflow-hidden',
+          section === 'brain' ? 'sm:grid-cols-5 xl:grid-cols-10' : 'sm:grid-cols-7',
         )}
       >
         {stats.map((x) => (
           <div
             key={x.id}
-            className="sc-gamer-stat flex min-w-0 flex-col items-center justify-start px-1.5 py-2.5 text-center"
+            className="sc-gamer-stat flex min-w-[5.4rem] flex-1 snap-start flex-col items-center px-1.5 py-2.5 text-center sm:min-w-0"
             data-kind={x.id}
             data-testid={`gamer-${x.id}`}
           >

@@ -26,6 +26,8 @@ import { CenterCard } from './game-card';
 import './gaming-center.css';
 
 const PAGE = 24;
+/** What was searched for stays while a game is open. */
+const kept: Partial<Record<Division, CenterFilter>> = {};
 
 /**
  * Search, filters and shelves of one division (docs/gaming-center.md → Play). The search comes
@@ -49,7 +51,9 @@ export function Browse({
   onPlay: (g: HubGame) => void;
   children?: React.ReactNode;
 }) {
-  const [f, setF] = React.useState<CenterFilter>(NO_CENTER_FILTER);
+  const [f, setFilter] = React.useState<CenterFilter>(kept[division] ?? NO_CENTER_FILTER);
+  const setF: typeof setFilter = (next) =>
+    setFilter((x) => (kept[division] = typeof next === 'function' ? next(x) : next));
   const [shown, setShown] = React.useState(PAGE);
   const set = (p: Partial<CenterFilter>) => {
     setF((x) => ({ ...x, ...p }));

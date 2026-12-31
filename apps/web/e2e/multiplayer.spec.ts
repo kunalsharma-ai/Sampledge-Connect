@@ -478,7 +478,10 @@ for (const section of ['games', 'brain'] as const)
       person(browser, 'Ana', isMobile),
       person(browser, 'Bo', isMobile),
     ]);
-    await Promise.all([a, b].map((p) => p.goto(`/app?s=${section}`)));
+    for (const p of [a, b]) {
+      await p.goto(`/app?s=${section}`);
+      await p.getByTestId('center-tournaments').click();
+    }
     const cup = (p: Page) => p.getByTestId('cup-score');
     const count = async () => Number(/(\d+) players?/.exec(await cup(a).innerText())?.[1]);
     await cup(a).getByRole('button', { name: 'Sign up' }).click();
@@ -493,7 +496,7 @@ for (const section of ['games', 'brain'] as const)
     await expect(page.getByText('Bo Demo')).toHaveCount(0);
     await page.getByRole('button', { name: 'Play now' }).click();
     await expect(
-      section === 'brain' ? a.getByTestId('brain-play') : a.getByRole('dialog'),
+      section === 'brain' ? a.getByTestId('brain-play') : a.getByTestId('game-detail'),
     ).toBeVisible();
     await Promise.all([a, b].map((p) => p.context().close()));
   });
@@ -508,6 +511,7 @@ test('a cup of one’s own: sign up, play, and both see the same standings', asy
   ]);
   const name = `Sums ${randomUUID().replace(/\d/g, 'x').slice(0, 13)}`;
   await a.goto('/app?s=brain');
+  await a.getByTestId('center-tournaments').click();
   await a.getByTestId('cup-score').getByRole('button', { name: 'Standings' }).click();
   await a.getByRole('button', { name: 'All tournaments' }).click();
   await a.getByRole('button', { name: 'New tournament' }).click();
@@ -520,6 +524,7 @@ test('a cup of one’s own: sign up, play, and both see the same standings', asy
   await a.getByRole('button', { name: 'Sign up' }).click();
 
   await b.goto('/app?s=brain');
+  await b.getByTestId('center-tournaments').click();
   await b.getByTestId('cup-score').getByRole('button', { name: 'Standings' }).click();
   await b.getByRole('button', { name: 'All tournaments' }).click();
   await b.getByRole('button', { name: new RegExp(name) }).click();

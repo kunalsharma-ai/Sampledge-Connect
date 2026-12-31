@@ -222,7 +222,7 @@ export function GameDetail({
         className="relative overflow-hidden rounded-3xl text-white shadow-lg"
         style={{ background: `linear-gradient(120deg, ${look.from}, ${look.to})` }}
       >
-        <div className="absolute inset-y-0 right-0 w-full opacity-60 sm:w-[56%] sm:opacity-100 sm:[mask-image:linear-gradient(to_right,transparent,black_35%)]">
+        <div className="absolute inset-y-0 right-0 w-[70%] opacity-40 [mask-image:linear-gradient(to_right,transparent,black_60%)] sm:w-[56%] sm:opacity-100 sm:[mask-image:linear-gradient(to_right,transparent,black_35%)]">
           <GameArt game={g} />
         </div>
         <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/45 to-transparent" />

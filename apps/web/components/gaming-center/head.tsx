@@ -80,7 +80,7 @@ export function CenterHead({
   const divisions = DIVISIONS.filter((d) => onDivision || d.id === division);
   return (
     <header className="flex flex-col gap-4" data-testid="gaming-center">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 max-sm:-mb-1">
         <h1 className="font-display text-headline font-medium text-text">{GAMING_CENTER}</h1>
         <div className="flex flex-wrap items-center gap-2">
           <PointsNote />
@@ -88,7 +88,8 @@ export function CenterHead({
             type="button"
             onClick={onProfile}
             data-testid="open-gaming-profile"
-            className="inline-flex min-h-9 items-center gap-2 rounded-full border border-border bg-surface px-3.5 text-label text-text hover:border-accent"
+            // On a phone the card right below opens it.
+            className="hidden min-h-9 items-center gap-2 rounded-full border border-border bg-surface px-3.5 text-label text-text hover:border-accent sm:inline-flex"
           >
             <IdCard className="size-4 text-accent" aria-hidden /> My Gaming Profile
           </button>
@@ -183,7 +184,7 @@ export function CenterHead({
               }}
               data-testid={`center-${t.id}`}
               className={cn(
-                'relative flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-[11px] transition-colors sm:flex-row sm:gap-2 sm:text-label',
+                'relative flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0 text-[10px] tracking-tight sm:tracking-normal transition-colors sm:flex-row sm:gap-2 sm:text-label',
                 on ? 'text-accent-fg' : 'text-text-muted hover:text-text',
               )}
             >

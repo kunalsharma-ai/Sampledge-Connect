@@ -290,7 +290,7 @@ export function WalletButton({ className }: { className?: string }) {
         data-testid="open-wallet"
         onClick={() => setOpen(true)}
         className={cn(
-          'inline-flex min-h-9 items-center gap-2 rounded-full bg-[#053b3c] py-1 pe-3.5 ps-1.5 text-label font-bold text-white ring-1 ring-white/40 hover:bg-[#0a5a55] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
+          'inline-flex min-h-9 items-center gap-2 rounded-full bg-[#053b3c] py-1 pe-3.5 ps-1.5 text-label font-medium text-white ring-1 ring-white/40 hover:bg-[#0a5a55] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white',
           className,
         )}
       >
