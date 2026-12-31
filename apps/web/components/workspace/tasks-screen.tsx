@@ -32,7 +32,7 @@ import {
   type TaskStatus,
   type UpdateTaskRequest,
 } from '@sampledge/contracts';
-import { Button, Input, cn, useToast, ZonePanel } from '@sampledge/ui';
+import { Button, Input, cn, useToast, ZonePanel, LogoLoader } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import {
   isActiveTask,
@@ -848,7 +848,7 @@ export function TasksScreen({
           ) : section === 'reports' ? (
             <ReportsView me={me} directory={directory} boards={boards} />
           ) : current?.items === null ? (
-            <p className="py-16 text-center text-label text-text-subtle">Loading…</p>
+            <LogoLoader label="Loading…" />
           ) : view === 'board' ? (
             <div className="pt-2">
               <BoardView {...viewProps} showDone={showDone} />

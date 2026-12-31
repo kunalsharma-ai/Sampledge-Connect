@@ -38,12 +38,17 @@ import { useNetworkConfig, useNetworkOptional } from '@/lib/network';
 import { useConnect } from '@/lib/connect';
 import { openJobs } from '@/lib/jobs';
 import { ConfirmDialog } from '../games/confirm-dialog';
-import { ShareProfileDialog } from '../profile/share-profile';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { MainAction, useAct } from './connect';
 import { CardCover, usePersonStyle } from './person-style';
 import { ReportDialog } from './report-dialog';
 import { errorText } from './ui';
+import dynamic from 'next/dynamic';
+
+const ShareProfileDialog = dynamic(
+  () => import('../profile/share-profile').then((m) => m.ShareProfileDialog),
+  { ssr: false },
+);
 
 /** How one person looks in every list of the Network (docs/network.md → Cards). */
 

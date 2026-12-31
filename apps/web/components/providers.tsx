@@ -10,6 +10,7 @@ import { ClientErrorReporter } from './error-boundary';
 import { Preferences } from './preferences';
 import { SecurityLayer } from './security/security-layer';
 import { SafetyLayer } from './safety/safety-layer';
+import { MotionRest } from './motion-rest';
 import { SelectAllManager } from './select-all';
 import { WebI18nProvider } from '@/lib/i18n';
 
@@ -35,6 +36,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
               </AuthProvider>
               <AutoTooltips />
               <SelectAllManager />
+              <MotionRest />
               <BrokenImages />
             </ToastProvider>
           </TooltipProvider>

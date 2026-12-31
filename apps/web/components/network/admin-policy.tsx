@@ -45,7 +45,15 @@ export function NetworkPolicyTab() {
 
   if (!view || !draft)
     return error ? (
-      <StateView state="error" description={error} />
+      <StateView
+        state="error"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
     ) : (
       <StateView state="loading" title="Loading network policy" />
     );

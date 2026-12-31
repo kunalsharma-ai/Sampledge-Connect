@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { useNear } from '@/lib/near';
 import { Star } from 'lucide-react';
 import {
   CATEGORY_LOOKS,
@@ -23,10 +24,12 @@ import './games.css';
 /** The card picture of a game: its category look plus a small picture of how it plays. */
 export function GameArt({ game, className }: { game: HubGame; className?: string }) {
   const look = CATEGORY_LOOKS[game.category];
-  const art = React.useMemo(() => gameArt3d(game), [game]);
+  // About 250 shapes each: only the pictures around the screen are drawn.
+  const [box, near] = useNear<SVGSVGElement>();
   const id = `ga-${game.id}`;
   return (
     <svg
+      ref={box}
       viewBox="0 0 160 100"
       preserveAspectRatio="xMidYMid slice"
       className={cn('block size-full', className)}
@@ -39,14 +42,23 @@ export function GameArt({ game, className }: { game: HubGame; className?: string
         </linearGradient>
       </defs>
       <rect width="160" height="100" fill={`url(#${id})`} />
+      {near ? <Picture game={game} /> : null}
+    </svg>
+  );
+}
+
+const Picture = React.memo(function Picture({ game }: { game: HubGame }) {
+  const art = React.useMemo(() => gameArt3d(game), [game]);
+  return (
+    <>
       <g className="sc-game-wall">{art.back.map(drawShape)}</g>
       <g className="sc-game-art">
         <Sides shapes={art.side} depth={art.depth} />
         {art.front.map(drawShape)}
       </g>
-    </svg>
+    </>
   );
-}
+});
 
 /** The shadow and the thickness of a picture: its own shapes, darker and a little lower. */
 function Sides({ shapes, depth }: { shapes: ArtShape[]; depth: readonly number[] }) {
@@ -228,7 +240,7 @@ export function GameCard({
         <div className={cn('relative w-full overflow-hidden', size === 'lg' ? 'h-40' : 'h-28')}>
           <GameArt game={g} />
           <span className="sc-game-shine" aria-hidden />
-          <span className="absolute left-2 top-2 rounded-full bg-black/30 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
+          <span className="absolute left-2 top-2 rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-semibold text-white">
             {cardLabel(g)}
           </span>
           {badge ? (
@@ -236,7 +248,7 @@ export function GameCard({
               {badge}
             </span>
           ) : null}
-          <span className="absolute bottom-2 right-2 rounded-full bg-black/30 px-2 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
+          <span className="absolute bottom-2 right-2 rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-semibold text-white">
             ⏱ {g.minutes}
           </span>
         </div>
@@ -271,7 +283,7 @@ export function GameCard({
           aria-label={
             favourite ? `Remove ${g.title} from favourites` : `Add ${g.title} to favourites`
           }
-          className="absolute right-2 top-2 grid size-8 place-items-center rounded-full bg-black/30 text-white backdrop-blur-sm transition hover:scale-110 hover:bg-black/45"
+          className="absolute right-2 top-2 grid size-8 place-items-center rounded-full bg-black/45 text-white transition hover:scale-110 hover:bg-black/45"
           data-testid={`fav-${g.id}`}
         >
           <Star className={cn('size-4', favourite && 'fill-amber-300 text-amber-300')} />

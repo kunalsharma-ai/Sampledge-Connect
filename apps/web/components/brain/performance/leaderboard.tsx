@@ -8,7 +8,7 @@ import {
   type PerfBoardPeriod,
   type PerfBoardScope,
 } from '@sampledge/contracts';
-import { Avatar, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
+import { Button, Avatar, StateView, cn, useToast, PersonLink } from '@sampledge/ui';
 import { rankStep } from '@/lib/player-ranks';
 import { useBrainPerfApi, useBrainPerfLive } from '@/lib/brain-performance';
 import { Section } from './parts';
@@ -181,7 +181,16 @@ export function PerfLeaderboard({ me, onPrefs }: { me: BrainPerfMe; onPrefs: () 
       </div>
 
       {error ? (
-        <StateView state="error" title="Couldn't load the leaderboard" description={error} />
+        <StateView
+          state="error"
+          title="Couldn't load the leaderboard"
+          description={error}
+          action={
+            <Button size="sm" variant="secondary" onClick={() => void reload()}>
+              Try again
+            </Button>
+          }
+        />
       ) : null}
       {!data && !error ? <StateView state="loading" title="Loading…" /> : null}
       {data && !data.entries.length ? (

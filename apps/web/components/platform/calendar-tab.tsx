@@ -76,7 +76,16 @@ export function CalendarTab({ online }: { online: boolean }) {
 
   if (error)
     return (
-      <StateView state="error" title="Couldn’t load the global calendar" description={error} />
+      <StateView
+        state="error"
+        title="Couldn’t load the global calendar"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
     );
   if (!view || !draft) return <StateView state="loading" />;
   const run = async (fn: () => Promise<unknown>, done: string) => {

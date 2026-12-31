@@ -7,7 +7,7 @@ import * as React from 'react';
 import { Camera, Dices } from 'lucide-react';
 import { LUDO_GOAL } from '@sampledge/contracts';
 import { ludoBoard, type BoardView, type LudoBoardState } from '@sampledge/game-boards';
-import { Button, cn } from '@sampledge/ui';
+import { Button, cn, LogoSpinner } from '@sampledge/ui';
 import { useGameMuted } from '@/lib/shortcuts';
 import { useBoardKeys } from './canvas-board';
 import { LookSwitch, useGameLook } from './look-picker';
@@ -86,7 +86,7 @@ export default function LudoBoard({
         {!ready ? (
           <div className="absolute inset-0 grid place-items-center text-white/80">
             <div className="flex flex-col items-center gap-2">
-              <div className="size-10 animate-spin rounded-full border-4 border-white/20 border-t-amber-300" />
+              <LogoSpinner className="size-10" />
               <span className="text-meta">Setting the board…</span>
             </div>
           </div>

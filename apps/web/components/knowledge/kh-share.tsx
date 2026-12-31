@@ -9,7 +9,17 @@ import {
   type KhShareTarget,
   type KhShares,
 } from '@sampledge/contracts';
-import { Avatar, Button, Dialog, DialogContent, Input, Switch, cn, useToast } from '@sampledge/ui';
+import {
+  Avatar,
+  Button,
+  Dialog,
+  DialogContent,
+  Input,
+  Switch,
+  cn,
+  useToast,
+  LogoLoader,
+} from '@sampledge/ui';
 import { useKhApi } from '@/lib/knowledge';
 import { avatarUrl } from '../workspace/helpers';
 
@@ -366,7 +376,7 @@ export function ShareDialog({
               ) : null}
             </section>
           ) : !error ? (
-            <p className="text-label text-text-muted">Loading…</p>
+            <LogoLoader label="Loading…" size="sm" row />
           ) : null}
           {data && item.role !== 'owner' && data.shares.length ? (
             <Button

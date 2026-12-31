@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { useAgain } from '@/lib/again';
 import { Search } from 'lucide-react';
 import {
   ALL_TIME_BOARDS,
@@ -26,9 +27,10 @@ function useBoard(q: Query | null) {
   const [data, setData] = React.useState<StreakLeaderboard | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const key = JSON.stringify(q);
+  const again = useAgain();
   React.useEffect(() => {
     let live = true;
-    setData(null);
+    if (!again(key)) setData(null);
     setError(null);
     if (!key || key === 'null') return;
     api
@@ -38,7 +40,7 @@ function useBoard(q: Query | null) {
     return () => {
       live = false;
     };
-  }, [api, key]);
+  }, [api, key, again]);
   return { data, error };
 }
 

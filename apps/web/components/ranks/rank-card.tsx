@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { WaitingSpace } from '../waiting-space';
 import { ChevronRight } from 'lucide-react';
 import {
   RANK_SYSTEM_TITLE,
@@ -44,7 +45,7 @@ export function PlayerRankCard({
   const own = useMyRanks();
   const data = given ?? own;
   const [open, setOpen] = React.useState(false);
-  if (!data) return null;
+  if (!data) return <WaitingSpace className="h-[300px] w-full rounded-3xl sm:h-[144px]" />;
   const me: MyRank = data[system];
   const ladder = data.rules[system];
   const step = ladder[me.rank - 1]!;

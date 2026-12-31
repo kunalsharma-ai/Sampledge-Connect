@@ -11,6 +11,7 @@ import {
 } from '@sampledge/contracts';
 import { Button, StateView, cn, useToast } from '@sampledge/ui';
 import { isNetworkSession, useAuth } from '@/lib/auth';
+import { useAvatarMotion } from '@/lib/avatar';
 import { useShownAvatarApi, useShownList } from '@/lib/shown-avatars';
 import { Chip, Row, focus } from '../look/parts';
 import { ReportDialog } from '../network/report-dialog';
@@ -90,7 +91,19 @@ function Everyone({ view }: { view: View }) {
       setBusy(false);
     }
   };
-  if (error) return <StateView state="error" title="The gallery didn’t load" description={error} />;
+  if (error)
+    return (
+      <StateView
+        state="error"
+        title="The gallery didn’t load"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
+    );
   if (!data) return <Loading />;
   if (!data.items.length)
     return (
@@ -140,6 +153,7 @@ export function ShownCard({ a, quiet }: { a: ShownAvatar; quiet?: boolean }) {
   const api = useShownAvatarApi();
   const { toast } = useToast();
   const { openParts, previewProfile, available } = useProfileViewer();
+  const motion = useAvatarMotion();
   const network = isNetworkSession(useAuth().session);
   const [like, setLike] = React.useState({ on: a.liked, n: a.likes });
   const [report, setReport] = React.useState(false);
@@ -162,7 +176,7 @@ export function ShownCard({ a, quiet }: { a: ShownAvatar; quiet?: boolean }) {
       aria-label={a.name}
     >
       <div className="relative">
-        <ShownPicture parts={a} />
+        <ShownPicture parts={a} auto={motion} />
         {a.sound ? <SoundButton sound={a.sound} className="absolute end-2 top-2" /> : null}
       </div>
       <div className="px-3 pb-2 pt-2">
@@ -245,6 +259,7 @@ function Mine() {
   const api = useShownAvatarApi();
   const { toast } = useToast();
   const { openParts, openShare, openCharacter } = useProfileViewer();
+  const motion = useAvatarMotion();
   const { data, error } = useShownList(api.mine);
   const [sure, setSure] = React.useState<string | null>(null);
   const file = React.useRef<HTMLInputElement>(null);
@@ -301,7 +316,7 @@ function Mine() {
               data-testid="my-shown-avatar"
             >
               <div className="relative">
-                <ShownPicture parts={a} />
+                <ShownPicture parts={a} auto={motion} />
                 {a.sound ? <SoundButton sound={a.sound} className="absolute end-2 top-2" /> : null}
               </div>
               <div className="px-3 pb-2 pt-2">

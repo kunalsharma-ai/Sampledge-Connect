@@ -8,7 +8,7 @@ import {
   type SafetyPrivacy,
 } from '@sampledge/contracts';
 import { useT } from '@sampledge/i18n/react';
-import { Avatar, Button, Card, Switch, cn, useToast } from '@sampledge/ui';
+import { Avatar, Button, Card, Switch, cn, useToast, LogoLoader } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { isConnect } from '@/lib/connect-mode';
 import { useMySafety, useMySafetyActions } from '@/lib/my-safety';
@@ -37,7 +37,7 @@ export function MySafetyPanel() {
   const { setBlocked, savePrivacy, act } = useMySafetyActions();
   const { toast } = useToast();
   const [busy, setBusy] = React.useState<string | null>(null);
-  if (!s) return <p className="mt-6 text-meta text-text-muted">{t('Loading…')}</p>;
+  if (!s) return <LogoLoader label={t('Loading…')} size="sm" row className="mt-6" />;
   const run = async (key: string, done: string | null, fn: () => Promise<unknown>) => {
     setBusy(key);
     try {

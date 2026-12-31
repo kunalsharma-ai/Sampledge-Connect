@@ -28,7 +28,7 @@ import {
   type KhListView,
   type KhPolicy,
 } from '@sampledge/contracts';
-import { Button, Input, cn, useToast } from '@sampledge/ui';
+import { Button, Input, cn, useToast, LogoLoader } from '@sampledge/ui';
 import { useFeatureShown } from '@/lib/features';
 import { relativeTime, useKh, useKhApi, useKhCache, useKhUnsent } from '@/lib/knowledge';
 import { ConfirmDialog } from '../games/confirm-dialog';
@@ -590,7 +590,7 @@ export function ItemsView({
           </ul>
         )
       ) : loading ? (
-        <p className="text-label text-text-muted">Loading…</p>
+        <LogoLoader label="Loading…" size="sm" row />
       ) : (
         <EmptyState
           title={filtered ? 'Nothing matches' : empty.title}

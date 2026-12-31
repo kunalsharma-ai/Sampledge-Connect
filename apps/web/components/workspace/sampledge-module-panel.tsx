@@ -26,7 +26,7 @@ import {
   type WebhookEventType,
   type WebhookSubscription,
 } from '@sampledge/contracts';
-import { Badge, Button, Field, Input, cn, useToast } from '@sampledge/ui';
+import { Badge, Button, Field, Input, cn, useToast, LogoLoader } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { relativeShort } from './helpers';
@@ -527,7 +527,7 @@ function ActivityTab({ m, api, online }: { m: SampledgeModule; api: Api; online:
         {error}
       </p>
     );
-  if (!data) return <p className="text-meta text-text-subtle">Loading…</p>;
+  if (!data) return <LogoLoader label="Loading…" size="sm" row />;
   if (!data.length)
     return (
       <Empty>
@@ -717,7 +717,7 @@ function OutboundTab({
         {error}
       </p>
     );
-  if (!data) return <p className="text-meta text-text-subtle">Loading…</p>;
+  if (!data) return <LogoLoader label="Loading…" size="sm" row />;
   return (
     <div className="flex flex-col gap-3">
       <p className="text-meta text-text-subtle">
@@ -976,7 +976,7 @@ function WebhooksTab({ m, api, online }: { m: SampledgeModule; api: Api; online:
               </div>
               {open === w.subscriptionId ? (
                 deliveries === null ? (
-                  <p className="mt-2 text-meta text-text-subtle">Loading…</p>
+                  <LogoLoader label="Loading…" size="sm" row className="mt-2" />
                 ) : deliveries.length === 0 ? (
                   <p className="mt-2 text-meta text-text-subtle">No deliveries yet.</p>
                 ) : (

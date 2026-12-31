@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { WaitingSpace } from '../waiting-space';
 import { ChevronRight } from 'lucide-react';
 import {
   BRAIN_CATEGORY_BY_ID,
@@ -44,10 +45,13 @@ export function RankCard({
   className?: string;
 }) {
   const nav = useRankingsNav();
-  const { data } = useRanking(nav ? `card ${board} ${game ?? ''} ${skill ?? ''}` : null, (api) =>
-    api.card({ board, game, skill }),
+  const { data, error } = useRanking(
+    nav ? `card ${board} ${game ?? ''} ${skill ?? ''}` : null,
+    (api) => api.card({ board, game, skill }),
   );
-  if (!nav || !data) return null;
+  if (!nav || error) return null;
+  if (!data)
+    return <WaitingSpace className={cn('h-[191px] w-full rounded-3xl sm:h-[125px]', className)} />;
   const info = RANKING_INFO[board];
   const what = skill
     ? (BRAIN_CATEGORY_BY_ID[skill as BrainCategoryId]?.short ?? info.title)
