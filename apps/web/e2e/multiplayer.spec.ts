@@ -877,8 +877,8 @@ test('full view: chosen before the game, for a game alone, a brain game and a ma
   ]);
   const full = a.locator('[data-play-full]');
   await a.goto('/app?s=games');
-  await a.getByTestId('games-search').fill('Sudoku');
-  await a.getByTestId('game-tile-sudoku').first().click();
+  await a.getByTestId('games-search').fill('Quick Tap');
+  await a.getByTestId('game-tile-quicktap').first().click();
   await expect(a.getByTestId('play-view-normal')).toBeChecked();
   await a.getByTestId('play-view-full').click();
   await a.getByTestId('play-now').click();
