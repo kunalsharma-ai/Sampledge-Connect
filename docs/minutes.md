@@ -47,7 +47,12 @@ is written to the audit log (`conversation.export`) with format and range.
 
 Admins choose who can export (**Recordings › Settings & backup › Minutes and chat export**):
 everyone in the conversation (default), conversation owners and moderators, organization admins
-only, or nobody. Guests can never export.
+only, or nobody. Guests of an organization can never export.
+
+In the SampConnect Network (also inside the panels) both people in a direct chat, and the members of
+a group, can export it; nobody else can. An export holds what that person sees in the chat: messages
+they deleted for themselves, cleared or that disappeared are left out, and a temporary message shows
+only its kind.
 
 ## Multilingual transcripts
 

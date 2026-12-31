@@ -71,7 +71,7 @@ export const CONNECT_GROUPS = {
 
 /**
  * The features of SampConnect members have. Everything else (calls, voice notes, files, GIFs,
- * groups, posting, live, invitations, exports…) is off and hidden, also when it is added later.
+ * groups, posting, live, invitations…) is off and hidden, also when it is added later.
  */
 export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'messaging.chat',
@@ -82,6 +82,8 @@ export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'messaging.read_receipts',
   'messaging.presence',
   'messaging.search',
+  // Downloading one's own chat. No other export, and no way to send a file.
+  'messaging.export',
   'messaging.stickers',
   'messaging.greetings',
   'messaging.polls',
