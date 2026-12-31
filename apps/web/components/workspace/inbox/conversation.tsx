@@ -626,7 +626,9 @@ function TimelineRow({
       <div className="max-w-[78%]">
         <div className="mb-0.5 text-right text-meta text-text-subtle">
           {m.bot
-            ? 'Chatbot'
+            ? m.auto
+              ? 'Automatic message'
+              : 'Chatbot'
             : m.authorId === me
               ? 'You'
               : m.authorId

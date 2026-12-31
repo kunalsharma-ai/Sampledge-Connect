@@ -1,7 +1,11 @@
 'use client';
 import * as React from 'react';
 import {
+  BarChart3,
   Building2,
+  CopyCheck,
+  Download,
+  Cake,
   CalendarClock,
   Check,
   Columns3,
@@ -54,9 +58,10 @@ import {
   PersonLink,
 } from '@sampledge/ui';
 import { money, totals, useBusinessApi, useBusinessChange, type BusinessApi } from '@/lib/business';
+import { CrmReports, DuplicatesDialog, LostDialog } from './crm-reports';
 import { avatarUrl } from '@/components/workspace/helpers';
 
-type Tab = 'pipeline' | 'contacts' | 'companies' | 'follow-ups';
+type Tab = 'pipeline' | 'contacts' | 'companies' | 'follow-ups' | 'reports';
 
 const FILTER_LABELS = CRM_FILTER_LABELS;
 
@@ -130,6 +135,13 @@ export function CrmScreen({
   React.useEffect(() => {
     void api.followUps().then(setFollow, () => undefined);
   }, [api, tick]);
+  const [canManage, setCanManage] = React.useState(false);
+  React.useEffect(() => {
+    void api.me().then(
+      (m) => setCanManage(m.canManage),
+      () => undefined,
+    );
+  }, [api]);
   const dueCount = follow ? follow.overdue.length + follow.today.length : 0;
 
   const tabs: {
@@ -142,6 +154,7 @@ export function CrmScreen({
     { id: 'contacts', label: 'Leads & contacts', icon: UsersRound },
     { id: 'companies', label: 'Companies', icon: Building2 },
     { id: 'follow-ups', label: 'Follow-ups', icon: ListChecks, badge: dueCount },
+    { id: 'reports', label: 'Reports', icon: BarChart3 },
   ];
 
   return (
@@ -214,10 +227,14 @@ export function CrmScreen({
             key={tab}
             api={api}
             companies={tab === 'companies'}
+            canExport={canManage}
+            onChanged={refresh}
             tick={tick}
             onOpen={setContactId}
             onNew={() => setNewContact(tab === 'companies' ? 'company' : 'person')}
           />
+        ) : tab === 'reports' ? (
+          <CrmReports api={api} tick={tick} />
         ) : (
           <FollowUpsView
             data={follow}
@@ -315,6 +332,7 @@ function PipelineBoard({
   const [dragging, setDragging] = React.useState<string | null>(null);
   const [over, setOver] = React.useState<string | null>(null);
   const [editStages, setEditStages] = React.useState(false);
+  const [losing, setLosing] = React.useState<{ dealId: string; stageId: string } | null>(null);
   React.useEffect(() => {
     api
       .pipeline(mine ? { owner: 'me' } : {})
@@ -329,13 +347,15 @@ function PipelineBoard({
       <StateView state="loading" title="Loading the pipeline" className="m-8" />
     );
 
-  const move = async (dealId: string, stageId: string) => {
+  const move = async (dealId: string, stageId: string, lostReason?: string) => {
     const deal = view.deals.find((d) => d.id === dealId);
     if (!deal || deal.stageId === stageId) return;
+    if (!lostReason && view.stages.find((s) => s.id === stageId)?.kind === 'lost')
+      return setLosing({ dealId, stageId });
     // Show it at once; the server confirms and every device follows.
     setView({ ...view, deals: view.deals.map((d) => (d.id === dealId ? { ...d, stageId } : d)) });
     try {
-      await api.updateDeal(dealId, { stageId });
+      await api.updateDeal(dealId, { stageId, ...(lostReason ? { lostReason } : {}) });
       const stage = view.stages.find((s) => s.id === stageId);
       toast({
         title: stage?.kind === 'won' ? 'Deal won' : `Moved to ${stage?.name ?? 'stage'}`,
@@ -460,6 +480,16 @@ function PipelineBoard({
           );
         })}
       </div>
+      {losing ? (
+        <LostDialog
+          title={view.deals.find((d) => d.id === losing.dealId)?.title ?? 'This deal'}
+          onClose={() => setLosing(null)}
+          onLost={(reason) => {
+            setLosing(null);
+            void move(losing.dealId, losing.stageId, reason);
+          }}
+        />
+      ) : null}
       {editStages ? (
         <StagesDialog
           api={api}
@@ -579,6 +609,7 @@ function StagesDialog({
       color: s.color,
       kind: s.kind,
       count: s.count,
+      probability: s.probability,
     })),
   );
   const [moveTo, setMoveTo] = React.useState<string>('');
@@ -597,11 +628,12 @@ function StagesDialog({
     setBusy(true);
     try {
       await api.setStages({
-        stages: rows.map(({ id, name, color, kind }) => ({
+        stages: rows.map(({ id, name, color, kind, probability }) => ({
           ...(id ? { id } : {}),
           name,
           color,
           kind,
+          probability,
         })),
         moveTo: moveTo || null,
       });
@@ -621,7 +653,7 @@ function StagesDialog({
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
       <DialogContent
         title="Pipeline stages"
-        description="Rename, reorder, add or remove stages. Keep one Won and one Lost stage."
+        description="Rename, reorder, add or remove stages. Keep one Won and one Lost stage. The chance of winning is used in the forecast."
       >
         <ul
           className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto"
@@ -676,6 +708,31 @@ function StagesDialog({
                 <option value="won">Won</option>
                 <option value="lost">Lost</option>
               </select>
+              {r.kind === 'open' ? (
+                <label className="flex items-center gap-1 text-meta text-text-subtle">
+                  <Input
+                    aria-label={`Chance of winning in ${r.name || 'this stage'}`}
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={r.probability}
+                    onChange={(e) =>
+                      set(i, {
+                        probability: Math.min(
+                          100,
+                          Math.max(0, Math.round(Number(e.target.value) || 0)),
+                        ),
+                      })
+                    }
+                    className="w-16"
+                  />
+                  %
+                </label>
+              ) : (
+                <span className="w-20 text-meta text-text-subtle">
+                  {r.kind === 'won' ? '100%' : '0%'}
+                </span>
+              )}
               <Button
                 size="icon-sm"
                 variant="ghost"
@@ -694,7 +751,14 @@ function StagesDialog({
           onClick={() =>
             setRows([
               ...rows,
-              { id: undefined, name: '', color: '#64748b', kind: 'open', count: 0 },
+              {
+                id: undefined,
+                name: '',
+                color: '#64748b',
+                kind: 'open',
+                count: 0,
+                probability: 50,
+              },
             ])
           }
         >
@@ -742,18 +806,24 @@ function StagesDialog({
 function ContactList({
   api,
   companies,
+  canExport,
   tick,
   onOpen,
   onNew,
+  onChanged,
 }: {
   api: BusinessApi;
   companies: boolean;
+  canExport: boolean;
   tick: number;
   onOpen: (id: string) => void;
   onNew: () => void;
+  onChanged: () => void;
 }) {
   const [filter, setFilter] = React.useState<CrmListFilter>(companies ? 'companies' : 'all');
   const [q, setQ] = React.useState('');
+  const { toast } = useToast();
+  const [doubles, setDoubles] = React.useState(false);
   const [data, setData] = React.useState<CrmContactList | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   React.useEffect(() => {
@@ -784,6 +854,34 @@ function ContactList({
             className="ps-9"
           />
         </div>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => setDoubles(true)}
+          data-testid="crm-find-duplicates"
+        >
+          <CopyCheck /> Duplicates
+        </Button>
+        {canExport ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={!data?.total}
+            onClick={() =>
+              void api
+                .exportContacts({
+                  filter,
+                  q: q.trim() || undefined,
+                  ...(companies ? { kind: 'company' } : {}),
+                })
+                .catch((e: unknown) =>
+                  toast({ title: 'Couldn’t export', description: errText(e), tone: 'danger' }),
+                )
+            }
+          >
+            <Download /> Export
+          </Button>
+        ) : null}
         <Button size="sm" variant="secondary" onClick={onNew}>
           <Plus /> {companies ? 'New company' : 'New lead'}
         </Button>
@@ -858,6 +956,9 @@ function ContactList({
           ) : null}
         </div>
       )}
+      {doubles ? (
+        <DuplicatesDialog api={api} onClose={() => setDoubles(false)} onMerged={onChanged} />
+      ) : null}
     </div>
   );
 }
@@ -904,6 +1005,11 @@ function ContactRow({ c, onOpen }: { c: CrmContact; onOpen: () => void }) {
       </td>
       <td className="px-3 py-2.5">
         <Badge tone={LIFECYCLE_TONE[c.lifecycle]}>{LIFECYCLE_LABELS[c.lifecycle]}</Badge>
+        {c.wonDeals > 1 ? (
+          <Badge className="ms-1" title={`${c.wonDeals} deals won`}>
+            Repeat
+          </Badge>
+        ) : null}
       </td>
       <td className="px-3 py-2.5 text-text-muted">
         {c.owner?.displayName ?? <span className="text-text-subtle">Unassigned</span>}
@@ -1026,6 +1132,7 @@ function ContactDrawer({
             <span className="text-meta text-text-subtle">
               Source: {LEAD_SOURCE_LABELS[c.source]}
             </span>
+            {c.wonDeals > 1 ? <Badge>Repeat customer · {c.wonDeals} deals won</Badge> : null}
             <div className="flex-1" />
             <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
               <Pencil /> Edit
@@ -1081,6 +1188,18 @@ function ContactDrawer({
                 </a>
               </li>
             ))}
+            {(['birthday', 'anniversary'] as const).map((k) =>
+              c[k] ? (
+                <li key={k} className="flex items-center gap-2">
+                  <Cake className="size-4" />
+                  {k === 'birthday' ? 'Birthday' : 'Anniversary'}{' '}
+                  {new Date(`${c[k]}T12:00:00`).toLocaleDateString(undefined, {
+                    day: 'numeric',
+                    month: 'long',
+                  })}
+                </li>
+              ) : null,
+            )}
             {c.tags.length ? (
               <li className="flex flex-wrap gap-1 sm:col-span-2">
                 {c.tags.map((t) => (
@@ -1255,6 +1374,7 @@ function DealDrawer({
       () => undefined,
     );
   }, [api, id, tick]);
+  const [losing, setLosing] = React.useState<string | null>(null);
   const patch = async (body: Parameters<BusinessApi['updateDeal']>[1], done: string) => {
     try {
       const next = await api.updateDeal(id, body);
@@ -1299,7 +1419,11 @@ function DealDrawer({
                 id="d-stage"
                 className={selectCls}
                 value={d.stageId}
-                onChange={(e) => void patch({ stageId: e.target.value }, 'Stage updated')}
+                onChange={(e) => {
+                  const to = e.target.value;
+                  if (stages.find((s) => s.id === to)?.kind === 'lost') setLosing(to);
+                  else void patch({ stageId: to }, 'Stage updated');
+                }}
               >
                 {stages.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -1380,6 +1504,16 @@ function DealDrawer({
               </Button>
             </div>
           </div>
+          {losing ? (
+            <LostDialog
+              title={d.title}
+              onClose={() => setLosing(null)}
+              onLost={(lostReason) => {
+                setLosing(null);
+                void patch({ stageId: losing, lostReason }, 'Moved to lost');
+              }}
+            />
+          ) : null}
           {d.status === 'lost' && d.lostReason ? (
             <p className="text-label text-text-muted">Lost because: {d.lostReason}</p>
           ) : null}
@@ -1719,6 +1853,8 @@ function ContactDialog({
       ownerId: existing ? (existing.owner?.userId ?? '') : me,
       tags: existing?.tags.join(', ') ?? '',
       notes: existing?.notes ?? '',
+      birthday: existing?.birthday ?? '',
+      anniversary: existing?.anniversary ?? '',
       emailConsent: existing?.consent.email ?? 'unknown',
       whatsappConsent: existing?.consent.whatsapp ?? 'unknown',
       custom: Object.entries(existing?.customFields ?? {})
@@ -1767,6 +1903,8 @@ function ContactDialog({
       ownerId: f.ownerId || null,
       tags: list(f.tags).map((t) => t.replace(/^#/, '')),
       notes: f.notes,
+      birthday: f.birthday || null,
+      anniversary: f.anniversary || null,
       customFields,
       consent: {
         ...(f.emailConsent !== 'unknown' ? { email: f.emailConsent } : {}),
@@ -1834,6 +1972,8 @@ function ContactDialog({
           {input('emails', 'Emails', { placeholder: 'Separate with commas' })}
           {input('phones', 'Phone numbers', { placeholder: '+91 98765 43210' })}
           {input('city', 'City')}
+          {kind === 'person' ? input('birthday', 'Birthday', { type: 'date' }) : null}
+          {input('anniversary', 'Anniversary', { type: 'date' })}
           <Field label="Source" htmlFor="cf-source">
             <select
               id="cf-source"

@@ -10,15 +10,17 @@ import {
   Put,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { BusinessAccessService } from './business-access.service.js';
 import { BusinessProfileService } from './business-profile.service.js';
 import { BusinessGuard, BusinessModule } from './business.guard.js';
 import { CrmService } from './crm.service.js';
+import { CrmToolsService } from './crm-tools.service.js';
 
 /** Whether to show the Business switch (everyone may ask; answers "off" for most). */
 @Controller('v1/business')
@@ -71,7 +73,10 @@ export class BusinessProfileController {
 @UseGuards(AuthGuard, BusinessGuard)
 @BusinessModule('crm')
 export class CrmController {
-  constructor(private readonly crm: CrmService) {}
+  constructor(
+    private readonly crm: CrmService,
+    private readonly tools: CrmToolsService,
+  ) {}
 
   @Get('team')
   team(@Ctx() ctx: TenantContext) {
@@ -86,6 +91,39 @@ export class CrmController {
   @Post('contacts')
   createContact(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.crm.createContact(ctx, body);
+  }
+
+  /** The filtered list as CSV (Business managers). */
+  @Get('contacts/export')
+  async export(
+    @Ctx() ctx: TenantContext,
+    @Query() q: Record<string, string>,
+    @Res() res: Response,
+  ) {
+    const csv = await this.tools.export(ctx, q);
+    res
+      .set({
+        'content-type': 'text/csv; charset=utf-8',
+        'content-disposition': 'attachment; filename="contacts.csv"',
+        'cache-control': 'no-store',
+      })
+      .send(`\uFEFF${csv}`);
+  }
+
+  @Post('contacts/merge')
+  @HttpCode(200)
+  merge(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.tools.merge(ctx, body);
+  }
+
+  @Get('duplicates')
+  duplicates(@Ctx() ctx: TenantContext) {
+    return this.tools.duplicates(ctx);
+  }
+
+  @Get('reports')
+  reports(@Ctx() ctx: TenantContext, @Query() q: Record<string, string>) {
+    return this.tools.report(ctx, q);
   }
 
   @Get('contacts/:id')

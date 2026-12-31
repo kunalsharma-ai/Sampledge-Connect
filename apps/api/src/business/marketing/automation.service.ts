@@ -1,18 +1,22 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { Filter } from 'mongodb';
 import {
   CHANNEL_GUIDES,
+  BROADCAST_TRIGGERS,
   EnrolSchema,
   WorkflowInputSchema,
   WorkflowTestSchema,
   WORKFLOW_STATUSES,
+  networkUserIdOf,
   stepParentChain,
   type EnrollmentStatus,
   type Workflow,
   type WorkflowCounts,
   type WorkflowLogEntry,
   type WorkflowRun,
+  type WorkflowSnapshot,
   type WorkflowTestResult,
+  type WorkflowVersion,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../../common/errors.js';
 import type { TenantContext } from '../../common/tenant-context.js';
@@ -24,12 +28,24 @@ import type {
 import { TenantDb } from '../../database/tenant-db.js';
 import { AuditService } from '../../audit/audit.service.js';
 import { BusinessAccessService } from '../business-access.service.js';
+import { APP_CONFIG, type AppConfig } from '../../config/config.js';
+import { BusinessReachService } from '../reach/business-reach.service.js';
+import { nextFire } from './automation.dates.js';
 import { AutomationEngine } from './automation.engine.js';
+import { AutomationSubjects } from './automation.subjects.js';
+import { clientSubjectId } from './subject-id.js';
+import { webhookSecret } from './automation.webhook.js';
 import { MarketingService } from './marketing.service.js';
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 const OPEN: EnrollmentStatus[] = ['running', 'waiting', 'paused'];
 const MAX_WORKFLOWS = 200;
+/** Kept per workflow. */
+const MAX_VERSIONS = 50;
+/** What a version holds: the workflow as somebody wrote it. */
+const snapshot = (w: WorkflowSnapshot): WorkflowSnapshot => WorkflowInputSchema.parse(w);
+const usesWebhook = (w: Pick<WorkflowSnapshot, 'steps'>) =>
+  w.steps.some((s) => s.type === 'webhook');
 
 /** Business → Automation (docs/automation.md): workflows, test runs, runs and their log. */
 @Injectable()
@@ -40,6 +56,9 @@ export class AutomationService {
     private readonly engine: AutomationEngine,
     private readonly access: BusinessAccessService,
     private readonly audit: AuditService,
+    private readonly subjects: AutomationSubjects,
+    private readonly reach: BusinessReachService,
+    @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
   private t(tenantId: string) {
@@ -75,21 +94,26 @@ export class AutomationService {
     return new Map(rows.map((u) => [u._id, u.displayName]));
   }
 
-  private async contactNames(tenantId: string, ids: string[]) {
-    const want = [...new Set(ids)];
-    if (!want.length) return new Map<string, string>();
-    const rows = await this.t(tenantId)
-      .crm_contacts.find({ _id: { $in: want } }, { projection: { name: 1 } })
-      .toArray();
-    return new Map(rows.map((c) => [c._id, c.name]));
-  }
-
   // ─── builder options ────────────────────────────────────────────────────
 
   /** What the builder's pickers offer: templates, lists, stages, teammates, broadcasts, tags. */
   async options(ctx: TenantContext) {
     const t = this.t(ctx.tenantId);
-    const [templates, audiences, stages, people, broadcasts, tags, channels] = await Promise.all([
+    const [
+      templates,
+      audiences,
+      stages,
+      people,
+      broadcasts,
+      tags,
+      channels,
+      bots,
+      inbox,
+      agents,
+      workflows,
+      limits,
+      policy,
+    ] = await Promise.all([
       t.marketing_templates.find({}, { sort: { name: 1 }, limit: 500 }).toArray(),
       t.marketing_audiences.find({}, { sort: { name: 1 }, limit: 500 }).toArray(),
       t.crm_stages.find({}, { sort: { order: 1 } }).toArray(),
@@ -102,9 +126,40 @@ export class AutomationService {
         .toArray(),
       t.crm_contacts.distinct('tags', {}),
       this.mkt.channels(ctx.tenantId),
+      t.chatbots.find({}, { sort: { name: 1 }, projection: { name: 1, flow: 1 } }).toArray(),
+      t.inbox_settings.findOne({}, { projection: { teams: 1 } }),
+      this.access.holders(ctx.tenantId, 'inbox'),
+      t.marketing_workflows
+        .find({}, { sort: { name: 1 }, projection: { name: 1, status: 1 } })
+        .toArray(),
+      this.access.supportLimits(ctx.tenantId),
+      this.reach.policy(ctx.tenantId),
     ]);
-    const names = await this.names(ctx.tenantId, people);
+    const names = await this.names(ctx.tenantId, [...people, ...agents]);
+    const team = (ids: string[]) =>
+      ids
+        .map((userId) => ({ userId, displayName: names.get(userId) ?? 'Someone' }))
+        .sort((a, b) => a.displayName.localeCompare(b.displayName));
     return {
+      chatbots: bots.map((b) => ({
+        id: b._id,
+        name: b.name,
+        options: [
+          ...new Set(
+            b.flow.steps.flatMap((s) => (s.kind === 'say' ? s.options.map((o) => o.label) : [])),
+          ),
+        ],
+      })),
+      teams: (inbox?.teams ?? []).map((x) => ({ id: x.teamId, name: x.name })),
+      agents: team(agents),
+      workflows: workflows.map((w) => ({ id: w._id, name: w.name, status: w.status })),
+      maxActive: limits.maxWorkflows,
+      active: workflows.filter((w) => w.status === 'active').length,
+      webhooks: limits.webhooks,
+      /** Only managers turn webhooks on, so only they see the key. */
+      webhookSecret:
+        limits.webhooks && this.mkt.isManager(ctx) ? webhookSecret(this.cfg, ctx.tenantId) : null,
+      everyoneAllowed: policy.everyone,
       templates: templates.map((x) => ({
         id: x._id,
         name: x.name,
@@ -113,9 +168,7 @@ export class AutomationService {
       })),
       audiences: audiences.map((a) => ({ id: a._id, name: a.name, kind: a.kind })),
       stages: stages.map((s) => ({ id: s._id, name: s.name })),
-      team: people
-        .map((userId) => ({ userId, displayName: names.get(userId) ?? 'Someone' }))
-        .sort((a, b) => a.displayName.localeCompare(b.displayName)),
+      team: team(people),
       broadcasts: broadcasts.map((b) => ({ id: b._id, name: b.name })),
       tags: (tags as string[]).sort().slice(0, 300),
       channels,
@@ -133,19 +186,54 @@ export class AutomationService {
         projection: { name: 1, emails: 1, phones: 1, lifecycle: 1 },
       })
       .toArray();
-    return rows.map((c) => ({
+    const out = rows.map((c) => ({
       id: c._id,
       name: c.name,
       detail: c.emails[0] ?? c.phones[0] ?? '',
       lifecycle: c.lifecycle,
     }));
+    // People of the Business Inbox who are not in the CRM, for those who can open it.
+    if (!(await this.access.holders(ctx.tenantId, 'inbox')).includes(ctx.userId)) return out;
+    const t = this.t(ctx.tenantId);
+    const clients = await t.client_profiles
+      .find(
+        {
+          mergedInto: null,
+          ...(term ? { $or: [{ name: re }, { email: re }, { phone: re }] } : {}),
+        },
+        {
+          sort: { updatedAt: -1 },
+          limit: 10,
+          projection: { name: 1, email: 1, phone: 1 },
+        },
+      )
+      .toArray();
+    const linked = new Set(
+      await t.crm_contacts.distinct('inboxClientId', {
+        inboxClientId: { $in: clients.map((c) => c._id) },
+      }),
+    );
+    return [
+      ...out,
+      ...clients
+        .filter((c) => !linked.has(c._id))
+        .map((c) => ({
+          id: clientSubjectId(c._id),
+          name: c.name,
+          detail: c.email ?? c.phone ?? 'Business Inbox',
+          lifecycle: '',
+        })),
+    ];
   }
 
   // ─── views ──────────────────────────────────────────────────────────────
 
   /** What stops a workflow from being turned on, in words. */
   async problems(
-    w: Pick<MarketingWorkflowDoc, 'tenantId' | 'trigger' | 'filters' | 'steps' | 'start'>,
+    w: Pick<
+      MarketingWorkflowDoc,
+      '_id' | 'tenantId' | 'trigger' | 'filters' | 'steps' | 'start' | 'createdBy' | 'status'
+    >,
   ): Promise<string[]> {
     const out: string[] = [];
     const t = this.t(w.tenantId);
@@ -163,6 +251,33 @@ export class AutomationService {
       !(await t.crm_stages.countDocuments({ _id: w.trigger.stageId }))
     )
       out.push('Trigger: that pipeline stage was removed');
+    const tr = w.trigger;
+    const limits = await this.access.supportLimits(w.tenantId);
+    if (tr.type === 'joined' && !(await this.reach.policy(w.tenantId)).everyone)
+      out.push('Trigger: SampConnect has not allowed your business to write to everyone');
+    if (tr.type === 'connected' && !(await this.reach.networkId(w.tenantId, w.createdBy)))
+      out.push('Trigger: whoever made this workflow has no SampConnect connections');
+    if (tr.type === 'bot_option' && tr.botId) {
+      const bot = await t.chatbots.findOne({ _id: tr.botId }, { projection: { version: 1 } });
+      if (!bot) out.push('Trigger: that chatbot was deleted');
+      else if (!bot.version) out.push('Trigger: that chatbot is not published yet');
+    }
+    if (tr.type === 'date') {
+      if (!audiences.has(tr.audienceId ?? '')) out.push('Trigger: that audience was deleted');
+      if (w.status !== 'active' && !nextFire(tr, null, new Date()))
+        out.push('Trigger: that date is over, pick a new one');
+    }
+    if (
+      BROADCAST_TRIGGERS.includes(tr.type) &&
+      tr.broadcastId &&
+      !(await t.broadcasts.countDocuments({ _id: tr.broadcastId }))
+    )
+      out.push('Trigger: that broadcast was deleted');
+    const needInbox = w.steps.some((s) => s.type === 'assign_chat');
+    const agents = needInbox ? await this.access.holders(w.tenantId, 'inbox') : [];
+    const teams = needInbox
+      ? ((await t.inbox_settings.findOne({}, { projection: { teams: 1 } }))?.teams ?? [])
+      : [];
     const conds = [...w.filters, ...w.steps.flatMap((s) => (s.type === 'if' ? s.conditions : []))];
     if (conds.some((c) => c.kind === 'audience' && !audiences.has(c.value)))
       out.push('A condition uses a deleted audience');
@@ -188,6 +303,22 @@ export class AutomationService {
         out.push(`${at}: pick someone with CRM access`);
       if (s.type === 'follow_up' && s.assignee !== 'owner' && !crm.has(s.assignee))
         out.push(`${at}: the teammate can’t open the CRM`);
+      if (s.type === 'assign_chat') {
+        if (s.userId && !agents.includes(s.userId))
+          out.push(`${at}: the teammate can’t open the Business Inbox`);
+        if (s.teamId && !teams.some((x) => x.teamId === s.teamId))
+          out.push(`${at}: that team was removed`);
+      }
+      if (s.type === 'start_workflow') {
+        if (s.workflowId === w._id) out.push(`${at}: a workflow can’t start itself`);
+        else if (!(await t.marketing_workflows.countDocuments({ _id: s.workflowId })))
+          out.push(`${at}: that workflow was deleted`);
+      }
+      if (s.type === 'webhook') {
+        if (!limits.webhooks) out.push(`${at}: SampConnect switched webhooks off for you`);
+        else if (!webhookSecret(this.cfg, w.tenantId))
+          out.push(`${at}: the server has no key to sign with yet`);
+      }
     }
     return [...new Set(out)];
   }
@@ -198,6 +329,8 @@ export class AutomationService {
 
   private async canActivate(ctx: TenantContext, w: MarketingWorkflowDoc) {
     if (this.mkt.isManager(ctx)) return true;
+    // Webhooks tell another system about people.
+    if (usesWebhook(w)) return false;
     // Without "Managers approve broadcasts", whoever made it may turn it on.
     return w.createdBy === ctx.userId && !(await this.mkt.settings(ctx.tenantId)).requireApproval;
   }
@@ -313,6 +446,9 @@ export class AutomationService {
         problems: withProblems || w.status !== 'active' ? await this.problems(w) : [],
         createdBy: { userId: w.createdBy, displayName: names.get(w.createdBy) ?? 'Someone' },
         activatedAt: iso(w.activatedAt),
+        // While it is starting, this is the time it started for.
+        nextFireAt: w.status === 'active' ? iso(w.firingFor ?? w.nextFireAt) : null,
+        version: w.version ?? 0,
         createdAt: w.createdAt.toISOString(),
         updatedAt: w.updatedAt.toISOString(),
         can: {
@@ -430,6 +566,7 @@ export class AutomationService {
       { workflowId: id, status: { $in: ['queued', 'paused'] } },
       { $set: { status: 'cancelled', updatedAt: now } },
     );
+    await t.marketing_workflow_versions.deleteMany({ workflowId: id });
     await t.marketing_workflows.deleteMany({ _id: id });
     await this.log(ctx, 'automation.workflow_deleted', id, { name: w.name });
     await this.changed(ctx, id);
@@ -440,15 +577,40 @@ export class AutomationService {
     const w = await this.doc(ctx.tenantId, id);
     if (!(await this.canActivate(ctx, w)))
       throw forbidden(
-        'A Business manager turns workflows on (Broadcasts → Channels & rules → approvals)',
+        usesWebhook(w)
+          ? 'A Business manager turns on workflows that tell another system'
+          : 'A Business manager turns workflows on (Broadcasts → Channels & rules → approvals)',
       );
+    if (w.status === 'active') return this.get(ctx, id);
     const problems = await this.problems(w);
     if (problems.length) throw new AppError('VALIDATION_FAILED', problems[0]!, { problems });
     const t = this.t(ctx.tenantId);
+    const { maxWorkflows } = await this.access.supportLimits(ctx.tenantId);
+    if (
+      maxWorkflows !== null &&
+      (await t.marketing_workflows.countDocuments({ status: 'active' })) >= maxWorkflows
+    )
+      throw new AppError(
+        'VALIDATION_FAILED',
+        `Your workspace can have ${maxWorkflows} workflows on at the same time. Pause one first`,
+      );
     const now = new Date();
+    const tz = (await t.business_profiles.findOne({}, { projection: { timezone: 1 } }))?.timezone;
+    const version = await this.keepVersion(ctx, w, now);
     await t.marketing_workflows.updateOne(
       { _id: id },
-      { $set: { status: 'active', activatedAt: now, updatedAt: now } },
+      {
+        $set: {
+          status: 'active',
+          activatedAt: now,
+          updatedAt: now,
+          version,
+          // What happened while it was off does not count.
+          polledTo: now,
+          firingFor: null,
+          nextFireAt: nextFire(w.trigger, tz, now),
+        },
+      },
     );
     // People who were waiting while it was paused carry on (their wait already ran out).
     await t.marketing_enrollments.updateMany(
@@ -466,11 +628,66 @@ export class AutomationService {
     if (w.status !== 'active') return this.get(ctx, id);
     await this.t(ctx.tenantId).marketing_workflows.updateOne(
       { _id: id },
-      { $set: { status: 'paused', updatedAt: new Date() } },
+      { $set: { status: 'paused', nextFireAt: null, firingFor: null, updatedAt: new Date() } },
     );
     await this.log(ctx, 'automation.workflow_paused', id, { name: w.name });
     await this.changed(ctx, id);
     return this.get(ctx, id);
+  }
+
+  /** Keeps what is turned on, when it is not what was turned on last. */
+  private async keepVersion(ctx: TenantContext, w: MarketingWorkflowDoc, at: Date) {
+    const t = this.t(ctx.tenantId);
+    const input = snapshot(w);
+    const [last] = await t.marketing_workflow_versions
+      .find({ workflowId: w._id }, { sort: { version: -1 }, limit: 1 })
+      .toArray();
+    if (last && JSON.stringify(snapshot(last.input)) === JSON.stringify(input)) return last.version;
+    const version = (last?.version ?? 0) + 1;
+    await t.marketing_workflow_versions.insertOne({
+      workflowId: w._id,
+      version,
+      input,
+      by: ctx.userId,
+      at,
+    });
+    await t.marketing_workflow_versions.deleteMany({
+      workflowId: w._id,
+      version: { $lte: version - MAX_VERSIONS },
+    });
+    return version;
+  }
+
+  async versions(ctx: TenantContext, id: string): Promise<WorkflowVersion[]> {
+    await this.doc(ctx.tenantId, id);
+    const rows = await this.t(ctx.tenantId)
+      .marketing_workflow_versions.find({ workflowId: id }, { sort: { version: -1 } })
+      .toArray();
+    const names = await this.names(
+      ctx.tenantId,
+      rows.map((r) => r.by),
+    );
+    return rows.map((r) => ({
+      version: r.version,
+      name: r.input.name,
+      steps: r.input.steps.length,
+      trigger: r.input.trigger,
+      byName: names.get(r.by) ?? 'Someone',
+      at: r.at.toISOString(),
+    }));
+  }
+
+  /** Makes an earlier version the one being edited. It runs when somebody turns it on. */
+  async restore(ctx: TenantContext, id: string, version: number): Promise<Workflow> {
+    await this.doc(ctx.tenantId, id);
+    const v = await this.t(ctx.tenantId).marketing_workflow_versions.findOne({
+      workflowId: id,
+      version,
+    });
+    if (!v) throw notFound('Version');
+    const w = await this.update(ctx, id, v.input);
+    await this.log(ctx, 'automation.workflow_restored', id, { version });
+    return w;
   }
 
   // ─── people in it ───────────────────────────────────────────────────────
@@ -479,6 +696,8 @@ export class AutomationService {
     const w = await this.doc(ctx.tenantId, id);
     if (w.status !== 'active') throw new AppError('CONFLICT', 'Turn the workflow on first');
     const input = parse(EnrolSchema, body);
+    // Members of SampConnect only come in through an audience.
+    if (input.contactIds.some(networkUserIdOf)) throw notFound('Contact');
     let ids = input.contactIds;
     if (input.audienceId)
       ids = [
@@ -515,7 +734,7 @@ export class AutomationService {
         .toArray(),
       t.marketing_enrollments.countDocuments(f),
     ]);
-    const names = await this.contactNames(
+    const names = await this.subjects.names(
       ctx.tenantId,
       rows.map((r) => r.contactId),
     );
@@ -523,7 +742,7 @@ export class AutomationService {
       total,
       items: rows.map((r) => ({
         id: r._id,
-        contact: names.has(r.contactId) ? { id: r.contactId, name: names.get(r.contactId)! } : null,
+        contact: names.get(r.contactId) ?? null,
         status: r.status,
         reason: r.reason,
         stepId: r.stepId,
@@ -547,14 +766,14 @@ export class AutomationService {
     const rows = await this.t(ctx.tenantId)
       .marketing_workflow_logs.find(f, { sort: q.runId ? { at: 1 } : { at: -1 }, limit: 200 })
       .toArray();
-    const names = await this.contactNames(
+    const names = await this.subjects.names(
       ctx.tenantId,
       rows.map((r) => r.contactId),
     );
     return rows.map((r) => ({
       id: r._id,
       runId: r.enrollmentId,
-      contact: names.has(r.contactId) ? { id: r.contactId, name: names.get(r.contactId)! } : null,
+      contact: names.get(r.contactId) ?? null,
       stepId: r.stepId,
       stepType: r.stepType,
       outcome: r.outcome,
@@ -611,7 +830,9 @@ export class AutomationService {
   async test(ctx: TenantContext, id: string, body: unknown): Promise<WorkflowTestResult> {
     const w = await this.doc(ctx.tenantId, id);
     const input = parse(WorkflowTestSchema, body);
-    const c = await this.t(ctx.tenantId).crm_contacts.findOne({ _id: input.contactId });
+    const c = networkUserIdOf(input.contactId)
+      ? null
+      : await this.subjects.load(ctx.tenantId, input.contactId);
     if (!c) throw notFound('Contact');
     const block = await this.engine.entryBlock(w, c);
     const lines: WorkflowTestResult['lines'] = [];
@@ -624,6 +845,8 @@ export class AutomationService {
       const r = await this.engine.exec(w, null, c, s, {
         assumeReplied: input.assumeReplied,
         assumeClicked: input.assumeClicked,
+        assumeFinished: input.assumeFinished,
+        assumeAnswer: input.assumeAnswer,
       });
       lines.push({ stepId: s.id, stepType: s.type, outcome: r.outcome, detail: r.detail });
       cur = r.next !== undefined ? r.next : (s.next ?? after.get(s.id) ?? null);
@@ -635,8 +858,9 @@ export class AutomationService {
   /** Workflows a CRM contact is in or went through (contact page). */
   async forContact(ctx: TenantContext, contactId: string) {
     const t = this.t(ctx.tenantId);
+    const s = await this.subjects.load(ctx.tenantId, contactId);
     const rows = await t.marketing_enrollments
-      .find({ contactId }, { sort: { startedAt: -1 }, limit: 30 })
+      .find({ contactId: { $in: s?.ids ?? [contactId] } }, { sort: { startedAt: -1 }, limit: 30 })
       .toArray();
     const ws = await t.marketing_workflows
       .find(

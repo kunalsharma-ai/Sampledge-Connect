@@ -29,8 +29,16 @@ import { PlatformAudit } from '../platform/platform-audit.service.js';
 export const DEFAULT_DAILY_MESSAGES = 10_000;
 
 /** Chatbots and website chat until the Console sets other numbers (docs/chatbot.md). */
-export const DEFAULT_SUPPORT_LIMITS = { maxChatbots: 10, maxWebsites: 5, webChatsPerDay: 2000 };
-export type SupportLimits = Record<keyof typeof DEFAULT_SUPPORT_LIMITS, number | null>;
+export const DEFAULT_SUPPORT_LIMITS = {
+  maxChatbots: 10,
+  maxWebsites: 5,
+  webChatsPerDay: 2000,
+  /** Workflows switched on at the same time (docs/automation.md). */
+  maxWorkflows: 50,
+};
+export type SupportLimits = Record<keyof typeof DEFAULT_SUPPORT_LIMITS, number | null> & {
+  webhooks: boolean;
+};
 
 const MODULE_FEATURES = new Map(BUSINESS_MODULES.map((m) => [m.key, m.feature]));
 
@@ -85,7 +93,7 @@ export class BusinessAccessService {
       { _id: tenantId },
       { projection: { businessSupport: 1 } },
     );
-    return t?.businessSupport ?? DEFAULT_SUPPORT_LIMITS;
+    return { ...DEFAULT_SUPPORT_LIMITS, webhooks: true, ...t?.businessSupport };
   }
 
   private canManage(ctx: Pick<TenantContext, 'role' | 'grants' | 'delegated'>) {
@@ -303,7 +311,10 @@ export class BusinessAccessService {
       this.db
         .for(tenantId)
         .entitlement_overrides.findOne({ subject: 'workspace', subjectId: null, by: 'platform' }),
-      this.db.tenants.findOne({ _id: tenantId }, { projection: { businessReach: 1, businessSupport: 1 } }),
+      this.db.tenants.findOne(
+        { _id: tenantId },
+        { projection: { businessReach: 1, businessSupport: 1 } },
+      ),
     ]);
     const rules = (override?.rules ?? {}) as Record<string, { access?: string }>;
     return {
@@ -314,7 +325,9 @@ export class BusinessAccessService {
         ? tenant.businessReach.dailyMessages
         : DEFAULT_DAILY_MESSAGES,
       reachEveryone: tenant?.businessReach?.everyone ?? false,
-      ...(tenant?.businessSupport ?? DEFAULT_SUPPORT_LIMITS),
+      ...DEFAULT_SUPPORT_LIMITS,
+      webhooks: true,
+      ...tenant?.businessSupport,
       seatsUsed: ws.enabled ? await this.seatsUsed(tenantId) : 0,
       fromPlan: ws.enabled && rules[BUSINESS_HUB_FEATURE]?.access !== 'on',
     };
@@ -372,8 +385,12 @@ export class BusinessAccessService {
         },
       );
     }
-    const { maxChatbots, maxWebsites, webChatsPerDay } = input;
-    if ([maxChatbots, maxWebsites, webChatsPerDay].some((v) => v !== undefined)) {
+    const { maxChatbots, maxWebsites, webChatsPerDay, maxWorkflows, webhooks } = input;
+    if (
+      [maxChatbots, maxWebsites, webChatsPerDay, maxWorkflows, webhooks].some(
+        (v) => v !== undefined,
+      )
+    ) {
       const now = await this.supportLimits(tenantId);
       await this.db.tenants.updateOne(
         { _id: tenantId },
@@ -383,6 +400,8 @@ export class BusinessAccessService {
               maxChatbots: maxChatbots === undefined ? now.maxChatbots : maxChatbots,
               maxWebsites: maxWebsites === undefined ? now.maxWebsites : maxWebsites,
               webChatsPerDay: webChatsPerDay === undefined ? now.webChatsPerDay : webChatsPerDay,
+              maxWorkflows: maxWorkflows === undefined ? now.maxWorkflows : maxWorkflows,
+              webhooks: webhooks ?? now.webhooks,
             },
           },
         },
@@ -406,6 +425,8 @@ export class BusinessAccessService {
         maxChatbots,
         maxWebsites,
         webChatsPerDay,
+        maxWorkflows,
+        webhooks,
       },
       ip,
       orgAction: 'business.changed_by_sampconnect',

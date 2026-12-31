@@ -34,6 +34,8 @@ import { withLock } from '../../redis/lock.js';
 import { REDIS } from '../../redis/redis.module.js';
 import { BusinessReachService } from '../reach/business-reach.service.js';
 import { BusinessAccessService } from '../business-access.service.js';
+import { AutomationBus } from '../marketing/automation.bus.js';
+import { clientSubjectId } from '../marketing/subject-id.js';
 
 /** A chat nobody answers is closed after this long; the next message starts a new one. */
 const QUIET_MS = 24 * 3_600_000;
@@ -71,6 +73,7 @@ export class SupportDesk implements OnModuleInit, OnApplicationShutdown {
     private readonly inbox: InboxService,
     private readonly reach: BusinessReachService,
     private readonly access: BusinessAccessService,
+    private readonly automation: AutomationBus,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
@@ -251,6 +254,22 @@ export class SupportDesk implements OnModuleInit, OnApplicationShutdown {
         ? { type: 'option', optionId: o.optionId }
         : { type: 'text', text: m.text };
       await this.step(connector, id, s, r, input, facts, m.externalMessageId);
+      if (o.optionId) {
+        const now = await t.external_conversations.findOne(
+          { _id: id },
+          { projection: { clientId: 1 } },
+        );
+        if (now)
+          this.automation.emit({
+            tenantId,
+            type: 'bot_option',
+            contactId: clientSubjectId(now.clientId),
+            provider: connector.provider,
+            botId: r.bot._id,
+            // The message of somebody who pressed a choice is the words on it.
+            answer: m.text,
+          });
+      }
       return id;
     });
   }

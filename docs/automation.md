@@ -8,17 +8,26 @@ module on, the owner gives it to selected people (Settings → Business access).
 
 ## Triggers
 
-| Trigger                | Fires when                                                                               | Options                |
-| ---------------------- | ---------------------------------------------------------------------------------------- | ---------------------- |
-| A contact is added     | A CRM contact is created by hand, by CSV import or from Business Inbox                   | Only from some sources |
-| Lifecycle changes      | Lead / qualified / customer / inactive / lost (by a person or a workflow)                | Only to one stage      |
-| A tag is added         | A person or a workflow tags a contact                                                    | One tag                |
-| A deal moves stage     | A deal of the contact (or its company) moves in the pipeline                             | One stage              |
-| A link is clicked      | First click on a tracked link in a broadcast or workflow message                         | One broadcast          |
-| The contact replies    | A WhatsApp reply (Meta's webhook). Email and SMS replies don't reach SampConnect         | One channel            |
-| The contact opts out   | Unsubscribe link, STOP reply, WhatsApp opt-out, or someone adds them to the opt-out list | One channel            |
-| The contact goes quiet | No CRM activity for N days (WhatsApp replies count as activity); checked every hour      | Days                   |
-| Added by hand          | "Add people" on an active workflow: contacts and/or a whole audience                     | —                      |
+| Trigger                                                    | Fires when                                                                               | Options                     |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------- |
+| A contact is added                                         | A CRM contact is created by hand, by CSV import or from Business Inbox                   | Only from some sources      |
+| Lifecycle changes                                          | Lead / qualified / customer / inactive / lost (by a person or a workflow)                | Only to one stage           |
+| A tag is added                                             | A person or a workflow tags a contact                                                    | One tag                     |
+| A deal moves stage                                         | A deal of the contact (or its company) moves in the pipeline                             | One stage                   |
+| A link is clicked                                          | First click on a tracked link in a broadcast or workflow message                         | One broadcast               |
+| The contact replies                                        | A WhatsApp reply (Meta's webhook). Email and SMS replies don't reach SampConnect         | One channel                 |
+| The contact opts out                                       | Unsubscribe link, STOP reply, WhatsApp opt-out, or someone adds them to the opt-out list | One channel                 |
+| The contact goes quiet                                     | No CRM activity for N days (WhatsApp replies count as activity); checked every hour      | Days                        |
+| Someone joins SampConnect                                  | A new registration. Only while Console lets this business write to everyone              | —                           |
+| A new connection                                           | Somebody and the person who made the workflow become connected                           | —                           |
+| A new enquiry                                              | A new conversation in the Business Inbox                                                 | Website, SampConnect, other |
+| A chatbot choice                                           | Somebody presses a choice                                                                | Chatbot, answer             |
+| Asks for an executive                                      | The chatbot hands over                                                                   | Channel                     |
+| A conversation is resolved                                 | By the team or the chatbot                                                               | Channel                     |
+| A broadcast reaches them / they answer it / they finish it | SampConnect broadcasts                                                                   | One broadcast, answer       |
+| On a date and time                                         | Everybody in an audience, once or every day, week or month                               | Audience, start             |
+| Birthday or anniversary                                    | Every year, from the date on the CRM contact, in the business's time zone                | Days before, time           |
+| Added by hand                                              | "Add people" on an active workflow: contacts and/or a whole audience                     | —                           |
 
 **Who may enter**: optional rules (lifecycle, tag, source, country, opted in on a channel, in an
 audience, has an owner). **Re-entry**: only once (default), every time (never while already in it),
@@ -39,6 +48,43 @@ workflow on a WhatsApp reply.
 | Assign an owner             | One teammate, or several taking turns; keeps an existing owner unless told not to                                                                                                                                                                                                                                 |
 | Create a follow-up          | A CRM follow-up for the contact's owner (else the workflow's creator) or a teammate, due in N days                                                                                                                                                                                                                |
 | Notify the team             | In-app notification with sound and push (kind `business_alert`) that opens the CRM contact; to the contact's owner and/or teammates with CRM access                                                                                                                                                               |
+| Wait for them               | Until they reply, click, answer or finish, or the time is over. An If after it splits the two                                                                                                                                                                                                                     |
+| Write in their chat         | A message in the conversation they started, marked "Automatic message". Skipped when there is none                                                                                                                                                                                                                |
+| Give the chat to your team  | Priority, team and executive; the chatbot stops                                                                                                                                                                                                                                                                   |
+| Resolve the chat            | Marks their conversation resolved                                                                                                                                                                                                                                                                                 |
+| Add to the CRM              | Somebody who wrote to you becomes a lead, unless the same email or phone is already there                                                                                                                                                                                                                         |
+| Start another workflow      | They enter it from its first step (its own rules on who may enter apply)                                                                                                                                                                                                                                          |
+| Tell another system         | A signed request to your own https address, see Webhooks below                                                                                                                                                                                                                                                    |
+
+If / else also knows: pressed an answer, finished the survey, is in the CRM, your business is open now.
+
+**People who are not in the CRM** can go through a workflow too (a new member, a connection, a website
+visitor). Steps that need a CRM contact are skipped until "Add to the CRM" has run. Members who never
+wrote to the business appear only as "SampConnect member": no name, no contact details, and nothing
+about them is sent to a webhook.
+
+## Webhooks
+
+`POST` with JSON (`id`, `type`, `at`, `workflow`, `reason`, `person`) to a public https address;
+private addresses are refused and redirects are not followed. The same `id` can arrive twice after a
+retry, so ignore one you already handled. Anything but a 2xx answer is a failure: it is tried again
+after growing pauses, 0 to 5 times as set on the step, then logged as failed.
+
+Check each request with the key shown on the step (managers only):
+
+- Header `x-sampconnect-signature: t=<seconds>,v1=<hex>`
+- `v1` = HMAC-SHA256 with the key over `<seconds>.<raw body>`; compare in constant time and refuse
+  an old `t`.
+
+Only a Business manager can turn on a workflow with this step. Console can switch webhooks off for a
+workspace.
+
+## Versions, problems and limits
+
+- Every time a workflow is turned on with changes, a version is kept. "Bring back" copies an older one
+  into the paused workflow; nothing starts until it is turned on.
+- Failed steps are counted on the workflow and listed in its log.
+- Console → organisation → Business sets how many workflows can be on at once (default 50).
 
 A workflow for people who opted out can't send them messages (refused when saved).
 
@@ -82,5 +128,4 @@ A workflow for people who opted out can't send them messages (refused when saved
 
 ## Not in this stage
 
-Website forms and landing pages as triggers (stage 3, engagement tools), more channels such as
-Messenger, Instagram, Telegram and web chat (stage 4).
+Orders, payments and bookings as triggers: they come with the catalogue.

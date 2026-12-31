@@ -76,6 +76,11 @@ export default function ContactScreen() {
             Score {x.score.value} · Owner {x.owner?.displayName ?? 'nobody yet'} · From{' '}
             {LEAD_SOURCE_LABELS[x.source]}
           </Text>
+          {x.wonDeals > 1 ? (
+            <Text variant="meta" tone="accent">
+              Repeat customer · {x.wonDeals} deals won
+            </Text>
+          ) : null}
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
           {x.phones[0] ? (
@@ -125,6 +130,17 @@ export default function ContactScreen() {
                 {v}
               </Text>
             ))}
+          {(['birthday', 'anniversary'] as const).map((k) =>
+            x[k] ? (
+              <Text key={k} style={{ paddingVertical: 2 }}>
+                {k === 'birthday' ? 'Birthday' : 'Anniversary'}{' '}
+                {new Date(`${x[k]}T12:00:00`).toLocaleDateString(undefined, {
+                  day: 'numeric',
+                  month: 'long',
+                })}
+              </Text>
+            ) : null,
+          )}
           {x.tags.length ? (
             <Text variant="meta" tone="muted" style={{ marginTop: 4 }}>
               Tags: {x.tags.join(', ')}

@@ -1,3 +1,11 @@
+# Progress: Business Stage 2, Automation Studio and CRM additions (branch claude/project-thread-k1zg7d)
+
+Done, server, web and phone: 11 new triggers, 7 new steps (wait for them, conversation steps, add to CRM, start workflow, webhook),
+versions, retries, Console limits; CRM reports, forecast, duplicates and merge, export (web), birthdays, lost reasons. Migration 234.
+Decisions: people outside the CRM go through workflows without names until they write; webhooks https only, signed, managers only.
+Tests: api automation-studio, crm-tools. Docs: automation.md, business.md.
+Pending: real phones; next PR: catalogue, orders and bookings with their triggers.
+
 # Progress: Business Stage 2, chatbot, website chat and live support (branch claude/project-thread-k1zg7d)
 
 Done, server, web and phone: chatbot builder (canvas and list, try it, versions), the same chatbot on SampConnect and on websites,
@@ -5,7 +13,7 @@ website chat for guests and for people with an account, allowed websites, live s
 take over, hand back, assignment notices), Console limits. Migration 233. Docs: chatbot.md, website-chat.md.
 Decisions: no AI, only published texts; guests are never matched by a typed email, only by signing in; text and links, no files yet.
 Tests: api/test/business-support, contracts chatbot.
-Pending: real websites and phones; next PRs: Automation Studio and CRM additions, then catalogue, orders and bookings.
+Pending: real websites and phones.
 
 # Progress: Business Stage 1, broadcasts inside SampConnect (branch claude/project-thread-24npt2)
 

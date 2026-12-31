@@ -9,6 +9,7 @@ import {
   type WorkflowLogEntry,
   type WorkflowRun,
   type WorkflowTestResult,
+  type WorkflowVersion,
 } from '@sampledge/contracts';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -113,7 +114,14 @@ export default function WorkflowScreen() {
     [],
   );
   const [test, setTest] = useState<{ name: string; r: WorkflowTestResult } | null>(null);
-  const [replied, setReplied] = useState(false);
+  const [pretend, setPretend] = useState({
+    assumeReplied: false,
+    assumeClicked: false,
+    assumeFinished: false,
+  });
+  const versions = useBusinessPath<WorkflowVersion[]>(`${A}/workflows/${id}/versions`, [
+    'workflows',
+  ]);
   const [busy, setBusy] = useState(false);
   const run = (method: 'POST', path: string, body?: unknown) => {
     setBusy(true);
@@ -151,6 +159,11 @@ export default function WorkflowScreen() {
             {x.createdBy ? ` · by ${x.createdBy.displayName}` : ''}
           </Text>
           {x.description ? <Text variant="meta">{x.description}</Text> : null}
+          {x.nextFireAt ? (
+            <Text variant="meta" tone="accent">
+              Starts next {shortWhen(x.nextFireAt)}
+            </Text>
+          ) : null}
         </View>
         {x.status !== 'active' && x.problems.length ? (
           <Card title="Fix before turning it on">
@@ -188,7 +201,9 @@ export default function WorkflowScreen() {
             />
           ) : (
             <Text variant="meta" tone="subtle">
-              A Business manager turns workflows on while broadcasts need approval.
+              {x.steps.some((s) => s.type === 'webhook')
+                ? 'A Business manager turns on workflows that tell another system.'
+                : 'A Business manager turns workflows on while broadcasts need approval.'}
             </Text>
           )}
           <Button
@@ -208,6 +223,51 @@ export default function WorkflowScreen() {
             Build or change steps on a computer: Business → Automation.
           </Text>
         </Card>
+        {versions.data?.length ? (
+          <Card title="Versions">
+            {versions.data.slice(0, 10).map((v) => (
+              <View key={v.version} style={bs.rowItem}>
+                <View style={{ flex: 1 }}>
+                  <Text variant="label">
+                    {v.version}. {v.name}
+                  </Text>
+                  <Text variant="meta" tone="subtle">
+                    {v.steps} step{v.steps === 1 ? '' : 's'} · {v.byName} · {shortWhen(v.at)}
+                  </Text>
+                </View>
+                {x.can.edit ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={busy}
+                    onPress={() =>
+                      Alert.alert(
+                        `Bring back version ${v.version}?`,
+                        'It replaces the steps now.',
+                        [
+                          { text: 'Cancel', style: 'cancel' },
+                          {
+                            text: 'Bring back',
+                            onPress: () =>
+                              void run('POST', `/workflows/${id}/versions/${v.version}/restore`),
+                          },
+                        ],
+                      )
+                    }
+                  >
+                    <Text variant="label" tone="accent">
+                      Bring back
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ))}
+            {x.status === 'active' ? (
+              <Text variant="meta" tone="subtle">
+                Pause the workflow to bring an earlier version back.
+              </Text>
+            ) : null}
+          </Card>
+        ) : null}
         <Card title="Test run">
           <Text variant="meta" tone="subtle">
             What would happen to one contact. Nothing is sent or changed.
@@ -218,14 +278,22 @@ export default function WorkflowScreen() {
             onChangeText={setQ}
             placeholder="Name, email or phone"
           />
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-            <Switch
-              value={replied}
-              onValueChange={setReplied}
-              accessibilityLabel="Pretend they replied"
-            />
-            <Text variant="meta">Pretend they replied</Text>
-          </View>
+          {(
+            [
+              ['assumeReplied', 'Pretend they replied'],
+              ['assumeClicked', 'Pretend they clicked a link'],
+              ['assumeFinished', 'Pretend they finished'],
+            ] as const
+          ).map(([k, label]) => (
+            <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+              <Switch
+                value={pretend[k]}
+                onValueChange={(v) => setPretend({ ...pretend, [k]: v })}
+                accessibilityLabel={label}
+              />
+              <Text variant="meta">{label}</Text>
+            </View>
+          ))}
           {(found.data ?? []).slice(0, 6).map((c) => (
             <Pressable
               key={c.id}
@@ -233,8 +301,7 @@ export default function WorkflowScreen() {
               onPress={() =>
                 act<WorkflowTestResult>('POST', `${A}/workflows/${id}/test`, {
                   contactId: c.id,
-                  assumeReplied: replied,
-                  assumeClicked: false,
+                  ...pretend,
                 })
                   .then((r) => setTest({ name: c.name, r }))
                   .catch((e: Error) => Alert.alert('Couldn’t test', e.message))
@@ -285,7 +352,7 @@ export default function WorkflowScreen() {
             <View key={r.id} style={{ paddingVertical: 6, gap: 2 }}>
               <Pressable
                 accessibilityRole="button"
-                disabled={!r.contact || !me.modules.includes('crm')}
+                disabled={!r.contact?.inCrm || !me.modules.includes('crm')}
                 onPress={() => r.contact && router.push(`/business/contact/${r.contact.id}`)}
               >
                 <Text variant="label">{r.contact?.name ?? 'Deleted contact'}</Text>

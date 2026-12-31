@@ -299,7 +299,7 @@ describe('Automation', () => {
     );
     expect(runs.body.items).toEqual([
       expect.objectContaining({
-        contact: { id: priya.id, name: 'Priya Shah' },
+        contact: { id: priya.id, name: 'Priya Shah', inCrm: true },
         status: 'waiting',
         stepId: 's3',
       }),

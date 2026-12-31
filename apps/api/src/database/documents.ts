@@ -30,13 +30,7 @@ import type {
   JobSettings,
   LearnBookInput,
 } from '@sampledge/contracts';
-import type {
-  BotFlow,
-  BotReply,
-  BotState,
-  BotStatus,
-  WebchatSettings,
-} from '@sampledge/contracts';
+import type { BotFlow, BotReply, BotState, BotStatus, WebchatSettings } from '@sampledge/contracts';
 import type { CreativeMessage } from '@sampledge/contracts';
 import type { ReadyGroupId } from '@sampledge/contracts';
 import type { AvatarStickerMessage } from '@sampledge/contracts';
@@ -211,6 +205,8 @@ export interface TenantDoc {
     maxChatbots: number | null;
     maxWebsites: number | null;
     webChatsPerDay: number | null;
+    maxWorkflows?: number | null;
+    webhooks?: boolean;
   };
   businessReach?: { dailyMessages: number | null; everyone: boolean };
 }
@@ -2304,6 +2300,8 @@ export interface ExternalMessageDoc extends TenantOwned {
   sentAt: Date | null;
   /** Written by the chatbot, with what it offered (docs/chatbot.md). */
   bot?: true;
+  /** ... or by a workflow (docs/automation.md). */
+  auto?: boolean;
   options?: { id: string; label: string }[];
   buttonLinks?: { label: string; url: string }[];
 }
@@ -4490,6 +4488,9 @@ export interface CrmContactDoc extends TenantOwned {
   consent: Record<string, string>;
   consentAt: Date | null;
   notes: string | null;
+  /** YYYY-MM-DD (missing on contacts made before). */
+  birthday?: string | null;
+  anniversary?: string | null;
   inboxClientId: string | null;
   lastActivityAt: Date | null;
   nextFollowUpAt: Date | null;
@@ -4503,6 +4504,8 @@ export interface CrmStageDoc extends TenantOwned {
   color: string;
   kind: 'open' | 'won' | 'lost';
   order: number;
+  /** Percent; missing on stages made before the forecast. */
+  probability?: number;
 }
 
 export interface CrmDealDoc extends TenantOwned {
@@ -4693,6 +4696,13 @@ export interface MarketingWorkflowDoc extends TenantOwned {
   status: import('@sampledge/contracts').WorkflowStatus;
   /** Round-robin position for "Assign an owner" steps, per step id. */
   turns?: Record<string, number>;
+  /** date / birthday triggers: the next start; while one runs, `firingFor` is the time it is for. */
+  nextFireAt?: Date | null;
+  firingFor?: Date | null;
+  /** New people and new connections: everybody up to here has been looked at. */
+  polledTo?: Date | null;
+  /** How often it was turned on with changes (marketing_workflow_versions). */
+  version?: number;
   /** Last pass of the hourly "goes quiet" check. */
   scannedAt?: Date | null;
   /** Business → Campaigns: the campaign it belongs to. */
@@ -4713,9 +4723,24 @@ export interface MarketingEnrollmentDoc extends TenantOwned {
   leaseUntil: Date | null;
   reason: string;
   note: string | null;
+  /** "Wait for them": what ends the wait early, and the step that waits. */
+  waitFor?: { kind: import('@sampledge/contracts').WaitFor; stepId: string } | null;
+  /** What they do counts for the next wait from here (default: when they entered). */
+  waitSince?: Date | null;
+  /** Webhook step: tries so far. */
+  tries?: number;
   startedAt: Date;
   endedAt: Date | null;
   updatedAt: Date;
+}
+
+/** What a workflow was each time it was turned on with changes. */
+export interface MarketingWorkflowVersionDoc extends TenantOwned {
+  workflowId: string;
+  version: number;
+  input: import('@sampledge/contracts').WorkflowSnapshot;
+  by: string;
+  at: Date;
 }
 
 /** Business → Campaigns (docs/campaigns.md). Broadcasts and workflows point to it by `campaignId`. */
@@ -4985,6 +5010,7 @@ export interface TenantCollections {
   marketing_links: MarketingLinkDoc;
   marketing_enrollments: MarketingEnrollmentDoc;
   marketing_workflow_logs: MarketingWorkflowLogDoc;
+  marketing_workflow_versions: MarketingWorkflowVersionDoc;
   avatar_studios: AvatarStudioDoc;
   avatar_sticker_stats: AvatarStickerStatDoc;
   creative_items: CreativeItemDoc;

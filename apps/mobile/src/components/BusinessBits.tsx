@@ -22,12 +22,15 @@ export function Pill({
   onPress,
   count,
   color,
+  link,
 }: {
   label: string;
   on: boolean;
   onPress: () => void;
   count?: number;
   color?: string;
+  /** Opens another screen instead of choosing. */
+  link?: boolean;
 }) {
   const { theme } = useTheme();
   const c = theme.colors;
@@ -35,9 +38,9 @@ export function Pill({
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: on }}
-      aria-checked={on}
+      accessibilityRole={link ? 'link' : 'radio'}
+      accessibilityState={link ? undefined : { checked: on }}
+      aria-checked={link ? undefined : on}
       accessibilityLabel={count !== undefined ? `${label}, ${count}` : label}
       style={[
         styles.pill,
@@ -60,14 +63,22 @@ export function Pill({
   );
 }
 
-export function PillRow({ children, label }: { children: ReactNode; label: string }) {
+export function PillRow({
+  children,
+  label,
+  links,
+}: {
+  children: ReactNode;
+  label: string;
+  links?: boolean;
+}) {
   return (
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
       style={{ flexGrow: 0, flexShrink: 0 }}
       contentContainerStyle={styles.row}
-      accessibilityRole="radiogroup"
+      accessibilityRole={links ? 'list' : 'radiogroup'}
       accessibilityLabel={label}
     >
       {children}

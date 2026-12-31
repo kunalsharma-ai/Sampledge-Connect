@@ -206,6 +206,8 @@ export const InboxMessageSchema = z.object({
   sentAt: z.string().datetime().nullable(),
   /** Written by the chatbot, with the choices it offered. */
   bot: z.boolean().default(false),
+  /** Of these, the ones a workflow wrote (docs/automation.md). */
+  auto: z.boolean().default(false),
   options: z.array(z.string()).default([]),
 });
 export type InboxMessage = z.infer<typeof InboxMessageSchema>;

@@ -19,6 +19,8 @@ type Draft = {
   maxChatbots: number | null;
   maxWebsites: number | null;
   webChatsPerDay: number | null;
+  maxWorkflows: number | null;
+  webhooks: boolean;
 };
 const draftOf = (v: ConsoleBusinessView): Draft => ({
   enabled: v.enabled,
@@ -29,6 +31,8 @@ const draftOf = (v: ConsoleBusinessView): Draft => ({
   maxChatbots: v.maxChatbots,
   maxWebsites: v.maxWebsites,
   webChatsPerDay: v.webChatsPerDay,
+  maxWorkflows: v.maxWorkflows,
+  webhooks: v.webhooks,
 });
 
 /**
@@ -219,12 +223,17 @@ export function WorkspaceBusinessCard({
           />
         </Field>
 
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {(
             [
               ['maxChatbots', 'Chatbots', 'How many they can make.'],
               ['maxWebsites', 'Websites with chat', 'How many chat buttons they can have.'],
               ['webChatsPerDay', 'New website chats a day', 'Chats already going on continue.'],
+              [
+                'maxWorkflows',
+                'Workflows on at once',
+                'Automation. Those already on keep running.',
+              ],
             ] as const
           ).map(([key, label, hint]) => (
             <Field
@@ -254,6 +263,23 @@ export function WorkspaceBusinessCard({
             </Field>
           ))}
         </div>
+
+        <label className="flex items-start gap-3">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 accent-[var(--color-accent)]"
+            disabled={!canEdit || !draft.enabled}
+            checked={draft.webhooks}
+            onChange={(e) => setDraft({ ...draft, webhooks: e.target.checked })}
+          />
+          <span>
+            <span className="block text-label text-text">Workflows may tell other systems</span>
+            <span className="block text-meta text-text-subtle">
+              Automation can send what happened to the business’s own web address (webhook). Turning
+              it off stops it at once, also in workflows that are on.
+            </span>
+          </span>
+        </label>
 
         <label className="flex items-start gap-3">
           <input
