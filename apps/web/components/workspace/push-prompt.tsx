@@ -12,7 +12,7 @@ const ASK_AGAIN_MS = 7 * 24 * 3600_000;
 /**
  * "Turn on notifications" card for browsers that haven't been asked yet. Browsers only let a
  * site ask for permission after a click, so this is the click. Comes back a week after "Not
- * now"; never shows once allowed or blocked.
+ * now"; never shows once allowed or blocked. Not in Games and Brain Arena: it lay over the boards.
  */
 export function PushPrompt() {
   const push = useWebPush();
@@ -47,7 +47,7 @@ export function PushPrompt() {
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 24 }}
-          className="[body:has(.xp)_&]:hidden [body:has([data-testid=profile-studio])_&]:hidden [body:has([data-testid=game-room])_&]:hidden [body:has([role=dialog][data-state=open])_&]:hidden fixed bottom-20 left-1/2 z-20 md:z-[75] w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 md:bottom-4"
+          className="[body:has(.xp)_&]:hidden [body:has([data-testid=profile-studio])_&]:hidden [body:has([data-testid=games-hub])_&]:hidden [body:has([data-testid=brain-arena])_&]:hidden [body:has([role=dialog][data-state=open])_&]:hidden fixed bottom-20 left-1/2 z-20 md:z-[75] w-[min(560px,calc(100vw-2rem))] -translate-x-1/2 md:bottom-4"
           data-testid="push-prompt"
         >
           <div className="relative flex items-start gap-3 overflow-hidden rounded-2xl border border-[#F5B83D]/50 bg-surface p-4 shadow-2xl">

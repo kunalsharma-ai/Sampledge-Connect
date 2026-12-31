@@ -509,3 +509,13 @@ See `docs/game-fame.md`.
 ## Keyboard keys
 
 Game controls (pause, restart, exit, moves, rotate, drop, hint, undo, how to play, full screen, mute) follow the person's own keys and per-category profiles: `useGameKeys` / `useShortcut` in [shortcuts.md](shortcuts.md).
+
+## Full screen and normal
+
+Every game has the button, in Games and in Brain Arena (`usePlayScreen` in `apps/web/lib/play-screen.ts`): over the whole screen, or
+inside the app. The choice is kept on the device for the next game. The game always covers the app's own menus; where the
+browser allows it, the window fills the display too. An iPhone allows that only for videos, so there the game fills the
+page. The page itself goes full screen, not the game's element, so dialogs, toasts and challenges stay visible. Escape or the
+browser's own button goes back to normal.
+
+The "Turn on notifications" card does not show in Games and Brain Arena: it lay over the boards.
