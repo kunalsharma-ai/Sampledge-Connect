@@ -1383,6 +1383,191 @@ const GUIDE: Record<string, Entry> = {
       'There are three balls. Holding two on your side means the other one can only wait.',
     ],
   },
+  tugtitans: {
+    goal: 'Drag the ribbon over your own flag, twice.',
+    controls: [
+      'Pull: Space or J, when the two marks meet in the green. Dig in: hold L or ↓. Great heave: K.',
+      'On a phone: three buttons under the picture.',
+    ],
+    scoring: ['Every round won counts 1.'],
+    win: 'Win two rounds. When the time is up, the side the ribbon hangs on takes the round.',
+    time: '40 seconds a round, at most three rounds. The beat gets quicker.',
+    tips: [
+      'Perfect pulls in a row pull harder each time.',
+      'Heave while the other one slips, never while they are dug in.',
+      'Is their power full? Dig in between two beats.',
+    ],
+  },
+  orbitduel: {
+    goal: 'Hit the other ship four times, twice.',
+    controls: [
+      'Fly: the arrow keys or W A S D. Fire: hold Space or J. Seeker: K. Shield: L.',
+      'On a phone: the stick on the left and three buttons.',
+    ],
+    scoring: ['Every round won counts 1.'],
+    win: 'Win two rounds. When the time is up, more hearts win the round.',
+    time: '50 seconds a round, at most three rounds.',
+    tips: [
+      'You keep flying without the motor. Push sideways to stay up, not away from the planet.',
+      'Shots bend: aim past the planet to hit somebody behind it.',
+      'The shield sends shots back. Wait for the seeker, then raise it.',
+    ],
+  },
+  paintwars: {
+    goal: 'Have more floor in your colour when the time is up.',
+    controls: [
+      'Run: the arrow keys or W A S D. Spray: hold Space or J. Paint bomb: K, when the bar is full.',
+      'On a phone: the stick on the left and two buttons.',
+    ],
+    scoring: ['The score is how much of the floor is yours, in percent.'],
+    win: 'More floor after one minute.',
+    time: 'One minute.',
+    tips: [
+      'Paint over the other colour: that counts twice, you gain and they lose.',
+      'Spray fills up faster while you stand on your own colour.',
+      'Keep the bomb for the last ten seconds, or for when they are close.',
+    ],
+  },
+  headfootball: {
+    goal: 'Score more goals than the other big head.',
+    controls: [
+      'Run: ← → or A D. Jump: ↑ or W. Kick: Space or J. Power shot: K, then kick.',
+      'On a phone: two arrows and three buttons.',
+    ],
+    scoring: ['Every goal counts 1.'],
+    win: 'First to five goals, or more goals after 90 seconds. Level: the next goal wins.',
+    time: '90 seconds, and 30 more when it is level.',
+    tips: [
+      'Stay behind the ball. In front of it you can only watch.',
+      'Jump at a high ball: a header while you rise goes far.',
+      'You have three seconds for the kick after K.',
+    ],
+  },
+  towerguard: {
+    goal: 'Keep your castle standing longer than the other one.',
+    controls: [
+      'Choose a place: the arrow keys or W A S D. Arrows: Space or J. Cannon: K. Frost: L. Raid: I.',
+      'On a phone: the stick on the left and four buttons with their price.',
+    ],
+    scoring: ['The score is the hearts of each castle.'],
+    win: 'The other castle has no hearts left, or fewer than yours when the time is up. With the same hearts, more raids win.',
+    time: 'Two and a half minutes. Every wave is stronger.',
+    tips: [
+      'The two places in the middle reach the road twice.',
+      'A cannon hits everybody close together: slow them down with frost first.',
+      'An early raid pays for itself in the long run.',
+    ],
+  },
+  armylanes: {
+    goal: 'Bring down the other castle, or hurt it more than yours is hurt.',
+    controls: [
+      'Road: ↑ ↓ or W S. Spear: Space or J. Archer: K. Rider: L. Giant: I.',
+      'On a phone: two arrows and four buttons with their price.',
+    ],
+    scoring: ['The score is how much of each castle still stands.'],
+    win: 'The other castle falls, or stands worse when the time is up.',
+    time: '100 seconds.',
+    tips: [
+      'Wait for their soldier, then send the one that beats it.',
+      'Put archers behind a giant.',
+      'An empty road is the shortest way to the castle.',
+    ],
+  },
+  kingdomcards: {
+    goal: 'Take all hearts of the other ruler, twice.',
+    controls: [
+      'Keys 1 to 4 play that card. J K L I work too.',
+      'On a phone: the four buttons under your cards.',
+    ],
+    scoring: ['Every round won counts 1.'],
+    win: 'Win two rounds. When the time is up, more hearts win the round.',
+    time: '55 seconds a round, at most three rounds.',
+    tips: [
+      'The other one’s cards lie open too: look before you play a dragon.',
+      'Fire goes through a wall, and a potion puts it out.',
+      'Keep two crystals for an answer.',
+    ],
+  },
+  hexempire: {
+    goal: 'Take the other castle, or own more land.',
+    controls: [
+      'Look round: the arrow keys or W A S D. Lead soldiers: hold Space or J and move. Half of them: hold K. Call the neighbours: L.',
+      'On a phone: the stick on the left and three buttons.',
+    ],
+    scoring: ['The score is the number of fields you own.'],
+    win: 'Take the castle, or have more fields after 100 seconds. With the same land, more soldiers win.',
+    time: '100 seconds.',
+    tips: [
+      'Take villages early, they raise soldiers as fast as the castle.',
+      'Call brings together everybody next to you.',
+      'Leave somebody at home: a castle with one soldier falls at once.',
+    ],
+  },
+  kitchenrush: {
+    goal: 'Serve what the guests ordered, and fill the three stars together.',
+    controls: [
+      'Walk: the arrow keys or W A S D. Use: Space or J. Dash: K. Bin: L.',
+      'On a phone: the stick on the left and three buttons.',
+    ],
+    scoring: [
+      'Salad and burger bring 5 coins, garden burger and tomato burger 8.',
+      '15, 30 and 48 coins of both together make one, two and three stars.',
+    ],
+    win: 'The stars are for both. Who served for more coins is the chef of the day and wins.',
+    time: '100 seconds.',
+    tips: [
+      'Put the meat on first, it takes longest.',
+      'Boards and stoves are for both: share them, or you both wait.',
+      'Is something burnt? Take it off and throw it in the bin.',
+    ],
+  },
+  escaperooms: {
+    goal: 'Get out of the last room first.',
+    controls: [
+      'Walk: the arrow keys or W A S D. Search, pull, press, open: Space or J. Hint: K.',
+      'On a phone: the stick on the left and two buttons.',
+    ],
+    scoring: ['Every room you leave counts 1.'],
+    win: 'First out of the sixth room, or further on when the time is up.',
+    time: 'Two and a half minutes.',
+    tips: [
+      'Hot means right beside it. Two warm answers often leave only one place.',
+      'The covered sign is the one that is nowhere else on the picture.',
+      'A mistake costs a second and starts the row again.',
+    ],
+  },
+  shadowheist: {
+    goal: 'Bring more to your van than the other thief.',
+    controls: [
+      'Sneak: the arrow keys or W A S D. Whistle: Space or J. Smoke: K. Dash: L.',
+      'On a phone: the stick on the left and three buttons.',
+    ],
+    scoring: ['A gem counts 1, a vase 2, the crown 3, once it is in your van.'],
+    win: 'More points after 95 seconds.',
+    time: '95 seconds.',
+    tips: [
+      'A full bag makes you slow. Go home twice rather than once too late.',
+      'Guards don’t see through walls or smoke.',
+      'Nobody is caught in the ring round their own van: whistle from there.',
+    ],
+  },
+  beatstage: {
+    goal: 'Hit more notes on the beat than the other dancer.',
+    controls: [
+      'The keys 1 to 4, or D F J K, or the arrow keys: one for each lane.',
+      'On a phone: four coloured buttons.',
+    ],
+    scoring: [
+      'Perfect 2, good 1. From ten in a row it counts double, from twenty three times, from thirty four times.',
+    ],
+    win: 'More points at the end of the song.',
+    time: '66 seconds.',
+    tips: [
+      'Listen: the notes fall on the drum.',
+      'Don’t press when there is no note, it ends your run.',
+      'Fog covers only the top. Look at the line.',
+    ],
+  },
   gridrivals: {
     goal: 'Be the first over the line after three laps.',
     controls: [

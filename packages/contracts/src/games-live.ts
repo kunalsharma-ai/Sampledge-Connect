@@ -470,7 +470,7 @@ export function liveCreate(
 ): LiveSim {
   const seats = liveDuel(game) ? 2 : (from.seats ?? 2);
   const score = Array.from({ length: seats }, (_, i) => from.score?.[i] ?? 0);
-  if (isDuel(game)) return DUELS[game].create(score, from.left ?? undefined);
+  if (isDuel(game)) return DUELS[game].create(score, from.left ?? undefined, from.track ?? 0);
   if (game === 'puckclash') return puckCreate(score, from.left ?? undefined);
   if (game === 'roboring') return roboCreate(score);
   const s = game === 'gridrivals' ? gridCreate(score, from.track) : botsCreate(score);

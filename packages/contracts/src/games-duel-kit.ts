@@ -20,8 +20,11 @@ export interface DuelState extends LiveBase {
 }
 /** One live game for two. Everything in it must give the same result for the same input. */
 export interface DuelRules<S extends DuelState = DuelState> {
-  /** `left`: steps on the clock, to go on after another server ran it. */
-  create(score: number[], left?: number): S;
+  /**
+   * `left`: steps on the clock, to go on after another server ran it. `seed`: a number of this
+   * match, for maps and cards that are not the same every time.
+   */
+  create(score: number[], left?: number, seed?: number): S;
   step(s: S, pads: LivePad[]): void;
   /** The computer: `k` 0 (Beginner) to 5 (Impossible). */
   bot(s: S, seat: 0 | 1, k: number, prev: LiveInput): LiveInput;
@@ -126,5 +129,25 @@ export const turnTo = (a: number, to: number, most: number) => {
   const d = Math.atan2(Math.sin(to - a), Math.cos(to - a));
   return a + clamp(d, -most, most);
 };
+/**
+ * A cursor that goes one step at a time: at once when the stick is pushed, then again and again
+ * while it is held. `wait` counts down, and is 0 when it may move.
+ */
+export function nudge(
+  r: { wait: number },
+  p: LiveInput,
+  again: number,
+): { x: number; y: number } | null {
+  if (Math.hypot(p.x, p.y) < 0.45) {
+    r.wait = 0;
+    return null;
+  }
+  if (r.wait > 0) {
+    r.wait -= 1;
+    return null;
+  }
+  r.wait = again;
+  return { x: p.x, y: p.y };
+}
 /** Slower thinkers have a new idea less often. Buttons are let go in between, so they press again. */
 export const EVERY = [30, 23, 16, 11, 8, 5] as const;

@@ -9,8 +9,7 @@ Everybody acts at the same moment:
 | Grid Rivals       | 2 to 8  | first over the line after three laps           |
 | Last Bot Standing | 2 to 8  | two rounds, or the most of five                |
 
-The eight duels (Tag Titans, Blade Duel, Wizard Clash, Tank Arena, Sky Joust, Fort Fight, Monster Mash
-and Dodge Storm) run on the same engine: docs/games-duels.md.
+The live duels (Tag Titans, Blade Duel, Head Football …) run on the same engine: docs/games-duels.md.
 
 They are matched, rated, rewarded and shown like every other game (docs/multiplayer.md); only the
 play itself is different. With more than two they are played in Battle Rooms.

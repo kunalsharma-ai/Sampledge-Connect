@@ -236,6 +236,26 @@ export class Sound {
     show();
     return b;
   }
+  /** One note of an instrument, `semi` half steps from the lowest A. */
+  tone(semi: number, vol: number, len: number, type: OscillatorType = 'triangle') {
+    if (this.muted ? this.muted() : !this.on) return;
+    try {
+      this.ctx ??= new AudioContext();
+      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      const at = this.ctx.currentTime;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = type;
+      o.frequency.value = 220 * 2 ** (semi / 12);
+      g.gain.setValueAtTime(vol, at);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+      o.connect(g).connect(this.ctx.destination);
+      o.start(at);
+      o.stop(at + len);
+    } catch {
+      // no sound on this device
+    }
+  }
   private beat: ReturnType<typeof setTimeout> | 0 = 0;
   private step = 0;
   /** A quiet tune made on the device: a walking bass and a few notes over four chords. */

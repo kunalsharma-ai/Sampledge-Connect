@@ -1401,6 +1401,388 @@ function motif(g: HubGame, seed: number): ArtShape[] {
       ...ball(98, 84, 5.5, '#EAB308'),
     ];
   }
+  if (id === 'tugtitans') {
+    const titan = (x: number, d: 1 | -1, shirt: string, skin: string): ArtShape[] => [
+      P(`M${x},66 L${x + d * 13},84 M${x - d * 3},66 L${x - d * 6},85`, undefined, '#1E293B', 9),
+      P(`M${x + d * 6},68 L${x - d * 10},68 L${x - d * 20},40 L${x - d * 2},36 Z`, shirt),
+      P(`M${x - d * 8},46 L${x + d * 10},53`, undefined, skin, 7),
+      C(x - d * 13, 30, 9.5, skin),
+      C(x - d * 9, 29, 1.5, '#0F172A'),
+      R(x - d * 13 - 10, 21, 20, 4, shirt, 2),
+      C(x + d * 11, 53, 4.4, '#FCD34D'),
+    ];
+    return [
+      P('M4,92 L156,92 L146,80 L14,80 Z', '#65A30D'),
+      P('M56,86 Q80,78 104,86 Q80,95 56,86 Z', '#7C4A1E'),
+      P('M44,53 Q80,57 116,53', undefined, '#E7C48A', 4.5),
+      P('M50,53 Q80,57 110,53', undefined, '#92541C', 1.4, 0.7),
+      ...titan(34, 1, '#4F46E5', '#F2C29B'),
+      ...titan(126, -1, '#EA580C', '#B97A50'),
+      P('M77,54 L84,54 L85,71 L80.5,66 L76,71 Z', '#EF4444'),
+    ];
+  }
+  if (id === 'orbitduel') {
+    const ship = (x: number, y: number, a: number, body: string, light: string): ArtShape[] => {
+      const at = (px: number, py: number) =>
+        `${(x + px * Math.cos(a) - py * Math.sin(a)).toFixed(1)},${(y + px * Math.sin(a) + py * Math.cos(a)).toFixed(1)}`;
+      return [
+        P(`M${at(-8, -4)} L${at(-20, 0)} L${at(-8, 4)} Z`, '#FDE047'),
+        P(`M${at(0, -4)} L${at(-12, -13)} L${at(-8, 0)} L${at(-12, 13)} L${at(0, 4)} Z`, body),
+        P(`M${at(17, 0)} L${at(4, -6.5)} L${at(-9, -5)} L${at(-9, 5)} L${at(4, 6.5)} Z`, light),
+        P(`M${at(9, 0)} L${at(3, -3)} L${at(0, 0)} L${at(3, 3)} Z`, '#0EA5E9'),
+      ];
+    };
+    return [
+      C(22, 20, 1.2, '#FFFFFF'),
+      C(60, 12, 0.9, '#FFFFFF'),
+      C(118, 16, 1.3, '#FFFFFF'),
+      C(146, 40, 1, '#FFFFFF'),
+      C(12, 58, 1, '#FFFFFF'),
+      C(98, 88, 1.1, '#FFFFFF'),
+      C(80, 50, 20, '#F97316'),
+      P('M62,44 Q80,52 98,44 L99,50 Q80,58 61,50 Z', '#FDBA74', undefined, undefined, 0.8),
+      P('M64,60 Q80,67 96,60', undefined, '#9A3412', 3, 0.6),
+      P('M48,59 Q44,66 62,63 Q92,57 110,44 Q118,36 104,38', undefined, '#FED7AA', 3.4),
+      ...ship(34, 74, -0.75, '#312E81', '#A5B4FC'),
+      ...ship(126, 26, 2.4, '#9A3412', '#FDBA74'),
+      P('M52,56 Q58,38 72,24', undefined, '#A5B4FC', 2, 0.8),
+      C(74, 22, 3, '#FFFFFF'),
+    ];
+  }
+  if (id === 'paintwars') {
+    const kid = (x: number, d: 1 | -1, shirt: string, skin: string): ArtShape[] => [
+      P(`M${x - 4},66 L${x - 9},82 M${x + 4},66 L${x + 9},82`, undefined, shirt, 6.5),
+      R(x - 9, 44, 18, 24, '#F8FAFC', 6),
+      R(x - 6, 52, 12, 16, shirt, 3),
+      C(x, 34, 9, skin),
+      P(
+        `M${x - 9.5},31 Q${x - 8},21 ${x},21 Q${x + 9},21 ${x + 9.5},31 L${x + d * 17},32 L${x + d * 9},28 Z`,
+        shirt,
+      ),
+      C(x + d * 4, 35.5, 1.5, '#0F172A'),
+      P(`M${x + d * 6},52 L${x + d * 18},55`, undefined, skin, 5),
+      R(d > 0 ? x + 14 : x - 34, 49, 20, 6, '#334155', 2),
+      R(d > 0 ? x + 17 : x - 28, 41, 11, 9, shirt, 3),
+    ];
+    return [
+      P('M4,92 L156,92 L146,70 L14,70 Z', '#E2E8F0'),
+      P('M4,92 L80,92 Q70,86 84,82 Q72,76 82,70 L14,70 Z', '#4F46E5'),
+      P('M156,92 L92,92 Q100,86 90,82 Q102,76 94,70 L146,70 Z', '#EA580C'),
+      ...kid(34, 1, '#4F46E5', '#F2C29B'),
+      ...kid(126, -1, '#EA580C', '#B97A50'),
+      C(78, 47, 7, '#818CF8'),
+      C(69, 50, 3.6, '#818CF8'),
+      C(88, 56, 6, '#FB923C'),
+      C(96, 53, 3.2, '#FB923C'),
+      C(82, 34, 3, '#818CF8'),
+      C(90, 66, 2.6, '#FB923C'),
+    ];
+  }
+  if (id === 'headfootball') {
+    const head = (
+      x: number,
+      y: number,
+      d: 1 | -1,
+      shirt: string,
+      skin: string,
+      hair: string,
+    ): ArtShape[] => [
+      P(
+        `M${x - 3},${y + 24} L${x - 8},${y + 33} M${x + 3},${y + 24} L${x + d * 15},${y + 28}`,
+        undefined,
+        '#F8FAFC',
+        5,
+      ),
+      R(x - 8, y + 14, 16, 13, shirt, 5),
+      C(x, y, 18, skin),
+      P(
+        `M${x - 18},${y - 2} Q${x - 18},${y - 22} ${x},${y - 21} Q${x + 18},${y - 22} ${x + 18},${y - 4} Q${x},${y - 12} ${x - 18},${y - 2} Z`,
+        hair,
+      ),
+      C(x + d * 8, y, 3.4, '#FFFFFF'),
+      C(x + d * 9, y + 0.5, 1.9, '#0F172A'),
+      P(`M${x + d * 3},${y - 6} L${x + d * 12},${y - 4}`, undefined, '#0F172A', 2),
+      P(
+        `M${x + d * 5},${y + 10} Q${x + d * 9},${y + 7} ${x + d * 12},${y + 9}`,
+        undefined,
+        '#0F172A',
+        1.8,
+      ),
+    ];
+    return [
+      P('M4,92 L156,92 L146,78 L14,78 Z', '#22C55E'),
+      P('M6,40 L20,40 L20,88 M6,40 L6,88', undefined, '#F8FAFC', 3),
+      P('M140,40 L154,40 L154,88 M140,40 L140,88', undefined, '#F8FAFC', 3),
+      ...head(46, 50, 1, '#4F46E5', '#F2C29B', '#D97706'),
+      ...head(114, 50, -1, '#EA580C', '#B97A50', '#18181B'),
+      P('M66,34 L74,30 M66,40 L73,38', undefined, '#FDE047', 2.4),
+      C(84, 26, 10, '#FFFFFF'),
+      P('M84,21 L88.8,24.5 L87,30 L81,30 L79.2,24.5 Z', '#1E293B'),
+      P(
+        'M84,21 L84,16 M88.8,24.5 L93.6,22.6 M87,30 L90,34.4 M81,30 L78,34.4 M79.2,24.5 L74.4,22.6',
+        undefined,
+        '#1E293B',
+        1.5,
+      ),
+    ];
+  }
+  if (id === 'towerguard') {
+    const tower = (x: number, y: number, roof: string): ArtShape[] => [
+      P(`M${x - 11},${y} L${x - 8.5},${y - 24} L${x + 8.5},${y - 24} L${x + 11},${y} Z`, '#CBD5E1'),
+      R(x - 11, y - 30, 22, 7, roof, 2.5),
+      R(x - 2.5, y - 14, 5, 8, '#334155', 2),
+    ];
+    const foe = (x: number, y: number, c: string): ArtShape[] => [
+      C(x, y, 6.5, c),
+      C(x - 2.3, y - 1, 1.9, '#FFFFFF'),
+      C(x + 2.3, y - 1, 1.9, '#FFFFFF'),
+      C(x - 2, y - 0.6, 0.9, '#0F172A'),
+      C(x + 2.6, y - 0.6, 0.9, '#0F172A'),
+    ];
+    return [
+      P('M4,92 L156,92 L150,18 L10,18 Z', '#4ADE80', undefined, undefined, 0.35),
+      P(
+        'M6,34 L112,34 Q126,34 126,48 Q126,62 112,62 L48,62 Q36,62 36,74 L36,92',
+        undefined,
+        '#8A6A3B',
+        17,
+      ),
+      P(
+        'M6,34 L112,34 Q126,34 126,48 Q126,62 112,62 L48,62 Q36,62 36,74 L36,92',
+        undefined,
+        '#ECD6A4',
+        13.5,
+      ),
+      ...foe(24, 34, '#16A34A'),
+      ...foe(48, 33, '#DB2777'),
+      ...foe(118, 45, '#7C3AED'),
+      ...tower(82, 53, '#EA580C'),
+      ...tower(140, 88, '#4F46E5'),
+      ...tower(66, 90, '#0284C7'),
+      C(97, 38, 3, '#1E293B'),
+      P('M66,46 L70,53 L66,60 L62,53 Z', '#BAE6FD'),
+    ];
+  }
+  if (id === 'armylanes') {
+    const man = (x: number, y: number, d: 1 | -1, shirt: string, skin: string): ArtShape[] => [
+      P(
+        `M${x - 4},${y - 12} L${x - 7},${y} M${x + 4},${y - 12} L${x + 7},${y}`,
+        undefined,
+        '#334155',
+        5,
+      ),
+      R(x - 7, y - 30, 14, 20, shirt, 5),
+      C(x, y - 36, 7, skin),
+      P(
+        `M${x - 8},${y - 36} Q${x - 8},${y - 47} ${x},${y - 47} Q${x + 8},${y - 47} ${x + 8},${y - 36} Z`,
+        '#CBD5E1',
+      ),
+      P(`M${x - d * 12},${y - 21} L${x + d * 27},${y - 21}`, undefined, '#92400E', 2.6),
+      P(`M${x + d * 26},${y - 25} L${x + d * 35},${y - 21} L${x + d * 26},${y - 17} Z`, '#F1F5F9'),
+      C(x + d * 6, y - 21, 3.2, skin),
+      C(x + d * 3, y - 35, 1.2, '#0F172A'),
+    ];
+    const wall = (x: number, c: string): ArtShape[] => [
+      R(x, 26, 22, 66, '#94A3B8'),
+      R(x, 20, 6, 8, '#94A3B8'),
+      R(x + 8, 20, 6, 8, '#94A3B8'),
+      R(x + 16, 20, 6, 8, '#94A3B8'),
+      R(x + 5, 66, 12, 26, c, 5),
+      P(`M${x + 11},20 L${x + 11},4 L${x + 23},8 L${x + 11},12`, c, '#1E293B', 1),
+    ];
+    return [
+      P('M4,92 L156,92 L146,76 L14,76 Z', '#65A30D'),
+      R(20, 81, 120, 8, '#ECD6A4', 3),
+      ...wall(2, '#4F46E5'),
+      ...wall(136, '#EA580C'),
+      ...man(44, 87, 1, '#4F46E5', '#F2C29B'),
+      ...man(116, 87, -1, '#EA580C', '#B97A50'),
+      P(
+        'M80,54 L83,62 L91,60 L86,66 L92,72 L83,71 L80,79 L77,71 L68,72 L74,66 L69,60 L77,62 Z',
+        '#FDE047',
+      ),
+    ];
+  }
+  if (id === 'kingdomcards') {
+    const card = (x: number, y: number, back: string, inside: string): ArtShape[] => [
+      R(x - 19, y - 27, 38, 54, '#FFFBEB', 5),
+      R(x - 16, y - 24, 32, 48, back, 3),
+      C(x, y - 2, 14, inside, 0.45),
+    ];
+    return [
+      ...card(34, 58, '#4F46E5', '#C7D2FE'),
+      P('M32,66 L32,42 L34,37 L36,42 L36,66 Z', '#F8FAFC'),
+      P('M26,66 L42,66', undefined, '#FACC15', 3.4),
+      P('M34,68 L34,75', undefined, '#92400E', 3),
+      ...card(126, 58, '#0E7490', '#A5F3FC'),
+      C(126, 54, 11, '#FACC15'),
+      C(126, 54, 8, '#CFFAFE'),
+      P('M126,65 L126,74', undefined, '#B45309', 3.4),
+      P('M121,56 L128,48', undefined, '#FFFFFF', 2),
+      R(56, 18, 48, 68, '#FFFBEB', 6),
+      R(60, 22, 40, 60, '#B91C1C', 4),
+      P(
+        'M64,54 L68,36 L76,46 L84,34 L88,46 L98,49 L97,55 L88,57 L92,72 L70,72 L72,60 Z',
+        '#FCA5A5',
+      ),
+      P('M73,72 L76,60 L85,60 L88,72 Z', '#FDE68A'),
+      C(88, 50, 2, '#0F172A'),
+      P('M95,56 L104,60 L96,63 L91,58 Z', '#FB923C'),
+      P('M68,16 L70,4 L76,10 L80,1 L84,10 L90,4 L92,16 Z', '#FACC15'),
+    ];
+  }
+  if (id === 'hexempire') {
+    const hex = (c: number, r: number, [top, side]: readonly [string, string]): ArtShape[] => {
+      const x = 26 + c * 27 + (r % 2) * 13.5;
+      const y = 24 + r * 22;
+      const six = (d: number) =>
+        `M${x},${y - 14 + d} L${x + 12.4},${y - 7 + d} L${x + 12.4},${y + 7 + d} L${x},${y + 14 + d} L${x - 12.4},${y + 7 + d} L${x - 12.4},${y - 7 + d} Z`;
+      return [P(six(4), side), P(six(0), top)];
+    };
+    const blue = ['#818CF8', '#3730A3'] as const;
+    const red = ['#FB923C', '#9A3412'] as const;
+    const free = ['#D9E8C0', '#7F9B5C'] as const;
+    const castle = (x: number, y: number, c: string): ArtShape[] => [
+      R(x - 9, y - 9, 18, 13, '#F1F5F9'),
+      P(
+        `M${x - 11},${y - 8} L${x - 7},${y - 18} L${x - 3},${y - 8} Z M${x + 3},${y - 8} L${x + 7},${y - 18} L${x + 11},${y - 8} Z`,
+        c,
+      ),
+      R(x - 2.5, y - 3, 5, 7, '#1E293B', 2),
+    ];
+    const map = ['bbffr', 'bbfrr', 'bfffr', 'bfrr'];
+    return [
+      ...map.flatMap((row, r) =>
+        [...row].flatMap((q, c) => hex(c, r, q === 'b' ? blue : q === 'r' ? red : free)),
+      ),
+      ...castle(39.5, 49, '#4F46E5'),
+      ...castle(120.5, 49, '#DC2626'),
+      P('M74,24 L80,14 L86,24 Z', '#64748B'),
+      P('M77.6,18 L80,14 L82.4,18 Z', '#FFFFFF'),
+      P('M56,68 L92,68 M85,61 L93,68 L85,75', undefined, '#FFFFFF', 4),
+    ];
+  }
+  if (id === 'kitchenrush') {
+    const cook = (x: number, d: 1 | -1, c: string, skin: string): ArtShape[] => [
+      P(`M${x - 11},92 L${x - 9},58 Q${x},52 ${x + 9},58 L${x + 11},92 Z`, '#F8FAFC'),
+      R(x - 7, 64, 14, 28, c, 3),
+      C(x, 45, 10.5, skin),
+      R(x - 10, 33, 20, 7, c, 2),
+      C(x - 6, 27, 6.5, '#FFFFFF'),
+      C(x + 1, 23, 7.5, '#FFFFFF'),
+      C(x + 7, 27, 6, '#FFFFFF'),
+      C(x + d * 4, 45, 1.6, '#0F172A'),
+      P(`M${x + d * 8},63 L${x + d * 23},66`, undefined, '#F8FAFC', 6),
+      C(x + d * 25, 66, 3.6, skin),
+    ];
+    return [
+      R(4, 78, 152, 14, '#92400E', 3),
+      ...cook(34, 1, '#4F46E5', '#F2C29B'),
+      ...cook(126, -1, '#EA580C', '#B97A50'),
+      R(56, 74, 48, 8, '#F8FAFC', 4),
+      P('M61,72 L99,72 Q99,64 95,64 L65,64 Q61,64 61,72 Z', '#D97706'),
+      R(60, 58, 40, 8, '#78350F', 4),
+      P('M59,58 Q64,64 69,58 Q74,64 80,58 Q86,64 91,58 Q96,64 101,58 L99,54 L61,54 Z', '#4ADE80'),
+      R(62, 50, 36, 5, '#EF4444', 2),
+      P('M60,50 Q60,30 80,30 Q100,30 100,50 Z', '#F59E0B'),
+      C(72, 40, 1.4, '#FEF3C7'),
+      C(80, 36, 1.4, '#FEF3C7'),
+      C(88, 41, 1.4, '#FEF3C7'),
+      P('M80,4 L83,12 L91,12 L85,17 L87,25 L80,20 L73,25 L75,17 L69,12 L77,12 Z', '#FACC15'),
+      P('M54,14 L56,19 L61,19 L57,22 L59,27 L54,24 L49,27 L51,22 L47,19 L52,19 Z', '#FACC15'),
+      P(
+        'M106,14 L108,19 L113,19 L109,22 L111,27 L106,24 L101,27 L103,22 L99,19 L104,19 Z',
+        '#FACC15',
+      ),
+    ];
+  }
+  if (id === 'escaperooms') {
+    return [
+      R(10, 74, 140, 18, '#B45309', 3),
+      R(56, 10, 48, 76, '#3F2A14', 4),
+      R(61, 15, 38, 71, '#FEF9C3'),
+      P('M99,15 L118,8 L118,92 L99,86 Z', '#B45309'),
+      C(103, 52, 2.2, '#FACC15'),
+      P('M80,30 L66,86 L94,86 Z', '#FDE68A', undefined, undefined, 0.8),
+      R(14, 20, 34, 24, '#FFFBEB', 3),
+      C(22, 32, 4.4, '#EF4444'),
+      P('M31,27 L36,36 L26,36 Z', '#3B82F6'),
+      R(38, 27.6, 8, 8, '#22C55E', 1),
+      R(16, 60, 34, 24, '#B45309', 3),
+      P('M16,62 Q16,50 24,50 L42,50 Q50,50 50,62 Z', '#D6904A'),
+      R(29, 60, 8, 9, '#FACC15', 2),
+      C(134, 32, 10, '#FACC15'),
+      C(134, 32, 4.5, '#7C3AED'),
+      R(131.5, 40, 5, 30, '#FACC15', 1),
+      R(136, 56, 8, 4.6, '#FACC15', 1),
+      R(136, 63, 6, 4.6, '#FACC15', 1),
+    ];
+  }
+  if (id === 'shadowheist') {
+    return [
+      R(4, 82, 152, 10, '#0F172A', 2),
+      P('M138,34 L54,18 L46,92 L104,92 Z', '#FEF08A', undefined, undefined, 0.4),
+      R(66, 62, 28, 22, '#E2E8F0', 2),
+      R(62, 58, 36, 6, '#F8FAFC', 2),
+      P('M66,56 L62,34 L72,43 L80,26 L88,43 L98,34 L94,56 Z', '#FACC15'),
+      C(72, 51, 2.2, '#EF4444'),
+      C(80, 51, 2.2, '#38BDF8'),
+      C(88, 51, 2.2, '#EF4444'),
+      // The thief, on tiptoe.
+      P('M22,70 L16,88 M32,70 L40,88', undefined, '#18181B', 7),
+      P('M17,72 L20,48 Q29,42 37,50 L37,72 Z', '#27272A'),
+      C(32, 36, 10.5, '#F2C29B'),
+      P('M21,37 Q20,23 33,24 Q43,25 43,33 L30,33 L29,41 Z', '#27272A'),
+      R(28, 32, 15, 7, '#4F46E5', 2),
+      C(34, 35.4, 1.7, '#FFFFFF'),
+      C(40, 35.4, 1.7, '#FFFFFF'),
+      P('M35,54 L50,50', undefined, '#27272A', 6),
+      C(52, 49, 3.6, '#4F46E5'),
+      C(12, 56, 10, '#B45309'),
+      // The guard with the lamp.
+      P('M134,70 L130,90 M144,70 L148,90', undefined, '#1E293B', 7),
+      R(129, 42, 20, 30, '#1D4ED8', 6),
+      C(139, 32, 9.5, '#B97A50'),
+      P('M129,29 Q130,18 140,18 Q149,18 149,29 L126,30 Z', '#1E3A8A'),
+      C(134, 33, 1.4, '#0F172A'),
+      R(120, 46, 14, 6, '#334155', 2),
+    ];
+  }
+  if (id === 'beatstage') {
+    const lane = ['#F43F5E', '#22D3EE', '#A3E635', '#FACC15'];
+    const kid = (x: number, d: 1 | -1, c: string, skin: string, hair: string): ArtShape[] => [
+      P(`M${x - 4},68 L${x - 9},88 M${x + 4},68 L${x + 10},86`, undefined, '#F8FAFC', 6),
+      R(x - 8, 44, 16, 26, c, 6),
+      P(`M${x - 6},50 L${x - 18},38 M${x + 6},50 L${x + 17},32`, undefined, c, 5),
+      C(x - 19, 37, 3.4, skin),
+      C(x + 18, 31, 3.4, skin),
+      C(x, 33, 9.5, skin),
+      P(
+        `M${x - 10},33 Q${x - 10},20 ${x},21 Q${x + 10},20 ${x + 10},33 L${x + 6},28 L${x - 6},28 Z`,
+        hair,
+      ),
+      P(`M${x - 10},33 Q${x},14 ${x + 10},33`, undefined, '#0F172A', 2.4),
+      C(x - d * 9, 34, 3.6, '#FACC15'),
+      C(x + d * 4, 34, 1.4, '#0F172A'),
+    ];
+    return [
+      P('M30,0 L42,0 L70,92 L10,92 Z', '#F43F5E', undefined, undefined, 0.2),
+      P('M118,0 L130,0 L150,92 L92,92 Z', '#22D3EE', undefined, undefined, 0.2),
+      R(4, 84, 152, 8, '#4C1D95', 3),
+      R(52, 6, 56, 84, '#0B0724', 5),
+      ...lane.flatMap((c, n) => [
+        R(54.4 + n * 13, 8, 12, 80, c, 2, 0.16),
+        C(60.4 + n * 13, 78, 4.6, 'none', undefined, c, 1.8),
+      ]),
+      R(55, 52, 11, 7, '#F43F5E', 3.5),
+      R(68, 24, 11, 7, '#22D3EE', 3.5),
+      R(81, 38, 11, 7, '#A3E635', 3.5),
+      R(94, 64, 11, 7, '#FACC15', 3.5),
+      R(94, 14, 11, 7, '#FACC15', 3.5),
+      ...kid(26, 1, '#4F46E5', '#F2C29B', '#DB2777'),
+      ...kid(134, -1, '#EA580C', '#B97A50', '#18181B'),
+    ];
+  }
   if (id === 'gridrivals') {
     // Three cars side by side out of a chequered start.
     const car = (x: number, y: number, body: string, light: string): ArtShape[] => [

@@ -123,6 +123,8 @@ const CSS = `
 .gb-live-stage{position:relative;overflow:hidden;border-radius:18px;box-shadow:0 14px 34px rgba(15,23,42,.35);touch-action:none;background:#0f172a;max-width:100%}
 .gb-live-stage canvas{display:block;width:100%;height:100%}
 .gb-live-stage[data-game=puckclash]{cursor:none}
+/* The cards lie at the bottom. */
+.gb-live-stage[data-game=kingdomcards] .gb-sound{bottom:auto;top:8px;right:50%;transform:translateX(50%)}
 .gb-live-bar{display:flex;align-items:center;gap:8px;width:100%;font-weight:500;font-size:14px;color:#0f172a;background:#fff;border-radius:14px;padding:7px 12px;box-shadow:0 2px 10px rgba(15,23,42,.12)}
 .gb-live-bar .who{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:7px}
 .gb-live-bar .who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -149,6 +151,10 @@ const CSS = `
 .gb-live-pad button.on{transform:translateY(3px);box-shadow:0 1px 0 #94a3b8}
 .gb-live-pad .main{background:#4f46e5;color:#fff;box-shadow:0 4px 0 #312e81}
 .gb-live-pad .hot{background:#ea580c;color:#fff;box-shadow:0 4px 0 #7c2d12}
+.gb-live-pad .l1{background:#f43f5e;color:#fff;box-shadow:0 4px 0 #9f1239}
+.gb-live-pad .l2{background:#22d3ee;box-shadow:0 4px 0 #0e7490}
+.gb-live-pad .l3{background:#a3e635;box-shadow:0 4px 0 #4d7c0f}
+.gb-live-pad .l4{background:#facc15;box-shadow:0 4px 0 #a16207}
 .gb-live-list{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 10px;width:100%;background:#fff;color:#0f172a;border-radius:14px;padding:7px 10px;box-shadow:0 2px 10px rgba(15,23,42,.12);font-weight:500;font-size:13px}
 .gb-live-list ol{display:flex;flex-wrap:wrap;gap:5px;margin:0;padding:0;list-style:none;min-width:0}
 .gb-live-list li{display:flex;align-items:center;gap:5px;max-width:150px;border-radius:999px;background:#eef2f7;padding:3px 9px 3px 5px}
@@ -162,7 +168,13 @@ const CSS = `
 .gb-live-stick{width:132px;height:132px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#f8fafc,#cbd5e1);box-shadow:inset 0 0 0 3px #94a3b8,0 4px 0 #94a3b8;position:relative;touch-action:none}
 .gb-live-stick i{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#a5b4fc,#4338ca);box-shadow:0 5px 12px rgba(15,23,42,.4)}
 .gb-live-pad .big{width:132px;height:132px;border-radius:50%!important;font-size:20px!important}
-.gb-live-pad .wide{grid-column:1/-1}
+/* The corner stays free for the chat button. */
+.gb-live-pad.still{padding-right:54px}
+.gb-live-pad.still>div:first-child{display:none}
+.gb-live-pad.still>div{flex:1;grid-template-columns:1fr 1fr 1.7fr}
+.gb-live-pad.still>div:has(button:nth-child(4)){grid-template-columns:repeat(4,1fr)}
+.gb-live-pad.still button{height:84px;min-width:0}
+.gb-live-pad .wide{grid-column:1/-1;min-width:124px}
 .gb-live-pad>.three{grid-template-columns:repeat(3,1fr);gap:7px}
 .gb-live-pad>.three button{min-width:0;width:100%;padding:0 3px;font-size:13px!important}
 .gb-live-pad>.three{flex:0 1 176px;min-width:0}
@@ -291,7 +303,8 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
   const now = (): LiveInput => {
     if (!puck) {
       const x = touch.x || Number(held.has('r')) - Number(held.has('l'));
-      const y = sticks ? touch.y || Number(held.has('d')) - Number(held.has('u')) : 0;
+      const y =
+        sticks || own?.updown ? touch.y || Number(held.has('d')) - Number(held.has('u')) : 0;
       return { x, y, b: buttons() };
     }
     return { ...(seat ? puckTurn(hand) : hand), b: 0 };
@@ -383,7 +396,13 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
         move.addEventListener(t, drag);
       if (!own) acts.append(key('Dash', 'Dash', 'main big', btn(LIVE_BTN.punch)));
     } else {
-      move.append(key('◀', 'Left', 'go', go(-1)), key('▶', 'Right', 'go', go(1)));
+      const rise = (y: number) => (down: boolean) => {
+        if (down) touch.y = y;
+        else if (touch.y === y) touch.y = 0;
+      };
+      if (own?.updown) move.append(key('▲', 'Up', 'go', rise(-1)), key('▼', 'Down', 'go', rise(1)));
+      else if (!own?.still)
+        move.append(key('◀', 'Left', 'go', go(-1)), key('▶', 'Right', 'go', go(1)));
       if (own) {
         // Below, the same for all duels.
       } else if (race)
@@ -404,6 +423,7 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
       for (const [text, label, cls, bit] of own.buttons)
         acts.append(key(text, label, cls, btn(bit)));
     }
+    if (own?.still) pad.classList.add('still');
     pad.append(move, acts);
     const hint = own
       ? own.hint
@@ -518,6 +538,8 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
   const happen = (f: LiveFx, quiet: boolean) => {
     paint.fx(f);
     if (quiet) return;
+    // Beat Stage: whoever hits a note plays it.
+    if (f[1] === 'note') sound.tone(f[2], Math.floor(f[3] / 100) === seat ? 0.09 : 0.02, 0.38);
     const name = SOUNDS[f[1]];
     if (name) sound.play(name);
   };
@@ -712,6 +734,7 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
       } else fresh = 0;
     }
     const s = sim ? practice(dt) : guess(t);
+    if (s && own?.play) own.play(s as DuelState, sound);
     words(s ?? idle, t);
     if (!s) return;
     const place = spots(s);

@@ -24,6 +24,18 @@ export const DUEL_IDS = [
   'fortfight',
   'monstermash',
   'dodgestorm',
+  'tugtitans',
+  'orbitduel',
+  'paintwars',
+  'headfootball',
+  'towerguard',
+  'armylanes',
+  'kingdomcards',
+  'hexempire',
+  'kitchenrush',
+  'escaperooms',
+  'shadowheist',
+  'beatstage',
 ] as const;
 export type DuelId = (typeof DUEL_IDS)[number];
 export const isDuel = (id: string): id is DuelId => (DUEL_IDS as readonly string[]).includes(id);
@@ -49,7 +61,7 @@ export interface LivePad extends LiveInput {
 export const NO_PAD: LivePad = { x: 0, y: 0, b: 0, hit: 0 };
 
 /** A sound and some sparks, once: [number, what, x, y]. */
-export type LiveFx = [number, 'hit' | 'wall' | 'goal' | 'punch' | 'block' | 'bolt' | 'break' | 'ko' | 'jump' | 'go' | 'boost' | 'orb' | 'lap' | 'finish' | 'dash' | 'fall' | 'swish' | 'slash' | 'parry' | 'smash' | 'tag' | 'fire' | 'ice' | 'zap' | 'burn' | 'boom' | 'shot' | 'crate' | 'flap' | 'throw' | 'land' | 'ward' | 'roar' | 'catch', number, number]; // prettier-ignore
+export type LiveFx = [number, 'hit' | 'wall' | 'goal' | 'punch' | 'block' | 'bolt' | 'break' | 'ko' | 'jump' | 'go' | 'boost' | 'orb' | 'lap' | 'finish' | 'dash' | 'fall' | 'swish' | 'slash' | 'parry' | 'smash' | 'tag' | 'fire' | 'ice' | 'zap' | 'burn' | 'boom' | 'shot' | 'crate' | 'flap' | 'throw' | 'land' | 'ward' | 'roar' | 'catch' | 'note', number, number]; // prettier-ignore
 
 export interface LiveBase {
   /** Steps so far. */
