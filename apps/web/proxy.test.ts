@@ -50,6 +50,24 @@ describe('who may show SampConnect in a frame', () => {
     expect(r.headers.get('content-security-policy')).toContain("default-src 'none'");
   });
 
+  it('asks page by page for enquiry forms and links pages, and shows nobody else’s', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      asked.push(new URL(url).pathname);
+      return Response.json({ origins: ['https://northwind.example'] });
+    });
+    for (const [path, api] of [
+      ['/form/abcdefghijkl', '/v1/business-pages/frame/form/abcdefghijkl'],
+      ['/links/northwind', '/v1/business-pages/frame/links/northwind'],
+    ] as const) {
+      const r = await open(path, 'https://northwind.example');
+      expect(r.status).toBe(200);
+      expect(ancestors(r)).toContain('https://northwind.example');
+      expect(ancestors(r)).not.toContain(APP);
+      expect(asked.at(-1)).toBe(api);
+    }
+  });
+
   it('works soon after the address is saved, without waiting a minute', async () => {
     origins = [];
     expect((await open('/launch', APP)).status).toBe(403);

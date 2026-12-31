@@ -81,7 +81,14 @@ export const HUB_CATEGORIES: Record<'work' | 'social' | 'business', readonly Hub
       id: 'reach',
       title: 'Reach out',
       hint: 'Campaigns, broadcasts and automation',
-      keys: ['campaigns', 'broadcasts', 'automation', 'business-reports', 'loyalty'],
+      keys: [
+        'campaigns',
+        'broadcasts',
+        'automation',
+        'business-reports',
+        'loyalty',
+        'business-integrations',
+      ],
     },
   ],
 };

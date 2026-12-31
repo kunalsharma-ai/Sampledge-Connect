@@ -63,12 +63,12 @@ import {
   useToast,
 } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
+import { selectClass } from './select-class';
 import { useBusinessChange } from '@/lib/business';
 import { supportError, useSupportApi, type SupportApi } from '@/lib/support';
 import { ChatbotCanvas, PLACE_LABEL, STEP_META, stepText, tidy } from './chatbot-canvas';
 
-export const selectClass =
-  'h-9 w-full rounded-md border border-border bg-surface px-2.5 text-label text-text disabled:opacity-60';
+export { selectClass };
 const newId = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
 const STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' }> = {
   draft: { label: 'Draft', tone: 'neutral' },

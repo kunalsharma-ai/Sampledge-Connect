@@ -26,6 +26,7 @@ export const BUSINESS_MODULE_KEYS = [
   'orders',
   'bookings',
   'loyalty',
+  'integrations',
   'support',
   'analytics',
   'profile',
@@ -164,6 +165,16 @@ export const BUSINESS_MODULES: readonly BusinessModuleInfo[] = [
     phase: 3,
   },
   {
+    key: 'integrations',
+    label: 'Integrations',
+    feature: 'business.integrations',
+    group: 'operations',
+    description:
+      'Enquiry forms for the website, keys for the REST API, and events sent to other systems',
+    built: true,
+    phase: 3,
+  },
+  {
     key: 'support',
     label: 'Customer Support',
     feature: 'business.support',
@@ -252,6 +263,10 @@ export const ConsoleBusinessSchema = z.object({
   maxServices: z.number().int().min(0).max(10_000).nullable().optional(),
   /** Members of the points programme. null = no limit. */
   maxMembers: z.number().int().min(0).max(10_000_000).nullable().optional(),
+  /** Keys for the REST API, addresses that get events, enquiry forms. null = no limit. */
+  maxApiKeys: z.number().int().min(0).max(1000).nullable().optional(),
+  maxHooks: z.number().int().min(0).max(1000).nullable().optional(),
+  maxForms: z.number().int().min(0).max(1000).nullable().optional(),
   /** Saved reports, also the ones sent by email. null = no limit. */
   maxReports: z.number().int().min(0).max(1000).nullable().optional(),
   /** The shop may take payments online, through the business's own Razorpay or Stripe. */
@@ -420,6 +435,7 @@ export const LEAD_SOURCES = [
   'partner',
   'shop',
   'bookings',
+  'api',
   'manual',
   'other',
 ] as const;
@@ -436,6 +452,7 @@ export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
   partner: 'Partner',
   shop: 'Shop',
   bookings: 'Bookings',
+  api: 'Other system (API)',
   manual: 'Added by hand',
   other: 'Other',
 };
@@ -965,6 +982,7 @@ export interface BusinessChangedEvent {
     | 'orders'
     | 'bookings'
     | 'reports'
-    | 'loyalty';
+    | 'loyalty'
+    | 'integrations';
   id?: string;
 }

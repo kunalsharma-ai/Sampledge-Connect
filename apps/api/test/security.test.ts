@@ -51,6 +51,21 @@ const PUBLIC = new Set([
   'GET /v1/bookings/:slug',
   'GET /v1/bookings/:slug/slots',
   'POST /v1/bookings/:slug',
+  // Enquiry forms and the links page of a business (docs/business-integrations.md): only what it opened.
+  'GET /v1/business-pages/form/:key',
+  'POST /v1/business-pages/form/:key',
+  'GET /v1/business-pages/links/:slug',
+  'GET /v1/business-pages/frame/:kind/:key',
+  // The REST API of a business: its own key, checked in BusinessApiService.key on every route.
+  'GET /v1/business-api/me',
+  'GET /v1/business-api/contacts',
+  'POST /v1/business-api/contacts',
+  'GET /v1/business-api/contacts/:id',
+  'PATCH /v1/business-api/contacts/:id',
+  'GET /v1/business-api/deals',
+  'GET /v1/business-api/products',
+  'GET /v1/business-api/orders',
+  'GET /v1/business-api/bookings',
   // Points and feedback pages (docs/loyalty.md): the same rules. `:token` is the signed link of one card or question.
   'GET /v1/points/:slug',
   'POST /v1/points/:slug/find',

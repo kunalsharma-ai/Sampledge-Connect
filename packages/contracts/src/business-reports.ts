@@ -9,7 +9,14 @@ import type { BusinessModuleKey } from './business.js';
  * from the records when it is asked for; what nobody confirmed (a read, a delivery) is not counted.
  */
 
-export const REPORT_PARTS = ['customers', 'orders', 'bookings', 'messages', 'support', 'loyalty'] as const;
+export const REPORT_PARTS = [
+  'customers',
+  'orders',
+  'bookings',
+  'messages',
+  'support',
+  'loyalty',
+] as const;
 export type ReportPart = (typeof REPORT_PARTS)[number];
 export const REPORT_PART_LABELS: Record<ReportPart, string> = {
   customers: 'Customers and sales',

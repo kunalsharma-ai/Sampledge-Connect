@@ -39,6 +39,10 @@ export interface AutomationEvent {
   mood?: 'top' | 'low' | 'middle';
   /** "Order 12 (₹1,200)", said in the log. */
   order?: string;
+  /** The enquiry form they sent. */
+  form?: string;
+  /** The record it is about, for other systems (docs/business-integrations.md). */
+  recordId?: string;
 }
 
 type Listener = (e: AutomationEvent) => Promise<void>;
@@ -52,15 +56,23 @@ type Listener = (e: AutomationEvent) => Promise<void>;
 export class AutomationBus {
   private readonly log = new Logger('Automation');
   private listener: Listener | null = null;
+  private readonly others: Listener[] = [];
   private chain: Promise<void> = Promise.resolve();
 
   listen(fn: Listener) {
     this.listener = fn;
   }
 
+  /** Gets everything, also what nobody in the CRM did (`contactId` is empty then). */
+  also(fn: Listener) {
+    this.others.push(fn);
+  }
+
   emit(e: AutomationEvent) {
+    for (const other of this.others)
+      void other(e).catch((err) => this.log.warn(`event ${e.type}: ${String(err)}`));
     const fn = this.listener;
-    if (!fn) return;
+    if (!fn || !e.contactId) return;
     // One at a time, in order: a contact's "added" is handled before its "tag added".
     this.chain = this.chain
       .then(() => fn(e))

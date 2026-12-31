@@ -398,11 +398,11 @@ export class ServiceBookingsService implements OnModuleInit, OnApplicationShutdo
   }
   private emit(b: ServiceBookingDoc, type: 'booking_made' | 'booking_status') {
     const contactId = b.contactId ?? (b.personId ? networkContactId(b.personId) : null);
-    if (!contactId) return;
     this.bus.emit({
       tenantId: b.tenantId,
       type,
-      contactId,
+      contactId: contactId ?? '',
+      recordId: b._id,
       bookingStatus: b.status,
       booking: this.nameOf(b),
     });

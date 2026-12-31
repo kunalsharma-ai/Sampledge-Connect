@@ -391,14 +391,14 @@ export class FeedbackService {
     const score = `${f.score} of ${f.question === 'csat' ? 5 : 10}`;
     const text = `Feedback for ${f.what}: ${score}${f.comment ? `, “${f.comment.slice(0, 200)}”` : ''}`;
     await this.customers.note(p.tenantId, f.contactId, text);
-    if (f.contactId)
-      this.bus.emit({
-        tenantId: p.tenantId,
-        type: 'feedback_given',
-        contactId: f.contactId,
-        score,
-        mood: f.low ? 'low' : isTopScore(f.question, f.score!) ? 'top' : 'middle',
-      });
+    this.bus.emit({
+      tenantId: p.tenantId,
+      type: 'feedback_given',
+      contactId: f.contactId ?? '',
+      recordId: f._id,
+      score,
+      mood: f.low ? 'low' : isTopScore(f.question, f.score!) ? 'top' : 'middle',
+    });
     if (f.low && p.feedback.alert)
       await this.notifications.notifyBusiness(p.tenantId, {
         userIds: await this.access.holders(p.tenantId, 'loyalty'),

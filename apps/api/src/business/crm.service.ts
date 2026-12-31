@@ -509,6 +509,7 @@ export class CrmService {
     const t = this.t(ctx);
     await Promise.all([
       t.crm_contacts.deleteMany({ _id: id }),
+      t.business_form_answers.deleteMany({ contactId: id }),
       t.crm_activities.deleteMany({ contactId: id, dealId: null }),
       t.shop_orders.updateMany({ contactId: id }, { $set: { contactId: null } }),
       t.service_bookings.updateMany({ contactId: id }, { $set: { contactId: null } }),
@@ -871,13 +872,13 @@ export class CrmService {
       });
     if (moved) {
       const who = (set.contactId ?? d.contactId) || (set.companyId ?? d.companyId);
-      if (who)
-        this.bus.emit({
-          tenantId: ctx.tenantId,
-          type: 'deal_stage_changed',
-          contactId: who,
-          stageId: moved.id,
-        });
+      this.bus.emit({
+        tenantId: ctx.tenantId,
+        type: 'deal_stage_changed',
+        contactId: who ?? '',
+        recordId: id,
+        stageId: moved.id,
+      });
     }
     if (moved?.kind === 'won') {
       // A won deal makes its contact (and company) a customer.

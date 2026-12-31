@@ -40,6 +40,11 @@ import type {
   FeedbackQuestion,
   FeedbackSettings,
   LoyaltySettings,
+  ApiScope,
+  DeliveryState,
+  EnquiryForm,
+  HookEvent,
+  LinksPage,
   RewardKind,
   BookingSettings,
   BookingStep,
@@ -236,6 +241,9 @@ export interface TenantDoc {
     maxServices?: number | null;
     maxReports?: number | null;
     maxMembers?: number | null;
+    maxApiKeys?: number | null;
+    maxHooks?: number | null;
+    maxForms?: number | null;
     onlinePayments?: boolean;
   };
   businessReach?: { dailyMessages: number | null; everyone: boolean };
@@ -4580,6 +4588,70 @@ export interface ServiceBookingDoc extends TenantOwned {
   createdAt: Date;
   updatedAt: Date;
 }
+/** A key of the REST API (docs/business-integrations.md). Only its hash is kept. */
+export interface BusinessApiKeyDoc extends TenantOwned {
+  name: string;
+  prefix: string;
+  hash: string;
+  scopes: ApiScope[];
+  endsAt: Date | null;
+  lastUsedAt: Date | null;
+  createdBy: string;
+  createdAt: Date;
+}
+/** An address of another system that gets events. */
+export interface BusinessHookDoc extends TenantOwned {
+  name: string;
+  url: string;
+  events: HookEvent[];
+  on: boolean;
+  stopped: boolean;
+  lastOkAt: Date | null;
+  problem: string | null;
+  /** Nothing arrived since. */
+  failingSince: Date | null;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface HookDeliveryDoc extends TenantOwned {
+  hookId: string;
+  event: HookEvent | 'test';
+  data: Record<string, unknown>;
+  state: DeliveryState;
+  tries: number;
+  problem: string | null;
+  at: Date;
+  /** The next try; null when it is over. */
+  nextAt: Date | null;
+}
+export interface BusinessFormDoc extends TenantOwned {
+  /** The address of its page. */
+  key: string;
+  settings: Omit<EnquiryForm, 'id' | 'url' | 'embed' | 'answers'>;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface FormAnswerDoc extends TenantOwned {
+  formId: string;
+  key: string;
+  name: string;
+  email: string;
+  phone: string;
+  answers: { label: string; value: string }[];
+  offers: boolean;
+  page: string;
+  contactId: string | null;
+  guess: boolean;
+  done: { at: Date; by: string } | null;
+  at: Date;
+}
+/** The page with every link of the business. One per workspace. */
+export interface BusinessPageDoc extends TenantOwned, LinksPage {
+  updatedBy: string;
+  updatedAt: Date;
+}
 /** One programme per workspace: points, and asking for feedback (docs/loyalty.md). */
 export interface LoyaltyProgramDoc extends TenantOwned {
   slug: string;
@@ -5148,6 +5220,12 @@ export interface TenantCollections {
   bookable_services: BookableServiceDoc;
   service_bookings: ServiceBookingDoc;
   business_reports: BusinessReportDoc;
+  business_api_keys: BusinessApiKeyDoc;
+  business_hooks: BusinessHookDoc;
+  business_hook_deliveries: HookDeliveryDoc;
+  business_forms: BusinessFormDoc;
+  business_form_answers: FormAnswerDoc;
+  business_pages: BusinessPageDoc;
   loyalty_programs: LoyaltyProgramDoc;
   loyalty_members: LoyaltyMemberDoc;
   loyalty_entries: LoyaltyEntryDoc;

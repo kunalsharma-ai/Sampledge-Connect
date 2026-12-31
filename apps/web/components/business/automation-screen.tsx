@@ -186,6 +186,7 @@ const TRIGGER_GROUPS: { label: string; types: WorkflowTrigger['type'][] }[] = [
   { label: 'Orders', types: ['order_placed', 'order_status', 'order_paid'] },
   { label: 'Bookings', types: ['booking_made', 'booking_status'] },
   { label: 'Loyalty and feedback', types: ['level_reached', 'feedback_given'] },
+  { label: 'Your website', types: ['form_sent'] },
   { label: 'SampConnect', types: ['joined', 'connected'] },
   { label: 'Date or by hand', types: ['date', 'yearly_date', 'manual'] },
 ];

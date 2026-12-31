@@ -413,11 +413,11 @@ export class OrdersService implements OnModuleInit, OnApplicationShutdown {
   }
   private emit(o: ShopOrderDoc, type: 'order_placed' | 'order_status' | 'order_paid') {
     const contactId = o.contactId ?? (o.personId ? networkContactId(o.personId) : null);
-    if (!contactId) return;
     this.bus.emit({
       tenantId: o.tenantId,
       type,
-      contactId,
+      contactId: contactId ?? '',
+      recordId: o._id,
       orderStatus: o.status,
       order: this.nameOf(o),
     });

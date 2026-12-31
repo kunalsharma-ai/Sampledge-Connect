@@ -165,6 +165,7 @@ export type ModuleId =
   | 'catalog'
   | 'orders'
   | 'bookings'
+  | 'business-integrations'
   | 'loyalty'
   | 'business-reports'
   | 'business-profile'
@@ -544,6 +545,13 @@ export const MODULES: ModuleDef[] = [
     business: 'analytics',
   },
   { id: 'loyalty', label: 'Loyalty & Feedback', icon: Gift, built: true, business: 'loyalty' },
+  {
+    id: 'business-integrations',
+    label: 'Integrations',
+    icon: Plug,
+    built: true,
+    business: 'integrations',
+  },
   { id: 'bookings', label: 'Bookings', icon: CalendarCheck, built: true, business: 'bookings' },
   {
     id: 'business-profile',
@@ -938,6 +946,7 @@ export const BUSINESS_ENTRIES: ModuleId[] = [
   'webchat',
   'business-reports',
   'loyalty',
+  'business-integrations',
   'business-profile',
 ];
 export const SIDE_HOME: Record<MenuSide, ModuleId> = {

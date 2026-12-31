@@ -48,6 +48,7 @@ import {
   BookingsScreen,
   ReportsScreen,
   LoyaltyScreen,
+  IntegrationsScreen,
   OrdersScreen,
   CampaignsScreen,
   TeamStatusScreen,
@@ -443,6 +444,7 @@ const sumUnread = (m: Map<string, number>) => [...m.values()].reduce((a, b) => a
 const BUSINESS_TARGETS: Record<string, ModuleId> = {
   reports: 'business-reports',
   feedback: 'loyalty',
+  integrations: 'business-integrations',
 };
 
 function useStoredBool(key: string, initial: boolean) {
@@ -3162,6 +3164,20 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             onOpenSection={(id) =>
                               navModules.some((m) => m.id === id)
                                 ? () => setModule(id as ModuleId)
+                                : undefined
+                            }
+                          />
+                        ) : module === 'business-integrations' &&
+                          navModules.some((m) => m.id === module) ? (
+                          <IntegrationsScreen
+                            focusId={businessFocusOf('business-integrations')}
+                            onFocusHandled={clearBusinessFocus}
+                            onOpenCrmContact={
+                              business.modules.includes('crm')
+                                ? (id) => {
+                                    setCrmFocus(id);
+                                    setModule('crm');
+                                  }
                                 : undefined
                             }
                           />

@@ -76,6 +76,13 @@ const POLICIES = {
   points_find: { points: 10, duration: 3600 },
   feedback_open: { points: 120, duration: 60 },
   feedback_give: { points: 10, duration: 3600 },
+  /** Integrations of a business (docs/business-integrations.md). */
+  form_open: { points: 120, duration: 60 },
+  form_send: { points: 10, duration: 600 },
+  business_api: { points: 120, duration: 60 },
+  /** Wrong keys, per address. */
+  business_api_bad: { points: 30, duration: 600 },
+  business_hook_test: { points: 30, duration: 600 },
   /** Public booking: confirmed bookings per IP. */
   booking_create: { points: 10, duration: 3600 },
   /** Public booking form: files attached per IP. */

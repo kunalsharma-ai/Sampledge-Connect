@@ -95,6 +95,7 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'webchat',
       'business-reports',
       'loyalty',
+      'business-integrations',
       'business-profile',
     ]);
     for (const id of entries('business')) {

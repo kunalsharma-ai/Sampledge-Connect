@@ -179,6 +179,13 @@ export class TenantDb {
       shops: this.db.collection<TenantCollections['shops']>('shops'),
       shop_orders: this.db.collection<TenantCollections['shop_orders']>('shop_orders'),
       booking_desks: this.db.collection<TenantCollections['booking_desks']>('booking_desks'),
+      business_api_keys:
+        this.db.collection<TenantCollections['business_api_keys']>('business_api_keys'),
+      business_hook_deliveries: this.db.collection<TenantCollections['business_hook_deliveries']>(
+        'business_hook_deliveries',
+      ),
+      business_forms: this.db.collection<TenantCollections['business_forms']>('business_forms'),
+      business_pages: this.db.collection<TenantCollections['business_pages']>('business_pages'),
       loyalty_programs:
         this.db.collection<TenantCollections['loyalty_programs']>('loyalty_programs'),
       loyalty_members: this.db.collection<TenantCollections['loyalty_members']>('loyalty_members'),
@@ -805,6 +812,12 @@ export class TenantDb {
       bookable_services: c('bookable_services'),
       service_bookings: c('service_bookings'),
       business_reports: c('business_reports'),
+      business_api_keys: c('business_api_keys'),
+      business_hooks: c('business_hooks'),
+      business_hook_deliveries: c('business_hook_deliveries'),
+      business_forms: c('business_forms'),
+      business_form_answers: c('business_form_answers'),
+      business_pages: c('business_pages'),
       loyalty_programs: c('loyalty_programs'),
       loyalty_members: c('loyalty_members'),
       loyalty_entries: c('loyalty_entries'),

@@ -45,6 +45,7 @@ const SECTIONS = [
   { module: 'webchat', label: 'Website Chat', path: '/business/webchat' },
   { module: 'analytics', label: 'Analytics & Reports', path: '/business/reports' },
   { module: 'loyalty', label: 'Loyalty & Feedback', path: '/business/loyalty' },
+  { module: 'integrations', label: 'Integrations', path: '/business/integrations' },
   { module: 'profile', label: 'Business profile', path: '/business/profile' },
 ] as const;
 

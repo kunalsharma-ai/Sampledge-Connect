@@ -27,6 +27,14 @@ import {
   PublicFeedbackController,
   PublicPointsController,
 } from './business/loyalty/loyalty.controller.js';
+import { BusinessApiService } from './business/integrations/business-api.service.js';
+import { EventHooks } from './business/integrations/event-hooks.service.js';
+import {
+  BusinessApiController,
+  BusinessIntegrationsController,
+  PublicBusinessPagesController,
+} from './business/integrations/integrations.controller.js';
+import { BusinessIntegrationsService } from './business/integrations/integrations.service.js';
 import { FeedbackService } from './business/loyalty/feedback.service.js';
 import { LoyaltyPoints } from './business/loyalty/loyalty-points.service.js';
 import { LoyaltyService } from './business/loyalty/loyalty.service.js';
@@ -849,6 +857,9 @@ export class AppModule {
         PublicVisitController,
         MyBookingsController,
         BusinessReportsController,
+        BusinessIntegrationsController,
+        PublicBusinessPagesController,
+        BusinessApiController,
         LoyaltyController,
         PublicPointsController,
         PublicFeedbackController,
@@ -1147,6 +1158,9 @@ export class AppModule {
         ServiceBookingsService,
         ReportNumbers,
         BusinessReportsService,
+        EventHooks,
+        BusinessIntegrationsService,
+        BusinessApiService,
         LoyaltyPoints,
         FeedbackService,
         LoyaltyService,

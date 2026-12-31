@@ -234,6 +234,7 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
       case 'order_paid':
       case 'booking_made':
       case 'level_reached':
+      case 'form_sent':
         return true;
       case 'feedback_given':
         return !t.feedback || t.feedback === 'any' || t.feedback === e.mood;
@@ -271,6 +272,8 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
         return `${e.order} was paid`;
       case 'level_reached':
         return `Reached the level “${e.level}”`;
+      case 'form_sent':
+        return `Sent the form “${e.form}”`;
       case 'feedback_given':
         return `Gave feedback: ${e.score}`;
       case 'booking_made':

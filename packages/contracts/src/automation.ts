@@ -45,6 +45,7 @@ export const WORKFLOW_TRIGGERS = [
   'booking_status',
   'level_reached',
   'feedback_given',
+  'form_sent',
   'message_sent',
   'answered',
   'finished',
@@ -129,6 +130,10 @@ export const TRIGGER_LABELS: Record<WorkflowTriggerType, { label: string; hint: 
   feedback_given: {
     label: 'They tell you how it was',
     hint: 'After an order, a booking or a conversation, or on your feedback page',
+  },
+  form_sent: {
+    label: 'They send an enquiry form',
+    hint: 'A form from Integrations, on your website or by its link',
   },
   message_sent: {
     label: 'A broadcast reaches them',
