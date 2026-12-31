@@ -14,6 +14,7 @@ import { useAuth } from '@/lib/auth';
 import { isConnect } from '@/lib/connect';
 import { browserSessionEnded } from '@/lib/remember-me';
 import { clientFrame } from '@/lib/workplace';
+import { keepRoomLink } from '@/lib/room-link';
 import { clearReturnTo, rememberReturnTo } from '@/lib/section-url';
 
 const noChange = () => () => {};
@@ -41,12 +42,14 @@ function FullApp() {
       const frame = clientFrame();
       if (frame) return router.replace(frame);
       rememberReturnTo();
+      keepRoomLink();
       router.replace('/login');
     }
     if (auth.status === 'signed-in' && !endedChecked.current) {
       endedChecked.current = true;
       if (ended) {
         rememberReturnTo();
+        keepRoomLink();
         void auth.logout();
       } else clearReturnTo();
     }

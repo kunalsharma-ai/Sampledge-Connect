@@ -14,7 +14,13 @@ interface Who {
 }
 const who = new Map<Page, Who>();
 
-async function person(browser: Browser, name: string, isMobile: boolean): Promise<Page> {
+async function person(
+  browser: Browser,
+  name: string,
+  isMobile: boolean,
+  /** Where they came from before signing in. */
+  from = '/login',
+): Promise<Page> {
   const email = `demo-${name}-${randomUUID().slice(0, 8)}@example.invalid`.toLowerCase();
   const password = `Demo-${randomUUID()}`;
   const r = await fetch(`${API}/v1/network/public/signup`, {
@@ -52,7 +58,8 @@ async function person(browser: Browser, name: string, isMobile: boolean): Promis
       { noWaitAfter: true },
     );
   }
-  await page.goto('/login');
+  await page.goto(from);
+  await page.waitForURL('**/login');
   await page.getByRole('tab', { name: 'Personal' }).click();
   await page.getByLabel(/email/i).first().fill(email);
   await page.locator('input[type=password]').fill(password);
@@ -414,5 +421,66 @@ test('a new game: two play the same round, and both end with one result', async 
   const [x, y] = [await won(a), await won(b)];
   expect(x && y).toBe(false);
   if (!x && !y) for (const p of [a, b]) await expect(p.getByText(/draw/i).first()).toBeVisible();
+  await close([a, b]);
+});
+
+/** A room with a code, in the browser of `a`. */
+async function newRoom(a: Page) {
+  await games(a);
+  await a.getByTestId('open-arena').click();
+  await a.getByTestId('room-private').click();
+  await a.getByTestId('room-create').click();
+  return (await a.getByTestId('room-code-text').innerText()).trim();
+}
+const countdown = (...ps: Page[]) =>
+  Promise.all(ps.map((p) => p.getByTestId('match-countdown').waitFor()));
+
+test('Send in the room: one press here, Join there, and the game begins', async ({
+  browser,
+  isMobile,
+}) => {
+  const [a, b] = await two(browser, isMobile);
+  const name = `Comet ${randomUUID().slice(0, 6)}`;
+  await call(b, 'PUT', '/v1/games/me/name', { name });
+  await newRoom(a);
+  await a.getByTestId('send-room-search').fill(name);
+  const row = a.getByTestId('send-room-player').filter({ hasText: name });
+  await row.getByTestId('send-room-send').click();
+  await expect(row.getByTestId('send-room-sent')).toBeVisible();
+  // They are anywhere in the app, not in Games.
+  const card = b.getByTestId('challenge-card');
+  await expect(card).toContainText('invites you to play');
+  if (process.env.SHOTS) {
+    await a.waitForTimeout(500);
+    await a.getByTestId('send-room').screenshot({ path: `${process.env.SHOTS}-send.png` });
+    await a.screenshot({ path: `${process.env.SHOTS}-room.png` });
+    await b.screenshot({ path: `${process.env.SHOTS}-join.png` });
+  }
+  await card.getByRole('button', { name: 'Join' }).click();
+  await countdown(a, b);
+  await expect(b.getByTestId('challenge-card')).toHaveCount(0);
+  await close([a, b]);
+});
+
+test('A pasted invitation is as good as the code', async ({ browser, isMobile }) => {
+  const [a, b] = await two(browser, isMobile);
+  const code = await newRoom(a);
+  await games(b);
+  await b.getByTestId('open-arena').click();
+  await b
+    .getByTestId('room-code')
+    .fill(
+      `Play with me on SampConnect. Enter the room code ${code}, or use this link: https://connect.example.invalid/app?s=games&room=${code}`,
+    );
+  await b.getByTestId('room-code-join').click();
+  await countdown(a, b);
+  await close([a, b]);
+});
+
+test('A link opened before signing in opens the room afterwards', async ({ browser, isMobile }) => {
+  const a = await person(browser, 'Ana', isMobile);
+  const code = await newRoom(a);
+  const b = await person(browser, 'Bo', isMobile, `/app?s=games&room=${code}`);
+  await countdown(a, b);
   await close([a, b]);
 });

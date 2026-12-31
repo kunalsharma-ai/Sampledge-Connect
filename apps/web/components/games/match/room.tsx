@@ -45,6 +45,7 @@ import { ConfirmDialog } from '../confirm-dialog';
 import { openMatchRoom, useFinder } from './finder-context';
 import { PointsNote } from '../../rewards/policy';
 import { PlayerFace } from './player-face';
+import { SendRoom } from './send-room';
 import { roomLink } from '@/lib/room-link';
 import './match.css';
 
@@ -290,45 +291,51 @@ export function RoomCode({ room, game }: { room: RoomView; game: HubGame }) {
     }
   };
   return (
-    <div
-      className="sc-match-stage flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 text-white"
-      data-testid="room-code-card"
-    >
-      <div className="min-w-0 flex-1">
-        <div className="text-meta font-semibold opacity-90">Room code</div>
-        <div className="font-mono text-h2 font-black tracking-[0.3em]" data-testid="room-code-text">
-          {code}
+    <div className="flex min-w-0 flex-col gap-3">
+      <SendRoom room={room} />
+      <div
+        className="sc-match-stage flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 text-white"
+        data-testid="room-code-card"
+      >
+        <div className="min-w-0 flex-1">
+          <div className="text-meta font-semibold opacity-90">Room code</div>
+          <div
+            className="font-mono text-h2 font-black tracking-[0.3em]"
+            data-testid="room-code-text"
+          >
+            {code}
+          </div>
+          <div className="text-meta opacity-90">
+            {room.match?.listed
+              ? 'Also on the list of open rooms: anyone can join.'
+              : 'Only people with this code can join.'}
+          </div>
         </div>
-        <div className="text-meta opacity-90">
-          {room.match?.listed
-            ? 'Also on the list of open rooms: anyone can join.'
-            : 'Only people with this code can join.'}
-        </div>
+        <Button
+          className="bg-white text-[#4F46E5] hover:bg-white/90"
+          onClick={() => void copy(code, 'Code copied')}
+        >
+          <Copy /> Copy code
+        </Button>
+        <Button
+          variant="ghost"
+          className="border border-white/40 text-white hover:bg-white/15 hover:text-white"
+          onClick={() => void copy(roomLink(code), 'Link copied')}
+          data-testid="room-link"
+        >
+          <Link2 /> Copy link
+        </Button>
+        <Button
+          variant="ghost"
+          className="border border-white/40 text-white hover:bg-white/15 hover:text-white"
+          onClick={() => {
+            if (navigator.share) void navigator.share({ text }).catch(() => {});
+            else void copy(text, 'Invitation copied');
+          }}
+        >
+          <Share2 /> Share
+        </Button>
       </div>
-      <Button
-        className="bg-white text-[#4F46E5] hover:bg-white/90"
-        onClick={() => void copy(code, 'Code copied')}
-      >
-        <Copy /> Copy code
-      </Button>
-      <Button
-        variant="ghost"
-        className="border border-white/40 text-white hover:bg-white/15 hover:text-white"
-        onClick={() => void copy(roomLink(code), 'Link copied')}
-        data-testid="room-link"
-      >
-        <Link2 /> Copy link
-      </Button>
-      <Button
-        variant="ghost"
-        className="border border-white/40 text-white hover:bg-white/15 hover:text-white"
-        onClick={() => {
-          if (navigator.share) void navigator.share({ text }).catch(() => {});
-          else void copy(text, 'Invitation copied');
-        }}
-      >
-        <Share2 /> Share
-      </Button>
     </div>
   );
 }

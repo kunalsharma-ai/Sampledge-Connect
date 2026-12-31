@@ -11,7 +11,9 @@ import {
   AnswerChallengeRequestSchema,
   CHALLENGE_AWAY_MS,
   ChallengeRequestSchema,
+  InviteToRoomRequestSchema,
   MUTE_CHALLENGES_S,
+  ROOM_INVITE_MS,
   hubGameTitle,
   matchableGame,
   type GameChallenge,
@@ -20,7 +22,7 @@ import {
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
-import type { GameChallengeDoc } from '../database/documents.js';
+import type { GameChallengeDoc, GameRoomDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { runJob } from '../health/jobs.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -47,7 +49,8 @@ const TRIES = 3;
 
 /**
  * Challenges (docs/multiplayer.md → Challenges): one player asks another one from the list for a
- * game. No connection is needed. Yes starts the game at once; no answer in time ends it.
+ * game. No connection is needed. Yes starts the game at once; no answer in time ends it. An
+ * invitation into a room with a code is one too: yes goes straight into that room.
  */
 @Injectable()
 export class GameChallengeService implements OnModuleInit, OnApplicationShutdown {
@@ -98,6 +101,10 @@ export class GameChallengeService implements OnModuleInit, OnApplicationShutdown
       )
       .toArray();
     const ids = rows.filter((c) => c.status === 'accepted' && c.roomId).map((c) => c.roomId!);
+    const waiting = await this.waitingRooms(
+      ctx.tenantId,
+      rows.filter((c) => c.invite && c.status === 'open').map((c) => c.roomId!),
+    );
     const open = new Set(
       (ids.length
         ? await this.db
@@ -121,8 +128,8 @@ export class GameChallengeService implements OnModuleInit, OnApplicationShutdown
     // lost connection they are told that the match did not start.
     const shown = rows.filter(
       (c) =>
-        c.status !== 'accepted' ||
-        c.users[0] === ctx.userId ||
+        (c.status === 'open' ? !c.invite || waiting.has(c.roomId!) : c.status !== 'accepted') ||
+        (c.status === 'accepted' && c.users[0] === ctx.userId) ||
         open.has(c.roomId ?? '') ||
         now.getTime() - (c.answeredAt?.getTime() ?? 0) < SHOW_MS,
     );
@@ -142,10 +149,32 @@ export class GameChallengeService implements OnModuleInit, OnApplicationShutdown
         createdAt: c.createdAt.getTime(),
         expiresAt: c.expiresAt.getTime(),
         roomId: c.roomId,
+        ...(c.invite
+          ? {
+              invite: true,
+              key: this.games.mask.id(
+                ctx.userId,
+                c.users.find((u) => u !== ctx.userId)!,
+              ),
+            }
+          : {}),
         ...(c.status === 'accepted' ? { live: !!c.roomId && open.has(c.roomId) } : {}),
       })),
       serverNow: now.getTime(),
     };
+  }
+
+  /** Which of these rooms still wait for players. */
+  private async waitingRooms(tenantId: string, ids: string[]): Promise<Set<string>> {
+    if (!ids.length) return new Set();
+    const rows = await this.db
+      .for(tenantId)
+      .game_rooms.find(
+        { _id: { $in: ids }, status: 'lobby', deadlineAt: { $gt: Date.now() } } as never,
+        { projection: { _id: 1 } },
+      )
+      .toArray();
+    return new Set(rows.map((r) => r._id));
   }
 
   private async tell(tenantId: string, users: string[]) {
@@ -168,11 +197,102 @@ export class GameChallengeService implements OnModuleInit, OnApplicationShutdown
         'VALIDATION_FAILED',
         `${game.title} is played with people you know, or with a room code`,
       );
-    const them = await this.online.real(ctx, req.key);
-    if (!them || them === ctx.userId) throw notFound('Player');
+    const { them, away } = await this.askable(ctx, req.key, game);
     const t = this.db.for(ctx.tenantId);
+    // Both asked each other for the same game: that is a yes.
+    const theirs = await t.game_challenges.findOne({
+      users: [them, ctx.userId],
+      game: game.id,
+      status: 'open',
+      invite: { $ne: true },
+      expiresAt: { $gt: new Date() },
+    } as never);
+    if (theirs) return this.accept(ctx, theirs as GameChallengeDoc);
+    await this.notTooMuch(ctx, them);
+    const now = Date.now();
+    // One question at a time: a new one takes the place of the last.
+    await this.end(
+      ctx.tenantId,
+      { 'users.0': ctx.userId, status: 'open', invite: { $ne: true } } as never,
+      'cancelled',
+    );
+    const doc = await t.game_challenges.insertOne({
+      users: [ctx.userId, them],
+      game: game.id,
+      difficulty: req.difficulty ?? null,
+      status: 'open',
+      roomId: null,
+      expiresAt: new Date(now + (away ? CHALLENGE_AWAY_MS : settings.challengeSeconds * 1000)),
+      createdAt: new Date(now),
+      answeredAt: null,
+    });
+    await this.tell(ctx.tenantId, doc.users);
+    await this.ring(ctx, doc, away, {
+      title: 'challenges you',
+      away: `${hubGameTitle(game.id)}: tap to answer in the next 10 minutes`,
+      here: `${hubGameTitle(game.id)}: tap to answer`,
+    });
+    return this.mine(ctx);
+  }
+
+  /**
+   * "Send" beside a player in a room with a code (docs/multiplayer.md → Send the room): they get a
+   * card with one button, and that button puts them into the room.
+   */
+  async invite(ctx: TenantContext, roomId: string, body: unknown): Promise<MyChallenges> {
+    const req = parse(InviteToRoomRequestSchema, body);
+    await this.rateLimit.consume('game_challenge', `${ctx.tenantId}:${ctx.userId}`);
+    const room = await this.match.mine(ctx, roomId);
+    if (!room.match?.code || !this.match.inRoom(room, ctx.userId)) throw notFound('Game room');
+    if (room.status !== 'lobby') throw new AppError('CONFLICT', 'This game has already started');
+    await this.people.assertMayMeet(ctx, room.game);
+    const { game } = await this.games.assertGame(ctx, room.game);
+    const { them, away } = await this.askable(ctx, req.key, game, true);
+    if (this.match.inRoom(room, them)) return this.mine(ctx);
+    const t = this.db.for(ctx.tenantId);
+    // Pressed twice, or on two devices: they are asked once.
+    const have = await t.game_challenges.findOne({
+      users: [ctx.userId, them],
+      roomId,
+      invite: true,
+      status: { $in: ['open', 'starting'] },
+      expiresAt: { $gt: new Date() },
+    } as never);
+    if (have) return this.mine(ctx);
+    await this.notTooMuch(ctx, them);
+    const now = Date.now();
+    const doc = await t.game_challenges.insertOne({
+      users: [ctx.userId, them],
+      game: game.id,
+      difficulty: null,
+      status: 'open',
+      roomId,
+      invite: true,
+      expiresAt: new Date(now + (away ? CHALLENGE_AWAY_MS : ROOM_INVITE_MS)),
+      createdAt: new Date(now),
+      answeredAt: null,
+    });
+    await this.tell(ctx.tenantId, doc.users);
+    await this.ring(ctx, doc, away, {
+      title: 'invites you to play',
+      away: `${hubGameTitle(game.id)}: tap to join their room`,
+      here: `${hubGameTitle(game.id)}: tap to join their room`,
+    });
+    return this.mine(ctx);
+  }
+
+  /** The person behind a key, if this one may ask them for this game now. */
+  private async askable(
+    ctx: TenantContext,
+    key: string,
+    game: { id: string; title: string },
+    /** Waiting in the own room: no other game in the way. */
+    inLobby = false,
+  ): Promise<{ them: string; away: boolean }> {
+    const them = await this.online.real(ctx, key);
+    if (!them || them === ctx.userId) throw notFound('Player');
     const [me, target] = await Promise.all([
-      this.online.look(ctx.tenantId, [ctx.userId]),
+      inLobby ? [] : this.online.look(ctx.tenantId, [ctx.userId]),
       this.online.look(ctx.tenantId, [them]),
     ]);
     const p = target[0];
@@ -193,14 +313,12 @@ export class GameChallengeService implements OnModuleInit, OnApplicationShutdown
       !(await this.people.mayPlay(ctx.tenantId, [ctx.userId, them], game.id))
     )
       throw new AppError('CONFLICT', `${game.title} isn’t open for the two of you`);
-    // Both asked each other for the same game: that is a yes.
-    const theirs = await t.game_challenges.findOne({
-      users: [them, ctx.userId],
-      game: game.id,
-      status: 'open',
-      expiresAt: { $gt: new Date() },
-    } as never);
-    if (theirs) return this.accept(ctx, theirs as GameChallengeDoc);
+    return { them, away: p.state === 'offline' };
+  }
+
+  /** Nobody is asked again and again, or by a crowd. */
+  private async notTooMuch(ctx: TenantContext, them: string): Promise<void> {
+    const t = this.db.for(ctx.tenantId);
     const now = Date.now();
     const [waiting, tried] = await Promise.all([
       t.game_challenges.countDocuments({
@@ -221,48 +339,42 @@ export class GameChallengeService implements OnModuleInit, OnApplicationShutdown
       );
     if (waiting >= PILE)
       throw new AppError('CONFLICT', 'This player has many challenges now. Try again in a minute');
-    // One question at a time: a new one takes the place of the last.
-    await this.end(ctx.tenantId, { 'users.0': ctx.userId, status: 'open' } as never, 'cancelled');
-    const away = p.state === 'offline';
-    const doc = await t.game_challenges.insertOne({
-      users: [ctx.userId, them],
-      game: game.id,
-      difficulty: req.difficulty ?? null,
-      status: 'open',
-      roomId: null,
-      expiresAt: new Date(now + (away ? CHALLENGE_AWAY_MS : settings.challengeSeconds * 1000)),
-      createdAt: new Date(now),
-      answeredAt: null,
-    });
-    await this.tell(ctx.tenantId, doc.users);
-    if (away) {
-      const card = (await this.people.cards(ctx.tenantId, [ctx.userId], null)).get(ctx.userId)!;
+  }
+
+  /** A notification for somebody who is away; a push for somebody who may look at another tab. */
+  private async ring(
+    ctx: TenantContext,
+    doc: GameChallengeDoc,
+    away: boolean,
+    text: { title: string; away: string; here: string },
+  ): Promise<void> {
+    const them = doc.users[1];
+    const card = (await this.people.cards(ctx.tenantId, [ctx.userId], null)).get(ctx.userId)!;
+    const id = `challenge:${doc._id}`;
+    const title = `⚔️ ${card.name} ${text.title}`;
+    if (away)
       await this.notifications
         .notifyGame(ctx.tenantId, [them], {
           kind: 'game_waiting',
-          roomId: `challenge:${doc._id}`,
+          roomId: id,
           actorId: 'sampconnect',
           actorName: card.name,
-          title: `⚔️ ${card.name} challenges you`,
-          preview: `${hubGameTitle(game.id)}: tap to answer in the next 10 minutes`,
+          title,
+          preview: text.away,
         })
         .catch((e) => this.log.warn(`notify ${doc._id}: ${String(e)}`));
-    } else {
-      // They are here, maybe in another tab: the card is on the screen already, this is heard outside it.
-      const card = (await this.people.cards(ctx.tenantId, [ctx.userId], null)).get(ctx.userId)!;
-      const id = `challenge:${doc._id}`;
+    // They are here, maybe in another tab: the card is on the screen already, this is heard outside it.
+    else
       void this.notifications
         .pushToUsers(
           ctx.tenantId,
           [them],
-          `⚔️ ${card.name} challenges you`,
-          `${hubGameTitle(game.id)}: tap to answer`,
+          title,
+          text.here,
           { type: 'game', kind: 'game_waiting', messageId: id, roomId: id },
           { category: 'games' },
         )
         .catch((e) => this.log.warn(`push ${doc._id}: ${String(e)}`));
-    }
-    return this.mine(ctx);
   }
 
   async answer(ctx: TenantContext, body: unknown): Promise<MyChallenges> {
@@ -292,6 +404,7 @@ export class GameChallengeService implements OnModuleInit, OnApplicationShutdown
   }
 
   private async accept(ctx: TenantContext, c: GameChallengeDoc): Promise<MyChallenges> {
+    if (c.invite) return this.goIn(ctx, c);
     const t = this.db.for(ctx.tenantId);
     await this.people.assertMayMeet(ctx, c.game);
     if (c.status === 'accepted' || (await this.starting(ctx.tenantId, c._id)))
@@ -357,6 +470,54 @@ export class GameChallengeService implements OnModuleInit, OnApplicationShutdown
     await this.end(ctx.tenantId, { users: { $in: c.users }, status: 'open' } as never, 'cancelled');
     await this.tell(ctx.tenantId, c.users);
     return this.mine(ctx);
+  }
+
+  /** Yes to an invitation: into that room. With the second player there, the game begins. */
+  private async goIn(ctx: TenantContext, c: GameChallengeDoc): Promise<MyChallenges> {
+    const t = this.db.for(ctx.tenantId);
+    if (c.status === 'accepted' || (await this.starting(ctx.tenantId, c._id)))
+      return this.mine(ctx);
+    if ((await this.online.look(ctx.tenantId, [ctx.userId]))[0]?.state === 'playing')
+      throw new AppError('CONFLICT', 'Finish your game first, then join this one');
+    const got = await t.game_challenges.updateOne(
+      { _id: c._id, status: 'open', expiresAt: { $gt: new Date() } },
+      { $set: { status: 'starting' } },
+    );
+    if (!got.modifiedCount) {
+      if (await this.starting(ctx.tenantId, c._id)) return this.mine(ctx);
+      throw new AppError('CONFLICT', 'This invitation is over');
+    }
+    try {
+      await this.match.stop(ctx.tenantId, ctx.userId);
+      const room = (await t.game_rooms.findOne({ _id: c.roomId! })) as GameRoomDoc | null;
+      if (!room || (room.status === 'lobby' && !this.match.inRoom(room, c.users[0])))
+        throw new AppError('CONFLICT', 'This room is closed. Ask them to send a new one');
+      if (!this.match.inRoom(room, ctx.userId)) await this.match.enter(ctx, room);
+      await t.game_challenges.updateOne(
+        { _id: c._id },
+        { $set: { status: 'accepted', answeredAt: new Date() } },
+      );
+    } catch (e) {
+      await t.game_challenges.updateOne(
+        { _id: c._id, status: 'starting' },
+        { $set: { status: 'cancelled', answeredAt: new Date() } },
+      );
+      await this.done(ctx.tenantId, c, 'Over');
+      await this.tell(ctx.tenantId, c.users);
+      throw e;
+    }
+    await this.done(ctx.tenantId, c, 'Joined');
+    // They play now: what they had asked others is over, and so is what others asked them.
+    await this.end(ctx.tenantId, { users: ctx.userId, status: 'open' } as never, 'cancelled');
+    await this.overRooms(ctx.tenantId, c.roomId!);
+    await this.tell(ctx.tenantId, c.users);
+    return this.mine(ctx);
+  }
+
+  /** Invitations into this room, once nobody can come in any more. */
+  private async overRooms(tenantId: string, roomId: string): Promise<number> {
+    if ((await this.waitingRooms(tenantId, [roomId])).has(roomId)) return 0;
+    return this.end(tenantId, { roomId, invite: true, status: 'open' } as never, 'cancelled');
   }
 
   /** Somebody said yes to it already: waits until its match is there. */
@@ -427,6 +588,15 @@ export class GameChallengeService implements OnModuleInit, OnApplicationShutdown
     let n = 0;
     for (const c of due)
       n += await this.end(c.tenantId, { _id: c._id, status: 'open' } as never, 'expired');
+    // The game began or the room was closed: its other invitations go away.
+    const invites = await this.db.gameChallengesDue
+      .find(
+        { status: 'open', invite: true, expiresAt: { $gt: new Date() } },
+        { projection: { tenantId: 1, roomId: 1 }, limit: 500 },
+      )
+      .toArray();
+    const rooms = new Map(invites.map((c) => [c.roomId!, c.tenantId]));
+    for (const [roomId, tenantId] of rooms) n += await this.overRooms(tenantId, roomId);
     return n;
   }
 }

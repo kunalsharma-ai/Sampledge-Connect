@@ -44,7 +44,7 @@ export const LABEL: Record<PlayerState, string> = {
   busy: 'Online, busy',
   offline: 'Offline',
 };
-const doing = (p: OnlinePlayer) =>
+export const doing = (p: OnlinePlayer) =>
   p.state === 'searching'
     ? `Looking for ${p.game ? hubGameTitle(p.game) : 'any game'}`
     : p.state === 'playing' && p.game
@@ -112,7 +112,7 @@ export function OnlinePlayersCard({ section }: { section: MatchSection }) {
       <TextInput
         value={q}
         onChangeText={(t) => setQ(t.slice(0, 40))}
-        placeholder="Find a player by name"
+        placeholder="Name or Player ID"
         placeholderTextColor={c.textSubtle}
         accessibilityLabel="Find a player by name"
         autoCorrect={false}
@@ -148,6 +148,7 @@ export function OnlinePlayersCard({ section }: { section: MatchSection }) {
               {p.name}
             </Text>
             <Text variant="meta" tone="muted" numberOfLines={1}>
+              {p.friend ? `${p.friend} · ` : ''}
               {doing(p)}
               {p.likes.length ? `  ${p.likes.map((g) => anyGameById(g)?.emoji).join(' ')}` : ''}
             </Text>
@@ -175,7 +176,7 @@ export function OnlinePlayersCard({ section }: { section: MatchSection }) {
       {!show.length ? (
         <Text tone="muted">
           {word
-            ? 'No player with this name.'
+            ? 'No player with this name or Player ID.'
             : 'No other player is online at this moment. Press Find an opponent: the next one gets you.'}
         </Text>
       ) : null}
@@ -252,7 +253,7 @@ export function ChallengeCard({
             {ch.mine ? `Challenge sent to ${ch.them.name}` : ch.them.name}
           </Text>
           <Text variant="label" style={styles.white} numberOfLines={2}>
-            {ch.mine ? '' : 'challenges you to '}
+            {ch.mine ? '' : ch.invite ? 'invites you to play ' : 'challenges you to '}
             {anyGameById(ch.game)?.emoji} {hubGameTitle(ch.game)}
           </Text>
           {ch.mine ? null : (
@@ -273,8 +274,8 @@ export function ChallengeCard({
           btn('Cancel', 'cancel', false)
         ) : (
           <>
-            {btn('Accept', 'accept', true)}
-            {btn('Decline', 'decline', false)}
+            {btn(ch.invite ? 'Join' : 'Accept', 'accept', true)}
+            {btn(ch.invite ? 'Not now' : 'Decline', 'decline', false)}
             {btn('Block', 'block', false, `Block ${ch.them.name}`)}
           </>
         )}

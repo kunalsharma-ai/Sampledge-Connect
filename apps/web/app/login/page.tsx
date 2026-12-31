@@ -25,6 +25,7 @@ import {
 import { ApiFailure } from '@/lib/api';
 import { apiRequest } from '@/lib/api';
 import { ssoStartUrl, useAuth } from '@/lib/auth';
+import { keptRoom } from '@/lib/room-link';
 import { returnToApp } from '@/lib/section-url';
 import { SocialSignIn } from '@/components/auth/social-sign-in';
 import { useWorkspaceSignupOpen } from '@/lib/signup-options';
@@ -74,6 +75,9 @@ export default function LoginPage() {
   /** A social step (create account, pick account) is showing instead of the form. */
   const [socialStep, setSocialStep] = React.useState(false);
 
+  /** Came with a link into a game room (lib/room-link.ts). */
+  const [room, setRoom] = React.useState<string | null>(null);
+  React.useEffect(() => setRoom(keptRoom()), []);
   React.useEffect(() => {
     setRemember(rememberChoice());
     setEmail((e) => e || rememberedEmail());
@@ -387,6 +391,18 @@ export default function LoginPage() {
           router.replace(returnToApp());
         }}
       />
+      {room ? (
+        <p
+          className="mt-4 rounded-xl border border-accent bg-accent-soft px-3 py-2.5 text-body"
+          role="status"
+          data-testid="login-room"
+        >
+          {t(
+            'You are invited to a game. Sign in and the room opens by itself. If you use SampConnect inside your survey panel, open it from your dashboard there and enter the code {code}.',
+            { code: room },
+          )}
+        </p>
+      ) : null}
       {socialStep ? null : (
         <form onSubmit={onSubmit} className="mt-4 flex flex-col gap-4" noValidate>
           <div

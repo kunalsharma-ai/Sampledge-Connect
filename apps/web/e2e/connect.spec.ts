@@ -1157,6 +1157,34 @@ test('two members who don’t know each other: seen online, challenged, in a gam
   await Promise.all([a, b].map((p) => p.context().close()));
 });
 
+test('a private room is sent to a member with one press, and Join opens it', async ({
+  browser,
+}) => {
+  const [a, b] = await Promise.all([enter(browser, 'Eva'), enter(browser, 'Lea')]);
+  for (const p of [a, b]) {
+    const policy = p.getByTestId('rewards-policy-ok');
+    await p.addLocatorHandler(policy, () => policy.click(), { noWaitAfter: true });
+    await go(p, 'games');
+    await p.getByTestId('open-arena').click();
+  }
+  const name = await b
+    .getByTestId('arena-prefs')
+    .getByText(/^\w+ \w+ \d{4}$/)
+    .innerText();
+  await a.getByTestId('room-private').click();
+  await a.getByTestId('room-create').click();
+  await a.getByTestId('send-room-search').fill(name);
+  const row = a.getByTestId('send-room-player').filter({ hasText: name });
+  await row.getByTestId('send-room-send').click();
+  await expect(row.getByTestId('send-room-sent')).toBeVisible();
+  // Strangers read player names only.
+  await expect(b.getByTestId('challenge-card')).toContainText('invites you to play');
+  await expect(b.getByText(nameOf('Eva'))).toHaveCount(0);
+  await b.getByTestId('challenge-accept').click();
+  await Promise.all([a, b].map((p) => p.getByTestId('match-players').waitFor()));
+  await Promise.all([a, b].map((p) => p.context().close()));
+});
+
 test('members meet in a battle room and begin when both are ready', async ({ browser }) => {
   const [a, b] = await Promise.all([enter(browser, 'Ana'), enter(browser, 'Bo')]);
   for (const p of [a, b]) {

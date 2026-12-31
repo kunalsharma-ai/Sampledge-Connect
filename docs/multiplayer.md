@@ -142,6 +142,30 @@ challenge of the two. Nobody accepts a second time.
 - An accepted challenge or invitation between connections opens the room for the one who asked as
   well; elsewhere in the app a card with Play now asks first.
 
+## Send the room
+
+A private or open room with a code can be sent to a player in one press: `POST
+/v1/games/match/rooms/:id/invite {key}`. In the waiting room stand your connections and who is online,
+each with **Send**; the other one gets the challenge card with **Join**, and Join puts them into the
+room. With the second player there a game for two begins by itself. Nobody copies or types a code.
+
+- It is a challenge with `invite: true` and the `roomId` set from the start, so the rules of
+  Challenges hold: who may ask, blocks, five at most, three tries an hour. Several people can be
+  sent the same room; one person is asked once.
+- Time to answer: 3 minutes (`ROOM_INVITE_MS`), 10 for somebody who is away, who gets a notification.
+- The room has begun, is full or closed: its other invitations go away (`overRooms`, every 5 seconds).
+- What was sent shows in the room (`Finder.sent`), not as a card of its own.
+
+**Names.** `GET players?q=` finds online players by player name, everybody by Player ID, people who
+are away by a name they chose, and people you are connected with or played with lately also by the
+name the app gave them. Only connections are found by, and shown with, their real name (`friend`).
+`friends=1` puts your connections first, also those who are away.
+
+**The code.** `findRoomCode` reads the code, the link or the whole pasted invitation. A link opened
+while signed out keeps its code on the device for 30 minutes (`lib/room-link.ts`) and the room opens
+after signing in. A panel member has no sign-in of their own: the sign-in page tells them to open
+SampConnect from the dashboard and enter the code.
+
 ## Available to play
 
 Being online is not the same as wanting to play. "Available to play" decides whether banners and

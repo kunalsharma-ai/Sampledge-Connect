@@ -101,6 +101,13 @@ export function playerIdFrom(bytes: Uint8Array): string {
   return `SC-${c.slice(0, 4).join('')}-${c.slice(4).join('')}`;
 }
 
+/** A Player ID as people type it (small letters, without the lines), or null. */
+export function playerIdOf(raw: string): string | null {
+  const c = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const id = c.length === 10 && c.startsWith('SC') ? `SC-${c.slice(2, 6)}-${c.slice(6)}` : '';
+  return PLAYER_ID.test(id) ? id : null;
+}
+
 // ─── the player card ─────────────────────────────────────────────────────────
 
 export const CARD_LOOKS = [

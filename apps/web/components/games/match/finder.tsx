@@ -234,7 +234,9 @@ export function MatchEngine({
           roomRef.current(c.roomId, c.game);
         } else if (c.status === 'accepted')
           toast({
-            title: `The match with ${c.them.name} didn’t start: the connection was away. Challenge them again`,
+            title: c.invite
+              ? 'This room is closed already'
+              : `The match with ${c.them.name} didn’t start: the connection was away. Challenge them again`,
             tone: 'info',
           });
         else if (c.mine && c.status === 'declined')
@@ -252,7 +254,12 @@ export function MatchEngine({
         .then((m) => {
           // After a reload your own open question still belongs to this tab.
           for (const c of m.challenges)
-            if (c.mine && c.status === 'open' && document.visibilityState === 'visible')
+            if (
+              c.mine &&
+              !c.invite &&
+              c.status === 'open' &&
+              document.visibilityState === 'visible'
+            )
               keepDuel(c.id, true);
           takeDuels(m);
         })
@@ -272,6 +279,20 @@ export function MatchEngine({
     };
   }, [loadDuels]);
   const openDuels = (duels?.challenges ?? []).filter((c) => c.status === 'open');
+  const sent = React.useMemo(
+    () => (duels?.challenges ?? []).filter((c) => c.mine && c.invite),
+    [duels],
+  );
+  const sendRoom = React.useCallback(
+    async (roomId: string, p: OnlinePlayer) => {
+      try {
+        takeDuels(await api.match.sendRoom(roomId, p.key));
+      } catch (e) {
+        toast({ title: (e as Error).message, tone: 'info' });
+      }
+    },
+    [api, takeDuels, toast],
+  );
   const busyAsking = openDuels.some((c) => c.mine);
   // The news normally comes by itself; this is for a connection that was away for a moment.
   React.useEffect(() => {
@@ -528,6 +549,8 @@ export function MatchEngine({
       openRoom: (roomId, game) => roomRef.current(roomId, game),
       challenge: (p, s) => setAsking({ p, s }),
       asked,
+      sendRoom,
+      sent,
       ask: (p, game) => askRef.current(p, game),
       battle,
       join,
@@ -546,6 +569,8 @@ export function MatchEngine({
       find,
       cancel,
       asked,
+      sendRoom,
+      sent,
       battle,
       join,
       reload,
@@ -591,7 +616,11 @@ export function MatchEngine({
         />
       ) : null}
       {/* One column at the top: these never lie on each other. */}
-      {openDuels.length || begun || (offer && !looking) || invited.length || called
+      {openDuels.some((c) => !(c.mine && c.invite)) ||
+      begun ||
+      (offer && !looking) ||
+      invited.length ||
+      called
         ? createPortal(
             <div className="pointer-events-none fixed inset-x-3 top-16 z-[70] mx-auto flex max-w-md flex-col gap-2">
               {duels
@@ -609,7 +638,7 @@ export function MatchEngine({
                 : null}
               {duels
                 ? openDuels
-                    .filter((c) => c.mine)
+                    .filter((c) => c.mine && !c.invite)
                     .slice(0, 1)
                     .map((c) => (
                       <AskedCard

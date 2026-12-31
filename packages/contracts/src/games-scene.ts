@@ -210,6 +210,13 @@ export interface Scene {
   canvas?: { canDraw: boolean; round: number };
 }
 
+/**
+ * Something to put on the 3D table. Scores and a status line alone are not: a race while everyone
+ * plays their own run, or a live game that is over, would show an empty table with its host.
+ */
+export const sceneHasTable = (s: Scene): boolean =>
+  !!(s.grids?.length || s.buttons?.length || s.hero || s.prompt || s.clues?.length || s.input || s.stage || s.mark); // prettier-ignore
+
 /** Shared colours for scenes, readable on light and dark backgrounds. */
 export const SCENE = {
   board: '#1E293B',

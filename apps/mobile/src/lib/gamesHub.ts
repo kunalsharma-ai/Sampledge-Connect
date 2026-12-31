@@ -175,11 +175,14 @@ export function useGamesApi() {
             ...(game ? { game } : {}),
             ...(swap ? { swap } : {}),
           }),
-        players: (section: 'games' | 'brain', q = '') =>
+        players: (section: 'games' | 'brain', q = '', friends = false) =>
           call<OnlinePlayers>(
             'GET',
-            `/v1/games/match/players?section=${section}${q ? `&q=${encodeURIComponent(q)}` : ''}`,
+            `/v1/games/match/players?section=${section}${q ? `&q=${encodeURIComponent(q)}` : ''}${friends ? '&friends=1' : ''}`,
           ),
+        /** The room straight to a player of the list. */
+        sendRoom: (roomId: string, key: string) =>
+          call<MyChallenges>('POST', `/v1/games/match/rooms/${roomId}/invite`, { key }),
         challenges: () => call<MyChallenges>('GET', '/v1/games/match/challenges'),
         challenge: (r: ChallengeRequest) =>
           call<MyChallenges>('POST', '/v1/games/match/challenges', r),
