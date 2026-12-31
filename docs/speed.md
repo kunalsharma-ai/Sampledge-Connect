@@ -41,5 +41,6 @@ blank on return.
   the process empties them, so a change counts from the next read.
 - `common/route-index.ts`: Express gets only the routes with the same first part, in their order.
 - News and safety lists are read in small portions, so nobody waits behind them.
-- The gateway compresses text answers (`deploy/samp-connect/nginx.conf`).
+- `common/compress-answers.ts`: the API compresses its text answers itself, so a new API image is enough.
+  The gateway (`deploy/samp-connect/nginx.conf`) does the same for what comes to it uncompressed.
 - On opening, `NetworkProvider` asks again only for what is older than five seconds and on the screen.
