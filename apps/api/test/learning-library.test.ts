@@ -127,7 +127,7 @@ describe('books', () => {
     const seen = async () => (await call<LearnBookPart>(mia, 'GET', '/v1/learning/books/pg-14/parts/0')).body.art; // prettier-ignore
     const art = await seen();
     expect(art).toMatchObject([{ kind: 'photo', pic: 'photo-paris', after: 30 }]);
-    const pic = await fetch(`${h.url}/v1/learning/books/pictures/${art[0]!.pic}`);
+    const pic = await fetch(`${h.url}/v1/learning/books/pictures/${art![0]!.pic}`);
     expect(pic.headers.get('content-type')).toBe('image/webp');
     // Opened again, nothing is laid twice.
     expect(await seen()).toEqual(art);
