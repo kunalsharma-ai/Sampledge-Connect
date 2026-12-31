@@ -278,6 +278,11 @@ const ROUTES: PanelRoute[] = [
   { methods: 'PATCH', path: '/v1/messages/:id/poll', section: 'messages' },
   { methods: 'POST', path: '/v1/messages/:id/poll/close', section: 'messages' },
   { methods: 'POST', path: '/v1/messages/:id/game', section: 'messages' },
+  // A Loop component somebody outside the panels sent: members work on it, but send none themselves.
+  { methods: 'POST', path: '/v1/messages/:id/loop', section: 'messages' },
+  { methods: READ, path: '/v1/messages/:id/loop/history', section: 'messages' },
+  { methods: READ, path: '/v1/messages/:id/loop/mine', section: 'messages' },
+  { methods: READ, path: '/v1/messages/:id/loop/responses', section: 'messages' },
   { methods: READ, path: '/v1/greetings/policy', section: 'messages' },
   { methods: 'PATCH DELETE', path: '/v1/messages/:id', section: 'messages' },
   { methods: 'PUT DELETE', path: '/v1/messages/:id/bookmark', section: 'messages' },
