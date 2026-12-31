@@ -343,6 +343,12 @@ export const LuMoveSchema = z
   .strict();
 /** Publishing a lesson takes along everything it teaches; a course only itself. */
 export const LuPublishSchema = z.object({ ids: Ids }).strict();
+/** One step for everything of a language, or of one level of it, that is ready for it, so nobody has to go through it page by page. */
+export const LuCourseStepSchema = z
+  .object({ lang: Code, level: Level.optional(), to: z.enum(['review', 'approved', 'published']) })
+  .strict();
+/** Members see the entries of this language before they are checked, with a label that says so. */
+export const LuBetaSchema = z.object({ lang: Code, on: z.boolean() }).strict();
 export interface LuDone {
   done: number;
   /** What was left out, and why. */
@@ -439,6 +445,8 @@ export interface LuDeskLanguage extends LuLanguage {
   learners: number;
   /** Entries of a prepared set that can still be loaded as drafts. */
   prepared: number;
+  /** Members see it before it is checked, labelled. */
+  beta: boolean;
 }
 export interface LuDesk {
   policy: LuPolicy;
@@ -631,6 +639,8 @@ export interface LuLessonRow {
 export interface LuCourseView {
   lang: LuLanguage;
   level: LuLevel;
+  /** Something in it was not checked by a person yet; the screen says so. */
+  beta: boolean;
   title: string;
   aim: string;
   words: number;
@@ -660,8 +670,8 @@ export interface LuLearning {
 export interface LuHome {
   policy: LuPolicy;
   prefs: LuPrefs;
-  /** `open`: it has lessons. */
-  languages: (LuLanguage & { open: boolean; levels: LuLevel[]; bases: string[]; wanted: boolean })[];
+  /** `open`: it has lessons. `beta`: not all of them are checked. `soon`: its course is written and waits for the check. */
+  languages: (LuLanguage & { open: boolean; beta: boolean; soon: boolean; levels: LuLevel[]; bases: string[]; wanted: boolean })[];
   learning: LuLearning[];
   today: {
     lang: string;

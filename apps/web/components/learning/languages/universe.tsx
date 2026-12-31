@@ -172,7 +172,7 @@ function Home() {
           <p className="max-w-lg">{t('Ten minutes a day. Listen, speak, read and write a new language, from the first word on.')}</p>
           <div className="flex flex-wrap gap-3">
             {next?.next ? <button type="button" className="lu-btn lu-sun" onClick={() => u.play('lesson', next.next!.key, next.lang)} data-testid="lu-go"><Play aria-hidden /> {t('Continue')}: {next.next.title}</button> : null}
-            <button type="button" className={next?.next ? 'lu-btn lu-clear' : 'lu-btn lu-sun'} onClick={() => u.go('explore')}>{t('All languages')}</button>
+            <button type="button" className={next?.next ? 'lu-btn lu-clear' : 'lu-btn lu-sun'} onClick={() => u.go('explore')}>{first.length ? t('All languages') : t('Choose a language')}</button>
           </div>
         </div>
         <div className="lu-sky" aria-hidden>
@@ -188,7 +188,7 @@ function Home() {
               return (
                 <button key={l.lang} type="button" className="lu-card lu-open" onClick={() => u.go('learn', l.lang)}>
                   <Art art={x.art} sizes="96px" />
-                  <span className="grid gap-2"><b className="lu-strong">{t(x.name)}, {level(l)}</b><span className="text-text-muted">{l.next ? l.next.title : t('All lessons finished')}</span><Meter part={l.done / l.lessons} label={t('{done} of {all} lessons', { done: l.done, all: l.lessons })} /><span className="text-label font-normal text-text-muted">{t('{done} of {all} lessons', { done: l.done, all: l.lessons })}</span></span>
+                  <span className="grid gap-2"><b className="lu-strong">{t(x.name)}, {level(l)} {x.beta ? <Beta /> : null}</b><span className="text-text-muted">{l.next ? l.next.title : t('All lessons finished')}</span><Meter part={l.done / l.lessons} label={t('{done} of {all} lessons', { done: l.done, all: l.lessons })} /><span className="text-label font-normal text-text-muted">{t('{done} of {all} lessons', { done: l.done, all: l.lessons })}</span></span>
                 </button>
               );
             })}
@@ -197,7 +197,7 @@ function Home() {
       ) : first.length ? (
         <Section title={t('Start with one of these')}><Open list={first} /></Section>
       ) : (
-        <p className="lu-card" data-testid="lu-soon">{t('The first courses are being checked by people who know the languages. Choose under “Explore” which language you would like.')}</p>
+        <Coming list={home.languages.filter((l) => l.soon)} />
       )}
       {today && u.lang === today.lang ? (
         <Section title={t('Today')} text={t('New every day, from what you are learning')}>
@@ -236,6 +236,9 @@ function Daily({ name, x }: { name: string; x: { text: string; mean: string; hea
   return <div className="lu-card flex items-center gap-3"><Hear text={x.text} hear={x.hear} /><div className="min-w-0"><p className="text-text-muted">{name}</p><p className="lu-strong" lang={code} dir="auto">{x.text}</p><p dir="auto">{x.mean}</p></div></div>;
 } // prettier-ignore
 
+/** Said wherever a course is shown that nobody checked yet. */
+const Beta = () => <span className="lu-chip lu-beta">{useT()('Beta')}</span>;
+
 function Open({ list }: { list: LuHome['languages'] }) {
   const t = useT();
   const u = useUni();
@@ -244,12 +247,34 @@ function Open({ list }: { list: LuHome['languages'] }) {
       {list.map((l) => (
         <button key={l.code} type="button" className="lu-lang" style={tone(l)} onClick={() => u.go('learn', l.code)} data-testid={`lu-open-${l.code}`}>
           <Art art={l.art} sizes="150px" />
+          {l.beta ? <Beta /> : null}
           <span className="font-bold" dir="auto">{l.hello}</span>
           <b className="text-[1.4rem] font-extrabold leading-tight">{t(l.name)}</b>
           <span>{l.native} · {l.levels.map((x) => LU_LEVELS[x].label).join(', ')}</span>
         </button>
       ))}
     </div>
+  );
+} // prettier-ignore
+
+/** Written courses that wait for their check: said plainly, so nobody looks for lessons in vain. */
+function Coming({ list }: { list: LuHome['languages'] }) {
+  const t = useT();
+  if (!list.length) return null;
+  return (
+    <Section title={t('Coming first')} text={t('Written, and waiting for a check by somebody who knows the language. The lessons then open here by themselves.')}>
+      <div className="lu-four" data-testid="lu-soon">
+        {list.map((l) => (
+          <div key={l.code} className="lu-lang" style={tone(l)}>
+            <Art art={l.art} sizes="150px" />
+            <span className="lu-chip lu-beta">{t('Waits for its check')}</span>
+            <span className="font-bold" dir="auto">{l.hello}</span>
+            <b className="text-[1.4rem] font-extrabold leading-tight">{t(l.name)}</b>
+            <span>{l.native}</span>
+          </div>
+        ))}
+      </div>
+    </Section>
   );
 } // prettier-ignore
 
@@ -263,7 +288,8 @@ function Explore() {
   const u = useUni();
   const { languages, prefs } = u.home;
   const open = languages.filter((l) => l.open);
-  const rest = languages.filter((l) => !l.open);
+  const soon = languages.filter((l) => l.soon);
+  const rest = languages.filter((l) => !l.open && !l.soon);
   const [find, setFind] = React.useState('');
   const [votes, setVotes] = React.useState<Record<string, boolean>>({});
   const want = luPlain(find);
@@ -275,14 +301,15 @@ function Explore() {
   };
   return (
     <>
-      {open.length ? <Section title={t('Which language next?')} text={t('These have checked lessons')}><Open list={open} /></Section> : null}
-      <Section title={t('About you')} text={t('Meanings and help follow this at once')}>
+      {open.length ? <Section title={t('Which language next?')} text={open.some((l) => l.beta) ? t('Lessons marked Beta are not checked by a teacher yet') : t('These have checked lessons')}><Open list={open} /></Section> : null}
+      <Coming list={soon} />
+      {open.length ? <Section title={t('About you')} text={t('Meanings and help follow this at once')}>
         <div className="lu-card grid gap-4">
           {bases.length ? <Picks name={t('I speak')} list={bases.map((b) => ({ id: b.code, label: b.native }))} on={prefs.base} onPick={(base) => u.prefs({ base })} /> : null}
           <Picks name={t('I learn for')} list={LU_GOALS.map((g) => ({ id: g, label: t(g) }))} on={prefs.goal} onPick={(goal) => u.prefs({ goal })} />
           <Picks name={t('Minutes a day')} list={LU_MINUTES.map((n) => ({ id: n as number, label: String(n) }))} on={prefs.minutes} onPick={(minutes) => u.prefs({ minutes })} />
         </div>
-      </Section>
+      </Section> : null}
       <Section title={t('Ask for a language')} text={t('No lessons yet. Your vote tells us what to prepare next')} action={<label className="flex h-11 items-center gap-2 rounded-full border border-border bg-surface px-4"><Search aria-hidden className="size-4" /><input value={find} onChange={(e) => setFind(e.target.value)} aria-label={t('Find a language')} placeholder={t('Find a language')} className="w-40 bg-transparent outline-none" /></label>}>
         {(Object.keys(LU_REGIONS) as LuRegion[]).map((r) => {
           const list = rest.filter((l) => l.region === r && hit(l));
@@ -318,6 +345,7 @@ function Learn({ c }: { c: LuCourseView }) {
         </div>
         <Art art={c.lang.art} sizes="180px" eager />
       </section>
+      {c.beta ? <p className="lu-card lu-note" data-testid="lu-beta"><Beta /> {t('These lessons were written with the help of AI, and a teacher has not checked them yet. If something is wrong, tap “Found a mistake?” in the lesson.')}</p> : null}
       {fresh ? <div className="lu-card flex flex-wrap items-center gap-3"><p className="min-w-0 flex-1"><b className="lu-strong">{t('Not a beginner?')}</b><br /><span className="text-text-muted">{t('Ten questions find the unit you should start with.')}</span></p><button type="button" className="lu-btn" onClick={() => u.play('level')}>{t('Find my level')}</button></div> : null}
       {c.units.map((x, i) => (
         <Section key={i} title={`${i + 1}. ${x.title}`}>

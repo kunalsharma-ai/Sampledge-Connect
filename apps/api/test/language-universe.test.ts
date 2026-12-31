@@ -115,6 +115,8 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   for (const x of Object.values(c())) await x.deleteMany({} as never);
+  // Most tests are about the way through the check; the first four languages are open without it.
+  await c().settings.insertOne({ _id: 'beta', langs: [] });
 });
 afterAll(() => h.close());
 
@@ -214,6 +216,72 @@ describe('MADP', () => {
     const r = await get(native.id);
     expect([r.status, r.headers.get('content-type')]).toEqual([200, 'audio/mpeg']);
     expect(Buffer.from(await r.arrayBuffer()).equals(MP3)).toBe(true);
+  });
+
+  it('takes a whole level one step further at once, still with two people', async () => {
+    await ok(admin('POST', '/import', { format: LU_PACK, entries: PACK }));
+    const step = (to: string, by: string) => admin<LuDone>('POST', '/course', { lang: 'fr', level: 'a1', to }, by); // prettier-ignore
+    expect((await ok(step('approved', 'Asha'))).done).toBe(0);
+    expect(await ok(step('review', 'Asha'))).toEqual({ done: PACK.length, left: [] });
+    expect(await ok(step('approved', 'Asha'))).toEqual({ done: PACK.length, left: [] });
+    const own = await ok(step('published', 'Asha'));
+    expect(own.done).toBe(0);
+    expect(own.left[0]!.why).toMatch(/another admin/);
+    expect(await ok(step('published', 'Ravi'))).toEqual({ done: PACK.length, left: [] });
+    expect((await ok(as<LuCourseView>(mia, 'GET', '/courses/fr'))).beta).toBe(false);
+    expect((await admin('POST', '/course', { lang: 'fr', level: 'a1', to: 'draft' })).status).toBe(400); // prettier-ignore
+  });
+
+  it('opens the four prepared courses by itself, as Beta, until MADP says otherwise', async () => {
+    await c().settings.deleteMany({});
+    const open = async () => (await ok(as<LuHome>(mia, 'GET', `?day=${day()}`))).languages.filter((l) => l.open); // prettier-ignore
+    const all = await open();
+    expect(all.map((l) => l.code).sort()).toEqual(['en', 'es', 'fr', 'hi']);
+    expect(all.every((l) => l.beta && l.levels.includes('a1'))).toBe(true);
+    const course = await ok(as<LuCourseView>(mia, 'GET', '/courses/en?base=hi'));
+    expect(course).toMatchObject({ beta: true, lessons: 42 });
+    expect(course.bases).toContain('hi');
+    // Loading the drafts to check them changes nothing for members; switching one off leaves the others.
+    await ok(admin('POST', '/prepared/fr'));
+    expect(await open()).toHaveLength(4);
+    await ok(admin('POST', '/beta', { lang: 'fr', on: false }));
+    expect((await open()).map((l) => l.code).sort()).toEqual(['en', 'es', 'hi']);
+  });
+
+  it('shows a language before the check only when asked, and says so', async () => {
+    const home = async () => (await ok(as<LuHome>(mia, 'GET', `?day=${day()}`))).languages;
+    const at = async (code: string) => (await home()).find((l) => l.code === code)!;
+    expect(await at('es')).toMatchObject({ open: false, beta: false, soon: true });
+    expect(await at('sw')).toMatchObject({ open: false, soon: false });
+    expect((await admin('POST', '/beta', { lang: 'sw', on: true })).status).toBe(400);
+    // The prepared course comes along as drafts; nothing counts as checked.
+    await ok(admin('POST', '/beta', { lang: 'es', on: true }));
+    expect(await at('es')).toMatchObject({ open: true, beta: true, soon: false, levels: ['a1'] });
+    const desk = (await ok(admin<LuDesk>('GET'))).languages.find((l) => l.code === 'es')!;
+    expect(desk).toMatchObject({ beta: true, prepared: 0, counts: { live: 0, approved: 0 } });
+    const course = await ok(as<LuCourseView>(mia, 'GET', '/courses/es'));
+    expect(course).toMatchObject({ beta: true, lessons: 42 });
+    const key = course.units[0]!.lessons[0]!.key;
+    const round = await ok(as<LuRound>(mia, 'POST', '/rounds', { lang: 'es', base: 'en', kind: 'lesson', key, day: day() })); // prettier-ignore
+    expect(asks(round).length).toBeGreaterThan(5);
+
+    // A correction is seen at once.
+    const e = await ok(admin<LuEntry>('GET', '/entries/es:course:a1'));
+    const { lang, kind, key: k, level, source, licence } = e;
+    await ok(admin('PUT', `/entries?version=${e.version}`, { lang, kind, key: k, level, source, licence, data: { ...e.data, title: t('Spanish for you') } })); // prettier-ignore
+    expect((await ok(as<LuCourseView>(mia, 'GET', '/courses/es'))).title).toBe('Spanish for you');
+
+    // Checked and published: the label goes by itself, and hiding the unchecked changes nothing.
+    for (const [to, by] of [['review', 'Asha'], ['approved', 'Asha'], ['published', 'Ravi']] as const) // prettier-ignore
+      expect((await ok(admin<LuDone>('POST', '/course', { lang: 'es', level: 'a1', to }, by))).left).toEqual([]); // prettier-ignore
+    expect(await at('es')).toMatchObject({ open: true, beta: false });
+
+    await ok(admin('POST', '/beta', { lang: 'fr', on: true }));
+    expect((await at('fr')).open).toBe(true);
+    await ok(admin('POST', '/beta', { lang: 'fr', on: false }));
+    expect(await at('fr')).toMatchObject({ open: false, soon: true });
+    await ok(admin('POST', '/beta', { lang: 'es', on: false }));
+    expect((await at('es')).open).toBe(true);
   });
 
   it('adds a language and learns it from another one by the shared keys', async () => {

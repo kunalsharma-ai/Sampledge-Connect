@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import {
+  LU_DATA,
   LU_LANGUAGES,
   LuPolicySchema,
+  luId,
+  type LuData,
   type LuHear,
   type LuLanguage,
   type LuPolicy,
@@ -9,6 +12,10 @@ import {
 import { newId, TenantDb } from '../../database/tenant-db.js';
 import { RealtimePublisher } from '../../realtime/realtime.publisher.js';
 import { Book, type Live } from './book.js';
+import { PREPARED } from './prepared/index.js';
+
+/** Shown before the check until MADP decides otherwise (Kunal, 31 Dec 2026). */
+const BETA_FIRST = ['en', 'hi', 'fr', 'es'];
 
 /**
  * What members see, held in memory until something is published. Every server looks at one small
@@ -29,6 +36,10 @@ export class LanguageStore {
   async policy(): Promise<LuPolicy> {
     return LuPolicySchema.parse((await this.c.settings.findOne({ _id: 'policy' }))?.policy ?? {});
   }
+  /** Languages members see before the check, labelled (docs/language-universe.md → Before the check). */
+  async beta(): Promise<string[]> {
+    return (await this.c.settings.findOne({ _id: 'beta' }))?.langs ?? BETA_FIRST;
+  }
   /** Ours, with what MADP changed or added. */
   async languages(): Promise<LuLanguage[]> {
     const own = await this.c.languages.find().toArray();
@@ -45,8 +56,9 @@ export class LanguageStore {
     return this.coming;
   }
   private async read(rev: string): Promise<Book> {
+    const beta = await this.beta();
     const [docs, languages, audio] = await Promise.all([
-      this.c.entries.find({ live: { $ne: null } }, { projection: { lang: 1, kind: 1, key: 1, live: 1 } }).toArray(), // prettier-ignore
+      this.c.entries.find({ $or: [{ live: { $ne: null } }, { lang: { $in: beta } }] }, { projection: { lang: 1, kind: 1, key: 1, live: 1, level: 1, data: 1 } }).toArray(), // prettier-ignore
       this.languages(),
       this.c.audio.find({ ok: true }, { projection: { entry: 1, kind: 1, speaker: 1 }, sort: { createdAt: 1 } }).toArray(), // prettier-ignore
     ]);
@@ -58,7 +70,12 @@ export class LanguageStore {
     const codes = new Set(shown.map((l) => l.code));
     const live = docs
       .filter((d) => codes.has(d.lang))
-      .map((d): Live => ({ id: d._id, lang: d.lang, kind: d.kind, key: d.key, level: d.live!.level, data: d.live!.data })); // prettier-ignore
+      .map((d): Live => ({ id: d._id, lang: d.lang, kind: d.kind, key: d.key, level: (d.live ?? d).level, data: (d.live ?? d).data, ...(d.live ? {} : { beta: true }) })); // prettier-ignore
+    // Nothing loaded in MADP yet: the prepared course itself.
+    for (const lang of beta)
+      if (codes.has(lang) && PREPARED[lang] && !docs.some((d) => d.lang === lang))
+        for (const e of await PREPARED[lang]())
+          live.push({ id: luId(e.lang, e.kind, e.key), lang, kind: e.kind, key: e.key, level: e.level, data: LU_DATA[e.kind].parse(e.data) as LuData, beta: true }); // prettier-ignore
     const book = new Book(live, shown, voices);
     this.held = { rev, book };
     return book;

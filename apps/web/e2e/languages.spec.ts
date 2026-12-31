@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { SAM_TERMS_VERSION, type LuEntryPage } from '@sampledge/contracts';
+import { SAM_TERMS_VERSION } from '@sampledge/contracts';
 
 /**
  * Language Universe in the full app and inside a panel (docs/language-universe.md). Needs MADP's key, as
@@ -33,24 +33,13 @@ async function desk<T>(method: string, path: string, body?: unknown, by = 'Asha'
 }
 async function publish(lang: string) {
   await desk('POST', `admin/languages/prepared/${lang}`);
-  const ids: string[] = [];
-  for (let page = 0; ; page++) {
-    const p = await desk<LuEntryPage>('GET', `admin/languages/entries?lang=${lang}&page=${page}`);
-    ids.push(...p.items.map((e) => e.id));
-    if (ids.length >= p.total) break;
-  }
-  const parts = Array.from({ length: Math.ceil(ids.length / 400) }, (_, i) =>
-    ids.slice(i * 400, i * 400 + 400),
-  );
-  const steps = [
-    ['move', 'review', 'Asha'],
-    ['move', 'approved', 'Asha'],
-    ['publish', '', 'Ravi'],
-  ] as const;
-  // Lessons need their words, and the course its lessons: whole kinds go out in order.
-  for (const [what, to, by] of steps)
-    for (const part of parts)
-      await desk('POST', `admin/languages/${what}`, { ids: part, ...(to ? { to } : {}) }, by);
+  for (const [to, by] of [
+    ['review', 'Asha'],
+    ['approved', 'Asha'],
+    ['published', 'Ravi'],
+  ] as const)
+    // prettier-ignore
+    await desk('POST', 'admin/languages/course', { lang, level: 'a1', to }, by);
 }
 const shot = async (page: Page, name: string) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}.png` });
@@ -136,7 +125,12 @@ async function through(page: Page, pictures = false, until = '') {
       } else if (await player.locator('.lu-slot').count()) {
         const left = player.locator('.lu-slot ~ div .lu-tile:enabled');
         if (await left.count()) await left.first().click();
-        else await tiles.first().click();
+        // The mark can arrive in between; then nothing is left to press.
+        else
+          await tiles
+            .first()
+            .click({ timeout: 2000 })
+            .catch(() => undefined);
       } else if (await player.locator('.lu-opts button:enabled').count()) {
         const open = player.locator('.lu-opts button:enabled:not([data-is=wrong])');
         await open.first().click();
@@ -210,6 +204,51 @@ test('a whole lesson, then the cards, words, practice and the other tabs', async
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('lu-player')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('courses nobody checked yet are open as Beta, and what somebody chooses is kept', async ({
+  page,
+}) => {
+  // Spanish is not published here.
+  await desk('POST', 'admin/languages/beta', { lang: 'es', on: true });
+  await open(page);
+  const lu = page.getByTestId('language-universe');
+  await lu.getByRole('button', { name: 'Explore', exact: true }).click();
+  const es = page.getByTestId('lu-open-es');
+  await calm(es).toContainText('Beta');
+  await expect(page.getByTestId('lu-open-fr')).not.toContainText('Beta');
+  await page.waitForTimeout(1200);
+  await shot(page, 'explore');
+  expect(await fits(page)).toEqual([]);
+
+  const minutes = lu.getByRole('group', { name: 'Minutes a day' });
+  await minutes.getByRole('button', { name: '20' }).click();
+  await lu.getByRole('group', { name: 'I speak' }).getByRole('button', { name: 'हिन्दी' }).click();
+  await lu
+    .getByRole('group', { name: 'I learn for' })
+    .getByRole('button', { name: 'Work' })
+    .click();
+  const find = lu.getByRole('textbox', { name: 'Find a language' });
+  await find.fill('tam');
+  await expect(lu.getByRole('button', { name: /^I want / })).toHaveCount(1);
+  await lu.getByRole('button', { name: 'I want Tamil' }).click();
+  await find.fill('qqq');
+  await expect(lu.getByText('No language with this name.')).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.reload();
+  await skipIntro(page);
+  await calm(minutes.getByRole('button', { name: '20' })).toHaveAttribute('aria-pressed', 'true');
+  for (const name of ['हिन्दी', 'Work', 'I want Tamil'])
+    await expect(lu.getByRole('button', { name, exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+  await es.click();
+  await calm(page.getByTestId('lu-beta')).toBeVisible();
+  await page.waitForTimeout(1200);
+  await shot(page, 'beta-course');
+  expect(await fits(page)).toEqual([]);
 });
 
 test('in the full app somebody records themselves, and it never leaves the page', async ({
