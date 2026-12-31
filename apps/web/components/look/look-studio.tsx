@@ -27,7 +27,16 @@ import {
   type PhotoLook,
   type WardrobeItem,
 } from '@sampledge/contracts';
-import { Button, Dialog, DialogContent, Input, cn, initials, useToast } from '@sampledge/ui';
+import {
+  Button,
+  DefaultFace,
+  Dialog,
+  DialogContent,
+  Input,
+  cn,
+  initials,
+  useToast,
+} from '@sampledge/ui';
 import { avatarUrl } from '@/components/workspace/helpers';
 import { CropDialog } from '@/components/workspace/profile-card';
 import {
@@ -49,6 +58,7 @@ import { coverBlob, drawCover, drawPhoto, paletteCss, photoData, svgUrl } from '
 import { scene } from '@/lib/look/scenes';
 import { prepareCover, useMyProfile } from '@/lib/profile';
 import { CoverEditor } from '../profile/cover-editor';
+import { AvatarGallery } from '../avatar/gallery';
 import { ProfileCover } from '../profile/profile-cover';
 import type { CharacterArt } from './character-studio';
 import { Chip, Label, Row, Swatches, focus } from './parts';
@@ -58,13 +68,14 @@ import { Chip, Label, Row, Swatches, focus } from './parts';
  * on your profile, apply. Nothing is sent before Apply, and the picture that is replaced goes to
  * the Wardrobe.
  */
-export type LookTab = 'photo' | 'cover' | 'identity' | 'wardrobe';
+export type LookTab = 'photo' | 'cover' | 'identity' | 'wardrobe' | 'gallery';
 
 const TABS: { id: LookTab; label: string; icon: React.ReactNode }[] = [
   { id: 'photo', label: 'Photo', icon: <UserRound /> },
   { id: 'cover', label: 'Cover', icon: <ImagePlus /> },
   { id: 'identity', label: 'Themes', icon: <Sparkles /> },
   { id: 'wardrobe', label: 'Wardrobe', icon: <Shirt /> },
+  { id: 'gallery', label: 'Gallery', icon: <Heart /> },
 ];
 
 type CoverDraft =
@@ -307,7 +318,7 @@ export default function LookStudio({
               ? { x: 50, y: 50, zoom: 1, fit: 'cover', width: 1500, height: 500 }
               : p?.bannerFraming
         }
-        seed={name + (p?.userId ?? '')}
+        seed={p?.userId ?? ''}
         rounded={false}
         className="aspect-auto h-[72px] md:h-[104px]"
       />
@@ -318,7 +329,7 @@ export default function LookStudio({
             motionId !== 'none' && `sc-look-${motionId}`,
           )}
         >
-          <Face src={photoSrc ?? avatarUrl(p?.avatarUrl)} name={name} />
+          <Face src={photoSrc ?? avatarUrl(p?.avatarUrl)} name={name} seed={p?.userId ?? ''} />
         </span>
         <span className="min-w-0 flex-1 pt-1.5 md:w-full md:pt-0">
           <span className="block truncate font-display text-h3 font-extrabold text-text">
@@ -368,7 +379,7 @@ export default function LookStudio({
             <div
               role="tablist"
               aria-label="What to change"
-              className="flex shrink-0 gap-1 px-4 pb-2 md:px-5"
+              className="flex shrink-0 gap-0.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none] sm:gap-1 md:px-5"
             >
               {TABS.map((x) => (
                 <button
@@ -379,7 +390,7 @@ export default function LookStudio({
                   onClick={() => (setTab(x.id), setStyling(false))}
                   data-testid={`look-tab-${x.id}`}
                   className={cn(
-                    'flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-1.5 text-label transition-colors md:flex-none md:px-4 [&>svg]:size-4 [&>svg]:shrink-0 max-[420px]:[&>svg]:hidden',
+                    'flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl px-2 text-label transition-colors md:flex-none md:px-4 [&>svg]:size-4 [&>svg]:shrink-0 max-[420px]:[&>svg]:hidden',
                     focus,
                     tab === x.id
                       ? 'bg-accent font-semibold text-accent-fg'
@@ -462,6 +473,8 @@ export default function LookStudio({
                     });
                   }}
                 />
+              ) : tab === 'gallery' ? (
+                <AvatarGallery />
               ) : (
                 <Wardrobe
                   look={look}
@@ -570,17 +583,21 @@ export default function LookStudio({
   );
 }
 
-function Face({ src, name }: { src: string | null | undefined; name: string }) {
+function Face({
+  src,
+  name,
+  seed,
+}: {
+  src: string | null | undefined;
+  name: string;
+  /** Their id: without a picture they have the default one (docs/profiles.md). */
+  seed: string;
+}) {
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={src} alt="" className="size-full rounded-full object-cover" />
   ) : (
-    <span
-      className="grid size-full place-items-center rounded-full font-display text-h2 font-extrabold text-white"
-      style={{ background: paletteCss('blue') }}
-    >
-      {initials(name)}
-    </span>
+    <DefaultFace name={name} seed={seed} />
   );
 }
 

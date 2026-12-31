@@ -107,12 +107,16 @@ const POLICIES = {
   achievement_report: { points: 30, duration: 3600 },
   /** Link previews in chat: pages fetched for someone (cached ones are free). */
   link_preview: { points: 60, duration: 60 },
+  /** Looks at a company's own website for its logo (docs/jobs.md). */
+  job_company_look: { points: 20, duration: 3600 },
   /** GIF searches that reach the provider (cached pages are free; docs/gifs.md). */
   gif_search: { points: 90, duration: 60 },
   /** GIF reports per user per hour. */
   gif_report: { points: 30, duration: 3600 },
   /** Games hub: moves and room actions per user (a fast game sends a few a second). */
   game_action: { points: 120, duration: 10 },
+  /** Avatars put on show, per user. */
+  avatar_show: { points: 20, duration: 600 },
   /** Games hub: new rooms, solo games and invites per user per minute. */
   game_create: { points: 30, duration: 60 },
   /** A game guest's page asks for the room every second or two; a few guests behind one address. */

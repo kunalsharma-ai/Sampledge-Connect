@@ -11,7 +11,24 @@ import { useNetwork } from '@/lib/network';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { LoadMore } from '../connect/load-more';
 import { NO_QUERY, isAsked, queryString, type PeopleQuery } from './filters';
-import { ClassicTiles, Deck, PhotoCards, QuickRows, RowCards, SplitList } from './look-lists';
+import {
+  ClassicTiles,
+  Deck,
+  PhotoCards,
+  QuickRows,
+  RowCards,
+  SplitList,
+  StageSkeleton,
+} from './look-lists';
+import {
+  BubbleCloud,
+  BubbleSkeleton,
+  Carousel,
+  GallerySkeleton,
+  PassportCards,
+  PassportSkeleton,
+} from './look-more';
+import { NobodyHere } from './nobody-here';
 import { metOf } from './look-homes';
 import { PeopleSkeleton } from './person-card';
 
@@ -73,6 +90,21 @@ const hint = (q: PeopleQuery) =>
         : q.segment
           ? 'Look under Everyone, or try another word.'
           : 'Try a shorter word, or take a filter away.';
+
+/** The shape of the look that is coming. */
+function LookSkeleton({ view }: { view: NetworkView }) {
+  return view === 'gallery' ? (
+    <GallerySkeleton />
+  ) : view === 'deck' || view === 'carousel' ? (
+    <StageSkeleton />
+  ) : view === 'passport' ? (
+    <PassportSkeleton />
+  ) : view === 'bubbles' ? (
+    <BubbleSkeleton />
+  ) : (
+    <PeopleSkeleton view={view === 'classic' ? 'grid' : 'list'} />
+  );
+}
 
 export function Everyone({
   onMessage,
@@ -183,7 +215,7 @@ export function Everyone({
           action={<Button onClick={() => void reload()}>Try again</Button>}
         />
       ) : !items ? (
-        <PeopleSkeleton view={view === 'quick' || view === 'split' ? 'list' : 'grid'} />
+        <LookSkeleton view={view} />
       ) : items.length ? (
         <div
           key={view}
@@ -195,9 +227,21 @@ export function Everyone({
           ) : view === 'deck' ? (
             // Its own pages: the next people are fetched before they are on top.
             <Deck key={query + letter} items={met} onMessage={onMessage} more={more} busy={busy} />
+          ) : view === 'carousel' ? (
+            <Carousel
+              key={query + letter}
+              items={met}
+              onMessage={onMessage}
+              more={more}
+              busy={busy}
+            />
           ) : (
             <>
-              {view === 'gallery' ? (
+              {view === 'passport' ? (
+                <PassportCards items={met} onMessage={onMessage} />
+              ) : view === 'bubbles' ? (
+                <BubbleCloud items={met} onMessage={onMessage} />
+              ) : view === 'gallery' ? (
                 <PhotoCards items={met} onMessage={onMessage} />
               ) : view === 'classic' ? (
                 <ClassicTiles items={met} onMessage={onMessage} />
@@ -211,8 +255,7 @@ export function Everyone({
           )}
         </div>
       ) : (
-        <StateView
-          state="empty"
+        <NobodyHere
           title={
             filtered ? 'Nobody found' : letter ? 'No names with this letter' : 'Nobody here yet'
           }

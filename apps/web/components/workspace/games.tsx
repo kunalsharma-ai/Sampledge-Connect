@@ -223,6 +223,7 @@ export function GamesDialog({
                           >
                             <Avatar
                               name={nameOf(u, directory)}
+                              who={u}
                               src={avatarOf(u, directory)}
                               size="xs"
                             />

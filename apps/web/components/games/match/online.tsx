@@ -4,6 +4,7 @@
  * what everybody is doing now, search by player name, and one press to ask somebody for a game.
  */
 import * as React from 'react';
+import { useMatchRing } from './ring';
 import { Ban, Check, Hourglass, Search, Swords, X } from 'lucide-react';
 import {
   anyGameById,
@@ -255,9 +256,7 @@ export function ChallengeCard({
   const [busy, setBusy] = React.useState(false);
   const left = Math.max(0, Math.ceil((c.expiresAt - now) / 1000));
   const total = Math.max(1, c.expiresAt - c.createdAt);
-  React.useEffect(() => {
-    navigator.vibrate?.([80, 60, 80]);
-  }, []);
+  useMatchRing(`challenge:${c.id}`);
   const go = async (a: 'accept' | 'decline' | 'block') => {
     setBusy(true);
     try {

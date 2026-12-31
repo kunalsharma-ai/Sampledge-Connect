@@ -73,6 +73,7 @@ function Face({
           <CameraOffAvatar userId={person.userId} name={person.displayName}>
             <Avatar
               name={person.displayName}
+              who={person.userId}
               src={person.avatarUrl}
               size={small ? 'md' : 'lg'}
               profile={false}

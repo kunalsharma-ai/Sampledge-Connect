@@ -53,6 +53,8 @@ const iso = (d: Date | null) => d?.toISOString() ?? null;
 export class PanelGrievanceService {
   /** Told when a complaint is answered (PanelAlertsService). */
   answered: (accountId: string) => void = () => undefined;
+  /** Told when the member read the answers. */
+  read: (userId: string) => void = () => undefined;
 
   private readonly rows: Collection<GrievanceDoc>;
   private readonly counters: Collection<{ _id: string; last: number }>;
@@ -77,8 +79,10 @@ export class PanelGrievanceService {
       .find({ accountId: { $in: ids } }, { sort: { createdAt: -1 }, limit: 50 })
       .toArray();
     const read = rows.filter((r) => r.memberUnread).map((r) => r._id);
-    if (read.length)
+    if (read.length) {
+      this.read(ctx.userId);
       await this.rows.updateMany({ _id: { $in: read } }, { $set: { memberUnread: 0 } });
+    }
     return { items: rows.map((r) => this.view(r)) };
   }
 
@@ -141,7 +145,9 @@ export class PanelGrievanceService {
   }
 
   /** Answers these accounts have not seen, for the badge and the bell of the dashboard. */
-  async waitingFor(accountIds: string[]): Promise<{ count: number; at: string } | null> {
+  async waitingFor(
+    accountIds: string[],
+  ): Promise<{ count: number; at: string; news?: boolean } | null> {
     const rows = await this.rows
       .find(
         { accountId: { $in: accountIds }, memberUnread: { $gt: 0 } },

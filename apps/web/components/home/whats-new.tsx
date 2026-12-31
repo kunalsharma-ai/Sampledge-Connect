@@ -52,13 +52,14 @@ function PersonAvatar({
   size = 'sm',
   className,
 }: {
-  p: Pick<HomePerson, 'displayName' | 'avatarUrl'>;
+  p: Pick<HomePerson, 'userId' | 'displayName' | 'avatarUrl'>;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
 }) {
   return (
     <Avatar
       name={p.displayName}
+      who={p.userId}
       src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null}
       presence={null}
       size={size}
@@ -278,7 +279,11 @@ export function WhatsNew({
           >
             <span className="block rounded-full bg-surface p-[2px]">
               <PersonAvatar
-                p={{ displayName: name, avatarUrl: me?.avatarUrl ?? null }}
+                p={{
+                  userId: me?.userId ?? '',
+                  displayName: name,
+                  avatarUrl: me?.avatarUrl ?? null,
+                }}
                 size="lg"
                 className="[&>span:first-child]:size-12"
               />

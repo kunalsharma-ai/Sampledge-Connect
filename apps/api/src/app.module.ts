@@ -302,6 +302,11 @@ import {
 } from './streaks/engagement-admin.service.js';
 import { AvatarStudioController } from './avatar-studio/avatar-studio.controller.js';
 import { AvatarStudioService } from './avatar-studio/avatar-studio.service.js';
+import {
+  AvatarSharePublicController,
+  ShownAvatarsController,
+} from './avatar-studio/shown-avatars.controller.js';
+import { ShownAvatarsService } from './avatar-studio/shown-avatars.service.js';
 import { ProfileCompletionService } from './directory/profile-completion.service.js';
 import { IconsController } from './icons/icons.controller.js';
 import { IconsService } from './icons/icons.service.js';
@@ -621,7 +626,10 @@ import { DiscoveryService } from './network/discovery.service.js';
 import { ProspectsService } from './network/prospects.service.js';
 import { RecentSearchesService } from './network/recent-searches.service.js';
 import { SavedSearchesService } from './network/saved-searches.service.js';
-import { JobsAdminController, JobsController } from './jobs/jobs.controller.js';
+import { JobsAdminController, JobLogosController, JobsController } from './jobs/jobs.controller.js';
+import { JobApplicationsService } from './jobs/job-applications.service.js';
+import { JobCommentsService } from './jobs/job-comments.service.js';
+import { JobCompaniesService } from './jobs/job-companies.service.js';
 import { RankingScores } from './rankings/ranking-scores.js';
 import { RankingsController } from './rankings/rankings.controller.js';
 import { RankingsService } from './rankings/rankings.service.js';
@@ -687,7 +695,10 @@ export class AppModule {
         RichProfileController,
         LookController,
         CharactersController,
+        ShownAvatarsController,
+        AvatarSharePublicController,
         ProfileIdentityController,
+        JobLogosController,
         JobsController,
         RankingsController,
         JobsAdminController,
@@ -1047,6 +1058,7 @@ export class AppModule {
         AutomationService,
         CampaignsService,
         AvatarStudioService,
+        ShownAvatarsService,
         ProfileCompletionService,
         ProfileIdentityService,
         LookService,
@@ -1232,6 +1244,9 @@ export class AppModule {
         RecentSearchesService,
         SavedSearchesService,
         JobsService,
+        JobApplicationsService,
+        JobCommentsService,
+        JobCompaniesService,
         CommunityPostsService,
         BenefitsService,
         BenefitsAdminService,

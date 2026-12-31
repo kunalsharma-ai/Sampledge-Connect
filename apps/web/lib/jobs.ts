@@ -1,22 +1,33 @@
 'use client';
 import * as React from 'react';
 import {
+  JOB_CATEGORIES,
+  JOB_CURRENCIES,
+  JOB_EDUCATION,
   JOB_EXPERIENCE,
+  JOB_LEVELS,
+  JOB_PAY,
   JOB_TYPES,
+  JOB_YES,
   WORK_MODES,
   countryByCode,
   joinValues,
   splitValues,
   type JobCard,
+  type JobCategory,
+  type JobEducation,
   type JobExperience,
+  type JobLevel,
+  type JobPay,
+  type JobReason,
   type JobSetup,
   type JobState,
   type JobType,
+  type JobYes,
   type WorkMode,
 } from '@sampledge/contracts';
 import { apiRequest, apiUpload } from './api';
 import { useAuth } from './auth';
-import { API_URL } from './config';
 
 /** Jobs (docs/jobs.md): what the screens ask the server for, in both SampConnects. */
 
@@ -32,18 +43,10 @@ export function useJobsApi() {
       upload: async <T>(path: string, file: File) =>
         apiUpload<T>(
           'POST',
-          `/v1/jobs${path}?name=${encodeURIComponent(file.name)}`,
+          `/v1/jobs${path}`,
           new Blob([file], { type: 'application/octet-stream' }),
           await getAccessToken(),
         ),
-      /** A document or a CV, only in the memory of this page. */
-      file: async (path: string) => {
-        const res = await fetch(`${API_URL}/v1/jobs${path}`, {
-          headers: { authorization: `Bearer ${await getAccessToken()}` },
-        });
-        if (!res.ok) throw new Error('This file can’t be opened right now.');
-        return res.blob();
-      },
     }),
     [getAccessToken],
   );
@@ -79,71 +82,188 @@ export function useJobSetup(on = true): JobSetup | null {
   return on ? (data ?? setupKept) : null;
 }
 
+export const YES_TEXT: Record<JobYes, string> = {
+  fresher: 'Freshers welcome',
+  immediate: 'Start at once',
+  urgent: 'Urgently hiring',
+  verified: 'Verified company',
+  easy: 'Easy apply',
+  saved: 'Saved',
+  featured: 'Featured',
+};
 export interface JobSearch {
   text: string;
+  categories: JobCategory[];
   countries: string[];
   states: string[];
   cities: string[];
   types: JobType[];
   modes: WorkMode[];
   experience: JobExperience[];
+  levels: JobLevel[];
+  education: JobEducation[];
+  industries: string[];
+  companies: string[];
+  functions: string[];
+  skills: string[];
+  pay: JobPay[];
+  /** Of a year, in `currency`; '' for no limit. */
+  payMin: string;
+  payMax: string;
+  currency: string;
+  yes: JobYes[];
   days: number | null;
-  paid: boolean;
   /** One person's jobs. */
   by: { userId: string; name: string } | null;
-  sort: 'best' | 'newest' | 'deadline';
+  company: { companyId: string; name: string } | null;
+  sort: 'best' | 'newest' | 'deadline' | 'pay';
 }
 export const NO_JOB_SEARCH: JobSearch = {
   text: '',
+  categories: [],
   countries: [],
   states: [],
   cities: [],
   types: [],
   modes: [],
   experience: [],
+  levels: [],
+  education: [],
+  industries: [],
+  companies: [],
+  functions: [],
+  skills: [],
+  pay: [],
+  payMin: '',
+  payMax: '',
+  currency: 'INR',
+  yes: [],
   days: null,
-  paid: false,
   by: null,
+  company: null,
   sort: 'best',
 };
-const LISTS = ['countries', 'states', 'cities', 'types', 'modes', 'experience'] as const;
+export const JOB_LISTS = [
+  'categories',
+  'countries',
+  'states',
+  'cities',
+  'types',
+  'modes',
+  'experience',
+  'levels',
+  'education',
+  'industries',
+  'companies',
+  'functions',
+  'skills',
+  'pay',
+] as const;
 export const jobFilterCount = (q: JobSearch) =>
-  LISTS.reduce((n, k) => n + q[k].length, 0) + (q.days ? 1 : 0) + (q.paid ? 1 : 0);
-export const jobAsked = (q: JobSearch) => !!q.text.trim() || !!q.by || jobFilterCount(q) > 0;
+  JOB_LISTS.reduce((n, k) => n + q[k].length, 0) +
+  q.yes.length +
+  (q.days ? 1 : 0) +
+  (q.payMin || q.payMax ? 1 : 0);
+export const jobAsked = (q: JobSearch) =>
+  !!q.text.trim() || !!q.by || !!q.company || jobFilterCount(q) > 0;
 export function jobQueryString(q: JobSearch): string {
   const p = new URLSearchParams({ sort: q.sort });
   if (q.text.trim()) p.set('q', q.text.trim());
-  for (const k of LISTS) if (q[k].length) p.set(k, joinValues(q[k]));
+  for (const k of JOB_LISTS) if (q[k].length) p.set(k, joinValues(q[k]));
+  for (const k of q.yes) p.set(k, 'true');
   if (q.days) p.set('days', String(q.days));
-  if (q.paid) p.set('paid', 'true');
+  if (q.payMin) p.set('payMin', q.payMin);
+  if (q.payMax) p.set('payMax', q.payMax);
+  if (q.payMin || q.payMax || q.pay.length) p.set('currency', q.currency);
   if (q.by) p.set('by', q.by.userId);
+  if (q.company) p.set('company', q.company.companyId);
   return p.toString();
 }
 /** The other way round, for a search that was saved; what is unknown by now is left out. */
 export function jobFromQueryString(v: string): JobSearch {
   const p = new URLSearchParams(v);
   const list = (k: string) => (p.get(k) ? splitValues(p.get(k)!) : []);
-  const known = <T extends string>(k: string, of: Record<T, string>) =>
+  const known = <T extends string>(k: string, of: Record<T, unknown>) =>
     list(k).filter((x): x is T => x in of);
   const sort = p.get('sort');
+  const n = (k: string) => (/^\d{1,9}$/.test(p.get(k) ?? '') ? p.get(k)! : '');
   return {
+    ...NO_JOB_SEARCH,
     text: p.get('q') ?? '',
+    categories: known('categories', JOB_CATEGORIES),
     countries: list('countries'),
     states: list('states'),
     cities: list('cities'),
     types: known('types', JOB_TYPES),
     modes: known('modes', WORK_MODES),
     experience: known('experience', JOB_EXPERIENCE),
+    levels: known('levels', JOB_LEVELS),
+    education: known('education', JOB_EDUCATION),
+    industries: list('industries'),
+    companies: list('companies'),
+    functions: list('functions'),
+    skills: list('skills'),
+    pay: known('pay', JOB_PAY),
+    payMin: n('payMin'),
+    payMax: n('payMax'),
+    currency: JOB_CURRENCIES.find((c) => c === p.get('currency')) ?? 'INR',
+    yes: JOB_YES.filter((k) => p.get(k) === 'true'),
     days: Number(p.get('days')) || null,
-    paid: p.get('paid') === 'true',
-    by: null,
-    sort: sort === 'newest' || sort === 'deadline' ? sort : 'best',
+    sort: sort === 'newest' || sort === 'deadline' || sort === 'pay' ? sort : 'best',
   };
+}
+
+/** Why a suggestion is there, in a few words. */
+export function reasonText(r: JobReason): string {
+  const words = r.words.join(', ');
+  switch (r.kind) {
+    case 'skills':
+      return `Matches ${words}`;
+    case 'work':
+      return words ? `Like ${words}` : 'Fits your work';
+    case 'category':
+      return `You chose ${words}`;
+    case 'place':
+      return `Near you, ${words}`;
+    case 'remote':
+      return 'Work from home';
+    case 'type':
+      return `${words}, as you look for`;
+    case 'saved':
+      return 'Like jobs you saved';
+  }
+}
+
+/** Saved or not: at once on every card of the job, and back again when the server says no. */
+const SAVED = 'sampconnect:job-saved';
+export function useJobSave(job: Pick<JobCard, 'jobId' | 'saved'>): [boolean, () => void] {
+  const { call } = useJobsApi();
+  const [saved, setSaved] = React.useState(job.saved);
+  React.useEffect(() => setSaved(job.saved), [job.saved]);
+  React.useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ jobId: string; on: boolean }>).detail;
+      if (d.jobId === job.jobId) setSaved(d.on);
+    };
+    window.addEventListener(SAVED, on);
+    return () => window.removeEventListener(SAVED, on);
+  }, [job.jobId]);
+  const tell = (on: boolean) =>
+    window.dispatchEvent(new CustomEvent(SAVED, { detail: { jobId: job.jobId, on } }));
+  return [
+    saved,
+    () => {
+      tell(!saved);
+      call('POST', `/${job.jobId}/save`, { on: !saved }).catch(() => tell(saved));
+    },
+  ];
 }
 
 const DAY = 86_400_000;
 export const jobPlace = (j: Pick<JobCard, 'city' | 'state' | 'country'>) =>
-  [j.city, j.state, countryByCode(j.country)?.name ?? j.country].filter(Boolean).join(', ');
+  [j.city, j.state === j.city ? '' : j.state, countryByCode(j.country)?.name ?? j.country]
+    .filter(Boolean)
+    .join(', ');
 export function sinceText(iso: string): string {
   const min = Math.floor((Date.now() - Date.parse(iso)) / 60_000);
   if (min < 60) return min < 2 ? 'Just now' : `${min} min ago`;
@@ -173,8 +293,11 @@ export const isNewJob = (j: Pick<JobCard, 'postedAt'>) =>
   Date.now() - Date.parse(j.postedAt) < 2 * DAY;
 export const STATE_TEXT: Record<JobState, string> = {
   open: 'Open',
+  review: 'Being checked',
+  paused: 'Paused',
   closed: 'Closed',
   expired: 'Last day is over',
+  archived: 'Archived',
   removed: 'Taken down',
 };
 /** Leads to the Jobs section from anywhere (components/workspace/workspace.tsx listens). */
@@ -198,7 +321,9 @@ export function useOpenJobs(run: (focus: JobFocus) => void) {
 /** Where a notification leads: `job:<jobId>:<application, comment or "match">`. */
 export function jobFocusOf(kind: string, messageId: string | null): JobFocus {
   const [, jobId, about] = (messageId ?? '').split(':');
-  return kind === 'job_application' || kind === 'job_answer' ? { applicationId: about } : { jobId };
+  return ['job_application', 'job_answer', 'job_sent', 'job_interview'].includes(kind)
+    ? { applicationId: about }
+    : { jobId };
 }
 
 /** Somebody posted, changed or applied: lists that are on the screen look again. */

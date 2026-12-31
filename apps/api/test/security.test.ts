@@ -123,6 +123,7 @@ const PUBLIC = new Set([
   'GET /v1/call-backgrounds/:tenantId/:key', // call background image, 128-bit random key
   'GET /v1/chat-theme-images/:tenantId/:key', // chat theme picture, unguessable random key
   'GET /v1/notification-tones/:tenantId/:key', // uploaded notification tone, unguessable random key
+  'GET /v1/jobs/logos/:key', // company logo on a job, unguessable random key
   'GET /v1/console/setup', // first console admin: open only until one exists (PR #250)
   'POST /v1/console/setup', // needs the one-time setup code from the API log (rate limited)
   'POST /v1/push/renew', // service worker renews a browser push subscription while the app is closed: signed renew ticket + old endpoint must match (docs/notifications.md)
@@ -166,6 +167,7 @@ const PUBLIC = new Set([
   'POST /v1/game-guest/play/:key/actions',
   'POST /v1/game-guest/play/:key/chat',
   'GET /v1/game-share/:code', // a result card its owner shared: random 96-bit code, removable (rate limited)
+  'GET /v1/avatar-share/:code', // an avatar its owner shared: random 96-bit code, can be closed (rate limited)
   'GET /v1/guest-link/:token', // meeting guest link token (signed, can be switched off)
   'POST /v1/guest-link/:token/code',
   'POST /v1/guest-link/:token/join',

@@ -524,7 +524,13 @@ function Closed({
     <div className="flex flex-col items-center gap-3" data-testid="live-door">
       <span className="relative rounded-full bg-gradient-to-br from-[#FF8A5C] via-[#E0245E] to-[#7A1FA2] p-1">
         <span className="sc-live-ring absolute inset-0 rounded-full border-2 border-[#E0245E]" />
-        <Avatar name={data.host.displayName} src={data.host.avatarUrl} size="lg" profile={false} />
+        <Avatar
+          name={data.host.displayName}
+          who={data.host.userId}
+          src={data.host.avatarUrl}
+          size="lg"
+          profile={false}
+        />
       </span>
       <LiveBadge />
       <p className="text-[19px] font-semibold">{data.title}</p>
@@ -589,6 +595,7 @@ function HostLine({ live, children }: { live: LiveView; children?: React.ReactNo
         <span className="rounded-full bg-gradient-to-br from-[#FF8A5C] via-[#E0245E] to-[#7A1FA2] p-0.5">
           <Avatar
             name={live.host.displayName}
+            who={live.host.userId}
             src={live.host.avatarUrl}
             size="sm"
             profile={false}

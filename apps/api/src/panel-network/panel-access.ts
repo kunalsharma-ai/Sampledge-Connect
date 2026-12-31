@@ -35,7 +35,12 @@ export interface PanelMember {
 
 /** The kinds behind "updates" in the bell of a panel's dashboard. Messages and people have their own counts. */
 export const UPDATE_KINDS = (): NotificationKind[] =>
-  [...NOTICES].filter((k) => !['messages', 'mentions', 'people'].includes(notificationTopicOf(k)));
+  // The Support Team has its own line there.
+  [...NOTICES].filter(
+    (k) =>
+      k !== 'support_message' &&
+      !['messages', 'mentions', 'people'].includes(notificationTopicOf(k)),
+  );
 
 /** The sections one person has: switched on by MADP, and within what a teen may have. */
 export function sectionsFor(s: PanelNetworkSettings, m: PanelMember): ConnectSection[] {
@@ -53,6 +58,7 @@ export function sectionsFor(s: PanelNetworkSettings, m: PanelMember): ConnectSec
  * community invitations and the like of other SampConnect people never reach them.
  */
 const NOTICES: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
+  'support_message',
   'message',
   'reply',
   'request',
@@ -65,6 +71,9 @@ const NOTICES: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
   'job_match',
   'job_application',
   'job_answer',
+  'job_sent',
+  'job_share',
+  'job_interview',
   'job_comment',
   'cpost_new',
   'cpost_share',

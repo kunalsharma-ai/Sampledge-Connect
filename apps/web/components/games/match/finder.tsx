@@ -36,6 +36,7 @@ import { takeRoomCode } from '@/lib/room-link';
 import { useClock } from './clock';
 import { AskedCard, ChallengeCard, FreePlayers } from './online';
 import { PartyCallCard, PartyInviteCard } from './party';
+import { useMatchRing } from './ring';
 import { PlayerFace, recordLine } from './player-face';
 import { GamingProfileDialog } from './profile';
 import { WatchDialog } from './watch';
@@ -753,8 +754,10 @@ function OfferCard({
   const g = anyGameById(offer.game);
   const left = Math.max(0, Math.ceil((offer.expiresAt - now) / 1000));
   const total = React.useRef(Math.max(1, offer.expiresAt - state.serverNow)).current;
+  useMatchRing(`match:${offer.offerId}`, !offer.accepted);
   React.useEffect(() => {
-    navigator.vibrate?.([80, 60, 80]);
+    document.body.dataset.matchOffer = 'on';
+    return () => void delete document.body.dataset.matchOffer;
   }, []);
   const go = async (accept: boolean, swap = false) => {
     setBusy(true);

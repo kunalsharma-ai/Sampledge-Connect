@@ -123,15 +123,15 @@ function DirectionIcon({ e, className }: { e: CallLogEntry; className?: string }
 function CallAvatar({ e, size = 'md' }: { e: CallLogEntry; size?: 'md' | 'lg' }) {
   const [a, b] = e.people;
   if (!e.group || !b)
-    return <Avatar name={callTitle(e)} src={avatarUrl(a?.avatarUrl)} size={size} />;
+    return <Avatar name={callTitle(e)} who={a?.userId} src={avatarUrl(a?.avatarUrl)} size={size} />;
   const box = size === 'lg' ? 'size-14' : 'size-10';
   return (
     <span className={cn('relative block shrink-0', box)} aria-hidden>
       <span className="absolute left-0 top-0">
-        <Avatar name={a!.displayName} src={avatarUrl(a!.avatarUrl)} size="sm" />
+        <Avatar name={a!.displayName} who={a!.userId} src={avatarUrl(a!.avatarUrl)} size="sm" />
       </span>
       <span className="absolute bottom-0 right-0 rounded-full ring-2 ring-bg">
-        <Avatar name={b.displayName} src={avatarUrl(b.avatarUrl)} size="sm" />
+        <Avatar name={b.displayName} who={b.userId} src={avatarUrl(b.avatarUrl)} size="sm" />
       </span>
     </span>
   );

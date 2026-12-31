@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import {
   BriefcaseBusiness,
   Camera,
@@ -39,6 +40,11 @@ import type { NetworkInfo } from '../profile/profile-network';
 import { useProfileViewer, type EditProfile } from '../profile/profile-viewer';
 import { ShareProfileDialog } from '../profile/share-profile';
 import { AttributeTags, StatusBadge, badgeRing } from '../profile/status-badge';
+
+/** Its artwork loads with it, not with the app. */
+const AvatarShowcase = dynamic(() => import('../avatar/gallery').then((m) => m.AvatarShowcase), {
+  ssr: false,
+});
 
 const PEOPLE: readonly ProfilePeopleKind[] = PROFILE_PEOPLE_KINDS;
 
@@ -98,6 +104,7 @@ export function ConnectProfile({
   const face = {
     name: p.displayName,
     src: photo,
+    seed: p.userId,
     frame: badgeRing(p.badge),
     motion: p.photoMotion,
     onOpen: photo ? () => setViewing('photo') : undefined,
@@ -113,7 +120,7 @@ export function ConnectProfile({
           cover={{
             url: cover,
             framing: oldCover?.framing ?? p.bannerFraming,
-            seed: p.displayName + p.userId,
+            seed: p.userId,
             onOpen:
               mine && onEditCover ? onEditCover : cover ? () => setViewing('cover') : undefined,
           }}
@@ -282,6 +289,7 @@ export function ConnectProfile({
     >
       {edit ? <CompletionCard /> : null}
       {closed ? null : <AboutCards p={p} onEdit={edit} />}
+      {closed ? null : <AvatarShowcase userId={p.userId} mine={!!edit} />}
       {sharing && p.handle ? (
         <ShareProfileDialog
           mine

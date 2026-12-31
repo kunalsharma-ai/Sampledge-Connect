@@ -188,25 +188,16 @@ export class TeamStatusService implements OnModuleInit, OnApplicationShutdown {
    */
   async alert(tenantId: string, user: UserDoc, _base: PresenceBase, reason: 'login' | 'back') {
     const t = this.db.for(tenantId);
-    const isNetwork = await this.network.isNetwork(tenantId);
-    // Who could care: network = connections; organization = members (not the person).
-    let candidates: string[];
-    if (isNetwork) {
-      candidates = (
-        await t.network_connections
-          .find({ userId: user._id }, { projection: { otherUserId: 1 }, limit: TEAM_MAX })
-          .toArray()
-      ).map((c) => c.otherUserId);
-    } else {
-      candidates = (
-        await t.users
-          .find(
-            { status: 'active', _id: { $ne: user._id } },
-            { projection: { _id: 1 }, limit: 20000 },
-          )
-          .toArray()
-      ).map((u) => u._id);
-    }
+    // On the Connect side nobody is told that a friend came online (docs/notifications.md): lists show it.
+    if (await this.network.isNetwork(tenantId)) return;
+    const candidates = (
+      await t.users
+        .find(
+          { status: 'active', _id: { $ne: user._id } },
+          { projection: { _id: 1 }, limit: 20000 },
+        )
+        .toArray()
+    ).map((u) => u._id);
     if (candidates.length === 0) return;
     const visible = await this.presence.canSeeOnline(tenantId, user._id, candidates);
     if (visible.size === 0) return;
@@ -240,12 +231,12 @@ export class TeamStatusService implements OnModuleInit, OnApplicationShutdown {
         await this.presence.bases(
           tenantId,
           wanted.map((w) => w.v),
-          isNetwork,
+          false,
         )
       ).map((b) => [b.userId, b]),
     );
     const now = new Date();
-    const space: OnlineAlertEvent['space'] = isNetwork ? 'network' : 'work';
+    const space: OnlineAlertEvent['space'] = 'work';
     const avatarUrl = photoOf(user, user.tenantId);
     const pushTo: string[] = [];
     for (const { v, prefs } of wanted) {

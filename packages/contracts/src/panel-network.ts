@@ -1,3 +1,4 @@
+import { NotificationRulesSchema } from './notification-rules.js';
 import { PeopleFilterShape } from './people-search.js';
 import { z } from 'zod';
 import { nameWithoutInternalRole } from './internal-roles.js';
@@ -332,6 +333,8 @@ export const PanelNetworkSettingsSchema = z.object({
     .default(PANEL_MAX_FILE_BYTES),
   /** Days between the notice and being listed, so people have time to opt out. */
   noticeDays: z.number().int().min(1).max(90).default(14),
+  /** What may make itself heard (notification-rules.ts). */
+  notifications: NotificationRulesSchema.default({ softPerDay: 6, kinds: {} }),
   /** LIVE NOW: who finds a member there who has not chosen it (docs/live-now.md → MADP). */
   liveVisibility: LiveDefault.default('everyone'),
   /** Members whose SampConnect is open but untouched for so long leave LIVE NOW. */
@@ -356,6 +359,7 @@ export const UpdatePanelNetworkSettingsSchema = z
       .min(10 * 1024)
       .max(PANEL_MAX_FILE_BYTES),
     noticeDays: z.number().int().min(1).max(90),
+    notifications: NotificationRulesSchema,
     liveVisibility: LiveDefault,
     liveAwayMinutes: LiveAway,
     requestsPerHour: RequestsPerHour,
@@ -437,6 +441,8 @@ export interface PanelNewsAlert {
   volume: number;
   /** Seconds it stays; null until it is closed. */
   seconds: number | null;
+  /** What happened, in one line: "New Community Post". An older dashboard has its own words. */
+  text: string;
 }
 export interface PanelNewsItem {
   kind: 'messages' | 'requests' | 'connected' | 'updates' | 'support';
@@ -445,6 +451,8 @@ export interface PanelNewsItem {
   at: string;
   /** null: it only counts (muted, do not disturb, or pop-ups are off). */
   alert: PanelNewsAlert | null;
+  /** The newest different ones, newest first, for a dashboard that shows each by itself. `alert` is the first. */
+  alerts: PanelNewsAlert[];
 }
 export interface PanelNews {
   items: PanelNewsItem[];
@@ -507,6 +515,11 @@ export interface MyConnect {
   terms: { accepted: boolean; version: string; at: string | null };
   /** Answers to their complaints they have not read. */
   complaintNews: number;
+  /**
+   * How the news of the dashboard may be heard: its server never learns about surveys, so the browser keeps to this.
+   * Absent on an older server.
+   */
+  surveyNews?: { on: boolean; sound: boolean; perDay: number; allPerDay: number };
   /** They have an account of their own with this e-mail: joining asks for the code sent to it. */
   samePerson?: boolean;
 }

@@ -154,7 +154,7 @@ export function PhotosTab({ me, online }: { me: Me; online: boolean }) {
         <ProfileCover
           url={banner}
           framing={p.bannerFraming}
-          seed={p.displayName + p.userId}
+          seed={p.userId}
           className="mt-2 max-h-[150px] rounded-2xl border border-border"
           rounded={false}
           testId="editor-cover"

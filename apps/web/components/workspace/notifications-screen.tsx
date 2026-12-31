@@ -7,6 +7,7 @@ import { PanelNewsRows } from '../connect/panel-news';
 import { otherSpaceOf, useAccountEntry } from '@/lib/accounts';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Headset,
   Timer,
   AlarmClock,
   Flame,
@@ -128,9 +129,13 @@ export const NOTIFICATION_KIND: Record<
   job_match: { icon: BriefcaseBusiness, verb: 'posted a job that fits you' },
   job_application: { icon: BriefcaseBusiness, verb: 'is interested in your job' },
   job_answer: { icon: BriefcaseBusiness, verb: 'answered your application' },
+  job_share: { icon: BriefcaseBusiness, verb: 'shared a job with you' },
+  job_sent: { icon: BriefcaseBusiness, verb: 'received your application' },
+  job_interview: { icon: BriefcaseBusiness, verb: 'wrote about an interview' },
   job_comment: { icon: BriefcaseBusiness, verb: 'wrote about a job' },
   // Community Posts (docs/community-posts.md).
   cpost_new: { icon: Megaphone, verb: 'has a new post' },
+  support_message: { icon: Headset, verb: 'sent you a message' },
   cpost_share: { icon: Megaphone, verb: 'shared a post with you' },
   // Rewards & Benefits (docs/rewards-benefits.md): the preview says it all.
   benefit_order: { icon: Gift, verb: '· news about your reward' },
@@ -314,6 +319,7 @@ export function workBadge(n: Notification): React.CSSProperties | undefined {
 export function actorOf(n: Notification, directory: Map<string, DirectoryEntry>) {
   const d = directory.get(n.actorId);
   return {
+    userId: n.actorId,
     name: d?.displayName ?? n.actorName ?? nameOf(n.actorId, directory),
     avatar:
       avatarOf(n.actorId, directory) ?? (n.actorAvatarUrl ? toApiUrl(n.actorAvatarUrl) : null),

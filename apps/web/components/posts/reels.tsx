@@ -186,6 +186,7 @@ function Reel({
         >
           <Avatar
             name={post.author.displayName}
+            who={post.author.userId}
             src={post.author.avatarUrl ? toApiUrl(post.author.avatarUrl) : null}
             size="sm"
           />

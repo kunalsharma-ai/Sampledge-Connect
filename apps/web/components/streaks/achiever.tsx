@@ -453,12 +453,23 @@ function Compare({ userId }: { userId: string }) {
     <div className="px-5 py-5 sm:px-7" data-testid="compare">
       <div className="mb-4 grid grid-cols-[1fr_auto_1fr] items-center text-label font-bold text-text">
         <span className="flex items-center gap-2">
-          <Avatar name={d.me.person.name} src={avatarUrl(d.me.person.avatarUrl)} size="sm" /> You
+          <Avatar
+            name={d.me.person.name}
+            who={d.me.person.userId}
+            src={avatarUrl(d.me.person.avatarUrl)}
+            size="sm"
+          />{' '}
+          You
         </span>
         <span className="text-meta text-text-muted">vs</span>
         <span className="flex min-w-0 items-center justify-end gap-2">
           <span className="truncate">{d.them.person.name}</span>
-          <Avatar name={d.them.person.name} src={avatarUrl(d.them.person.avatarUrl)} size="sm" />
+          <Avatar
+            name={d.them.person.name}
+            who={d.them.person.userId}
+            src={avatarUrl(d.them.person.avatarUrl)}
+            size="sm"
+          />
         </span>
       </div>
       <ul className="flex flex-col gap-3">

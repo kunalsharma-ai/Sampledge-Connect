@@ -887,7 +887,12 @@ export function Composer({
                       i === active ? 'bg-accent-soft' : '',
                     )}
                   >
-                    <Avatar name={c.displayName} src={avatarUrl(c.avatarUrl)} size="xs" />
+                    <Avatar
+                      name={c.displayName}
+                      who={c.userId}
+                      src={avatarUrl(c.avatarUrl)}
+                      size="xs"
+                    />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-label text-text">
                         <PersonLink userId={c.userId} name={c.displayName} />

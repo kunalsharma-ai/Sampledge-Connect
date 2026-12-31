@@ -221,7 +221,7 @@ function Hero({
           aria-label="Open my profile"
           className="rounded-full bg-white/25 p-1 transition-transform hover:scale-105"
         >
-          <Avatar name={name} src={avatar ?? null} size="lg" />
+          <Avatar name={name} who={me} src={avatar ?? null} size="lg" />
         </button>
         <div className="min-w-0 flex-1 basis-48">
           <p className="break-words font-display text-h2 font-extrabold">
@@ -391,7 +391,7 @@ function Activity({
                   className="flex w-full items-center gap-3 rounded-2xl p-2 text-start hover:bg-surface-raised"
                 >
                   <span className="relative shrink-0">
-                    <Avatar name={who.name} src={who.avatar} size="md" />
+                    <Avatar name={who.name} who={who.userId} src={who.avatar} size="md" />
                     <span className="absolute -bottom-1 -end-1 grid size-5 place-items-center rounded-full border-2 border-surface bg-accent text-accent-fg">
                       <Icon className="size-3" aria-hidden />
                     </span>

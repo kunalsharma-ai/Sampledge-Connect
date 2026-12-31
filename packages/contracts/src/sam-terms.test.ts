@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { BASIC_FIELDS } from './profile-basics.js';
-import { JOB_FILE_MAX_BYTES } from './jobs.js';
 import { LIVE_RECENT_MINUTES } from './live-now.js';
 import { GRIEVANCE_OFFICER, SAM_FAQ, SAM_TERMS } from './sam-terms.js';
 
@@ -13,9 +12,9 @@ describe('the SampConnect Terms say what the app does', () => {
       expect(new Set(ids).size).toBe(ids.length);
     }
   });
-  it('jobs: who sees an application, the size of a CV, comments', () => {
+  it('jobs: who sees an application, no CV, comments', () => {
     expect(part('jobs')).toContain('seen only by the person who posted that job');
-    expect(part('jobs')).toContain(`up to ${JOB_FILE_MAX_BYTES / 1024 / 1024} MB`);
+    expect(part('jobs')).toContain('Nobody can add a CV or any other document');
     expect(part('jobs')).toContain('Comments under a job are text only');
   });
   it('community posts: who writes, who reads, what stays private', () => {

@@ -219,6 +219,7 @@ export function PlatformLiveTab({ online }: { online: boolean }) {
               <li key={l.liveId} className="flex flex-wrap items-center gap-3 py-3">
                 <Avatar
                   name={l.host.displayName}
+                  who={l.host.userId}
                   src={l.host.avatarUrl}
                   size="md"
                   profile={false}
@@ -402,7 +403,13 @@ export function PlatformLiveTab({ online }: { online: boolean }) {
                 key={p.userId}
                 className="inline-flex items-center gap-2 rounded-full border border-border py-1 pe-1 ps-1.5"
               >
-                <Avatar name={p.displayName} src={p.avatarUrl} size="xs" profile={false} />
+                <Avatar
+                  name={p.displayName}
+                  who={p.userId}
+                  src={p.avatarUrl}
+                  size="xs"
+                  profile={false}
+                />
                 <span className="text-label text-text">{p.displayName}</span>
                 <Button
                   size="icon"
@@ -458,6 +465,7 @@ export function PlatformLiveTab({ online }: { online: boolean }) {
               <li key={x.person.userId} className="flex flex-wrap items-center gap-3 py-3">
                 <Avatar
                   name={x.person.displayName}
+                  who={x.person.userId}
                   src={x.person.avatarUrl}
                   size="sm"
                   profile={false}

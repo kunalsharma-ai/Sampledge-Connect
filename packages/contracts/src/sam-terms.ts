@@ -9,7 +9,7 @@ import { REWARDS_POLICY_TEXT } from './rewards-policy.js';
  *
  * A new version asks every member again the next time they open SampConnect.
  */
-export const SAM_TERMS_VERSION = '2027-01-02';
+export const SAM_TERMS_VERSION = '2027-01-03';
 export const SAM_TERMS_TITLE = 'SampConnect Terms and Conditions';
 /** Beside the box. The box is never ticked for the person. */
 export const SAM_CONSENT_LABEL = 'I have read and agree to the SampConnect Terms and Conditions.';
@@ -65,7 +65,7 @@ export const SAM_TERMS: readonly TextSection[] = [
     title: 'Connection requests, messages and status',
     points: [
       'Someone can send you a message only after one of you sent a connection request and the other accepted it. A request may carry a greeting that the sender picked from our ready-made list; their own words reach you only after you accept. Following somebody opens no chat. The only exception is a job you applied for, see Jobs.',
-      'Messages between members are words, stickers, greeting cards, polls and games. Photos, documents, voice notes and other files cannot be sent, and there are no calls. You can send files only to your panel’s Support Team, and a CV with a job application.',
+      'Messages between members are words, stickers, greeting cards, polls and games. Photos, documents, voice notes and other files cannot be sent, and there are no calls. You can send files only to your panel’s Support Team.',
       'You may share links, phone numbers, email addresses and social media accounts. We check links before they are delivered. A link that is known to be dangerous is taken out of the message, the rest of the message is still sent, and both sides see that a link was removed. For websites we don’t know, we show the real address and ask before it opens.',
       'No check finds every bad link, so never share a password or a one-time code with anybody. You can report a link you don’t trust, and tell us if a link was removed by mistake.',
       'You can post a status for 24 hours: words, a photo or a short video. A private status is shown to your accepted connections only, a public one to everyone who uses SampConnect. Private is chosen unless you change it. Photos and videos are checked automatically, and a status that is reported can be hidden or removed.',
@@ -80,13 +80,14 @@ export const SAM_TERMS: readonly TextSection[] = [
       'Adult members can post a job and apply for one. Members under 18 do not see this section.',
       'Jobs are posted by members, not by us. We do not check every job or the person who posts it, we do not take part in the hiring, and we promise neither a job nor an applicant. Check for yourself before you agree to anything.',
       'If you post a job, it must be real, lawful and described honestly. Do not ask applicants for money, bank details, passwords or health details, and do not turn anybody away because of their gender, religion, caste, disability or anything else the law protects.',
-      'Your application and your CV are seen only by the person who posted that job. They may use them only for that job and may not pass them on. You can take an application back; your words and your CV are then deleted.',
-      'A CV is a PDF or Word file of up to 3 MB. Leave out what is not needed, such as identity numbers and health details. The person who posted the job can open and save it, so send it only when you trust the job.',
-      'Only the person who posted a job can add documents to it. Others can read them on the screen but not download or share them. A screen can still be photographed, so add nothing confidential.',
+      'To apply, you answer the questions of that job in a form. Your application is seen only by the person who posted that job. They may use it only for that job and may not pass it on. You can take an application back; your answers are then deleted.',
+      'Nobody can add a CV or any other document to a job or an application. Leave out what is not needed, such as identity numbers and health details, and apply only when you trust the job.',
+      'If you post a job for a company, you must be allowed to speak for it. The logo comes from the company’s own website or from you, and it must be one you may use. A company is marked as verified only when our team checked it.',
+      'The person who posted a job can keep private notes about an application and invite you to an interview. An interview is a day, a time and words; it is agreed between the two of you.',
       'After you applied, you and the person who posted the job can write to each other about that job, in text only. This does not make you connections.',
       'Comments under a job are text only and seen by everybody who sees the job. A phone number or email address you write in a comment can be read by everybody who sees the job.',
       'If your status says that you are looking for work, we may tell you about new jobs that fit your profile. You can switch this off in Settings.',
-      'You can report a job or a comment. We may take it down and tell the person who posted it why.',
+      'Everybody who sees a job also sees how many people applied, never who. You can report a job or a comment. Simple rules mark a job that asks for money or identity papers, and our team may look at a job before others see it. We may take it down and tell the person who posted it why.',
     ],
   },
   {
@@ -120,7 +121,7 @@ export const SAM_TERMS: readonly TextSection[] = [
     points: [
       'In Settings you choose who can find you, who can send you requests and what you are notified about.',
       'Deactivate hides you from the network and stops new requests and messages. You can come back whenever you like.',
-      'Delete removes your SampConnect profile, connections, activity, jobs, applications and CVs for good. Messages you already sent stay with the people who received them, shown as from a deleted user.',
+      'Delete removes your SampConnect profile, connections, activity, jobs, companies and applications for good. Messages you already sent stay with the people who received them, shown as from a deleted user.',
       'Neither changes your panel account, your surveys or your rewards.',
       'We keep the records the law asks us to keep, such as this agreement, complaints and support conversations, for as long as the law requires.',
     ],
@@ -191,7 +192,7 @@ export const SAM_FAQ: readonly Faq[] = [
     id: 'attachments',
     question: 'Why are attachments restricted in member-to-member chats?',
     answer:
-      'To keep everyone safe. Files can carry viruses, unwanted pictures or private documents. That is why members can send each other words, stickers, greeting cards, polls and games, but no files, photos or voice notes. You can still send a file to your Support Team, and a CV with a job application.',
+      'To keep everyone safe. Files can carry viruses, unwanted pictures or private documents. That is why members can send each other words, stickers, greeting cards, polls and games, but no files, photos or voice notes. You can still send a file to your Support Team.',
   },
   {
     id: 'links',
@@ -203,13 +204,13 @@ export const SAM_FAQ: readonly Faq[] = [
     id: 'jobs',
     question: 'How do jobs work?',
     answer:
-      'Open Jobs to look for one, or press Post a job. To apply, write a few words, add your CV if you like, and send. You can also write a comment under a job and mark it with I’m interested. My jobs shows where you applied and who applied to yours.',
+      'Open Jobs and choose Find a job or I am hiring. To apply, answer the questions of the job, look over your answers and send; no CV is needed. My applications shows where each one stands. To hire, press Post a job and follow the seven steps; My jobs shows who applied.',
   },
   {
     id: 'cv',
-    question: 'Who can see my CV and my application?',
+    question: 'Who can see my application, and can I add a CV?',
     answer:
-      'Only the person who posted that job. Nobody else sees that you applied, and other applicants do not see you. Take the application back in My jobs and your words and your CV are deleted. A copy the person already saved cannot be called back.',
+      'Only the person who posted that job. Nobody else sees that you applied, and other applicants do not see you. Take the application back in My applications and your answers are deleted. CVs and other documents cannot be added anywhere in Jobs; the form asks for what the employer needs.',
   },
   {
     id: 'job-safe',

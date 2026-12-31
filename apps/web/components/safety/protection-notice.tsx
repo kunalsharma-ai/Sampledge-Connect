@@ -222,7 +222,11 @@ export function ProtectionNotice({
             </p>
           ) : null}
           <div className={css.person}>
-            <Avatar name={n.sender.name} src={avatarUrl(n.sender.avatarUrl)} />
+            <Avatar
+              name={n.sender.name}
+              who={n.sender.userId}
+              src={avatarUrl(n.sender.avatarUrl)}
+            />
             <div className="min-w-0">
               <b>{n.sender.name}</b>
               <small>

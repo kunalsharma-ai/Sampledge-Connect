@@ -153,6 +153,7 @@ export function PostComments({
             >
               <Avatar
                 name={c.person.displayName}
+                who={c.person.userId}
                 src={c.person.avatarUrl ? toApiUrl(c.person.avatarUrl) : null}
                 size="sm"
                 profile={false}

@@ -240,7 +240,7 @@ export interface WelcomeShowProps {
   first: boolean;
   /** Asked once, when the greeting is about to appear: what is known by then. */
   plan: () => WelcomePlan;
-  user: { displayName: string; avatarUrl: string | null };
+  user: { userId?: string; displayName: string; avatarUrl: string | null };
   /** A festival whose theme is on: its colours and decoration join in. */
   season?: SeasonDef | null;
   /** Reduced motion: one still picture, fading in and out. */
@@ -470,6 +470,7 @@ export function WelcomeShow(props: WelcomeShowProps) {
               <span className="wg-you-ring" />
               <Avatar
                 name={user.displayName}
+                who={user.userId}
                 src={user.avatarUrl ?? undefined}
                 className="!size-full"
               />

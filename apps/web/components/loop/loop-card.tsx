@@ -181,7 +181,7 @@ export function LoopCard({
             aria-label={`${view.contributors.length} people worked on this`}
           >
             {view.contributors.slice(-4).map((u) => (
-              <Avatar key={u} name={nameOf(u, directory)} src={avatarSrc(u)} size="xs" />
+              <Avatar key={u} name={nameOf(u, directory)} who={u} src={avatarSrc(u)} size="xs" />
             ))}
           </span>
         ) : null}

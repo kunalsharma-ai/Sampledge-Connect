@@ -29,6 +29,7 @@ import {
   PanelPersonSchema,
   ProvisionPeopleSchema,
   SAM_TERMS_VERSION,
+  notificationRule,
   SuspendPanelPersonSchema,
   UpdatePanelNetworkSettingsSchema,
   UpsertPanelSchema,
@@ -1366,6 +1367,7 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
     const news = await this.grievances.waitingFor(accounts.map((a) => a._id));
     const sections = sectionsFor(settings, m);
     const messaging = settings.messaging && sections.includes('messages');
+    const surveys = notificationRule(settings.notifications, 'surveys');
     return {
       state: m.state,
       audience: m.audience,
@@ -1378,6 +1380,12 @@ export class PanelNetworkService implements OnModuleInit, OnApplicationShutdown 
         at: m.terms ? (person?.terms?.at.toISOString() ?? null) : null,
       },
       complaintNews: news?.count ?? 0,
+      surveyNews: {
+        on: surveys.on,
+        sound: surveys.sound,
+        perDay: surveys.perDay ?? settings.notifications.softPerDay,
+        allPerDay: settings.notifications.softPerDay,
+      },
       ...(person?.twin && m.state !== 'listed' ? { samePerson: true } : {}),
     };
   }

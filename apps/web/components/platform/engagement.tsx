@@ -321,7 +321,12 @@ function OverviewPane({
           {view.requests.map((r) => (
             <div key={r.id} className="border-t border-border py-3 first:border-0">
               <div className="flex items-center gap-3">
-                <Avatar name={r.person.name} src={avatarUrl(r.person.avatarUrl)} size="sm" />
+                <Avatar
+                  name={r.person.name}
+                  who={r.person.userId}
+                  src={avatarUrl(r.person.avatarUrl)}
+                  size="sm"
+                />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-label font-semibold text-text">{r.person.name}</p>
                   <p className="truncate text-meta text-text-muted">
@@ -1368,7 +1373,7 @@ function PeoplePane({
               person?.userId === r.userId && 'bg-surface-raised',
             )}
           >
-            <Avatar name={r.name} src={avatarUrl(r.avatarUrl)} size="sm" />
+            <Avatar name={r.name} who={r.userId} src={avatarUrl(r.avatarUrl)} size="sm" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-label font-semibold text-text">{r.name}</span>
               <span className="block truncate text-meta text-text-muted">
@@ -1435,7 +1440,7 @@ function PersonCard({
   return (
     <div className={cn(box, 'flex flex-col gap-4')} data-testid="engagement-person">
       <div className="flex items-center gap-3">
-        <Avatar name={p.name} src={avatarUrl(p.avatarUrl)} />
+        <Avatar name={p.name} who={p.userId} src={avatarUrl(p.avatarUrl)} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-title font-bold text-text">{p.name}</p>
           <p className="truncate text-meta text-text-muted">{p.detail}</p>

@@ -66,12 +66,18 @@ function PersonRow({ p, onOpen }: { p: BirthdayPerson; onOpen: (id: string) => v
           <BirthdayFrame colors={['#ff4d8d', '#7c3aed', '#ffb020']} size={44} crown={false}>
             <Avatar
               name={p.displayName}
+              who={p.userId}
               src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null}
               size="md"
             />
           </BirthdayFrame>
         ) : (
-          <Avatar name={p.displayName} src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null} size="md" />
+          <Avatar
+            name={p.displayName}
+            who={p.userId}
+            src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null}
+            size="md"
+          />
         )}
         <span className="min-w-0">
           <span className="flex items-center gap-1.5 text-label text-text">
@@ -210,6 +216,7 @@ function MonthCalendar({
                   <button key={p.userId} onClick={() => onOpen(p.userId)} title={p.displayName}>
                     <Avatar
                       name={p.displayName}
+                      who={p.userId}
                       src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null}
                       size="xs"
                       className="ring-1 ring-bg"
@@ -493,6 +500,7 @@ export function CelebrationsScreen({
                             >
                               <Avatar
                                 name={p.displayName}
+                                who={p.userId}
                                 src={p.avatarUrl ? toApiUrl(p.avatarUrl) : null}
                                 size="sm"
                               />

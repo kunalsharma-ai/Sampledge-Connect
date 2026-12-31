@@ -16,21 +16,24 @@ import { NotificationStudio } from '../notifications/notification-studio';
  * alerts and per-chat levels in its Mute and quiet tab. Saved to the account and synced live.
  */
 export function NotificationSettingsCard() {
+  const { space } = useAuth();
   return (
     <NotificationStudio
       peopleSlot={<PriorityPeople />}
       onlineSlot={
-        <details
-          className="rounded-xl border border-border p-3"
-          data-testid="online-alerts-section"
-        >
-          <summary className="cursor-pointer text-label text-text">
-            Online now alerts: who and how often
-          </summary>
-          <div className="mt-3">
-            <OnlineAlertSettings compact />
-          </div>
-        </details>
+        space === 'network' ? null : (
+          <details
+            className="rounded-xl border border-border p-3"
+            data-testid="online-alerts-section"
+          >
+            <summary className="cursor-pointer text-label text-text">
+              Online now alerts: who and how often
+            </summary>
+            <div className="mt-3">
+              <OnlineAlertSettings compact />
+            </div>
+          </details>
+        )
       }
       chatsSlot={<PerChatLevels />}
     />
@@ -161,7 +164,12 @@ function PerChatLevels() {
             const name = other ? chatLabel(c, me, directory) : (c.name ?? 'Group');
             return (
               <li key={c.conversationId} className="flex items-center gap-3 px-3 py-2">
-                <Avatar src={other ? avatarOf(other, directory) : null} name={name} size="sm" />
+                <Avatar
+                  src={other ? avatarOf(other, directory) : null}
+                  name={name}
+                  who={other}
+                  size="sm"
+                />
                 <span className="min-w-0 flex-1 truncate text-label text-text">{name}</span>
                 <NotifyLevelMenu conversation={c} />
               </li>

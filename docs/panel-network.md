@@ -129,8 +129,8 @@ When a feature changes what others can see or do, change the text with it. The s
 - **Chat look:** members change their chats as in the full app ([chat themes](chat-themes.md)): one theme for all chats or
   for one, their own themes, favourites, and a theme "for both of you". An own photo is only for oneself, because "for both"
   would send a picture to the other member.
-- **Files:** 1 MB for every upload, refused before the bytes are read. MADP can lower it. The exceptions are a status (10 MB) and,
-  in Jobs, a CV or a job's document (3 MB).
+- **Files:** 1 MB for every upload, refused before the bytes are read. MADP can lower it. The exception is a status (10 MB).
+  In Jobs only a company's logo can be uploaded (1 MB), no CV and no document.
   Types, programs and malware: [file sharing](file-sharing.md) and [security](security.md).
 - **No calls:** no route, no menu entry (`calls.*` is off and hidden).
 - **Teens:** games against the computer, the support team and settings. No people, messages, uploads, presence or live
@@ -220,7 +220,8 @@ Profile, privacy, requests, notifications and sounds, look, questions, terms, co
 `POST /v1/panel-network/news`, with the panel's key, tells what waits for a member who is not in SampConnect: numbers for the bell,
 and the new things since the last time with a name and a photo, for a pop-up with a sound. The words of a message come only when
 the member allows previews. When the dashboard is closed, the browser's own push reaches them from the panel's address, if
-they allowed it. Quiet hours, do not disturb and muted chats hold for both; safety notices always come.
+they allowed it. `alerts` holds up to five of the new things, each with `text`: what happened, without a word of what was
+written. What waits only in the bell is counted and not among them ([notifications](notifications.md)). Quiet hours, do not disturb and muted chats hold for both; safety notices always come.
 
 ## Support chat
 
@@ -241,6 +242,7 @@ answered. Staff who came from MADP have none.
 An admin with that right writes one message in MADP to all members of one or more panels
 (`panel-broadcast.service.ts`): words, a file of at most 1 MB and an https link. It lands in each member's support chat.
 
+- Members hear it once, also with accounts from two panels, as "Support Team has news for you".
 - Goes to everybody who has an account from the panel when it is sent, not to suspended or left accounts, and not to people
   who come later. Sent in groups of 200 that a server claims, so a restart neither loses nor doubles anybody.
 - The team's inbox shows a chat only when its member writes back.

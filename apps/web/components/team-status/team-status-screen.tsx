@@ -181,10 +181,13 @@ export function TeamStatusScreen(p: TeamStatusScreenProps) {
               className="h-8 w-56 rounded-md border border-border bg-surface pl-8 pr-2 text-meta text-text placeholder:text-text-subtle focus:outline-none focus:ring-2 focus:ring-accent"
             />
           </label>
-          <Button variant="secondary" size="sm" onClick={() => setAlertsOpen(true)}>
-            <BellRing />
-            <span className="hidden sm:inline">Online alerts</span>
-          </Button>
+          {/* The Connect side has no such alerts (docs/notifications.md). */}
+          {network ? null : (
+            <Button variant="secondary" size="sm" onClick={() => setAlertsOpen(true)}>
+              <BellRing />
+              <span className="hidden sm:inline">Online alerts</span>
+            </Button>
+          )}
         </div>
       </header>
 

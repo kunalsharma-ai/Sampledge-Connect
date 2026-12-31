@@ -62,6 +62,7 @@ const TOPIC_OF: Record<NotificationCategory, NotificationTopic> = {
   celebrations: 'celebrations',
   reminders: 'reminders',
   announcements: 'system',
+  support: 'system',
   security: 'system',
 };
 
@@ -80,7 +81,7 @@ export const isNotificationTopic = (v: unknown): v is NotificationTopic =>
   (NOTIFICATION_TOPIC_IDS as readonly unknown[]).includes(v);
 
 /** Kinds that keep one notification per call, meeting, group or game room, replaced as it moves on. */
-const REPLACED = /^(game_|meeting_|call_missed$|group_added$|hub_|voice_)/;
+const REPLACED = /^(game_|meeting_|call_missed$|group_added$|support_message$|hub_|voice_)/;
 
 /** True when `newer` takes the place of `older` in the list. */
 export function replacesNotification(

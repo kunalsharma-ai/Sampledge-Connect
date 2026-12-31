@@ -8,7 +8,8 @@ import {
 } from '@sampledge/contracts';
 import { ASSET_BASE, Assets, Figure } from './figure';
 import { addLights, studioEnvironment } from './light';
-import { gripping, wearGear } from './gear';
+import { gripping, makeSeat, wearGear } from './gear';
+import { MOVES, moveAt, stillOf } from './moves';
 import { EXPRESSIONS, LOOP_S, POSE_PROPS, poseAt } from './poses';
 import { heartEyes, holdProp } from './props';
 import { drawPlace } from './stage';
@@ -21,6 +22,8 @@ import { drawPlace } from './stage';
 const STILL = 384;
 const FRAME = 256;
 const FRAMES = 12;
+/** Head to toe is taller than wide. */
+const FULL = [900, 1200] as const;
 const KEEP = 800;
 /** Signing out empties every `avatar3d-` store (lib/auth.tsx). */
 const STORE = `avatar3d-${AVATAR_3D_VERSION}`;
@@ -121,29 +124,37 @@ async function draw(job: Job): Promise<AvatarFigure> {
   const { f } = person;
   const scene = new THREE.Scene();
   scene.environment = env;
-  scene.add(f.group);
+  // Moves are seen from their best side, as in the studio.
+  const full = shot.view === 'full';
+  const move = full && shot.spec.move && MOVES[shot.spec.move] ? shot.spec.move : null;
+  const turner = new THREE.Group();
+  turner.rotation.y = THREE.MathUtils.degToRad((move && MOVES[move]!.view?.yaw) || 0);
+  turner.add(f.group);
+  scene.add(turner);
   addLights(scene, shot.spec.light as never, f.rig.height, 1024);
   const look = EXPRESSIONS[shot.expression];
   f.setFace(look.face);
   f.look(...(look.gaze ?? [0, 0]));
-  const prop = holdProp(f, POSE_PROPS[shot.pose] ?? null);
+  const prop = holdProp(f, (!move && POSE_PROPS[shot.pose]) || null);
   const gear = wearGear(f, shot.spec.gear, !prop);
+  const seat = move && MOVES[move]!.seat ? makeSeat(f) : null;
   const hearts = shot.expression === 'heart-eyes' ? heartEyes(f) : null;
   const moving = shot.motion !== 'none';
   const count = moving ? FRAMES : 1;
   const size = moving ? FRAME : STILL;
+  const [w, h] = full ? FULL : [size, size];
   const set = (i: number) => {
-    f.rig.apply(gripping(poseAt(shot.pose, i / count, shot.motion), prop ? undefined : shot.spec.gear)); // prettier-ignore
+    f.rig.apply(gripping(move ? moveAt(move, stillOf(move)) : poseAt(shot.pose, i / count, shot.motion), prop ? undefined : shot.spec.gear)); // prettier-ignore
     prop?.follow();
     gear?.follow(1.3);
   };
   set(0);
-  const { cam, face } = frame(f, shot.view, count, set);
+  const { cam, face } = full ? frameFull(f, w / h) : frame(f, shot.view, count, set);
   r.setPixelRatio(1);
-  r.setSize(size, size, false);
+  r.setSize(w, h, false);
   const out = document.createElement('canvas');
-  out.width = size * count;
-  out.height = size;
+  out.width = w * count;
+  out.height = h;
   const g = out.getContext('2d')!;
   // Portraits show the chosen place; the plain studio leaves room for the picture backgrounds.
   if (shot.view === 'portrait' && shot.spec.stage !== 'studio' && !moving)
@@ -155,12 +166,40 @@ async function draw(job: Job): Promise<AvatarFigure> {
   }
   prop?.dispose();
   gear?.dispose();
+  seat?.dispose();
   hearts?.dispose();
   f.group.removeFromParent();
   scene.traverse((o) => o instanceof THREE.DirectionalLight && o.dispose());
   // Safari writes PNG when it cannot write WebP; both keep the see-through background.
   const href = out.toDataURL('image/webp', 0.86);
   return { href, face, ...(moving ? { frames: count, seconds: LOOP_S[shot.motion] } : null) };
+}
+
+/** The whole person, with what they wear and hold, in the middle of the picture. */
+function frameFull(f: Figure, aspect: number) {
+  f.group.updateWorldMatrix(true, true);
+  const v = new THREE.Vector3();
+  const box = new THREE.Box3();
+  for (const b of f.rig.bones) box.expandByPoint(b.getWorldPosition(v));
+  // Bones end inside the body.
+  box.expandByScalar(0.09);
+  box.max.y = Math.max(box.max.y, f.rig.bone('head').getWorldPosition(v).y + f.crown - f.rig.p('head').y); // prettier-ignore
+  // Wings and swords count, light and sparks around the body only a little.
+  const most = box.clone().expandByScalar(0.32);
+  const all = box.clone();
+  f.group.traverse((o) => {
+    if (o instanceof THREE.Mesh && !(o instanceof THREE.SkinnedMesh)) all.expandByObject(o);
+  });
+  box.copy(all.intersect(most));
+  const mid = box.getCenter(new THREE.Vector3());
+  const tall = Math.max(box.max.y - box.min.y, (box.max.x - box.min.x) / aspect) * 1.06;
+  const fov = 20;
+  const dist = tall / 2 / Math.tan(THREE.MathUtils.degToRad(fov / 2)) + (box.max.z - mid.z);
+  const cam = new THREE.PerspectiveCamera(fov, aspect, 0.1, 20);
+  cam.position.set(mid.x + dist * 0.06, mid.y + dist * 0.03, mid.z + dist);
+  cam.lookAt(mid);
+  cam.updateMatrixWorld();
+  return { cam, face: { x: 256, y: 256, k: 1 } };
 }
 
 /** A camera that fits the head and wherever the hands go, the same for every frame. */

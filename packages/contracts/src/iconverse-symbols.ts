@@ -182,6 +182,8 @@ export const STATUS_SYMBOLS: readonly Row[] = [
   ['award', 'Award', 'ribbon'],
   ['circle-dashed', 'Not started', 'ellipse'],
   ['circle-dot', 'Chosen', 'radio-button-on'],
+  ['gallery-horizontal-end', 'Cards in a row'],
+  ['id-card', 'Identity card'],
   ['moon', 'Do not disturb', 'moon'],
   ['user-check', 'Accepted'],
   ['user-x', 'Declined'],

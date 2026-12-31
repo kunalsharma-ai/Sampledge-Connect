@@ -1101,7 +1101,7 @@ export class CelebrationsService implements OnModuleInit, OnApplicationShutdown 
       if (e instanceof MongoServerError && e.code === 11000) return;
       throw e;
     }
-    this.realtime.toUser(tenantId, userId, 'notification:new', toNotification(d));
+    if (!(await this.notifications.tell(tenantId, d))) return;
     if (!policy.pushEnabled) return;
     const u = await t.users.findOne({ _id: userId }, { projection: { celebrationPrefs: 1 } });
     if (u && !prefsOf(u).push) return;

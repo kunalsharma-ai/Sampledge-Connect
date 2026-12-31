@@ -29,6 +29,7 @@ import { SafetyService } from '../safety/safety.service.js';
 import { StatusService } from './status.service.js';
 import { JobsService } from '../jobs/jobs.service.js';
 import { CommunityPostsService } from '../community-posts/community-posts.service.js';
+import { ShownAvatarsService } from '../avatar-studio/shown-avatars.service.js';
 import { LiveService } from '../live/live.service.js';
 import { LiveChatService } from '../live/live-chat.service.js';
 
@@ -75,6 +76,7 @@ export class ModerationService {
     private readonly db: TenantDb,
     private readonly jobs: JobsService,
     private readonly communityPosts: CommunityPostsService,
+    private readonly shownAvatars: ShownAvatarsService,
   ) {}
 
   // ─── reporting (network sessions) ─────────────────────────────────────────
@@ -188,6 +190,10 @@ export class ModerationService {
     }
     if (type === 'cpost_comment') {
       const x = await this.communityPosts.reported(ctx, id);
+      return { subjectUserId: x.subjectUserId, communityId: null, snapshot: clip(x.snapshot) };
+    }
+    if (type === 'avatar') {
+      const x = await this.shownAvatars.reported(ctx, id);
       return { subjectUserId: x.subjectUserId, communityId: null, snapshot: clip(x.snapshot) };
     }
     if (type === 'community') {
@@ -347,6 +353,7 @@ export class ModerationService {
     const onAir = new Set([...liveRows, ...liveCommentRows].map((l) => l._id));
     const jobsThere = await this.jobs.alive(net, byType('job'), byType('job_comment'));
     const cpThere = await this.communityPosts.alive(net, byType('cpost_comment'));
+    const avatarsThere = await this.shownAvatars.alive(net, byType('avatar'));
     const openCount = new Map(open.map((o) => [o._id, o.n]));
     return rows.map((r) => {
       const subject = r.subjectUserId ? people.get(r.subjectUserId) : undefined;
@@ -360,6 +367,7 @@ export class ModerationService {
       if (r.targetType === 'comment' && !liveComments.has(r.targetId)) targetState = 'removed';
       if (r.targetType.startsWith('job') && !jobsThere.has(r.targetId)) targetState = 'removed';
       if (r.targetType === 'cpost_comment' && !cpThere.has(r.targetId)) targetState = 'removed';
+      if (r.targetType === 'avatar' && !avatarsThere.has(r.targetId)) targetState = 'removed';
       if (r.targetType.startsWith('live') && !onAir.has(r.targetId)) targetState = 'removed';
       if (
         targetState === 'active' &&
@@ -490,6 +498,8 @@ export class ModerationService {
             await this.jobs.takeDown(net, r.targetType, r.targetId, reason);
           } else if (r.targetType === 'cpost_comment' && mod.kind !== 'community') {
             await this.communityPosts.takeDown(net, r.targetId);
+          } else if (r.targetType === 'avatar' && mod.kind !== 'community') {
+            await this.shownAvatars.takeDown(net, r.targetId);
           } else if (r.targetType === 'live' && mod.kind !== 'community') {
             await this.live.finish(net, r.targetId, 'moderator');
           } else if (r.targetType === 'live_comment' && mod.kind !== 'community') {
@@ -497,7 +507,7 @@ export class ModerationService {
           } else
             throw new AppError(
               'VALIDATION_FAILED',
-              'Only messages, status updates, posts, comments, jobs and live broadcasts can be removed. Suspend the person or community instead.',
+              'Only messages, status updates, posts, comments, avatars, jobs and live broadcasts can be removed. Suspend the person or community instead.',
             );
           break;
         case 'suspend_user':

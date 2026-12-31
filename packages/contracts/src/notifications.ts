@@ -282,10 +282,14 @@ export const NOTIFICATION_KINDS = [
   'hub_social_update',
   // Jobs (docs/jobs.md). `messageId` is `job:<jobId>:<what>`. job_match: a new job fits what your
   // badge says you look for; job_application: somebody applied to your job; job_answer: news about
-  // your application, or an answer on one; job_comment: a comment on your job, or its answer.
+  // your application, or an answer on one; job_sent: your application arrived; job_share: a connection sent you a job; job_interview: an
+  // interview was proposed or answered; job_comment: a comment on your job, or its answer.
   'job_match',
   'job_application',
   'job_answer',
+  'job_sent',
+  'job_share',
+  'job_interview',
   'job_comment',
   // Community Posts (docs/community-posts.md). `messageId` is `cpost:<postId>` or `cpshare:<postId>`:
   // a new post from us, or one a connection passed on to you.
@@ -295,6 +299,9 @@ export const NOTIFICATION_KINDS = [
   // yours, `benefitnew:`, `benefitturn:` or `benefitreach:` for something you can have a look at.
   'benefit_order',
   'benefit_news',
+  // The Support Team wrote to you (docs/panel-network.md). `messageId` is `support`: one per person,
+  // replaced by the next, and never what the team wrote.
+  'support_message',
 ] as const;
 export const NotificationKindSchema = z.enum(NOTIFICATION_KINDS);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
@@ -359,6 +366,8 @@ export const NotificationSchema = z.object({
   doneAt: z.string().datetime().nullable().optional(),
   /** When you archived it: out of the list, kept until you delete it. */
   archivedAt: z.string().datetime().nullable().optional(),
+  /** Only in the bell: no pop-up and no sound (notification-rules.ts). */
+  quiet: z.boolean().optional(),
 });
 export type Notification = z.infer<typeof NotificationSchema>;
 

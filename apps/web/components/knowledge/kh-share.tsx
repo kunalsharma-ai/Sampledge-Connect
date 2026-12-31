@@ -16,11 +16,12 @@ import { avatarUrl } from '../workspace/helpers';
 const keyOf = (t: { type: string; id: string }) => `${t.type}|${t.id}`;
 const NOUN = { notebook: 'notebook', section: 'section', page: 'page', note: 'note' } as const;
 
-function Face({ t }: { t: Pick<KhShareTarget, 'type' | 'name' | 'avatarUrl'> }) {
+function Face({ t }: { t: Pick<KhShareTarget, 'type' | 'id' | 'name' | 'avatarUrl'> }) {
   if (t.type === 'user')
     return (
       <Avatar
         name={t.name}
+        who={t.id}
         src={avatarUrl(t.avatarUrl ?? null) ?? undefined}
         size="sm"
         profile={false}
@@ -276,7 +277,12 @@ export function ShareDialog({
               <ul className="divide-y divide-border rounded-xl border border-border">
                 <li className="flex items-center gap-2.5 px-3 py-2">
                   <Face
-                    t={{ type: 'user', name: data.owner.name, avatarUrl: data.owner.avatarUrl }}
+                    t={{
+                      type: 'user',
+                      id: data.owner.userId,
+                      name: data.owner.name,
+                      avatarUrl: data.owner.avatarUrl,
+                    }}
                   />
                   <span className="min-w-0 flex-1 truncate text-label font-semibold text-text">
                     {data.owner.name}

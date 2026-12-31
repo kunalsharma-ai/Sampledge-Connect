@@ -6,6 +6,7 @@ import { BellOff, Check, ExternalLink, X } from 'lucide-react';
 import {
   activeMute,
   notificationCategoryOf,
+  notificationLevelOf,
   planInAppNotification,
   ringtoneFor,
   stripFormatting,
@@ -30,7 +31,9 @@ import { LiveAlert, liveAlertOf, type LiveAlertData } from '../notifications/liv
 import { cn } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { usePanelNews } from '@/lib/panel-news';
-import { usePanelPopup } from '../connect/panel-news';
+import { useConnect } from '@/lib/connect';
+import { takeSoftSound } from '@/lib/soft-sounds';
+import { PANEL_NEWS_TONE, usePanelPopup } from '../connect/panel-news';
 import { useMyBlockedIds } from '@/lib/my-safety';
 import { useCallSounds } from '@/lib/call-sounds';
 import { useEngine, useEngineChange } from '@/lib/engine';
@@ -71,6 +74,19 @@ const tintOf = (n: Notification): Pick<PopupData, 'tint'> => {
   const work = workKindOf(n);
   return work ? { tint: { ...WORK_CARD_LOOK[work], icon: iconOf(n) } } : {};
 };
+
+interface HandleOptions {
+  priority?: boolean;
+  fromPush?: boolean;
+  actorId?: string | null;
+  mediaLabel?: string | null;
+}
+const CHAT_SOUND_GAP_MS = 60_000;
+const GAME_CARD = /^(match|challenge|party):/;
+const SUPPORT_CHAT = '[data-testid=support-look]';
+/** A match with others runs on this screen (games/play.tsx), or an opponent waits for the answer (match/finder.tsx). */
+const inMatch = () =>
+  document.body.dataset.liveMatch === 'on' || document.body.dataset.matchOffer === 'on';
 
 /** Fired by the Notification studio's "Show a test pop-up" (detail: { category }). */
 export const TEST_POPUP_EVENT = 'sc-notification-test';
@@ -118,6 +134,9 @@ export function NotificationCenter({
   const { dnd } = useMyStatus();
   const missedCallId = useCalls().missed?.call.callId ?? null;
   const [banners, setBanners] = React.useState<Banner[]>([]);
+  const connect = useConnect();
+  const softPerDay = React.useRef(20);
+  softPerDay.current = connect?.surveyNews?.allPerDay ?? 20;
 
   const blocked = useMyBlockedIds();
   const net = useNetworkOptional();
@@ -186,6 +205,21 @@ export function NotificationCenter({
   /** Last pop-up per group key (Notification studio → Timing → Frequency). */
   const lastShown = React.useRef(new Map<string, number>());
 
+  /** What came during a match, shown together after it. */
+  const held = React.useRef(
+    new Map<string, { keys: string[]; b: Omit<Banner, 'id'>; opts: HandleOptions }>(),
+  );
+  /** When a chat rang last: on the Connect side once a minute, however many messages come. */
+  const rang = React.useRef(new Map<string, number>());
+  const hush = (b: Omit<Banner, 'id'>, chat: string) => {
+    if (live.current.space !== 'network' || !['messages', 'groups'].includes(b.category))
+      return false;
+    const now = Date.now();
+    if (now - (rang.current.get(chat) ?? 0) < CHAT_SOUND_GAP_MS) return true;
+    rang.current.set(chat, now);
+    return false;
+  };
+
   /** Adds a pop-up the way the person stacks and groups them. */
   const pushBanner = React.useCallback((b: Banner) => {
     const look = live.current.prefs.look;
@@ -226,12 +260,7 @@ export function NotificationCenter({
     async (
       keys: string[],
       b: Omit<Banner, 'id'>,
-      opts: {
-        priority?: boolean;
-        fromPush?: boolean;
-        actorId?: string | null;
-        mediaLabel?: string | null;
-      } = {},
+      opts: HandleOptions = {},
     ): Promise<'shown' | 'sound' | 'none'> => {
       const repeat = typeof b.target.repeat === 'number' ? `:r${b.target.repeat}` : '';
       const ids = keys.filter(Boolean).map((k) => k + repeat);
@@ -245,6 +274,16 @@ export function NotificationCenter({
         return 'none';
       }
       const front = visible();
+      // An opponent, a challenge or an invitation has its own card in front, and its own sound (games/match/ring.ts).
+      if (front && !test && GAME_CARD.test(String(b.target.roomId ?? b.target.messageId ?? ''))) {
+        ids.forEach((k) => firstTime(k, 'seen'));
+        return 'shown';
+      }
+      // Nothing covers a running match; what came is shown when it is over.
+      if (front && !test && b.category !== 'calls' && inMatch()) {
+        held.current.set(id, { keys, b, opts });
+        return 'shown';
+      }
       // About the chat you're looking at (your move, a reaction): you can already see it.
       if (
         front &&
@@ -273,7 +312,7 @@ export function NotificationCenter({
           isGroup: b.category === 'groups',
           mediaLabel: opts.mediaLabel ?? null,
         },
-        { dnd: L0.dnd, test },
+        { dnd: L0.dnd, test, always: L0.space === 'network' && b.category === 'security' },
       );
       if (opts.priority && plan.priority !== 'high') plan.priority = 'high';
       const sound =
@@ -282,7 +321,9 @@ export function NotificationCenter({
               const t = missedTone(!!opts.priority);
               return t && plan.reason !== 'muted' && plan.reason !== 'quiet' ? { tone: t } : null;
             })()
-          : plan.sound;
+          : hush(b, plan.groupKey)
+            ? null
+            : plan.sound;
       const blocked =
         plan.reason === 'hidden-person' || plan.reason === 'muted' || plan.reason === 'quiet';
       const fresh = ids.every((k) => firstTime(k, 'seen'));
@@ -353,6 +394,30 @@ export function NotificationCenter({
     [missedTone, pushBanner],
   );
 
+  React.useEffect(() => {
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const show = () => {
+      if (inMatch() || !held.current.size) return;
+      // The newest three; the others are in the bell.
+      const all = [...held.current.values()].slice(-3);
+      held.current.clear();
+      for (const h of all) void handle(h.keys, h.b, h.opts);
+    };
+    // Between the opponent's yes and the board is a moment that belongs to the match too.
+    const over = new MutationObserver(() => {
+      clearTimeout(wait);
+      if (held.current.size) wait = setTimeout(show, 2000);
+    });
+    over.observe(document.body, {
+      attributes: true,
+      attributeFilter: ['data-live-match', 'data-match-offer'],
+    });
+    return () => {
+      clearTimeout(wait);
+      over.disconnect();
+    };
+  }, [handle]);
+
   // A SampForce card for a SampConnect notification was clicked: SampForce opened its panel, this opens the chat.
   React.useEffect(() => onEmbedOpen((t) => live.current.onOpen(t as PushTarget)), []);
 
@@ -388,6 +453,17 @@ export function NotificationCenter({
       engine.onNotification((e) => {
         if (e.type !== 'new') return;
         const n: Notification = e.notification;
+        // Only for the bell (contracts notification-rules.ts).
+        if (n.quiet) return;
+        // The chat with the team is on the screen: the answer shows there.
+        if (n.kind === 'support_message' && visible() && document.querySelector(SUPPORT_CHAT))
+          return;
+        if (
+          live.current.space === 'network' &&
+          notificationLevelOf(n.kind, n.messageId) === 'soft' &&
+          !takeSoftSound(me, softPerDay.current)
+        )
+          return;
         // An open app shows its own meeting reminder (with Join): the list is enough here.
         // The same for "Your Safety Matters", which opens over the workspace.
         if ((n.kind === 'meeting_reminder' || n.kind === 'safety_notice') && visible()) return;
@@ -414,14 +490,16 @@ export function NotificationCenter({
               // Your own calendar speaking: what it is about says it all.
               ...(n.kind === 'calendar_reminder' || n.kind === 'special_day'
                 ? { title: 'My Calendar', body: n.preview }
-                : n.kind === 'safety_notice'
-                  ? { title: 'Your Safety Matters', body: n.preview }
-                  : n.kind === 'account_status'
-                    ? { title: actor.name, body: n.preview }
-                    : {
-                        title: self ? 'You' : withApp(actor.name, conv?.app),
-                        body: n.preview ? `${verb}${where}: ${n.preview}` : `${verb}${where}`,
-                      }),
+                : n.kind === 'cpost_new'
+                  ? { title: 'New Community Post', body: n.preview }
+                  : n.kind === 'safety_notice'
+                    ? { title: 'Your Safety Matters', body: n.preview }
+                    : n.kind === 'account_status'
+                      ? { title: actor.name, body: n.preview }
+                      : {
+                          title: self ? 'You' : withApp(actor.name, conv?.app),
+                          body: n.preview ? `${verb}${where}: ${n.preview}` : `${verb}${where}`,
+                        }),
               avatar: actor.avatar,
               ...(n.kind === 'request' && n.messageId
                 ? { request: { requestId: n.messageId, name: actor.name } }
@@ -653,11 +731,12 @@ export function NotificationCenter({
     return () => navigator.serviceWorker.removeEventListener('message', onMsg);
   }, [handle, pushBanner]);
 
-  // New surveys and profiles of the dashboard around this frame, in the person's own look, without a sound.
+  // New surveys and profiles of the dashboard around this frame, in the person's own look, with a soft sound.
   const panelNews = usePanelNews(me);
-  usePanelPopup(me, dnd || !prefs.popups || !!activeMute(prefs), ({ kind, ...popup }) =>
-    pushBanner({ ...popup, target: { type: 'panel-news', kind }, durationMs: 8000 }),
-  );
+  usePanelPopup(me, dnd || !prefs.popups || !!activeMute(prefs), ({ kind, ...popup }) => {
+    pushBanner({ ...popup, target: { type: 'panel-news', kind }, durationMs: 8000 });
+    if (prefs.sounds) void playTone(`panel-news${Date.now()}`, PANEL_NEWS_TONE, prefs.volume);
+  });
 
   const look = prefs.look;
   const [hoverPile, setHoverPile] = React.useState(false);

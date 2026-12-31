@@ -5,6 +5,8 @@ import {
   PanelPushSchema,
   notificationCategoryOf,
   notificationLink,
+  notificationSays,
+  supportSays,
   notificationTargetOf,
   personalReadCursor,
   planInAppNotification,
@@ -38,6 +40,9 @@ const NEWS_CAP = 100;
 const PUSH_KEEP_MS = 180 * 86_400_000;
 /** Something older than this only counts: a pop-up is for what just happened. */
 const POPS_UP_MS = 24 * 3_600_000;
+/** So many different ones a dashboard may show by themselves. */
+const ALERTS_MAX = 5;
+const only = (alert: PanelNewsAlert | null) => ({ alert, alerts: alert ? [alert] : [] });
 export const PANEL_PUSH = 'panel-push';
 
 interface Viewer {
@@ -65,8 +70,14 @@ export class PanelAlertsService {
     private readonly providers: PushProviders,
     broadcasts: PanelBroadcastService,
   ) {
-    broadcasts.announced = (userIds) => this.announced(userIds);
+    broadcasts.announced = (userIds, id) => this.announced(userIds, id);
+    support.read = (userId) =>
+      void this.tenant
+        .id()
+        .then((id) => this.notifications.supportRead(id, userId))
+        .catch(() => undefined);
     support.answered = (accountId) => void this.teamAnswered(accountId).catch(() => undefined);
+    grievances.read = support.read;
     grievances.answered = (accountId) => void this.teamAnswered(accountId).catch(() => undefined);
   }
 
@@ -110,15 +121,21 @@ export class PanelAlertsService {
     ).filter((x) => !!x);
     const items: (PanelNewsItem | null)[] = [];
     if (answers.length) {
-      const at = answers
-        .map((a) => a.at)
-        .sort()
-        .at(-1)!;
+      const newest = answers.reduce((x, y) => (y.at > x.at ? y : x));
+      const { at } = newest;
       items.push({
         kind: 'support',
         count: answers.reduce((n, a) => n + a.count, 0),
         at,
-        alert: await this.alert(viewer, 'messages', { at, actorId: null, open: null }),
+        ...only(
+          await this.alert(viewer, 'support', {
+            at,
+            actorId: null,
+            open: null,
+            as: 'Support Team',
+            says: () => supportSays(!!newest.news),
+          }),
+        ),
       });
     }
     const sections = sectionsFor(settings, m);
@@ -157,15 +174,18 @@ export class PanelAlertsService {
       kind: 'requests',
       count: rows.length,
       at,
-      // Read in the bell of SampConnect: nothing more to pop up about.
-      alert:
-        note?.actorId === last.fromUserId
+      // Read in the bell of SampConnect, or only for the bell: nothing to pop up about.
+      ...only(
+        note?.actorId === last.fromUserId && !note.quiet
           ? await this.alert(viewer, 'connections', {
               at,
               actorId: last.fromUserId,
               open: linkOf(note),
+              says: (name) =>
+                name ? 'wants to connect with you' : 'Somebody wants to connect with you',
             })
           : null,
+      ),
     };
   }
 
@@ -189,16 +209,33 @@ export class PanelAlertsService {
       .toArray();
     const last = rows[0];
     if (!last) return null;
-    const at = last.createdAt.toISOString();
+    // What only waits in the bell counts, and never pops up.
+    const alerts = await Promise.all(
+      rows
+        .filter((n) => !n.quiet)
+        .slice(0, ALERTS_MAX)
+        .map((n) =>
+          this.alert(viewer, notificationCategoryOf({ kind: n.kind }), {
+            at: n.createdAt.toISOString(),
+            actorId: n.actorId,
+            open: linkOf(n),
+            always: notificationCategoryOf({ kind: n.kind }) === 'security',
+            says: (name) =>
+              kind === 'connected'
+                ? name
+                  ? 'accepted your request'
+                  : 'Somebody accepted your request'
+                : notificationSays(n, name),
+          }),
+        ),
+    );
+    const shown = alerts.filter((a) => !!a);
     return {
       kind,
       count: rows.length,
-      at,
-      alert: await this.alert(viewer, notificationCategoryOf({ kind: last.kind }), {
-        at,
-        actorId: last.actorId,
-        open: linkOf(last),
-      }),
+      at: last.createdAt.toISOString(),
+      alert: shown[0] ?? null,
+      alerts: shown,
     };
   }
 
@@ -275,18 +312,20 @@ export class PanelAlertsService {
       kind: 'messages',
       count: Math.min(count, NEWS_CAP),
       at: new Date(at).toISOString(),
-      alert:
+      ...only(
         l &&
-        (await this.alert(viewer, 'messages', {
-          at: l.at.toISOString(),
-          actorId: l.senderId,
-          open: notificationLink({
-            type: 'message',
-            space: 'network',
-            conversationId: l.conversationId,
-            messageId: l.messageId,
-          }),
-        })),
+          (await this.alert(viewer, 'messages', {
+            at: l.at.toISOString(),
+            actorId: l.senderId,
+            open: notificationLink({
+              type: 'message',
+              space: 'network',
+              conversationId: l.conversationId,
+              messageId: l.messageId,
+            }),
+            says: (name) => (name ? 'sent you a message' : 'You have a new message'),
+          })),
+      ),
     };
   }
 
@@ -294,13 +333,21 @@ export class PanelAlertsService {
   private async alert(
     viewer: Viewer,
     category: NotificationCategory,
-    n: { at: string; actorId: string | null; open: string | null },
+    n: {
+      at: string;
+      actorId: string | null;
+      open: string | null;
+      /** A name that is no member's. */
+      as?: string;
+      says: (name: string | null) => string;
+      always?: boolean;
+    },
   ): Promise<PanelNewsAlert | null> {
     if (Date.now() - Date.parse(n.at) > POPS_UP_MS) return null;
     const plan = planInAppNotification(
       viewer.prefs,
       { category, title: '', body: '', actorId: n.actorId },
-      { dnd: viewer.dnd },
+      { dnd: viewer.dnd, always: n.always },
     );
     if (!plan.banner) return null;
     const by = n.actorId && n.actorId !== viewer.userId ? await this.seen(viewer, n.actorId) : null;
@@ -308,7 +355,7 @@ export class PanelAlertsService {
     const tone = plan.sound;
     return {
       at: n.at,
-      name: by?.name ?? null,
+      name: n.as ?? by?.name ?? null,
       photo: by?.photo ?? null,
       open: n.open,
       sound: !tone
@@ -318,6 +365,7 @@ export class PanelAlertsService {
           : new URL(tone.url.startsWith('/v1/') ? `/api${tone.url}` : tone.url, base).href,
       volume: viewer.prefs.volume,
       seconds: plan.durationMs === null ? null : Math.round(plan.durationMs / 1000),
+      text: n.says(n.as ?? by?.name ?? null),
     };
   }
 
@@ -407,15 +455,11 @@ export class PanelAlertsService {
   }
 
   /** The support team wrote to everybody. The screen of a phone never says what. */
-  private async announced(userIds: string[]) {
-    await this.notifications.pushToUsers(
-      await this.tenant.id(),
-      userIds,
-      'SampConnect support',
-      'The support team has a message for you.',
-      { type: 'panel-support', tag: 'panel-support' },
-      { category: 'messages' },
-    );
+  private async announced(userIds: string[], broadcastId: string) {
+    await this.notifications.notifySupport(await this.tenant.id(), userIds, {
+      news: true,
+      once: broadcastId,
+    });
   }
 
   /** The support team wrote back, or answered a complaint. */
@@ -423,14 +467,9 @@ export class PanelAlertsService {
     const account = await this.store.accounts.findOne({ _id: accountId });
     const person = account && (await this.store.people.findOne({ _id: account.personId }));
     if (!person || person.deletedAt) return;
-    await this.notifications.pushToUsers(
-      await this.tenant.id(),
-      [person.userId],
-      'SampConnect support',
-      'The support team has answered you.',
-      { type: 'panel-support', tag: 'panel-support' },
-      { category: 'messages' },
-    );
+    await this.notifications.notifySupport(await this.tenant.id(), [person.userId], {
+      news: false,
+    });
   }
 }
 
