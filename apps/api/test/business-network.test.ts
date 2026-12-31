@@ -168,6 +168,8 @@ describe('SampConnect broadcasts', () => {
       sampconnect: true,
       requireApproval: true,
       capPerContact: null,
+      // A fast machine sends more than the usual 20 a second here; the rest would wait a second.
+      rate: { sampconnect: 50 },
     });
     expect(on.status, JSON.stringify(on.body)).toBe(200);
     expect(on.body).toMatchObject({ sampconnect: true, dailyLimit: 10_000 });
