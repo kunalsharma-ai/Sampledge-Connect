@@ -160,6 +160,8 @@ export const skyjoust: DuelRules<JoustState> = {
     const me = s.p[seat]!;
     const o = s.p[1 - seat]!;
     if (me.gone) return REST;
+    // The wings are let go before the next flap.
+    if (prev.b) return { ...prev, b: 0 };
     const c = chance(s.t, seat + 13);
     const smart = 0.1 + k * 0.17;
     const dx = joustWay(me.x, o.x + o.vx * 0.1 * Math.min(k, 3));
