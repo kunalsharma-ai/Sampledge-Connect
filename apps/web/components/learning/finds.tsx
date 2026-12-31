@@ -58,7 +58,7 @@ const kind = (label: string, icon: LucideIcon, colour: string, k: string): Set =
 export const FINDS = {
   now: { label: 'Live now', icon: Radio, colour: '#ff5d8f', live: 'now' },
   quakes: { label: 'Earthquakes', icon: Activity, colour: EARTH_KINDS.quake.colour, live: 'quake' },
-  fires: { label: 'Wildfires', icon: FlameKindling, colour: EARTH_KINDS.fire.colour, live: 'fire' },
+  fires: { label: 'Fires', icon: FlameKindling, colour: EARTH_KINDS.fire.colour, live: 'fire' },
   storms: { label: 'Storms', icon: Tornado, colour: EARTH_KINDS.storm.colour, live: 'storm' },
   active: { label: 'Active volcanoes', icon: Flame, colour: EARTH_KINDS.volcano.colour, live: 'volcano' },
   mountains: kind('Mountains', Mountain, '#e6d3b8', 'mountain'),
@@ -229,7 +229,7 @@ export function aboutFind(f: Find): { text: string; stats: [string, string][]; f
   return {
     text: `${EARTH_KINDS[e.kind].one}. Last reported ${ago(e.when)}.`,
     stats: [['Last report', when], ...(e.path ? [['Its way', `${e.path.length} positions`] as [string, string]] : [])],
-    facts: [{ text: 'NASA lists it as still open. The point is where it was last reported, not how large it is. For warnings, listen to your local authorities.', source }],
+    facts: [{ text: 'NASA lists it as still open. The point is roughly where it was last reported, for general information; it is not an official report and does not show how large it is. For warnings, listen to your local authorities.', source }],
     more: 'Open the report',
   };
 } // prettier-ignore
@@ -433,7 +433,8 @@ export function SatelliteNote({
           <strong>
             {l.label}, {sat.day ? longDay(sat.day) : 'a recent day'}, not live.
           </strong>{' '}
-          <span className="max-sm:hidden">{l.text}</span> Source: NASA GIBS
+          <span className="max-sm:hidden">{l.text}</span> Imagery: NASA&apos;s Global Imagery Browse
+          Services (GIBS), part of ESDIS
         </>
       )}
     </p>

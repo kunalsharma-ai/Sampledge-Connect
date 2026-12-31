@@ -7,7 +7,7 @@
 export const EARTH_KINDS = {
   quake: { label: 'Earthquakes', one: 'Earthquake', colour: '#ff5d5d' },
   volcano: { label: 'Volcanoes', one: 'Volcano', colour: '#ff9b3d' },
-  fire: { label: 'Wildfires', one: 'Wildfire', colour: '#ffcf4a' },
+  fire: { label: 'Fires', one: 'Fire', colour: '#ffcf4a' },
   storm: { label: 'Storms', one: 'Storm', colour: '#6fd6ff' },
   flood: { label: 'Floods', one: 'Flood', colour: '#5b8cff' },
   ice: { label: 'Icebergs and sea ice', one: 'Ice', colour: '#e8f6ff' },
@@ -63,7 +63,6 @@ export const EARTH_LAYERS = {
     layers: [
       'VIIRS_NOAA21_CorrectedReflectance_TrueColor',
       'VIIRS_NOAA20_CorrectedReflectance_TrueColor',
-      'VIIRS_SNPP_CorrectedReflectance_TrueColor',
     ],
     type: 'jpeg',
     whole: true,
@@ -85,14 +84,14 @@ export const EARTH_LAYERS = {
   land: {
     label: 'Land temperature',
     text: 'How warm the ground itself was by day. It is not the air temperature of a weather report. Under clouds nothing could be measured.',
-    layers: ['MODIS_Terra_Land_Surface_Temp_Day', 'MODIS_Aqua_Land_Surface_Temp_Day'],
+    layers: ['VIIRS_NOAA21_Land_Surface_Temp_Day', 'VIIRS_NOAA20_Land_Surface_Temp_Day'],
     type: 'png',
     whole: false,
   },
   snow: {
     label: 'Snow cover',
-    text: 'Where snow lay on the ground. Under clouds nothing could be measured.',
-    layers: ['MODIS_Terra_NDSI_Snow_Cover', 'MODIS_Aqua_NDSI_Snow_Cover'],
+    text: 'Where snow and ice lay on the ground, in pink. Under clouds, and where the sun does not rise, nothing could be measured.',
+    layers: ['VIIRS_NOAA21_NDSI_Snow_Cover', 'VIIRS_NOAA20_NDSI_Snow_Cover'],
     type: 'png',
     whole: false,
   },
@@ -214,7 +213,8 @@ export function readEonet(json: unknown): EarthEvent[] {
         .sort((a, b) => a.when.localeCompare(b.when));
       const last = marks.at(-1);
       const id = words(x.id, 60);
-      const name = words(x.title, 140);
+      // Fires that are lit on purpose, to clear dry wood, are in the list too: they say so.
+      const name = words(x.title, 140).replace(/^Prescribed Fire(?: Rx)?\b/i, 'Planned burn:');
       if (!last || !id || !name || x.closed || cat === 'earthquakes' || cat === 'manmade') return [];
       const kind = EONET_KIND[cat] ?? 'other';
       const url = list(x.sources).map((s) => learnHttpUrl(rec(s).url)).find((u) => !!u) ?? EARTH_FEEDS.eonet.home;

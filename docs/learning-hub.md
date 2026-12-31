@@ -296,6 +296,9 @@ The globe as a planet (module `earth`): without borders, with day and night. Wha
   service stays silent. The page says when each service last answered, or that it can't be reached. Nothing is made up.
 - The server needs outgoing internet to `earthquake.usgs.gov`, `eonet.gsfc.nasa.gov` and `gibs.earthdata.nasa.gov`,
   like the news needs it for its feeds. No key, no account, no setting.
+- Checked with the real services on 31 Dec 2026. Land and snow come from the VIIRS satellites: Terra and SNPP stopped
+  sending pictures late in 2026. Planned burns are in NASA's list of fires and are named as such. An empty day is known by
+  its size, per width. Terms: USGS is public domain, NASA's data is open; both ask for credit, which the page gives.
 - `GET /v1/learning/earth` (signed in) gives reports and the time of each service. `GET /v1/learning/earth/pictures/:layer?w=2048|4096`
   gives a picture without a session, like the news pictures; the day is in `X-Picture-Day`. Only our own layers and sizes.
 - What the services send is read by `readQuakes` and `readEonet` (`packages/contracts/src/learning-earth.ts`): places off

@@ -40,6 +40,12 @@ describe('natural events', () => {
       url: 'https://example.org/report',
     });
   });
+  it('says of a fire that is lit on purpose that it is one', () => {
+    const p = [point('2026-12-30T00:00:00Z', [1, 2])];
+    const names = ['Prescribed Fire Rx Newton 0510, Newton, Texas', 'Prescribed Fire TPR Point, Texas', 'Creek Wildfire, Kern, California']; // prettier-ignore
+    const all = readEonet({ events: names.map((title, i) => event(`${i}`, 'wildfires', p, { title })) }); // prettier-ignore
+    expect(all.map((e) => e.name)).toEqual(['Planned burn: Newton 0510, Newton, Texas', 'Planned burn: TPR Point, Texas', 'Creek Wildfire, Kern, California']); // prettier-ignore
+  });
   it('keeps the newest of each kind when there are very many', () => {
     const p = (i: number) => [point(new Date(1798700000000 + i * 1000).toISOString(), [1, 2])];
     const all = readEonet({ events: Array.from({ length: EARTH_MOST + 20 }, (_, i) => event(`${i}`, 'wildfires', p(i))) }); // prettier-ignore

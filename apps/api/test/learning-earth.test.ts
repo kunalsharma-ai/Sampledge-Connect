@@ -9,7 +9,7 @@ let mia: Session;
 let earth: LearnEarthService;
 let asked: string[] = [];
 let answer: (url: string) => Buffer;
-const png = (n = 20_000) =>
+const png = (n = 90_000) =>
   Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(n)]);
 const quakes = (mag = 5.1) =>
   Buffer.from(JSON.stringify({ features: [{ id: 'x1', properties: { mag, place: 'Made-up place', time: Date.now() - 60_000, url: 'https://earthquake.usgs.gov/earthquakes/eventpage/x1', type: 'earthquake' }, geometry: { coordinates: [10, 20, 7] } }] })); // prettier-ignore
@@ -77,6 +77,11 @@ describe('pictures', () => {
     const days = earthDays(Date.now());
     answer = (url) => (url.includes(days[0]!) ? png(100) : url.includes(days[1]!) ? Buffer.from('<ServiceException/>') : png()); // prettier-ignore
     expect((await picture('sea')).headers.get('x-picture-day')).toBe(days[2]);
+  });
+  it('knows an empty day at the large size too, where nothing weighs more', async () => {
+    const days = earthDays(Date.now());
+    answer = (url) => png(url.includes(days[0]!) ? 49_000 : 90_000);
+    expect((await picture('rain', '4096')).headers.get('x-picture-day')).toBe(days[1]);
   });
   it('asks for nothing but its own layers and sizes', async () => {
     for (const [l, w] of [

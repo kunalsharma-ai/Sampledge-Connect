@@ -23,8 +23,11 @@ const REST_MS = 60_000;
 const WAIT_MS = 8_000;
 const FEED_MOST = 6_000_000;
 const PICTURE_MOST = 12_000_000;
-/** A see-through picture of nothing at all is smaller than this: that day is not there yet. */
-const EMPTY = 12_000;
+/**
+ * A picture of nothing at all is smaller than this: that day is not there yet. Measured 31 Dec 2026:
+ * empty 8 KB and 33 KB (photo 49 KB), with something in it from 180 KB at the small size.
+ */
+const EMPTY: Record<EarthWidth, number> = { 2048: 20_000, 4096: 80_000 };
 /** How long a picture of an older day is good, before the newer day is asked for again. */
 const OLDER_MS = 3 * 3_600_000;
 
@@ -146,7 +149,7 @@ export class LearnEarthService implements OnApplicationShutdown {
           const data = await this.fetch(earthPictureUrl(layer, day, width), PICTURE_MOST, `image/${type}`);
           const found = pictureType(data);
           // Its errors come as text, with status 200.
-          if (found !== `image/${type}` || data.length < EMPTY) continue;
+          if (found !== `image/${type}` || data.length < EMPTY[width]) continue;
           const p = { data, type: found, day };
           const midnight = Date.parse(days[0]!) + 2 * 86_400_000;
           this.pictures.set(key, { ...p, until: day === days[0] ? midnight : Date.now() + OLDER_MS });

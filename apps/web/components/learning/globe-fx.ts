@@ -571,7 +571,9 @@ void main() {
         cloudShow.value += (want - cloudShow.value) * Math.min(1, dt * 4);
         clouds.visible = cloudShow.value > 0.01;
       }
-      fade.value += (1 - fade.value) * Math.min(1, dt * 1.5);
+      // Trails that are only decoration would be broad stripes there; those of a country stay.
+      const lit = own ? 1 : Math.max(0, Math.min(1, (dist - 1.5) / 0.6));
+      fade.value += (lit - fade.value) * Math.min(1, dt * (lit < fade.value ? 4 : 1.5));
       beacon.scale.setScalar(Math.max(0.012, (dist - 1) * 0.16));
     },
     dispose() {
