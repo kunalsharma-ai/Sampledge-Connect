@@ -578,12 +578,13 @@ export class BusinessIntegrationsService {
   /** The pages of this business that are open now. */
   async links(tenantId: string): Promise<BusinessLink[]> {
     const t = this.db.for(tenantId);
-    const [on, face, shop, desk, program, forms] = await Promise.all([
+    const [on, face, shop, desk, program, help, forms] = await Promise.all([
       this.access.allowed(tenantId),
       this.customers.face(tenantId),
       t.shops.findOne({}),
       t.booking_desks.findOne({}),
       t.loyalty_programs.findOne({}),
+      t.support_desks.findOne({}),
       t.business_forms.find({ 'settings.on': true } as never, { sort: { createdAt: 1 } }).toArray(),
     ]);
     const out: BusinessLink[] = [];
@@ -596,6 +597,8 @@ export class BusinessIntegrationsService {
         url: `${this.web}/bookings/${desk.slug}`,
       });
     if (face.chatUrl) out.push({ kind: 'chat', label: 'Chat with us', url: `${this.web}${face.chatUrl}` }); // prettier-ignore
+    if (help?.settings.on && on.includes('support'))
+      out.push({ kind: 'help', label: 'Help', url: `${this.web}/support/${help.slug}` });
     if (on.includes('integrations'))
       for (const f of forms)
         out.push({ kind: 'form', label: f.settings.title, url: `${this.web}/form/${f.key}` });

@@ -5,7 +5,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
-import { BusinessAccessService } from './business-access.service.js';
+import { BusinessAccessService, isBusinessManager } from './business-access.service.js';
 
 /**
  * The business profile (docs/business.md): one per workspace, what customers see about the
@@ -26,7 +26,7 @@ export class BusinessProfileService {
       t.business_profiles.findOne({}),
       this.db.tenants.findOne({ _id: ctx.tenantId }, { projection: { name: 1 } }),
     ]);
-    const canEdit = ctx.role === 'owner' || tenantCan(ctx, 'business.manage');
+    const canEdit = isBusinessManager(ctx);
     if (!doc)
       return {
         name: tenant?.name ?? '',
@@ -60,7 +60,7 @@ export class BusinessProfileService {
   }
 
   async set(ctx: TenantContext, body: unknown) {
-    if (!(ctx.role === 'owner' || tenantCan(ctx, 'business.manage')))
+    if (!isBusinessManager(ctx))
       throw new AppError('FORBIDDEN', 'Only the workspace owner can change the business profile.');
     const p = parse(BusinessProfileSchema, body);
     const days = new Set(p.hours.map((h) => h.day));

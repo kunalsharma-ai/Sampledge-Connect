@@ -41,6 +41,13 @@ import type {
   FeedbackSettings,
   LoyaltySettings,
   ApiScope,
+  BusinessLevels,
+  BusinessModuleKey,
+  HelpArticle,
+  SupportSettings,
+  TicketPriority,
+  TicketSource,
+  TicketStatus,
   DeliveryState,
   EnquiryForm,
   HookEvent,
@@ -244,6 +251,7 @@ export interface TenantDoc {
     maxApiKeys?: number | null;
     maxHooks?: number | null;
     maxForms?: number | null;
+    maxArticles?: number | null;
     onlinePayments?: boolean;
   };
   businessReach?: { dailyMessages: number | null; everyone: boolean };
@@ -4489,8 +4497,87 @@ export interface FriendStreakDoc extends TenantOwned {
 export interface BusinessAccessDoc extends TenantOwned {
   userId: string;
   modules: string[];
+  /** A section without one is "work" (docs/business-roles.md). */
+  levels?: BusinessLevels;
+  roleId?: string | null;
   grantedBy: string;
   grantedAt: Date;
+  updatedAt: Date;
+}
+
+export interface BusinessRoleDoc extends TenantOwned {
+  name: string;
+  hint: string;
+  levels: BusinessLevels;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+/** What the team did in Business, for its managers. Kept for a year. */
+export interface BusinessActivityDoc extends TenantOwned {
+  userId: string;
+  module: BusinessModuleKey | null;
+  /** Key of BUSINESS_ACTIVITY. */
+  what: string;
+  about: string;
+  at: Date;
+}
+export interface SupportDeskDoc extends TenantOwned {
+  slug: string;
+  settings: SupportSettings;
+  lastNumber: number;
+  updatedBy: string;
+  updatedAt: Date;
+}
+export interface SupportTicketDoc extends TenantOwned {
+  /** Sent once, however often the button is pressed. */
+  key: string;
+  number: number;
+  subject: string;
+  status: TicketStatus;
+  priority: TicketPriority;
+  categoryId: string | null;
+  assigneeId: string | null;
+  customer: { name: string; email: string; phone: string };
+  /** Signed in when they sent it. */
+  personId: string | null;
+  contactId: string | null;
+  guess: boolean;
+  conversationId: string | null;
+  source: TicketSource;
+  replyDueAt: Date | null;
+  dueAt: Date;
+  /** By when the first answer was due, and when it went out. */
+  firstDueAt: Date;
+  firstReplyAt: Date | null;
+  lateToldAt: Date | null;
+  escalated: { at: Date; by: string; note: string } | null;
+  resolution: string;
+  solvedAt: Date | null;
+  solvedBy: string | null;
+  reopened: number;
+  closesAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface TicketMessageDoc extends TenantOwned {
+  ticketId: string;
+  key: string;
+  kind: 'customer' | 'team' | 'note' | 'event';
+  by: string | null;
+  name: string;
+  text: string;
+  files: string[];
+  problem: string | null;
+  at: Date;
+}
+export interface HelpArticleDoc extends TenantOwned {
+  article: Omit<HelpArticle, 'id' | 'url' | 'views' | 'helped' | 'notHelped' | 'updatedAt'>;
+  views: number;
+  helped: number;
+  notHelped: number;
+  createdBy: string;
+  createdAt: Date;
   updatedAt: Date;
 }
 
@@ -5321,6 +5408,12 @@ export interface TenantCollections {
   achievement_tracks: AchievementTrackDoc;
   friend_streaks: FriendStreakDoc;
   business_access: BusinessAccessDoc;
+  business_roles: BusinessRoleDoc;
+  business_activity: BusinessActivityDoc;
+  support_desks: SupportDeskDoc;
+  support_tickets: SupportTicketDoc;
+  support_ticket_messages: TicketMessageDoc;
+  help_articles: HelpArticleDoc;
   business_profiles: BusinessProfileDoc;
   crm_contacts: CrmContactDoc;
   crm_stages: CrmStageDoc;

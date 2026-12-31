@@ -45,6 +45,19 @@ export class BusinessAccessController {
     return this.access.view(ctx);
   }
 
+  @Post('roles')
+  addRole(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.access.saveRole(ctx, null, body);
+  }
+  @Put('roles/:id')
+  saveRole(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.access.saveRole(ctx, id, body);
+  }
+  @Delete('roles/:id')
+  removeRole(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.access.deleteRole(ctx, id);
+  }
+
   @Put(':userId')
   set(@Ctx() ctx: TenantContext, @Param('userId') userId: string, @Body() body: unknown) {
     return this.access.setPerson(ctx, userId, body);

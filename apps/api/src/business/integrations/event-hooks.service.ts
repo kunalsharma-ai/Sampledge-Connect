@@ -30,6 +30,7 @@ import {
   feedbackView,
   formAnswerView,
   orderView,
+  ticketView,
 } from './api-views.js';
 
 const TICK_MS = 5000;
@@ -43,6 +44,8 @@ const EVENT_OF: Partial<Record<AutomationEvent['type'], HookEvent>> = {
   booking_status: 'booking.changed',
   form_sent: 'form.sent',
   feedback_given: 'feedback.given',
+  ticket_made: 'ticket.made',
+  ticket_changed: 'ticket.changed',
 };
 
 /** What the network said, for a person. Never the body the other side answered with. */
@@ -156,6 +159,11 @@ export class EventHooks implements OnModuleInit, OnApplicationShutdown {
       case 'feedback_given': {
         const f = await t.business_feedback.findOne({ _id });
         return f && { feedback: feedbackView(f) };
+      }
+      case 'ticket_made':
+      case 'ticket_changed': {
+        const k = await t.support_tickets.findOne({ _id });
+        return k && { ticket: ticketView(k) };
       }
       default:
         return null;

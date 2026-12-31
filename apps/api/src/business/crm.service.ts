@@ -10,7 +10,6 @@ import {
   DEFAULT_STAGES,
   SetPipelineSchema,
   leadScore,
-  tenantCan,
   type BusinessChangedEvent,
   type CrmActivity,
   type CrmContact,
@@ -34,7 +33,7 @@ import type {
 import { TenantDb } from '../database/tenant-db.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
-import { BusinessAccessService } from './business-access.service.js';
+import { BusinessAccessService, isBusinessManager } from './business-access.service.js';
 import { AutomationBus } from './marketing/automation.bus.js';
 
 const PAGE = 50;
@@ -62,7 +61,7 @@ export class CrmService {
   }
 
   isManager(ctx: TenantContext) {
-    return ctx.role === 'owner' || tenantCan(ctx, 'business.manage');
+    return isBusinessManager(ctx);
   }
 
   async changed(ctx: TenantContext, e: BusinessChangedEvent) {
@@ -510,6 +509,7 @@ export class CrmService {
     await Promise.all([
       t.crm_contacts.deleteMany({ _id: id }),
       t.business_form_answers.deleteMany({ contactId: id }),
+      t.support_tickets.updateMany({ contactId: id }, { $set: { contactId: null } }),
       t.crm_activities.deleteMany({ contactId: id, dealId: null }),
       t.shop_orders.updateMany({ contactId: id }, { $set: { contactId: null } }),
       t.service_bookings.updateMany({ contactId: id }, { $set: { contactId: null } }),

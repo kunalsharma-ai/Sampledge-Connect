@@ -6,7 +6,6 @@ import {
   BookingSettingsSchema,
   SlotsQuerySchema,
   currencyDigits,
-  tenantCan,
   type BookingFace,
   type BookingServiceItem,
   type BookingSlots,
@@ -24,7 +23,7 @@ import { loadWorkingHours } from '../../meetings/working-hours.js';
 import { RealtimePublisher } from '../../realtime/realtime.publisher.js';
 import { withLock } from '../../redis/lock.js';
 import { REDIS, RateLimitService } from '../../redis/redis.module.js';
-import { BusinessAccessService } from '../business-access.service.js';
+import { BusinessAccessService, isBusinessManager } from '../business-access.service.js';
 import { CustomersService } from '../customers.service.js';
 import { addDays, dayStart, freeDays, type Busy, type SlotInput } from './slots.js';
 
@@ -53,7 +52,7 @@ export class BookingDeskService {
     return (this.cfg.PUBLIC_WEB_URL ?? '').replace(/\/+$/, '');
   }
   isManager(ctx: TenantContext) {
-    return ctx.role === 'owner' || tenantCan(ctx, 'business.manage');
+    return isBusinessManager(ctx);
   }
   private assertManager(ctx: TenantContext) {
     if (!this.isManager(ctx)) throw forbidden('Only a Business manager can change this.');

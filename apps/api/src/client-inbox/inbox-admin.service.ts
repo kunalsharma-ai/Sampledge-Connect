@@ -20,7 +20,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import type { InboxTemplateDoc } from '../database/documents.js';
 import { newId, TenantDb } from '../database/tenant-db.js';
 import { AuditService } from '../audit/audit.service.js';
-import { InboxAccess } from './inbox-events.js';
+import { InboxAccess, superviseInbox } from './inbox-events.js';
 import { settingsOf, toClient } from './mappers.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 
@@ -56,7 +56,7 @@ export class InboxAdminService {
   }
 
   private supervise(ctx: TenantContext) {
-    if (!tenantCan(ctx, 'inbox.supervise')) throw forbidden('Only inbox supervisors can do that');
+    if (!superviseInbox(ctx)) throw forbidden('Only inbox supervisors can do that');
   }
 
   // ---------- clients ----------
@@ -196,7 +196,7 @@ export class InboxAdminService {
       }
       const cur = await t.inbox_templates.findOne({ _id: id });
       if (!cur) throw notFound('Template');
-      if (cur.createdBy !== ctx.userId && !tenantCan(ctx, 'inbox.supervise'))
+      if (cur.createdBy !== ctx.userId && !superviseInbox(ctx))
         throw forbidden('Only the author or a supervisor can edit this template');
       const doc = await t.inbox_templates.findOneAndUpdate(
         { _id: id },
@@ -217,7 +217,7 @@ export class InboxAdminService {
     const t = this.db.for(ctx.tenantId);
     const cur = await t.inbox_templates.findOne({ _id: id });
     if (!cur) throw notFound('Template');
-    if (cur.createdBy !== ctx.userId && !tenantCan(ctx, 'inbox.supervise')) throw forbidden();
+    if (cur.createdBy !== ctx.userId && !superviseInbox(ctx)) throw forbidden();
     await t.inbox_templates.deleteMany({ _id: id });
     this.changed(ctx.tenantId);
     return { deleted: true as const };

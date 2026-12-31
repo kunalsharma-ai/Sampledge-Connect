@@ -32,7 +32,7 @@ export const REPORT_PART_MODULES: Record<ReportPart, readonly BusinessModuleKey[
   orders: ['orders'],
   bookings: ['bookings'],
   messages: ['broadcasts'],
-  support: ['inbox'],
+  support: ['inbox', 'support'],
   loyalty: ['loyalty'],
 };
 
@@ -84,6 +84,11 @@ export const REPORT_METRICS = {
   bot_chats: ['support', 'Chats with the chatbot', 'count', 'up'],
   bot_solved: ['support', 'Solved by the chatbot alone', 'percent', 'up'],
   bot_human: ['support', 'Passed on to a person', 'percent', 'down'],
+  tickets_new: ['support', 'New tickets', 'count', 'up'],
+  tickets_in_time: ['support', 'Tickets answered in time', 'percent', 'up'],
+  tickets_solved: ['support', 'Tickets solved', 'count', 'up'],
+  tickets_solve_time: ['support', 'Time to solve a ticket (half were faster)', 'minutes', 'down'],
+  tickets_reopened: ['support', 'New tickets opened again later', 'count', 'down'],
   // Loyalty and feedback
   members_new: ['loyalty', 'New members', 'count', 'up'],
   points_given: ['loyalty', 'Points collected', 'count', 'up'],

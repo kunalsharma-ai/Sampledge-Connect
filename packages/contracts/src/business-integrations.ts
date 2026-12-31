@@ -21,6 +21,7 @@ export const API_SCOPES = {
   'products:read': { label: 'Read products and services', module: 'catalog' },
   'orders:read': { label: 'Read orders', module: 'orders' },
   'bookings:read': { label: 'Read bookings', module: 'bookings' },
+  'tickets:read': { label: 'Read support tickets', module: 'support' },
 } as const satisfies Record<string, { label: string; module: BusinessModuleKey }>;
 export type ApiScope = keyof typeof API_SCOPES;
 export const API_SCOPE_KEYS = Object.keys(API_SCOPES) as [ApiScope, ...ApiScope[]];
@@ -57,6 +58,8 @@ export const HOOK_EVENTS = {
   'booking.made': { label: 'A booking is made', module: 'bookings' },
   'booking.changed': { label: 'A booking changes', module: 'bookings' },
   'form.sent': { label: 'Somebody sends an enquiry form', module: 'integrations' },
+  'ticket.made': { label: 'A support ticket comes in', module: 'support' },
+  'ticket.changed': { label: 'A support ticket moves on', module: 'support' },
   'feedback.given': { label: 'A customer says how it was', module: 'loyalty' },
 } as const satisfies Record<string, { label: string; module: BusinessModuleKey }>;
 export type HookEvent = keyof typeof HOOK_EVENTS;

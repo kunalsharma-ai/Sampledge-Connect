@@ -170,4 +170,8 @@ export class BusinessApiController {
   async bookings(@Headers('authorization') a: string, @Req() req: Request, @Query() q: Q) {
     return this.it.bookings(await this.key(a, req), q);
   }
+  @Get('tickets')
+  async tickets(@Headers('authorization') a: string, @Req() req: Request, @Query() q: Q) {
+    return this.it.tickets(await this.key(a, req), q);
+  }
 }

@@ -16,7 +16,14 @@ import { RateLimitService } from '../../redis/redis.module.js';
 import { BusinessAccessService } from '../business-access.service.js';
 import { CustomersService } from '../customers.service.js';
 import { AutomationBus } from '../marketing/automation.bus.js';
-import { bookingView, contactView, dealView, orderView, productView } from './api-views.js';
+import {
+  bookingView,
+  contactView,
+  dealView,
+  orderView,
+  productView,
+  ticketView,
+} from './api-views.js';
 import { hashApiKey } from './integrations.service.js';
 
 type Consent = Record<string, string>;
@@ -162,6 +169,15 @@ export class BusinessApiService {
       .find({ ...filter, ...(p.status ? { status: p.status } : {}) } as never, options)
       .toArray();
     return page(rows, bookingView);
+  }
+
+  async tickets(k: BusinessApiKeyDoc, q: unknown) {
+    const t = await this.may(k, 'tickets:read');
+    const { p, filter, options, page } = this.query(q);
+    const rows = await t.support_tickets
+      .find({ ...filter, ...(p.status ? { status: p.status } : {}) } as never, options)
+      .toArray();
+    return page(rows, ticketView);
   }
 
   // ─── writing ────────────────────────────────────────────────────────────

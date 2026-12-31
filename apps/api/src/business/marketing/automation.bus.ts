@@ -15,6 +15,9 @@ export interface AutomationEvent {
         'inactive' | 'manual' | 'joined' | 'connected' | 'date' | 'yearly_date'
       >
     | 'contact_deleted'
+    /** Only for other systems (docs/support-tickets.md). */
+    | 'ticket_made'
+    | 'ticket_changed'
     | 'wrote';
   /** CRM contact, person of the network or customer of the inbox (automation.subjects.ts). */
   contactId: string;

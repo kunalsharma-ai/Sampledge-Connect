@@ -57,8 +57,8 @@ describe('who may show SampConnect in a frame', () => {
       return Response.json({ origins: ['https://northwind.example'] });
     });
     for (const [path, api] of [
-      ['/form/abcdefghijkl', '/v1/business-pages/frame/form/abcdefghijkl'],
-      ['/links/northwind', '/v1/business-pages/frame/links/northwind'],
+      ['/form/abcdefghijkl', '/api/v1/business-pages/frame/form/abcdefghijkl'],
+      ['/links/northwind', '/api/v1/business-pages/frame/links/northwind'],
     ] as const) {
       const r = await open(path, 'https://northwind.example');
       expect(r.status).toBe(200);

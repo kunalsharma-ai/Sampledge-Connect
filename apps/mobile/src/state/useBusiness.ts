@@ -6,7 +6,7 @@ import type { ConnectEngine } from './engine';
 import { useInNetwork } from './useNetwork';
 import { getMenuSide, setMenuSide } from './menuSide';
 
-const OFF: BusinessMe = { enabled: false, seat: false, modules: [], canManage: false };
+const OFF: BusinessMe = { enabled: false, seat: false, modules: [], levels: {}, canManage: false };
 const NONE = { ...OFF, loaded: true };
 const WAITING = { ...OFF, loaded: false };
 

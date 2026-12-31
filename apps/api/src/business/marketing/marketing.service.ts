@@ -25,7 +25,6 @@ import {
   metaTemplateName,
   normalizePhone,
   readContactCsv,
-  tenantCan,
   toPositional,
   localMoment,
   type AudienceMember,
@@ -63,9 +62,10 @@ import type {
 } from '../../database/documents.js';
 import { TenantDb, newId } from '../../database/tenant-db.js';
 import { AuditService } from '../../audit/audit.service.js';
+import { NotificationsService } from '../../notifications/notifications.service.js';
 import { RealtimePublisher } from '../../realtime/realtime.publisher.js';
 import { IntegrationSettingsService } from '../../integration-settings/integration-settings.service.js';
-import { BusinessAccessService } from '../business-access.service.js';
+import { BusinessAccessService, isBusinessManager } from '../business-access.service.js';
 import { AutomationBus } from './automation.bus.js';
 import {
   WHATSAPP_PROVIDER,
@@ -121,6 +121,7 @@ export class MarketingService {
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly safety: SafetyService,
     private readonly reach: BusinessReachService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private t(tenantId: string) {
@@ -128,7 +129,7 @@ export class MarketingService {
   }
 
   isManager(ctx: TenantContext) {
-    return ctx.role === 'owner' || tenantCan(ctx, 'business.manage');
+    return isBusinessManager(ctx);
   }
 
   async changed(tenantId: string, e: BusinessChangedEvent) {
@@ -1523,6 +1524,7 @@ export class MarketingService {
         { $set: { status: 'pending_approval', rejectedNote: null, updatedAt: now } },
       );
       await this.log(ctx, 'broadcasts.submitted', { type: 'broadcast', id });
+      await this.tellOf(ctx, b, await this.access.managers(ctx.tenantId, 'broadcasts'), `sent “${b.name}” for your approval`); // prettier-ignore
     } else {
       await this.schedule(ctx.tenantId, b, ctx.userId);
       await this.log(
@@ -1553,6 +1555,25 @@ export class MarketingService {
     );
   }
 
+  /** Approvals are not found by luck: whoever is waited for hears of it. */
+  private async tellOf(ctx: TenantContext, b: BroadcastDoc, to: string[], does: string) {
+    const u = await this.t(ctx.tenantId).users.findOne(
+      { _id: ctx.userId },
+      { projection: { displayName: 1 } },
+    );
+    const name = u?.displayName ?? 'Somebody';
+    const userIds = to.filter((x) => x !== ctx.userId);
+    if (userIds.length)
+      await this.notifications.notifyBusiness(ctx.tenantId, {
+        userIds,
+        actorId: ctx.userId,
+        client: { name, does },
+        target: `broadcasts:${b._id}`,
+        title: `${name} ${does}`,
+        preview: b.name,
+      });
+  }
+
   async review(ctx: TenantContext, id: string, body: unknown) {
     if (!this.isManager(ctx))
       throw new AppError(
@@ -1574,6 +1595,7 @@ export class MarketingService {
         { $set: { status: 'draft', rejectedNote: r.note, updatedAt: new Date() } },
       );
     }
+    await this.tellOf(ctx, b, [b.createdBy], r.approve ? `approved “${b.name}”` : `sent “${b.name}” back: ${r.note}`); // prettier-ignore
     await this.log(
       ctx,
       r.approve ? 'broadcasts.approved' : 'broadcasts.sent_back',

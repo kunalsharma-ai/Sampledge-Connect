@@ -764,6 +764,90 @@ export class ReportNumbers {
   }
 
   async support(s: Span): Promise<Measured> {
+    const on = await this.access.allowed(s.tenantId);
+    const all = await Promise.all([
+      on.includes('inbox') ? this.chats(s) : null,
+      on.includes('support') ? this.tickets(s) : null,
+    ]);
+    const have = all.filter((m) => m !== null);
+    return {
+      values: Object.assign({}, ...have.map((m) => m.values)) as Measured['values'],
+      series: have.flatMap((m) => m.series),
+      tables: have.flatMap((m) => m.tables),
+    };
+  }
+
+  private async tickets(s: Span): Promise<Measured> {
+    const rows = await this.db
+      .for(s.tenantId)
+      .support_tickets.find(
+        { $or: [{ createdAt: s.at }, { firstReplyAt: s.at }, { solvedAt: s.at }] },
+        { limit: MOST_ROWS },
+      )
+      .toArray();
+    const inside = (d: Date | null) => !!d && d >= s.at.$gte && d < s.at.$lt;
+    const made = rows.filter((r) => inside(r.createdAt));
+    const answered = rows.filter((r) => inside(r.firstReplyAt));
+    const solved = rows.filter((r) => inside(r.solvedAt));
+    const time = (list: typeof rows) =>
+      median(list.map((r) => (r.solvedAt!.getTime() - r.createdAt.getTime()) / MIN));
+    const inTime = (list: typeof rows) =>
+      share(list.filter((r) => r.firstReplyAt! <= r.firstDueAt).length, list.length);
+    const perDay = new Map<string, number>();
+    for (const r of made) {
+      const d = wallClock(r.createdAt, s.tz).date;
+      perDay.set(d, (perDay.get(d) ?? 0) + 1);
+    }
+    const people = [...new Set(rows.map((r) => r.assigneeId))].map((id) => ({ _id: id }));
+    const desk = s.tables ? await this.db.for(s.tenantId).support_desks.findOne({}) : null;
+    return {
+      values: {
+        tickets_new: made.length,
+        tickets_in_time: inTime(answered),
+        tickets_solved: solved.length,
+        tickets_solve_time: time(solved),
+        tickets_reopened: made.filter((r) => r.reopened).length,
+      },
+      series: [
+        {
+          key: 'tickets_new',
+          label: 'New tickets',
+          values: s.days.map((d) => perDay.get(d) ?? 0),
+        },
+      ],
+      tables: s.tables
+        ? [
+            {
+              key: 'tickets_team',
+              title: 'Tickets by person',
+              hint: 'Time to solve: half were faster',
+              head: ['Person', 'Solved', 'Answered in time', 'Time to solve'],
+              units: ['count', 'percent', 'minutes'],
+              rows: (await this.team(s, people)).map(({ name, row }) => {
+                const of = (list: typeof rows) => list.filter((r) => r.assigneeId === row._id);
+                return [name, of(solved).length, inTime(of(answered)), time(of(solved))];
+              }),
+            },
+            {
+              key: 'tickets_categories',
+              title: 'Tickets by category',
+              hint: null,
+              head: ['Category', 'New', 'Solved'],
+              units: ['count', 'count'],
+              rows: [...(desk?.settings.categories ?? []), { id: null, name: 'Without a category' }]
+                .map((c) => [
+                  c.name,
+                  made.filter((r) => r.categoryId === c.id).length,
+                  solved.filter((r) => r.categoryId === c.id).length,
+                ])
+                .filter((r) => r[1] || r[2]),
+            },
+          ]
+        : [],
+    };
+  }
+
+  private async chats(s: Span): Promise<Measured> {
     const t = this.db.for(s.tenantId);
     const [rows, bots, replies] = await Promise.all([
       t.external_conversations
@@ -949,6 +1033,19 @@ export class ReportNumbers {
           section: 'broadcasts',
           urgent: false,
         })),
+      on.includes('support') &&
+        t.support_tickets
+          .countDocuments({
+            status: { $in: ['new', 'open'] },
+            $or: [{ replyDueAt: { $lt: now, $ne: null } }, { dueAt: { $lt: now } }],
+          } as never)
+          .then((count) => ({
+            key: 'tickets_late' as const,
+            label: 'Late tickets',
+            count,
+            section: 'support-desk',
+            urgent: true,
+          })),
       on.includes('loyalty') &&
         t.business_feedback
           .countDocuments({ answeredAt: { $gt: new Date(0) }, low: true, done: null })

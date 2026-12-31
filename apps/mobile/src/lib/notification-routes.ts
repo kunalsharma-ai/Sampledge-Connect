@@ -215,6 +215,8 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
       return { pathname: '/business/loyalty', params: { answer: id } } as Href;
     if (part === 'integrations')
       return { pathname: '/business/integrations', params: { answer: id } } as Href;
+    if (part === 'support') return { pathname: '/business/support-desk', params: { id } } as Href;
+    if (part === 'broadcasts') return `/business/broadcasts/${id}` as Href;
     if (part === 'reports') return { pathname: '/business/reports', params: { id } } as Href;
   }
   if (n.kind === 'business_alert' && n.crmContactId)

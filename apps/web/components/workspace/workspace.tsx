@@ -48,6 +48,7 @@ import {
   BookingsScreen,
   ReportsScreen,
   LoyaltyScreen,
+  SupportDeskScreen,
   IntegrationsScreen,
   OrdersScreen,
   CampaignsScreen,
@@ -181,7 +182,14 @@ import {
   useDockSwitch,
 } from './chat-dock';
 import { isConnect } from '@/lib/connect-mode';
-import { isPlanBlock, pickSideChat, type PartnerProduct, reportableOf } from '@sampledge/contracts';
+import {
+  isPlanBlock,
+  type BusinessModuleKey,
+  managesBusiness,
+  pickSideChat,
+  type PartnerProduct,
+  reportableOf,
+} from '@sampledge/contracts';
 import { forgetSocialStatuses, useChatSides } from '@/lib/social-side';
 import {
   ChatModeToggle,
@@ -445,6 +453,7 @@ const BUSINESS_TARGETS: Record<string, ModuleId> = {
   reports: 'business-reports',
   feedback: 'loyalty',
   integrations: 'business-integrations',
+  support: 'support-desk',
 };
 
 function useStoredBool(key: string, initial: boolean) {
@@ -1445,6 +1454,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
         // "reports:<id>": the part of Business, and what to open there.
         const [part, id] = n.businessTarget.split(':');
         const section = BUSINESS_TARGETS[part ?? ''];
+        if (part === 'broadcasts') {
+          setBroadcastFocus(id || null);
+          return setModule('broadcasts');
+        }
         if (section) {
           setBusinessFocus({ section, id: id ?? '' });
           return setModule(section);
@@ -2786,6 +2799,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   {sectionTabs.length && !inSettings ? (
                     <SectionTabs tabs={sectionTabs} active={module} onSelect={setModule} />
                   ) : null}
+                  {(() => {
+                    const part = navModules.find((m) => m.id === module)
+                      ?.business as BusinessModuleKey;
+                    return part && business.levels[part] === 'view' ? (
+                      <p
+                        className="border-b border-border bg-surface-raised px-4 py-1.5 text-meta text-text-muted"
+                        data-testid="view-only"
+                      >
+                        You can look at this section, not change it. Whoever gives out Business
+                        access can change that.
+                      </p>
+                    ) : null;
+                  })()}
                   {/* Ctrl+A outside a text field selects this pane only (docs/select-all.md). */}
                   <div
                     ref={sectionBodyRef}
@@ -3130,6 +3156,15 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             onFocusHandled={() => setInboxFocus(null)}
                             canShareProducts={business.modules.includes('catalog')}
                             canShareBookings={business.modules.includes('bookings')}
+                            manages={managesBusiness(business, 'inbox')}
+                            onOpenTicket={
+                              business.modules.includes('support')
+                                ? (id) => {
+                                    setBusinessFocus({ section: 'support-desk', id });
+                                    setModule('support-desk');
+                                  }
+                                : undefined
+                            }
                             onOpenCrmContact={
                               business.modules.includes('crm')
                                 ? (id) => {
@@ -3150,6 +3185,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               setOrderFocus(id);
                               setModule('orders');
                             }}
+                            onOpenTicket={
+                              business.modules.includes('support')
+                                ? (id) => {
+                                    setBusinessFocus({ section: 'support-desk', id });
+                                    setModule('support-desk');
+                                  }
+                                : undefined
+                            }
                             showBookings={business.modules.includes('bookings')}
                             onOpenBooking={(id) => {
                               setBookingFocus(id);
@@ -3164,6 +3207,19 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             onOpenSection={(id) =>
                               navModules.some((m) => m.id === id)
                                 ? () => setModule(id as ModuleId)
+                                : undefined
+                            }
+                          />
+                        ) : module === 'support-desk' && navModules.some((m) => m.id === module) ? (
+                          <SupportDeskScreen
+                            focusId={businessFocusOf('support-desk')}
+                            onFocusHandled={clearBusinessFocus}
+                            onOpenCrmContact={
+                              business.modules.includes('crm')
+                                ? (id) => {
+                                    setCrmFocus(id);
+                                    setModule('crm');
+                                  }
                                 : undefined
                             }
                           />
@@ -3225,7 +3281,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           />
                         ) : module === 'orders' && navModules.some((m) => m.id === module) ? (
                           <OrdersScreen
-                            canManage={business.canManage}
+                            canManage={managesBusiness(business, 'orders')}
                             focusId={orderFocus}
                             onFocusHandled={clearOrderFocus}
                             onOpenCatalogue={
@@ -3244,7 +3300,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           />
                         ) : module === 'broadcasts' && navModules.some((m) => m.id === module) ? (
                           <BroadcastsScreen
-                            canManage={business.canManage}
+                            canManage={managesBusiness(business, 'broadcasts')}
                             focusId={broadcastFocus}
                             onFocusHandled={clearBroadcastFocus}
                             onOpenIntegrations={

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { BusinessLevels, BusinessRole } from './business-roles.js';
 
 /**
  * SampConnect Business (docs/business.md): the third side of the menu, next to Work and Connect,
@@ -176,11 +177,12 @@ export const BUSINESS_MODULES: readonly BusinessModuleInfo[] = [
   },
   {
     key: 'support',
-    label: 'Customer Support',
+    label: 'Tickets & Help',
     feature: 'business.support',
     group: 'operations',
-    description: 'Tickets, SLAs and a knowledge base',
-    built: false,
+    description:
+      'Tickets with due times, a support page for customers, help articles and announcements',
+    built: true,
     phase: 4,
   },
   {
@@ -226,6 +228,8 @@ export interface BusinessMe {
   seat: boolean;
   /** Modules this person may open: built, allowed for the workspace and given to them. */
   modules: BusinessModuleKey[];
+  /** What they may do in each of them (docs/business-roles.md). */
+  levels: BusinessLevels;
   /** May give seats and modules to people (owner, or `business.manage`). */
   canManage: boolean;
 }
@@ -234,7 +238,7 @@ export interface BusinessMe {
 export interface BusinessBlockDetails {
   reason: 'business';
   module: BusinessModuleKey | null;
-  why: 'off' | 'module_off' | 'no_seat' | 'not_given';
+  why: 'off' | 'module_off' | 'no_seat' | 'not_given' | 'view_only';
 }
 
 // ─── console ───────────────────────────────────────────────────────────────
@@ -267,6 +271,8 @@ export const ConsoleBusinessSchema = z.object({
   maxApiKeys: z.number().int().min(0).max(1000).nullable().optional(),
   maxHooks: z.number().int().min(0).max(1000).nullable().optional(),
   maxForms: z.number().int().min(0).max(1000).nullable().optional(),
+  /** Help articles and announcements. */
+  maxArticles: z.number().int().min(0).max(10_000).nullable().optional(),
   /** Saved reports, also the ones sent by email. null = no limit. */
   maxReports: z.number().int().min(0).max(1000).nullable().optional(),
   /** The shop may take payments online, through the business's own Razorpay or Stripe. */
@@ -291,6 +297,9 @@ export interface BusinessPerson {
   seat: boolean;
   /** Modules given to this person (always within the workspace's allowed modules). */
   modules: BusinessModuleKey[];
+  levels: BusinessLevels;
+  /** Their role; null: sections were chosen one by one. */
+  roleId: string | null;
   owner: boolean;
 }
 
@@ -301,13 +310,8 @@ export interface BusinessAccessView {
   maxSeats: number | null;
   seatsUsed: number;
   people: BusinessPerson[];
+  roles: BusinessRole[];
 }
-
-export const SetBusinessPersonSchema = z.object({
-  seat: z.boolean(),
-  modules: z.array(BusinessModuleKeySchema).max(BUSINESS_MODULE_KEYS.length).default([]),
-});
-export type SetBusinessPersonRequest = z.input<typeof SetBusinessPersonSchema>;
 
 // ─── business profile ─────────────────────────────────────────────────────
 
@@ -983,6 +987,8 @@ export interface BusinessChangedEvent {
     | 'bookings'
     | 'reports'
     | 'loyalty'
-    | 'integrations';
+    | 'integrations'
+    | 'support'
+    | 'activity';
   id?: string;
 }

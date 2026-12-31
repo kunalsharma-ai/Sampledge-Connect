@@ -110,6 +110,7 @@ export const NAV_SECTIONS: NavSectionDef[] = [
     side: 'business',
     features: ['business.integrations'],
   },
+  { id: 'support-desk', label: 'Tickets & Help', side: 'business', features: ['business.support'] },
   { id: 'crm', label: 'CRM & Leads', side: 'business', features: ['business.crm'] },
   { id: 'campaigns', label: 'Campaigns', side: 'business', features: ['business.campaigns'] },
   { id: 'broadcasts', label: 'Broadcasts', side: 'business', features: ['business.broadcasts'] },

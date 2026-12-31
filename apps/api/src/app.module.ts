@@ -28,6 +28,19 @@ import {
   PublicPointsController,
 } from './business/loyalty/loyalty.controller.js';
 import { BusinessApiService } from './business/integrations/business-api.service.js';
+import {
+  BusinessActivityInterceptor,
+  BusinessActivityService,
+} from './business/activity/business-activity.service.js';
+import { BusinessActivityController } from './business/activity/business-activity.controller.js';
+import { HelpService } from './business/tickets/help.service.js';
+import {
+  MyTicketController,
+  PublicTicketController,
+  SupportPageController,
+  TicketsController,
+} from './business/tickets/tickets.controller.js';
+import { TicketsService } from './business/tickets/tickets.service.js';
 import { EventHooks } from './business/integrations/event-hooks.service.js';
 import {
   BusinessApiController,
@@ -858,6 +871,11 @@ export class AppModule {
         MyBookingsController,
         BusinessReportsController,
         BusinessIntegrationsController,
+        BusinessActivityController,
+        TicketsController,
+        PublicTicketController,
+        SupportPageController,
+        MyTicketController,
         PublicBusinessPagesController,
         BusinessApiController,
         LoyaltyController,
@@ -1014,6 +1032,7 @@ export class AppModule {
         { provide: APP_INTERCEPTOR, useClass: EntitlementsInterceptor },
         { provide: APP_INTERCEPTOR, useClass: SecurityInterceptor },
         { provide: APP_INTERCEPTOR, useClass: SafetyInterceptor },
+        { provide: APP_INTERCEPTOR, useClass: BusinessActivityInterceptor },
         EntitlementsService,
         EntitlementsAdminService,
         FeatureControlService,
@@ -1159,6 +1178,9 @@ export class AppModule {
         ReportNumbers,
         BusinessReportsService,
         EventHooks,
+        TicketsService,
+        HelpService,
+        BusinessActivityService,
         BusinessIntegrationsService,
         BusinessApiService,
         LoyaltyPoints,

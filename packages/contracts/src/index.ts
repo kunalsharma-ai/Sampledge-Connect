@@ -37,6 +37,8 @@ export * from './connectors.js';
 export * from './connector-catalog.js';
 export * from './client-inbox.js';
 export * from './business.js';
+export * from './business-roles.js';
+export * from './tickets.js';
 export * from './business-reach.js';
 export * from './chatbot.js';
 export * from './webchat.js';

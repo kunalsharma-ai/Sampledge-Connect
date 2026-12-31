@@ -42,15 +42,17 @@ import {
 import { SERIES_COLORS, TrendChart } from '@/components/insights/charts';
 import { useBusinessChange } from '@/lib/business';
 import { useReportsApi, type ReportsApi } from '@/lib/business-reports';
+import { ActivityLog } from './activity-log';
 import { shopError } from '@/lib/shop';
 import { selectClass } from './chatbot-screen';
 import { SureButton } from './shop-parts';
 
-type Tab = 'overview' | 'report' | 'saved';
+type Tab = 'overview' | 'report' | 'saved' | 'activity';
 const TABS: Record<Tab, string> = {
   overview: 'Overview',
   report: 'Reports',
   saved: 'Saved and by email',
+  activity: 'Activity',
 };
 const START: ReportQuery = {
   period: '30',
@@ -130,26 +132,30 @@ export function ReportsScreen({
             role="tablist"
             aria-label="Analytics & Reports"
           >
-            {(Object.keys(TABS) as Tab[]).map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                aria-selected={tab === t}
-                onClick={() => setTab(t)}
-                className={cn(
-                  'h-8 rounded-full border px-3 text-label',
-                  tab === t
-                    ? 'border-accent bg-accent-soft text-accent'
-                    : 'border-border text-text-muted',
-                )}
-              >
-                {TABS[t]}
-              </button>
-            ))}
+            {(Object.keys(TABS) as Tab[])
+              .filter((t) => t !== 'activity' || home.canManage)
+              .map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t}
+                  onClick={() => setTab(t)}
+                  className={cn(
+                    'h-8 rounded-full border px-3 text-label',
+                    tab === t
+                      ? 'border-accent bg-accent-soft text-accent'
+                      : 'border-border text-text-muted',
+                  )}
+                >
+                  {TABS[t]}
+                </button>
+              ))}
           </div>
           <div className="min-h-0 flex-1 overflow-auto">
-            {!home.parts.length ? (
+            {tab === 'activity' ? (
+              <ActivityLog />
+            ) : !home.parts.length ? (
               <StateView
                 state="empty"
                 title="Nothing to count yet"

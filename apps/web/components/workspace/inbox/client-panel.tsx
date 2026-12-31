@@ -14,6 +14,7 @@ import {
   Users,
   X,
   Handshake,
+  LifeBuoy,
 } from 'lucide-react';
 import {
   INBOX_PRIORITIES,
@@ -27,6 +28,7 @@ import {
 import { Avatar, Badge, Button, Input, cn, useToast } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { InboxApi } from '@/lib/inbox';
+import { InboxTickets } from '@/components/business/ticket-parts';
 import { InboxCrmCard } from '@/components/business/inbox-crm-card';
 import { PROVIDER_META, PRIORITY_STYLE, ProviderMark, SlaPill, selectClass } from './shared';
 
@@ -75,6 +77,7 @@ export function ClientPanel({
   onChanged,
   onQueueUpdate,
   onOpenCrmContact,
+  onOpenTicket,
   agents: taking,
 }: {
   detail: InboxConversationDetail;
@@ -93,6 +96,8 @@ export function ClientPanel({
   agents: InboxAgent[] | null;
   /** Set when this person has the CRM module: shows the CRM card. */
   onOpenCrmContact?: (contactId: string) => void;
+  /** For people with Tickets & Help. */
+  onOpenTicket?: (ticketId: string) => void;
 }) {
   const { conversation: c, client } = detail;
   const { toast } = useToast();
@@ -213,6 +218,12 @@ export function ClientPanel({
       {onOpenCrmContact ? (
         <Section title="CRM" icon={Handshake}>
           <InboxCrmCard client={client} onOpenContact={onOpenCrmContact} />
+        </Section>
+      ) : null}
+
+      {onOpenTicket ? (
+        <Section title="Tickets" icon={LifeBuoy}>
+          <InboxTickets conversationId={c.conversationId} client={client} onOpen={onOpenTicket} />
         </Section>
       ) : null}
 

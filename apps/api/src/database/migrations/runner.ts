@@ -139,6 +139,7 @@ import { serviceBookingsMigration } from './236-service-bookings.js';
 import { businessReportsMigration } from './237-business-reports.js';
 import { loyaltyMigration } from './238-loyalty.js';
 import { businessIntegrationsMigration } from './239-business-integrations.js';
+import { supportTicketsMigration } from './240-support-tickets.js';
 import { languageUniverseMigration } from './231-language-universe.js';
 import { gameMatchingMigration } from './192-game-matching.js';
 import { networkRedesignMigration } from './173-network-redesign.js';
@@ -382,6 +383,7 @@ export const MIGRATIONS: Migration[] = [
   businessReportsMigration,
   loyaltyMigration,
   businessIntegrationsMigration,
+  supportTicketsMigration,
 ];
 
 /**

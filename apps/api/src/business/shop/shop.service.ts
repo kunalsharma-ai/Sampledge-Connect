@@ -17,7 +17,6 @@ import {
   currencyDigits,
   orderTotals,
   shopMoney,
-  tenantCan,
   type Coupon,
   type OrderLine,
   type PayGateway,
@@ -40,7 +39,7 @@ import { IntegrationSettingsService } from '../../integration-settings/integrati
 import { RealtimePublisher } from '../../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../../redis/redis.module.js';
 import { withLock } from '../../redis/lock.js';
-import { BusinessAccessService } from '../business-access.service.js';
+import { BusinessAccessService, isBusinessManager } from '../business-access.service.js';
 import { CustomersService } from '../customers.service.js';
 import { SHOP_PROVIDERS, gatewayClient, type GatewayClient } from './shop-gateways.js';
 
@@ -93,7 +92,7 @@ export class ShopService implements OnModuleInit {
     return (this.cfg.PUBLIC_WEB_URL ?? '').replace(/\/+$/, '');
   }
   isManager(ctx: TenantContext) {
-    return ctx.role === 'owner' || tenantCan(ctx, 'business.manage');
+    return isBusinessManager(ctx);
   }
   private assertManager(ctx: TenantContext) {
     if (!this.isManager(ctx)) throw forbidden('Only a Business manager can change this.');

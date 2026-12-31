@@ -34,7 +34,7 @@ import { qrSvg } from '@/components/workspace/calendar/share-calendar';
 import { RewardRow } from '@/components/loyalty/reward-row';
 import { useBusinessChange } from '@/lib/business';
 import { useLoyaltyApi, type LoyaltyApi } from '@/lib/loyalty';
-import { shopError } from '@/lib/shop';
+import { Problem, shopError } from '@/lib/shop';
 import { selectClass } from './chatbot-screen';
 import { FeedbackSettingsForm, ProgrammeForm } from './loyalty-setup';
 import { Ask, CustomerPicker, SureButton } from './shop-parts';
@@ -724,7 +724,7 @@ function PointsDialog({
       onClose={onClose}
       onGo={async () => {
         const ok = PointsByTeamSchema.safeParse({ points: Number(n) * (take ? -1 : 1), reason, key }); // prettier-ignore
-        if (!ok.success) throw new Error(ok.error.issues[0]!.message);
+        if (!ok.success) throw new Problem(ok.error.issues[0]!.message);
         onDone(await api.give(m.id, ok.data));
       }}
     >

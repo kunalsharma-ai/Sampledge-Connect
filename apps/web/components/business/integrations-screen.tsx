@@ -36,7 +36,7 @@ import {
 } from '@sampledge/ui';
 import { useBusinessChange } from '@/lib/business';
 import { useIntegrationsApi, type IntegrationsApi } from '@/lib/business-integrations';
-import { shopError } from '@/lib/shop';
+import { Problem, shopError } from '@/lib/shop';
 import { Toggle } from './loyalty-setup';
 import { selectClass } from './select-class';
 import { Ask, SureButton } from './shop-parts';
@@ -928,7 +928,7 @@ function KeyDialog({
       onClose={onClose}
       onGo={async () => {
         const ok = ApiKeyInputSchema.safeParse({ name, scopes, days: Number(days) || null });
-        if (!ok.success) throw new Error(ok.error.issues[0]!.message);
+        if (!ok.success) throw new Problem(ok.error.issues[0]!.message);
         await onGo(ok.data);
       }}
     >
@@ -1092,7 +1092,7 @@ function HookDialog({
       onClose={onClose}
       onGo={async () => {
         const ok = HookInputSchema.safeParse({ name, url: url.trim(), events, on });
-        if (!ok.success) throw new Error(ok.error.issues[0]!.message);
+        if (!ok.success) throw new Problem(ok.error.issues[0]!.message);
         await onGo(ok.data);
       }}
     >

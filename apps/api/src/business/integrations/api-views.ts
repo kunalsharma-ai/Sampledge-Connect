@@ -7,6 +7,7 @@ import type {
   ServiceBookingDoc,
   ShopOrderDoc,
   ShopProductDoc,
+  SupportTicketDoc,
 } from '../../database/documents.js';
 
 /**
@@ -105,6 +106,19 @@ export const formAnswerView = (a: FormAnswerDoc, form: string) => ({
   answers: a.answers,
   contactId: a.contactId,
   at: a.at.toISOString(),
+});
+export const ticketView = (t: SupportTicketDoc) => ({
+  id: t._id,
+  number: t.number,
+  subject: t.subject,
+  status: t.status,
+  priority: t.priority,
+  customer: { ...t.customer },
+  contactId: t.contactId,
+  dueAt: t.dueAt.toISOString(),
+  solvedAt: t.solvedAt?.toISOString() ?? null,
+  createdAt: t.createdAt.toISOString(),
+  updatedAt: t.updatedAt.toISOString(),
 });
 export const feedbackView = (f: BusinessFeedbackDoc) => ({
   id: f._id,

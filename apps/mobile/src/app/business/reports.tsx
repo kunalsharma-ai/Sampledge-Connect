@@ -164,6 +164,12 @@ export default function ReportsScreen() {
             )}
           </Card>
         ) : null}
+        {h?.canManage ? (
+          <SmallButton
+            title="Who changed what"
+            onPress={() => router.push('/business/activity' as Href)}
+          />
+        ) : null}
         {h?.saved.length ? (
           <PillRow label="Saved reports">
             <Pill label="Own look" on={!saved} onPress={() => setSaved(null)} />

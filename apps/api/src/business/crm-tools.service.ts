@@ -362,6 +362,7 @@ export class CrmToolsService {
       t.service_bookings.updateMany({ contactId: mergeId }, { $set: { contactId: keepId } }),
       t.business_feedback.updateMany({ contactId: mergeId }, { $set: { contactId: keepId } }),
       t.business_form_answers.updateMany({ contactId: mergeId }, { $set: { contactId: keepId } }),
+      t.support_tickets.updateMany({ contactId: mergeId }, { $set: { contactId: keepId } }),
       this.loyalty.merge(ctx.tenantId, keepId, mergeId),
       t.crm_activities.updateMany({ contactId: mergeId }, { $set: { contactId: keepId } }),
       t.marketing_workflow_logs.updateMany({ contactId: mergeId }, { $set: { contactId: keepId } }),

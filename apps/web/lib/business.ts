@@ -25,6 +25,8 @@ import type {
   CrmStage,
   PipelineView,
   SetBusinessPersonRequest,
+  BusinessActivityPage,
+  BusinessRoleInput,
   SetPipelineRequest,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
@@ -48,6 +50,16 @@ export function useBusinessApi() {
     return {
       me: () => req<BusinessMe>('GET', '/v1/business/me'),
       access: () => req<BusinessAccessView>('GET', '/v1/business/access'),
+      activity: (q: Record<string, string | undefined>) =>
+        req<BusinessActivityPage>('GET', `/v1/business/activity?${qs(q)}`),
+      saveRole: (id: string | null, body: BusinessRoleInput) =>
+        req<BusinessAccessView>(
+          id ? 'PUT' : 'POST',
+          `/v1/business/access/roles${id ? `/${enc(id)}` : ''}`,
+          body,
+        ),
+      deleteRole: (id: string) =>
+        req<BusinessAccessView>('DELETE', `/v1/business/access/roles/${enc(id)}`),
       setPerson: (userId: string, body: SetBusinessPersonRequest) =>
         req<BusinessAccessView>('PUT', `/v1/business/access/${enc(userId)}`, body),
       profile: () => req<BusinessProfile & { canEdit: boolean }>('GET', '/v1/business/profile'),
@@ -115,7 +127,7 @@ export function useBusinessApi() {
 
 export type BusinessApi = ReturnType<typeof useBusinessApi>;
 
-const OFF: BusinessMe = { enabled: false, seat: false, modules: [], canManage: false };
+const OFF: BusinessMe = { enabled: false, seat: false, modules: [], levels: {}, canManage: false };
 export type LoadedBusinessMe = BusinessMe & { loaded: boolean };
 
 /**

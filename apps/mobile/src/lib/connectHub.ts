@@ -69,7 +69,7 @@ export const HUB_CATEGORIES: Record<'work' | 'social' | 'business', readonly Hub
       id: 'customers',
       title: 'Customers',
       hint: 'Inbox, chatbot, contacts and deals',
-      keys: ['business-inbox', 'chatbot', 'webchat', 'crm', 'business-profile'],
+      keys: ['business-inbox', 'chatbot', 'webchat', 'crm', 'business-profile', 'support-desk'],
     },
     {
       id: 'sell',

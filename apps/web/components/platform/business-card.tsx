@@ -27,6 +27,7 @@ type Draft = {
   maxApiKeys: number | null;
   maxHooks: number | null;
   maxForms: number | null;
+  maxArticles: number | null;
   maxReports: number | null;
   onlinePayments: boolean;
 };
@@ -47,6 +48,7 @@ const draftOf = (v: ConsoleBusinessView): Draft => ({
   maxApiKeys: v.maxApiKeys,
   maxHooks: v.maxHooks,
   maxForms: v.maxForms,
+  maxArticles: v.maxArticles,
   maxReports: v.maxReports,
   onlinePayments: v.onlinePayments,
 });
@@ -253,6 +255,7 @@ export function WorkspaceBusinessCard({
               ['maxProducts', 'Products and services', 'In their catalogue.'],
               ['maxServices', 'Services to book', 'In Bookings.'],
               ['maxMembers', 'Members of the points programme', 'In Loyalty & Feedback.'],
+              ['maxArticles', 'Help articles', 'In Tickets & Help.'],
               ['maxForms', 'Enquiry forms', 'In Integrations.'],
               ['maxApiKeys', 'API keys', 'In Integrations. Each may make 120 requests a minute.'],
               ['maxHooks', 'Addresses that get events', 'In Integrations. Needs webhooks below.'],

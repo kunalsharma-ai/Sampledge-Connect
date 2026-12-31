@@ -77,6 +77,12 @@ const POLICIES = {
   feedback_open: { points: 120, duration: 60 },
   feedback_give: { points: 10, duration: 3600 },
   /** Integrations of a business (docs/business-integrations.md). */
+  ticket_open: { points: 120, duration: 60 },
+  ticket_send: { points: 10, duration: 600 },
+  ticket_file: { points: 30, duration: 600 },
+  ticket_find: { points: 5, duration: 600 },
+  /** One vote for an article a day. */
+  ticket_helped: { points: 1, duration: 86_400 },
   form_open: { points: 120, duration: 60 },
   form_send: { points: 10, duration: 600 },
   business_api: { points: 120, duration: 60 },

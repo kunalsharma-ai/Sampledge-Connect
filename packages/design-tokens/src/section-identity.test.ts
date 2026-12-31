@@ -96,6 +96,7 @@ describe('section identities', () => {
       'catalog',
       'orders',
       'bookings',
+      'support-desk',
       'business-integrations',
       'loyalty',
       'business-reports',
