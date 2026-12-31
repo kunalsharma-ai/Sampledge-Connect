@@ -64,7 +64,7 @@ export const SAM_TERMS: readonly TextSection[] = [
     id: 'messages',
     title: 'Connection requests, messages and status',
     points: [
-      'Someone can send you a message only after one of you sent a connection request and the other accepted it. Following somebody opens no chat. The only exception is a job you applied for, see Jobs.',
+      'Someone can send you a message only after one of you sent a connection request and the other accepted it. A request may carry a greeting that the sender picked from our ready-made list; their own words reach you only after you accept. Following somebody opens no chat. The only exception is a job you applied for, see Jobs.',
       'Messages between members are words, stickers, greeting cards, polls and games. Photos, documents, voice notes and other files cannot be sent, and there are no calls. You can send files only to your panel’s Support Team.',
       'You may share links, phone numbers, email addresses and social media accounts. We check links before they are delivered. A link that is known to be dangerous is taken out of the message, the rest of the message is still sent, and both sides see that a link was removed. For websites we don’t know, we show the real address and ask before it opens.',
       'No check finds every bad link, so never share a password or a one-time code with anybody. You can report a link you don’t trust, and tell us if a link was removed by mistake.',
