@@ -34,20 +34,24 @@ brings the data back.
 
 ## Modules
 
-| Module (feature key)                  | Phase | Status                       |
-| ------------------------------------- | ----- | ---------------------------- |
-| Business Inbox (`business.inbox`)     | 1     | Built (client-inbox engine)  |
-| CRM & Leads (`business.crm`)          | 1     | Built                        |
-| Business profile (`business.profile`) | 1     | Built                        |
-| Broadcasts                            | 2     | Built (docs/broadcasts.md)   |
-| Campaigns                             | 3     | Built (docs/campaigns.md)    |
-| Ads                                   | 3     | Not built, hidden            |
-| Automation                            | 2     | Built (docs/automation.md)   |
-| Chatbot, live support                 | 2     | Built (docs/chatbot.md)      |
-| Website Chat                          | 2     | Built (docs/website-chat.md) |
-| Catalogue & Shop, Orders & payments   | 2     | Built (docs/shop.md)         |
-| Bookings                              | 2     | Built (docs/bookings.md)     |
-| Support tickets, Analytics            | 4     | Not built, hidden            |
+| Module (feature key)                  | Phase | Status                                |
+| ------------------------------------- | ----- | ------------------------------------- |
+| Business Inbox (`business.inbox`)     | 1     | Built (client-inbox engine)           |
+| CRM & Leads (`business.crm`)          | 1     | Built                                 |
+| Business profile (`business.profile`) | 1     | Built                                 |
+| Broadcasts                            | 2     | Built (docs/broadcasts.md)            |
+| Campaigns                             | 3     | Built (docs/campaigns.md)             |
+| Ads                                   | 3     | Not built, hidden                     |
+| Automation                            | 2     | Built (docs/automation.md)            |
+| Chatbot, live support                 | 2     | Built (docs/chatbot.md)               |
+| Website Chat                          | 2     | Built (docs/website-chat.md)          |
+| Catalogue & Shop, Orders & payments   | 2     | Built (docs/shop.md)                  |
+| Bookings                              | 2     | Built (docs/bookings.md)              |
+| Analytics & Reports                   | 3     | Built (docs/business-reports.md)      |
+| Loyalty & Feedback                    | 3     | Built (docs/loyalty.md)               |
+| Integrations                          | 3     | Built (docs/business-integrations.md) |
+| Tickets & Help                        | 3     | Built (docs/support-tickets.md)       |
+| Roles, approvals, activity            | 3     | Built (docs/business-roles.md)        |
 
 Modules that aren't built never appear as menu items or buttons; the console lists them as
 "coming in later releases" and they can't be given yet. `BUSINESS_MODULES` in

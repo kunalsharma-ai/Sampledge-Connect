@@ -418,7 +418,10 @@ function TicketView({
   React.useEffect(load, [load]);
   useBusinessChange(['support'], load);
   const count = t?.messages.length;
-  React.useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [count]);
+  React.useEffect(() => {
+    // In braces: new browsers answer with a promise, which React would take for a clean-up.
+    void end.current?.scrollIntoView({ block: 'end' });
+  }, [count]);
   if (!t) return <StateView state={error ? 'error' : 'loading'} description={error ?? undefined} />;
   const act = async (fn: () => Promise<Ticket>) => {
     setBusy(true);
@@ -479,7 +482,7 @@ function TicketView({
           {t.messages.map((m) =>
             m.kind === 'event' ? (
               <li key={m.id} className="text-center text-meta text-text-subtle">
-                {m.name} {m.text}, {when(m.at)}
+                {m.name}: {m.text}, {when(m.at)}
               </li>
             ) : (
               <li

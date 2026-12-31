@@ -250,15 +250,20 @@ function LevelGrid({
   who,
   disabled,
   onChange,
+  narrow,
 }: {
   allowed: { key: BusinessModuleKey; label: string }[];
   levels: BusinessLevels;
   who: string;
   disabled?: boolean;
   onChange: (l: BusinessLevels) => void;
+  /** In a dialog: two columns at most. */
+  narrow?: boolean;
 }) {
   return (
-    <div className="grid w-full gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
+    <div
+      className={cn('grid w-full gap-x-6 gap-y-1.5 sm:grid-cols-2', !narrow && 'lg:grid-cols-3')}
+    >
       {allowed.map((m) => (
         <label key={m.key} className="flex items-center gap-2 text-meta text-text-muted">
           <span className="min-w-0 flex-1 truncate">{m.label}</span>
@@ -416,7 +421,7 @@ function RoleDialog({
       <Field label="What it is for" htmlFor="r-hint" hint="Optional">
         <Input id="r-hint" maxLength={160} value={hint} onChange={(e) => setHint(e.target.value)} />
       </Field>
-      <LevelGrid allowed={allowed} levels={levels} who="this role" onChange={setLevels} />
+      <LevelGrid narrow allowed={allowed} levels={levels} who="this role" onChange={setLevels} />
     </Ask>
   );
 }

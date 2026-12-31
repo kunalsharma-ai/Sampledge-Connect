@@ -308,7 +308,7 @@ function OneTicket({ id, home }: { id: string; home?: SupportHome }) {
             ))}
             {m.problem ? (
               <Text variant="meta" tone="danger" style={{ marginTop: space.xs }}>
-                {m.problem}
+                The customer was not told: {m.problem}. They see it on the page of the ticket.
               </Text>
             ) : null}
           </Card>

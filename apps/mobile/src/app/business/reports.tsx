@@ -165,10 +165,12 @@ export default function ReportsScreen() {
           </Card>
         ) : null}
         {h?.canManage ? (
-          <SmallButton
-            title="Who changed what"
-            onPress={() => router.push('/business/activity' as Href)}
-          />
+          <View style={{ flexDirection: 'row' }}>
+            <SmallButton
+              title="Who changed what"
+              onPress={() => router.push('/business/activity' as Href)}
+            />
+          </View>
         ) : null}
         {h?.saved.length ? (
           <PillRow label="Saved reports">

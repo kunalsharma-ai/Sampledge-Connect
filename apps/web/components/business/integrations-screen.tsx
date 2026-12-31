@@ -815,6 +815,7 @@ function Keys({ api, home, onHome }: Part) {
                 ['GET /products', 'Products and services with stock'],
                 ['GET /orders', 'Orders with lines and payment'],
                 ['GET /bookings', 'Bookings'],
+                ['GET /tickets', 'Tickets with their status'],
               ] as const
             ).map(([a, b]) => (
               <tr key={a}>

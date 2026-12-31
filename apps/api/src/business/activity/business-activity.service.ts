@@ -88,14 +88,26 @@ export class BusinessActivityService {
   }
 }
 
-const label = (x: unknown): string => {
+/**
+ * What the business itself gave a name: only these are written down by name. Everything else is
+ * about a customer and gets a number at most: the log outlives a contact that is deleted.
+ */
+const OWN =
+  /^[A-Z]+ (access\/roles|integrations\/(keys|hooks|forms|page)|broadcasts(?!\/suppressions)|campaigns|automation\/workflows(?!.*\/(enrol|runs))|chatbots|webchat|shop|bookings\/services|support\/articles)(\/|$)/;
+
+const label = (x: unknown, named: boolean): string => {
   if (!x || typeof x !== 'object') return '';
   const o = x as Record<string, unknown>;
   if (typeof o.number === 'number') return `${o.number}`;
-  for (const k of ['name', 'title', 'code', 'subject'])
+  if (!named) return '';
+  for (const k of ['name', 'title', 'code'])
     if (typeof o[k] === 'string' && o[k]) return (o[k] as string).slice(0, 120);
   return '';
 };
+
+/** The words after a line of the log, from what the server answered or was sent. */
+export const activityAbout = (what: string, answer: unknown, body: unknown) =>
+  what.endsWith('settings') ? '' : label(answer, OWN.test(what)) || label(body, OWN.test(what));
 
 /** Writes a line for every change that went through, wherever in Business it was made. */
 @Injectable()
@@ -117,15 +129,12 @@ export class BusinessActivityInterceptor implements NestInterceptor {
     const module = businessModuleOf(this.reflector, context) ?? null;
     return next.handle().pipe(
       tap((answer) => {
-        // Names of customers stay out: the log outlives a contact that is deleted.
         const whom = req.params.userId;
         const about =
-          module === 'crm' || what.endsWith('settings')
-            ? ''
-            : whom
-              ? ((answer as BusinessAccessView).people?.find((p) => p.userId === whom)
-                  ?.displayName ?? '')
-              : label(answer) || label(req.body);
+          whom && module === null
+            ? ((answer as BusinessAccessView).people?.find((p) => p.userId === whom)?.displayName ??
+              '')
+            : activityAbout(what, answer, req.body);
         void this.activity.wrote(ctx, { module, what, about });
       }),
     );

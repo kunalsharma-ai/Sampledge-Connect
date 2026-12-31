@@ -1,3 +1,4 @@
+import { activityAbout } from '../src/business/activity/business-activity.service.js';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -324,6 +325,14 @@ describe('activity', () => {
     expect(lines).toContain('Sam Sales changed the support settings');
     expect(lines.some((l) => l.includes('changed who has Business Mia Office'))).toBe(true);
     expect(JSON.stringify(page)).not.toContain('Lena');
+    // Only what the business named itself; of customers' records a number at most.
+    const lena = { name: 'Lena', title: 'Lena', code: 'LENA1' };
+    for (const what of Object.keys(BUSINESS_ACTIVITY).filter((k) =>
+      /loyalty|crm|enquiries|suppressions|enrol|runs|orders|tickets|bookings$|bookings\/:/.test(k),
+    ))
+      expect(`${what} ${activityAbout(what, lena, lena)}`).toBe(`${what} `);
+    expect(activityAbout('POST orders', { number: 12, name: 'Lena' }, {})).toBe('12');
+    expect(activityAbout('POST campaigns', { name: 'Spring' }, {})).toBe('Spring');
     const mine = (await as<BusinessActivityPage>(owner, 'GET', '/v1/business/activity?module=support&userId=' + mia.user.userId)).body; // prettier-ignore
     expect(mine.rows.every((r) => r.module === 'support' && r.who.name === 'Mia Office')).toBe(true); // prettier-ignore
   });

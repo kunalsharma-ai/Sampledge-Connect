@@ -1,3 +1,13 @@
+# Progress: Business Stage 3 (branch claude/project-thread-k1zg7d)
+
+Done, server, web and phone, one commit each: 1 reports (Excel, PDF, CSV, by email); 2 loyalty and feedback; 3 enquiry forms, API keys,
+signed events, links page; 4 tickets, help articles, support page, roles with levels, approvals told, activity log. Console limits for
+all. Migrations 237 to 240. Docs: business-reports, loyalty, business-integrations, support-tickets, business-roles.
+Decisions: no named products claimed as connected; customers' names never in the activity log; giving access stays with the owner; an
+answer that could not be sent says so; own roles, forms, keys and settings are web only. Advertisement Manager stays hidden, not built.
+Tests: api business-reports, loyalty, business-integrations, support-tickets.
+Pending: real phones, a real email provider, a webhook to a real outside address.
+
 # Progress: Business Stage 2, bookings (branch claude/project-thread-k1zg7d)
 
 Done, server, web and phone: services with length, places, price, people and own times; opening times and days off; public booking page
