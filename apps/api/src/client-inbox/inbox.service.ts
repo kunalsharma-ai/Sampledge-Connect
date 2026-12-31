@@ -18,6 +18,9 @@ import {
   type InboxPriority,
   type InboxSettings,
   type InboxTimelineItem,
+  type BotReply,
+  type InboxAgents,
+  SetAvailabilitySchema,
 } from '@sampledge/contracts';
 import { AppError, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -44,6 +47,16 @@ import {
 import { OutboxSignal } from './outbox-signal.js';
 import { LINKED_RECORD_RESOLVER, type LinkedRecordResolver } from './linked-records.js';
 import { SafetyService } from '../safety/safety.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { BusinessAccessService } from '../business/business-access.service.js';
+
+/** Used while the chatbot looks after a conversation (docs/chatbot.md). */
+export interface IngestOptions {
+  /** The chatbot answers this one: nobody of the team is waited for. */
+  byBot?: boolean;
+  visitor?: ExternalConversationDoc['visitor'];
+}
+const REOPENS: readonly string[] = ['resolved', 'closed', 'snoozed'];
 
 const isDuplicate = (e: unknown) => e instanceof MongoServerError && e.code === 11000;
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -61,6 +74,8 @@ export class InboxService {
     private readonly worker: OutboxSignal,
     @Inject(LINKED_RECORD_RESOLVER) private readonly resolver: LinkedRecordResolver,
     private readonly safety: SafetyService,
+    private readonly notifications: NotificationsService,
+    private readonly business: BusinessAccessService,
   ) {}
 
   async settings(tenantId: string): Promise<InboxSettings> {
@@ -98,7 +113,9 @@ export class InboxService {
     teamId: string | null,
   ): Promise<string | null> {
     if (!settings.autoAssign || !teamId) return null;
-    const members = settings.teams.find((t) => t.teamId === teamId)?.memberIds ?? [];
+    const team = settings.teams.find((t) => t.teamId === teamId)?.memberIds ?? [];
+    const away = await this.away(tenantId);
+    const members = team.filter((id) => !away.has(id));
     if (!members.length) return null;
     const load = await this.db
       .for(tenantId)
@@ -111,10 +128,322 @@ export class InboxService {
     return [...members].sort((a, b) => (counts.get(a) ?? 0) - (counts.get(b) ?? 0))[0] ?? null;
   }
 
+  // ---------- who is taking chats ----------
+
+  /** People who switched "Taking chats" off. */
+  private async away(tenantId: string): Promise<Set<string>> {
+    const rows = await this.db
+      .for(tenantId)
+      .inbox_agents.find({ available: false }, { projection: { userId: 1 } })
+      .toArray();
+    return new Set(rows.map((r) => r.userId));
+  }
+
+  /** People with the Business Inbox who may see this conversation and are taking chats. */
+  private async free(
+    tenantId: string,
+    c: Pick<ExternalConversationDoc, 'teamId' | 'assigneeId'>,
+  ): Promise<string[]> {
+    const [holders, audience, away] = await Promise.all([
+      this.business.holders(tenantId, 'inbox'),
+      this.access.audience(tenantId, c),
+      this.away(tenantId),
+    ]);
+    return audience.filter((id) => holders.includes(id) && !away.has(id));
+  }
+
+  /** Is anybody there for new chats? */
+  async someoneFree(tenantId: string): Promise<boolean> {
+    return (await this.free(tenantId, { teamId: null, assigneeId: null })).length > 0;
+  }
+
+  async agents(ctx: TenantContext): Promise<InboxAgents> {
+    await this.access.scope(ctx);
+    const t = this.db.for(ctx.tenantId);
+    const [holders, audience, away] = await Promise.all([
+      this.business.holders(ctx.tenantId, 'inbox'),
+      this.access.audience(ctx.tenantId, { teamId: null, assigneeId: null }),
+      this.away(ctx.tenantId),
+    ]);
+    const ids = audience.filter((id) => holders.includes(id));
+    const [users, load] = await Promise.all([
+      t.users
+        .find(
+          { _id: { $in: ids }, status: 'active' },
+          { projection: { displayName: 1, avatarKey: 1, linkedAvatarUrl: 1, tenantId: 1 } },
+        )
+        .toArray(),
+      t.external_conversations
+        .aggregate<{ _id: string; n: number }>([
+          { $match: { assigneeId: { $in: ids }, status: { $in: ['open', 'pending'] } } },
+          { $group: { _id: '$assigneeId', n: { $sum: 1 } } },
+        ])
+        .toArray(),
+    ]);
+    const open = new Map(load.map((x) => [x._id, x.n]));
+    return {
+      me: { available: !away.has(ctx.userId) },
+      agents: users
+        .map((u) => ({
+          userId: u._id,
+          displayName: u.displayName,
+          avatarUrl: u.avatarKey
+            ? `/v1/avatars/${u.tenantId}/${u.avatarKey}`
+            : (u.linkedAvatarUrl ?? null),
+          available: !away.has(u._id),
+          open: open.get(u._id) ?? 0,
+        }))
+        .sort(
+          (a, b) =>
+            Number(b.available) - Number(a.available) || a.displayName.localeCompare(b.displayName),
+        ),
+    };
+  }
+
+  async setAvailable(ctx: TenantContext, body: unknown): Promise<InboxAgents> {
+    const { available } = parse(SetAvailabilitySchema, body);
+    await this.access.scope(ctx);
+    await this.db
+      .for(ctx.tenantId)
+      .inbox_agents.updateOne(
+        { userId: ctx.userId },
+        { $set: { available, updatedAt: new Date() } },
+        { upsert: true },
+      );
+    for (const id of await this.access.audience(ctx.tenantId, { teamId: null, assigneeId: null }))
+      this.access.emitTo(ctx.tenantId, id, { conversationId: '', reason: 'agents' });
+    return this.agents(ctx);
+  }
+
+  private async nameOf(tenantId: string, userId: string) {
+    const u = await this.db
+      .for(tenantId)
+      .users.findOne({ _id: userId }, { projection: { displayName: 1 } });
+    return u?.displayName ?? 'a colleague';
+  }
+
+  /** A client waits: its executive is told, or everybody who is taking chats while it has none. */
+  private async tellWaiting(tenantId: string, c: ExternalConversationDoc, does: string) {
+    const free = await this.free(tenantId, c);
+    const userIds = c.assigneeId ? [c.assigneeId] : free;
+    if (!userIds.length) return;
+    const holders = c.assigneeId ? await this.business.holders(tenantId, 'inbox') : userIds;
+    const t = this.db.for(tenantId);
+    const [client, said] = await Promise.all([
+      t.client_profiles.findOne({ _id: c.clientId }, { projection: { name: 1 } }),
+      t.external_messages
+        .find(
+          { conversationId: c._id, direction: 'inbound' },
+          { sort: { createdAt: -1 }, limit: 2, projection: { text: 1 } },
+        )
+        .toArray(),
+    ]);
+    const name = client?.name ?? 'A visitor';
+    await this.notifications.notifyBusiness(tenantId, {
+      userIds: userIds.filter((id) => holders.includes(id)),
+      actorId: c.clientId,
+      client: { name, does },
+      inboxConversationId: c._id,
+      title: `${name} ${does}`,
+      // What they said themselves, not the chatbot's last words.
+      preview:
+        said
+          .reverse()
+          .map((m) => m.text)
+          .filter(Boolean)
+          .join(' · ') || c.subject,
+    });
+  }
+  private waiting(tenantId: string, c: ExternalConversationDoc, does: string) {
+    void this.tellWaiting(tenantId, c, does).catch((e: Error) =>
+      this.log.warn(`inbox notification failed: ${e.message}`),
+    );
+  }
+
+  // ---------- the chatbot (docs/chatbot.md) ----------
+
+  /** What the chatbot said. `send`: this channel's queue delivers it. */
+  async botSaid(
+    tenantId: string,
+    conversationId: string,
+    r: BotReply,
+    o: { key: string; at?: Date; state: ExternalMessageDoc['deliveryState']; retryAt?: Date },
+  ): Promise<ExternalMessageDoc> {
+    const t = this.db.for(tenantId);
+    const at = o.at ?? new Date();
+    const c = (await t.external_conversations.findOne({ _id: conversationId }))!;
+    let m: ExternalMessageDoc;
+    try {
+      m = await t.external_messages.insertOne({
+        conversationId,
+        connectorId: c.connectorId,
+        direction: 'outbound',
+        text: r.text.slice(0, 8000),
+        attachments: [],
+        authorId: null,
+        accountId: null,
+        externalMessageId: null,
+        clientMessageId: o.key,
+        deliveryState: o.state,
+        error: null,
+        attempts: 0,
+        nextAttemptAt: o.state === 'queued' ? (o.retryAt ?? at) : null,
+        lockedUntil: null,
+        handoffUrl: null,
+        sandboxRequest: null,
+        createdAt: at,
+        sentAt: o.state === 'queued' ? null : at,
+        bot: true,
+        options: r.options,
+        buttonLinks: r.links,
+      });
+    } catch (e) {
+      if (!isDuplicate(e)) throw e;
+      return (await t.external_messages.findOne({ clientMessageId: o.key }))!;
+    }
+    const updated = await t.external_conversations.findOneAndUpdate(
+      { _id: conversationId },
+      {
+        $set: {
+          lastMessage: { direction: 'outbound', preview: preview(r.text), at },
+          updatedAt: new Date(),
+        },
+      },
+      { returnDocument: 'after' },
+    );
+    await this.access.emit(tenantId, updated!, 'message');
+    return m;
+  }
+
+  /** The chatbot hands the conversation to the team: from now on somebody is waiting. */
+  async handover(
+    tenantId: string,
+    id: string,
+    h: { teamId: string | null; priority: InboxPriority; by: string | null; quiet?: boolean },
+  ) {
+    const t = this.db.for(tenantId);
+    const settings = await this.settings(tenantId);
+    const c = await t.external_conversations.findOne({ _id: id });
+    if (!c || c.bot === 'human') return;
+    const now = new Date();
+    const teamId = settings.teams.some((x) => x.teamId === h.teamId) ? h.teamId : c.teamId;
+    const priority = rank(h.priority) > rank(c.priority) ? h.priority : c.priority;
+    const assigneeId =
+      h.by ?? c.assigneeId ?? (await this.pickAssignee(tenantId, settings, teamId));
+    const updated = (await t.external_conversations.findOneAndUpdate(
+      { _id: id },
+      {
+        $set: {
+          bot: 'human',
+          status: 'open',
+          teamId,
+          priority,
+          assigneeId,
+          waitingSince: now,
+          slaDueAt: new Date(now.getTime() + settings.sla[priority] * 60_000),
+          slaBreachedAt: null,
+          awaitingReply: Math.max(1, c.awaitingReply),
+          resolvedAt: null,
+          snoozedUntil: null,
+          updatedAt: now,
+        },
+      },
+      { returnDocument: 'after' },
+    ))!;
+    await this.endBot(updated, 'human');
+    await this.activity(
+      tenantId,
+      id,
+      'handover',
+      h.by,
+      h.by ? 'Took over from the chatbot' : 'The chatbot handed over to the team',
+    );
+    if (assigneeId && assigneeId !== c.assigneeId && !h.by)
+      await this.activity(
+        tenantId,
+        id,
+        'assigned',
+        null,
+        `Auto-assigned to ${await this.nameOf(tenantId, assigneeId)}`,
+      );
+    await this.access.emit(tenantId, updated, 'updated');
+    if (!h.by && !h.quiet) this.waiting(tenantId, updated, 'wants to talk to an executive');
+  }
+
+  /** The chatbot solved it, or nobody answered it any more. */
+  async botFinished(tenantId: string, id: string, why: 'solved' | 'left') {
+    const now = new Date();
+    const updated = await this.db.for(tenantId).external_conversations.findOneAndUpdate(
+      { _id: id, bot: 'bot' },
+      {
+        $set: {
+          bot: 'done',
+          status: why === 'solved' ? 'resolved' : 'closed',
+          resolvedAt: now,
+          updatedAt: now,
+        },
+      },
+      { returnDocument: 'after' },
+    );
+    if (!updated) return;
+    await this.activity(
+      tenantId,
+      id,
+      'bot',
+      null,
+      why === 'solved' ? 'Solved by the chatbot' : 'Closed: no answer to the chatbot',
+    );
+    await this.access.emit(tenantId, updated, 'updated');
+  }
+
+  /** An executive gives the conversation back to the chatbot. */
+  async backToBot(ctx: TenantContext, id: string) {
+    const updated = (await this.db.for(ctx.tenantId).external_conversations.findOneAndUpdate(
+      { _id: id },
+      {
+        $set: {
+          bot: 'bot',
+          status: 'open',
+          awaitingReply: 0,
+          waitingSince: null,
+          slaDueAt: null,
+          snoozedUntil: null,
+          resolvedAt: null,
+          updatedAt: new Date(),
+        },
+      },
+      { returnDocument: 'after' },
+    ))!;
+    await this.activity(ctx.tenantId, id, 'bot', ctx.userId, 'Handed back to the chatbot');
+    await this.access.emit(ctx.tenantId, updated, 'updated');
+  }
+
+  /** The chatbot stops answering this thread. */
+  private async endBot(
+    c: Pick<ExternalConversationDoc, 'tenantId' | 'connectorId' | 'externalThreadId'>,
+    outcome: 'human' | 'solved',
+  ) {
+    await this.db
+      .for(c.tenantId)
+      .chatbot_sessions.updateMany(
+        { connectorId: c.connectorId, threadId: c.externalThreadId, open: true },
+        { $set: { open: false, outcome, wakeAt: null, lastAt: new Date() } },
+      );
+  }
+
+  /** A conversation the caller may see (Live support actions outside this service). */
+  async mine(ctx: TenantContext, id: string): Promise<ExternalConversationDoc> {
+    return (await this.load(ctx, id)).c;
+  }
+
   // ---------- inbound ----------
 
   /** Stores one normalized inbound message. Returns the conversation id, or null for a provider redelivery. */
-  async ingest(connector: ConnectorDoc, m: InboundMessage): Promise<string | null> {
+  async ingest(
+    connector: ConnectorDoc,
+    m: InboundMessage,
+    o: IngestOptions = {},
+  ): Promise<string | null> {
     const tenantId = connector.tenantId;
     const t = this.db.for(tenantId);
     const now = new Date();
@@ -200,6 +529,8 @@ export class InboxService {
           awaitingReply: 0,
           snoozedUntil: null,
           resolvedAt: null,
+          ...(o.byBot ? { bot: 'bot' as const } : {}),
+          ...(o.visitor ? { visitor: o.visitor } : {}),
           createdAt: now,
           updatedAt: now,
         },
@@ -215,14 +546,20 @@ export class InboxService {
         null,
         `New conversation from ${m.from.displayName}`,
       );
-      const assignee = await this.pickAssignee(tenantId, settings, c.teamId);
+      const assignee = o.byBot ? null : await this.pickAssignee(tenantId, settings, c.teamId);
       if (assignee) {
         await t.external_conversations.updateOne(
           { _id: c._id },
           { $set: { assigneeId: assignee } },
         );
         c = { ...c, assigneeId: assignee };
-        await this.activity(tenantId, c._id, 'assigned', null, 'Auto-assigned');
+        await this.activity(
+          tenantId,
+          c._id,
+          'assigned',
+          null,
+          `Auto-assigned to ${await this.nameOf(tenantId, assignee)}`,
+        );
       }
     }
 
@@ -257,7 +594,7 @@ export class InboxService {
     const waitingSince = c.waitingSince ?? now;
     const slaDueAt =
       c.slaDueAt ?? new Date(waitingSince.getTime() + settings.sla[c.priority] * 60_000);
-    const reopened = c.status === 'resolved' || c.status === 'snoozed';
+    const reopened = REOPENS.includes(c.status);
     const updated = await t.external_conversations.findOneAndUpdate(
       { _id: c._id },
       {
@@ -267,8 +604,10 @@ export class InboxService {
             preview: preview(m.text, m.attachments.length),
             at: now,
           },
-          waitingSince,
-          slaDueAt,
+          ...(o.byBot
+            ? { bot: 'bot' as const, waitingSince: null, slaDueAt: null }
+            : { waitingSince, slaDueAt, ...(c.bot ? { bot: 'human' as const } : {}) }),
+          ...(o.visitor ? { visitor: o.visitor } : {}),
           updatedAt: now,
           ...(reopened ? { status: 'open', snoozedUntil: null, resolvedAt: null } : {}),
           ...(c.status === 'pending' ? { status: 'open' } : {}),
@@ -276,7 +615,7 @@ export class InboxService {
             Object.entries(m.replyContext).map(([k, v]) => [`replyContext.${k}`, v]),
           ),
         },
-        $inc: { awaitingReply: 1 },
+        $inc: { awaitingReply: o.byBot ? 0 : 1 },
       },
       { returnDocument: 'after' },
     );
@@ -289,6 +628,9 @@ export class InboxService {
         `Reopened: ${c.status} → open (client replied)`,
       );
     await this.access.emit(tenantId, updated!, 'message');
+    // Once per wait: further messages before somebody answers don't ring again.
+    if (!o.byBot && updated!.awaitingReply === 1)
+      this.waiting(tenantId, updated!, 'wrote to your business');
     return c._id;
   }
 
@@ -303,6 +645,8 @@ export class InboxService {
     const and: Filter<ExternalConversationDoc>[] = [base];
     if (q.status === 'active' || !q.status) and.push({ status: { $in: [...ACTIVE] } });
     else and.push({ status: q.status });
+    if (q.bot === 'only') and.push({ bot: 'bot' });
+    else if (!q.bot && !q.q && !q.clientId) and.push({ bot: { $ne: 'bot' } });
     if (q.assignee === 'me') and.push({ assigneeId: ctx.userId });
     else if (q.assignee === 'unassigned') and.push({ assigneeId: null });
     else if (q.assignee) and.push({ assigneeId: q.assignee });
@@ -347,15 +691,18 @@ export class InboxService {
     docs = [];
 
     const activeBase = {
-      $and: [base, { status: { $in: [...ACTIVE] } }],
+      $and: [base, { status: { $in: [...ACTIVE] } }, { bot: { $ne: 'bot' } }],
     } as Filter<ExternalConversationDoc>;
-    const [mine, unassigned, active, breached] = await Promise.all([
+    const [mine, unassigned, active, breached, bot] = await Promise.all([
       t.external_conversations.countDocuments({ $and: [activeBase, { assigneeId: ctx.userId }] }),
       t.external_conversations.countDocuments({ $and: [activeBase, { assigneeId: null }] }),
       t.external_conversations.countDocuments(activeBase),
       t.external_conversations.countDocuments({ $and: [activeBase, { slaDueAt: { $lte: now } }] }),
+      t.external_conversations.countDocuments({
+        $and: [base, { bot: 'bot', status: { $in: [...ACTIVE] } }],
+      } as Filter<ExternalConversationDoc>),
     ]);
-    return { items, counts: { mine, unassigned, active, breached } };
+    return { items, counts: { mine, unassigned, active, breached, bot } };
   }
 
   private async hydrate(
@@ -467,6 +814,8 @@ export class InboxService {
     const now = new Date();
     let state: ExternalMessageDoc['deliveryState'] = 'queued';
     let handoffUrl: string | null = null;
+    // The visitor's browser fetches it: there is nobody to send it to.
+    if (c.provider === 'website') state = 'sent';
     if (CONNECTOR_CATALOG[c.provider].mode === 'handoff') {
       const account = c.accountId ? await t.external_accounts.findOne({ _id: c.accountId }) : null;
       const r = await adapter.send(req.text, {
@@ -503,7 +852,7 @@ export class InboxService {
         handoffUrl,
         sandboxRequest: null,
         createdAt: now,
-        sentAt: null,
+        sentAt: state === 'sent' ? now : null,
       });
     } catch (e) {
       if (!isDuplicate(e)) throw e;
@@ -518,7 +867,10 @@ export class InboxService {
       waitingSince: null,
       slaDueAt: null,
       updatedAt: now,
-      ...(c.status === 'snoozed' ? { status: 'open' as const, snoozedUntil: null } : {}),
+      ...(REOPENS.includes(c.status)
+        ? { status: 'open' as const, snoozedUntil: null, resolvedAt: null }
+        : {}),
+      ...(c.bot ? { bot: 'human' as const } : {}),
       ...(c.assigneeId ? {} : { assigneeId: ctx.userId }),
     };
     if (!c.firstResponseAt) {
@@ -530,6 +882,10 @@ export class InboxService {
       { $set: set },
       { returnDocument: 'after' },
     );
+    if (c.bot === 'bot') {
+      await this.endBot(c, 'human');
+      await this.activity(ctx.tenantId, id, 'handover', ctx.userId, 'Took over from the chatbot');
+    }
     if (!c.assigneeId)
       await this.activity(
         ctx.tenantId,
@@ -631,7 +987,14 @@ export class InboxService {
       if (req.assigneeId && !(await this.isAgent(ctx.tenantId, req.assigneeId)))
         throw new AppError('VALIDATION_FAILED', 'Assignee must be a member of this organization');
       set.assigneeId = req.assigneeId;
-      acts.push(req.assigneeId ? ['assigned', `Assigned`] : ['unassigned', 'Unassigned']);
+      acts.push(
+        req.assigneeId
+          ? [
+              'assigned',
+              `${c.assigneeId ? 'Handed over' : 'Assigned'} to ${await this.nameOf(ctx.tenantId, req.assigneeId)}`,
+            ]
+          : ['unassigned', 'Unassigned'],
+      );
     }
     if (req.teamId !== undefined && req.teamId !== c.teamId) {
       const team = req.teamId ? settings.teams.find((x) => x.teamId === req.teamId) : null;
@@ -660,12 +1023,17 @@ export class InboxService {
           throw new AppError('VALIDATION_FAILED', 'Snoozing needs a future snoozedUntil');
         set.snoozedUntil = new Date(req.snoozedUntil);
       } else set.snoozedUntil = null;
-      if (req.status === 'resolved') {
-        set.resolvedAt = now;
+      const over = req.status === 'resolved' || req.status === 'closed';
+      if (over) {
+        set.resolvedAt = c.resolvedAt ?? now;
+        if (c.bot) set.bot = 'done';
         set.slaDueAt = null;
         set.waitingSince = null;
         set.awaitingReply = 0;
-      } else if (c.status === 'resolved') set.resolvedAt = null;
+      } else if (c.status === 'resolved' || c.status === 'closed') {
+        set.resolvedAt = null;
+        if (c.bot === 'done') set.bot = 'human';
+      }
       acts.push(['status_changed', `Status: ${c.status} → ${req.status}`]);
     }
     const updated = await t.external_conversations.findOneAndUpdate(
@@ -673,11 +1041,22 @@ export class InboxService {
       { $set: set },
       { returnDocument: 'after' },
     );
+    if (set.bot === 'done') await this.endBot(c, 'solved');
     for (const [kind, summary] of acts)
       await this.activity(ctx.tenantId, id, kind, ctx.userId, summary);
     await this.access.emit(ctx.tenantId, updated!, 'updated');
     if (set.teamId !== undefined || set.assigneeId !== undefined)
       await this.access.emit(ctx.tenantId, c, 'updated');
+    if (set.assigneeId && set.assigneeId !== ctx.userId)
+      void this.notifications
+        .notifyBusiness(ctx.tenantId, {
+          userIds: [set.assigneeId],
+          actorId: ctx.userId,
+          inboxConversationId: id,
+          title: 'A conversation was assigned to you',
+          preview: updated!.lastMessage?.preview ?? updated!.subject,
+        })
+        .catch((e: Error) => this.log.warn(`assignment notification failed: ${e.message}`));
     return this.detail(ctx, id);
   }
 
@@ -728,7 +1107,7 @@ export class InboxService {
               }
             : {}),
           ...(to ? { assigneeId: to } : {}),
-          status: c.status === 'resolved' || c.status === 'snoozed' ? 'open' : c.status,
+          status: REOPENS.includes(c.status) ? 'open' : c.status,
           updatedAt: now,
         },
       },

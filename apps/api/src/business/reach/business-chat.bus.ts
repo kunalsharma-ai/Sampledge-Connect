@@ -12,6 +12,8 @@ export type BusinessChatEvent =
       at: Date;
       /** They pressed an answer button instead of writing. */
       answer: boolean;
+      /** The choice of the business's chatbot they pressed. */
+      option?: string;
     }
   | { type: 'seen'; businessId: string; userId: string; upTo: number; read: boolean };
 
@@ -42,6 +44,11 @@ export class BusinessChatBus {
         if (this.chains.get(key) === next) this.chains.delete(key);
       });
     this.chains.set(key, next);
+  }
+
+  /** Everything this person did so far has been handled. */
+  async settled(businessId: string, userId: string): Promise<void> {
+    await this.chains.get(`${businessId}:${userId}`);
   }
 
   /** Tests: wait until every event so far has been handled. */

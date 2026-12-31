@@ -22,6 +22,7 @@ export const CONNECTOR_PROVIDERS = [
   'signal',
   'imessage',
   'sampconnect',
+  'website',
 ] as const;
 export const ConnectorProviderSchema = z.enum(CONNECTOR_PROVIDERS);
 export type ConnectorProvider = z.infer<typeof ConnectorProviderSchema>;

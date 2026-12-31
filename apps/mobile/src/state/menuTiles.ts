@@ -81,6 +81,8 @@ export const TILE_LOOK: Record<string, string> = {
   campaigns: 'campaigns',
   broadcasts: 'broadcasts',
   automation: 'automation',
+  chatbot: 'chatbot',
+  webchat: 'webchat',
   'business-profile': 'business-profile',
 };
 
@@ -124,6 +126,22 @@ const BUSINESS_TILES: (Omit<MenuTile, 'account'> & { module: BusinessModuleKey }
     icon: 'git-branch',
     section: 'settings',
     href: '/business/automation' as Href,
+  },
+  {
+    module: 'chatbot',
+    key: 'chatbot',
+    title: 'Chatbot',
+    icon: 'hardware-chip',
+    section: 'messages',
+    href: '/business/chatbot' as Href,
+  },
+  {
+    module: 'webchat',
+    key: 'webchat',
+    title: 'Website Chat',
+    icon: 'globe',
+    section: 'network',
+    href: '/business/webchat' as Href,
   },
   {
     module: 'profile',

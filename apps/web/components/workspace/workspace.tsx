@@ -42,6 +42,8 @@ import {
   BusinessProfileScreen,
   BroadcastsScreen,
   AutomationScreen,
+  ChatbotScreen,
+  WebchatScreen,
   CampaignsScreen,
   TeamStatusScreen,
   VaultScreen,
@@ -589,6 +591,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // Business (docs/business.md): only people the owner gave a seat see its entries.
   const business = useLoadBusinessMe(!network);
   // CRM contact to open after "Open in CRM" in the Business Inbox.
+  const [inboxFocus, setInboxFocus] = React.useState<string | null>(null);
   const [crmFocus, setCrmFocus] = React.useState<string | null>(null);
   // Business → Campaigns opens a broadcast or workflow in its own screen.
   const [broadcastFocus, setBroadcastFocus] = React.useState<string | null>(null);
@@ -1404,6 +1407,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
       return openVault(n.kind, n.messageId);
     // Business → Automation "Notify the team" (docs/automation.md): opens the CRM contact.
     if (n.kind === 'business_alert') {
+      // Live support: somebody waits for an executive, or a chat was given to this person.
+      if (n.inboxConversationId) {
+        setInboxFocus(n.inboxConversationId);
+        return setModule('business-inbox');
+      }
       if (n.crmContactId) setCrmFocus(n.crmContactId);
       return setModule('crm');
     }
@@ -1667,6 +1675,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         postId: str('postId'),
         statusId: str('statusId'),
         crmContactId: str('crmContactId'),
+        inboxConversationId: str('inboxConversationId'),
         calendarEventId: str('calendarEventId'),
         calendarDate: str('calendarDate'),
         preview: '',
@@ -3076,6 +3085,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             me={me}
                             directory={directory}
                             role={session!.user.role}
+                            focusId={inboxFocus}
+                            onFocusHandled={() => setInboxFocus(null)}
                             onOpenCrmContact={
                               business.modules.includes('crm')
                                 ? (id) => {
@@ -3120,6 +3131,22 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     setCrmFocus(id);
                                     setModule('crm');
                                   }
+                                : undefined
+                            }
+                          />
+                        ) : module === 'chatbot' && navModules.some((m) => m.id === module) ? (
+                          <ChatbotScreen
+                            onOpenWebsites={
+                              business.modules.includes('webchat')
+                                ? () => setModule('webchat')
+                                : undefined
+                            }
+                          />
+                        ) : module === 'webchat' && navModules.some((m) => m.id === module) ? (
+                          <WebchatScreen
+                            onOpenChatbots={
+                              business.modules.includes('chatbot')
+                                ? () => setModule('chatbot')
                                 : undefined
                             }
                           />

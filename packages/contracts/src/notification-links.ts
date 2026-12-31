@@ -40,6 +40,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['approval', 'approvalId'],
   ['rec', 'callRecordId'],
   ['crm', 'crmContactId'],
+  ['inbox', 'inboxConversationId'],
   ['note', 'knowledgeId'],
   ['project', 'projectId'],
   ['board', 'boardId'],
@@ -87,6 +88,7 @@ export function notificationLink(data: NotificationTarget): string {
   set('approval', 'approvalId');
   set('rec', 'callRecordId');
   set('crm', 'crmContactId');
+  set('inbox', 'inboxConversationId');
   set('note', 'knowledgeId');
   set('project', 'projectId');
   set('board', 'boardId');
@@ -183,6 +185,7 @@ export function notificationTargetOf(
         | 'approvalId'
         | 'callRecordId'
         | 'crmContactId'
+        | 'inboxConversationId'
         | 'knowledgeId'
         | 'projectId'
         | 'boardId'
@@ -225,6 +228,7 @@ export function notificationTargetOf(
     'approvalId',
     'callRecordId',
     'crmContactId',
+    'inboxConversationId',
     'knowledgeId',
     'projectId',
     'boardId',

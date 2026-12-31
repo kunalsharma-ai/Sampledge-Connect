@@ -53,6 +53,8 @@ const conv = (over: Partial<InboxConversation> = {}): InboxConversation => ({
   awaitingReply: 1,
   unread: true,
   snoozedUntil: null,
+  bot: null,
+  visitor: null,
   createdAt: AT,
   updatedAt: AT,
   ...over,
@@ -75,6 +77,8 @@ const inbound = (text: string, at = AT): InboxMessage => ({
   sandboxRequest: null,
   createdAt: at,
   sentAt: null,
+  bot: false,
+  options: [],
 });
 
 /** A fake inbox server: replies, notes, field changes and read marks, with refusals on demand. */
@@ -120,6 +124,7 @@ async function setup() {
           unassigned: 0,
           active: 1,
           breached: 0,
+          bot: 0,
         },
       };
       return l;

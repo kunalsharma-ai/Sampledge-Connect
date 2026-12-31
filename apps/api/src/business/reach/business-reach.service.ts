@@ -9,6 +9,7 @@ import {
   SetBusinessAllowSchema,
   SetBusinessSubscriptionSchema,
   businessMessageOf,
+  type BotReply,
   type BusinessButton,
   type BusinessMessage,
   type BusinessMessagePreferences,
@@ -24,7 +25,7 @@ import { InboxService } from '../../client-inbox/inbox.service.js';
 import { notFound, parse } from '../../common/errors.js';
 import type { TenantContext } from '../../common/tenant-context.js';
 import { newWebhookKey } from '../../connectors/connectors.service.js';
-import { ProviderError } from '../../connectors/adapters/index.js';
+import { ProviderError, type InboundMessage } from '../../connectors/adapters/index.js';
 import { ConversationsService } from '../../conversations/conversations.service.js';
 import type {
   BusinessSubscriberDoc,
@@ -85,6 +86,9 @@ const OPEN = ['everyone', 'members'];
 export class BusinessReachService implements OnModuleInit {
   private readonly log = new Logger('BusinessReach');
   private listener: ((e: ReachEvent) => Promise<void>) | null = null;
+  private inbound:
+    ((connector: ConnectorDoc, m: InboundMessage, option?: string) => Promise<unknown>) | null =
+    null;
   private readonly accounts = new Map<string, string>();
 
   constructor(
@@ -104,6 +108,10 @@ export class BusinessReachService implements OnModuleInit {
 
   listen(fn: (e: ReachEvent) => Promise<void>) {
     this.listener = fn;
+  }
+  /** Who takes what people write: the support desk, with its chatbot (docs/chatbot.md). */
+  onInbound(fn: NonNullable<BusinessReachService['inbound']>) {
+    this.inbound = fn;
   }
   private async tell(e: ReachEvent) {
     await this.listener?.(e);
@@ -179,7 +187,7 @@ export class BusinessReachService implements OnModuleInit {
   }
 
   /** The channel of the Business Inbox that shows these chats. */
-  private async connector(tenantId: string): Promise<ConnectorDoc> {
+  async connector(tenantId: string): Promise<ConnectorDoc> {
     const t = this.db.for(tenantId);
     const found = await t.connectors.findOne({ provider: 'sampconnect', deletedAt: null });
     if (found) return found;
@@ -514,7 +522,7 @@ export class BusinessReachService implements OnModuleInit {
     personId: string,
     key: string,
     text: string,
-    business: Omit<BusinessMessage, 'name'> | null,
+    business: (Omit<BusinessMessage, 'name' | 'bot'> & { bot?: boolean }) | null,
   ) {
     const [account, name, { tenantId: netId, workspaceId }] = await Promise.all([
       this.account(tenantId),
@@ -542,6 +550,7 @@ export class BusinessReachService implements OnModuleInit {
           buttons: [],
           picked: null,
           reminder: false,
+          bot: false,
         }),
         name,
       },
@@ -597,21 +606,118 @@ export class BusinessReachService implements OnModuleInit {
     );
   }
 
-  /** An agent's reply from the Business Inbox. */
-  async reply(tenantId: string, personId: string, key: string, text: string): Promise<string> {
-    const net = await this.network.scoped();
-    const [account, s] = await Promise.all([
+  /** The chat of a person with the business, made when it is not there yet. */
+  async chatWith(tenantId: string, personId: string) {
+    const [account, name, { tenantId: netId, workspaceId }] = await Promise.all([
       this.account(tenantId),
-      net.business_subscribers.findOne({ businessId: tenantId, userId: personId }),
+      this.businessName(tenantId),
+      this.network.get(),
     ]);
-    if (s?.stopped && !(s.wroteAt && s.stoppedAt && s.wroteAt > s.stoppedAt))
+    return this.conversations.ensureBusinessDm(
+      {
+        tenantId: netId,
+        userId: account,
+        workspaceId,
+        role: 'guest',
+        sessionId: 'business',
+        deviceId: 'server',
+      },
+      personId,
+      { businessId: tenantId, name },
+    );
+  }
+
+  /** The person writes from the chat on the business's website (docs/website-chat.md). */
+  async writeAs(
+    tenantId: string,
+    personId: string,
+    m: { clientMessageId: string; text: string; option?: string },
+  ) {
+    const [c, { tenantId: netId, workspaceId }] = await Promise.all([
+      this.chatWith(tenantId, personId),
+      this.network.get(),
+    ]);
+    await this.messages.send(
+      {
+        tenantId: netId,
+        workspaceId,
+        userId: personId,
+        role: 'member',
+        sessionId: 'webchat',
+        deviceId: 'server',
+      },
+      { conversationId: c._id, clientMessageId: m.clientMessageId, content: { text: m.text } },
+      m.option ? { answer: { option: m.option } } : {},
+    );
+    await this.bus.settled(tenantId, personId);
+  }
+
+  /** They wrote to the business elsewhere, so it may answer them here. */
+  async wrote(tenantId: string, personId: string) {
+    await this.subscriber(tenantId, personId, { wroteAt: new Date() });
+  }
+
+  /** Do they still want messages of this business? */
+  async stoppedBy(tenantId: string, personId: string): Promise<boolean> {
+    const net = await this.network.scoped();
+    const s = await net.business_subscribers.findOne({ businessId: tenantId, userId: personId });
+    return !!s?.stopped && !(s.wroteAt && s.stoppedAt && s.wroteAt > s.stoppedAt);
+  }
+
+  /** An agent's reply from the Business Inbox, or the chatbot's with its links and choices. */
+  async reply(
+    tenantId: string,
+    personId: string,
+    key: string,
+    text: string,
+    bot?: Pick<BotReply, 'links' | 'options'>,
+  ): Promise<string> {
+    const [account, stopped] = await Promise.all([
+      this.account(tenantId),
+      this.stoppedBy(tenantId, personId),
+    ]);
+    if (stopped)
       throw new ProviderError('This person stopped messages from your business', 'fatal');
     try {
       await this.contacts.assertCanMessage(await this.network.id(), account, personId);
     } catch {
       throw new ProviderError('This person can’t be written to', 'fatal');
     }
-    return (await this.post(tenantId, personId, `reply:${key}`, text, null))._id;
+    const buttons: BusinessButton[] = bot
+      ? [
+          ...bot.links.map((l, i) => ({
+            id: `link${i}`,
+            kind: 'url' as const,
+            label: l.label,
+            value: l.url,
+          })),
+          ...bot.options.map((o) => ({
+            id: o.id,
+            kind: 'reply' as const,
+            label: o.label,
+            value: '',
+          })),
+        ]
+      : [];
+    return (
+      await this.post(
+        tenantId,
+        personId,
+        `reply:${key}`,
+        text,
+        bot
+          ? {
+              purpose: null,
+              title: null,
+              footer: null,
+              buttons,
+              picked: null,
+              reminder: false,
+              bot: true,
+            }
+          : null,
+      )
+    )._id;
   }
 
   // ─── what people do ─────────────────────────────────────────────────────
@@ -621,8 +727,8 @@ export class BusinessReachService implements OnModuleInit {
     if (e.type === 'seen')
       return this.tell({ type: 'seen', businessId, userId, upTo: e.upTo, read: e.read });
     await this.subscriber(businessId, userId, { wroteAt: e.at });
-    if (e.answer) return; // told by press()
-    if (STOP_RE.test(e.text)) {
+    if (e.answer && !e.option) return; // told by press()
+    if (!e.option && STOP_RE.test(e.text)) {
       await this.setState(businessId, userId, { stopped: true });
       await this.post(
         businessId,
@@ -634,8 +740,9 @@ export class BusinessReachService implements OnModuleInit {
       return;
     }
     const { name, handle } = await this.person(userId);
-    await this.tell({ type: 'replied', businessId, userId, name });
-    await this.inbox.ingest(await this.connector(businessId), {
+    if (!e.option) await this.tell({ type: 'replied', businessId, userId, name });
+    const connector = await this.connector(businessId);
+    const m: InboundMessage = {
       externalMessageId: e.messageId,
       externalThreadId: userId,
       replyContext: {},
@@ -643,11 +750,13 @@ export class BusinessReachService implements OnModuleInit {
       text: e.text,
       attachments: [],
       sentAt: e.at,
-    });
+    };
+    if (this.inbound) await this.inbound(connector, m, e.option);
+    else await this.inbox.ingest(connector, m);
   }
 
   /** Who wrote: they sent it in their own name, as in any chat. */
-  private async person(userId: string) {
+  async person(userId: string) {
     const net = await this.network.scoped();
     const p = await net.network_profiles.findOne(
       { userId },
@@ -664,7 +773,7 @@ export class BusinessReachService implements OnModuleInit {
   }
 
   /** The person's SampConnect account: signed in with it, or the one linked to a work account. */
-  private async personOf(ctx: TenantContext): Promise<string> {
+  async personOf(ctx: TenantContext): Promise<string> {
     if (await this.network.isNetwork(ctx.tenantId)) return ctx.userId;
     const id = await this.networkId(ctx.tenantId, ctx.userId);
     if (!id) throw notFound('SampConnect account');
@@ -700,12 +809,13 @@ export class BusinessReachService implements OnModuleInit {
           content: { text: button.label },
           replyToMessageId: messageId,
         },
-        { quiet: true, answer: true },
+        { quiet: true, answer: b!.bot ? { option: buttonId } : true },
       );
     if (!(await this.messages.pickBusinessButton(ctx.tenantId, messageId, buttonId))) {
       const now = await net.messages.findOne({ _id: messageId });
       return { picked: (now && businessMessageOf(now)?.picked) ?? buttonId };
     }
+    if (b!.bot) return { picked: buttonId };
     if (button.kind === 'reply')
       await this.tell({
         type: 'answered',

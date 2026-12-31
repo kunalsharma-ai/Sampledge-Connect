@@ -89,6 +89,7 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   ...(n.approvalId ? { approvalId: n.approvalId } : {}),
   ...(n.callRecordId ? { callRecordId: n.callRecordId } : {}),
   ...(n.crmContactId ? { crmContactId: n.crmContactId } : {}),
+  ...(n.inboxConversationId ? { inboxConversationId: n.inboxConversationId } : {}),
   ...(n.knowledgeId ? { knowledgeId: n.knowledgeId } : {}),
   ...(n.projectId ? { projectId: n.projectId } : {}),
   ...(n.boardId ? { boardId: n.boardId } : {}),
@@ -1360,8 +1361,12 @@ export class NotificationsService {
     tenantId: string,
     input: {
       userIds: string[];
+      /** The person of the team, or the client (`client`) who did it. */
       actorId: string;
-      contactId: string;
+      /** Said as "<name> <does>" everywhere. */
+      client?: { name: string; does: string };
+      contactId?: string;
+      inboxConversationId?: string;
       title: string;
       preview: string;
     },
@@ -1369,6 +1374,10 @@ export class NotificationsService {
     const t = this.db.for(tenantId);
     const preview = input.preview.replace(/\s+/g, ' ').trim().slice(0, NOTIFICATION_PREVIEW_LENGTH);
     const now = new Date();
+    const about = {
+      ...(input.contactId ? { crmContactId: input.contactId } : {}),
+      ...(input.inboxConversationId ? { inboxConversationId: input.inboxConversationId } : {}),
+    };
     for (const userId of [...new Set(input.userIds)]) {
       const d = await t.notifications.insertOne({
         userId,
@@ -1376,7 +1385,12 @@ export class NotificationsService {
         conversationId: null,
         messageId: newId(),
         actorId: input.actorId,
-        crmContactId: input.contactId,
+        ...(input.client
+          ? { actorName: input.client.name, headline: input.client.does }
+          : input.inboxConversationId
+            ? { headline: 'gave you a conversation' }
+            : {}),
+        ...about,
         preview,
         createdAt: now,
         readAt: null,
@@ -1388,7 +1402,7 @@ export class NotificationsService {
         notificationId: d._id,
         messageId: d.messageId,
         actorId: input.actorId,
-        crmContactId: input.contactId,
+        ...about,
       }).catch((e) => this.log.warn(`business push failed: ${String(e)}`));
     }
   }

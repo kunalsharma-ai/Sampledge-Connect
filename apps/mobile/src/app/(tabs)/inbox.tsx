@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
-import { tenantCan, type ConnectorProvider } from '@sampledge/contracts';
+import { tenantCan, type ConnectorProvider, type InboxAgents } from '@sampledge/contracts';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
+  Switch,
   TextInput,
   View,
 } from 'react-native';
@@ -26,6 +27,51 @@ import { FeatureHelp } from '../../components/FeatureHelp';
 import { BackToConnect } from '../../ui/AppHeader';
 import { withSection } from '../../ui/section';
 import { EmptyIcon } from '../../components/AnimatedLogo';
+
+/** On: you are told about people waiting for an executive (docs/client-inbox.md → Live support). */
+function TakingChats() {
+  const { theme } = useTheme();
+  const c = theme.colors;
+  const { engine } = useWorkspace();
+  const { engineState } = useApp();
+  const [team, setTeam] = useState<InboxAgents | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const offline = engineState?.connectivity === 'offline';
+  useEffect(() => {
+    if (offline) return;
+    const load = () =>
+      void engine.inboxLoad<InboxAgents>('/v1/inbox/agents').then(
+        (v) => v && setTeam(v),
+        () => undefined,
+      );
+    load();
+    return engine.events.on('inbox', (e) => !e?.conversationId && load());
+  }, [engine, offline]);
+  if (!team) return null;
+  const others = team.agents.filter((a) => a.available).length;
+  return (
+    <View style={[styles.taking, { borderColor: c.border, backgroundColor: c.surface }]}>
+      <View style={{ flex: 1 }}>
+        <Text variant="label">{team.me.available ? 'Taking chats' : 'Not taking chats'}</Text>
+        <Text variant="meta" tone={error ? 'danger' : 'muted'}>
+          {error ?? `${others} ${others === 1 ? 'person is' : 'people are'} taking chats now`}
+        </Text>
+      </View>
+      <Switch
+        value={team.me.available}
+        disabled={offline}
+        accessibilityLabel="Taking chats"
+        trackColor={{ true: c.accent, false: c.border }}
+        onValueChange={(available) => {
+          setError(null);
+          engine
+            .inboxServer<InboxAgents>('PUT', '/v1/inbox/agents/me', { available })
+            .then(setTeam, (e: Error) => setError(e.message));
+        }}
+      />
+    </View>
+  );
+}
 
 /**
  * The Client Inbox: every client conversation from every connected channel (Telegram, Teams,
@@ -80,7 +126,9 @@ function Inbox() {
             ? counts.active
             : v === 'breached'
               ? counts.breached
-              : undefined;
+              : v === 'bot'
+                ? counts.bot
+                : undefined;
 
   return (
     <Screen>
@@ -127,6 +175,7 @@ function Inbox() {
         </View>
       </View>
       <ConnectivityBanner />
+      <TakingChats />
       <View style={[styles.search, { backgroundColor: c.surfaceRaised, borderColor: c.border }]}>
         <Ionicons name="search" size={16} color={c.textSubtle} />
         <TextInput
@@ -287,6 +336,17 @@ function Inbox() {
 }
 
 const styles = StyleSheet.create({
+  taking: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    marginHorizontal: space.lg,
+    marginBottom: space.sm,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderWidth: 1,
+    borderRadius: radius.lg,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

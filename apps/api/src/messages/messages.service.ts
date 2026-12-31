@@ -127,7 +127,8 @@ export class MessagesService {
     input: unknown,
     opts: {
       quiet?: boolean;
-      /** They pressed a button of a business message. */ answer?: true;
+      /** They pressed a button of a business message; `option`: a choice of its chatbot. */
+      answer?: true | { option: string };
     } = {},
   ): Promise<SendMessageAck> {
     const req = parse(SendMessageRequestSchema, input);
@@ -440,6 +441,7 @@ export class MessagesService {
         text: doc.content.text,
         at: doc.createdAt,
         answer: !!opts.answer,
+        ...(typeof opts.answer === 'object' ? { option: opts.answer.option } : {}),
       });
     // A birthday card in a DM counts as wishing them (Home and bell clear everywhere).
     const other = conversation.dmKey?.split(':').find((id) => id !== ctx.userId);

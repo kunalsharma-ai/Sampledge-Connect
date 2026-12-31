@@ -1,3 +1,13 @@
+import { ChatbotsService } from './business/support/chatbots.service.js';
+import { SupportDesk } from './business/support/support-desk.service.js';
+import { WebchatService } from './business/support/webchat.service.js';
+import {
+  BusinessChatLinkController,
+  ChatbotsController,
+  LiveSupportController,
+  WebchatAdminController,
+  WebchatPublicController,
+} from './business/support/support.controller.js';
 import { BusinessChatBus } from './business/reach/business-chat.bus.js';
 import { BusinessReachService } from './business/reach/business-reach.service.js';
 import { BusinessReachController } from './business/reach/business-reach.controller.js';
@@ -794,6 +804,11 @@ export class AppModule {
         BusinessProfileController,
         CrmController,
         BusinessReachController,
+        BusinessChatLinkController,
+        ChatbotsController,
+        LiveSupportController,
+        WebchatAdminController,
+        WebchatPublicController,
         BroadcastsController,
         MarketingPublicController,
         AutomationController,
@@ -1073,6 +1088,9 @@ export class AppModule {
         CrmService,
         BusinessChatBus,
         BusinessReachService,
+        SupportDesk,
+        ChatbotsService,
+        WebchatService,
         MarketingService,
         MarketingSender,
         AutomationBus,

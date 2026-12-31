@@ -16,6 +16,9 @@ type Draft = {
   maxSeats: number | null;
   dailyMessages: number | null;
   reachEveryone: boolean;
+  maxChatbots: number | null;
+  maxWebsites: number | null;
+  webChatsPerDay: number | null;
 };
 const draftOf = (v: ConsoleBusinessView): Draft => ({
   enabled: v.enabled,
@@ -23,6 +26,9 @@ const draftOf = (v: ConsoleBusinessView): Draft => ({
   maxSeats: v.maxSeats,
   dailyMessages: v.dailyMessages,
   reachEveryone: v.reachEveryone,
+  maxChatbots: v.maxChatbots,
+  maxWebsites: v.maxWebsites,
+  webChatsPerDay: v.webChatsPerDay,
 });
 
 /**
@@ -212,6 +218,42 @@ export function WorkspaceBusinessCard({
             className="w-40"
           />
         </Field>
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          {(
+            [
+              ['maxChatbots', 'Chatbots', 'How many they can make.'],
+              ['maxWebsites', 'Websites with chat', 'How many chat buttons they can have.'],
+              ['webChatsPerDay', 'New website chats a day', 'Chats already going on continue.'],
+            ] as const
+          ).map(([key, label, hint]) => (
+            <Field
+              key={key}
+              label={label}
+              htmlFor={`biz-${key}`}
+              hint={`${hint} Empty for no limit.`}
+            >
+              <Input
+                id={`biz-${key}`}
+                type="number"
+                min={0}
+                placeholder="No limit"
+                disabled={!canEdit || !draft.enabled}
+                value={draft[key] ?? ''}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    [key]:
+                      e.target.value.trim() === ''
+                        ? null
+                        : Math.max(0, Math.floor(Number(e.target.value) || 0)),
+                  })
+                }
+                className="w-32"
+              />
+            </Field>
+          ))}
+        </div>
 
         <label className="flex items-start gap-3">
           <input

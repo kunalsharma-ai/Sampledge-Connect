@@ -30,6 +30,13 @@ import type {
   JobSettings,
   LearnBookInput,
 } from '@sampledge/contracts';
+import type {
+  BotFlow,
+  BotReply,
+  BotState,
+  BotStatus,
+  WebchatSettings,
+} from '@sampledge/contracts';
 import type { CreativeMessage } from '@sampledge/contracts';
 import type { ReadyGroupId } from '@sampledge/contracts';
 import type { AvatarStickerMessage } from '@sampledge/contracts';
@@ -199,6 +206,12 @@ export interface TenantDoc {
     renewedAt?: Date | null;
   } | null;
   /** Console: what this workspace may do on the SampConnect channel (docs/broadcasts.md). */
+  /** Business: chatbots, websites and website chats a day the Console allows. */
+  businessSupport?: {
+    maxChatbots: number | null;
+    maxWebsites: number | null;
+    webChatsPerDay: number | null;
+  };
   businessReach?: { dailyMessages: number | null; everyone: boolean };
 }
 
@@ -1259,6 +1272,7 @@ export interface NotificationDoc extends TenantOwned {
   /** Call note follow-up reminders: the call record to open. */
   callRecordId?: string | null;
   crmContactId?: string | null;
+  inboxConversationId?: string | null;
   /** Knowledge Hub: the note, page or notebook to open. */
   knowledgeId?: string | null;
   /** Work sections: the project, task board or application to open. */
@@ -2222,7 +2236,7 @@ export interface ExternalConversationDoc extends TenantOwned {
   clientId: string;
   accountId: string | null;
   subject: string;
-  status: 'open' | 'pending' | 'snoozed' | 'resolved';
+  status: 'open' | 'pending' | 'snoozed' | 'resolved' | 'closed';
   priority: 'low' | 'normal' | 'high' | 'urgent';
   assigneeId: string | null;
   teamId: string | null;
@@ -2242,6 +2256,15 @@ export interface ExternalConversationDoc extends TenantOwned {
   readBy?: Record<string, Date>;
   snoozedUntil: Date | null;
   resolvedAt: Date | null;
+  /** Who answers: the chatbot, or the team after it (docs/chatbot.md). Absent = no chatbot. */
+  bot?: 'bot' | 'human' | 'done' | null;
+  /** Website chat: where the visitor writes from. */
+  visitor?: {
+    site: string | null;
+    page: string | null;
+    signedIn: boolean;
+    category: string | null;
+  } | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -2279,6 +2302,10 @@ export interface ExternalMessageDoc extends TenantOwned {
   } | null;
   createdAt: Date;
   sentAt: Date | null;
+  /** Written by the chatbot, with what it offered (docs/chatbot.md). */
+  bot?: true;
+  options?: { id: string; label: string }[];
+  buttonLinks?: { label: string; url: string }[];
 }
 
 /** Internal notes. A separate collection on purpose: the outbound worker never reads it. */
@@ -4740,6 +4767,76 @@ export interface MarketingWorkflowLogDoc extends TenantOwned {
 }
 
 /** SampConnect Network: what one person allows one business (docs/broadcasts.md → SampConnect). */
+/** A chatbot (docs/chatbot.md): the flow being edited; published flows are in ChatbotVersionDoc. */
+export interface ChatbotDoc extends TenantOwned {
+  name: string;
+  status: BotStatus;
+  flow: BotFlow;
+  /** The published version people get (0 = never published). */
+  version: number;
+  publishedAt: Date | null;
+  /** Answers people who write to the business on SampConnect (one per workspace). */
+  onSampConnect: boolean;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+  updatedBy: string;
+}
+export interface ChatbotVersionDoc extends TenantOwned {
+  botId: string;
+  version: number;
+  flow: BotFlow;
+  publishedBy: string;
+  createdAt: Date;
+}
+/** One conversation of a person with a chatbot. */
+export interface ChatbotSessionDoc extends TenantOwned {
+  botId: string;
+  version: number;
+  connectorId: string;
+  threadId: string;
+  /** null until they answered the greeting: nothing is in the inbox before that. */
+  conversationId: string | null;
+  /** The bot is still answering. */
+  open: boolean;
+  state: BotState;
+  /** The greeting, until the conversation exists. */
+  greeting: BotReply[];
+  outcome: 'open' | 'solved' | 'human' | 'left';
+  visited: string[];
+  startedAt: Date;
+  lastAt: Date;
+  /** When to send the one reminder, or to end a chat nobody answers. */
+  wakeAt: Date | null;
+  reminded: boolean;
+}
+/** A website of the business with a chat button (docs/website-chat.md). */
+export interface WebWidgetDoc extends TenantOwned {
+  key: string;
+  settings: WebchatSettings;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+/** One browser that wrote on a website. Never a SampConnect account. */
+export interface WebVisitorDoc extends TenantOwned {
+  widgetId: string;
+  tokenHash: string;
+  connectorId: string;
+  threadId: string;
+  /** They went on with their SampConnect account: the person on the network. */
+  userId: string | null;
+  name: string | null;
+  email: string | null;
+  createdAt: Date;
+  expiresAt: Date;
+}
+export interface InboxAgentDoc extends TenantOwned {
+  userId: string;
+  available: boolean;
+  updatedAt: Date;
+}
+
 export interface BusinessSubscriberDoc extends TenantOwned {
   /** The workspace. */
   businessId: string;
@@ -4777,6 +4874,12 @@ export interface LoopRevisionDoc extends TenantOwned {
 
 export interface TenantCollections {
   business_subscribers: BusinessSubscriberDoc;
+  chatbots: ChatbotDoc;
+  chatbot_versions: ChatbotVersionDoc;
+  chatbot_sessions: ChatbotSessionDoc;
+  web_widgets: WebWidgetDoc;
+  web_visitors: WebVisitorDoc;
+  inbox_agents: InboxAgentDoc;
   journey_profiles: JourneyProfileDoc;
   journey_habits: JourneyHabitDoc;
   journey_habit_days: JourneyHabitDayDoc;

@@ -58,6 +58,11 @@ const POLICIES = {
   /** Inbound provider webhooks, per connector. Providers burst; this stops floods, not traffic. */
   connector_webhook: { points: 1200, duration: 60 },
   inbox_reply: { points: 60, duration: 60 },
+  /** Website chat (docs/website-chat.md): the button's settings per IP, new chats per IP, a visitor's messages, and looking for answers. */
+  webchat_open: { points: 240, duration: 60 },
+  webchat_new_ip: { points: 20, duration: 3600 },
+  webchat_send: { points: 20, duration: 60 },
+  webchat_poll: { points: 90, duration: 60 },
   /** Public booking: confirmed bookings per IP. */
   booking_create: { points: 10, duration: 3600 },
   /** Public booking form: files attached per IP. */

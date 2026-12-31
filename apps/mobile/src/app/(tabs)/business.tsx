@@ -74,6 +74,20 @@ function BusinessHome() {
               onPress={() => router.push('/business/automation')}
             />
           ) : null}
+          {me.modules.includes('chatbot') ? (
+            <IconButton
+              icon="hardware-chip-outline"
+              label="Chatbot"
+              onPress={() => router.push('/business/chatbot')}
+            />
+          ) : null}
+          {me.modules.includes('webchat') ? (
+            <IconButton
+              icon="globe-outline"
+              label="Website Chat"
+              onPress={() => router.push('/business/webchat')}
+            />
+          ) : null}
           {me.modules.includes('profile') ? (
             <IconButton
               icon="storefront-outline"

@@ -98,6 +98,16 @@ export class InboxController {
     return this.inbox.logInbound(ctx, id, body);
   }
 
+  /** Who is taking chats, and whether you are. */
+  @Get('agents')
+  agents(@Ctx() ctx: TenantContext) {
+    return this.inbox.agents(ctx);
+  }
+  @Put('agents/me')
+  setAvailable(@Ctx() ctx: TenantContext, @Body() body: unknown) {
+    return this.inbox.setAvailable(ctx, body);
+  }
+
   @Get('clients')
   clients(@Ctx() ctx: TenantContext, @Query('q') q = '') {
     return this.admin.searchClients(ctx, q);

@@ -3,6 +3,8 @@ import { SampAppLogo } from '@/components/samp-app-logo';
 import * as React from 'react';
 import {
   CheckCircle2,
+  Globe,
+  Lock,
   Link2,
   Mail,
   Phone,
@@ -16,6 +18,7 @@ import {
 import {
   INBOX_PRIORITIES,
   INBOX_STATUSES,
+  type InboxAgent,
   type InboxConversationDetail,
   type InboxPriority,
   type InboxSettings,
@@ -29,9 +32,10 @@ import { PROVIDER_META, PRIORITY_STYLE, ProviderMark, SlaPill, selectClass } fro
 
 const STATUS_LABEL: Record<InboxStatus, string> = {
   open: 'Open',
-  pending: 'Waiting on client',
+  pending: 'Waiting for User',
   snoozed: 'Snoozed',
   resolved: 'Resolved',
+  closed: 'Closed',
 };
 
 function Section({
@@ -71,6 +75,7 @@ export function ClientPanel({
   onChanged,
   onQueueUpdate,
   onOpenCrmContact,
+  agents: taking,
 }: {
   detail: InboxConversationDetail;
   me: string;
@@ -84,6 +89,8 @@ export function ClientPanel({
     body: Parameters<InboxApi['update']>[1],
     label?: string,
   ) => Promise<void>;
+  /** Who may answer clients, and who is taking chats now. */
+  agents: InboxAgent[] | null;
   /** Set when this person has the CRM module: shows the CRM card. */
   onOpenCrmContact?: (contactId: string) => void;
 }) {
@@ -98,7 +105,24 @@ export function ClientPanel({
     externalId: '',
     label: '',
   });
-  const agents = [...directory.values()].filter((u) => u.role !== 'guest');
+  // Only people with the Business Inbox can answer; the one who has it now always shows.
+  const agents: { userId: string; displayName: string; note?: string }[] = taking
+    ? [
+        ...taking.map((a) => ({
+          userId: a.userId,
+          displayName: a.displayName,
+          note: `${a.available ? 'taking chats' : 'away'}, ${a.open} open`,
+        })),
+        ...(c.assigneeId && !taking.some((a) => a.userId === c.assigneeId)
+          ? [
+              {
+                userId: c.assigneeId,
+                displayName: directory.get(c.assigneeId)?.displayName ?? 'Former member',
+              },
+            ]
+          : []),
+      ]
+    : [...directory.values()].filter((u) => u.role !== 'guest');
 
   const run = async (fn: () => Promise<InboxConversationDetail>, done?: string) => {
     try {
@@ -160,6 +184,32 @@ export function ClientPanel({
         </p>
       </div>
 
+      {c.visitor ? (
+        <Section title="Website chat" icon={Globe}>
+          <dl className="grid grid-cols-[72px_minmax(0,1fr)] gap-x-3 gap-y-1 text-label font-normal">
+            {(
+              [
+                ['Website', c.visitor.site],
+                ['Page', c.visitor.page],
+                ['Category', c.visitor.category],
+              ] as const
+            ).map(([k, v]) =>
+              v ? (
+                <React.Fragment key={k}>
+                  <dt className="text-text-muted">{k}</dt>
+                  <dd className="break-words text-text">{v}</dd>
+                </React.Fragment>
+              ) : null,
+            )}
+          </dl>
+          <p className="mt-2 text-meta text-text-subtle">
+            {c.visitor.signedIn
+              ? 'They go on with their SampConnect account.'
+              : 'A guest. Name and email are what they typed.'}
+          </p>
+        </Section>
+      ) : null}
+
       {onOpenCrmContact ? (
         <Section title="CRM" icon={Handshake}>
           <InboxCrmCard client={client} onOpenContact={onOpenCrmContact} />
@@ -167,13 +217,13 @@ export function ClientPanel({
       ) : null}
 
       <Section title="Ownership" icon={Users}>
-        <div className="grid grid-cols-[72px_1fr] items-center gap-x-3 gap-y-2 text-label">
+        <div className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-label">
           <label htmlFor="inbox-assignee" className="text-text-muted">
             Assignee
           </label>
           <select
             id="inbox-assignee"
-            className={selectClass}
+            className={cn(selectClass, 'w-full')}
             value={c.assigneeId ?? ''}
             onChange={(e) => void update({ assigneeId: e.target.value || null })}
           >
@@ -181,6 +231,7 @@ export function ClientPanel({
             {agents.map((u) => (
               <option key={u.userId} value={u.userId}>
                 {u.userId === me ? `${u.displayName} (you)` : u.displayName}
+                {u.note ? ` · ${u.note}` : ''}
               </option>
             ))}
           </select>
@@ -189,7 +240,7 @@ export function ClientPanel({
           </label>
           <select
             id="inbox-team"
-            className={selectClass}
+            className={cn(selectClass, 'w-full')}
             value={c.teamId ?? ''}
             onChange={(e) => void update({ teamId: e.target.value || null })}
           >
@@ -205,7 +256,7 @@ export function ClientPanel({
           </label>
           <select
             id="inbox-status"
-            className={selectClass}
+            className={cn(selectClass, 'w-full')}
             value={c.status}
             onChange={(e) => {
               const status = e.target.value as InboxStatus;
@@ -227,7 +278,7 @@ export function ClientPanel({
           </label>
           <select
             id="inbox-priority"
-            className={cn(selectClass, PRIORITY_STYLE[c.priority].text)}
+            className={cn(selectClass, 'w-full', PRIORITY_STYLE[c.priority].text)}
             value={c.priority}
             onChange={(e) => void update({ priority: e.target.value as InboxPriority })}
           >
@@ -238,7 +289,7 @@ export function ClientPanel({
             ))}
           </select>
         </div>
-        {c.status !== 'resolved' ? (
+        {c.status !== 'resolved' && c.status !== 'closed' ? (
           <Button
             size="sm"
             variant="secondary"
@@ -247,7 +298,28 @@ export function ClientPanel({
           >
             <CheckCircle2 /> Resolve
           </Button>
-        ) : null}
+        ) : (
+          <div className="mt-3 flex gap-2">
+            {c.status === 'resolved' ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                className="flex-1"
+                onClick={() => void update({ status: 'closed' }, 'Conversation closed')}
+              >
+                <Lock /> Close
+              </Button>
+            ) : null}
+            <Button
+              size="sm"
+              variant="ghost"
+              className="flex-1"
+              onClick={() => void update({ status: 'open' }, 'Conversation opened again')}
+            >
+              Open again
+            </Button>
+          </div>
+        )}
       </Section>
 
       <Section title="Service level" icon={Siren}>

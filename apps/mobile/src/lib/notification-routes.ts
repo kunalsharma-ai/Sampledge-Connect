@@ -30,6 +30,7 @@ export type NotificationLike = Pick<
       | 'appId'
       | 'callRecordId'
       | 'crmContactId'
+      | 'inboxConversationId'
       | 'knowledgeId'
       | 'voiceId'
       | 'hubPostId'
@@ -197,6 +198,9 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   if (n.kind === 'storage_alert' || n.kind === 'vault_backup')
     return { pathname: '/vault', params: { backup: '1' } } as Href;
   if (n.kind.startsWith('social_')) return { pathname: '/publishing', params: { tab: 'posts' } };
+  // Live support: somebody waits for an executive, or a chat was given to you.
+  if (n.kind === 'business_alert' && n.inboxConversationId)
+    return { pathname: '/inbox/[id]', params: { id: n.inboxConversationId } };
   if (n.kind === 'business_alert' && n.crmContactId)
     return { pathname: '/business/contact/[id]', params: { id: n.crmContactId } };
   if (n.kind === 'prospect_reminder') return '/network/to-invite';
@@ -272,6 +276,7 @@ export function pushHref(data: Record<string, unknown>, selfId: string): Href | 
         appId: s(data, 'appId'),
         callRecordId: s(data, 'callRecordId'),
         crmContactId: s(data, 'crmContactId'),
+        inboxConversationId: s(data, 'inboxConversationId'),
         knowledgeId: s(data, 'knowledgeId'),
         voiceId: s(data, 'voiceId'),
         hubPostId: s(data, 'hubPostId'),

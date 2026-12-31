@@ -436,7 +436,7 @@ export class InboxAdminService {
       byProvider: [...byProvider]
         .map(([provider, v]) => ({ provider, ...v }))
         .sort((a, b) => b.inbound - a.inbound),
-      byStatus: INBOX_STATUSES.filter((s) => s !== 'resolved').map((status) => ({
+      byStatus: INBOX_STATUSES.filter((s) => s !== 'resolved' && s !== 'closed').map((status) => ({
         status,
         count: activeConvs.filter((c) => c.status === status).length,
       })),

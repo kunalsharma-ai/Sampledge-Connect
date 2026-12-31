@@ -1,9 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { ConnectorProvider, InboxConversation, InboxPriority } from '@sampledge/contracts';
+import {
+  SUPPORT_STAGE_LABELS,
+  supportStage,
+  type ConnectorProvider,
+  type InboxConversation,
+  type InboxPriority,
+} from '@sampledge/contracts';
 import { router } from 'expo-router';
 import { memo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { PROVIDER_META, PRIORITY_LABEL, slaLabel, STATUS_LABEL } from '../lib/inbox';
+import { PROVIDER_META, PRIORITY_LABEL, slaLabel } from '../lib/inbox';
 import { alpha, mix, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { PersonAvatar } from './Avatar';
@@ -147,7 +153,7 @@ export const InboxRow = memo(function InboxRow({
   const c = theme.colors;
   const unread = conv.unread;
   const preview = conv.lastMessage
-    ? `${conv.lastMessage.direction === 'outbound' ? 'You: ' : ''}${conv.lastMessage.preview}`
+    ? `${conv.lastMessage.direction === 'outbound' ? (conv.bot === 'bot' ? 'Chatbot: ' : 'Team: ') : ''}${conv.lastMessage.preview}`
     : conv.subject;
   return (
     <Pressable
@@ -190,7 +196,7 @@ export const InboxRow = memo(function InboxRow({
         </Text>
         <View style={[styles.line, { marginTop: 4, gap: space.xs, flexWrap: 'wrap' }]}>
           <PriorityDot priority={conv.priority} />
-          {conv.status !== 'open' ? <Pill text={STATUS_LABEL[conv.status]} /> : null}
+          <Pill text={SUPPORT_STAGE_LABELS[supportStage(conv)]} />
           <SlaPill sla={conv.sla} now={now} />
           {conv.escalation ? <Pill text="Escalated" tone="danger" icon="flag-outline" /> : null}
           {conv.testMode ? <TestModeBadge /> : null}

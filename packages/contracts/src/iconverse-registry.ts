@@ -75,6 +75,8 @@ const CONNECT: Nav[] = [
 ];
 const BUSINESS: Nav[] = [
   ['business-inbox', 'Business Inbox', 'inbox', 'inbox-drop', 'mail'],
+  ['chatbot', 'Chatbot', 'bot-message-square', 'robot-blink', 'chatbubbles'],
+  ['webchat', 'Website Chat', 'app-window', 'globe-spin', 'globe'],
   ['crm', 'CRM & Leads', 'handshake', 'handshake-deal', 'people-circle'],
   ['campaigns', 'Campaigns', 'target', 'target-hit', 'flag'],
   ['broadcasts', 'Broadcasts', 'megaphone', 'megaphone-live', 'megaphone'],

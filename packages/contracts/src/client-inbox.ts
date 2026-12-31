@@ -7,7 +7,7 @@ import { ConnectorProviderSchema, SandboxRequestSchema } from './connectors.js';
  * agents. Internal notes live in their own collection and their own endpoint: there is no
  * code path that can hand a note to a connector.
  */
-export const INBOX_STATUSES = ['open', 'pending', 'snoozed', 'resolved'] as const;
+export const INBOX_STATUSES = ['open', 'pending', 'snoozed', 'resolved', 'closed'] as const;
 export const InboxStatusSchema = z.enum(INBOX_STATUSES);
 export type InboxStatus = z.infer<typeof InboxStatusSchema>;
 
@@ -121,10 +121,59 @@ export const InboxConversationSchema = z.object({
   /** True when a client message arrived after the signed-in agent last read this conversation. */
   unread: z.boolean(),
   snoozedUntil: z.string().datetime().nullable(),
+  /** The chatbot is answering, or handed over to the team. null = no chatbot was in it. */
+  bot: z.enum(['bot', 'human', 'done']).nullable().default(null),
+  /** Website chat: where they write from. Name and email are what they typed, not checked. */
+  visitor: z
+    .object({
+      site: z.string().nullable(),
+      page: z.string().nullable(),
+      signedIn: z.boolean(),
+      category: z.string().nullable(),
+    })
+    .nullable()
+    .default(null),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });
 export type InboxConversation = z.infer<typeof InboxConversationSchema>;
+
+/** Where a conversation stands for the support team (Live support). */
+export const SUPPORT_STAGES = [
+  'bot',
+  'new',
+  'assigned',
+  'open',
+  'waiting_user',
+  'waiting_executive',
+  'snoozed',
+  'resolved',
+  'closed',
+] as const;
+export type SupportStage = (typeof SUPPORT_STAGES)[number];
+export const SUPPORT_STAGE_LABELS: Record<SupportStage, string> = {
+  bot: 'With the chatbot',
+  new: 'New',
+  assigned: 'Assigned',
+  open: 'Open',
+  waiting_user: 'Waiting for User',
+  waiting_executive: 'Waiting for Executive',
+  snoozed: 'Snoozed',
+  resolved: 'Resolved',
+  closed: 'Closed',
+};
+export function supportStage(
+  c: Pick<InboxConversation, 'status' | 'assigneeId' | 'awaitingReply'> & {
+    bot?: InboxConversation['bot'];
+    sla: Pick<InboxConversation['sla'], 'firstResponseAt'>;
+  },
+): SupportStage {
+  if (c.status === 'closed' || c.status === 'resolved' || c.status === 'snoozed') return c.status;
+  if (c.bot === 'bot') return 'bot';
+  if (!c.sla.firstResponseAt) return c.assigneeId ? 'assigned' : 'new';
+  if (c.awaitingReply > 0) return 'waiting_executive';
+  return c.assigneeId || c.status === 'pending' ? 'waiting_user' : 'open';
+}
 
 export const InboxAttachmentSchema = z.object({
   name: z.string(),
@@ -155,6 +204,9 @@ export const InboxMessageSchema = z.object({
   sandboxRequest: SandboxRequestSchema.nullable(),
   createdAt: z.string().datetime(),
   sentAt: z.string().datetime().nullable(),
+  /** Written by the chatbot, with the choices it offered. */
+  bot: z.boolean().default(false),
+  options: z.array(z.string()).default([]),
 });
 export type InboxMessage = z.infer<typeof InboxMessageSchema>;
 
@@ -182,6 +234,8 @@ export const INBOX_ACTIVITY_KINDS = [
   'linked',
   'unlinked',
   'client_merged',
+  'handover',
+  'bot',
 ] as const;
 export const InboxActivitySchema = z.object({
   activityId: z.string(),
@@ -218,6 +272,8 @@ export const ListInboxQuerySchema = z.object({
   tag: z.string().max(40).optional(),
   teamId: z.string().max(64).optional(),
   sla: z.enum(['breached', 'due_soon']).optional(),
+  /** only: with the chatbot now. Left out of the team's views unless asked for. */
+  bot: z.enum(['only', 'any']).optional(),
   clientId: z.string().max(64).optional(),
   q: z.string().trim().max(120).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
@@ -231,6 +287,7 @@ export const InboxListSchema = z.object({
     unassigned: z.number().int(),
     active: z.number().int(),
     breached: z.number().int(),
+    bot: z.number().int().default(0),
   }),
 });
 export type InboxList = z.infer<typeof InboxListSchema>;
@@ -419,11 +476,25 @@ export const InboxAnalyticsSchema = z.object({
 });
 export type InboxAnalytics = z.infer<typeof InboxAnalyticsSchema>;
 
+/** Who of the team is taking chats (Business Inbox → "Taking chats"). */
+export interface InboxAgent {
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  available: boolean;
+  open: number;
+}
+export interface InboxAgents {
+  me: { available: boolean };
+  agents: InboxAgent[];
+}
+export const SetAvailabilitySchema = z.object({ available: z.boolean() });
+
 /** Socket event payload: an inbox conversation changed; refetch it (and the list). */
 export interface InboxChangedEvent {
   conversationId: string;
   /** 'read' goes only to the agent who read it (all of their devices). */
-  reason: 'message' | 'note' | 'updated' | 'delivery' | 'read';
+  reason: 'message' | 'note' | 'updated' | 'delivery' | 'read' | 'agents';
 }
 
 /** Fills {{client.name}}, {{client.firstName}}, {{client.company}} and {{agent.name}}. Unknown variables stay as typed. */

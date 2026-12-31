@@ -263,6 +263,7 @@ export function verbOf(
 export function iconOf(n: Notification): typeof AtSign {
   const work = workKindOf(n);
   // Comments, mentions and reminders keep their own icon.
+  if (n.inboxConversationId) return Headset;
   return work && /^(task|approval|work_|knowledge_shared)/.test(n.kind)
     ? WORK_KIND_ICON[work]
     : (NOTIFICATION_KIND[n.kind] ?? NOTIFICATION_KIND.alert).icon;

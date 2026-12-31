@@ -888,7 +888,12 @@ export class ConnectEngine {
           'state',
           (s) => s === 'connected' && this.events.emit('platform', { area: null }),
         ),
-        this.realtime.events.on('inbox', (e) => void this.refreshInbox(e.conversationId)),
+        this.realtime.events.on('inbox', (e) =>
+          // Only who is taking chats changed: no conversation has to be read again.
+          e.reason === 'agents'
+            ? this.events.emit('inbox', { conversationId: null })
+            : void this.refreshInbox(e.conversationId),
+        ),
         this.realtime.events.on('myVote', (v) => {
           void this.store.work.setVote(v.messageId, v.optionIds).then(async () => {
             const m = await this.store.getMessageByServerId(v.messageId);

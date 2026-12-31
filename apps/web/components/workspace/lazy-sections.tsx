@@ -154,6 +154,14 @@ export const AutomationScreen = dynamic(
   () => import('@/components/business/automation-screen').then((m) => m.AutomationScreen),
   { loading },
 );
+export const ChatbotScreen = dynamic(
+  () => import('@/components/business/chatbot-screen').then((m) => m.ChatbotScreen),
+  { loading },
+);
+export const WebchatScreen = dynamic(
+  () => import('@/components/business/webchat-screen').then((m) => m.WebchatScreen),
+  { loading },
+);
 export const CampaignsScreen = dynamic(
   () => import('@/components/business/campaigns-screen').then((m) => m.CampaignsScreen),
   { loading },
