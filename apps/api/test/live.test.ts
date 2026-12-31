@@ -1404,12 +1404,16 @@ describe('the door', () => {
 
   it('tells colleagues too, and everyone chooses what they hear', async () => {
     const heard = async (s: Session, id: string) => (await bells(s, id)).length > 0;
+    // The host is on air before the alerts are out: wait for one that must come. All of a
+    // broadcast go out together, so whoever has none after that gets none.
+    const hears = (s: Session, id: string) =>
+      expect.poll(() => heard(s, id), { timeout: 10_000 }).toBe(true);
     const choose = (s: Session, alerts: LivePrefs['alerts']) =>
       call(s, 'PUT', '/prefs', { alerts });
     const bell = (s: Session, b: string) =>
       call(s, 'PUT', `/creators/${host.user.userId}/bell`, { bell: b });
     const a = await goLive(host);
-    expect(await heard(mate, a.id)).toBe(true);
+    await hears(mate, a.id);
     expect(await heard(stranger, a.id)).toBe(false);
     await end(host, a.id);
     // The alert doesn't go on saying "is live".
@@ -1419,15 +1423,15 @@ describe('the door', () => {
     expect((await call<LivePrefs>(mate, 'GET', '/prefs')).body.alerts).toBe('off');
     await choose(stranger, 'everyone');
     const b = await goLive(host);
+    await hears(stranger, b.id);
     expect(await heard(mate, b.id)).toBe(false);
-    expect(await heard(stranger, b.id)).toBe(true);
     await end(host, b.id);
 
     await choose(stranger, 'known');
     await bell(stranger, 'on');
     await bell(fan, 'off');
     const c = await goLive(host);
-    expect(await heard(stranger, c.id)).toBe(true);
+    await hears(stranger, c.id);
     expect(await heard(fan, c.id)).toBe(false);
     expect((await call<LiveView>(stranger, 'GET', `/${c.id}`)).body.bell).toBe('on');
     await end(host, c.id);
