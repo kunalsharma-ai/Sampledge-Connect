@@ -42,6 +42,8 @@ export interface PuzzleBoard {
   bg?: string;
   label?: string;
   gap?: number;
+  /** Larger cells, for whole words. */
+  big?: boolean;
 }
 export interface PuzzleView {
   prompt?: string;
@@ -428,6 +430,7 @@ const gridOf = (b: PuzzleBoard, cell: (c: PuzzleCell, i: number) => SceneCell): 
   fontScale: b.fontScale ?? 0.55,
   bg: b.bg ?? '#F8FAFC',
   label: b.label,
+  ...(b.big ? { big: true } : {}),
   cells: b.cells.map(cell),
 });
 

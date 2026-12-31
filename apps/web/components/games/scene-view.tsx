@@ -441,16 +441,17 @@ function Grid({
     return () => ro.disconnect();
   }, []);
   const gap = grid.gap ?? 4;
-  // Fit the board: at most 56px cells, never wider than the screen. Rows of small
+  const most = grid.big ? 92 : 56;
+  // Fit the board: at most 56px cells (92 for `big`), never wider than the screen. Rows of small
   // lights (a rev counter) may go finer than cells that people tap.
   const max = Math.min(widest, 480, w || 480);
   // Tall boards (falling blocks) also fit the window's height.
   const tall = typeof window === 'undefined' ? 900 : window.innerHeight;
   const byHeight =
-    grid.rows > 10 ? Math.floor((tall * 0.62 - gap * (grid.rows + 1)) / grid.rows) : 56;
+    grid.rows > 10 ? Math.floor((tall * 0.62 - gap * (grid.rows + 1)) / grid.rows) : most;
   const cell = Math.max(
     grid.rows === 1 ? 6 : 14,
-    Math.min(56, byHeight, Math.floor((max - gap * (grid.cols + 1)) / grid.cols)),
+    Math.min(most, byHeight, Math.floor((max - gap * (grid.cols + 1)) / grid.cols)),
   );
   const radius = gap <= 2 ? 2 : cell < 28 ? 4 : 8;
   return (

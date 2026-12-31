@@ -132,7 +132,7 @@ const SENTENCES: { tier: 1 | 2 | 3; text: string; why: string }[] = [
     ['The teacher asked us to write a short story.', 'Ask somebody “to” do something.'],
     ['The boy was so tired that he fell asleep.', '“So … that” links cause and result.'],
     ['I would rather walk than wait for another bus.', '“Would rather … than” compares two choices.'],
-    ['My grandmother taught me how to bake fresh bread.', '“How to” is followed by the plain verb.'],
+    ['My aunt taught me how to bake fresh bread.', '“How to” is followed by the plain verb.'],
     ['They had just left when our taxi arrived.', '“Just” stands between “had” and the verb.'],
     ['Nobody knew why all the lights had gone out.', 'After “why” the subject comes before the verb here.'],
     ['The film was much better than I had expected.', '“Much” makes “better” stronger.'],
@@ -168,7 +168,7 @@ export const SENTENCE_POOL: readonly { text: string }[] = SENTENCES;
 function sentenceItem(rand: Rand, d: Difficulty, x: (typeof SENTENCES)[number]): PuzzleItem {
   const words = x.text.split(' ');
   const at = shuffle([...words.keys()], rand);
-  const cols = words.length > 6 ? 4 : 3;
+  const cols = 3;
   return {
     label: 'Sentence',
     view: {
@@ -177,7 +177,8 @@ function sentenceItem(rand: Rand, d: Difficulty, x: (typeof SENTENCES)[number]):
         {
           cols,
           rows: Math.ceil(words.length / cols),
-          fontScale: 0.2,
+          fontScale: 0.18,
+          big: true,
           bg: '#E0E7FF',
           cells: at.map((i) => ({ text: words[i]!, bg: '#FFFFFF' })),
         },
@@ -673,9 +674,23 @@ const river: BrainRules<RiverState> = {
         { label: 'Slips left', value: String(Math.max(0, s.slips - s.mistakes)) },
       ],
       grids: [
-        { cols, rows, cells: bank(true), bg: '#15803D', fontScale: 0.6, label: 'Far bank' },
+        {
+          cols,
+          rows,
+          cells: bank(true),
+          bg: '#15803D',
+          fontScale: 0.6,
+          label: 'Far bank',
+        },
         { cols: p.seats, rows: 1, cells: boat, bg: '#0EA5E9', fontScale: 0.6, label: `${word} · at the ${s.far ? 'far' : 'near'} bank` }, // prettier-ignore
-        { cols, rows, cells: bank(false), bg: '#15803D', fontScale: 0.6, label: 'Near bank' },
+        {
+          cols,
+          rows,
+          cells: bank(false),
+          bg: '#15803D',
+          fontScale: 0.6,
+          label: 'Near bank',
+        },
       ],
       status:
         s.over === 'won'
