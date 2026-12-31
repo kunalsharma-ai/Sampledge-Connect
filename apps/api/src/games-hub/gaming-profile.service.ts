@@ -22,6 +22,7 @@ import {
   type SectionStats,
 } from '@sampledge/contracts';
 import { notFound, parse } from '../common/errors.js';
+import { photoOf } from '../common/shown-user.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { RateLimitService } from '../redis/redis.module.js';
@@ -77,7 +78,7 @@ export class GamingProfileService {
     const t = this.db.for(ctx.tenantId);
     // Ranks first: they fold in what was played since.
     const ranks = await this.ranks.mine(ctx.tenantId, ctx.userId);
-    const [who, me, card, look, cups, first, prefs] = await Promise.all([
+    const [who, me, card, look, cups, first, prefs, self] = await Promise.all([
       this.identities.of(ctx.tenantId, ctx.userId),
       this.games.me(ctx),
       this.card(ctx.tenantId, ctx.userId, true),
@@ -85,6 +86,10 @@ export class GamingProfileService {
       this.cups(ctx.tenantId, ctx.userId),
       t.game_scores.findOne({ userId: ctx.userId }, { sort: { at: 1 }, projection: { at: 1 } }),
       t.game_prefs.findOne({ userId: ctx.userId }, { projection: { gamerName: 1 } }),
+      t.users.findOne(
+        { _id: ctx.userId },
+        { projection: { displayName: 1, avatarKey: 1, linkedAvatarUrl: 1, tenantId: 1 } },
+      ),
     ]);
     const [practice, games, brain, name] = await Promise.all([
       this.practice(ctx),
@@ -94,6 +99,10 @@ export class GamingProfileService {
     ]);
     const { completed, wins, losses, draws } = me.stats.byMode.people;
     return {
+      self: {
+        name: self?.displayName ?? card.name,
+        photo: self ? photoOf(self, self.tenantId) : null,
+      },
       card,
       prefs: who.card ?? DEFAULT_PLAYER_CARD,
       name,

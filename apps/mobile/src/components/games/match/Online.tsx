@@ -249,7 +249,7 @@ export function ChallengeCard({
         <PlayerFace avatar={ch.them.avatar} name={ch.them.name} size={48} />
         <View style={{ flex: 1 }}>
           <Text variant="bodyStrong" style={styles.white} numberOfLines={1}>
-            {ch.mine ? `Waiting for ${ch.them.name}` : ch.them.name}
+            {ch.mine ? `Challenge sent to ${ch.them.name}` : ch.them.name}
           </Text>
           <Text variant="label" style={styles.white} numberOfLines={2}>
             {ch.mine ? '' : 'challenges you to '}

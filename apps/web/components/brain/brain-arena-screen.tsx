@@ -72,6 +72,7 @@ import {
 import { TournamentsTab } from '../games/tournaments';
 import { GamingProfileScreen } from '../gaming-profile/screen';
 import { GamingArenaPage, WaysToPlay } from '../games/match/arena';
+import { GamingHeader } from '../games/match/gaming-header';
 import { useWhenFinder, useSoloPresence } from '../games/match/finder-context';
 import { useGamesHub } from '@/lib/games-hub';
 import { ContinuePlaying } from '../games/continue-playing';
@@ -305,7 +306,7 @@ export function BrainArenaScreen({
           onTab={setCenterTab}
           onProfile={() => setView({ kind: 'profile' })}
           onSettings={owner ? () => setView({ kind: 'content' }) : undefined}
-          card={null}
+          card={<GamingHeader section="brain" onOpen={() => setView({ kind: 'profile' })} />}
         />
         {tab === 'play' ? (
           <>

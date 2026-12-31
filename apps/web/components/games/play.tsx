@@ -66,6 +66,7 @@ import { Confetti, CountUp, Countdown } from './celebrate';
 import { ArenaRunPanel } from './arena-run';
 import { LiveRoomBoard } from './live-board';
 import { openMatchRoom, useSoloPresence } from './match/finder-context';
+import { connectFailed, connecting, MatchConnect } from './match/connect';
 import { PlayerFace } from './match/player-face';
 import {
   isRaceRoom,
@@ -76,6 +77,7 @@ import {
   RoomCode,
   useMatchHere,
   useMatchStart,
+  RatedTag,
 } from './match/room';
 import { BattleLobby } from './match/battle';
 import { WatchedBy } from './match/watch';
@@ -1034,7 +1036,14 @@ export function RoomScreen({
   const { session } = useAuth();
   const { directory: people } = useEngine();
   const me = session!.user.userId;
-  const { room, setRoom, error } = useRoom(roomId);
+  const { room, setRoom, error, reload } = useRoom(roomId);
+  // Which room is on the screen, for news about others (match/finder.tsx).
+  React.useEffect(() => {
+    document.body.dataset.gameRoom = roomId;
+    return () => {
+      if (document.body.dataset.gameRoom === roomId) delete document.body.dataset.gameRoom;
+    };
+  }, [roomId]);
   // Guests and computers carry their names in the room.
   const directory = React.useMemo(() => roomDirectory(people, room), [people, room]);
   useRoomNews(room, me);
@@ -1102,13 +1111,24 @@ export function RoomScreen({
     onExit,
   });
 
-  if (error)
+  if (error && !room)
     return (
-      <div className="m-4 rounded-xl border border-danger/40 bg-danger/10 p-4 text-danger">
+      <div
+        className="m-4 flex flex-col items-start gap-3 rounded-xl border border-danger/40 bg-danger/10 p-4 text-danger"
+        role="alert"
+      >
         {error}
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => void reload()} data-testid="room-retry">
+            <RotateCcw /> Try again
+          </Button>
+          <Button size="sm" variant="secondary" onClick={onExit}>
+            Back to games
+          </Button>
+        </div>
       </div>
     );
-  if (!room) return <div className="p-10 text-center text-text-muted">Opening the room…</div>;
+  if (!room) return <LogoLoader label="Opening the game…" className="p-10" />;
   const game = anyGameById(room.game)!;
   // Players who may not know each other: their own chat, clock and result (docs/multiplayer.md).
   const match = room.match ?? null;
@@ -1123,14 +1143,29 @@ export function RoomScreen({
     room.members.find((m) => m.userId === u)?.name ?? pn(u, nameOf(u, directory)).split(' ')[0]!;
   const names = room.seats.map((u) => (u === me ? 'You' : short(u)));
   const myTurn = room.toMove.includes(me);
+  const stage = !strangers
+    ? null
+    : connecting(room)
+      ? 'Connecting players'
+      : connectFailed(room)
+        ? 'Not started'
+        : room.status === 'active'
+          ? starting
+            ? 'Match starting'
+            : 'Battle in progress'
+          : room.status === 'finished'
+            ? 'Match completed'
+            : null;
   const sub = `${room.mode === 'teams' ? 'Team vs team' : room.mode === 'two' ? 'Two players' : 'Group'} · ${
-    room.status === 'lobby'
-      ? 'Waiting room'
-      : room.status === 'active'
-        ? myTurn && !isRaceRoom(room)
-          ? 'Your turn'
-          : 'Playing'
-        : 'Game over'
+    stage
+      ? stage
+      : room.status === 'lobby'
+        ? 'Waiting room'
+        : room.status === 'active'
+          ? myTurn && !isRaceRoom(room)
+            ? 'Your turn'
+            : 'Playing'
+          : 'Game over'
   }`;
 
   const onMove = (move: unknown) => {
@@ -1140,7 +1175,18 @@ export function RoomScreen({
   };
 
   let body: React.ReactNode;
-  if (room.status === 'lobby' && room.battle) {
+  if (match && (connecting(room) || connectFailed(room))) {
+    body = (
+      <MatchConnect
+        room={room}
+        me={me}
+        game={game}
+        now={now}
+        onExit={onExit}
+        onCancel={() => void act({ action: 'leave' }).then(onExit)}
+      />
+    );
+  } else if (room.status === 'lobby' && room.battle) {
     body = (
       <BattleLobby
         room={room}
@@ -1230,6 +1276,7 @@ export function RoomScreen({
         ) : (
           <Scoreboard room={room} me={me} dir={directory} />
         )}
+        <RatedTag room={room} />
         {room.competition ? (
           <RoomCompetitionPanel
             roomId={room.roomId}

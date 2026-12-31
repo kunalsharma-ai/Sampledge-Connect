@@ -295,6 +295,7 @@ import {
   withNetworkSection,
   navEntryOf,
   tabsOf,
+  withGamingCenter,
   type ModuleDef,
   type ModuleId,
   applySections,
@@ -605,18 +606,20 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const threadsOn = featureUsable(myEntitlements, 'messaging.threads');
   const orgModules = React.useMemo(
     () =>
-      applySections(
-        MODULES.filter(
-          (m) =>
-            (!m.platformOnly || !!platformRole) &&
-            canSee(m) &&
-            !(workplace && (PERSONAL_MODULES.has(m.id) || sideOf(m.id) === 'social')) &&
-            (!communicationOnly || COMMUNICATION_MODULES.has(m.id)) &&
-            (!m.complianceOnly || !!complianceMe) &&
-            (!m.business || business.modules.includes(m.business)) &&
-            (m.id !== 'business-access' || business.enabled),
+      withGamingCenter(
+        applySections(
+          MODULES.filter(
+            (m) =>
+              (!m.platformOnly || !!platformRole) &&
+              canSee(m) &&
+              !(workplace && (PERSONAL_MODULES.has(m.id) || sideOf(m.id) === 'social')) &&
+              (!communicationOnly || COMMUNICATION_MODULES.has(m.id)) &&
+              (!m.complianceOnly || !!complianceMe) &&
+              (!m.business || business.modules.includes(m.business)) &&
+              (m.id !== 'business-access' || business.enabled),
+          ),
+          myEntitlements,
         ),
-        myEntitlements,
       ),
     [platformRole, canSee, complianceMe, business, myEntitlements, workplace, communicationOnly],
   );
@@ -624,9 +627,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const section = useNetworkSection();
   const networkModules = React.useMemo(
     () =>
-      connectSections
-        ? withNetworkSection(connectModules(connectSections), section)
-        : withNetworkSection(applySections(NETWORK_MODULES, myEntitlements), section),
+      withGamingCenter(
+        withNetworkSection(
+          connectSections
+            ? connectModules(connectSections)
+            : applySections(NETWORK_MODULES, myEntitlements),
+          section,
+        ),
+      ),
     [myEntitlements, connectSections, section],
   );
   const navModules = network ? networkModules : orgModules;
@@ -661,7 +669,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     };
   }, [network, view.dual, getAccessToken, linkNetwork]);
   /** The menu: the same in both accounts. The network account shows the work account's menu. */
-  const menuModules = React.useMemo<ModuleDef[]>(() => {
+  const plainMenu = React.useMemo<ModuleDef[]>(() => {
     if (network && !view.dual) return networkModules;
     if (!network) return withNetworkSection(unifiedMenu(orgModules, networkAllowed), section);
     const ids = workAccount?.menu;
@@ -692,6 +700,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     workAccount?.menu,
     myEntitlements,
   ]);
+  const menuModules = React.useMemo(() => withGamingCenter(plainMenu), [plainMenu]);
   // A link or event can still ask for an owner-only screen: send everyone else Home.
   const replaceNextPlace = React.useRef(false);
   const mountedAt = React.useRef(Date.now());
@@ -1415,7 +1424,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
       else if (n.kind === 'game_waiting') {
         // Players are waiting: look for one in that game (docs/multiplayer.md).
         // A challenge shows by itself wherever you are; here it stands with the online players.
-        if (/^(match|challenge|party):/.test(n.messageId)) return setModule('games');
+        // A match that is on by now opens.
+        if (/^(match|challenge|party):/.test(n.messageId)) {
+          setGameRoomId('back:');
+          return setModule('games');
+        }
         const id = n.messageId.replace(/^find:/, '');
         // Which section a game is in comes with the games' rules.
         void import('@/lib/game-section').then(({ sectionOfGame }) => {
@@ -1543,8 +1556,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
     // Games hub (a chat game has its chat instead): the room, or the hub (daily challenges).
     if (t.type === 'game' && (str('roomId') || !str('conversationId'))) {
       // A match, a challenge or a party shows its own card wherever you are.
-      if (str('roomId') && !/^(match|challenge|party):/.test(str('roomId')!))
-        setGameRoomId(str('roomId'));
+      if (str('roomId'))
+        setGameRoomId(/^(match|challenge|party):/.test(str('roomId')!) ? 'back:' : str('roomId'));
       return setModule('games');
     }
     // A People tab of the personal space (work Home's connections/followers/requests cards).
@@ -2536,6 +2549,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
     else setGameRoomId(roomId);
     setModule(brain ? 'brain' : 'games');
   };
+  /** From one half of the Gaming Center to the other (docs/gaming-center.md). */
+  const divisionTo = (to: 'games' | 'brain') =>
+    navModules.some((m) => m.id === to && !m.locked) ? () => selectModule(to) : undefined;
   /** Games and Brain Arena in your other account: more people to play with. */
   const gamesAccount = (at: 'games' | 'brain') =>
     network && !view.dual
@@ -2914,6 +2930,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             openRoomId={brainRoomId}
                             onRoomOpened={clearBrainRoom}
                             otherAccount={gamesAccount('brain')}
+                            onDivision={divisionTo('games')}
                           />
                         ) : module === 'games' ? (
                           <GamesHubScreen
@@ -2926,6 +2943,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             isOwner={isOwner}
                             onOpenChat={openConversation}
                             otherAccount={gamesAccount('games')}
+                            onDivision={divisionTo('brain')}
                           />
                         ) : module === 'communities' && network ? (
                           <CommunitiesScreen onOpenConversation={openConversation} />

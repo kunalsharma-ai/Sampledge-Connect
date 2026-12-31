@@ -1225,7 +1225,6 @@ for (const [game, clock] of [
       await p.getByTestId('find-opponent-game').click();
       await p.getByTestId(`pick-${game}`).click();
     }
-    await Promise.all([a, b].map((p) => p.getByTestId('match-accept').click()));
     for (const p of [a, b]) {
       // The clock runs: the server hears from both.
       await expect(p.getByTestId('live-board').locator('.t')).toHaveText(clock, {

@@ -326,7 +326,9 @@ export function useRoom(roomId: string | null) {
   const load = React.useCallback(async () => {
     if (!roomId) return;
     try {
-      setRoom(await api.room(roomId));
+      const r = await api.room(roomId);
+      // An answer that was long on its way never puts back an older state.
+      setRoom((cur) => (!cur || cur.roomId !== r.roomId || r.version >= cur.version ? r : cur));
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -334,8 +336,17 @@ export function useRoom(roomId: string | null) {
   }, [api, roomId]);
   React.useEffect(() => {
     setRoom(null);
+    setError(null);
     void load();
   }, [load]);
+  // A weak connection at the start: the room still opens by itself.
+  const missing = !!error && !room;
+  React.useEffect(() => {
+    if (!missing) return;
+    let n = 0;
+    const id = setInterval(() => (++n > 10 ? clearInterval(id) : void load()), 2_000);
+    return () => clearInterval(id);
+  }, [missing, load]);
   useEngineChange(['gameRoom'], (e) => {
     if (e.type === 'reconnected') return void load();
     if (e.type === 'gameRoom' && e.room.roomId === roomId)

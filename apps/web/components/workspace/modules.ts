@@ -1,4 +1,5 @@
 import {
+  GAMING_CENTER,
   applyMenuOrder,
   sectionState,
   type MenuOrder,
@@ -201,6 +202,8 @@ export interface ModuleDef {
    * Recordings inside Vault, Billing inside Workspace admin...). The menu highlights the parent.
    */
   parent?: ModuleId;
+  /** Opened from inside this entry, which the menu then highlights (Brain Arena in the Gaming Center). */
+  inside?: ModuleId;
   /** Locked by SampConnect's plan: listed with a lock (Sections & menus, docs/feature-allocation.md). */
   locked?: boolean;
   /** The console's position for this entry within its side (Sections & menus). */
@@ -656,7 +659,24 @@ export const NETWORK_MODULES: ModuleDef[] = [
 
 /** The menu entry a screen belongs to (a tab's parent, else itself). */
 export function navEntryOf(id: ModuleId, list: ModuleDef[] = MODULES): ModuleId {
-  return list.find((m) => m.id === id)?.parent ?? id;
+  const m = list.find((x) => x.id === id);
+  return m?.parent ?? m?.inside ?? id;
+}
+
+/**
+ * One entry for both halves of the Gaming Center (docs/gaming-center.md): Your Games opens from
+ * the menu, Brain Arena from inside. Someone with one of them has that one under the same name. A
+ * name the workspace gave Games itself stays.
+ */
+export function withGamingCenter(list: ModuleDef[]): ModuleDef[] {
+  const both = ['games', 'brain'].every((id) => list.some((m) => m.id === id && !m.locked));
+  return list.map((m) =>
+    m.id === 'brain' && both
+      ? { ...m, hidden: true, inside: 'games' as const, tabLabel: undefined }
+      : (m.id === 'games' && m.label === 'Games') || (m.id === 'brain' && m.label === 'Brain Arena')
+        ? { ...m, label: GAMING_CENTER, tabLabel: undefined }
+        : m,
+  );
 }
 
 /** The tabs shown on top of an entry: the entry itself plus every module that names it as parent. */

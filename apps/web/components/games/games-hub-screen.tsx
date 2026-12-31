@@ -100,6 +100,7 @@ import { useKeptScroll } from '../gaming-center/scroll';
 import { PlayerRankCard } from '../ranks/rank-card';
 import { GamingProfileScreen, ProfileButton } from '../gaming-profile/screen';
 import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from './match/arena';
+import { GamingHeader } from './match/gaming-header';
 import { useWhenFinder } from './match/finder-context';
 import { OnlinePlayersCard } from './match/online';
 import { PlayerNamesAdmin } from './player-name';
@@ -196,7 +197,8 @@ export function GamesHubScreen({
       go('play');
       const game = openRoomId.slice(5) || null;
       whenFinder((f) => void f.find({ game, section: 'games' }));
-    } else if (openRoomId === 'leaderboard') go('leaderboard');
+    } else if (openRoomId === 'back:') whenFinder((f) => void f.back());
+    else if (openRoomId === 'leaderboard') go('leaderboard');
     else if (openRoomId.startsWith('cheer:')) go('achievements', { achievements: 'fame' });
     else if (/^(tournament|season):/.test(openRoomId)) {
       go('tournaments');
@@ -355,7 +357,7 @@ export function GamesHubScreen({
                   onTab={setTab}
                   onProfile={() => setExtra('me')}
                   onSettings={isOwner ? () => setExtra('admin') : undefined}
-                  card={null}
+                  card={<GamingHeader section="games" onOpen={() => setExtra('me')} />}
                 />
                 {extra === 'admin' && isOwner ? (
                   <>

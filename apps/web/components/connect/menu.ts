@@ -83,7 +83,7 @@ export function connectGroups(modules: ModuleDef[]) {
       label,
       items: CONNECT_SECTIONS.filter((s) => s.group === id).flatMap((s) => {
         const m = modules.find((x) => x.id === SECTION_MODULE[s.id]);
-        return m ? [m] : [];
+        return m && !m.hidden ? [m] : [];
       }),
     }))
     .filter((g) => g.items.length);

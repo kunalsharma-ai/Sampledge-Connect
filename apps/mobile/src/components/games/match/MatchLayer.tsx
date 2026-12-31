@@ -29,6 +29,7 @@ import {
   MATCH_GAMES,
   clockText,
   isRaceGame,
+  openMatchRoom,
   useMatchFinder,
   useServerClock,
   type MatchSection,
@@ -142,7 +143,7 @@ export function MatchLayer() {
         </View>
       ) : null}
       {/* One column at the top: these never lie on each other. */}
-      {f.duels?.open.length || invite || call ? (
+      {f.duels?.open.length || f.begun || invite || call ? (
         <View style={[styles.top, { top: insets.top + 60 }]} pointerEvents="box-none">
           {[
             ...(f.duels?.open ?? []).filter((x) => !x.mine).slice(0, 2),
@@ -150,6 +151,27 @@ export function MatchLayer() {
           ].map((x) => (
             <ChallengeCard key={x.id} challenge={x} serverNow={f.duels!.serverNow} />
           ))}
+          {f.begun ? (
+            <LinearGradient colors={STAGE} style={styles.begun} testID="match-begun">
+              <Text variant="bodyStrong" style={styles.white}>
+                {anyGameById(f.begun.game)?.emoji} Your challenge was accepted!{' '}
+                {hubGameTitle(f.begun.game)} has started
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <StageButton
+                  solid
+                  title="Play now"
+                  onPress={() => {
+                    const id = f.begun!.roomId;
+                    f.setBegun(null);
+                    openMatchRoom(id);
+                  }}
+                  testID="match-begun-play"
+                />
+                <StageButton title="Later" onPress={() => f.setBegun(null)} />
+              </View>
+            </LinearGradient>
+          ) : null}
           {invite ? <PartyInviteCard key={invite.id} invite={invite} /> : null}
           {call ? <PartyCallCard party={call} /> : null}
         </View>
@@ -652,6 +674,7 @@ export function GamePicker({
 }
 
 const styles = StyleSheet.create({
+  begun: { borderRadius: 22, padding: space.lg, gap: 12 },
   white: { color: '#fff' },
   center: { textAlign: 'center' },
   top: {

@@ -1,0 +1,100 @@
+/* The player's header in Games. Reduced motion is handled globally. */
+.sc-gamer {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(
+      24rem 14rem at 100% 0%,
+      color-mix(in srgb, var(--rank-a, #14b8a6) 45%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(18rem 12rem at 0% 100%, rgb(250 204 21 / 0.16), transparent 70%),
+    linear-gradient(120deg, #14202b, #1f3a46);
+}
+.sc-gamer[data-system='brain'] {
+  background:
+    radial-gradient(
+      24rem 14rem at 100% 0%,
+      color-mix(in srgb, var(--rank-a, #6366f1) 45%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(120deg, #131c46, #26346e);
+}
+/* Light that passes once over the card. */
+.sc-gamer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 35%;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.12), transparent);
+  transform: translateX(-120%);
+  animation: sc-gamer-sheen 1.4s 300ms ease-out both;
+  pointer-events: none;
+}
+.sc-gamer-face {
+  flex-shrink: 0;
+  border-radius: 9999px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--rank-a, #14b8a6) 45%, transparent);
+}
+.sc-gamer-emblem {
+  flex-shrink: 0;
+  animation: sc-gamer-float 4s ease-in-out infinite;
+}
+.sc-gamer-bar {
+  background: linear-gradient(90deg, #fde68a, #f59e0b);
+  transform-origin: left;
+  animation: sc-gamer-grow 900ms ease-out both;
+}
+.sc-gamer-ring {
+  animation: sc-gamer-in 700ms ease-out both;
+}
+.sc-gamer-stat {
+  --tone: #fbbf24;
+  background: rgb(8 15 28 / 0.55);
+  animation: sc-gamer-in 420ms ease-out both;
+}
+.sc-gamer-stat[data-kind='wins'],
+.sc-gamer-stat[data-kind='practice'] {
+  --tone: #34d399;
+}
+.sc-gamer-stat[data-kind='losses'],
+.sc-gamer-stat[data-kind='loss-rate'] {
+  --tone: #fb7185;
+}
+.sc-gamer-stat[data-kind='played'],
+.sc-gamer-stat[data-kind='practice-days'] {
+  --tone: #60a5fa;
+}
+.sc-gamer-stat[data-kind='run'] {
+  --tone: #fb923c;
+}
+.sc-gamer-stat[data-kind='achievements'] {
+  --tone: #c084fc;
+}
+.sc-gamer-icon {
+  color: color-mix(in srgb, var(--tone) 80%, #fff);
+}
+.sc-gamer-icon > svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+@keyframes sc-gamer-sheen {
+  to {
+    transform: translateX(340%);
+  }
+}
+@keyframes sc-gamer-float {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes sc-gamer-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes sc-gamer-in {
+  from {
+    opacity: 0;
+  }
+}

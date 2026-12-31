@@ -36,6 +36,10 @@ import { MatchPeople } from './match-people.js';
 const SWEEP_MS = 5_000;
 /** An answered challenge is still shown this long, so both screens can say what happened. */
 const SHOW_MS = 20_000;
+/** An accepted one brings the one who asked into the match for as long as it can go on. */
+const JOIN_MS = 10 * 60_000;
+/** A page that is just being loaded again is not "gone". */
+const BACK_MS = 4_000;
 /** Open challenges one person can have in front of them. */
 const PILE = 5;
 /** Asked this often within the hour without a yes: enough. */
@@ -87,19 +91,49 @@ export class GameChallengeService implements OnModuleInit, OnApplicationShutdown
           $or: [
             { status: { $in: ['open', 'starting'] }, expiresAt: { $gt: now } },
             { answeredAt: { $gt: new Date(now.getTime() - SHOW_MS) } },
+            { status: 'accepted', answeredAt: { $gt: new Date(now.getTime() - JOIN_MS) } },
           ],
         } as never,
         { sort: { createdAt: -1 }, limit: 20 },
       )
       .toArray();
+    const ids = rows.filter((c) => c.status === 'accepted' && c.roomId).map((c) => c.roomId!);
+    const open = new Set(
+      (ids.length
+        ? await this.db
+            .for(ctx.tenantId)
+            .game_rooms.find(
+              {
+                _id: { $in: ids },
+                members: { $elemMatch: { userId: ctx.userId, status: 'joined' } },
+                $or: [
+                  { status: 'active' },
+                  { status: 'lobby', deadlineAt: { $gt: now.getTime() } },
+                ],
+              } as never,
+              { projection: { _id: 1 } },
+            )
+            .toArray()
+        : []
+      ).map((r) => r._id),
+    );
+    // An older yes matters while its match can be gone into, and to the one who asked: back from a
+    // lost connection they are told that the match did not start.
+    const shown = rows.filter(
+      (c) =>
+        c.status !== 'accepted' ||
+        c.users[0] === ctx.userId ||
+        open.has(c.roomId ?? '') ||
+        now.getTime() - (c.answeredAt?.getTime() ?? 0) < SHOW_MS,
+    );
     const cards = await Promise.all(
-      rows.map(async (c) => {
+      shown.map(async (c) => {
         const them = c.users.find((u) => u !== ctx.userId)!;
         return (await this.people.cards(ctx.tenantId, [them], c.game)).get(them)!;
       }),
     );
     return {
-      challenges: rows.map((c, i): GameChallenge => ({
+      challenges: shown.map((c, i): GameChallenge => ({
         id: c._id,
         game: c.game,
         mine: c.users[0] === ctx.userId,
@@ -108,6 +142,7 @@ export class GameChallengeService implements OnModuleInit, OnApplicationShutdown
         createdAt: c.createdAt.getTime(),
         expiresAt: c.expiresAt.getTime(),
         roomId: c.roomId,
+        ...(c.status === 'accepted' ? { live: !!c.roomId && open.has(c.roomId) } : {}),
       })),
       serverNow: now.getTime(),
     };
@@ -259,20 +294,25 @@ export class GameChallengeService implements OnModuleInit, OnApplicationShutdown
   private async accept(ctx: TenantContext, c: GameChallengeDoc): Promise<MyChallenges> {
     const t = this.db.for(ctx.tenantId);
     await this.people.assertMayMeet(ctx, c.game);
-    if (c.status === 'accepted') return this.mine(ctx);
+    if (c.status === 'accepted' || (await this.starting(ctx.tenantId, c._id)))
+      return this.mine(ctx);
     // Neither of them can start two games in the same moment.
     const locks = [...c.users].sort().map((u) => `gm:start:${ctx.tenantId}:${u}`);
     const got: string[] = [];
     try {
       for (const k of locks) {
-        if ((await this.redis.set(k, c._id, 'PX', 15_000, 'NX')) !== 'OK')
+        if ((await this.redis.set(k, c._id, 'PX', 15_000, 'NX')) !== 'OK') {
+          // The same yes pressed twice, or on two devices: one match, and both go into it.
+          if (await this.starting(ctx.tenantId, c._id, (await this.redis.get(k)) === c._id))
+            return this.mine(ctx);
           throw new AppError('CONFLICT', 'One of you is just starting another game');
+        }
         got.push(k);
       }
       const now = await this.online.look(ctx.tenantId, c.users);
       if (now.some((p) => p.state === 'playing'))
         throw new AppError('CONFLICT', 'One of you is in another game now');
-      if (!(await this.presence.connected(ctx.tenantId, [c.users[0]])).size) {
+      if (!(await this.there(ctx.tenantId, c.users[0]))) {
         await this.end(ctx.tenantId, { _id: c._id, status: 'open' } as never, 'expired');
         throw new AppError('CONFLICT', 'The other player has left. Challenge them again later');
       }
@@ -287,7 +327,10 @@ export class GameChallengeService implements OnModuleInit, OnApplicationShutdown
         { _id: c._id, status: 'open', expiresAt: { $gt: new Date() } },
         { $set: { status: 'starting' } },
       );
-      if (!mine.modifiedCount) throw new AppError('CONFLICT', 'This challenge is over');
+      if (!mine.modifiedCount) {
+        if (await this.starting(ctx.tenantId, c._id)) return this.mine(ctx);
+        throw new AppError('CONFLICT', 'This challenge is over');
+      }
       try {
         // They found each other: nobody else is looked for any more.
         for (const userId of c.users) await this.match.stop(ctx.tenantId, userId);
@@ -314,6 +357,26 @@ export class GameChallengeService implements OnModuleInit, OnApplicationShutdown
     await this.end(ctx.tenantId, { users: { $in: c.users }, status: 'open' } as never, 'cancelled');
     await this.tell(ctx.tenantId, c.users);
     return this.mine(ctx);
+  }
+
+  /** Somebody said yes to it already: waits until its match is there. */
+  private async starting(tenantId: string, id: string, sure = false): Promise<boolean> {
+    for (const end = Date.now() + 5_000; ; await new Promise((r) => setTimeout(r, 120))) {
+      const c = await this.db
+        .for(tenantId)
+        .game_challenges.findOne({ _id: id }, { projection: { status: 1 } });
+      if (c?.status === 'accepted') return true;
+      const soon = c?.status === 'starting' || (sure && c?.status === 'open');
+      if (!soon || Date.now() > end) return false;
+    }
+  }
+
+  /** The one who asked has the app open, or is back in a moment (the page is loading again). */
+  private async there(tenantId: string, userId: string): Promise<boolean> {
+    for (const end = Date.now() + BACK_MS; ; await new Promise((r) => setTimeout(r, 250))) {
+      if ((await this.presence.connected(tenantId, [userId])).size) return true;
+      if (Date.now() > end) return false;
+    }
   }
 
   /** Closes these open challenges and tells everybody in them. */

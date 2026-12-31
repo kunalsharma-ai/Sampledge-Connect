@@ -154,6 +154,8 @@ export interface PeopleRecord {
   /** Matches won in a row, now and at best. */
   run: number;
   bestRun: number;
+  /** The last five, newest first. */
+  form: GameOutcomeKind[];
 }
 /** From match results, newest first. */
 export function peopleRecord(outcomes: readonly GameOutcomeKind[]): PeopleRecord {
@@ -171,6 +173,7 @@ export function peopleRecord(outcomes: readonly GameOutcomeKind[]): PeopleRecord
     lossRate: winRate === null ? null : 100 - winRate,
     run: runs.current,
     bestRun: runs.best,
+    form: done.slice(0, 5),
   };
 }
 
@@ -202,6 +205,8 @@ export interface SectionStats {
   }[];
 }
 export interface MyGamingProfile {
+  /** Your own name and photo, for your eyes: others see only `card`. */
+  self: { name: string; photo: string | null };
   card: PlayerCardView;
   prefs: PlayerCardPrefs;
   name: GamingNameState;
