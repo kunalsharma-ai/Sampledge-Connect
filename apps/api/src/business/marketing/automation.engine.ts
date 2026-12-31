@@ -10,6 +10,7 @@ import {
   CONNECTOR_CATALOG,
   LIFECYCLE_LABELS,
   SKIP_LABELS,
+  ORDER_STATUS_LABELS,
   TRIGGER_LABELS,
   WAIT_FOR_LABELS,
   WAIT_UNIT_MS,
@@ -25,6 +26,7 @@ import {
   type Condition,
   type LifecycleStage,
   type LogOutcome,
+  type OrderStatus,
   type SkipReason,
   type WaitFor,
   type WorkflowStep,
@@ -226,6 +228,11 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
           t.enquiryFrom ===
             (e.provider === 'website' || e.provider === 'sampconnect' ? e.provider : 'other')
         );
+      case 'order_placed':
+      case 'order_paid':
+        return true;
+      case 'order_status':
+        return !t.orderStatus || t.orderStatus === e.orderStatus;
       case 'replied':
       case 'unsubscribed':
         return !t.channel || t.channel === e.channel;
@@ -250,6 +257,12 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
         return `Replied on ${e.channel ? CHANNEL_GUIDES[e.channel].label : 'a channel'}`;
       case 'unsubscribed':
         return `Opted out of ${e.channel ? CHANNEL_GUIDES[e.channel].label : 'messages'}`;
+      case 'order_placed':
+        return `${e.order} was placed`;
+      case 'order_paid':
+        return `${e.order} was paid`;
+      case 'order_status':
+        return `${e.order}: ${ORDER_STATUS_LABELS[e.orderStatus as OrderStatus].toLowerCase()}`;
       case 'wrote':
         return 'Replied in their conversation';
       case 'enquiry':

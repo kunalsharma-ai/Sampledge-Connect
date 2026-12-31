@@ -93,6 +93,8 @@ describe('section identities', () => {
       'business-inbox',
       'chatbot',
       'webchat',
+      'catalog',
+      'orders',
       'crm',
       'campaigns',
       'broadcasts',

@@ -29,6 +29,9 @@ export interface AutomationEvent {
   botId?: string;
   /** The words on the button they pressed. */
   answer?: string;
+  orderStatus?: string;
+  /** "Order 12 (₹1,200)", said in the log. */
+  order?: string;
 }
 
 type Listener = (e: AutomationEvent) => Promise<void>;

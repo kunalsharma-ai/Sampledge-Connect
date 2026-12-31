@@ -510,6 +510,7 @@ export class CrmService {
     await Promise.all([
       t.crm_contacts.deleteMany({ _id: id }),
       t.crm_activities.deleteMany({ contactId: id, dealId: null }),
+      t.shop_orders.updateMany({ contactId: id }, { $set: { contactId: null } }),
       t.crm_deals.updateMany({ contactId: id }, { $set: { contactId: null } }),
       t.crm_deals.updateMany({ companyId: id }, { $set: { companyId: null } }),
       t.crm_contacts.updateMany({ companyId: id }, { $set: { companyId: null } }),

@@ -9,6 +9,7 @@ import {
   NotebookPen,
   RotateCw,
   Send,
+  ShoppingBag,
   ShieldAlert,
   Sparkles,
   StickyNote,
@@ -26,6 +27,7 @@ import { Avatar, Button, Textarea, cn, useToast } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { InboxApi, PendingInboxItem } from '@/lib/inbox';
 import { formatDay, formatTime, nameOf } from '../helpers';
+import { ProductPicker, priceText } from '@/components/business/shop-parts';
 import { supportError, useSupportApi } from '@/lib/support';
 import { DeliveryState, PROVIDER_META, ProviderMark, SlaPill, TestModeBadge } from './shared';
 
@@ -50,6 +52,7 @@ export function InboxConversationView({
   onChanged,
   onBack,
   onAssignToMe,
+  canShareProducts,
 }: {
   detail: InboxConversationDetail;
   me: string;
@@ -64,6 +67,7 @@ export function InboxConversationView({
   onChanged: (d?: InboxConversationDetail) => void;
   onBack: () => void;
   onAssignToMe: () => void;
+  canShareProducts?: boolean;
 }) {
   const { conversation: c, client } = detail;
   const { toast } = useToast();
@@ -71,6 +75,7 @@ export function InboxConversationView({
   const [text, setText] = React.useState('');
   const [templateId, setTemplateId] = React.useState<string | undefined>();
   const [busy, setBusy] = React.useState(false);
+  const [picking, setPicking] = React.useState(false);
   const [logText, setLogText] = React.useState('');
   const scroller = React.useRef<HTMLDivElement>(null);
   const descriptor = CONNECTOR_CATALOG[c.provider];
@@ -412,6 +417,11 @@ export function InboxConversationView({
             />
             <div className="flex items-center gap-2 px-2 pb-2">
               <TemplateMenu templates={templates} onPick={applyTemplate} />
+              {canShareProducts && mode === 'reply' ? (
+                <Button size="sm" variant="ghost" onClick={() => setPicking(true)}>
+                  <ShoppingBag /> Products
+                </Button>
+              ) : null}
               {!online ? (
                 <span className="text-meta text-warning">
                   Offline: saved here, sent on reconnect
@@ -431,6 +441,19 @@ export function InboxConversationView({
           </div>
         </div>
       </div>
+      {picking ? (
+        <ProductPicker
+          liveOnly
+          title="Share a product"
+          description="Its name, price and link go into your reply."
+          onClose={() => setPicking(false)}
+          onPick={(p, home) => {
+            const line = `${p.name}, ${priceText(p, home.settings.currency)}${home.settings.open ? `\n${p.url}` : ''}`;
+            setText((t) => (t.trim() ? `${t.trimEnd()}\n${line}` : line));
+            setPicking(false);
+          }}
+        />
+      ) : null}
     </section>
   );
 }

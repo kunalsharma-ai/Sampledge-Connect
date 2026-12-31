@@ -28,6 +28,9 @@ module on, the owner gives it to selected people (Settings → Business access).
 | On a date and time                                         | Everybody in an audience, once or every day, week or month                               | Audience, start             |
 | Birthday or anniversary                                    | Every year, from the date on the CRM contact, in the business's time zone                | Days before, time           |
 | Added by hand                                              | "Add people" on an active workflow: contacts and/or a whole audience                     | —                           |
+| An order is placed                                         | Somebody orders in the shop, or the team writes an order down                            |                             |
+| An order moves on                                          | An order reaches a step (confirmed, being prepared, on the way, completed, cancelled)    | The step                    |
+| An order is paid                                           | Nothing is left to pay on an order                                                       |                             |
 
 **Who may enter**: optional rules (lifecycle, tag, source, country, opted in on a channel, in an
 audience, has an owner). **Re-entry**: only once (default), every time (never while already in it),
@@ -128,4 +131,4 @@ A workflow for people who opted out can't send them messages (refused when saved
 
 ## Not in this stage
 
-Orders, payments and bookings as triggers: they come with the catalogue.
+Bookings as a trigger: it comes with bookings.

@@ -16,7 +16,8 @@ https://claude.ai/artifact/Y5ENedF577UB8j7yVbEjPF
    `business.*` features plus `tenants.limits.maxBusinessSeats`, audited as
    `platform.business_changed`. The same card sets how many messages a day the workspace may send to
    people on SampConnect and whether it may write to everyone (docs/broadcasts.md → SampConnect), and
-   how many chatbots, websites with chat and new website chats a day it may have.
+   how many chatbots, websites with chat, new website chats a day and products it may have, and
+   whether its shop may take payments online.
 2. **The owner then picks the people.** Settings → Workspace → **Business access** (owner, or a
    Super Admin given `business.manage`). Each person gets a seat and some of the allowed modules.
    The owner always has a seat with every allowed module. Guests can't have Business. When all
@@ -44,7 +45,8 @@ brings the data back.
 | Automation                            | 2     | Built (docs/automation.md)   |
 | Chatbot, live support                 | 2     | Built (docs/chatbot.md)      |
 | Website Chat                          | 2     | Built (docs/website-chat.md) |
-| Catalogue, Orders & payments          | 3, 4  | Not built, hidden            |
+| Catalogue & Shop, Orders & payments   | 2     | Built (docs/shop.md)         |
+| Bookings                              | 2     | Next                         |
 | Support tickets, Analytics            | 4     | Not built, hidden            |
 
 Modules that aren't built never appear as menu items or buttons; the console lists them as

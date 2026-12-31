@@ -1,3 +1,11 @@
+# Progress: Business Stage 2, catalogue, shop page, orders and payments (branch claude/project-thread-k1zg7d)
+
+Done, server, web and phone: products and services with choices, stock, pictures, collections, coupons; public shop page with cart and
+wishlist; orders of guests, of people signed in and written down by the team; steps, invoice, returns, refunds on record, numbers,
+export; Razorpay and Stripe (the business's own account); three Automation triggers; Console limits. Migration 235. Docs: shop.md.
+Decisions: SampConnect never holds or moves money; paid online only when the service confirms; ordering is not a yes to offers.
+Tests: api/test/shop. Pending: a real Razorpay and Stripe account, real phones; next PR: bookings with their triggers.
+
 # Progress: Business Stage 2, Automation Studio and CRM additions (branch claude/project-thread-k1zg7d)
 
 Done, server, web and phone: 11 new triggers, 7 new steps (wait for them, conversation steps, add to CRM, start workflow, webhook),

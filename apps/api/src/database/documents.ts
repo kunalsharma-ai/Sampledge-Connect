@@ -31,6 +31,19 @@ import type {
   LearnBookInput,
 } from '@sampledge/contracts';
 import type { BotFlow, BotReply, BotState, BotStatus, WebchatSettings } from '@sampledge/contracts';
+import type {
+  Coupon,
+  OrderLine,
+  OrderStatus,
+  OrderTotals,
+  PayGateway,
+  PayMethod,
+  Product,
+  ReceiveWay,
+  ReturnState,
+  ShopCollection,
+  ShopSettings,
+} from '@sampledge/contracts';
 import type { CreativeMessage } from '@sampledge/contracts';
 import type { ReadyGroupId } from '@sampledge/contracts';
 import type { AvatarStickerMessage } from '@sampledge/contracts';
@@ -207,6 +220,8 @@ export interface TenantDoc {
     webChatsPerDay: number | null;
     maxWorkflows?: number | null;
     webhooks?: boolean;
+    maxProducts?: number | null;
+    onlinePayments?: boolean;
   };
   businessReach?: { dailyMessages: number | null; everyone: boolean };
 }
@@ -1268,6 +1283,7 @@ export interface NotificationDoc extends TenantOwned {
   /** Call note follow-up reminders: the call record to open. */
   callRecordId?: string | null;
   crmContactId?: string | null;
+  shopOrderId?: string | null;
   inboxConversationId?: string | null;
   /** Knowledge Hub: the note, page or notebook to open. */
   knowledgeId?: string | null;
@@ -4465,6 +4481,68 @@ export interface BusinessProfileDoc extends TenantOwned {
   updatedBy: string;
 }
 
+/** One shop per workspace (docs/shop.md). */
+export interface ShopDoc extends TenantOwned {
+  slug: string;
+  settings: Omit<ShopSettings, 'slug'>;
+  collections: ShopCollection[];
+  /** Last order and invoice number given. */
+  orderSeq: number;
+  invoiceSeq: number;
+  updatedBy: string;
+  updatedAt: Date;
+}
+export interface ShopProductDoc
+  extends TenantOwned, Omit<Product, 'id' | 'pictures' | 'url' | 'createdAt' | 'updatedAt'> {
+  /** Attachments. */
+  pictures: string[];
+  /** Goes up with every change and every sale, so a form never undoes a sale. */
+  rev: number;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface ShopCouponDoc extends TenantOwned, Omit<Coupon, 'id'> {
+  createdBy: string;
+  createdAt: Date;
+}
+export interface ShopOrderDoc extends TenantOwned, OrderTotals {
+  number: number;
+  /** Made by the browser: pressing twice makes one order. */
+  key: string;
+  currency: string;
+  status: OrderStatus;
+  paid: number;
+  refunded: number;
+  pay: PayMethod;
+  receive: ReceiveWay;
+  lines: OrderLine[];
+  coupon: string | null;
+  customer: { name: string; email: string; phone: string; address: string };
+  note: string;
+  tracking: string;
+  teamNote: string;
+  source: 'shop' | 'team';
+  /** The SampConnect account that ordered. */
+  personId: string | null;
+  contactId: string | null;
+  contactGuess: boolean;
+  payments: { id: string; kind: 'payment' | 'refund'; amount: number; how: string; reference: string; at: Date; by: string | null }[]; // prettier-ignore
+  history: { at: Date; text: string; by: string | null; public: boolean }[];
+  return: { state: ReturnState; reason: string; at: Date } | null;
+  /** The payment page that is open now, asked again until it is paid or over. */
+  payLink: { gateway: PayGateway; id: string; url: string; amount: number; expiresAt: Date } | null;
+  payCheckAt: Date | null;
+  /** To pay online and still unpaid: cancelled then. */
+  cancelAt: Date | null;
+  completedAt: Date | null;
+  invoiceNumber: number | null;
+  invoicedAt: Date | null;
+  createdBy: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface CrmContactDoc extends TenantOwned {
   kind: 'person' | 'company';
   name: string;
@@ -4903,6 +4981,10 @@ export interface TenantCollections {
   chatbot_versions: ChatbotVersionDoc;
   chatbot_sessions: ChatbotSessionDoc;
   web_widgets: WebWidgetDoc;
+  shops: ShopDoc;
+  shop_products: ShopProductDoc;
+  shop_coupons: ShopCouponDoc;
+  shop_orders: ShopOrderDoc;
   web_visitors: WebVisitorDoc;
   inbox_agents: InboxAgentDoc;
   journey_profiles: JourneyProfileDoc;

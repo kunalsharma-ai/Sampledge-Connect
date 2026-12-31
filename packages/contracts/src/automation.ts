@@ -8,6 +8,7 @@ import {
   type ConsentChannel,
   type LifecycleStage,
 } from './business.js';
+import { ORDER_STATUSES, ORDER_STATUS_LABELS } from './shop.js';
 import { BROADCAST_CHANNELS, CHANNEL_GUIDES, type BroadcastChannel } from './marketing.js';
 
 /**
@@ -36,6 +37,9 @@ export const WORKFLOW_TRIGGERS = [
   'bot_option',
   'asked_human',
   'chat_resolved',
+  'order_placed',
+  'order_status',
+  'order_paid',
   'message_sent',
   'answered',
   'finished',
@@ -99,6 +103,12 @@ export const TRIGGER_LABELS: Record<WorkflowTriggerType, { label: string; hint: 
     label: 'A conversation is resolved',
     hint: 'By your team or by the chatbot: a good moment to ask for feedback',
   },
+  order_placed: { label: 'An order is placed', hint: 'In your shop, or written down by your team' },
+  order_status: {
+    label: 'An order changes',
+    hint: 'It is confirmed, on the way, completed or cancelled',
+  },
+  order_paid: { label: 'An order is paid', hint: 'The whole amount was received' },
   message_sent: {
     label: 'A broadcast reaches them',
     hint: 'An invitation or announcement was sent to them. Add a wait and an If to follow up',
@@ -175,6 +185,8 @@ export const WorkflowTriggerSchema = z
     botId: z.string().max(64).nullable().default(null),
     /** bot_option / answered: the words on the button (empty = any). */
     answer: z.string().trim().max(80).default(''),
+    /** order_status: the new status (null = any). */
+    orderStatus: z.enum(ORDER_STATUSES).nullable().default(null),
     /** date: who, when (instant) and how often. */
     audienceId: z.string().max(64).nullable().default(null),
     at: z.iso.datetime().nullable().default(null),
@@ -1099,6 +1111,10 @@ export function workflowTriggerText(t: WorkflowTrigger, n: AutomationNames = {})
       return t.enquiryFrom === 'any'
         ? base
         : `${base} (${ENQUIRY_CHANNEL_LABELS[t.enquiryFrom].toLowerCase().replace('sampconnect', 'SampConnect')})`;
+    case 'order_status':
+      return t.orderStatus
+        ? `An order is ${ORDER_STATUS_LABELS[t.orderStatus].toLowerCase()}`
+        : base;
     case 'bot_option':
       return `${t.answer ? `Presses “${t.answer}”` : base}${t.botId ? ` in “${n.bots?.get(t.botId) ?? 'a deleted chatbot'}”` : ''}`;
     case 'date':

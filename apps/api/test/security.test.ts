@@ -36,6 +36,17 @@ const PUBLIC = new Set([
   'PUT /v1/webchat/:key/details',
   'POST /v1/webchat/:key/link',
   'POST /v1/webchat/:key/leave',
+  // A business's shop page (docs/shop.md): open only while its owner opened it. `:token` is the signed link of one
+  // order, given to the customer. Payment services sign what they send. All rate limited per IP.
+  'GET /v1/shop/:slug',
+  'POST /v1/shop/:slug/quote',
+  'POST /v1/shop/:slug/orders',
+  'GET /v1/shop-orders/:token',
+  'POST /v1/shop-orders/:token/cancel',
+  'POST /v1/shop-orders/:token/return',
+  'POST /v1/shop-orders/:token/pay',
+  'POST /v1/shop-orders/:token/check',
+  'POST /v1/shop-payments/:gateway/:shopId',
   'GET /health/live',
   'GET /health/ready',
   'GET /health/metrics', // METRICS_TOKEN bearer; 404 when unset

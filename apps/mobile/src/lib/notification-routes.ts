@@ -30,6 +30,7 @@ export type NotificationLike = Pick<
       | 'appId'
       | 'callRecordId'
       | 'crmContactId'
+      | 'shopOrderId'
       | 'inboxConversationId'
       | 'knowledgeId'
       | 'voiceId'
@@ -201,6 +202,8 @@ export function notificationHref(n: NotificationLike, selfId: string): Href {
   // Live support: somebody waits for an executive, or a chat was given to you.
   if (n.kind === 'business_alert' && n.inboxConversationId)
     return { pathname: '/inbox/[id]', params: { id: n.inboxConversationId } };
+  if (n.kind === 'business_alert' && n.shopOrderId)
+    return { pathname: '/business/order/[id]', params: { id: n.shopOrderId } };
   if (n.kind === 'business_alert' && n.crmContactId)
     return { pathname: '/business/contact/[id]', params: { id: n.crmContactId } };
   if (n.kind === 'prospect_reminder') return '/network/to-invite';
@@ -276,6 +279,7 @@ export function pushHref(data: Record<string, unknown>, selfId: string): Href | 
         appId: s(data, 'appId'),
         callRecordId: s(data, 'callRecordId'),
         crmContactId: s(data, 'crmContactId'),
+        shopOrderId: s(data, 'shopOrderId'),
         inboxConversationId: s(data, 'inboxConversationId'),
         knowledgeId: s(data, 'knowledgeId'),
         voiceId: s(data, 'voiceId'),

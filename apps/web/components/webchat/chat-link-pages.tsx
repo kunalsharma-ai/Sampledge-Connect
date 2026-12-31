@@ -13,13 +13,13 @@ const errText = (e: unknown) =>
   e instanceof ApiFailure ? e.message : 'Something went wrong. Try again.';
 
 /** The person's SampConnect (network) account, opened from a work account when needed. */
-function usePersonRequest() {
+export function usePersonRequest() {
   const { linkNetwork, tokenFor } = useAuth();
   return React.useCallback(
-    async <T,>(path: string, body: unknown): Promise<T> => {
+    async <T,>(path: string, body?: unknown, method = 'POST'): Promise<T> => {
       await linkNetwork();
       const token = (await tokenFor('network')) ?? (await tokenFor('current'));
-      return apiRequest<T>('POST', path, { token, body });
+      return apiRequest<T>(method, path, { token, body });
     },
     [linkNetwork, tokenFor],
   );

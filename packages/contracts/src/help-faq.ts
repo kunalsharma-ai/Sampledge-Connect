@@ -268,6 +268,38 @@ export const HELP_FAQS: readonly HelpFaq[] = [
     featureId: 'client-inbox',
   },
   {
+    id: 'shop-open',
+    category: 'clients',
+    question: 'How do I open a shop for my business?',
+    answer:
+      'Open Business > Catalogue & Shop, add your products and press “Put in the shop”. In Settings choose delivery, tax and how you are paid, then open the shop and share its link. Customers need no account.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'shop-paid',
+    category: 'clients',
+    question: 'How do my customers pay online?',
+    answer:
+      'Your owner connects your own Razorpay or Stripe account in Settings > Integrations, then you switch on “Pay online” in Catalogue & Shop > Settings. The money goes straight to your account. An order is marked paid only when Razorpay or Stripe confirms it.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'shop-orders',
+    category: 'clients',
+    question: 'Where do I work on orders?',
+    answer:
+      'In Business > Orders, on a computer or the phone. Confirm, prepare, send and complete an order; the customer is told about each step. Payments you got by hand, refunds and returns are written down there too.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'shop-my-order',
+    category: 'clients',
+    question: 'I ordered in a shop. Where is my order?',
+    answer:
+      'Use the link you got after ordering: it shows each step and the invoice, and lets you cancel while the order is new or ask for a return. If you ordered signed in, press “My orders” on any shop page.',
+    featureId: 'client-inbox',
+  },
+  {
     id: 'automation-reply',
     category: 'clients',
     question: 'Can a workflow answer new enquiries for me?',

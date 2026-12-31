@@ -44,6 +44,8 @@ import {
   AutomationScreen,
   ChatbotScreen,
   WebchatScreen,
+  CatalogScreen,
+  OrdersScreen,
   CampaignsScreen,
   TeamStatusScreen,
   VaultScreen,
@@ -593,6 +595,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
   // CRM contact to open after "Open in CRM" in the Business Inbox.
   const [inboxFocus, setInboxFocus] = React.useState<string | null>(null);
   const [crmFocus, setCrmFocus] = React.useState<string | null>(null);
+  const [orderFocus, setOrderFocus] = React.useState<string | null>(null);
+  const clearOrderFocus = React.useCallback(() => setOrderFocus(null), []);
   // Business → Campaigns opens a broadcast or workflow in its own screen.
   const [broadcastFocus, setBroadcastFocus] = React.useState<string | null>(null);
   const [workflowFocus, setWorkflowFocus] = React.useState<string | null>(null);
@@ -1412,6 +1416,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
         setInboxFocus(n.inboxConversationId);
         return setModule('business-inbox');
       }
+      if (n.shopOrderId) {
+        setOrderFocus(n.shopOrderId);
+        return setModule('orders');
+      }
       if (n.crmContactId) setCrmFocus(n.crmContactId);
       return setModule('crm');
     }
@@ -1675,6 +1683,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         postId: str('postId'),
         statusId: str('statusId'),
         crmContactId: str('crmContactId'),
+        shopOrderId: str('shopOrderId'),
         inboxConversationId: str('inboxConversationId'),
         calendarEventId: str('calendarEventId'),
         calendarDate: str('calendarDate'),
@@ -3087,6 +3096,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             role={session!.user.role}
                             focusId={inboxFocus}
                             onFocusHandled={() => setInboxFocus(null)}
+                            canShareProducts={business.modules.includes('catalog')}
                             onOpenCrmContact={
                               business.modules.includes('crm')
                                 ? (id) => {
@@ -3101,6 +3111,38 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             me={me}
                             focusContactId={crmFocus}
                             onFocusHandled={() => setCrmFocus(null)}
+                            showOrders={business.modules.includes('orders')}
+                            onOpenOrder={(id) => {
+                              setOrderFocus(id);
+                              setModule('orders');
+                            }}
+                          />
+                        ) : module === 'catalog' && navModules.some((m) => m.id === module) ? (
+                          <CatalogScreen
+                            onOpenIntegrations={
+                              navModules.some((m) => m.id === 'integrations')
+                                ? () => setModule('integrations')
+                                : undefined
+                            }
+                          />
+                        ) : module === 'orders' && navModules.some((m) => m.id === module) ? (
+                          <OrdersScreen
+                            canManage={business.canManage}
+                            focusId={orderFocus}
+                            onFocusHandled={clearOrderFocus}
+                            onOpenCatalogue={
+                              business.modules.includes('catalog')
+                                ? () => setModule('catalog')
+                                : undefined
+                            }
+                            onOpenCrmContact={
+                              business.modules.includes('crm')
+                                ? (id) => {
+                                    setCrmFocus(id);
+                                    setModule('crm');
+                                  }
+                                : undefined
+                            }
                           />
                         ) : module === 'broadcasts' && navModules.some((m) => m.id === module) ? (
                           <BroadcastsScreen
