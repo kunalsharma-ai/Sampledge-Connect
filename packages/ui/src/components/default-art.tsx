@@ -74,7 +74,10 @@ export function DefaultFace({
   );
 }
 
-/** The small logo at the edge of a default photo. Not drawn where it would be a smudge. */
+/**
+ * The small logo at the top left of a default photo, in every language: the presence badge and the
+ * buttons keep the right. Not drawn where it would be a smudge.
+ */
 export function FaceMark({ box }: { box?: boolean }) {
   return (
     // Not a span: callers move the presence badge with `span:last-child`.
