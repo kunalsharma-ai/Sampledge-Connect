@@ -309,7 +309,7 @@ describe('live games', () => {
     '%s: two play it to the end, and who only stands there loses',
     async (game) => {
       // One round is left, so that all of them are quick.
-      const each = { bladeduel: 2, skyjoust: 4 }[game as string] ?? 1;
+      const each = { bladeduel: 2, skyjoust: 4, headfootball: 4 }[game as string] ?? 1;
       const { id, seat } = await start(game, { scores: [each, each] });
       const on = await Promise.all([connect(one, ana.accessToken), connect(two, ben.accessToken)]);
       const pa = player(on[0], id, seat, 'impossible', game);
