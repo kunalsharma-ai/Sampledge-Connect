@@ -1,18 +1,18 @@
 # The new games of the Gaming Center
 
-| Game              | What you do                                                             | Won when                       |
-| ----------------- | ----------------------------------------------------------------------- | ------------------------------ |
-| Brick Breaker     | Keep the ball in the air and break the wall                             | no brick is left               |
-| Bubble Shooter    | Three or more alike pop, what hangs below falls                         | the board is empty             |
-| Maze Chase        | Collect the lights; a big light turns the chase around for a while      | every light is collected       |
-| Space Defender    | Your ship shoots by itself: move, clear the waves, beat the mothership  | the mothership is gone         |
-| Tap Flyer         | One tap, one flap, through the gaps                                     | the end of the course          |
-| Stack Tower       | Drop each floor on the last one; what hangs over is cut off             | the last floor                 |
-| Quick Tap         | Tap the stars, leave the ✖                                              | enough hits in 45 seconds      |
-| Timing Challenge  | Stop the hand in the green                                              | enough hits with a life left   |
-| Parking Challenge | Drive the car into the green bay and stop                               | every lot is done              |
-| Archery           | Nine arrows, a swaying sight and the wind                               | enough rings                   |
-| Target Range      | Throw at moving targets, spare the owls                                 | enough hits in 50 seconds      |
+| Game              | What you do                                                            | Won when                     |
+| ----------------- | ---------------------------------------------------------------------- | ---------------------------- |
+| Brick Breaker     | Keep the ball in the air and break the wall                            | no brick is left             |
+| Bubble Shooter    | Three or more alike pop, what hangs below falls                        | the board is empty           |
+| Maze Chase        | Collect the lights; a big light turns the chase around for a while     | every light is collected     |
+| Space Defender    | Your ship shoots by itself: move, clear the waves, beat the mothership | the mothership is gone       |
+| Tap Flyer         | One tap, one flap, through the gaps                                    | the end of the course        |
+| Stack Tower       | Drop each floor on the last one; what hangs over is cut off            | the last floor               |
+| Quick Tap         | Tap the stars, leave the ✖                                             | enough hits in 45 seconds    |
+| Timing Challenge  | Stop the hand in the green                                             | enough hits with a life left |
+| Parking Challenge | Drive the car into the green bay and stop                              | every lot is done            |
+| Archery           | Nine arrows, a swaying sight and the wind                              | enough rings                 |
+| Target Range      | Throw at moving targets, spare the owls                                | enough hits in 50 seconds    |
 
 Rules: `packages/contracts/src/games-center.ts`. They run like every canvas game
 ([games-adventure.md](games-adventure.md)): the device plays, the server replays the log once, and

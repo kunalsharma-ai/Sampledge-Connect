@@ -23,9 +23,9 @@ export function LookPicker({ flat = false }: { flat?: boolean }) {
         {(flat
           ? []
           : ([
-            ['3d', '3D', Box],
-            ['2d', '2D', Square],
-          ] as const)
+              ['3d', '3D', Box],
+              ['2d', '2D', Square],
+            ] as const)
         ).map(([v, name, Icon]) => (
           <button
             key={v}
