@@ -1443,6 +1443,66 @@ const GUIDE: Record<string, Entry> = {
       'You have three seconds for the kick after K.',
     ],
   },
+  towerguard: {
+    goal: 'Keep your castle standing longer than the other one.',
+    controls: [
+      'Choose a place: the arrow keys or W A S D. Arrows: Space or J. Cannon: K. Frost: L. Raid: I.',
+      'On a phone: the stick on the left and four buttons with their price.',
+    ],
+    scoring: ['The score is the hearts of each castle.'],
+    win: 'The other castle has no hearts left, or fewer than yours when the time is up. With the same hearts, more raids win.',
+    time: 'Two and a half minutes. Every wave is stronger.',
+    tips: [
+      'The two places in the middle reach the road twice.',
+      'A cannon hits everybody close together: slow them down with frost first.',
+      'An early raid pays for itself in the long run.',
+    ],
+  },
+  armylanes: {
+    goal: 'Bring down the other castle, or hurt it more than yours is hurt.',
+    controls: [
+      'Road: ↑ ↓ or W S. Spear: Space or J. Archer: K. Rider: L. Giant: I.',
+      'On a phone: two arrows and four buttons with their price.',
+    ],
+    scoring: ['The score is how much of each castle still stands.'],
+    win: 'The other castle falls, or stands worse when the time is up.',
+    time: '100 seconds.',
+    tips: [
+      'Wait for their soldier, then send the one that beats it.',
+      'Put archers behind a giant.',
+      'An empty road is the shortest way to the castle.',
+    ],
+  },
+  kingdomcards: {
+    goal: 'Take all hearts of the other ruler, twice.',
+    controls: [
+      'Keys 1 to 4 play that card. J K L I work too.',
+      'On a phone: the four buttons under your cards.',
+    ],
+    scoring: ['Every round won counts 1.'],
+    win: 'Win two rounds. When the time is up, more hearts win the round.',
+    time: '55 seconds a round, at most three rounds.',
+    tips: [
+      'The other one’s cards lie open too: look before you play a dragon.',
+      'Fire goes through a wall, and a potion puts it out.',
+      'Keep two crystals for an answer.',
+    ],
+  },
+  hexempire: {
+    goal: 'Take the other castle, or own more land.',
+    controls: [
+      'Look round: the arrow keys or W A S D. Lead soldiers: hold Space or J and move. Half of them: hold K. Call the neighbours: L.',
+      'On a phone: the stick on the left and three buttons.',
+    ],
+    scoring: ['The score is the number of fields you own.'],
+    win: 'Take the castle, or have more fields after 100 seconds. With the same land, more soldiers win.',
+    time: '100 seconds.',
+    tips: [
+      'Take villages early, they raise soldiers as fast as the castle.',
+      'Call brings together everybody next to you.',
+      'Leave somebody at home: a castle with one soldier falls at once.',
+    ],
+  },
   gridrivals: {
     goal: 'Be the first over the line after three laps.',
     controls: [

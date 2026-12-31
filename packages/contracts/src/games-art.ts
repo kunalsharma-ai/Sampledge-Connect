@@ -1526,6 +1526,142 @@ function motif(g: HubGame, seed: number): ArtShape[] {
       ),
     ];
   }
+  if (id === 'towerguard') {
+    const tower = (x: number, y: number, roof: string): ArtShape[] => [
+      P(`M${x - 11},${y} L${x - 8.5},${y - 24} L${x + 8.5},${y - 24} L${x + 11},${y} Z`, '#CBD5E1'),
+      R(x - 11, y - 30, 22, 7, roof, 2.5),
+      R(x - 2.5, y - 14, 5, 8, '#334155', 2),
+    ];
+    const foe = (x: number, y: number, c: string): ArtShape[] => [
+      C(x, y, 6.5, c),
+      C(x - 2.3, y - 1, 1.9, '#FFFFFF'),
+      C(x + 2.3, y - 1, 1.9, '#FFFFFF'),
+      C(x - 2, y - 0.6, 0.9, '#0F172A'),
+      C(x + 2.6, y - 0.6, 0.9, '#0F172A'),
+    ];
+    return [
+      P('M4,92 L156,92 L150,18 L10,18 Z', '#4ADE80', undefined, undefined, 0.35),
+      P(
+        'M6,34 L112,34 Q126,34 126,48 Q126,62 112,62 L48,62 Q36,62 36,74 L36,92',
+        undefined,
+        '#8A6A3B',
+        17,
+      ),
+      P(
+        'M6,34 L112,34 Q126,34 126,48 Q126,62 112,62 L48,62 Q36,62 36,74 L36,92',
+        undefined,
+        '#ECD6A4',
+        13.5,
+      ),
+      ...foe(24, 34, '#16A34A'),
+      ...foe(48, 33, '#DB2777'),
+      ...foe(118, 45, '#7C3AED'),
+      ...tower(82, 53, '#EA580C'),
+      ...tower(140, 88, '#4F46E5'),
+      ...tower(66, 90, '#0284C7'),
+      C(97, 38, 3, '#1E293B'),
+      P('M66,46 L70,53 L66,60 L62,53 Z', '#BAE6FD'),
+    ];
+  }
+  if (id === 'armylanes') {
+    const man = (x: number, y: number, d: 1 | -1, shirt: string, skin: string): ArtShape[] => [
+      P(
+        `M${x - 4},${y - 12} L${x - 7},${y} M${x + 4},${y - 12} L${x + 7},${y}`,
+        undefined,
+        '#334155',
+        5,
+      ),
+      R(x - 7, y - 30, 14, 20, shirt, 5),
+      C(x, y - 36, 7, skin),
+      P(
+        `M${x - 8},${y - 36} Q${x - 8},${y - 47} ${x},${y - 47} Q${x + 8},${y - 47} ${x + 8},${y - 36} Z`,
+        '#CBD5E1',
+      ),
+      P(`M${x - d * 12},${y - 21} L${x + d * 27},${y - 21}`, undefined, '#92400E', 2.6),
+      P(`M${x + d * 26},${y - 25} L${x + d * 35},${y - 21} L${x + d * 26},${y - 17} Z`, '#F1F5F9'),
+      C(x + d * 6, y - 21, 3.2, skin),
+      C(x + d * 3, y - 35, 1.2, '#0F172A'),
+    ];
+    const wall = (x: number, c: string): ArtShape[] => [
+      R(x, 26, 22, 66, '#94A3B8'),
+      R(x, 20, 6, 8, '#94A3B8'),
+      R(x + 8, 20, 6, 8, '#94A3B8'),
+      R(x + 16, 20, 6, 8, '#94A3B8'),
+      R(x + 5, 66, 12, 26, c, 5),
+      P(`M${x + 11},20 L${x + 11},4 L${x + 23},8 L${x + 11},12`, c, '#1E293B', 1),
+    ];
+    return [
+      P('M4,92 L156,92 L146,76 L14,76 Z', '#65A30D'),
+      R(20, 81, 120, 8, '#ECD6A4', 3),
+      ...wall(2, '#4F46E5'),
+      ...wall(136, '#EA580C'),
+      ...man(44, 87, 1, '#4F46E5', '#F2C29B'),
+      ...man(116, 87, -1, '#EA580C', '#B97A50'),
+      P(
+        'M80,54 L83,62 L91,60 L86,66 L92,72 L83,71 L80,79 L77,71 L68,72 L74,66 L69,60 L77,62 Z',
+        '#FDE047',
+      ),
+    ];
+  }
+  if (id === 'kingdomcards') {
+    const card = (x: number, y: number, back: string, inside: string): ArtShape[] => [
+      R(x - 19, y - 27, 38, 54, '#FFFBEB', 5),
+      R(x - 16, y - 24, 32, 48, back, 3),
+      C(x, y - 2, 14, inside, 0.45),
+    ];
+    return [
+      ...card(34, 58, '#4F46E5', '#C7D2FE'),
+      P('M32,66 L32,42 L34,37 L36,42 L36,66 Z', '#F8FAFC'),
+      P('M26,66 L42,66', undefined, '#FACC15', 3.4),
+      P('M34,68 L34,75', undefined, '#92400E', 3),
+      ...card(126, 58, '#0E7490', '#A5F3FC'),
+      C(126, 54, 11, '#FACC15'),
+      C(126, 54, 8, '#CFFAFE'),
+      P('M126,65 L126,74', undefined, '#B45309', 3.4),
+      P('M121,56 L128,48', undefined, '#FFFFFF', 2),
+      R(56, 18, 48, 68, '#FFFBEB', 6),
+      R(60, 22, 40, 60, '#B91C1C', 4),
+      P(
+        'M64,54 L68,36 L76,46 L84,34 L88,46 L98,49 L97,55 L88,57 L92,72 L70,72 L72,60 Z',
+        '#FCA5A5',
+      ),
+      P('M73,72 L76,60 L85,60 L88,72 Z', '#FDE68A'),
+      C(88, 50, 2, '#0F172A'),
+      P('M95,56 L104,60 L96,63 L91,58 Z', '#FB923C'),
+      P('M68,16 L70,4 L76,10 L80,1 L84,10 L90,4 L92,16 Z', '#FACC15'),
+    ];
+  }
+  if (id === 'hexempire') {
+    const hex = (c: number, r: number, [top, side]: readonly [string, string]): ArtShape[] => {
+      const x = 26 + c * 27 + (r % 2) * 13.5;
+      const y = 24 + r * 22;
+      const six = (d: number) =>
+        `M${x},${y - 14 + d} L${x + 12.4},${y - 7 + d} L${x + 12.4},${y + 7 + d} L${x},${y + 14 + d} L${x - 12.4},${y + 7 + d} L${x - 12.4},${y - 7 + d} Z`;
+      return [P(six(4), side), P(six(0), top)];
+    };
+    const blue = ['#818CF8', '#3730A3'] as const;
+    const red = ['#FB923C', '#9A3412'] as const;
+    const free = ['#D9E8C0', '#7F9B5C'] as const;
+    const castle = (x: number, y: number, c: string): ArtShape[] => [
+      R(x - 9, y - 9, 18, 13, '#F1F5F9'),
+      P(
+        `M${x - 11},${y - 8} L${x - 7},${y - 18} L${x - 3},${y - 8} Z M${x + 3},${y - 8} L${x + 7},${y - 18} L${x + 11},${y - 8} Z`,
+        c,
+      ),
+      R(x - 2.5, y - 3, 5, 7, '#1E293B', 2),
+    ];
+    const map = ['bbffr', 'bbfrr', 'bfffr', 'bfrr'];
+    return [
+      ...map.flatMap((row, r) =>
+        [...row].flatMap((q, c) => hex(c, r, q === 'b' ? blue : q === 'r' ? red : free)),
+      ),
+      ...castle(39.5, 49, '#4F46E5'),
+      ...castle(120.5, 49, '#DC2626'),
+      P('M74,24 L80,14 L86,24 Z', '#64748B'),
+      P('M77.6,18 L80,14 L82.4,18 Z', '#FFFFFF'),
+      P('M56,68 L92,68 M85,61 L93,68 L85,75', undefined, '#FFFFFF', 4),
+    ];
+  }
   if (id === 'gridrivals') {
     // Three cars side by side out of a chequered start.
     const car = (x: number, y: number, body: string, light: string): ArtShape[] => [

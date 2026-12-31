@@ -28,6 +28,10 @@ export const DUEL_IDS = [
   'orbitduel',
   'paintwars',
   'headfootball',
+  'towerguard',
+  'armylanes',
+  'kingdomcards',
+  'hexempire',
 ] as const;
 export type DuelId = (typeof DUEL_IDS)[number];
 export const isDuel = (id: string): id is DuelId => (DUEL_IDS as readonly string[]).includes(id);

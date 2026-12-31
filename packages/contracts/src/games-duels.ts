@@ -13,6 +13,10 @@ import { tagtitans } from './games-duel-tag.js';
 import { tankarena } from './games-duel-tank.js';
 import { tugtitans } from './games-duel-tug.js';
 import { wizardclash } from './games-duel-wizard.js';
+import { towerguard } from './games-duel-tower.js';
+import { armylanes } from './games-duel-army.js';
+import { kingdomcards } from './games-duel-cards.js';
+import { hexempire } from './games-duel-hex.js';
 
 export * from './games-duel-blade.js';
 export * from './games-duel-dodge.js';
@@ -27,6 +31,10 @@ export * from './games-duel-tag.js';
 export * from './games-duel-tank.js';
 export * from './games-duel-tug.js';
 export * from './games-duel-wizard.js';
+export * from './games-duel-tower.js';
+export * from './games-duel-army.js';
+export * from './games-duel-cards.js';
+export * from './games-duel-hex.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- every game has a state of its own
 export const DUELS: Record<DuelId, DuelRules<any>> = {
@@ -42,4 +50,8 @@ export const DUELS: Record<DuelId, DuelRules<any>> = {
   orbitduel,
   paintwars,
   headfootball,
+  towerguard,
+  armylanes,
+  kingdomcards,
+  hexempire,
 };

@@ -3,6 +3,7 @@ import { BTN_MORE, LIVE_BTN, type DuelId, type DuelState, type FootballState, ty
 import type { LivePaint, PaintOptions } from './live-paint.js';
 import { bladePaint, monsterPaint, tagPaint } from './duel-paint-side.js';
 import { footballPaint, orbitPaint, paintPaint, tugPaint } from './duel-paint-team.js';
+import { armyPaint, cardsPaint, hexPaint, towerPaint } from './duel-paint-plan.js';
 import { dodgePaint, fortPaint, joustPaint, tankPaint, wizardPaint } from './duel-paint-field.js';
 
 export interface DuelBoard {
@@ -13,6 +14,8 @@ export interface DuelBoard {
   stick?: boolean;
   /** Nowhere to go: no arrows under the picture. */
   still?: boolean;
+  /** Moves only up and down. */
+  updown?: boolean;
   /** One round only. */
   single?: boolean;
   /** Under the picture on phones: text, name, look, button. */
@@ -202,5 +205,63 @@ export const DUEL_BOARDS: Record<DuelId, DuelBoard> = {
       const f = s as FootballState;
       return f.rest && f.last !== null ? 'Goal!' : f.gold && f.left > 1620 ? 'Next goal wins!' : '';
     },
+  },
+  towerguard: {
+    name: ['Tower Guard', 'Two roads with towers, seen from above'],
+    paint: towerPaint,
+    stick: true,
+    single: true,
+    buttons: [
+      ['Cannon 80', 'Build a cannon, 80 coins', '', bolt],
+      ['Frost 65', 'Build a frost tower, 65 coins', '', guard],
+      ['Raid 45', 'Send a raid, 45 coins', 'hot', more],
+      ['Arrows 50', 'Build an arrow tower, 50 coins', 'main', punch],
+    ],
+    map: FREE,
+    keys: [['a', punch], ['b', bolt], ['c', guard], ['e', more]],
+    hint: 'Arrows or W A S D choose a place · J arrows 50 · K cannon 80 · L frost 65 · I raid 45',
+  },
+  armylanes: {
+    name: ['Army Lanes', 'Three roads between two castles'],
+    paint: armyPaint,
+    updown: true,
+    single: true,
+    buttons: [
+      ['Archer 3', 'Send an archer, 3 bread', '', bolt],
+      ['Rider 4', 'Send a rider, 4 bread', '', guard],
+      ['Giant 7', 'Send a giant, 7 bread', 'hot', more],
+      ['Spear 3', 'Send a spear, 3 bread', 'main', punch],
+    ],
+    map: FREE,
+    keys: [['a', punch], ['b', bolt], ['c', guard], ['e', more]],
+    hint: '↑ ↓ choose a road · J spear 3 · K archer 3 · L rider 4 · I giant 7',
+  },
+  kingdomcards: {
+    name: ['Kingdom Cards', 'A hall with two rulers, and your cards'],
+    paint: cardsPaint,
+    still: true,
+    buttons: [
+      ['1', 'Play card 1', 'main', punch],
+      ['2', 'Play card 2', 'main', bolt],
+      ['3', 'Play card 3', 'main', guard],
+      ['4', 'Play card 4', 'main', more],
+    ],
+    map: { ...FREE, 1: 'a', 2: 'b', 3: 'c', 4: 'e' },
+    keys: [['a', punch], ['b', bolt], ['c', guard], ['e', more]],
+    hint: 'Keys 1 to 4 (or J K L I) play that card',
+  },
+  hexempire: {
+    name: ['Hex Empire', 'A small land of six-sided fields'],
+    paint: hexPaint,
+    stick: true,
+    single: true,
+    buttons: [
+      ['Half', 'Hold and move: lead half of them', '', bolt],
+      ['Call', 'Call the neighbours', 'hot', guard],
+      ['Lead', 'Hold and move: lead the soldiers', 'main wide', punch],
+    ],
+    map: FREE,
+    keys: [['a', punch], ['b', bolt], ['c', guard], ['e', guard]],
+    hint: 'Arrows or W A S D look round · hold Space and move: lead · hold K: half · L call',
   },
 }; // prettier-ignore

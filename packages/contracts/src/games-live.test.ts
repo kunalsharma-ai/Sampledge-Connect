@@ -255,7 +255,7 @@ describe('live games', () => {
   });
   it('is small on the way', () => {
     for (const g of LIVE_GAMES)
-      expect(JSON.stringify(livePack(match(g, ['medium', 'medium']).s)).length).toBeLessThan(900);
+      expect(JSON.stringify(livePack(match(g, ['medium', 'medium']).s)).length).toBeLessThan(1_050);
   });
   it('takes only what a player can send', () => {
     expect(cleanLiveInput('puckclash', { x: 1e9, y: -5, b: 3 })).toEqual({ x: 100, y: 0, b: 0 });

@@ -123,6 +123,8 @@ const CSS = `
 .gb-live-stage{position:relative;overflow:hidden;border-radius:18px;box-shadow:0 14px 34px rgba(15,23,42,.35);touch-action:none;background:#0f172a;max-width:100%}
 .gb-live-stage canvas{display:block;width:100%;height:100%}
 .gb-live-stage[data-game=puckclash]{cursor:none}
+/* The cards lie at the bottom. */
+.gb-live-stage[data-game=kingdomcards] .gb-sound{bottom:auto;top:38%;right:50%;transform:translateX(50%)}
 .gb-live-bar{display:flex;align-items:center;gap:8px;width:100%;font-weight:500;font-size:14px;color:#0f172a;background:#fff;border-radius:14px;padding:7px 12px;box-shadow:0 2px 10px rgba(15,23,42,.12)}
 .gb-live-bar .who{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:7px}
 .gb-live-bar .who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -166,7 +168,8 @@ const CSS = `
 .gb-live-pad.still{padding-right:54px}
 .gb-live-pad.still>div:first-child{display:none}
 .gb-live-pad.still>div{flex:1;grid-template-columns:1fr 1fr 1.7fr}
-.gb-live-pad.still button{height:84px}
+.gb-live-pad.still>div:has(button:nth-child(4)){grid-template-columns:repeat(4,1fr)}
+.gb-live-pad.still button{height:84px;min-width:0}
 .gb-live-pad .wide{grid-column:1/-1;min-width:124px}
 .gb-live-pad>.three{grid-template-columns:repeat(3,1fr);gap:7px}
 .gb-live-pad>.three button{min-width:0;width:100%;padding:0 3px;font-size:13px!important}
@@ -296,7 +299,8 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
   const now = (): LiveInput => {
     if (!puck) {
       const x = touch.x || Number(held.has('r')) - Number(held.has('l'));
-      const y = sticks ? touch.y || Number(held.has('d')) - Number(held.has('u')) : 0;
+      const y =
+        sticks || own?.updown ? touch.y || Number(held.has('d')) - Number(held.has('u')) : 0;
       return { x, y, b: buttons() };
     }
     return { ...(seat ? puckTurn(hand) : hand), b: 0 };
@@ -388,7 +392,13 @@ export function mountLive(o: LiveBoardOptions): LiveBoardView {
         move.addEventListener(t, drag);
       if (!own) acts.append(key('Dash', 'Dash', 'main big', btn(LIVE_BTN.punch)));
     } else {
-      if (!own?.still) move.append(key('◀', 'Left', 'go', go(-1)), key('▶', 'Right', 'go', go(1)));
+      const rise = (y: number) => (down: boolean) => {
+        if (down) touch.y = y;
+        else if (touch.y === y) touch.y = 0;
+      };
+      if (own?.updown) move.append(key('▲', 'Up', 'go', rise(-1)), key('▼', 'Down', 'go', rise(1)));
+      else if (!own?.still)
+        move.append(key('◀', 'Left', 'go', go(-1)), key('▶', 'Right', 'go', go(1)));
       if (own) {
         // Below, the same for all duels.
       } else if (race)
