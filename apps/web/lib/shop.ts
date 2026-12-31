@@ -91,5 +91,7 @@ export function useShopApi() {
 }
 export type ShopApi = ReturnType<typeof useShopApi>;
 
+/** Something the person can put right in the form. */
+export class Problem extends Error {}
 export const shopError = (e: unknown) =>
-  e instanceof ApiFailure ? e.message : 'Something went wrong. Try again.';
+  e instanceof ApiFailure || e instanceof Problem ? e.message : 'Something went wrong. Try again.';

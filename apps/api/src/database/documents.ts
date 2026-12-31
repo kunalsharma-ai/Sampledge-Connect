@@ -33,6 +33,26 @@ import type {
 import type { BotFlow, BotReply, BotState, BotStatus, WebchatSettings } from '@sampledge/contracts';
 import type {
   BookingServiceItem,
+  BusinessSavedReport,
+  ClaimState,
+  EntryKind,
+  FeedbackAbout,
+  FeedbackQuestion,
+  FeedbackSettings,
+  LoyaltySettings,
+  ApiScope,
+  BusinessLevels,
+  BusinessModuleKey,
+  HelpArticle,
+  SupportSettings,
+  TicketPriority,
+  TicketSource,
+  TicketStatus,
+  DeliveryState,
+  EnquiryForm,
+  HookEvent,
+  LinksPage,
+  RewardKind,
   BookingSettings,
   BookingStep,
   ServicePlace,
@@ -226,6 +246,12 @@ export interface TenantDoc {
     webhooks?: boolean;
     maxProducts?: number | null;
     maxServices?: number | null;
+    maxReports?: number | null;
+    maxMembers?: number | null;
+    maxApiKeys?: number | null;
+    maxHooks?: number | null;
+    maxForms?: number | null;
+    maxArticles?: number | null;
     onlinePayments?: boolean;
   };
   businessReach?: { dailyMessages: number | null; everyone: boolean };
@@ -1290,6 +1316,7 @@ export interface NotificationDoc extends TenantOwned {
   crmContactId?: string | null;
   shopOrderId?: string | null;
   serviceBookingId?: string | null;
+  businessTarget?: string | null;
   inboxConversationId?: string | null;
   /** Knowledge Hub: the note, page or notebook to open. */
   knowledgeId?: string | null;
@@ -4470,8 +4497,87 @@ export interface FriendStreakDoc extends TenantOwned {
 export interface BusinessAccessDoc extends TenantOwned {
   userId: string;
   modules: string[];
+  /** A section without one is "work" (docs/business-roles.md). */
+  levels?: BusinessLevels;
+  roleId?: string | null;
   grantedBy: string;
   grantedAt: Date;
+  updatedAt: Date;
+}
+
+export interface BusinessRoleDoc extends TenantOwned {
+  name: string;
+  hint: string;
+  levels: BusinessLevels;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+/** What the team did in Business, for its managers. Kept for a year. */
+export interface BusinessActivityDoc extends TenantOwned {
+  userId: string;
+  module: BusinessModuleKey | null;
+  /** Key of BUSINESS_ACTIVITY. */
+  what: string;
+  about: string;
+  at: Date;
+}
+export interface SupportDeskDoc extends TenantOwned {
+  slug: string;
+  settings: SupportSettings;
+  lastNumber: number;
+  updatedBy: string;
+  updatedAt: Date;
+}
+export interface SupportTicketDoc extends TenantOwned {
+  /** Sent once, however often the button is pressed. */
+  key: string;
+  number: number;
+  subject: string;
+  status: TicketStatus;
+  priority: TicketPriority;
+  categoryId: string | null;
+  assigneeId: string | null;
+  customer: { name: string; email: string; phone: string };
+  /** Signed in when they sent it. */
+  personId: string | null;
+  contactId: string | null;
+  guess: boolean;
+  conversationId: string | null;
+  source: TicketSource;
+  replyDueAt: Date | null;
+  dueAt: Date;
+  /** By when the first answer was due, and when it went out. */
+  firstDueAt: Date;
+  firstReplyAt: Date | null;
+  lateToldAt: Date | null;
+  escalated: { at: Date; by: string; note: string } | null;
+  resolution: string;
+  solvedAt: Date | null;
+  solvedBy: string | null;
+  reopened: number;
+  closesAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface TicketMessageDoc extends TenantOwned {
+  ticketId: string;
+  key: string;
+  kind: 'customer' | 'team' | 'note' | 'event';
+  by: string | null;
+  name: string;
+  text: string;
+  files: string[];
+  problem: string | null;
+  at: Date;
+}
+export interface HelpArticleDoc extends TenantOwned {
+  article: Omit<HelpArticle, 'id' | 'url' | 'views' | 'helped' | 'notHelped' | 'updatedAt'>;
+  views: number;
+  helped: number;
+  notHelped: number;
+  createdBy: string;
+  createdAt: Date;
   updatedAt: Date;
 }
 
@@ -4511,6 +4617,8 @@ export interface ShopProductDoc
   updatedAt: Date;
 }
 export interface ShopCouponDoc extends TenantOwned, Omit<Coupon, 'id'> {
+  /** Made from a loyalty reward: only on that customer's points card (docs/loyalty.md). */
+  memberId?: string;
   createdBy: string;
   createdAt: Date;
 }
@@ -4558,11 +4666,159 @@ export interface ServiceBookingDoc extends TenantOwned {
   personId: string | null;
   contactId: string | null;
   contactGuess: boolean;
+  ref?: string;
   history: { at: Date; text: string; by: string | null; public: boolean }[];
   /** The next reminder to the customer. */
   remindAt: Date | null;
   orderId: string | null;
   createdBy: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+/** A key of the REST API (docs/business-integrations.md). Only its hash is kept. */
+export interface BusinessApiKeyDoc extends TenantOwned {
+  name: string;
+  prefix: string;
+  hash: string;
+  scopes: ApiScope[];
+  endsAt: Date | null;
+  lastUsedAt: Date | null;
+  createdBy: string;
+  createdAt: Date;
+}
+/** An address of another system that gets events. */
+export interface BusinessHookDoc extends TenantOwned {
+  name: string;
+  url: string;
+  events: HookEvent[];
+  on: boolean;
+  stopped: boolean;
+  lastOkAt: Date | null;
+  problem: string | null;
+  /** Nothing arrived since. */
+  failingSince: Date | null;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface HookDeliveryDoc extends TenantOwned {
+  hookId: string;
+  event: HookEvent | 'test';
+  data: Record<string, unknown>;
+  state: DeliveryState;
+  tries: number;
+  problem: string | null;
+  at: Date;
+  /** The next try; null when it is over. */
+  nextAt: Date | null;
+}
+export interface BusinessFormDoc extends TenantOwned {
+  /** The address of its page. */
+  key: string;
+  settings: Omit<EnquiryForm, 'id' | 'url' | 'embed' | 'answers'>;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface FormAnswerDoc extends TenantOwned {
+  formId: string;
+  key: string;
+  name: string;
+  email: string;
+  phone: string;
+  answers: { label: string; value: string }[];
+  offers: boolean;
+  page: string;
+  contactId: string | null;
+  guess: boolean;
+  done: { at: Date; by: string } | null;
+  at: Date;
+}
+/** The page with every link of the business. One per workspace. */
+export interface BusinessPageDoc extends TenantOwned, LinksPage {
+  updatedBy: string;
+  updatedAt: Date;
+}
+/** One programme per workspace: points, and asking for feedback (docs/loyalty.md). */
+export interface LoyaltyProgramDoc extends TenantOwned {
+  slug: string;
+  settings: LoyaltySettings;
+  feedback: FeedbackSettings;
+  /** Orders, bookings and conversations changed until here were looked at. */
+  seenAt: Date;
+  /** When points and questions were switched on: what was over before doesn't count. */
+  pointsSince: Date;
+  askSince: Date;
+  updatedBy: string;
+  updatedAt: Date;
+}
+export interface LoyaltyMemberDoc extends TenantOwned {
+  contactId: string;
+  /** Their SampConnect account, once they joined or bought signed in. */
+  personId?: string;
+  code: string;
+  /** Worked out from the entries with every change. */
+  points: number;
+  earned: number;
+  levelId: string | null;
+  joinedAt: Date;
+  lastAt: Date;
+}
+export interface LoyaltyEntryDoc extends TenantOwned {
+  memberId: string;
+  /** Once per reason: "welcome", "referral:<contact>", or made by the browser. */
+  key: string;
+  kind: EntryKind;
+  points: number;
+  /** The factor of their level when an order or booking first counted; it stays. */
+  times?: number;
+  text: string;
+  /** "order:<id>": what is given for one order is corrected when it is returned. */
+  about: string | null;
+  by: string | null;
+  at: Date;
+}
+export interface LoyaltyClaimDoc extends TenantOwned {
+  memberId: string;
+  key: string;
+  rewardId: string;
+  name: string;
+  kind: RewardKind;
+  points: number;
+  state: ClaimState;
+  code: string | null;
+  endsAt: Date | null;
+  by: string | null;
+  at: Date;
+  updatedAt: Date;
+}
+export interface BusinessFeedbackDoc extends TenantOwned {
+  about: FeedbackAbout;
+  refId: string;
+  what: string;
+  question: FeedbackQuestion;
+  state: 'waiting' | 'sent' | 'skipped' | 'answered';
+  /** Why it was not asked. */
+  why: string | null;
+  sendAt: Date | null;
+  sentAt: Date | null;
+  contactId: string | null;
+  personId: string | null;
+  customer: { name: string; email: string };
+  staffId: string | null;
+  score: number | null;
+  comment: string;
+  low: boolean;
+  answeredAt: Date | null;
+  done: { at: Date; by: string; note: string } | null;
+  createdAt: Date;
+}
+/** A saved report, and when it is sent by email (docs/business-reports.md). */
+export interface BusinessReportDoc
+  extends TenantOwned, Omit<BusinessSavedReport, 'id' | 'createdByName' | 'nextAt' | 'lastSentAt'> {
+  nextAt: Date | null;
+  lastSentAt: Date | null;
+  createdBy: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -4587,6 +4843,8 @@ export interface ShopOrderDoc extends TenantOwned, OrderTotals {
   personId: string | null;
   contactId: string | null;
   contactGuess: boolean;
+  /** The code of the member who sent them (docs/loyalty.md). */
+  ref?: string;
   payments: { id: string; kind: 'payment' | 'refund'; amount: number; how: string; reference: string; at: Date; by: string | null }[]; // prettier-ignore
   history: { at: Date; text: string; by: string | null; public: boolean }[];
   return: { state: ReturnState; reason: string; at: Date } | null;
@@ -5048,6 +5306,18 @@ export interface TenantCollections {
   booking_desks: BookingDeskDoc;
   bookable_services: BookableServiceDoc;
   service_bookings: ServiceBookingDoc;
+  business_reports: BusinessReportDoc;
+  business_api_keys: BusinessApiKeyDoc;
+  business_hooks: BusinessHookDoc;
+  business_hook_deliveries: HookDeliveryDoc;
+  business_forms: BusinessFormDoc;
+  business_form_answers: FormAnswerDoc;
+  business_pages: BusinessPageDoc;
+  loyalty_programs: LoyaltyProgramDoc;
+  loyalty_members: LoyaltyMemberDoc;
+  loyalty_entries: LoyaltyEntryDoc;
+  loyalty_claims: LoyaltyClaimDoc;
+  business_feedback: BusinessFeedbackDoc;
   web_visitors: WebVisitorDoc;
   inbox_agents: InboxAgentDoc;
   journey_profiles: JourneyProfileDoc;
@@ -5138,6 +5408,12 @@ export interface TenantCollections {
   achievement_tracks: AchievementTrackDoc;
   friend_streaks: FriendStreakDoc;
   business_access: BusinessAccessDoc;
+  business_roles: BusinessRoleDoc;
+  business_activity: BusinessActivityDoc;
+  support_desks: SupportDeskDoc;
+  support_tickets: SupportTicketDoc;
+  support_ticket_messages: TicketMessageDoc;
+  help_articles: HelpArticleDoc;
   business_profiles: BusinessProfileDoc;
   crm_contacts: CrmContactDoc;
   crm_stages: CrmStageDoc;

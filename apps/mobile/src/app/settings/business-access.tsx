@@ -1,17 +1,24 @@
 import {
+  BUSINESS_LEVELS,
+  BUSINESS_LEVEL_LABELS,
   BUSINESS_MODULES,
   type BusinessAccessView,
+  type BusinessLevel,
   type BusinessModuleKey,
   type BusinessPerson,
+  type SetBusinessPersonRequest,
 } from '@sampledge/contracts';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { Alert, ScrollView, Switch, View } from 'react-native';
-import { Card, Pill, businessStyles as bs } from '../../components/BusinessBits';
+import { Card, Pill, PillRow, businessStyles as bs } from '../../components/BusinessBits';
+import { SmallButton } from '../../components/NetworkBits';
 import { Screen } from '../../components/Screen';
 import { Text } from '../../components/Text';
 import { useBusinessAct, useBusinessPath } from '../../state/useBusiness';
 import { space } from '../../theme/themes';
+
+const level = (l?: BusinessLevel) => (l ? BUSINESS_LEVEL_LABELS[l] : 'No');
 
 /**
  * Settings → Business access (owner, or a super admin with business.manage): who gets the
@@ -23,9 +30,9 @@ export default function BusinessAccessScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const view = v.data;
 
-  const set = (p: BusinessPerson, seat: boolean, modules: BusinessModuleKey[]) => {
+  const set = (p: BusinessPerson, body: SetBusinessPersonRequest) => {
     setBusy(p.userId);
-    act('PUT', `/v1/business/access/${p.userId}`, { seat, modules })
+    act('PUT', `/v1/business/access/${p.userId}`, body)
       .then(v.reload)
       .catch((e: Error) => Alert.alert('Couldn’t change Business access', e.message))
       .finally(() => setBusy(null));
@@ -46,7 +53,7 @@ export default function BusinessAccessScreen() {
           <>
             <Text tone="muted">
               {view.seatsUsed} of {view.maxSeats ?? 'unlimited'} people have Business. Only they see
-              the Business switch.
+              the Business switch. Your own roles are made on the web.
             </Text>
             {view.people
               .slice()
@@ -69,38 +76,69 @@ export default function BusinessAccessScreen() {
                       <Switch
                         value={p.seat}
                         disabled={busy === p.userId || p.owner || (!p.seat && full)}
-                        onValueChange={(on) => set(p, on, on ? view.allowed : [])}
+                        onValueChange={(on) =>
+                          set(p, { seat: on, modules: on ? view.allowed : [] })
+                        }
                         accessibilityLabel={`Business for ${p.displayName}`}
                       />
                     </View>
-                    {p.seat ? (
-                      <View
-                        style={{
-                          flexDirection: 'row',
-                          flexWrap: 'wrap',
-                          gap: space.xs,
-                          marginTop: space.sm,
-                        }}
-                      >
-                        {allowed.map((m) => {
-                          const on = p.modules.includes(m.key);
-                          return (
+                    {p.seat && !p.owner ? (
+                      <View style={{ marginTop: space.sm, gap: space.sm }}>
+                        <PillRow label={`Role of ${p.displayName}`}>
+                          <Pill
+                            label="Section by section"
+                            on={p.roleId === null}
+                            onPress={() =>
+                              busy !== p.userId &&
+                              set(p, { seat: true, modules: p.modules, levels: p.levels })
+                            }
+                          />
+                          {view.roles.map((r) => (
                             <Pill
-                              key={m.key}
-                              label={m.label}
-                              on={on}
+                              key={r.id}
+                              label={r.name}
+                              on={p.roleId === r.id}
                               onPress={() =>
-                                busy !== p.userId &&
-                                !p.owner &&
-                                set(
-                                  p,
-                                  true,
-                                  on ? p.modules.filter((x) => x !== m.key) : [...p.modules, m.key],
-                                )
+                                busy !== p.userId && set(p, { seat: true, roleId: r.id })
                               }
                             />
-                          );
-                        })}
+                          ))}
+                        </PillRow>
+                        {allowed.map((m) => (
+                          <View
+                            key={m.key}
+                            style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}
+                          >
+                            <Text variant="meta" style={{ flex: 1 }}>
+                              {m.label}
+                            </Text>
+                            {p.roleId === null ? (
+                              <SmallButton
+                                title={level(p.levels[m.key])}
+                                onPress={() => {
+                                  if (busy === p.userId) return;
+                                  // No, look, work, manage, and round again.
+                                  const next =
+                                    BUSINESS_LEVELS[
+                                      BUSINESS_LEVELS.indexOf(p.levels[m.key] as BusinessLevel) + 1
+                                    ];
+                                  const levels = { ...p.levels };
+                                  if (next) levels[m.key] = next;
+                                  else delete levels[m.key];
+                                  set(p, {
+                                    seat: true,
+                                    modules: Object.keys(levels) as BusinessModuleKey[],
+                                    levels,
+                                  });
+                                }}
+                              />
+                            ) : (
+                              <Text variant="meta" tone="muted">
+                                {level(p.levels[m.key])}
+                              </Text>
+                            )}
+                          </View>
+                        ))}
                       </View>
                     ) : null}
                   </Card>

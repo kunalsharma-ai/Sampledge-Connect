@@ -49,14 +49,16 @@ const NEVER_FRAMED =
 
 /** Website chat (docs/website-chat.md): each chat may be shown by the websites its business named. */
 const WEBCHAT = /^\/w\/([A-Za-z0-9_-]{10,80})\/?$/;
+/** Enquiry forms and links pages (docs/business-integrations.md): the same, page by page. */
+const PAGES = /^\/(form|links)\/([A-Za-z0-9_-]{3,80})\/?$/;
 const CHAT_ORIGIN = /^https?:\/\/(\*\.)?[A-Za-z0-9.-]+(:\d+)?$/;
 const chats = new Map<string, { at: number; value: string }>();
-async function chatAncestors(key: string): Promise<string> {
-  const hit = chats.get(key);
+async function chatAncestors(path: string): Promise<string> {
+  const hit = chats.get(path);
   if (hit && Date.now() - hit.at < 15_000) return hit.value;
   let value = "'none'";
   try {
-    const res = await fetch(`${INTERNAL_API}/v1/webchat/${key}/frame`, {
+    const res = await fetch(`${INTERNAL_API}/v1/${path}`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(1500),
     });
@@ -72,7 +74,7 @@ async function chatAncestors(key: string): Promise<string> {
     value = hit?.value ?? value;
   }
   if (chats.size > 500) chats.clear();
-  chats.set(key, { at: Date.now(), value });
+  chats.set(path, { at: Date.now(), value });
   return value;
 }
 
@@ -117,12 +119,19 @@ ${help}
 }
 
 export async function proxy(request: NextRequest) {
-  const chat = WEBCHAT.exec(request.nextUrl.pathname);
-  if (chat) {
+  const { pathname } = request.nextUrl;
+  const chat = WEBCHAT.exec(pathname);
+  const page = PAGES.exec(pathname);
+  const framed = chat
+    ? `webchat/${chat[1]}/frame`
+    : page
+      ? `business-pages/frame/${page[1]}/${page[2]}`
+      : null;
+  if (framed) {
     const res = NextResponse.next();
     res.headers.set(
       'Content-Security-Policy',
-      csp.replace("frame-ancestors 'none'", `frame-ancestors ${await chatAncestors(chat[1]!)}`),
+      csp.replace("frame-ancestors 'none'", `frame-ancestors ${await chatAncestors(framed)}`),
     );
     res.headers.set('Cache-Control', 'private, no-cache');
     return res;

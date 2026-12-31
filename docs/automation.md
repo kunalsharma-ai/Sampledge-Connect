@@ -129,6 +129,11 @@ A workflow for people who opted out can't send them messages (refused when saved
   `workflows/:id/runs/:runId/stop`, `workflows/:id/log`. Live refresh: `business:changed` area
   `workflows`.
 
+## Loyalty, feedback and forms
+
+**They reach a loyalty level** and **They tell you how it was** (docs/loyalty.md; happy, unhappy or any), and
+**They send an enquiry form** (docs/business-integrations.md).
+
 ## Bookings
 
 Two triggers (docs/bookings.md): **Somebody books** and **A booking changes**, for every step or one

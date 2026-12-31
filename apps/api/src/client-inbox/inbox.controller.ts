@@ -15,7 +15,7 @@ import { AuthGuard, Ctx } from '../auth/auth.guard.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { InboxService } from './inbox.service.js';
 import { InboxAdminService } from './inbox-admin.service.js';
-import { BusinessGuard, BusinessModule } from '../business/business.guard.js';
+import { BusinessGuard, BusinessLook, BusinessModule } from '../business/business.guard.js';
 
 /**
  * The customer-conversation engine behind Business Inbox (docs/business.md). Only people with
@@ -48,6 +48,7 @@ export class InboxController {
 
   /** Marks the conversation read for you, on all your devices. Idempotent. */
   @Put('conversations/:id/read')
+  @BusinessLook()
   @HttpCode(200)
   read(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.inbox.markRead(ctx, id);
@@ -104,6 +105,7 @@ export class InboxController {
     return this.inbox.agents(ctx);
   }
   @Put('agents/me')
+  @BusinessLook()
   setAvailable(@Ctx() ctx: TenantContext, @Body() body: unknown) {
     return this.inbox.setAvailable(ctx, body);
   }

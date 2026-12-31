@@ -597,6 +597,8 @@ export interface ApiTransport {
   exportChat(conversationId: string, req: ChatExportRequest, fileName: string): Promise<string>;
   /** A finished Analytics & Insights report (docs/insights.md → Reports); returns the file. */
   insightsReportFile(runId: string, fileName: string): Promise<string>;
+  /** A file a Business page makes (a report as PDF or Excel); returns it on this device. */
+  businessFile?(path: string, fileName: string): Promise<string>;
   activeCalls(): Promise<Call[]>;
   getCall(callId: string): Promise<Call>;
   startCall(conversationId: string, media: CallMedia, device?: string): Promise<CallJoinResponse>;
@@ -2092,6 +2094,10 @@ export class HttpTransport implements ApiTransport {
       undefined,
       fileName,
     );
+  }
+
+  businessFile(path: string, fileName: string): Promise<string> {
+    return this.document(path, 'GET', undefined, fileName);
   }
 
   exportChat(conversationId: string, req: ChatExportRequest, fileName: string): Promise<string> {

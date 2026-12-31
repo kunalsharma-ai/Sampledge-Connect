@@ -23,6 +23,12 @@ type Draft = {
   webhooks: boolean;
   maxProducts: number | null;
   maxServices: number | null;
+  maxMembers: number | null;
+  maxApiKeys: number | null;
+  maxHooks: number | null;
+  maxForms: number | null;
+  maxArticles: number | null;
+  maxReports: number | null;
   onlinePayments: boolean;
 };
 const draftOf = (v: ConsoleBusinessView): Draft => ({
@@ -38,6 +44,12 @@ const draftOf = (v: ConsoleBusinessView): Draft => ({
   webhooks: v.webhooks,
   maxProducts: v.maxProducts,
   maxServices: v.maxServices,
+  maxMembers: v.maxMembers,
+  maxApiKeys: v.maxApiKeys,
+  maxHooks: v.maxHooks,
+  maxForms: v.maxForms,
+  maxArticles: v.maxArticles,
+  maxReports: v.maxReports,
   onlinePayments: v.onlinePayments,
 });
 
@@ -242,6 +254,12 @@ export function WorkspaceBusinessCard({
               ],
               ['maxProducts', 'Products and services', 'In their catalogue.'],
               ['maxServices', 'Services to book', 'In Bookings.'],
+              ['maxMembers', 'Members of the points programme', 'In Loyalty & Feedback.'],
+              ['maxArticles', 'Help articles', 'In Tickets & Help.'],
+              ['maxForms', 'Enquiry forms', 'In Integrations.'],
+              ['maxApiKeys', 'API keys', 'In Integrations. Each may make 120 requests a minute.'],
+              ['maxHooks', 'Addresses that get events', 'In Integrations. Needs webhooks below.'],
+              ['maxReports', 'Saved reports', 'In Analytics & Reports, also those sent by email.'],
             ] as const
           ).map(([key, label, hint]) => (
             <Field

@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  managesBusiness,
   DEFAULT_INBOX_SETTINGS,
   INBOX_PRIORITIES,
   tenantCan,
@@ -18,6 +19,7 @@ import { confirmThen } from '../../lib/confirm';
 import { PRIORITY_LABEL } from '../../lib/inbox';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useDirectory, usePeople, useTenantRole } from '../../state/hooks';
+import { useBusinessMe } from '../../state/useBusiness';
 import { useInboxSettings, useInboxTemplates } from '../../state/useInbox';
 import { alpha, radius, space, type as typeScale } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -39,7 +41,9 @@ function InboxSettingsScreen() {
   const { theme } = useTheme();
   const c = theme.colors;
   const role = useTenantRole();
-  const supervisor = tenantCan(role, 'inbox.supervise');
+  // A Business role that manages the inbox counts too (docs/business-roles.md).
+  const supervisor =
+    tenantCan(role, 'inbox.supervise') || managesBusiness(useBusinessMe(), 'inbox');
   const manage = tenantCan(role, 'connectors.manage');
   const saved = useInboxSettings();
   const { engine } = useWorkspace();

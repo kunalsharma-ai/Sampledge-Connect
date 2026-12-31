@@ -18,6 +18,7 @@ import { AppError, forbidden, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import type { CrmContactDoc, CrmDealDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
+import { LoyaltyPoints } from './loyalty/loyalty-points.service.js';
 import { CrmService } from './crm.service.js';
 
 type Money = Record<string, number>;
@@ -41,6 +42,7 @@ export class CrmToolsService {
   constructor(
     private readonly db: TenantDb,
     private readonly crm: CrmService,
+    private readonly loyalty: LoyaltyPoints,
     private readonly audit: AuditService,
   ) {}
 
@@ -358,6 +360,10 @@ export class CrmToolsService {
       t.crm_contacts.updateMany({ companyId: mergeId }, { $set: { companyId: keepId } }),
       t.shop_orders.updateMany({ contactId: mergeId }, { $set: { contactId: keepId } }),
       t.service_bookings.updateMany({ contactId: mergeId }, { $set: { contactId: keepId } }),
+      t.business_feedback.updateMany({ contactId: mergeId }, { $set: { contactId: keepId } }),
+      t.business_form_answers.updateMany({ contactId: mergeId }, { $set: { contactId: keepId } }),
+      t.support_tickets.updateMany({ contactId: mergeId }, { $set: { contactId: keepId } }),
+      this.loyalty.merge(ctx.tenantId, keepId, mergeId),
       t.crm_activities.updateMany({ contactId: mergeId }, { $set: { contactId: keepId } }),
       t.marketing_workflow_logs.updateMany({ contactId: mergeId }, { $set: { contactId: keepId } }),
       t.marketing_suppressions.updateMany({ contactId: mergeId }, { $set: { contactId: keepId } }),

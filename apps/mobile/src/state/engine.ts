@@ -3405,6 +3405,11 @@ export class ConnectEngine {
     return this.api.business<T>(method, path, body);
   }
 
+  /** A file Business makes on the server, kept on this device to share it. */
+  businessFile(path: string, fileName: string): Promise<string> {
+    return this.serverAction(() => this.api.businessFile!(path, fileName));
+  }
+
   /** An export link made absolute for this server. */
   absoluteUrl(path: string): string {
     return this.api.absoluteUrl(path);

@@ -3,6 +3,7 @@ import {
   businessMessageOf,
   type BusinessMessagePreferences,
   type Conversation,
+  type MyPointsCard,
 } from '@sampledge/contracts';
 import { useT } from '@sampledge/i18n/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -210,6 +211,18 @@ export function BusinessMessagesSettings() {
       live = false;
     };
   }, [api]);
+  const { engine } = useWorkspace();
+  const [cards, setCards] = useState<MyPointsCard[]>([]);
+  useEffect(() => {
+    let live = true;
+    engine.netPage<{ cards: MyPointsCard[] }>('/v1/network/points').then(
+      (v) => live && setCards(v?.cards ?? []),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [engine]);
   const run = useCallback((fn: () => Promise<BusinessMessagePreferences>) => {
     setError(null);
     fn().then(setP, (e: unknown) => setError(netErrorText(e)));
@@ -254,6 +267,19 @@ export function BusinessMessagesSettings() {
               />
             </>
           )}
+        </View>
+      ))}
+      {cards.length ? <Text variant="label">{t('Points cards')}</Text> : null}
+      {cards.map((x) => (
+        <View
+          key={x.link}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}
+          testID="points-card-row"
+        >
+          <Text style={{ flex: 1 }} numberOfLines={2}>
+            {x.businessName}: {x.points.toLocaleString()} {x.pointsName}
+          </Text>
+          <SmallButton title={t('Open')} onPress={() => void Linking.openURL(x.link)} />
         </View>
       ))}
       {error ? (

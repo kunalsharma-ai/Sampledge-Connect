@@ -332,6 +332,78 @@ export const HELP_FAQS: readonly HelpFaq[] = [
     featureId: 'client-inbox',
   },
   {
+    id: 'business-reports',
+    category: 'clients',
+    question: 'How do I see how my business is doing?',
+    answer:
+      'Open Business > Analytics & Reports. The overview shows what waits for you and the main numbers. Under Reports choose a period, compare it, and download Excel, PDF or CSV. Save a report to have it sent to your team by email every day, week or month.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'business-loyalty',
+    category: 'clients',
+    question: 'How do I give my customers points and rewards?',
+    answer:
+      'Open Business > Loyalty & Feedback > Programme. Choose what earns points, add levels and rewards, switch it on, and share the points page. Purchases from then on count. A reward is a discount code for your shop or a gift your team hands over.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'business-feedback',
+    category: 'clients',
+    question: 'How do I ask customers if they were happy?',
+    answer:
+      'In Business > Loyalty & Feedback > Feedback settings choose when to ask: after an order, a booking, a conversation or a ticket. You can also share a feedback page or its QR code. Your team is told about a low score.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'business-forms',
+    category: 'clients',
+    question: 'Can I put a contact form on my own website?',
+    answer:
+      'Yes. In Business > Integrations > Forms make a form, then press “Put on your website”. Every enquiry appears under Enquiries and becomes a contact in the CRM, without adding anybody twice.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'business-api',
+    category: 'clients',
+    question: 'Can I connect my other programs with Business?',
+    answer:
+      'Yes, in Business > Integrations. A manager can make an API key that reads or adds chosen records, and add an address that is told when something happens, like a new order. Your developer finds the addresses under API keys.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'business-tickets',
+    category: 'clients',
+    question: 'How do I keep track of customer questions until they are solved?',
+    answer:
+      'Use Business > Tickets & Help. Customers send questions on your support page, and you can make a ticket out of a conversation. Every ticket has somebody who takes care of it and a time it is due. Customers follow it with their own link.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'business-help-page',
+    category: 'clients',
+    question: 'How do I write help articles for my customers?',
+    answer:
+      'In Business > Tickets & Help > Help articles press New article. Switch on Online when it is ready; a manager has to do that. It appears on your support page. “Only for the team” keeps it inside.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'business-roles',
+    category: 'clients',
+    question: 'How do I choose what somebody may do in Business?',
+    answer:
+      'In Settings > Business access give the person a role, like Support or Sales manager, or choose section by section: Look, Work or Manage. You can make your own roles on the web. It changes at once on all their devices.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'business-activity',
+    category: 'clients',
+    question: 'Can I see who changed something in Business?',
+    answer:
+      'Managers can, in Business > Analytics & Reports > Activity, and on the phone under “Who changed what”. It is kept for a year. Names of customers are not in it.',
+    featureId: 'client-inbox',
+  },
+  {
     id: 'automation-reply',
     category: 'clients',
     question: 'Can a workflow answer new enquiries for me?',

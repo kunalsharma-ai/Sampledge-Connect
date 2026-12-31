@@ -342,6 +342,8 @@ export const PlaceOrderSchema = z
     customer,
     pay: z.enum(PAY_METHODS),
     note: words(1000),
+    /** The member who sent them (docs/loyalty.md). */
+    ref: z.string().trim().max(12).default(''),
     /** What the page showed; a price that changed meanwhile is told, never charged unseen. */
     expectedTotal: amount,
   })

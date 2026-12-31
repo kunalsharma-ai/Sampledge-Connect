@@ -11,7 +11,7 @@ import type { ExternalDeliveryState } from './client-inbox.js';
 /** "example.com" (with www), "*.example.com" (every subdomain) or "localhost:3000" for testing. */
 export const WEB_DOMAIN =
   /^(localhost(:\d{2,5})?|(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,61}(:\d{2,5})?)$/;
-const domain = z
+export const WebDomainSchema = z
   .string()
   .trim()
   .toLowerCase()
@@ -44,7 +44,7 @@ export const WebchatSettingsSchema = z.object({
   enabled: z.boolean().default(true),
   /** The chatbot that answers first; null = straight to the team. */
   botId: z.string().max(64).nullable().default(null),
-  domains: z.array(domain).max(20).default([]),
+  domains: z.array(WebDomainSchema).max(20).default([]),
   color: z
     .string()
     .regex(/^#[0-9a-f]{6}$/i, 'Choose a colour')

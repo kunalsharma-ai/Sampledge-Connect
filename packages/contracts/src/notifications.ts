@@ -340,6 +340,8 @@ export const NotificationSchema = z.object({
   shopOrderId: ServerIdSchema.nullable().optional(),
   /** Business → Bookings: the booking it is about. */
   serviceBookingId: ServerIdSchema.nullable().optional(),
+  /** A Business section and what to open there, "support:<id>". */
+  businessTarget: z.string().max(80).nullable().optional(),
   /** Business Inbox: the conversation somebody wants an executive in. */
   inboxConversationId: ServerIdSchema.nullable().optional(),
   /** Knowledge Hub notifications: the note, page or notebook to open. */

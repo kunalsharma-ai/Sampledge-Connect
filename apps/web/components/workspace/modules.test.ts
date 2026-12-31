@@ -93,6 +93,10 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'automation',
       'chatbot',
       'webchat',
+      'business-reports',
+      'loyalty',
+      'business-integrations',
+      'support-desk',
       'business-profile',
     ]);
     for (const id of entries('business')) {

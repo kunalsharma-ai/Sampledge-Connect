@@ -6,14 +6,15 @@ import type { ConnectEngine } from './engine';
 import { useInNetwork } from './useNetwork';
 import { getMenuSide, setMenuSide } from './menuSide';
 
-const OFF: BusinessMe = { enabled: false, seat: false, modules: [], canManage: false };
+const OFF: BusinessMe = { enabled: false, seat: false, modules: [], levels: {}, canManage: false };
 const NONE = { ...OFF, loaded: true };
 const WAITING = { ...OFF, loaded: false };
 
 const businessMe = sharedLoad<ConnectEngine, BusinessMe & { loaded: boolean }>({
   load: (engine) =>
     engine.businessLoad<BusinessMe>('/v1/business/me').then(
-      (v) => ({ ...(v ?? OFF), loaded: true }),
+      // OFF first: a copy saved on the phone before roles has no levels.
+      (v) => ({ ...OFF, ...v, loaded: true }),
       (e: { status?: number; code?: string }) =>
         e?.code === 'FORBIDDEN' || e?.status === 403 || e?.status === 401 ? NONE : undefined,
     ),

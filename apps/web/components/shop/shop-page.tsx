@@ -38,6 +38,7 @@ import {
 import { usePersonRequest } from '@/components/webchat/chat-link-pages';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useReferral } from '@/lib/loyalty';
 import { Picture, ShopButton, ShopShell, pageError } from './shop-parts';
 
 interface CartLine {
@@ -86,6 +87,7 @@ const NO_LIKES: string[] = [];
 /** /shop/<slug>: the shop of a business (docs/shop.md). */
 export function ShopPage({ slug }: { slug: string }) {
   const path = `/v1/shop/${encodeURIComponent(slug)}`;
+  useReferral(slug);
   const { toast } = useToast();
   const [shop, setShop] = React.useState<PublicShop | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -685,6 +687,7 @@ function Cart({
   onReload: () => void;
   onClose: () => void;
 }) {
+  const referral = useReferral(shop.slug);
   const auth = useAuth();
   const asPerson = usePersonRequest();
   const [quote, setQuote] = React.useState<Quote | null>(null);
@@ -736,6 +739,7 @@ function Cart({
       customer: who,
       pay,
       note,
+      ref: referral(),
       expectedTotal: quote.total,
     });
     if (!ok.success) return setError(ok.error.issues[0]!.message);

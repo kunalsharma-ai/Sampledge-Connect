@@ -43,6 +43,10 @@ const SECTIONS = [
   { module: 'automation', label: 'Automation', path: '/business/automation' },
   { module: 'chatbot', label: 'Chatbot', path: '/business/chatbot' },
   { module: 'webchat', label: 'Website Chat', path: '/business/webchat' },
+  { module: 'analytics', label: 'Analytics & Reports', path: '/business/reports' },
+  { module: 'loyalty', label: 'Loyalty & Feedback', path: '/business/loyalty' },
+  { module: 'integrations', label: 'Integrations', path: '/business/integrations' },
+  { module: 'support', label: 'Tickets & Help', path: '/business/support-desk' },
   { module: 'profile', label: 'Business profile', path: '/business/profile' },
 ] as const;
 
@@ -84,7 +88,7 @@ function BusinessHome() {
           {links.map((l) => (
             <Pill
               key={l.path}
-              label={l.label}
+              label={me.levels[l.module] === 'view' ? `${l.label} (look only)` : l.label}
               link
               on={false}
               onPress={() => router.push(l.path)}

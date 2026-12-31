@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { BusinessLevels, BusinessRole } from './business-roles.js';
 
 /**
  * SampConnect Business (docs/business.md): the third side of the menu, next to Work and Connect,
@@ -25,6 +26,8 @@ export const BUSINESS_MODULE_KEYS = [
   'catalog',
   'orders',
   'bookings',
+  'loyalty',
+  'integrations',
   'support',
   'analytics',
   'profile',
@@ -153,12 +156,33 @@ export const BUSINESS_MODULES: readonly BusinessModuleInfo[] = [
     phase: 2,
   },
   {
+    key: 'loyalty',
+    label: 'Loyalty & Feedback',
+    feature: 'business.loyalty',
+    group: 'growth',
+    description:
+      'Points, levels and rewards for returning customers, and asking them how it was. Needs CRM & Leads',
+    built: true,
+    phase: 3,
+  },
+  {
+    key: 'integrations',
+    label: 'Integrations',
+    feature: 'business.integrations',
+    group: 'operations',
+    description:
+      'Enquiry forms for the website, keys for the REST API, and events sent to other systems',
+    built: true,
+    phase: 3,
+  },
+  {
     key: 'support',
-    label: 'Customer Support',
+    label: 'Tickets & Help',
     feature: 'business.support',
     group: 'operations',
-    description: 'Tickets, SLAs and a knowledge base',
-    built: false,
+    description:
+      'Tickets with due times, a support page for customers, help articles and announcements',
+    built: true,
     phase: 4,
   },
   {
@@ -176,8 +200,9 @@ export const BUSINESS_MODULES: readonly BusinessModuleInfo[] = [
     label: 'Analytics & Reports',
     feature: 'business.analytics',
     group: 'intelligence',
-    description: 'Leads, conversion, response times and revenue',
-    built: false,
+    description:
+      'The numbers of every Business section next to the period before, with Excel, PDF and reports by email',
+    built: true,
     phase: 4,
   },
   {
@@ -203,6 +228,8 @@ export interface BusinessMe {
   seat: boolean;
   /** Modules this person may open: built, allowed for the workspace and given to them. */
   modules: BusinessModuleKey[];
+  /** What they may do in each of them (docs/business-roles.md). */
+  levels: BusinessLevels;
   /** May give seats and modules to people (owner, or `business.manage`). */
   canManage: boolean;
 }
@@ -211,7 +238,7 @@ export interface BusinessMe {
 export interface BusinessBlockDetails {
   reason: 'business';
   module: BusinessModuleKey | null;
-  why: 'off' | 'module_off' | 'no_seat' | 'not_given';
+  why: 'off' | 'module_off' | 'no_seat' | 'not_given' | 'view_only';
 }
 
 // ─── console ───────────────────────────────────────────────────────────────
@@ -238,6 +265,16 @@ export const ConsoleBusinessSchema = z.object({
   maxProducts: z.number().int().min(0).max(100_000).nullable().optional(),
   /** Services that can be booked. null = no limit. */
   maxServices: z.number().int().min(0).max(10_000).nullable().optional(),
+  /** Members of the points programme. null = no limit. */
+  maxMembers: z.number().int().min(0).max(10_000_000).nullable().optional(),
+  /** Keys for the REST API, addresses that get events, enquiry forms. null = no limit. */
+  maxApiKeys: z.number().int().min(0).max(1000).nullable().optional(),
+  maxHooks: z.number().int().min(0).max(1000).nullable().optional(),
+  maxForms: z.number().int().min(0).max(1000).nullable().optional(),
+  /** Help articles and announcements. */
+  maxArticles: z.number().int().min(0).max(10_000).nullable().optional(),
+  /** Saved reports, also the ones sent by email. null = no limit. */
+  maxReports: z.number().int().min(0).max(1000).nullable().optional(),
   /** The shop may take payments online, through the business's own Razorpay or Stripe. */
   onlinePayments: z.boolean().optional(),
 });
@@ -260,6 +297,9 @@ export interface BusinessPerson {
   seat: boolean;
   /** Modules given to this person (always within the workspace's allowed modules). */
   modules: BusinessModuleKey[];
+  levels: BusinessLevels;
+  /** Their role; null: sections were chosen one by one. */
+  roleId: string | null;
   owner: boolean;
 }
 
@@ -270,13 +310,8 @@ export interface BusinessAccessView {
   maxSeats: number | null;
   seatsUsed: number;
   people: BusinessPerson[];
+  roles: BusinessRole[];
 }
-
-export const SetBusinessPersonSchema = z.object({
-  seat: z.boolean(),
-  modules: z.array(BusinessModuleKeySchema).max(BUSINESS_MODULE_KEYS.length).default([]),
-});
-export type SetBusinessPersonRequest = z.input<typeof SetBusinessPersonSchema>;
 
 // ─── business profile ─────────────────────────────────────────────────────
 
@@ -404,6 +439,7 @@ export const LEAD_SOURCES = [
   'partner',
   'shop',
   'bookings',
+  'api',
   'manual',
   'other',
 ] as const;
@@ -420,6 +456,7 @@ export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
   partner: 'Partner',
   shop: 'Shop',
   bookings: 'Bookings',
+  api: 'Other system (API)',
   manual: 'Added by hand',
   other: 'Other',
 };
@@ -947,6 +984,11 @@ export interface BusinessChangedEvent {
     | 'webchat'
     | 'shop'
     | 'orders'
-    | 'bookings';
+    | 'bookings'
+    | 'reports'
+    | 'loyalty'
+    | 'integrations'
+    | 'support'
+    | 'activity';
   id?: string;
 }

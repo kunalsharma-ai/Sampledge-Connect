@@ -12,6 +12,10 @@ export interface InboxScope {
   teamIds: string[];
 }
 
+/** The inbox roles of the workspace, or a Business role that manages it (docs/business-roles.md). */
+export const superviseInbox = (ctx: TenantContext) =>
+  ctx.business === 'manage' || tenantCan(ctx, 'inbox.supervise');
+
 /**
  * Who may see an inbox conversation: supervisors (owner/admin) see all; agents see
  * conversations with no owning team, conversations of their teams, and anything assigned to them.
@@ -27,7 +31,7 @@ export class InboxAccess {
   async scope(ctx: TenantContext): Promise<InboxScope> {
     if (!tenantCan(ctx, 'inbox.access'))
       throw forbidden('You do not have access to the Client Inbox');
-    const supervisor = tenantCan(ctx, 'inbox.supervise');
+    const supervisor = superviseInbox(ctx);
     const s = await this.db.for(ctx.tenantId).inbox_settings.findOne({});
     const teamIds = (s?.teams ?? [])
       .filter((t) => t.memberIds.includes(ctx.userId))

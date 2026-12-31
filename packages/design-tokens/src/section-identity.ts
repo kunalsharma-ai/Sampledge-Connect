@@ -61,6 +61,10 @@ export type SectionKey =
   | 'catalog'
   | 'orders'
   | 'bookings'
+  | 'support-desk'
+  | 'business-integrations'
+  | 'loyalty'
+  | 'business-reports'
   | 'broadcasts'
   | 'automation'
   | 'business-profile'
@@ -425,6 +429,30 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     vibe: 'Violet to amber, a shop window',
     work: { from: '#7E22CE', via: '#DB2777', to: '#F59E0B' },
     motion: 'float',
+    scene: 'cards',
+  },
+  'business-reports': {
+    vibe: 'Navy to mint, the numbers climbing',
+    work: { from: '#1E3A8A', via: '#0F766E', to: '#6EE7B7' },
+    motion: 'rise',
+    scene: 'cards',
+  },
+  loyalty: {
+    vibe: 'A thank you that customers come back for',
+    work: { from: '#7C2D92', via: '#C2417C', to: '#F9A8D4' },
+    motion: 'rise',
+    scene: 'cards',
+  },
+  'business-integrations': {
+    vibe: 'Everything your business uses, working together',
+    work: { from: '#134E4A', via: '#0E7490', to: '#67E8F9' },
+    motion: 'rise',
+    scene: 'cards',
+  },
+  'support-desk': {
+    vibe: 'Every question answered, nobody forgotten',
+    work: { from: '#1E3A8A', via: '#0369A1', to: '#7DD3FC' },
+    motion: 'rise',
     scene: 'cards',
   },
   bookings: {

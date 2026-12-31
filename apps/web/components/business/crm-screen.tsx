@@ -59,6 +59,8 @@ import {
 } from '@sampledge/ui';
 import { money, totals, useBusinessApi, useBusinessChange, type BusinessApi } from '@/lib/business';
 import { ContactBookings } from './booking-parts';
+import { ContactPoints } from './loyalty-parts';
+import { ContactTickets } from './ticket-parts';
 import { ContactOrders } from './shop-parts';
 import { CrmReports, DuplicatesDialog, LostDialog } from './crm-reports';
 import { avatarUrl } from '@/components/workspace/helpers';
@@ -101,18 +103,23 @@ export function CrmScreen({
   me,
   focusContactId,
   showOrders,
+  showPoints,
   showBookings,
   onOpenOrder,
   onOpenBooking,
+  onOpenTicket,
   onFocusHandled,
 }: {
   me: string;
   /** Open this contact (e.g. from Business Inbox). */
   focusContactId?: string | null;
   showOrders?: boolean;
+  showPoints?: boolean;
   showBookings?: boolean;
   onOpenOrder?: (orderId: string) => void;
   onOpenBooking?: (bookingId: string) => void;
+  /** For people with Tickets & Help. */
+  onOpenTicket?: (ticketId: string) => void;
   onFocusHandled?: () => void;
 }) {
   const api = useBusinessApi();
@@ -275,7 +282,9 @@ export function CrmScreen({
           onOpenContact={setContactId}
           onNewDeal={(cid) => setNewDeal({ contactId: cid })}
           onOpenOrder={showOrders ? onOpenOrder : undefined}
+          showPoints={showPoints}
           onOpenBooking={showBookings ? onOpenBooking : undefined}
+          onOpenTicket={onOpenTicket}
           onChanged={refresh}
         />
       ) : null}
@@ -1092,7 +1101,9 @@ function ContactDrawer({
   onOpenContact,
   onNewDeal,
   onOpenOrder,
+  showPoints,
   onOpenBooking,
+  onOpenTicket,
   onChanged,
 }: {
   api: BusinessApi;
@@ -1104,7 +1115,9 @@ function ContactDrawer({
   onOpenContact: (id: string) => void;
   onNewDeal: (contactId: string) => void;
   onOpenOrder?: (orderId: string) => void;
+  showPoints?: boolean;
   onOpenBooking?: (bookingId: string) => void;
+  onOpenTicket?: (ticketId: string) => void;
   onChanged: () => void;
 }) {
   const { toast } = useToast();
@@ -1294,6 +1307,8 @@ function ContactDrawer({
           </section>
           {onOpenBooking ? <ContactBookings contactId={c.id} onOpen={onOpenBooking} /> : null}
           {onOpenOrder ? <ContactOrders contactId={c.id} onOpen={onOpenOrder} /> : null}
+          {onOpenTicket ? <ContactTickets contactId={c.id} onOpen={onOpenTicket} /> : null}
+          {showPoints && c.kind === 'person' ? <ContactPoints contactId={c.id} /> : null}
           <Timeline
             api={api}
             activities={c.activities}

@@ -91,6 +91,7 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   ...(n.crmContactId ? { crmContactId: n.crmContactId } : {}),
   ...(n.shopOrderId ? { shopOrderId: n.shopOrderId } : {}),
   ...(n.serviceBookingId ? { serviceBookingId: n.serviceBookingId } : {}),
+  ...(n.businessTarget ? { businessTarget: n.businessTarget } : {}),
   ...(n.inboxConversationId ? { inboxConversationId: n.inboxConversationId } : {}),
   ...(n.knowledgeId ? { knowledgeId: n.knowledgeId } : {}),
   ...(n.projectId ? { projectId: n.projectId } : {}),
@@ -1371,6 +1372,8 @@ export class NotificationsService {
       inboxConversationId?: string;
       orderId?: string;
       bookingId?: string;
+      /** "support:<ticket>": the section and what to open there. */
+      target?: string;
       title: string;
       preview: string;
     },
@@ -1382,6 +1385,7 @@ export class NotificationsService {
       ...(input.contactId ? { crmContactId: input.contactId } : {}),
       ...(input.orderId ? { shopOrderId: input.orderId } : {}),
       ...(input.bookingId ? { serviceBookingId: input.bookingId } : {}),
+      ...(input.target ? { businessTarget: input.target } : {}),
       ...(input.inboxConversationId ? { inboxConversationId: input.inboxConversationId } : {}),
     };
     for (const userId of [...new Set(input.userIds)]) {

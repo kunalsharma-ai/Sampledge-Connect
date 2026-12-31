@@ -18,6 +18,39 @@ import {
 } from './business/bookings/bookings.controller.js';
 import { BookingDeskService } from './business/bookings/booking-desk.service.js';
 import { ServiceBookingsService } from './business/bookings/service-bookings.service.js';
+import { BusinessReportsController } from './business/reports/business-reports.controller.js';
+import { BusinessReportsService } from './business/reports/business-reports.service.js';
+import { ReportNumbers } from './business/reports/report-numbers.service.js';
+import {
+  LoyaltyController,
+  MyPointsController,
+  PublicFeedbackController,
+  PublicPointsController,
+} from './business/loyalty/loyalty.controller.js';
+import { BusinessApiService } from './business/integrations/business-api.service.js';
+import {
+  BusinessActivityInterceptor,
+  BusinessActivityService,
+} from './business/activity/business-activity.service.js';
+import { BusinessActivityController } from './business/activity/business-activity.controller.js';
+import { HelpService } from './business/tickets/help.service.js';
+import {
+  MyTicketController,
+  PublicTicketController,
+  SupportPageController,
+  TicketsController,
+} from './business/tickets/tickets.controller.js';
+import { TicketsService } from './business/tickets/tickets.service.js';
+import { EventHooks } from './business/integrations/event-hooks.service.js';
+import {
+  BusinessApiController,
+  BusinessIntegrationsController,
+  PublicBusinessPagesController,
+} from './business/integrations/integrations.controller.js';
+import { BusinessIntegrationsService } from './business/integrations/integrations.service.js';
+import { FeedbackService } from './business/loyalty/feedback.service.js';
+import { LoyaltyPoints } from './business/loyalty/loyalty-points.service.js';
+import { LoyaltyService } from './business/loyalty/loyalty.service.js';
 import { ShopService } from './business/shop/shop.service.js';
 import { WebchatService } from './business/support/webchat.service.js';
 import {
@@ -836,6 +869,19 @@ export class AppModule {
         PublicBookingsController,
         PublicVisitController,
         MyBookingsController,
+        BusinessReportsController,
+        BusinessIntegrationsController,
+        BusinessActivityController,
+        TicketsController,
+        PublicTicketController,
+        SupportPageController,
+        MyTicketController,
+        PublicBusinessPagesController,
+        BusinessApiController,
+        LoyaltyController,
+        PublicPointsController,
+        PublicFeedbackController,
+        MyPointsController,
         ChatbotsController,
         LiveSupportController,
         WebchatAdminController,
@@ -986,6 +1032,7 @@ export class AppModule {
         { provide: APP_INTERCEPTOR, useClass: EntitlementsInterceptor },
         { provide: APP_INTERCEPTOR, useClass: SecurityInterceptor },
         { provide: APP_INTERCEPTOR, useClass: SafetyInterceptor },
+        { provide: APP_INTERCEPTOR, useClass: BusinessActivityInterceptor },
         EntitlementsService,
         EntitlementsAdminService,
         FeatureControlService,
@@ -1128,6 +1175,17 @@ export class AppModule {
         CustomersService,
         BookingDeskService,
         ServiceBookingsService,
+        ReportNumbers,
+        BusinessReportsService,
+        EventHooks,
+        TicketsService,
+        HelpService,
+        BusinessActivityService,
+        BusinessIntegrationsService,
+        BusinessApiService,
+        LoyaltyPoints,
+        FeedbackService,
+        LoyaltyService,
         MarketingService,
         MarketingSender,
         AutomationBus,

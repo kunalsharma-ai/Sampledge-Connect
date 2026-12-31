@@ -26,6 +26,11 @@ export interface TenantContext {
   teams?: { groupIds: string[]; permissions: TenantPermission[] };
   /** A Super Admin, also when the console switched some permissions off for them. */
   superAdmin?: boolean;
+  /**
+   * What they may do in the Business section this request is for (docs/business-roles.md). Set by
+   * BusinessGuard; absent everywhere else.
+   */
+  business?: import('@sampledge/contracts').BusinessLevel;
   /** The app this session belongs to; absent for a browser. */
   app?: 'mobile' | 'desktop';
   /** SampConnect's read-only preview of what this person sees (docs/console-control.md). */

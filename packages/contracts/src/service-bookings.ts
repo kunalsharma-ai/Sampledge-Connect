@@ -240,7 +240,12 @@ const visit = {
   note: words(1000),
 };
 export const MakeBookingSchema = z
-  .object({ ...visit, timeZone: IanaZoneSchema.optional() })
+  .object({
+    ...visit,
+    timeZone: IanaZoneSchema.optional(),
+    /** The member who sent them (docs/loyalty.md). */
+    ref: z.string().trim().max(12).default(''),
+  })
   .superRefine((b, ctx) => {
     if (!b.customer.email && !b.customer.phone)
       ctx.addIssue({

@@ -78,6 +78,7 @@ type Placed = {
   customer: { name: string; email: string; phone: string; address: string };
   note: string;
   timeZone: string | null;
+  ref?: string;
   source: 'page' | 'team';
   personId: string | null;
   contactId: string | null;
@@ -332,6 +333,7 @@ export class ServiceBookingsService implements OnModuleInit, OnApplicationShutdo
       personId: p.personId,
       contactId: contact?.id ?? null,
       contactGuess: contact?.guess ?? false,
+      ...(p.ref ? { ref: p.ref } : {}),
       history: [
         { at: now, text: team ? 'Written down by the team' : 'Booked', by: p.createdBy, public: true }, // prettier-ignore
       ],
@@ -396,11 +398,11 @@ export class ServiceBookingsService implements OnModuleInit, OnApplicationShutdo
   }
   private emit(b: ServiceBookingDoc, type: 'booking_made' | 'booking_status') {
     const contactId = b.contactId ?? (b.personId ? networkContactId(b.personId) : null);
-    if (!contactId) return;
     this.bus.emit({
       tenantId: b.tenantId,
       type,
-      contactId,
+      contactId: contactId ?? '',
+      recordId: b._id,
       bookingStatus: b.status,
       booking: this.nameOf(b),
     });

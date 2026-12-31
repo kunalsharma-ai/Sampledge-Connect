@@ -72,6 +72,8 @@ export function ClientInboxScreen({
   directory,
   role,
   onOpenCrmContact,
+  onOpenTicket,
+  manages,
   canShareProducts,
   canShareBookings,
   focusId,
@@ -82,6 +84,9 @@ export function ClientInboxScreen({
   role: string;
   /** Business side with the CRM module: link customers to CRM contacts. */
   onOpenCrmContact?: (contactId: string) => void;
+  onOpenTicket?: (ticketId: string) => void;
+  /** A Business role that manages the inbox (docs/business-roles.md). */
+  manages?: boolean;
   /** The person has the Catalogue: products can go into a reply. */
   canShareProducts?: boolean;
   canShareBookings?: boolean;
@@ -89,7 +94,8 @@ export function ClientInboxScreen({
   focusId?: string | null;
   onFocusHandled?: () => void;
 }) {
-  const supervisor = role === 'owner' || role === 'admin';
+  const admin = role === 'owner' || role === 'admin';
+  const supervisor = admin || !!manages;
   // Connecting a channel is owner-only on the server (connectors.manage), so nobody else is
   // offered a flow that would fail at its last step (issue #210).
   const canManageChannels = tenantCan(role as TenantRole, 'connectors.manage');
@@ -194,7 +200,7 @@ export function ClientInboxScreen({
             [
               ['inbox', 'Conversations', Inbox, true],
               ['dashboard', 'Dashboard', LayoutDashboard, supervisor],
-              ['channels', 'Channels', Plug, supervisor],
+              ['channels', 'Channels', Plug, admin],
               ['settings', 'Settings', Settings2, supervisor],
             ] as const
           )
@@ -424,6 +430,7 @@ export function ClientInboxScreen({
                 onChanged={(d) => (setDetail(d), void data.refresh())}
                 onQueueUpdate={data.queueUpdate}
                 onOpenCrmContact={onOpenCrmContact}
+                onOpenTicket={onOpenTicket}
               />
             </>
           ) : (
