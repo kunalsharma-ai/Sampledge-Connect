@@ -270,3 +270,22 @@ button:hover > .live .live-galaxy {
     opacity: 0;
   }
 }
+
+/* A slow flight over a picture of the mountains. */
+.live-peak {
+  position: absolute;
+  inset: 0;
+  background-position: center 30%;
+  background-size: cover;
+}
+.live[data-turn] .live-peak {
+  animation: live-peak 22s ease-in-out infinite alternate;
+}
+@keyframes live-peak {
+  from {
+    transform: scale(1.04);
+  }
+  to {
+    transform: scale(1.28) translate(-3%, 2%);
+  }
+}

@@ -347,7 +347,7 @@ The tests measure this at every step (`overlaps` in `learning-hub.helper.ts`).
 
 ### Solar Explorer
 
-Planets, moons, the galaxy and beyond in 3D: [solar-system.md](solar-system.md). The sea floor and the dive: [ocean-explorer.md](ocean-explorer.md).
+Planets, moons, the galaxy and beyond in 3D: [solar-system.md](solar-system.md). The sea floor and the dive: [ocean-explorer.md](ocean-explorer.md). Real mountains and the climb: [mountain-explorer.md](mountain-explorer.md).
 
 ### Regions
 

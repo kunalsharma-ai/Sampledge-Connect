@@ -522,6 +522,7 @@ export const LEARN_MODULES = [
   { id: 'globe', label: 'World Explorer', text: 'Turn the whole world in 3D and open any country', group: 'explore' },
   { id: 'earth', label: 'Earth Explorer', text: 'The living planet in 3D: day and night, earthquakes, storms and satellite photos', group: 'explore' },
   { id: 'ocean', label: 'Ocean Explorer', text: 'The real sea floor in 3D, and a dive to the deepest point on Earth', group: 'explore' },
+  { id: 'mountains', label: 'Mountain Explorer', text: 'Real mountains in 3D, a climb to the highest point and how mountains are made', group: 'explore' },
   { id: 'countries', label: 'Countries', text: 'Every country and territory, with sources', group: 'explore' },
   { id: 'flags', label: 'Flags of the World', text: 'All flags, by continent', group: 'explore' },
   { id: 'atlas', label: 'World Atlas', text: 'Relief, terrain, rivers and mountain ranges', group: 'explore' },

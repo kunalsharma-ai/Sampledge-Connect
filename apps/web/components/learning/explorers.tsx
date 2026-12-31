@@ -20,6 +20,7 @@ import { ItemRow } from './my-learning';
 export interface ExplorersProps {
   onSolar: (start?: string) => void;
   onOcean: (start?: string) => void;
+  onMountains: (start?: string) => void;
   /** The globe with something to find on it. */
   onFind: (id: FindId, earth: boolean) => void;
   onEarth: () => void;
@@ -66,6 +67,8 @@ export function Explorers(p: ExplorersProps) {
     { id: 'globe', title: 'World Explorer', text: 'Turn the globe, open any country, region or city', words: 'map country city compare flag capital', group: 'world', art: 'world', go: () => p.onGlobe(null), on: globe },
     { id: 'ocean', title: 'Ocean Explorer', text: 'Let out the sea and see its real floor, trenches and mountains', words: 'sea floor trench depth reef water mariana island volcano', group: 'planet', art: 'ocean', go: () => p.onOcean(), on: on('ocean') },
     { id: 'dive', title: 'Dive to the deepest point', text: 'From a coral reef down to 10,935 metres, past whales and glowing fish', words: 'ocean animal whale squid octopus fish deep sea zone', group: 'planet', art: 'dive', go: () => p.onOcean('dive'), on: on('ocean') },
+    { id: 'peaks', title: 'Mountain Explorer', text: 'Everest, K2, Fuji and more from real heights and satellite pictures', words: 'mountain himalaya k2 kangchenjunga nanda devi volcano canyon peak 3d geography', group: 'planet', art: 'peaks', go: () => p.onMountains(), on: on('mountains') },
+    { id: 'climb', title: 'Climb to 8,849 metres', text: 'Past the last trees, the highest town and into the death zone', words: 'mountain everest climb air altitude how mountains form', group: 'planet', art: 'climb', go: () => p.onMountains('climb'), on: on('mountains') },
     { id: 'galaxy', title: 'Galaxy Explorer', text: 'The Milky Way, black holes and the edge of what we can see', words: 'milky way star nebula universe black hole deep space', group: 'space', art: 'galaxy', go: () => p.onSolar('section:galaxy'), on: on('solar') },
     { id: 'now', title: 'Earth right now', text: 'Earthquakes, storms, fires and active volcanoes, from the USGS and NASA', words: 'live earthquake disaster hurricane cyclone wildfire', group: 'planet', art: 'spots', ...find('now', true) },
     { id: 'mountains', title: 'Mountains and volcanoes', text: 'Fly from peak to peak with a guided tour', words: 'everest peak range volcano geography', group: 'planet', art: 'spots', ...find('mountains', true) },
