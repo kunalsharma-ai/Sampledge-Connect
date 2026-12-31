@@ -8,7 +8,9 @@ import {
   type MathQuestion,
 } from './brain-math.js';
 import { classicScene, isPickUp } from './games-classic-scene.js';
-import { GAME_RULES } from './games-rules.js';
+import { ROOM_RULES } from './games-hub.js';
+import { GAME_RULES, seededRandom } from './games-rules.js';
+import { sceneHasTable } from './games-scene.js';
 import { SPORTS_RULES } from './games-sports.js';
 
 const ask = (q: Partial<MathQuestion>): MathQuestion =>
@@ -95,4 +97,17 @@ it('the 3D cricket ball ends as the scorebook says', () => {
       t += 100;
     }
   }
+});
+
+it('a match with only scores to show has no 3D table; one with a board does', () => {
+  const ctx = { names: ['A', 'B'], now: 1e12, local: {}, myTurn: false };
+  const show = (kind: string, settings: Record<string, unknown> = {}) => {
+    const r = ROOM_RULES[kind]!;
+    const s = r.setup(2, seededRandom(1), { now: 1e12, settings });
+    return sceneHasTable(r.scene!(r.view(s as never, 0), 0, ctx));
+  };
+  expect(show('live', { game: 'roboring' })).toBe(false);
+  expect(show('live', { game: 'puckclash' })).toBe(false);
+  expect(show('arena')).toBe(false);
+  for (const kind of ['wordchain', 'dominoes', 'fleet']) expect(show(kind), kind).toBe(true);
 });
