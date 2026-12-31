@@ -769,6 +769,10 @@ export class AccountManagementService {
       this.db.learning.notes.deleteMany({ owner: userId }),
       this.db.learning.lists.deleteMany({ owner: userId }),
       this.db.learning.reports.updateMany({ userId }, { $set: { userId: '' } }),
+      this.db.languageUniverse.me.deleteOne({ _id: userId }),
+      this.db.languageUniverse.cards.deleteMany({ owner: userId }),
+      this.db.languageUniverse.rounds.deleteMany({ owner: userId }),
+      this.db.languageUniverse.reports.updateMany({ owner: userId }, { $set: { owner: '' } }),
       this.db.raw.collection('account_invitations').deleteMany(mine),
     ]);
     const now = new Date();

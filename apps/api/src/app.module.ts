@@ -344,6 +344,14 @@ import {
 } from './ready-lines/ready-lines.controller.js';
 import { ReadyLinesService } from './ready-lines/ready-lines.service.js';
 import { RequestGreetingsService } from './ready-lines/request-greetings.service.js';
+import {
+  LanguageAudioController,
+  LanguageDeskController,
+  LanguagesController,
+} from './learning/languages/languages.controller.js';
+import { LanguageDeskService } from './learning/languages/language-desk.service.js';
+import { LanguageLearnService } from './learning/languages/language-learn.service.js';
+import { LanguageStore } from './learning/languages/language-store.service.js';
 import { OwnNewsController } from './learning/own-news.controller.js';
 import { OwnNewsService } from './learning/own-news.service.js';
 import { CalendyController, SeasonsAdminController } from './calendy/calendy.controller.js';
@@ -801,6 +809,9 @@ export class AppModule {
         LearnBookPicturesController,
         DigitalLibraryController,
         OwnNewsController,
+        LanguageAudioController,
+        LanguagesController,
+        LanguageDeskController,
         ReadyLinesController,
         ReadyLinesAdminController,
         LearnLibraryController,
@@ -1076,6 +1087,9 @@ export class AppModule {
         LearningConsoleService,
         LearnNewsService,
         OwnNewsService,
+        LanguageStore,
+        LanguageDeskService,
+        LanguageLearnService,
         ReadyLinesService,
         RequestGreetingsService,
         LearnReadService,

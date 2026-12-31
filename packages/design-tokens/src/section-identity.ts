@@ -63,6 +63,7 @@ export type SectionKey =
   | 'reading'
   | 'my-notes'
   | 'learning'
+  | 'languages'
   | 'live';
 
 export type SectionSpace = 'work' | 'network';
@@ -432,6 +433,12 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     work: { from: '#4C1D95', via: '#B4336F', to: '#F6B73C' },
     motion: 'rise',
     scene: 'lines',
+  },
+  languages: {
+    vibe: 'Sky blue to coral, greetings around the globe',
+    work: { from: '#063A86', via: '#0F6FD0', to: '#F0563F' },
+    motion: 'float',
+    scene: 'bubbles',
   },
   learning: {
     vibe: 'Deep navy to royal blue, the Earth from space',

@@ -23,6 +23,7 @@ export const SECTION_MODULE: Record<ConnectSection, ModuleId> = {
   'knowledge-hub': 'reading',
   'my-notes': 'my-notes',
   'discovery-hub': 'learning',
+  'language-universe': 'languages',
   network: 'people',
   'live-now': 'live-now',
   'community-posts': 'community-posts',
@@ -108,4 +109,5 @@ export const SECTION_HINT: Partial<Record<ModuleId, string>> = {
   reading: 'Daily news and e-books',
   'my-notes': 'Everything you kept from your books',
   learning: 'World, space and facts',
+  languages: 'Learn a new language',
 };

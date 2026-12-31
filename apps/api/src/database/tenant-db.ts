@@ -1,3 +1,4 @@
+import { luCollections } from '../learning/languages/docs.js';
 import {
   ObjectId,
   type AggregateOptions,
@@ -313,6 +314,11 @@ export class TenantDb {
       notes: this.db.collection<LearnNoteDoc>('learn_notes'),
       lists: this.db.collection<LearnListDoc>('learn_lists'),
     };
+  }
+
+  /** Global: Language Universe (docs/language-universe.md). Only learning/languages/ reads these. */
+  get languageUniverse() {
+    return luCollections(this.db);
   }
 
   /** Global: what the Console added to the Creative Studio library. */

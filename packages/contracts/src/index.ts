@@ -295,6 +295,7 @@ export * from './learning-covers.js';
 export * from './learning-solar.js';
 export * from './learning-space.js';
 export * from './learning-solar-quiz.js';
+export * from './language-universe.js';
 export * from './community-hub.js';
 export * from './community-engage.js';
 export * from './community-insights.js';

@@ -74,6 +74,7 @@ export const TILE_LOOK: Record<string, string> = {
   reading: 'reading',
   'my-notes': 'my-notes',
   learning: 'learning',
+  languages: 'languages',
   'business-inbox': 'business-inbox',
   crm: 'crm',
   campaigns: 'campaigns',
@@ -379,6 +380,13 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
       icon: 'earth',
       section: 'communities',
       href: '/learning' as Href,
+    },
+    {
+      key: 'languages',
+      title: 'Language Universe',
+      icon: 'language',
+      section: 'communities',
+      href: '/learning?hub=languages' as Href,
     },
     {
       key: 'insights',
