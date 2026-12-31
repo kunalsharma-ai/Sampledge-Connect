@@ -75,7 +75,7 @@ import { LocalRunner, SoloRunner, type SoloExtra } from '../games/play';
 import { Browse } from '../gaming-center/browse';
 import { FindBar } from '../gaming-center/find-bar';
 import { CenterHead, SubTabs, setCenterTab, useCenterTab } from '../gaming-center/head';
-import { AchievementsPage, BoardsPage } from '../gaming-center/pages';
+import { AchievementsPage, BoardsPage, ProgressPage } from '../gaming-center/pages';
 import { useKeptScroll } from '../gaming-center/scroll';
 import './brain.css';
 import { avatarUrl } from '../workspace/helpers';
@@ -105,7 +105,7 @@ type View =
 /** Pages inside one of the five (docs/gaming-center.md). */
 type Sub = {
   multiplayer: 'arena' | 'battles';
-  achievements: 'badges' | 'performance';
+  achievements: 'badges' | 'performance' | 'progress';
 };
 
 const LEVEL_KEY = 'sc.brain.level';
@@ -389,10 +389,13 @@ export function BrainArenaScreen({
               list={[
                 { id: 'badges', title: 'Rank and achievements' },
                 { id: 'performance', title: 'Performance centre' },
+                { id: 'progress', title: 'Matches and weeks' },
               ]}
             />
             {sub.achievements === 'badges' ? (
               <AchievementsPage division="brain" />
+            ) : sub.achievements === 'progress' ? (
+              <ProgressPage division="brain" />
             ) : (
               <BrainPerformanceCenter
                 onPractise={(c) => setView({ kind: 'category', id: c as BrainCategoryId })}

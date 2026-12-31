@@ -3,11 +3,17 @@ import {
   DEFAULT_PLAYER_CARD,
   MATCH_LOG_PAGE,
   MatchLogQuerySchema,
+  PROGRESS_WEEKS,
+  ProgressQuerySchema,
+  anyGameById,
+  categoriesOf,
+  centerCategories,
   PlayerCardPrefsSchema,
   availablePoints,
   rankFor,
   BRAIN_SECTION,
   outcomeOf,
+  ALONE_MODES,
   peopleRecord,
   gameOpenIn,
   sectionOfGame,
@@ -15,6 +21,7 @@ import {
   winRateOfMatches,
   type GamingNameCheck,
   type GamingProfile,
+  type GamingProgress,
   type MatchLog,
   type MyGames,
   type MyGamingProfile,
@@ -32,6 +39,7 @@ import { GameMatchService } from './game-match.service.js';
 import { GamesHubService } from './games-hub.service.js';
 import { MatchOnline } from './match-online.js';
 import { PlayerRanksService } from './player-ranks.service.js';
+import { startOfWeek } from './periods.js';
 import { MatchPeople } from './match-people.js';
 import { GamingIdentityService } from './gaming-identity.service.js';
 import { PlayerBoardsService } from './player-boards.service.js';
@@ -46,9 +54,10 @@ const BEST_BADGES = 3;
 const RUN_ROWS = 5000;
 /** Matches against people counted for the record: far more than anybody has. */
 const MATCH_ROWS = 20_000;
+const WEEK_MS = 7 * 86_400_000;
 const BRAIN = BRAIN_SECTION;
 /** Rows that are no match against people. */
-const ALONE = ['solo', 'computer', 'daily'] as const;
+const ALONE = ALONE_MODES;
 
 /**
  * The gaming profile (docs/multiplayer.md → Gaming profile): what somebody did in games, by player
@@ -350,6 +359,57 @@ export class GamingProfileService {
         at: r.at.toISOString(),
       })),
       next: rows.length > MATCH_LOG_PAGE ? page.at(-1)!.at.toISOString() : null,
+    };
+  }
+
+  /** Your last weeks in one half, and what you play there. Finished games only. */
+  async progress(ctx: TenantContext, query: unknown): Promise<GamingProgress> {
+    await this.people.assertMayMeet(ctx);
+    const { section } = parse(ProgressQuerySchema, query);
+    const first = startOfWeek(new Date()).getTime() - (PROGRESS_WEEKS - 1) * WEEK_MS;
+    const rows = await this.db
+      .for(ctx.tenantId)
+      .game_scores.find(
+        {
+          userId: ctx.userId,
+          game: section === 'brain' ? { $regex: BRAIN } : { $not: BRAIN },
+          at: { $gte: new Date(first) },
+        },
+        {
+          projection: { game: 1, mode: 1, won: 1, draw: 1, lost: 1, outcome: 1, points: 1, at: 1 },
+          sort: { at: -1 },
+          limit: MATCH_ROWS,
+        },
+      )
+      .toArray();
+    const weeks = Array.from({ length: PROGRESS_WEEKS }, (_, i) => ({
+      from: new Date(first + i * WEEK_MS).toISOString(),
+      finished: 0,
+      won: 0,
+      drawn: 0,
+      lost: 0,
+      coins: 0,
+    }));
+    const kinds = new Map(
+      centerCategories(section).map((c) => [c.id, { ...c, finished: 0, won: 0 }]),
+    );
+    for (const r of rows) {
+      const w = weeks[Math.floor((r.at.getTime() - first) / WEEK_MS)];
+      const o = outcomeOf(r);
+      if (!w || o === 'left') continue;
+      w.finished++;
+      w.coins += r.points;
+      if (!(ALONE as readonly string[]).includes(r.mode))
+        w[o === 'win' ? 'won' : o === 'draw' ? 'drawn' : 'lost']++;
+      const g = anyGameById(r.game);
+      const k = g && kinds.get(categoriesOf(g)[0]!);
+      if (!k) continue;
+      k.finished++;
+      if (o === 'win') k.won++;
+    }
+    return {
+      weeks,
+      kinds: [...kinds.values()].filter((k) => k.finished).sort((a, b) => b.finished - a.finished),
     };
   }
 

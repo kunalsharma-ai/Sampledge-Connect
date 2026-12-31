@@ -26,8 +26,10 @@ same name. Links to `?s=games` and `?s=brain`, MADP's two switches and the plan'
 - **Play**: find an opponent, search and filters, what you left unfinished, today's challenges, a shelf per category.
 - **Multiplayer**: players and rooms, party, watch live; My games, Challenges and Teams (Your Games), Brain battles.
 - **Tournaments**: the weekly cup, cups and the season.
-- **Achievements**: rank and achievements; Missions, Trophies and Hall of Fame, or the Performance centre.
-- **Leaderboard**: by rank, week, month and cups; the company's board.
+- **Achievements**: rank and achievements of this half, and those both halves count for (`achievementsIn`); the
+  Performance centre; Missions, Trophies and Hall of Fame (Your Games).
+- **Leaderboard**: this half, Maths and IQ (Brain Arena), one game, tournaments and overall; by rank, this week, this
+  month and all time. The company's board is in Your Games.
 
 The open tab stays when you go from one half to the other. Search and filters stay while a game is open.
 
@@ -47,6 +49,18 @@ such a match the card shows a dash, never a made-up number. Brain Arena adds pra
 the best score.
 
 The photo and real name on the card (`self`) are for its owner only. Others see the player name and avatar.
+
+## Performance and boards
+
+`GET /v1/games/match/me/progress?section=` gives the last twelve weeks of one half: finished games, and won, drawn and lost
+matches against people. Brain Arena keeps its own Performance centre and has these weeks next to it.
+
+`GET /v1/games/match/boards?board=&scope=`: `week`, `month`, `ever` and `cups` count what `scope` says (`all`, `games`,
+`brain`, `math`, `iq`, or `game` with `game=`). Maths and IQ have no rank, so no board by rank. The board over all time is
+kept for ten minutes, the others for one.
+
+Achievements that came with the Gaming Center (Arcade Hero, All-rounder, Sharp Mind, Curious Mind, Number Cruncher) pay no
+SampCoins until MADP sets some.
 
 ## Rules for new screens here
 

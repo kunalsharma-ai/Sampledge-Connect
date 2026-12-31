@@ -20,6 +20,7 @@ import { useEngineChange } from '@/lib/engine';
 import { useGamesApi } from '@/lib/games-hub';
 import { useClock } from './clock';
 import { useFinder, type Section } from './finder';
+import { Emblem } from '../../ranks/emblem';
 import { PlayerFace, recordLine } from './player-face';
 import './match.css';
 
@@ -73,7 +74,16 @@ const doing = (p: OnlinePlayer) =>
       : PLAYER_LOOK[p.state].label;
 
 /** One player: who, what they do now, and the button that starts a game with them. */
-export function PlayerRow({ player: p, section }: { player: OnlinePlayer; section: Section }) {
+export function PlayerRow({
+  player: p,
+  section,
+  game,
+}: {
+  player: OnlinePlayer;
+  section: Section;
+  /** On a game's own screen: the challenge is for this game, with one press. */
+  game?: string;
+}) {
   const finder = useFinder();
   const waiting = finder?.asked?.key === p.key;
   return (
@@ -101,8 +111,24 @@ export function PlayerRow({ player: p, section }: { player: OnlinePlayer; sectio
         </span>
         <span className="block min-w-0 flex-1">
           <span className="block truncate text-label font-semibold">{p.name}</span>
+          {p.standing ? (
+            <span
+              className="flex min-w-0 items-center gap-1 text-meta"
+              data-testid="player-standing"
+            >
+              <Emblem system={section} art={p.standing.rank.art} size={18} />
+              <span className="truncate">
+                {p.standing.rank.title}
+                <span className="text-text-muted">
+                  {' · '}
+                  {p.standing.wins} {p.standing.wins === 1 ? 'win' : 'wins'}
+                  {p.standing.winRate === null ? '' : ` · ${p.standing.winRate}%`}
+                </span>
+              </span>
+            </span>
+          ) : null}
           <span className="block truncate text-meta text-text-muted">{doing(p)}</span>
-          {p.likes.length ? (
+          {p.likes.length && !game ? (
             <span className="block truncate text-meta" title="Played last">
               {p.likes.map((g) => (
                 <span key={g} className="mr-1" title={hubGameTitle(g)}>
@@ -119,7 +145,7 @@ export function PlayerRow({ player: p, section }: { player: OnlinePlayer; sectio
         <Button
           size="sm"
           disabled={!finder}
-          onClick={() => finder?.challenge(p, section)}
+          onClick={() => (game ? void finder?.ask(p, game) : finder?.challenge(p, section))}
           data-testid="challenge-player"
         >
           <Swords className="max-[400px]:hidden" /> Challenge
@@ -131,12 +157,32 @@ export function PlayerRow({ player: p, section }: { player: OnlinePlayer; sectio
 
 const SHOW = 6;
 
-export function OnlinePlayersCard({ section }: { section: Section }) {
+const SORTS = {
+  free: 'Free first',
+  rank: 'Highest rank',
+  wins: 'Most wins',
+  rate: 'Best win rate',
+} as const;
+type Sort = keyof typeof SORTS;
+const worth = (p: OnlinePlayer, by: Sort) =>
+  by === 'rank'
+    ? (p.standing?.rank.rank ?? 0)
+    : by === 'wins'
+      ? (p.standing?.wins ?? -1)
+      : (p.standing?.winRate ?? -1);
+
+/** Everybody who is online, to look through and challenge; `game`: for one game. */
+export function OnlinePlayersCard({ section, game }: { section: Section; game?: string }) {
+  const [free, setFree] = React.useState(false);
+  const [sort, setSort] = React.useState<Sort>('free');
   const [q, setQ] = React.useState('');
   const [all, setAll] = React.useState(false);
   const { list, failed } = useOnlinePlayers(section, q.trim());
   if (!list) return null;
-  const show = all || q.trim() ? list.players : list.players.slice(0, SHOW);
+  const found = list.players.filter((p) => !free || p.open);
+  if (sort !== 'free') found.sort((a, b) => worth(b, sort) - worth(a, sort));
+  const few = game ? 4 : SHOW;
+  const show = all || q.trim() ? found : found.slice(0, few);
   const count = (n: number, label: string, dot: string) =>
     n ? (
       <span className="flex items-center gap-1.5 whitespace-nowrap">
@@ -159,7 +205,8 @@ export function OnlinePlayersCard({ section }: { section: Section }) {
             )}
             aria-hidden
           />
-          Online now <span className="tabular-nums">({list.online})</span>
+          {game ? 'Challenge somebody online' : 'Online now'}{' '}
+          <span className="tabular-nums">({list.online})</span>
         </h2>
         <div className="flex flex-wrap gap-x-3 gap-y-1 text-meta text-text-muted">
           {count(list.available, 'free', PLAYER_LOOK.available.dot)}
@@ -179,25 +226,58 @@ export function OnlinePlayersCard({ section }: { section: Section }) {
           />
         </label>
       </div>
+      {list.players.length > 1 ? (
+        <div className="flex flex-wrap items-center gap-2 text-meta">
+          <button
+            type="button"
+            aria-pressed={free}
+            onClick={() => setFree((x) => !x)}
+            className={cn(
+              'min-h-8 rounded-full border px-3',
+              free ? 'border-accent bg-accent-soft' : 'border-border hover:border-accent',
+            )}
+            data-testid="players-free"
+          >
+            I can challenge now
+          </button>
+          <label className="flex items-center gap-1.5">
+            <span className="text-text-muted">Sort</span>
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+              className="h-8 rounded-full border border-border bg-surface px-2"
+              data-testid="players-sort"
+            >
+              {Object.entries(SORTS).map(([id, title]) => (
+                <option key={id} value={id}>
+                  {title}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      ) : null}
       {show.length ? (
-        <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className={cn('grid gap-2 sm:grid-cols-2', !game && 'xl:grid-cols-3')}>
           {show.map((p) => (
-            <PlayerRow key={p.key} player={p} section={section} />
+            <PlayerRow key={p.key} player={p} section={section} game={game} />
           ))}
         </ul>
       ) : (
         <p className="rounded-xl bg-bg px-3 py-4 text-center text-body text-text-muted">
           {q.trim()
             ? 'No player with this name.'
-            : 'No other player is online at this moment. Press Find an opponent: the next one gets you.'}
+            : list.players.length
+              ? 'Nobody can be challenged at this moment.'
+              : 'No other player is online at this moment. Press Find an opponent: the next one gets you.'}
         </p>
       )}
       {failed ? (
         <p className="text-meta text-text-muted">The list is not up to date. We try again.</p>
       ) : null}
-      {!q.trim() && list.players.length > SHOW ? (
+      {!q.trim() && found.length > few ? (
         <Button size="sm" variant="ghost" onClick={() => setAll((x) => !x)}>
-          {all ? 'Show less' : `Show all ${list.players.length}`}
+          {all ? 'Show less' : `Show all ${found.length}`}
         </Button>
       ) : null}
     </section>

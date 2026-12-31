@@ -3,6 +3,7 @@ import type { BrainRun } from './brain-performance.js';
 import { fillEngagementConfig } from './engagement.js';
 import {
   ACHIEVEMENT_DEFS,
+  achievementsIn,
   AchievementRulesSchema,
   DEFAULT_ACHIEVEMENT_RULES,
   achievementList,
@@ -139,6 +140,14 @@ describe('achievements', () => {
       'Reach the Games rank Legend.',
     );
     expect(list.every((a) => !a.description.includes('{'))).toBe(true);
+  });
+  it('gives each half its own ones and those both count for', () => {
+    const list = achievementList(DEFAULT_ACHIEVEMENT_RULES, DEFAULT_RANK_RULES);
+    const ids = (h: 'games' | 'brain') => achievementsIn(h, list).map((a) => a.id);
+    expect(ids('games')).toContain('games-wins');
+    expect(ids('games')).not.toContain('math-wins');
+    expect(ids('brain')).toEqual(expect.arrayContaining(['math-wins', 'puzzle-pro', 'first-win']));
+    expect(ids('brain')).not.toContain('strategy');
   });
   it('follows its rules, and an old badge stays readable when switched off', () => {
     const rules = AchievementRulesSchema.parse({

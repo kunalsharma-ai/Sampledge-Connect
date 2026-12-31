@@ -6,6 +6,7 @@ import {
   type GamingNameCheck,
   type GamingProfile,
   type MatchLog,
+  type GamingProgress,
   type MyGamingProfile,
   type PlayerBoard,
   type RankSettingsView,
@@ -249,6 +250,39 @@ describe('boards and other people', () => {
     expect(week.rows.map((r) => r.me)).toEqual([true, false]);
     expect(week.rows).toHaveLength(2); // not the one who only holds many
     expect((await call(b, 'GET', '/v1/games/match/boards?board=richest')).status).toBe(400);
+  });
+
+  it('count one half, one arena, one game or everything, by week and for all time', async () => {
+    const [a, b] = people as [Session, Session];
+    const old = new Date(Date.now() - 100 * 86_400_000);
+    await score(a, { game: 'brain-quickcalc', points: 500, at: old });
+    await score(a, { game: 'sudoku', points: 70 });
+    const mine = async (q: string) => (await board(a, q)).rows.find((r) => r.me)?.value ?? 0;
+    const [all, games, brain] = await Promise.all(
+      ['all', 'games', 'brain'].map((s) => mine(`ever&scope=${s}`)),
+    );
+    expect(all).toBe(games! + brain!);
+    expect(await mine('ever&scope=math')).toBe(500);
+    expect(await mine('week&scope=math')).toBe(0);
+    expect(await mine('week&scope=game&game=sudoku')).toBe(70);
+    expect((await board(b, 'ever&scope=math')).rows[0]!.badge).toMatchObject({ system: 'brain' });
+    expect((await call(b, 'GET', '/v1/games/match/boards?board=week&scope=x')).status).toBe(400);
+  });
+
+  it('shows my weeks in one half, matches against people apart from the rest', async () => {
+    const c = people[2]!;
+    await score(c);
+    await score(c, { mode: 'two' });
+    await score(c, { mode: 'two', won: false, lost: true });
+    await score(c, { mode: 'two', won: false, outcome: 'left' });
+    await score(c, { game: 'brain-quickcalc' });
+    const get12 = (s: string) => get<GamingProgress>(c, `/v1/games/match/me/progress?section=${s}`);
+    const g = await get12('games');
+    expect(g.weeks).toHaveLength(12);
+    expect(g.weeks.at(-1)).toMatchObject({ finished: 3, won: 1, lost: 1, drawn: 0 });
+    expect(g.kinds).toEqual([expect.objectContaining({ finished: 3, won: 2 })]);
+    expect((await get12('brain')).kinds.map((k) => k.id)).toEqual(['math']);
+    expect((await call(c, 'GET', '/v1/games/match/me/progress?section=all')).status).toBe(400);
   });
 
   it('show SampCoins and badges of others only when they want it', async () => {

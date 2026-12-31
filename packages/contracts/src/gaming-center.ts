@@ -246,3 +246,7 @@ export const DIVISION_GAMES: Record<Division, HubGame[]> = {
     ...HUB_GAMES.filter((g) => isBrainPuzzle(g.id)),
   ],
 };
+
+/** The games of one arena of Brain Arena, for the Maths and IQ boards. */
+export const gamesOfArena = (arena: BrainCategoryId): string[] =>
+  DIVISION_GAMES.brain.filter((g) => categoriesOf(g)[0] === arena).map((g) => g.id);
