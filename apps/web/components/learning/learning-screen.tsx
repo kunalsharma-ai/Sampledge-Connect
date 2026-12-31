@@ -62,6 +62,7 @@ import type { MapStyle } from './world-map';
 const SolarPage = React.lazy(() => import('./solar/solar-page'));
 const OceanPage = React.lazy(() => import('./ocean/ocean-page'));
 const MountainPage = React.lazy(() => import('./mountain/mountain-page'));
+const GalaxyPage = React.lazy(() => import('./galaxy/galaxy-page'));
 
 type ShelfId = Exclude<LearnShelf, 'space' | 'science'>;
 type View =
@@ -71,7 +72,7 @@ type View =
   | { at: 'country'; code: string; tab?: CountryTab }
   | { at: 'city'; city: LearnCity }
   | { at: 'shelf'; shelf: ShelfId; cc?: string }
-  | { at: 'science' | 'facts' | 'solar' | 'ocean' | 'mountains'; start?: string }
+  | { at: 'science' | 'facts' | 'solar' | 'ocean' | 'mountains' | 'galaxy'; start?: string }
   | { at: 'round'; ask: RoundAsk }
   | { at: 'subject'; id: LearnSubjectId; start?: string }
   | { at: 'session'; id: LearnSubjectId }
@@ -86,7 +87,7 @@ type View =
 const VIEWS: View['at'][] = [
   'home', 'globe', 'countries', 'flags', 'time', 'languages', 'money', 'country', 'city', 'shelf',
   'space', 'science', 'facts', 'daily', 'paths', 'path', 'mine', 'own', 'article',
-  'solar', 'ocean', 'mountains', 'subject', 'session', 'read', 'world', 'interactive',
+  'solar', 'ocean', 'mountains', 'galaxy', 'subject', 'session', 'read', 'world', 'interactive',
 ]; // prettier-ignore
 /** Pages of the Knowledge Hub; `own` and `article` belong to both. */
 const READING: View['at'][] = ['home', 'news', 'story', 'books', 'book', 'collection', 'reader', 'reading', 'own', 'article']; // prettier-ignore
@@ -433,7 +434,7 @@ function Pages({
     else if (id === 'time' || id === 'languages' || id === 'money' || id === 'space')
       go({ at: id });
     else if (id === 'solar') toSolar();
-    else if (id === 'ocean' || id === 'mountains') go({ at: id });
+    else if (id === 'ocean' || id === 'mountains' || id === 'galaxy') go({ at: id });
     else if (id === 'science' || id === 'facts') go({ at: id });
     else if (id === 'daily' || id === 'paths') go({ at: id });
     else if (id === 'challenges') onOpenBrain?.();
@@ -461,6 +462,7 @@ function Pages({
     else if (i.kind === 'space') toSolar(i.id);
     else if (i.kind === 'ocean') go({ at: 'ocean', start: i.id });
     else if (i.kind === 'mountain') go({ at: 'mountains', start: i.id });
+    else if (i.kind === 'galaxy') go({ at: 'galaxy', start: i.id });
     else if (i.kind === 'article')
       if (articles.some((a) => a.id === i.id)) go({ at: 'article', id: i.id });
       else setOops(`“${i.name}” is no longer published.`);
@@ -480,7 +482,7 @@ function Pages({
       ? go({ at: 'science', start: q })
       : shelf === 'solar'
         ? toSolar(q || undefined)
-        : shelf === 'ocean' || shelf === 'mountains'
+        : shelf === 'ocean' || shelf === 'mountains' || shelf === 'galaxy'
           ? go({ at: shelf, start: q || undefined })
           : shelf === 'subject'
             ? category(q)
@@ -556,6 +558,13 @@ function Pages({
       </React.Suspense>
     );
 
+  if (view.at === 'galaxy')
+    return (
+      <React.Suspense fallback={<StateView state="loading" title="Opening Galaxy Explorer…" />}>
+        <GalaxyPage key={view.start} start={view.start} deep={globe} onBack={back} />
+      </React.Suspense>
+    );
+
   const backButton = (
     <Button size="sm" variant="ghost" onClick={back} className={HERO_BUTTON}>
       <ArrowLeft aria-hidden /> Back
@@ -586,6 +595,7 @@ function Pages({
     onSolar: toSolar,
     onOcean: (start) => go({ at: 'ocean', start }),
     onMountains: (start) => go({ at: 'mountains', start }),
+    onGalaxy: (start) => go({ at: 'galaxy', start }),
     onFind: (find, earth) => go({ at: 'globe', focus: null, find, ...(earth ? { earth } : {}) }),
     onSurprise: lucky,
     onCategory: category,

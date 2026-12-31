@@ -98,6 +98,7 @@ export interface HomeProps {
   onSolar: (start?: string) => void;
   onOcean: (start?: string) => void;
   onMountains: (start?: string) => void;
+  onGalaxy: (start?: string) => void;
   onFind: (id: FindId, earth: boolean) => void;
   onInteractive: () => void;
 }
