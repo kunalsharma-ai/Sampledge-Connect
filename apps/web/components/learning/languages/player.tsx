@@ -25,7 +25,7 @@ import { Art } from '../cover';
 import { Cheer } from '../kit';
 import { useMine } from '../me';
 import { SpeakStep } from './speak';
-import { Hear, VoiceTag, hush, useLang } from './voice';
+import { useDeviceVoice, Hear, VoiceTag, hush, useLang } from './voice';
 
 const AT = '/v1/learning/universe';
 type Q = Extract<LuStep, { q: number }>;
@@ -345,19 +345,22 @@ interface Answering<K> {
 }
 function Pick({ step, mark, busy, onAnswer }: Answering<'pick'>) {
   const t = useT();
-  const { code } = useLang();
+  const { code, voice } = useLang();
   const heard = step.ask === 'hear' || step.ask === 'heard-mean';
+  const device = useDeviceVoice(voice);
   // Without any voice the question is still possible: then it is read instead.
   const [shown, setShown] = React.useState(false);
+  const quiet = heard && (shown || (!step.hear && !device));
+  const ask = !quiet ? step.ask : step.ask === 'hear' ? 'say' : 'mean';
   const right = mark && !mark.again ? step.opts.findIndex((o) => luTidy(o) === luTidy(mark.answer)) : -1;
   const target = step.ask === 'hear' || step.ask === 'say';
   return (
     <>
-      <h2 tabIndex={-1} dir="auto">{{ mean: t('What does it mean?'), say: t('How do you say it?'), hear: t('Which one do you hear?'), 'heard-mean': t('Listen. What does it mean?'), own: step.text }[step.ask]}</h2>
+      <h2 tabIndex={-1} dir="auto">{{ mean: t('What does it mean?'), say: t('How do you say it?'), hear: t('Which one do you hear?'), 'heard-mean': t('Listen. What does it mean?'), own: step.text }[ask]}</h2>
       {heard ? (
         <div className="flex flex-wrap items-center gap-3">
           <Hear text={step.text} hear={step.hear} secret /><Hear text={step.text} hear={step.hear} slow secret /><VoiceTag hear={step.hear} />
-          {step.ask === 'heard-mean' && !mark ? shown ? <b lang={code} dir="auto">{step.text}</b> : <button type="button" className="min-h-11 px-2 text-label font-normal text-text-muted underline" onClick={() => setShown(true)}>{t('I can’t listen now')}</button> : null}
+          {quiet ? <b className="lu-strong text-[1.35rem]" lang={step.ask === 'hear' ? undefined : code} dir="auto">{step.ask === 'hear' ? step.mean : step.text}</b> : !mark ? <button type="button" className="min-h-11 px-2 text-label font-normal text-text-muted underline" onClick={() => setShown(true)}>{t('I can’t listen now')}</button> : null}
         </div>
       ) : step.ask === 'own' ? null : <p className="lu-strong text-[1.35rem]" lang={step.ask === 'mean' ? code : undefined} dir="auto">{step.text}</p>}
       <div className="lu-opts">

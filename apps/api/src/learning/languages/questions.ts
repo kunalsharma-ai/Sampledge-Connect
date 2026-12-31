@@ -72,7 +72,7 @@ export class Maker {
     const opts = shuffle([show(e), ...wrong], this.dice);
     const heard = ask === 'hear' || ask === 'heard-mean';
     return this.add(
-      { k: 'pick', q: this.n++, ask, text: ask === 'say' ? mean(e) : text(e), hear: ask === 'say' ? null : this.book.hear(e.id), opts, test },
+      { k: 'pick', q: this.n++, ask, text: ask === 'say' ? mean(e) : text(e), ...(ask === 'hear' ? { mean: mean(e) } : {}), hear: ask === 'say' ? null : this.book.hear(e.id), opts, test },
       { is: 'pick', right: opts.indexOf(show(e)), answer: show(e), why: this.why(e), heard, tries: 0 },
     ) as Pick; // prettier-ignore
   }

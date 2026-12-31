@@ -570,7 +570,8 @@ export type LuStep =
   | { k: 'reading'; reading: LuReadingView }
   | { k: 'talk'; talk: LuTalkView }
   | { k: 'speak'; sentence: LuSentenceView }
-  | { k: 'pick'; q: number; ask: LuAsk; text: string; hear: LuHear | null; opts: string[]; test: boolean }
+  /** `mean`: asked instead when somebody can't listen now, or the device has no voice. */
+  | { k: 'pick'; q: number; ask: LuAsk; text: string; mean?: string; hear: LuHear | null; opts: string[]; test: boolean }
   | { k: 'order'; q: number; text: string; tiles: string[]; test: boolean }
   | { k: 'write'; q: number; text: string; test: boolean }; // prettier-ignore
 export interface LuRound {

@@ -172,6 +172,8 @@ test('a whole lesson, then the cards, words, practice and the other tabs', async
   const seen = await through(page, true);
   for (const s of ['New word', 'Useful sentences', 'Build the sentence', 'Say it aloud'])
     expect([...seen]).toContain(s);
+  // This browser has no voice, so nobody is asked about what they can't hear.
+  expect([...seen].filter((s) => /hear\?|^Listen\./.test(s))).toEqual([]);
   await calm(page.getByTestId('lu-end')).toContainText('+20 XP');
   await page.waitForTimeout(1500);
   expect(await fits(page)).toEqual([]);
