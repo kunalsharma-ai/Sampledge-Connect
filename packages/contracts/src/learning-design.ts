@@ -111,6 +111,7 @@ export const LEARN_LOOKS: Record<LearnModuleId, LearnLook> = {
   globe: { palette: 'ocean', backdrop: 'stars', floats: '' },
   earth: { palette: 'sky', backdrop: 'stars', floats: '' },
   ocean: { palette: 'reef', backdrop: 'waves', floats: '' },
+  mountains: { palette: 'forest', backdrop: 'arcs', floats: '' },
   countries: { palette: 'emerald', backdrop: 'arcs', floats: '' },
   flags: { palette: 'carnival', backdrop: 'waves', floats: '' },
   atlas: { palette: 'forest', backdrop: 'waves', floats: '' },

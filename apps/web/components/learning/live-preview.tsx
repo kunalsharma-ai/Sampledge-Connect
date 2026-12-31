@@ -21,7 +21,17 @@ const SHOWN = [
 ] as const;
 
 export type PreviewKind =
-  'world' | 'earth' | 'solar' | 'galaxy' | 'spots' | 'facts' | 'labs' | 'ocean' | 'dive';
+  | 'world'
+  | 'earth'
+  | 'solar'
+  | 'galaxy'
+  | 'spots'
+  | 'facts'
+  | 'labs'
+  | 'ocean'
+  | 'dive'
+  | 'peaks'
+  | 'climb';
 /** Where the lights of `spots` stand on the ball, in hundredths. */
 const SPOTS = [[30, 34], [52, 24], [66, 46], [42, 58], [24, 56], [58, 70]] as const; // prettier-ignore
 
@@ -50,6 +60,13 @@ export function LivePreview({
         className={cn('cv-slow cv-lift !absolute inset-0 -z-20', className)}
       />
     );
+  if (kind === 'peaks' || kind === 'climb')
+    return (
+      <span aria-hidden data-turn={turn || undefined} className={cn('live absolute inset-0 -z-20 overflow-hidden bg-[#7fa8cf]', className)}>
+        {/* Pictures of Mountain Explorer itself (docs/mountain-explorer.md → Cards). */}
+        <span className="live-peak" style={{ backgroundImage: `url(${learnFile(`/learn/mountains/card-${kind}.webp`)})` }} />
+      </span>
+    ); // prettier-ignore
   if (kind === 'dive')
     return (
       <span aria-hidden data-turn={turn || undefined} className={cn('live live-deep absolute inset-0 -z-20 overflow-hidden', className)}>
