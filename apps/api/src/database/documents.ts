@@ -4538,7 +4538,11 @@ export interface MarketingTemplateDoc extends TenantOwned {
   body: string;
   footer: string;
   imageUrl: string;
-  buttons: { kind: import('@sampledge/contracts').TemplateButton['kind']; label: string; value: string }[];
+  buttons: {
+    kind: import('@sampledge/contracts').TemplateButton['kind'];
+    label: string;
+    value: string;
+  }[];
   whatsapp: {
     status: import('@sampledge/contracts').WaTemplateStatus;
     metaName: string;
