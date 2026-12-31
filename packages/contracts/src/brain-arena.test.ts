@@ -30,7 +30,7 @@ describe('brain arena registry', () => {
     }
   });
   it('lists games in their own and extra categories', () => {
-    expect(brainGamesIn('math').length).toBe(9);
+    expect(brainGamesIn('math').length).toBe(10);
     expect(brainGamesIn('typing').map((g) => g.id)).toEqual(['brain-typing', 'brain-orgtyping']);
     expect(brainGamesIn('iq').map((g) => g.id)).toContain('brain-target');
   });
@@ -173,7 +173,8 @@ function solve(game: string, variant: string | null, d: Difficulty, seed: number
 }
 
 describe('maths arena', () => {
-  const games = BRAIN_GAMES.filter((g) => g.arena === 'math');
+  // Algebra Challenge runs on the questions kit and is played in brain-games.test.ts.
+  const games = BRAIN_GAMES.filter((g) => g.arena === 'math' && g.id !== 'brain-algebra');
   it('every question of every game and level is answerable and replays to the same score', () => {
     for (const g of games)
       for (const d of DIFFICULTIES)

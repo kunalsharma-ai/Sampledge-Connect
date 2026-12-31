@@ -831,6 +831,55 @@ const GUIDE: Record<string, Entry> = {
       'Hits you need': (s) => rangeNeed(s.difficulty),
     },
   },
+  'brain-codebreaker': {
+    goal: 'Find the hidden row of colours.',
+    controls: ['Tap colours, or press their numbers. Enter checks, Backspace takes one back.'],
+    scoring: [
+      'Finding the code earns the level’s points, more for every row left and for being quick.',
+    ],
+    win: 'Find the code before the rows run out.',
+    tips: [
+      'Start with colours you can tell apart later, not at random.',
+      'Every new row should still fit all the marks above it.',
+    ],
+    facts: {
+      Places: (s) => s.code.length,
+      Colours: (s) => s.colours,
+      Rows: (s) => s.tries,
+      'A colour more than once': (s) => (s.repeats ? 'Yes' : 'No'),
+    },
+  },
+  'brain-river': {
+    goal: 'Bring everyone to the far bank.',
+    controls: ['Tap who goes, or press the numbers. Then Go across, or Enter.'],
+    scoring: [
+      'Getting everyone across earns the level’s points, more for fewer crossings and for being quick.',
+      'Each slip takes off a tenth of the level’s points.',
+    ],
+    win: 'Everyone across within the crossings (or minutes) and slips you have.',
+    tips: [
+      'Taking somebody back again is often the trick.',
+      'Before you go, look at who stays behind.',
+    ],
+    facts: { 'Detours allowed': (s) => s.p.limit - s.p.best, Slips: (s) => s.slips },
+  },
+  'brain-logicgrid': {
+    goal: 'Work out who goes with what.',
+    controls: ['Tap a square once for ✗, twice for ✓. Check, or Enter, looks at your answer.'],
+    scoring: [
+      'Solving it earns the level’s points, more for getting it right first time and for being quick.',
+    ],
+    win: 'Get every ✓ right before the checks run out.',
+    tips: [
+      'Start with the clues that rule something out for one person.',
+      'Go through the clues again after every ✓.',
+    ],
+    facts: {
+      People: (s) => s.names.length,
+      'Things to work out': (s) => s.topics.length,
+      Checks: (s) => s.tries,
+    },
+  },
   neonrush: {
     goal: 'Race through all seven zones without crashing.',
     controls: ['Steer: ← → or A D, or swipe. Jump: ↑, W or Space, or tap.'],

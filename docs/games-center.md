@@ -40,3 +40,18 @@ beside the buttons below, never over the picture.
 Rules in `CENTER_RULES`, a `canvasGame` card in `games-hub.ts`, a page in `game-guide.ts`, a picture in
 `games-art.ts`, a painter in `center.ts`, six numbers (one per level) in `games-computer.ts` from bot runs
 (`SHOW=1 npx vitest run src/games-center.test.ts --reporter=verbose` prints them), and a bot in the test.
+
+## Brain Arena: five new games
+
+`packages/contracts/src/brain-center.ts`. Algebra Challenge and Sentence Builder are runs of questions
+([brain-arena-games.md](brain-arena-games.md)). The other three have rules of their own and play through
+their scene, so the web, the phone and the panels show the same:
+
+- **Code Breaker**: a hidden row of colours, each with its number. ✓ is the right place, ↔ the right colour elsewhere.
+- **River Crossing**: who may stay with whom, small boats, or one torch and minutes. `riverPath` solves every
+  crossing before it is given, and the level says how many detours are left (none on Impossible).
+- **Logic Grid**: clues are added until one answer is left, then the ones that say nothing new are taken out.
+  The test checks that exactly one answer fits.
+
+All five are battles too, on the same puzzle for everybody. The numbers they report (`stats.right`) count the
+things that had to be worked out, so one long puzzle weighs as much in a skill as a run of questions.
