@@ -261,6 +261,7 @@ export const LEARN_SAVE_KINDS = [
   'fact',
   'article',
   'space',
+  'ocean',
   'subject',
   'read',
 ] as const;
@@ -269,8 +270,8 @@ export const LearnItemSchema = z
     kind: z.enum(LEARN_SAVE_KINDS),
     /**
      * Wikidata number, country code, "city|country", topic or article id. `space`: a world, a place
-     * or, with `mission:` and `fact:` in front, one of those. A fact, reading or illustration of a
-     * subject starts with the subject: `sub-ocean:light`.
+     * or, with `mission:` and `fact:` in front, one of those. `ocean`: `place:` or `life:` and a
+     * stop. A fact, reading or illustration of a subject starts with the subject: `sub-ocean:light`.
      */
     id: z.string().min(1).max(120),
     name: z.string().trim().min(1).max(160),

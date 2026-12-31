@@ -88,6 +88,7 @@ describe('the sections', () => {
       'Knowledge Hub',
       'My Notes',
       'Discovery Hub',
+      'Language Universe',
     ]);
   });
   it('gives nothing while Connect is off, or before joining', () => {

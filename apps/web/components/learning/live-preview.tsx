@@ -1,9 +1,10 @@
 'use client';
 import * as React from 'react';
-import { SOLAR_PLANETS } from '@sampledge/contracts';
+import { SOLAR_PLANETS, learnFile, oceanLife } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
 import { Scene } from './cover';
 import { Backdrop, useKit } from './kit';
+import { Portrait } from './ocean/portrait';
 import { Globe } from './solar/parts';
 import './live-preview.css';
 
@@ -19,7 +20,8 @@ const SHOWN = [
   { id: 'jupiter', size: 30, orbit: 240, seconds: 44 },
 ] as const;
 
-export type PreviewKind = 'world' | 'earth' | 'solar' | 'galaxy' | 'spots' | 'facts' | 'labs';
+export type PreviewKind =
+  'world' | 'earth' | 'solar' | 'galaxy' | 'spots' | 'facts' | 'labs' | 'ocean' | 'dive';
 /** Where the lights of `spots` stand on the ball, in hundredths. */
 const SPOTS = [[30, 34], [52, 24], [66, 46], [42, 58], [24, 56], [58, 70]] as const; // prettier-ignore
 
@@ -48,6 +50,19 @@ export function LivePreview({
         className={cn('cv-slow cv-lift !absolute inset-0 -z-20', className)}
       />
     );
+  if (kind === 'dive')
+    return (
+      <span aria-hidden data-turn={turn || undefined} className={cn('live live-deep absolute inset-0 -z-20 overflow-hidden', className)}>
+        {(['turtle', 'blue-whale', 'dumbo', 'anglerfish'] as const).map((id, i) => (
+          <span key={id} className="live-swim" style={{ '--y': `${8 + i * 15}%`, '--s': `${15 + i * 4}s`, '--from': `${-i * 6.3 - 4}s` } as React.CSSProperties}>
+            <Portrait id={id} colour={oceanLife(id)!.colour} size={i === 1 ? 86 : 46} />
+          </span>
+        ))}
+        {[14, 32, 55, 71, 88].map((x, i) => (
+          <span key={x} className="live-bubble" style={{ '--x': `${x}%`, '--s': `${6 + (i % 3) * 2}s`, '--from': `${-i * 1.7}s` } as React.CSSProperties} />
+        ))}
+      </span>
+    ); // prettier-ignore
   return (
     <span
       aria-hidden
@@ -60,6 +75,13 @@ export function LivePreview({
           <i />
           <i />
           <b />
+        </span>
+      ) : kind === 'ocean' ? (
+        <span className="live-earth live-air">
+          <span
+            className="live-floor"
+            style={{ backgroundImage: `url(${learnFile('/learn/ocean/floor-2048.webp')})` }}
+          />
         </span>
       ) : kind !== 'solar' ? (
         <span

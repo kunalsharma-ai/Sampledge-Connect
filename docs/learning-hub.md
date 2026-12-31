@@ -1,12 +1,13 @@
 # My Library: Knowledge Hub, My Notes and Discovery Hub
 
-Three sections of SampConnect, side by side under **My Library** in the menu, the same code in the full app,
+Four sections of SampConnect, side by side under **My Library** in the menu, the same code in the full app,
 on the phone and inside the panels:
 
 - **Knowledge Hub** (`reading`): Daily News, E-Books and My Reading. See [Knowledge Hub](#knowledge-hub).
 - **My Notes** (`my-notes`): general notes, and everything somebody kept from their books. See [My Notes](#my-notes).
 - **Discovery Hub** (`learning`): Explore World, Explore Solar System, Amazing Facts and Interactive
   Exploration. The rest of this page is about it, unless it says otherwise.
+- **Language Universe** (`languages`): courses to learn a language. See [language-universe.md](language-universe.md).
 
 They were one section, "My Learning Hub", until December 2026. Nothing was removed: saved things, progress,
 points and bookmarks are kept where they were, only the pages stand elsewhere. Each has its own landing page,
@@ -346,7 +347,7 @@ The tests measure this at every step (`overlaps` in `learning-hub.helper.ts`).
 
 ### Solar Explorer
 
-Planets, moons, the galaxy and beyond in 3D: [solar-system.md](solar-system.md).
+Planets, moons, the galaxy and beyond in 3D: [solar-system.md](solar-system.md). The sea floor and the dive: [ocean-explorer.md](ocean-explorer.md).
 
 ### Regions
 

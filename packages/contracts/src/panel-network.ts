@@ -38,6 +38,7 @@ export const CONNECT_SECTIONS = [
   { id: 'knowledge-hub', label: 'Knowledge Hub', group: 'library' },
   { id: 'my-notes', label: 'My Notes', group: 'library' },
   { id: 'discovery-hub', label: 'Discovery Hub', group: 'library' },
+  { id: 'language-universe', label: 'Language Universe', group: 'library' },
 ] as const;
 export type ConnectSection = (typeof CONNECT_SECTIONS)[number]['id'];
 export const CONNECT_SECTION_IDS = CONNECT_SECTIONS.map((s) => s.id) as [

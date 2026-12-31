@@ -2,7 +2,7 @@
 import { AnimatedLogo } from '../brand';
 import * as React from 'react';
 import { PointsNote } from '../rewards/policy';
-import { ArrowLeft, RotateCcw, Trophy, Medal } from 'lucide-react';
+import { ArrowLeft, Maximize2, Minimize2, RotateCcw, Trophy, Medal } from 'lucide-react';
 import {
   computerScore,
   BRAIN_CATEGORY_BY_ID,
@@ -14,6 +14,8 @@ import {
 } from '@sampledge/contracts';
 import { Button, StateView, cn } from '@sampledge/ui';
 import { ComputerContext, type BrainRun } from '@/lib/brain';
+import { FULL_SCREEN, usePlayScreen } from '@/lib/play-screen';
+import { useShortcut } from '@/lib/shortcuts';
 import { CategoryBackdrop } from './patterns';
 import './brain.css';
 
@@ -87,13 +89,20 @@ export function RunFrame<S>({
     return () => window.clearInterval(id);
   }, [phase, countdown, begin]);
 
+  const screen = usePlayScreen();
+  useShortcut('game.fullscreen', screen.toggle);
+
   const leave = () => {
     if (run.phase === 'playing') void run.finish(true);
     onExit();
   };
 
   return (
-    <div className="flex min-h-full w-full flex-col" data-testid="brain-run">
+    <div
+      className={cn('flex min-h-full w-full flex-col', screen.full && FULL_SCREEN)}
+      data-testid="brain-run"
+      data-play-full={screen.full || undefined}
+    >
       <div className="relative overflow-hidden">
         <CategoryBackdrop cat={cat} className="absolute inset-0 size-full" animated={false} />
         <div className="absolute inset-0 bg-black/35" aria-hidden />
@@ -126,6 +135,16 @@ export function RunFrame<S>({
           <div className="ml-auto text-h3 font-bold tabular-nums">
             {run.phase === 'playing' ? clock : null}
           </div>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="text-white hover:bg-white/15 hover:text-white"
+            aria-label={screen.full ? 'Leave full screen' : 'Full screen'}
+            onClick={screen.toggle}
+            data-testid="game-fullscreen"
+          >
+            {screen.full ? <Minimize2 /> : <Maximize2 />}
+          </Button>
         </div>
       </div>
       <div className="relative flex-1">

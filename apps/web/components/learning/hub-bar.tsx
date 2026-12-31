@@ -12,14 +12,22 @@ export interface HubEntry {
   label: string;
   go: () => void;
 }
-export function HubBar({ hub, entries, at }: { hub: LearnHubId; entries: HubEntry[]; at: string }) {
+export function HubBar({
+  hub,
+  label,
+  entries,
+  at,
+}: {
+  entries: HubEntry[];
+  at: string;
+} & ({ hub: LearnHubId; label?: never } | { hub?: never; label: string })) {
   const row = React.useRef<HTMLUListElement>(null);
   React.useEffect(() => {
     const on = row.current?.querySelector<HTMLElement>('[aria-current]');
     if (row.current && on) row.current.scrollLeft = on.offsetLeft - (row.current.clientWidth - on.clientWidth) / 2; // prettier-ignore
   }, [at]);
   return (
-    <nav aria-label={LEARN_HUBS[hub].label} data-testid="hub-bar" className="shrink-0 border-b border-border bg-surface">
+    <nav aria-label={hub ? LEARN_HUBS[hub].label : label} data-testid="hub-bar" className="shrink-0 border-b border-border bg-surface">
       <ul ref={row} className="scrollbar-none relative mx-auto flex max-w-7xl gap-1 overflow-x-auto px-2 md:px-4">
         {entries.map((e) => (
           <li key={e.id} className="shrink-0">

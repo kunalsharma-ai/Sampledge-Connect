@@ -431,7 +431,13 @@ const ROUTES: PanelRoute[] = [
     section: 'knowledge-hub',
   })),
   { methods: READ, path: '/v1/learning/kept', section: 'my-notes' },
-  { methods: ANY, path: '/v1/learning/**', section: ['discovery-hub', 'knowledge-hub'] },
+  { methods: ANY, path: '/v1/learning/universe', section: 'language-universe' },
+  { methods: ANY, path: '/v1/learning/universe/**', section: 'language-universe' },
+  {
+    methods: ANY,
+    path: '/v1/learning/**',
+    section: ['discovery-hub', 'knowledge-hub', 'language-universe'],
+  },
 ];
 
 /** Answered without a session: opening Connect, keeping it open, files by signed link, health. */
@@ -448,6 +454,7 @@ const PUBLIC: PanelRoute[] = [
   { methods: READ, path: '/v1/benefits/partner/:key' },
   { methods: READ, path: '/v1/chat-theme-images/:tenant/:key' },
   { methods: READ, path: '/v1/learning/news/pictures/:id' },
+  { methods: READ, path: '/v1/learning/universe/audio/:id' },
   { methods: READ, path: '/v1/learning/books/pictures/:id' },
   { methods: READ, path: '/v1/learning/earth/pictures/:layer' },
   { methods: READ, path: '/v1/system/status' },

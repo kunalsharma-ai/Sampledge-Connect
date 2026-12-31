@@ -2892,7 +2892,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               );
                             }}
                           />
-                        ) : ['learning', 'reading', 'my-notes'].includes(module) ? (
+                        ) : ['learning', 'reading', 'my-notes', 'languages'].includes(module) ? (
                           <div className="flex min-h-0 min-w-0 flex-1 flex-col pb-16 md:pb-0">
                             <LearningSection
                               key={module}
@@ -2901,7 +2901,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   ? 'knowledge'
                                   : module === 'my-notes'
                                     ? 'notes'
-                                    : 'discovery'
+                                    : module === 'languages'
+                                      ? 'languages'
+                                      : 'discovery'
                               }
                               onNotes={
                                 navModules.some((m) => m.id === 'my-notes' && !m.locked)
