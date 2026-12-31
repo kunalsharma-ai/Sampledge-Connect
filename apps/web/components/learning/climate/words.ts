@@ -66,7 +66,7 @@ const YEAR_WORDS: Record<string, readonly string[]> = {
     'February: the ice on the Arctic Ocean is still growing.',
     'March: about now there is the most sea ice.',
     'April: the snow goes back in the south.',
-    'May: most of Siberia is free of snow.',
+    'May: the south of Siberia is free of snow.',
     'June: the last snow melts along the Arctic coast.',
     'July: the ice opens along Siberia.',
     'August: the ice shrinks fast.',

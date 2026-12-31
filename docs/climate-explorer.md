@@ -31,7 +31,8 @@ while the app runs, and nothing here is live. Raise `LEARN_DATA_VERSION` after c
   measurements there. The page says so.
 - `ice.webp`: 23 pictures from above the pole, AMSR-E and AMSR2, five days of each September. `CLIMATE_ICE` counts the
   sea with at least 15 % ice; 2024 gives 4.41 million km², NSIDC's own monthly figure is 4.38.
-- `month-*.webp`: MODIS plants (EVI) and snow, AMSR2 sea ice, on NASA's Blue Marble.
+- `month-*.webp`: MODIS plants (EVI) and snow, AMSR2 sea ice, on NASA's Blue Marble. North of 62° the
+  satellite sees no snow in the dark of December and January; November and February stand in there.
 - `<coast>.bin`: 385 × 385 heights in tenths of a metre from Terrain Tiles (AWS Open Data). What is sea today is found
   by filling from the deep, and lies 1,500 metres lower in the file. `<coast>.webp`: Landsat (WELD), about 1999.
 

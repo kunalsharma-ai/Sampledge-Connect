@@ -484,7 +484,7 @@ function About() {
       <ul className={list}>
         <li>How much warmer or colder each place is than in the 1980s: NASA’s MERRA-2, which joins measurements of the whole Earth with a weather model. The colours show the average of five years, the number below the slider one year. NASA’s record of thermometers gives slightly other numbers, and over India this map shows less warming than measurements there do.</li>
         <li>Ice on the Arctic Ocean: satellites that see through clouds and night, five days of every September. Right over the pole they see nothing, so ice is filled in there.</li>
-        <li>Snow, ice and plants of the twelve months of 2024: NASA’s Terra satellite and AMSR2.</li>
+        <li>Snow, ice and plants of the twelve months of 2024: NASA’s Terra satellite and AMSR2. In the polar night of December and January the far north takes the snow of the month beside it.</li>
         <li>Heights of the coasts: Terrain Tiles, from radar and other surveys. They can be wrong by several metres and may show roofs and trees. The pictures are Landsat’s of about 1999.</li>
         <li>Every fact, with its source. Checked {dateText(CLIMATE_CHECKED)}.</li>
       </ul>

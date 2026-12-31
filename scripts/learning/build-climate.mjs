@@ -231,6 +231,9 @@ const iceOf = new Map(
   const base = await pixels(path.join(pub, 'img/satellite-2048.webp'));
   const read = (n, layer, m, d) => kept(`climate/m/${n}-${two(m)}.png`, gibs(layer, `2024-${two(m)}-${d}`, W, H)).then(pixels); // prettier-ignore
   for (let m = 1; m <= 12; m++) {
+    // In the polar night the satellite sees no snow: the lighter month beside it stands in.
+    const beside = { 1: 2, 12: 11 }[m];
+    const lit = beside && (await read('snow', 'MODIS_Terra_L3_Snow_Cover_Monthly_Average_Pct', beside, '01')); // prettier-ignore
     const [snow, evi, ice] = await Promise.all([
       read('snow', 'MODIS_Terra_L3_Snow_Cover_Monthly_Average_Pct', m, '01'),
       read('evi', 'MODIS_Terra_L3_EVI_Monthly', m, '01'),
@@ -239,7 +242,9 @@ const iceOf = new Map(
     const px = Buffer.alloc(W * H * 3);
     const white = Buffer.alloc(W * H);
     for (let i = 0; i < W * H; i++) {
-      const s = snow[i * 4 + 3] ? (snowOf.get(key(snow, i)) ?? 0) : 0;
+      const north = i < W * Math.round((H * 28) / 180);
+      const from = !snow[i * 4 + 3] && lit && north ? lit : snow;
+      const s = from[i * 4 + 3] ? (snowOf.get(key(from, i)) ?? 0) : 0;
       const f = ice[i * 4 + 3] ? (iceOf.get(key(ice, i)) ?? 0) : 0;
       white[i] = Math.round(Math.max(s, f) * 2.55);
       const live = evi[i * 4 + 3] > 128;
