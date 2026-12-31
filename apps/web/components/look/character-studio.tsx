@@ -425,7 +425,7 @@ function Backdrop({
     >
       {url ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt="" className="size-full object-cover" />
+        <img src={url} alt="" draggable={false} className="size-full object-cover" />
       ) : null}
     </span>
   );
@@ -457,7 +457,7 @@ function Start({
     setSure(null);
   };
   const card =
-    'relative block aspect-[3/4] w-full overflow-hidden rounded-2xl border border-border text-start transition-shadow hover:shadow-lg';
+    'relative block aspect-[3/4] w-full overflow-hidden rounded-2xl border border-border text-start transition hover:border-accent hover:shadow-lg hover:ring-2 hover:ring-accent active:scale-[.98] motion-reduce:active:scale-100';
   const grid = 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5';
   const heading = 'mb-3 mt-6 font-display text-h3 font-extrabold text-text first:mt-0';
   return (
@@ -543,7 +543,7 @@ function Start({
       ) : null}
       <h3 className={heading}>Choose somebody to start with</h3>
       <p className="-mt-2 mb-3 text-label font-normal text-text-muted">
-        You can change everything: face, hair, clothes, pose and scene.
+        Tap one to open it. Then change everything: face, hair, clothes, pose and scene.
       </p>
       <div className={grid}>
         {READY.map((r) => (
@@ -558,8 +558,9 @@ function Start({
             <span className="absolute inset-2 bottom-7">
               <Figure look={r.look} />
             </span>
-            <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-3 py-1.5 text-label font-semibold text-white">
-              {r.name}
+            <span className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-black/55 px-3 py-1.5 text-label font-semibold text-white">
+              <span className="min-w-0 flex-1 truncate">{r.name}</span>
+              <Pencil className="size-4 shrink-0" aria-hidden />
             </span>
           </button>
         ))}

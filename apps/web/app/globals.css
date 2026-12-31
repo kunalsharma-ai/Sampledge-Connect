@@ -12,6 +12,24 @@
 
 @source '../node_modules/@sampledge/ui/dist';
 
+/* Everything that can be clicked shows the hand; Tailwind leaves buttons with the plain arrow.
+   A cursor class on the element itself still wins. */
+@layer base {
+  button:not(:disabled),
+  summary,
+  label:has(> input[type='checkbox'], > input[type='radio']),
+  :is(
+    [role='button'],
+    [role='tab'],
+    [role='menuitem'],
+    [role='option'],
+    [role='switch'],
+    [role='radio']
+  ):not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+}
+
 body {
   min-height: 100dvh;
   background:
