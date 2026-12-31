@@ -142,7 +142,8 @@ export function useLoadBusinessMe(enabled: boolean): LoadedBusinessMe {
     api
       .me()
       .then((r) => {
-        const next = { ...r, loaded: true };
+        // OFF first: a server from before roles sends no levels.
+        const next = { ...OFF, ...r, loaded: true };
         setMe((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
       })
       .catch((e: unknown) => {

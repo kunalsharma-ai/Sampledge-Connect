@@ -13,7 +13,8 @@ const WAITING = { ...OFF, loaded: false };
 const businessMe = sharedLoad<ConnectEngine, BusinessMe & { loaded: boolean }>({
   load: (engine) =>
     engine.businessLoad<BusinessMe>('/v1/business/me').then(
-      (v) => ({ ...(v ?? OFF), loaded: true }),
+      // OFF first: a copy saved on the phone before roles has no levels.
+      (v) => ({ ...OFF, ...v, loaded: true }),
       (e: { status?: number; code?: string }) =>
         e?.code === 'FORBIDDEN' || e?.status === 403 || e?.status === 401 ? NONE : undefined,
     ),
