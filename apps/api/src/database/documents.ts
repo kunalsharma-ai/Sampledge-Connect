@@ -198,6 +198,8 @@ export interface TenantDoc {
     lastStage?: import('@sampledge/contracts').PlanExpiryStage;
     renewedAt?: Date | null;
   } | null;
+  /** Console: what this workspace may do on the SampConnect channel (docs/broadcasts.md). */
+  businessReach?: { dailyMessages: number | null; everyone: boolean };
 }
 
 /** One recorded plan expiry stage (docs/plan-expiry.md), unique per organization and key. */
@@ -664,6 +666,13 @@ export interface UserDoc extends TenantOwned {
   contactHidden?: string[];
   /** The device time zone apps last reported, used for birthdays when `timeZone` is empty. */
   detectedTimeZone?: string | null;
+  /**
+   * SampConnect Network: the business account of a workspace (docs/broadcasts.md → SampConnect).
+   * Nobody signs in to it and it has no profile, so it is in no list of people.
+   */
+  businessOf?: string;
+  /** SampConnect Network: false = no business may write to me first. */
+  businessMessages?: boolean;
 }
 
 export interface UserMfaDoc {
@@ -916,6 +925,8 @@ export interface ConversationDoc extends TenantOwned {
   invite?: { code: string; createdBy: string; createdAt: Date } | null;
   /** Deleted for everyone (docs/delete-controls.md): hidden from every list until restored or erased. */
   deletedAt?: Date | null;
+  /** SampConnect Network: a person's chat with the business account of a workspace. */
+  business?: { businessId: string; name: string };
 }
 
 /**
@@ -4504,8 +4515,9 @@ export interface CrmActivityDoc extends TenantOwned {
 export interface MarketingAudienceDoc extends TenantOwned {
   name: string;
   description: string | null;
-  kind: 'list' | 'segment';
+  kind: 'list' | 'segment' | 'network';
   rules: import('@sampledge/contracts').AudienceRules;
+  network?: import('@sampledge/contracts').NetworkAudienceRules | null;
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
@@ -4519,14 +4531,18 @@ export interface MarketingAudienceMemberDoc extends TenantOwned {
 
 export interface MarketingTemplateDoc extends TenantOwned {
   name: string;
-  channel: 'whatsapp' | 'email' | 'sms';
+  channel: import('@sampledge/contracts').BroadcastChannel;
   language: string;
   category: 'marketing' | 'utility';
   subject: string;
   body: string;
   footer: string;
   imageUrl: string;
-  buttons: { kind: 'url' | 'quick_reply' | 'phone'; label: string; value: string }[];
+  buttons: {
+    kind: import('@sampledge/contracts').TemplateButton['kind'];
+    label: string;
+    value: string;
+  }[];
   whatsapp: {
     status: import('@sampledge/contracts').WaTemplateStatus;
     metaName: string;
@@ -4545,7 +4561,7 @@ export interface BroadcastDoc extends TenantOwned {
   name: string;
   audienceIds: string[];
   excludeAudienceIds: string[];
-  content: { channel: 'whatsapp' | 'email' | 'sms'; templateId: string }[];
+  content: { channel: import('@sampledge/contracts').BroadcastChannel; templateId: string }[];
   schedule: import('@sampledge/contracts').BroadcastSchedule;
   fallback: string;
   utmCampaign: string;
@@ -4556,7 +4572,7 @@ export interface BroadcastDoc extends TenantOwned {
   materialized: boolean;
   leaseUntil: Date | null;
   /** Templates as they were when the run started, so edits never change a send in flight. */
-  snapshot: Partial<Record<'whatsapp' | 'email' | 'sms', MarketingTemplateDoc>>;
+  snapshot: Partial<Record<import('@sampledge/contracts').BroadcastChannel, MarketingTemplateDoc>>;
   stats: import('@sampledge/contracts').BroadcastStats;
   startedAt: Date | null;
   completedAt: Date | null;
@@ -4568,6 +4584,14 @@ export interface BroadcastDoc extends TenantOwned {
   problem?: string | null;
   /** Business → Campaigns: the campaign it belongs to. */
   campaignId?: string | null;
+  /** SampConnect channel and pacing (absent on older broadcasts). */
+  batch?: import('@sampledge/contracts').BroadcastBatch | null;
+  reminders?: import('@sampledge/contracts').BroadcastReminder[];
+  askFirst?: boolean;
+  trackDone?: boolean;
+  /** Reminder templates as they were when the run started, by "n:channel". */
+  reminderSnapshot?: Record<string, MarketingTemplateDoc>;
+  pausedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -4583,7 +4607,7 @@ export interface MarketingSendDoc extends TenantOwned {
   templateId?: string;
   contactId: string;
   contactName: string;
-  channel: 'whatsapp' | 'email' | 'sms';
+  channel: import('@sampledge/contracts').BroadcastChannel;
   to: string;
   status: import('@sampledge/contracts').SendStatus;
   skipReason: import('@sampledge/contracts').SkipReason | null;
@@ -4601,6 +4625,17 @@ export interface MarketingSendDoc extends TenantOwned {
   clickedAt: Date | null;
   repliedAt: Date | null;
   unsubscribedAt: Date | null;
+  /** 0 = the first message, 1-3 = that reminder (absent on rows of workflows). */
+  reminder?: number;
+  /** Which group of the run it goes out with (1 = first). */
+  batch?: number;
+  /** SampConnect: ask whether they want offers first; the message follows a yes. */
+  ask?: boolean;
+  doneAt?: Date | null;
+  /** The answer button they pressed. */
+  answer?: string | null;
+  /** SampConnect: position of the message in its chat, for receipts. */
+  seq?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -4704,6 +4739,23 @@ export interface MarketingWorkflowLogDoc extends TenantOwned {
   at: Date;
 }
 
+/** SampConnect Network: what one person allows one business (docs/broadcasts.md → SampConnect). */
+export interface BusinessSubscriberDoc extends TenantOwned {
+  /** The workspace. */
+  businessId: string;
+  userId: string;
+  /** Offers and promotions: null = not answered. */
+  offers: boolean | null;
+  /** Nothing at all from this business. */
+  stopped: boolean;
+  stoppedAt: Date | null;
+  /** When they were last asked about offers. */
+  askedAt: Date | null;
+  /** They wrote to the business themselves. */
+  wroteAt: Date | null;
+  updatedAt: Date;
+}
+
 export interface MarketingSettingsDoc extends TenantOwned {
   settings: import('@sampledge/contracts').MarketingSettings;
   /** Random key in the WhatsApp webhook address (finds the workspace without exposing its id). */
@@ -4724,6 +4776,7 @@ export interface LoopRevisionDoc extends TenantOwned {
 }
 
 export interface TenantCollections {
+  business_subscribers: BusinessSubscriberDoc;
   journey_profiles: JourneyProfileDoc;
   journey_habits: JourneyHabitDoc;
   journey_habit_days: JourneyHabitDayDoc;

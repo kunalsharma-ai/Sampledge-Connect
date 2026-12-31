@@ -11,6 +11,7 @@ import {
   Megaphone,
   MessageCircle,
   MessageSquareText,
+  MessagesSquare,
   Pause,
   Play,
   Plus,
@@ -26,15 +27,19 @@ import {
 import {
   BROADCAST_STATUS_LABELS,
   CHANNEL_GUIDES,
+  CONSENT_CHANNELS,
+  EMPTY_NETWORK_RULES,
   LIFECYCLE_LABELS,
   LIFECYCLE_STAGES,
   MESSAGE_VARIABLES,
   MarketingTemplateSchema,
+  REMINDER_WHO_LABELS,
   SKIP_LABELS,
   SUPPRESSION_LABELS,
   TEMPLATE_LANGUAGES,
   WA_STATUS_LABELS,
   fillVariables,
+  networkUserIdOf,
   type AudienceRules,
   type Broadcast,
   type BroadcastChannel,
@@ -48,7 +53,10 @@ import {
   type MarketingSettingsView,
   type MarketingTemplate,
   type MarketingTemplateInput,
+  type NetworkAudienceRules,
+  type NetworkReachOptions,
   type Suppression,
+  type ConsentChannel,
 } from '@sampledge/contracts';
 import {
   Badge,
@@ -65,12 +73,15 @@ import {
 } from '@sampledge/ui';
 import { useBusinessChange } from '@/lib/business';
 import { useBroadcastsApi, type BroadcastsApi } from '@/lib/broadcasts';
+import { NetworkRulesEditor } from './network-audience';
+import { AnswerBars, DeliveryEditor, afterLabel, batchLabel } from './broadcast-delivery';
 
 type Tab = 'overview' | 'broadcasts' | 'audiences' | 'templates' | 'channels';
 type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
 
-const CHANNELS: BroadcastChannel[] = ['whatsapp', 'email', 'sms'];
+const CHANNELS: BroadcastChannel[] = ['sampconnect', 'whatsapp', 'email', 'sms'];
 const CH_ICON: Record<BroadcastChannel, React.ComponentType<{ className?: string }>> = {
+  sampconnect: MessagesSquare,
   whatsapp: MessageCircle,
   email: Mail,
   sms: MessageSquareText,
@@ -98,6 +109,7 @@ const when = (iso: string | null) =>
     : '—';
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '—');
 const SEND_LABELS: Record<BroadcastRecipient['status'], string> = {
+  asked: 'Asked first',
   queued: 'Waiting',
   sending: 'Sending',
   sent: 'Sent',
@@ -113,8 +125,8 @@ const SAMPLE: Record<string, string> = Object.fromEntries(
 );
 
 /**
- * Business → Broadcasts (docs/broadcasts.md): messages to opted-in customers on WhatsApp
- * (Meta's Cloud API), email (your own mail server) and SMS (your provider). Everything here is
+ * Business → Broadcasts (docs/broadcasts.md): messages to the people of your network
+ * inside SampConnect, and to opted-in customers on WhatsApp (Meta's Cloud API), email (your own mail server) and SMS (your provider). Everything here is
  * live data; channels that are not connected say so and link to where they are set up.
  */
 export function BroadcastsScreen({
@@ -166,7 +178,8 @@ export function BroadcastsScreen({
         <div className="min-w-0">
           <h1 className="font-display text-h3 text-text">Broadcasts</h1>
           <p className="text-meta text-text-subtle">
-            WhatsApp, email and SMS to customers who opted in, with approvals and delivery tracking
+            Announcements, surveys and offers on SampConnect, WhatsApp, email and SMS, with
+            approvals and live tracking
           </p>
         </div>
         <div className="flex-1" />
@@ -338,12 +351,12 @@ function Overview({
           <Stat
             label="Delivered"
             value={l.delivered}
-            hint={l.delivered ? pct(l.delivered, l.sent) : 'WhatsApp receipts'}
+            hint={l.delivered ? pct(l.delivered, l.sent) : 'SampConnect and WhatsApp receipts'}
           />
           <Stat
             label="Read / opened"
             value={l.read}
-            hint={l.read ? pct(l.read, l.sent) : 'WhatsApp, or email opens if on'}
+            hint={l.read ? pct(l.read, l.sent) : 'Receipts, or email opens if on'}
           />
           <Stat label="Clicked" value={l.clicked} hint={pct(l.clicked, l.sent)} />
           <Stat label="Replied" value={l.replied} />
@@ -354,7 +367,7 @@ function Overview({
           />
         </div>
       </section>
-      <section className="grid gap-3 md:grid-cols-3">
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {data.channels.map((c) => {
           const Icon = CH_ICON[c.channel];
           return (
@@ -374,7 +387,9 @@ function Overview({
                 </Badge>
               </div>
               <div className="mt-2 text-meta text-text-muted">
-                {data.optedIn[c.channel]} of {data.contacts} contacts opted in
+                {c.channel === 'sampconnect'
+                  ? `${data.optedIn[c.channel]} people said yes to offers`
+                  : `${data.optedIn[c.channel]} of ${data.contacts} contacts opted in`}
               </div>
               {c.connected ? (
                 c.sender ? (
@@ -383,7 +398,16 @@ function Overview({
               ) : (
                 <p className="mt-2 text-meta text-text-muted">{c.problem}</p>
               )}
-              {!c.connected && onOpenIntegrations ? (
+              {!c.connected && c.channel === 'sampconnect' ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="mt-3"
+                  onClick={() => onTab('channels')}
+                >
+                  Turn on
+                </Button>
+              ) : !c.connected && onOpenIntegrations ? (
                 <Button size="sm" variant="secondary" className="mt-3" onClick={onOpenIntegrations}>
                   Open Integrations
                 </Button>
@@ -410,7 +434,7 @@ function Overview({
           <StateView
             state="empty"
             title="No broadcasts yet"
-            description="Make an audience of opted-in contacts, write a template, then create a broadcast."
+            description="Pick an audience, write a template, then create a broadcast."
           />
         )}
         <p className="mt-3 text-meta text-text-subtle">
@@ -547,6 +571,10 @@ function Composer({
     schedule: initial?.schedule ?? { kind: 'now' },
     fallback: initial?.fallback ?? 'there',
     utmCampaign: initial?.utmCampaign ?? '',
+    batch: initial?.batch ?? null,
+    reminders: initial?.reminders ?? [],
+    askFirst: initial?.askFirst ?? false,
+    trackDone: initial?.trackDone ?? false,
   }));
   const [busy, setBusy] = React.useState(false);
   const toggle = (k: 'audienceIds' | 'excludeAudienceIds', id: string) =>
@@ -573,6 +601,13 @@ function Composer({
     try {
       const body = {
         ...d,
+        reminders:
+          d.schedule.kind === 'repeat'
+            ? []
+            : (d.reminders ?? []).map((r) => ({
+                ...r,
+                content: r.content?.filter((c) => content.some((x) => x.channel === c.channel)),
+              })),
         content: [...content].sort((a, b) => order(a.channel) - order(b.channel)),
       };
       const b = initial ? await api.update(initial.id, body) : await api.create(body);
@@ -658,7 +693,8 @@ function Composer({
             <legend className="mb-1 text-label text-text">Channels, in order</legend>
             <p className="mb-2 text-meta text-text-muted">
               Each person gets the first channel they opted in to and can be reached on. Nobody gets
-              more than one.
+              more than one. SampConnect reaches “From SampConnect” audiences, the others your CRM
+              contacts.
             </p>
             <div className="grid gap-2">
               {prio.map((ch, i) => {
@@ -788,6 +824,50 @@ function Composer({
               </p>
             ) : null}
           </fieldset>
+          <DeliveryEditor
+            batch={d.batch ?? null}
+            reminders={(d.reminders ?? []) as Broadcast['reminders']}
+            channels={content.map((c) => c.channel)}
+            templates={templates ?? []}
+            repeating={s.kind === 'repeat'}
+            onBatch={(batch) => setD({ ...d, batch })}
+            onReminders={(reminders) => setD({ ...d, reminders })}
+          />
+          {content.some((c) => c.channel === 'sampconnect') ? (
+            <fieldset className="grid gap-2">
+              <legend className="mb-1 text-label text-text">On SampConnect</legend>
+              <label className="flex items-start gap-2 text-label text-text">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={!!d.askFirst}
+                  onChange={(e) => setD({ ...d, askFirst: e.target.checked })}
+                />
+                <span>
+                  Ask first
+                  <span className="block text-meta text-text-muted">
+                    For offers: people who never answered get one question, “Do you want offers from
+                    us?”. The offer follows only when they say Yes.
+                  </span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-label text-text">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={!!d.trackDone}
+                  onChange={(e) => setD({ ...d, trackDone: e.target.checked })}
+                />
+                <span>
+                  See who finished
+                  <span className="block text-meta text-text-muted">
+                    For surveys on your own page: links carry a reference that your end page sends
+                    back (Channels & rules has the address).
+                  </span>
+                </span>
+              </label>
+            </fieldset>
+          ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <Field
               label="When a value is missing, write"
@@ -893,7 +973,7 @@ function BroadcastDetail({
               <span className="text-meta text-text-subtle">
                 by {b.createdBy?.displayName}
                 {b.approvedBy ? ` · approved by ${b.approvedBy.displayName}` : ''}
-                {b.nextRunAt ? ` · next send ${when(b.nextRunAt)}` : ''}
+                {b.nextRunAt && b.status === 'scheduled' ? ` · next send ${when(b.nextRunAt)}` : ''}
                 {b.schedule.kind === 'repeat' ? ` · send ${b.run} of ${b.schedule.times}` : ''}
               </span>
             </div>
@@ -904,7 +984,8 @@ function BroadcastDetail({
             ) : null}
             {b.problem ? (
               <p className="rounded-lg border border-danger/40 bg-danger/10 p-2 text-meta text-text">
-                Paused: {b.problem}
+                {b.status === 'paused' ? 'Paused: ' : ''}
+                {b.problem}
               </p>
             ) : null}
             {est ? (
@@ -927,6 +1008,12 @@ function BroadcastDetail({
                       .join(', ')}
                   </p>
                 ) : null}
+                {est.ask ? (
+                  <p className="text-meta text-text-muted">
+                    {est.ask} {est.ask === 1 ? 'person is' : 'people are'} asked first whether they
+                    want offers.
+                  </p>
+                ) : null}
                 {est.blockers.map((x) => (
                   <p key={x} className="text-meta text-danger">
                     {x}
@@ -934,14 +1021,40 @@ function BroadcastDetail({
                 ))}
               </section>
             ) : null}
+            {b.batch || b.reminders.length ? (
+              <ul className="grid gap-1 text-meta text-text-muted" data-testid="broadcast-plan">
+                {b.batch ? (
+                  <li>
+                    Batches: {batchLabel(b.batch)}
+                    {st.batches.total
+                      ? ` · ${st.batches.started} of ${st.batches.total} started`
+                      : ''}
+                  </li>
+                ) : null}
+                {b.reminders.map((r, i) => (
+                  <li key={i}>
+                    Reminder {i + 1}: after {afterLabel(r.afterHours)}, to who{' '}
+                    {REMINDER_WHO_LABELS[r.who].toLowerCase()}
+                  </li>
+                ))}
+                {b.reminders.length && st.recipients ? (
+                  <li>
+                    {st.reminders.sent} reminders sent, {st.reminders.waiting} waiting,{' '}
+                    {st.reminders.notNeeded} no longer needed
+                    {st.reminders.failed ? `, ${st.reminders.failed} failed` : ''}
+                  </li>
+                ) : null}
+              </ul>
+            ) : null}
             {st.recipients ? (
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+                <Stat label="Targeted" value={st.recipients} />
                 <Stat
                   label="Sent"
                   value={st.sent}
                   hint={st.queued ? `${st.queued} waiting` : undefined}
                 />
-                {b.content.some((c) => c.channel === 'whatsapp') ? (
+                {b.content.some((c) => c.channel === 'whatsapp' || c.channel === 'sampconnect') ? (
                   <>
                     <Stat
                       label="Delivered"
@@ -953,11 +1066,19 @@ function BroadcastDetail({
                 ) : null}
                 <Stat label="Clicked" value={st.clicked} hint={pct(st.clicked, st.sent)} />
                 <Stat label="Replied" value={st.replied} />
+                <Stat label="Engaged" value={st.engaged} hint={pct(st.engaged, st.sent)} />
+                {st.done || b.trackDone ? (
+                  <Stat label="Finished" value={st.done} hint={pct(st.done, st.sent)} />
+                ) : null}
+                {st.asked ? (
+                  <Stat label="Asked first" value={st.asked} hint="no answer yet" />
+                ) : null}
                 <Stat label="Opted out" value={st.unsubscribed} />
                 <Stat label="Failed" value={st.failed} />
                 <Stat label="Skipped" value={st.skipped} />
               </div>
             ) : null}
+            <AnswerBars stats={st} />
             <div className="flex flex-wrap gap-2">
               {b.can.edit ? (
                 <>
@@ -1060,12 +1181,16 @@ function BroadcastDetail({
                   <ListFilter className="size-4 text-text-subtle" />
                   {[
                     ['', 'Everyone'],
+                    ['waiting', 'Waiting'],
+                    ...(st.asked ? [['asked', 'Asked first']] : []),
                     ['sent', 'Sent'],
                     ['delivered', 'Delivered'],
                     ['clicked', 'Clicked'],
                     ['replied', 'Replied'],
+                    ...(st.done ? [['done', 'Finished']] : []),
                     ['failed', 'Failed'],
                     ['skipped', 'Skipped'],
+                    ...(b.reminders.length ? [['reminders', 'Reminders']] : []),
                   ].map(([k, label]) => (
                     <button
                       key={k}
@@ -1092,14 +1217,14 @@ function BroadcastDetail({
                         <th className="p-2 text-start font-medium">Channel</th>
                         <th className="p-2 text-start font-medium">Status</th>
                         <th className="p-2 text-start font-medium">Sent</th>
-                        <th className="p-2 text-start font-medium">Clicked</th>
+                        <th className="p-2 text-start font-medium">Reaction</th>
                       </tr>
                     </thead>
                     <tbody>
                       {rec.items.map((r) => (
                         <tr key={r.id} className="border-t border-border">
                           <td className="p-2">
-                            {onOpenCrmContact ? (
+                            {onOpenCrmContact && !networkUserIdOf(r.contactId) ? (
                               <button
                                 type="button"
                                 className="text-text underline-offset-2 hover:underline"
@@ -1117,17 +1242,24 @@ function BroadcastDetail({
                             {r.status === 'skipped' && r.skipReason
                               ? SKIP_LABELS[r.skipReason]
                               : SEND_LABELS[r.status]}
+                            {r.reminder ? (
+                              <span className="text-text-subtle"> · reminder {r.reminder}</span>
+                            ) : null}
                             {r.error ? (
                               <div className="max-w-[16rem] text-danger">{r.error}</div>
                             ) : null}
                           </td>
                           <td className="p-2">{when(r.sentAt)}</td>
                           <td className="p-2">
+                            {r.answer ? <div className="text-text">“{r.answer}”</div> : null}
+                            {r.doneAt ? <div>Finished {when(r.doneAt)}</div> : null}
                             {r.clickedAt
                               ? when(r.clickedAt)
                               : r.repliedAt
                                 ? `Replied ${when(r.repliedAt)}`
-                                : '—'}
+                                : r.answer || r.doneAt
+                                  ? null
+                                  : '—'}
                           </td>
                         </tr>
                       ))}
@@ -1156,13 +1288,16 @@ function Audiences({
 }) {
   const { toast } = useToast();
   const { data, error } = useLoad<MarketingAudience[]>(() => api.audiences(), [api, tick]);
-  const [make, setMake] = React.useState<'list' | 'segment' | null>(null);
+  const [make, setMake] = React.useState<'list' | 'segment' | 'network' | null>(null);
   const [importing, setImporting] = React.useState(false);
   const [open, setOpen] = React.useState<string | null>(null);
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-3 p-4 md:p-6">
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => setMake('list')}>
+        <Button size="sm" onClick={() => setMake('network')} data-testid="audience-network">
+          <MessagesSquare /> From SampConnect
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => setMake('list')}>
           <Plus /> New list
         </Button>
         <Button size="sm" variant="secondary" onClick={() => setMake('segment')}>
@@ -1178,8 +1313,9 @@ function Audiences({
         </Button>
       </div>
       <p className="text-meta text-text-muted">
-        Lists hold the contacts you add; segments fill themselves from CRM details. Only people who
-        opted in on a channel get messages there.
+        “From SampConnect” uses your connections, followers, communities and colleagues without
+        copying anyone. Lists hold the contacts you add; segments fill themselves from CRM details.
+        Only people who opted in on a channel get messages there.
       </p>
       {!data ? (
         <Loading data={data} error={error} label="Loading audiences" />
@@ -1195,8 +1331,12 @@ function Audiences({
             >
               <div className="flex items-center gap-2">
                 <span className="text-label font-semibold text-text">{a.name}</span>
-                <Badge tone={a.kind === 'segment' ? 'accent' : 'neutral'}>
-                  {a.kind === 'segment' ? 'Segment' : 'List'}
+                <Badge
+                  tone={
+                    a.kind === 'network' ? 'success' : a.kind === 'segment' ? 'accent' : 'neutral'
+                  }
+                >
+                  {a.kind === 'network' ? 'SampConnect' : a.kind === 'segment' ? 'Segment' : 'List'}
                 </Badge>
                 <div className="flex-1" />
                 <span className="font-display text-h3 tabular-nums text-text">{a.size}</span>
@@ -1205,11 +1345,18 @@ function Audiences({
                 <p className="mt-1 text-meta text-text-muted">{a.description}</p>
               ) : null}
               <div className="mt-2 flex flex-wrap gap-3 text-meta text-text-subtle">
-                {CHANNELS.map((c) => (
-                  <span key={c}>
-                    {CHANNEL_GUIDES[c].label}: {a.reachable[c]}
-                  </span>
-                ))}
+                {a.kind === 'network' ? (
+                  <>
+                    <span>Updates: {a.reachable.sampconnect}</span>
+                    <span>Offers: {a.offersReachable ?? 0}</span>
+                  </>
+                ) : (
+                  CONSENT_CHANNELS.map((c) => (
+                    <span key={c}>
+                      {CHANNEL_GUIDES[c].label}: {a.reachable[c]}
+                    </span>
+                  ))
+                )}
               </div>
             </button>
           ))}
@@ -1218,7 +1365,7 @@ function Audiences({
         <StateView
           state="empty"
           title="No audiences yet"
-          description="Import a CSV of people who agreed to hear from you, or make a segment from your CRM."
+          description="Use your SampConnect network, import a CSV of people who agreed to hear from you, or make a segment from your CRM."
         />
       )}
       {make ? (
@@ -1364,7 +1511,7 @@ function AudienceDialog({
   onDone,
 }: {
   api: BroadcastsApi;
-  kind: 'list' | 'segment';
+  kind: 'list' | 'segment' | 'network';
   onClose: () => void;
   onDone: (id: string) => void;
 }) {
@@ -1372,11 +1519,22 @@ function AudienceDialog({
   const [name, setName] = React.useState('');
   const [desc, setDesc] = React.useState('');
   const [rules, setRules] = React.useState<AudienceRules>(EMPTY_RULES);
+  const [network, setNetwork] = React.useState<NetworkAudienceRules>(EMPTY_NETWORK_RULES);
+  const { data: options } = useLoad<NetworkReachOptions | null>(
+    () => (kind === 'network' ? api.network() : Promise.resolve(null)),
+    [api, kind],
+  );
   const [busy, setBusy] = React.useState(false);
   const save = async () => {
     setBusy(true);
     try {
-      const a = await api.createAudience({ name, description: desc, kind, rules });
+      const a = await api.createAudience({
+        name,
+        description: desc,
+        kind,
+        rules,
+        ...(kind === 'network' ? { network } : {}),
+      });
       onDone(a.id);
     } catch (e) {
       toast({ title: 'Couldn’t save', description: errText(e), tone: 'danger' });
@@ -1387,10 +1545,16 @@ function AudienceDialog({
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
       <DialogContent
-        title={kind === 'list' ? 'New list' : 'New segment'}
+        title={
+          kind === 'network'
+            ? 'People from SampConnect'
+            : kind === 'list'
+              ? 'New list'
+              : 'New segment'
+        }
         className="w-[min(620px,calc(100vw-2rem))]"
       >
-        <div className="grid gap-3">
+        <div className="grid max-h-[70vh] gap-3 overflow-y-auto pe-1">
           <Field label="Name" htmlFor="a-name">
             <Input id="a-name" value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
@@ -1398,12 +1562,19 @@ function AudienceDialog({
             <Input id="a-desc" value={desc} onChange={(e) => setDesc(e.target.value)} />
           </Field>
           {kind === 'segment' ? <RulesEditor rules={rules} onChange={setRules} /> : null}
+          {kind === 'network' ? (
+            <NetworkRulesEditor rules={network} options={options} onChange={setNetwork} />
+          ) : null}
         </div>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={busy || !name.trim()} onClick={() => void save()}>
+          <Button
+            disabled={busy || !name.trim() || (kind === 'network' && !network.sources.length)}
+            onClick={() => void save()}
+            data-testid="audience-create"
+          >
             Create
           </Button>
         </div>
@@ -1425,7 +1596,7 @@ function ImportDialog({
   const [csv, setCsv] = React.useState('');
   const [file, setFile] = React.useState('');
   const [audienceId, setAudienceId] = React.useState(lists[0]?.id ?? '');
-  const [optIn, setOptIn] = React.useState<BroadcastChannel[]>([]);
+  const [optIn, setOptIn] = React.useState<ConsentChannel[]>([]);
   const [source, setSource] = React.useState('');
   const [tags, setTags] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -1519,7 +1690,7 @@ function ImportDialog({
             <fieldset>
               <legend className="mb-1 text-label text-text">They agreed to get marketing by</legend>
               <div className="flex flex-wrap gap-3">
-                {CHANNELS.map((c) => (
+                {CONSENT_CHANNELS.map((c) => (
                   <label key={c} className="flex items-center gap-1.5 text-label text-text">
                     <input
                       type="checkbox"
@@ -1587,6 +1758,11 @@ function AudienceDetail({
   const [own, setOwn] = React.useState(0);
   const { data, error } = useLoad(() => api.audience(id), [api, id, tick, own]);
   const [rules, setRules] = React.useState<AudienceRules | null>(null);
+  const [network, setNetwork] = React.useState<NetworkAudienceRules | null>(null);
+  const { data: options } = useLoad<NetworkReachOptions | null>(
+    () => (data?.audience.kind === 'network' ? api.network() : Promise.resolve(null)),
+    [api, data?.audience.kind],
+  );
   const run = async (fn: () => Promise<unknown>, after?: () => void) => {
     try {
       await fn();
@@ -1605,9 +1781,38 @@ function AudienceDetail({
         ) : (
           <div className="grid max-h-[70vh] gap-3 overflow-y-auto pe-1">
             <p className="text-meta text-text-muted">
-              {a.size} contacts ·{' '}
-              {CHANNELS.map((c) => `${a.reachable[c]} on ${CHANNEL_GUIDES[c].label}`).join(' · ')}
+              {a.kind === 'network'
+                ? `${a.size} people now · updates can reach ${a.reachable.sampconnect} · offers can reach ${a.offersReachable ?? 0}`
+                : `${a.size} contacts · ${CONSENT_CHANNELS.map((c) => `${a.reachable[c]} on ${CHANNEL_GUIDES[c].label}`).join(' · ')}`}
             </p>
+            {a.kind === 'network' ? (
+              <section className="grid gap-3 rounded-xl border border-border p-3">
+                <NetworkRulesEditor
+                  key={a.id}
+                  rules={network ?? a.network}
+                  options={options && { ...options, counts: { ...options.counts, ...a.sources } }}
+                  onChange={setNetwork}
+                />
+                <p className="text-meta text-text-muted">
+                  Based on the network of {a.createdByName ?? 'its author'}, who alone can change
+                  it. People are counted here, not listed: you see who someone is once they write or
+                  answer.
+                </p>
+                <Button
+                  size="sm"
+                  className="w-fit"
+                  disabled={!network?.sources.length}
+                  onClick={() =>
+                    void run(
+                      () => api.updateAudience(id, { network: network! }),
+                      () => setNetwork(null),
+                    )
+                  }
+                >
+                  Save
+                </Button>
+              </section>
+            ) : null}
             {a.kind === 'segment' ? (
               <section className="rounded-xl border border-border p-3">
                 <RulesEditor rules={rules ?? a.rules} onChange={setRules} />
@@ -1626,55 +1831,57 @@ function AudienceDetail({
                 </Button>
               </section>
             ) : null}
-            <ul className="divide-y divide-border rounded-lg border border-border">
-              {data.members.map((m) => (
-                <li key={m.id} className="flex items-center gap-2 p-2 text-meta">
-                  <div className="min-w-0 flex-1">
-                    {onOpenCrmContact ? (
-                      <button
-                        type="button"
-                        className="text-label text-text hover:underline"
-                        onClick={() => onOpenCrmContact(m.id)}
-                      >
-                        {m.name}
-                      </button>
-                    ) : (
-                      <span className="text-label text-text">{m.name}</span>
-                    )}
-                    <div className="truncate text-text-subtle">
-                      {[...m.emails, ...m.phones].join(' · ')}
+            {a.kind !== 'network' ? (
+              <ul className="divide-y divide-border rounded-lg border border-border">
+                {data.members.map((m) => (
+                  <li key={m.id} className="flex items-center gap-2 p-2 text-meta">
+                    <div className="min-w-0 flex-1">
+                      {onOpenCrmContact ? (
+                        <button
+                          type="button"
+                          className="text-label text-text hover:underline"
+                          onClick={() => onOpenCrmContact(m.id)}
+                        >
+                          {m.name}
+                        </button>
+                      ) : (
+                        <span className="text-label text-text">{m.name}</span>
+                      )}
+                      <div className="truncate text-text-subtle">
+                        {[...m.emails, ...m.phones].join(' · ')}
+                      </div>
                     </div>
-                  </div>
-                  {CHANNELS.map((c) => (
-                    <Badge
-                      key={c}
-                      tone={
-                        m.consent[c] === 'opted_in'
-                          ? 'success'
-                          : m.consent[c] === 'opted_out'
-                            ? 'danger'
-                            : 'neutral'
-                      }
-                    >
-                      {CHANNEL_GUIDES[c].label}
-                    </Badge>
-                  ))}
-                  {a.kind === 'list' ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`Remove ${m.name}`}
-                      onClick={() => void run(() => api.setMembers(id, { remove: [m.id] }))}
-                    >
-                      <X />
-                    </Button>
-                  ) : null}
-                </li>
-              ))}
-              {!data.members.length ? (
-                <li className="p-3 text-meta text-text-muted">Nobody yet.</li>
-              ) : null}
-            </ul>
+                    {CONSENT_CHANNELS.map((c) => (
+                      <Badge
+                        key={c}
+                        tone={
+                          m.consent[c] === 'opted_in'
+                            ? 'success'
+                            : m.consent[c] === 'opted_out'
+                              ? 'danger'
+                              : 'neutral'
+                        }
+                      >
+                        {CHANNEL_GUIDES[c].label}
+                      </Badge>
+                    ))}
+                    {a.kind === 'list' ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Remove ${m.name}`}
+                        onClick={() => void run(() => api.setMembers(id, { remove: [m.id] }))}
+                      >
+                        <X />
+                      </Button>
+                    ) : null}
+                  </li>
+                ))}
+                {!data.members.length ? (
+                  <li className="p-3 text-meta text-text-muted">Nobody yet.</li>
+                ) : null}
+              </ul>
+            ) : null}
             {data.more ? <p className="text-meta text-text-subtle">and {data.more} more</p> : null}
             <div className="flex justify-end">
               <Button
@@ -1718,7 +1925,8 @@ function Templates({ api, tick }: { api: BroadcastsApi; tick: number }) {
             <Button
               key={c}
               size="sm"
-              variant={c === 'whatsapp' ? 'primary' : 'secondary'}
+              variant={c === 'sampconnect' ? 'primary' : 'secondary'}
+              data-testid={`template-new-${c}`}
               onClick={() => setEdit(c)}
             >
               <Icon /> New {CHANNEL_GUIDES[c].label} template
@@ -1808,7 +2016,7 @@ function Templates({ api, tick }: { api: BroadcastsApi; tick: number }) {
         <StateView
           state="empty"
           title="No templates yet"
-          description="WhatsApp templates are reviewed by Meta before they can be sent; email and SMS ones are ready at once."
+          description="WhatsApp templates are reviewed by Meta before they can be sent; SampConnect, email and SMS ones are ready at once."
         />
       )}
       {edit ? (
@@ -1885,6 +2093,8 @@ function TemplateDialog({
     }
   };
   const buttons = d.buttons ?? [];
+  const sc = channel === 'sampconnect';
+  const maxButtons = sc ? 10 : 3;
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
       <DialogContent
@@ -1922,13 +2132,19 @@ function TemplateDialog({
                   value={d.category}
                   onChange={(e) => setD({ ...d, category: e.target.value as 'marketing' })}
                 >
-                  <option value="marketing">Marketing</option>
-                  <option value="utility">Update (order, booking…)</option>
+                  <option value="marketing">{sc ? 'Offer or promotion' : 'Marketing'}</option>
+                  <option value="utility">
+                    {sc ? 'Update, survey or event' : 'Update (order, booking…)'}
+                  </option>
                 </select>
               </Field>
             </div>
-            {channel === 'email' ? (
-              <Field label="Subject" htmlFor="t-subj" error={errs.subject}>
+            {channel === 'email' || sc ? (
+              <Field
+                label={sc ? 'Title (optional)' : 'Subject'}
+                htmlFor="t-subj"
+                error={errs.subject}
+              >
                 <Input
                   id="t-subj"
                   value={d.subject}
@@ -1977,7 +2193,7 @@ function TemplateDialog({
             ) : null}
             {channel !== 'sms' ? (
               <fieldset className="grid gap-2">
-                <legend className="text-label text-text">Buttons (up to 3)</legend>
+                <legend className="text-label text-text">{`Buttons (up to ${maxButtons})`}</legend>
                 {buttons.map((b, i) => (
                   <div key={i} className="flex flex-wrap gap-2">
                     <select
@@ -1994,9 +2210,10 @@ function TemplateDialog({
                       }
                     >
                       <option value="url">Link</option>
-                      {channel === 'whatsapp' ? (
-                        <option value="quick_reply">Quick reply</option>
+                      {channel === 'whatsapp' || sc ? (
+                        <option value="quick_reply">{sc ? 'Answer' : 'Quick reply'}</option>
                       ) : null}
+                      {sc ? <option value="done">Finished</option> : null}
                       <option value="phone">Call</option>
                     </select>
                     <Input
@@ -2012,7 +2229,7 @@ function TemplateDialog({
                         })
                       }
                     />
-                    {b.kind !== 'quick_reply' ? (
+                    {b.kind === 'url' || b.kind === 'phone' ? (
                       <Input
                         className="min-w-0 flex-1"
                         aria-label="Button link or number"
@@ -2039,13 +2256,19 @@ function TemplateDialog({
                   </div>
                 ))}
                 {errs.buttons ? <p className="text-meta text-danger">{errs.buttons}</p> : null}
-                {buttons.length < 3 ? (
+                {buttons.length < maxButtons ? (
                   <Button
                     size="sm"
                     variant="secondary"
                     className="w-fit"
                     onClick={() =>
-                      setD({ ...d, buttons: [...buttons, { kind: 'url', label: '', value: '' }] })
+                      setD({
+                        ...d,
+                        buttons: [
+                          ...buttons,
+                          { kind: sc ? 'quick_reply' : 'url', label: '', value: '' },
+                        ],
+                      })
                     }
                   >
                     <Plus /> Add button
@@ -2053,7 +2276,13 @@ function TemplateDialog({
                 ) : null}
               </fieldset>
             ) : null}
-            {channel === 'whatsapp' ? (
+            {sc ? (
+              <p className="text-meta text-text-muted">
+                “Answer” buttons send that answer back to you with one tap, and “Finished” ends the
+                reminders for that person. Offers reach only people who said yes to offers. Stop is
+                added to every message. Text and buttons only: no files or pictures.
+              </p>
+            ) : channel === 'whatsapp' ? (
               <p className="text-meta text-text-muted">
                 After saving, send it to Meta. WhatsApp only delivers it once Meta approves it
                 (usually minutes, up to 24 hours). Editing an approved template needs a new review.
@@ -2088,7 +2317,27 @@ function Preview({ d }: { d: MarketingTemplateInput }) {
   return (
     <aside aria-label="Preview" className="rounded-xl bg-surface-2 p-3">
       <div className="mb-2 text-meta text-text-subtle">Preview with sample values</div>
-      {d.channel === 'whatsapp' ? (
+      {d.channel === 'sampconnect' ? (
+        <div className="overflow-hidden rounded-xl border border-border bg-bubble-other text-[13px] leading-snug text-bubble-other-fg shadow-sm">
+          <div className="p-3">
+            {d.subject ? (
+              <p className="mb-1 font-semibold">{fillVariables(d.subject, SAMPLE, 'there')}</p>
+            ) : null}
+            <p className="whitespace-pre-line">{body || 'Your message'}</p>
+            {d.footer ? <p className="mt-1 text-[11px] opacity-70">{d.footer}</p> : null}
+          </div>
+          <div className="grid gap-1.5 px-3 pb-3">
+            {(d.buttons ?? []).map((b, i) => (
+              <span
+                key={i}
+                className="rounded-lg border border-accent/40 px-2 py-1.5 text-center font-semibold text-accent"
+              >
+                {b.label || 'Button'}
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : d.channel === 'whatsapp' ? (
         <div className="rounded-xl bg-[#e7f8d8] p-3 text-[13px] leading-snug text-[#111b21] shadow-sm dark:bg-[#005c4b] dark:text-white">
           <p className="whitespace-pre-line">{body || 'Your message'}</p>
           {d.footer ? <p className="mt-1 text-[11px] opacity-70">{d.footer}</p> : null}
@@ -2147,7 +2396,8 @@ function TestDialog({
   t: MarketingTemplate;
   onClose: () => void;
 }) {
-  const [to, setTo] = React.useState('');
+  const self = t.channel === 'sampconnect';
+  const [to, setTo] = React.useState(self ? 'you' : '');
   const [busy, setBusy] = React.useState(false);
   const [res, setRes] = React.useState<{ to: string; ok: boolean; error: string | null }[] | null>(
     null,
@@ -2169,24 +2419,28 @@ function TestDialog({
       <DialogContent
         title={`Test “${t.name}”`}
         description={
-          t.channel === 'email'
-            ? 'Up to 5 email addresses of people in your workspace.'
-            : 'Up to 5 of your team’s numbers in +country format.'
+          self
+            ? 'It arrives as a chat in your own SampConnect account.'
+            : t.channel === 'email'
+              ? 'Up to 5 email addresses of people in your workspace.'
+              : 'Up to 5 of your team’s numbers in +country format.'
         }
       >
         <div className="grid gap-3">
-          <Input
-            aria-label="Send to"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-            placeholder={
-              t.channel === 'email' ? 'you@company.com, colleague@company.com' : '+919800000000'
-            }
-          />
+          {!self ? (
+            <Input
+              aria-label="Send to"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+              placeholder={
+                t.channel === 'email' ? 'you@company.com, colleague@company.com' : '+919800000000'
+              }
+            />
+          ) : null}
           {err ? <p className="text-meta text-danger">{err}</p> : null}
           {res?.map((r) => (
             <p key={r.to} className={cn('text-meta', r.ok ? 'text-success' : 'text-danger')}>
-              {r.to}: {r.ok ? 'sent' : r.error}
+              {self ? 'You' : r.to}: {r.ok ? 'sent' : r.error}
             </p>
           ))}
           <div className="flex justify-end gap-2">
@@ -2239,9 +2493,16 @@ function Channels({
   };
   if (!settings || !draft) return <Loading data={settings} error={error} label="Loading" />;
   const edit = settings.canEdit && canManage;
+  const input = ({
+    whatsappWebhookUrl: _u,
+    canEdit: _c,
+    doneUrl: _d,
+    dailyLimit: _l,
+    ...s
+  }: MarketingSettingsView) => s;
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-5 p-4 md:p-6">
-      <section className="grid gap-3 md:grid-cols-3">
+      <section className="grid gap-3 md:grid-cols-2">
         {CHANNELS.map((c) => {
           const g = CHANNEL_GUIDES[c];
           const st = channels?.find((x) => x.channel === c);
@@ -2264,21 +2525,47 @@ function Channels({
                   <li key={f}>{f}</li>
                 ))}
               </ul>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {onOpenIntegrations && canManage ? (
-                  <Button size="sm" variant="secondary" onClick={onOpenIntegrations}>
-                    Integrations
-                  </Button>
-                ) : null}
-                <a
-                  href={g.setupUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-meta text-accent hover:underline"
-                >
-                  Official guide <ExternalLink className="size-3" />
-                </a>
-              </div>
+              {c === 'sampconnect' ? (
+                <div className="mt-3 grid gap-2">
+                  <label className="flex items-center gap-2 text-label text-text">
+                    <input
+                      type="checkbox"
+                      disabled={!edit}
+                      checked={settings.sampconnect}
+                      data-testid="sampconnect-switch"
+                      onChange={(e) =>
+                        void run(
+                          () =>
+                            api.saveSettings(input({ ...settings, sampconnect: e.target.checked })),
+                          e.target.checked ? 'SampConnect is on' : 'SampConnect is off',
+                        )
+                      }
+                    />
+                    Write to people on SampConnect
+                  </label>
+                  <p className="text-meta text-text-subtle">
+                    {settings.dailyLimit === null
+                      ? 'No daily limit is set for your workspace.'
+                      : `Up to ${settings.dailyLimit.toLocaleString()} messages a day, set by SampConnect.`}
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {onOpenIntegrations && canManage ? (
+                    <Button size="sm" variant="secondary" onClick={onOpenIntegrations}>
+                      Integrations
+                    </Button>
+                  ) : null}
+                  <a
+                    href={g.setupUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-meta text-accent hover:underline"
+                  >
+                    Official guide <ExternalLink className="size-3" />
+                  </a>
+                </div>
+              )}
             </div>
           );
         })}
@@ -2305,6 +2592,23 @@ function Channels({
           </Button>
         </div>
       </section>
+      {settings.sampconnect ? (
+        <section className="rounded-xl border border-border bg-surface p-4">
+          <h2 className="text-label font-semibold text-text">Finished surveys</h2>
+          <p className="mt-1 text-meta text-text-muted">
+            With “See who finished” on, links in a broadcast carry <code>sc_ref</code>. Send people
+            to this address at the end of your survey, with that value in place of {'{ref}'}. They
+            are counted as finished and get no more reminders.
+          </p>
+          <Input
+            readOnly
+            className="mt-2"
+            value={settings.doneUrl}
+            aria-label="Address for finished surveys"
+            onFocus={(e) => e.target.select()}
+          />
+        </section>
+      ) : null}
       <section
         className="rounded-xl border border-border bg-surface p-4"
         data-testid="broadcast-rules"
@@ -2363,24 +2667,26 @@ function Channels({
             </div>
           </Field>
           <Field label="Speed (messages a second)" htmlFor="s-wa">
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {CHANNELS.map((c) => (
-                <Input
-                  key={c}
-                  id={c === 'whatsapp' ? 's-wa' : undefined}
-                  type="number"
-                  min={1}
-                  aria-label={`${CHANNEL_GUIDES[c].label} speed`}
-                  title={CHANNEL_GUIDES[c].label}
-                  disabled={!edit}
-                  value={draft.rate[c]}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      rate: { ...draft.rate, [c]: Number(e.target.value) || 1 },
-                    })
-                  }
-                />
+                <label key={c} className="text-meta text-text-subtle">
+                  {CHANNEL_GUIDES[c].label}
+                  <Input
+                    id={c === 'whatsapp' ? 's-wa' : undefined}
+                    type="number"
+                    min={1}
+                    aria-label={`${CHANNEL_GUIDES[c].label} speed`}
+                    title={CHANNEL_GUIDES[c].label}
+                    disabled={!edit}
+                    value={draft.rate[c]}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        rate: { ...draft.rate, [c]: Number(e.target.value) || 1 },
+                      })
+                    }
+                  />
+                </label>
               ))}
             </div>
           </Field>
@@ -2403,8 +2709,7 @@ function Channels({
             className="mt-3"
             disabled={JSON.stringify(draft) === JSON.stringify(settings)}
             onClick={() => {
-              const { whatsappWebhookUrl: _u, canEdit: _c, ...s } = draft;
-              void run(() => api.saveSettings(s), 'Rules saved');
+              void run(() => api.saveSettings(input(draft)), 'Rules saved');
             }}
           >
             Save rules
@@ -2435,7 +2740,7 @@ function Channels({
             value={add.channel}
             onChange={(e) => setAdd({ ...add, channel: e.target.value })}
           >
-            {CHANNELS.map((c) => (
+            {CONSENT_CHANNELS.map((c) => (
               <option key={c} value={c}>
                 {CHANNEL_GUIDES[c].label}
               </option>
@@ -2496,7 +2801,8 @@ function Channels({
         </ul>
       </section>
       <p className="text-meta text-text-subtle">
-        Replies to WhatsApp broadcasts are added to each contact’s CRM timeline.
+        Replies to WhatsApp broadcasts are added to each contact’s CRM timeline. Replies on
+        SampConnect arrive in the Business Inbox.
       </p>
     </div>
   );

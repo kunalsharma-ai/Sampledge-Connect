@@ -10,7 +10,20 @@ import { Badge, Button, Field, Input, StateView, cn, useToast } from '@sampledge
 import { useBusinessApi } from '@/lib/business';
 import { errorText, usePlatformChange } from './api';
 
-type Draft = { enabled: boolean; modules: BusinessModuleKey[]; maxSeats: number | null };
+type Draft = {
+  enabled: boolean;
+  modules: BusinessModuleKey[];
+  maxSeats: number | null;
+  dailyMessages: number | null;
+  reachEveryone: boolean;
+};
+const draftOf = (v: ConsoleBusinessView): Draft => ({
+  enabled: v.enabled,
+  modules: v.modules,
+  maxSeats: v.maxSeats,
+  dailyMessages: v.dailyMessages,
+  reachEveryone: v.reachEveryone,
+});
 
 /**
  * Console → organization → Features & limits → Business (docs/business.md → Console).
@@ -36,7 +49,7 @@ export function WorkspaceBusinessCard({
       .consoleGet(tenantId)
       .then((r) => {
         setView(r);
-        setDraft({ enabled: r.enabled, modules: r.modules, maxSeats: r.maxSeats });
+        setDraft(draftOf(r));
         setError(null);
       })
       .catch((e) => setError(errorText(e)));
@@ -59,9 +72,7 @@ export function WorkspaceBusinessCard({
       <StateView state="loading" title="Loading Business" />
     );
 
-  const dirty =
-    JSON.stringify(draft) !==
-    JSON.stringify({ enabled: view.enabled, modules: view.modules, maxSeats: view.maxSeats });
+  const dirty = JSON.stringify(draft) !== JSON.stringify(draftOf(view));
   const toggle = (k: BusinessModuleKey) =>
     setDraft({
       ...draft,
@@ -77,7 +88,7 @@ export function WorkspaceBusinessCard({
     try {
       const r = await api.consoleSet(tenantId, draft);
       setView(r);
-      setDraft({ enabled: r.enabled, modules: r.modules, maxSeats: r.maxSeats });
+      setDraft(draftOf(r));
       toast({
         title: r.enabled ? 'Business saved' : 'Business turned off',
         description: r.enabled
@@ -176,6 +187,48 @@ export function WorkspaceBusinessCard({
             </Badge>
           </div>
         </Field>
+
+        <Field
+          label="Messages a day to people on SampConnect"
+          htmlFor="biz-daily"
+          hint="Broadcasts that reach it go on the next day. Leave empty for no limit."
+        >
+          <Input
+            id="biz-daily"
+            type="number"
+            min={0}
+            placeholder="No limit"
+            disabled={!canEdit || !draft.enabled}
+            value={draft.dailyMessages ?? ''}
+            onChange={(e) =>
+              setDraft({
+                ...draft,
+                dailyMessages:
+                  e.target.value.trim() === ''
+                    ? null
+                    : Math.max(0, Math.floor(Number(e.target.value) || 0)),
+              })
+            }
+            className="w-40"
+          />
+        </Field>
+
+        <label className="flex items-start gap-3">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 accent-[var(--color-accent)]"
+            disabled={!canEdit || !draft.enabled}
+            checked={draft.reachEveryone}
+            onChange={(e) => setDraft({ ...draft, reachEveryone: e.target.checked })}
+          />
+          <span>
+            <span className="block text-label text-text">May write to everyone on SampConnect</span>
+            <span className="block text-meta text-text-subtle">
+              Adds “Everyone” and “New on SampConnect” as audiences for announcements and surveys.
+              Offers still need each person’s yes, and Stop always wins.
+            </span>
+          </span>
+        </label>
 
         <div>
           <p className="text-label text-text">Modules this workspace can use</p>

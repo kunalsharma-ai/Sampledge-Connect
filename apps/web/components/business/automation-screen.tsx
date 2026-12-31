@@ -27,6 +27,7 @@ import {
   Workflow as WorkflowIcon,
   X,
   Zap,
+  MessagesSquare,
 } from 'lucide-react';
 import {
   CHANNEL_GUIDES,
@@ -52,6 +53,7 @@ import {
   workflowTriggerText,
   type AutomationNames,
   type BroadcastChannel,
+  type ConsentChannel,
   type Condition,
   type EnrollmentStatus,
   type StepType,
@@ -142,11 +144,12 @@ const STEP_COLOR: Record<StepType, string> = {
   notify: 'from-[#db2777] to-[#9333ea]',
 };
 const CH_ICON: Record<BroadcastChannel, React.ComponentType<{ className?: string }>> = {
+  sampconnect: MessagesSquare,
   whatsapp: MessageCircle,
   email: Mail,
   sms: MessageSquareText,
 };
-const CHANNELS: BroadcastChannel[] = ['whatsapp', 'email', 'sms'];
+const CHANNELS: ConsentChannel[] = ['whatsapp', 'email', 'sms'];
 const selectCls =
   'h-9 w-full rounded-md border border-border bg-surface px-2.5 text-label text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
@@ -931,9 +934,7 @@ function TriggerCard({
               id="wf-ch"
               className={selectCls}
               value={t.channel ?? ''}
-              onChange={(e) =>
-                setT({ channel: (e.target.value || null) as BroadcastChannel | null })
-              }
+              onChange={(e) => setT({ channel: (e.target.value || null) as ConsentChannel | null })}
             >
               <option value="">Any channel</option>
               {CHANNELS.map((c) => (
@@ -1336,9 +1337,7 @@ function StepEditor({
                     onChange({
                       ...s,
                       content: s.content.map((x, j) =>
-                        j === i
-                          ? { channel: e.target.value as BroadcastChannel, templateId: '' }
-                          : x,
+                        j === i ? { channel: e.target.value as ConsentChannel, templateId: '' } : x,
                       ),
                     })
                   }

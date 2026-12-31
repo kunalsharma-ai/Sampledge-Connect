@@ -11,6 +11,7 @@ export function conversationTitle(
 ): string {
   // Rename for me: your own name for the chat wins everywhere you see it.
   if (c.myNickname) return c.myNickname;
+  if (c.business) return c.business.name;
   if (c.kind === 'dm') {
     const other = c.memberIds.find((id) => id !== me);
     return (other && dir.get(other)?.displayName) || t('Chat');

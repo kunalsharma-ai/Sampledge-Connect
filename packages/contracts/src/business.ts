@@ -188,9 +188,13 @@ export const ConsoleBusinessSchema = z.object({
   modules: z.array(BusinessModuleKeySchema).max(BUSINESS_MODULE_KEYS.length),
   /** People who may have Business, the owner included. null = no limit. */
   maxSeats: z.number().int().min(1).max(100_000).nullable(),
+  /** SampConnect messages this workspace may send a day. null = no limit. */
+  dailyMessages: z.number().int().min(0).max(10_000_000).nullable().optional(),
+  /** May write to everyone on SampConnect and to new registrations, not only its own network. */
+  reachEveryone: z.boolean().optional(),
 });
 export type ConsoleBusinessInput = z.input<typeof ConsoleBusinessSchema>;
-export interface ConsoleBusinessView extends z.output<typeof ConsoleBusinessSchema> {
+export interface ConsoleBusinessView extends Required<z.output<typeof ConsoleBusinessSchema>> {
   seatsUsed: number;
   /** Turned on by the workspace's plan rather than a console override. */
   fromPlan: boolean;

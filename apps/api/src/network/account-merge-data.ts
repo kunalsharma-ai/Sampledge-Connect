@@ -416,6 +416,14 @@ export const MERGE_TOGETHER: Readonly<
     };
   },
   game_ratings: (a, b) => most(a, b, ['rating']),
+  // A no from either account stays a no.
+  business_subscribers: (a, b) => ({
+    stopped: !!a.stopped || !!b.stopped,
+    offers:
+      a.offers === false || b.offers === false ? false : ((a.offers ?? b.offers ?? null) as never),
+    askedAt: a.askedAt ?? b.askedAt ?? null,
+    wroteAt: a.wroteAt ?? b.wroteAt ?? null,
+  }),
   // The higher rank stays, and the best one ever reached. The Player ID and the gaming name
   // (gaming_identities) are the kept account's own.
   player_ranks: (a, b) => {

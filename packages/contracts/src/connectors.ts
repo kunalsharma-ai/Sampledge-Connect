@@ -21,6 +21,7 @@ export const CONNECTOR_PROVIDERS = [
   'qq',
   'signal',
   'imessage',
+  'sampconnect',
 ] as const;
 export const ConnectorProviderSchema = z.enum(CONNECTOR_PROVIDERS);
 export type ConnectorProvider = z.infer<typeof ConnectorProviderSchema>;
@@ -64,6 +65,8 @@ export interface ConnectorDescriptor {
   credentialRotation: string;
   limitations: string[];
   docsUrl: string;
+  /** Part of SampConnect: made by Business → Broadcasts → Channels, never added by hand. */
+  builtIn?: true;
 }
 
 export const CONNECTOR_STATUSES = ['active', 'paused', 'error'] as const;

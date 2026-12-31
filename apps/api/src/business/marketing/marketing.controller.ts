@@ -51,6 +51,12 @@ export class BroadcastsController {
     return this.svc.setSettings(ctx, body);
   }
 
+  /** What an audience of people on SampConnect can be made of (counts only). */
+  @Get('network')
+  network(@Ctx() ctx: TenantContext) {
+    return this.svc.networkOptions(ctx);
+  }
+
   // audiences
   @Get('audiences')
   audiences(@Ctx() ctx: TenantContext) {
@@ -252,6 +258,18 @@ export class MarketingPublicController {
   async open(@Param('token') token: string, @Res() res: Response) {
     await this.sender.open(token.replace(/\.gif$/, '')).catch(() => null);
     res.set('cache-control', 'no-store').type('gif').send(GIF);
+  }
+
+  /** Where a survey sends people who finished it (docs/broadcasts.md → Finished). */
+  @Get('d/:token')
+  async done(@Param('token') token: string, @Res() res: Response) {
+    const ok = await this.sender.finished(token);
+    res.set('cache-control', 'no-store');
+    if (!ok)
+      return res.status(404).type('html').send(page('Not found', '<h1>This link has expired</h1>'));
+    res
+      .type('html')
+      .send(page('Thank you', '<h1>Thank you</h1><p>You are done. You can close this page.</p>'));
   }
 
   @Get('u/:token')

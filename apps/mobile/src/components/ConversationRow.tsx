@@ -151,12 +151,20 @@ function ConversationRowImpl({
           onPress={
             selecting
               ? undefined
-              : (onOpen ?? (() => preview(c.memberIds.find((m) => m !== selfId) ?? selfId)))
+              : c.group?.business
+                ? () =>
+                    router.push({
+                      pathname: '/conversation/[id]',
+                      params: { id: c.conversationId },
+                    })
+                : (onOpen ?? (() => preview(c.memberIds.find((m) => m !== selfId) ?? selfId)))
           }
           disabled={selecting}
           hitSlop={4}
           accessibilityRole="button"
-          accessibilityLabel={onOpen ? `${title}, open chat` : `${title}, open profile`}
+          accessibilityLabel={
+            onOpen || c.group?.business ? `${title}, open chat` : `${title}, open profile`
+          }
           testID="row-avatar"
         >
           <PersonAvatar userId={c.memberIds.find((m) => m !== selfId) ?? selfId} name={title} />

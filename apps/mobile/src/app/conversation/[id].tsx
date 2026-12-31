@@ -49,6 +49,7 @@ import { formatRemindAt, useReminders } from '../../state/useChatSpaces';
 import { reminderPresets } from '@sampledge/contracts';
 import { NOTIFY_ICON, NotifyLevelSheet } from '../../components/NotifyLevelSheet';
 import { netErrorText } from '../../components/NetworkBits';
+import { BusinessChatBar } from '../../components/BusinessChat';
 import { AccountStatusBar } from '../../components/safety/AccountStatus';
 import { useAccountStatus } from '../../lib/accountStatus';
 import { useMyBlockedIds, useMySafetyActions } from '../../lib/mySafety';
@@ -397,6 +398,7 @@ function Conversation() {
   const [fill, setFill] = useState<{ text: string } | null>(null);
   const dmOther = conv?.kind === 'dm' ? conv.memberIds.find((m) => m !== selfId) : undefined;
   const blockedDm = !!dmOther && blockedIds.has(dmOther);
+  const business = conv?.group?.business ?? null;
   const disabledDm = useAccountStatus(dmOther)?.status === 'disabled';
   const peer = useProfile(
     conv?.kind === 'dm' ? (conv.memberIds.find((m) => m !== selfId) ?? '') : '',
@@ -733,6 +735,7 @@ function Conversation() {
             headerTitleAlign: 'left',
             headerTitle: () => (
               <Pressable
+                disabled={!!business}
                 onPress={dmOther ? () => preview(dmOther) : openInfo}
                 accessibilityRole="button"
                 accessibilityLabel={dmOther ? `${title}, open profile` : `${title}, details`}
@@ -754,7 +757,7 @@ function Conversation() {
                       size={28}
                     />
                   ) : null}
-                  {dmOther ? (
+                  {dmOther && !business ? (
                     <Pressable
                       onPress={() => preview(dmOther)}
                       hitSlop={6}
@@ -773,7 +776,11 @@ function Conversation() {
                     onPress={() => setTimerOpen(true)}
                   />
                 </View>
-                {typingNames.length ? (
+                {business ? (
+                  <Text variant="meta" tone="muted">
+                    Business account
+                  </Text>
+                ) : typingNames.length ? (
                   <TypingLine
                     names={typingNames}
                     direct={conv?.kind === 'dm'}
@@ -803,7 +810,12 @@ function Conversation() {
             headerRight: () =>
               conv ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  {callsOn && conv.myRole !== null && !conv.archivedAt && !blockedDm && !disabledDm
+                  {callsOn &&
+                  !business &&
+                  conv.myRole !== null &&
+                  !conv.archivedAt &&
+                  !blockedDm &&
+                  !disabledDm
                     ? (['audio', 'video'] as const)
                         .filter((m) => (m === 'video' ? callChoices.video : callChoices.voice))
                         .map((m) => (
@@ -976,7 +988,11 @@ function Conversation() {
               onJoin={(media) => void joinCall(media)}
               onDismissError={() => engine.calls.dismissError()}
             />
-            {dmOther ? <AccountStatusBar userId={dmOther} /> : null}
+            {business ? (
+              <BusinessChatBar key={business.businessId} business={business} />
+            ) : dmOther ? (
+              <AccountStatusBar userId={dmOther} />
+            ) : null}
             {pins.length ? (
               <PinnedBar
                 latest={pins[0]!}
@@ -1137,7 +1153,7 @@ function Conversation() {
                         onPressReply={jumpTo}
                         onToggleReaction={react}
                         nameOf={nameOf}
-                        onPressSender={preview}
+                        onPressSender={business ? undefined : preview}
                         myLanguage={appLanguage}
                         translation={
                           item.messageId && tr.views.get(item.messageId)?.text === item.text
@@ -1334,7 +1350,7 @@ function Conversation() {
                 // @mentions only where there is a group to mention in (not one-to-one chats).
                 members={conv?.kind === 'dm' ? [] : members}
                 starters={
-                  conv && conv.kind !== 'personal'
+                  conv && conv.kind !== 'personal' && !business
                     ? {
                         place: conv.kind === 'dm' ? 'chat' : 'group',
                         first: conv.kind === 'dm' && !inNetwork ? 'professional' : undefined,

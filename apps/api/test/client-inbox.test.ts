@@ -90,7 +90,7 @@ afterAll(async () => {
 });
 
 describe('connector catalog and permissions', () => {
-  it('describes all twelve providers with honest modes', async () => {
+  it('describes all providers with honest modes', async () => {
     const r = await api<ConnectorDescriptor[]>(h, 'GET', '/v1/connectors/catalog', tok(agent));
     expect(r.body.map((d) => d.provider).sort()).toEqual([...CONNECTOR_PROVIDERS].sort());
     const mode = Object.fromEntries(r.body.map((d) => [d.provider, d.mode]));
@@ -99,6 +99,7 @@ describe('connector catalog and permissions', () => {
     expect(mode.wechat).toBe('limited');
     expect(mode.telegram).toBe('two_way');
     for (const d of r.body) {
+      if (d.builtIn) continue; // SampConnect itself: nothing to set up
       expect(d.webhookValidation).toBeTruthy();
       expect(d.credentialRotation).toBeTruthy();
       expect(d.docsUrl).toMatch(/^https:\/\//);
@@ -414,7 +415,9 @@ describe('Telegram in test mode, end to end', () => {
 });
 
 describe('every webhook adapter round-trips in test mode', () => {
-  const webhookProviders = CONNECTOR_PROVIDERS.filter((p) => p !== 'signal' && p !== 'imessage');
+  const webhookProviders = CONNECTOR_PROVIDERS.filter(
+    (p) => p !== 'signal' && p !== 'imessage' && p !== 'sampconnect',
+  );
   for (const provider of webhookProviders) {
     it(provider, async () => {
       const c = (await createConnector(owner, { provider, name: `${provider} test` })).body;

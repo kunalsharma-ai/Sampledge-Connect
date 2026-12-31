@@ -1,3 +1,13 @@
+# Progress: Business Stage 1, broadcasts inside SampConnect (branch claude/project-thread-24npt2)
+
+Done, server, web and phone: SampConnect as a broadcast channel, audiences from your own network (numbers only), offers only after
+a yes, "ask first", up to 10 clickable buttons with counted answers, batches, up to 3 reminders, "finished" for surveys, Stop and
+Offers in the chat and in My Safety & Privacy, replies in the Business Inbox, daily limit and "everyone" in Console. Migration 232.
+Docs: broadcasts.md → SampConnect, Batches, Reminders, Finished.
+Decisions: a business never sees who is in an audience; group members are no source; text only on the Connect side.
+Tests: api/test/business-network, broadcasts, client-inbox.
+Pending: Stage 2 (chatbot builder, website chat, live support), Stage 3 (reports, integrations).
+
 # Progress: an app in the chat switch only when both have an account (branch claude/project-thread-os4e4x)
 
 Done: server, web and phone offer and take an app only when both people have an active account in it. Kunal 2026-12-31;

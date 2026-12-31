@@ -1,3 +1,6 @@
+import { BusinessChatBus } from './business/reach/business-chat.bus.js';
+import { BusinessReachService } from './business/reach/business-reach.service.js';
+import { BusinessReachController } from './business/reach/business-reach.controller.js';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import {
@@ -790,6 +793,7 @@ export class AppModule {
         BusinessAccessController,
         BusinessProfileController,
         CrmController,
+        BusinessReachController,
         BroadcastsController,
         MarketingPublicController,
         AutomationController,
@@ -1067,6 +1071,8 @@ export class AppModule {
         BusinessProfileService,
         BusinessGuard,
         CrmService,
+        BusinessChatBus,
+        BusinessReachService,
         MarketingService,
         MarketingSender,
         AutomationBus,

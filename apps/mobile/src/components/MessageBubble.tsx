@@ -7,6 +7,7 @@ import {
   gameOf,
   loopOf,
   gifOf,
+  businessMessageOf,
   greetingOf,
   avatarStickerOf,
   stickerOf,
@@ -30,6 +31,7 @@ import {
   reactionLabel,
 } from '@sampledge/contracts';
 import { ReactionFace } from './AvatarReaction';
+import { BusinessButtons } from './BusinessChat';
 import { GreetingCard } from './GreetingCard';
 import { AvatarArt, useAvatarMotion } from '../lib/avatar';
 import { HtmlCardBubble } from './creative/HtmlBubble';
@@ -438,6 +440,11 @@ function MessageBubbleImpl({
           ) : !deleted ? (
             <AttachmentList items={m.attachments} own={own} />
           ) : null}
+          {!deleted && businessMessageOf(m)?.title ? (
+            <Text variant="bodyStrong" style={{ color: textColor, marginBottom: 4 }}>
+              {businessMessageOf(m)!.title}
+            </Text>
+          ) : null}
           {loop ? (
             <LoopCard message={m} />
           ) : game ? (
@@ -515,6 +522,9 @@ function MessageBubbleImpl({
                 ? `🚫 ${own ? 'You deleted this message' : 'This message was deleted'}`
                 : renderInline(segments)}
             </Text>
+          ) : null}
+          {!deleted ? (
+            <BusinessButtons messageId={m.messageId} metadata={m.metadata} color={textColor} />
           ) : null}
           {!own && !deleted && asksForSecret(m.text) ? (
             <Text
