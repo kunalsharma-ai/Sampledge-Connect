@@ -401,7 +401,10 @@ export const MERGE_TOGETHER: Readonly<
   // XP is counted once per lesson, so what both finished is not added twice.
   lu_me: (a, b) => {
     const langs = new Map(
-      [...((b.langs as Document[]) ?? []), ...((a.langs as Document[]) ?? [])].map((l) => [l.lang, l]),
+      [...((b.langs as Document[]) ?? []), ...((a.langs as Document[]) ?? [])].map((l) => [
+        l.lang,
+        l,
+      ]),
     );
     return {
       ...most(a, b, ['xp', 'heard']),
