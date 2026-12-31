@@ -173,7 +173,9 @@ export const skyjoust: DuelRules<JoustState> = {
       return { x: -to, y: 0, b: flap };
     }
     if (up > 6 && Math.abs(dx) < 13) return { x: to, y: 0, b: up > 18 && c < smart ? LIVE_BTN.guard : 0 }; // prettier-ignore
-    const want = o.y + 9 + k * 2.4;
+    // No race to the top of the sky: away, and wait for them lower down.
+    if (o.y > JOUST.h - 36 && up < 5 && k > 0) return { x: -to, y: 0, b: me.y < 58 && c < 0.5 ? flap : 0 }; // prettier-ignore
+    const want = Math.min(JOUST.h - 22, o.y + 9 + k * 2.4);
     const need = me.y + me.vy * 0.22 < want;
     return {
       x: c < 0.24 - k * 0.04 ? -to : to,

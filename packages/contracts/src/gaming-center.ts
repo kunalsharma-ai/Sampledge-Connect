@@ -14,6 +14,7 @@ import {
   gameGenres,
   type GameGenre,
   type HubGame,
+  hasLevels,
 } from './games-hub.js';
 
 export const GAMING_CENTER = 'Gaming Center';
@@ -221,7 +222,7 @@ export function filterCenter(
       (f.category === 'all' || categoriesOf(g).includes(f.category)) &&
       (f.players === 'all' || has(g, ...PLAYER_MODES[f.players])) &&
       (f.time === 'all' || (m <= 3 ? 'quick' : m <= 8 ? 'medium' : 'long') === f.time) &&
-      (f.levels === 'all' || g.difficulty === (f.levels === 'levels')) &&
+      (f.levels === 'all' || hasLevels(g) === (f.levels === 'levels')) &&
       (f.kind === 'all' || gameGenres(g).includes(f.kind))
     );
   });

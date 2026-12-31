@@ -24,7 +24,7 @@ import {
 } from '@sampledge/contracts';
 import type { Ctx } from './kit.js';
 import { SEATS, ball, round, type LivePaint, type PaintOptions } from './live-paint.js';
-import { Backdrop, INK, Show, TAU, cloud, crownShape, down, ease, face, glow, hud, limb, mix, oval, person, shape, some, stride, text, you, type P2 } from './duel-art.js'; // prettier-ignore
+import { Backdrop, INK, Show, TAU, cloud, crownShape, down, ease, face, glow, hud, limb, mix, oval, pale, person, shape, some, stride, text, you, type P2 } from './duel-art.js'; // prettier-ignore
 
 const same = (x: number, y: number) => ({ x, y });
 const GOLD = '#facc15';
@@ -150,7 +150,7 @@ export function wizardPaint(o: PaintOptions): LivePaint {
   const back = new Backdrop();
   const g = show.glitter;
   return {
-    ratio: o.narrow ? 1.36 : 1.72,
+    ratio: o.narrow ? 1.26 : 1.46,
     at: same,
     fx([, what, x, y]) {
       if (what === 'burn') {
@@ -392,7 +392,7 @@ export function tankPaint(o: PaintOptions): LivePaint {
         const dead = t.hp <= 0;
         c.save();
         c.translate(t.x, t.y);
-        if (t.hurt && !dead && Math.floor(time / 60) % 2) c.globalAlpha = 0.45;
+        if (t.hurt && !dead) pale(c, time, o.calm());
         c.save();
         c.rotate(t.a);
         c.fillStyle = 'rgba(15,23,42,.28)';
@@ -485,7 +485,9 @@ function rider(c: Ctx, r: Rider, i: number, time: number) {
     c.translate(x, -2);
     c.scale(1, k);
     const y = wing * 15;
-    shape(c, [[-3, 0], [-9, y * 0.95 - 3], [-19, y + 2], [-14, y * 0.6 + 3], [-11.5, y * 0.55 + 5], [-7, 4], [4, 2]], color, 0.8); // prettier-ignore
+    shape(c, [[-3, 0], [-9, y * 0.95 - 3], [-19, y + 2], [-14, y * 0.6 + 7],
+        [-10, y * 0.45 + 9],
+        [-5, 7], [4, 2]], color, 0.8); // prettier-ignore
     c.restore();
   };
   flap(deep, 3, 0.8);
@@ -601,7 +603,7 @@ export function joustPaint(o: PaintOptions): LivePaint {
   const back = new Backdrop();
   const g = show.glitter;
   return {
-    ratio: o.narrow ? 1.42 : 1.64,
+    ratio: o.narrow ? 1.26 : 1.42,
     at: same,
     fx([, what, x, y]) {
       const Y = -y;
@@ -653,7 +655,7 @@ export function joustPaint(o: PaintOptions): LivePaint {
           if (r.x + dx < -30 || r.x + dx > JOUST.w + 30) continue;
           c.save();
           c.translate(r.x + dx, -r.y);
-          if (r.safe && !r.gone) c.globalAlpha = 0.6 + 0.35 * Math.sin(time / 45);
+          if (r.safe && !r.gone) pale(c, time, o.calm());
           rider(c, r, i, time);
           c.restore();
         }
@@ -944,8 +946,8 @@ export function dodgePaint(o: PaintOptions): LivePaint {
           }
         d.translate(rim, top);
         for (const i of [0, 1]) {
-          d.globalAlpha = 0.2;
-          d.fillStyle = SEATS[i]!.body;
+          d.globalAlpha = 0.75;
+          d.fillStyle = SEATS[i]!.light;
           d.fillRect((i * DODGE.w) / 2, 0, DODGE.w / 2, DODGE.h);
           d.globalAlpha = 1;
         }
@@ -1018,7 +1020,7 @@ export function dodgePaint(o: PaintOptions): LivePaint {
         c.save();
         c.translate(r.x, r.y + 5);
         c.scale(dir * 0.56, 0.56);
-        if (r.safe && r.hp > 0) c.globalAlpha = 0.6 + 0.35 * Math.sin(time / 42);
+        if (r.safe && r.hp > 0) pale(c, time, o.calm());
         if (r.dash) c.globalAlpha = 0.65;
         if (r.hp <= 0) {
           c.translate(0, -5);
@@ -1055,7 +1057,7 @@ export function dodgePaint(o: PaintOptions): LivePaint {
               d.fill();
             },
             chest(d) {
-              text(d, i ? '7' : '9', -0.5, -4.4, 8, '#fff', 'center', false);
+              text(d, '8', -0.5, -4.4, 8, '#fff', 'center', false);
             },
           },
         );

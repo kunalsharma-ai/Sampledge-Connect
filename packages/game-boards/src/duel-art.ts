@@ -264,11 +264,33 @@ export const text = (c: Ctx, t: string, x: number, y: number, size: number, colo
   c.fillStyle = color;
   c.fillText(t, x, y);
 }; // prettier-ignore
-/** The arrow over the one who is you. */
-export const you = (c: Ctx, x: number, y: number, k: number, time: number, seat = 0) => {
+/** How wide one unit of the bars at the top is. */
+const unit = (w: number) => Math.max(w / 130, Math.min(w / 92, 5));
+/** The arrow over the one who is you, never outside the picture and never under the bars. */
+/** `under`: how much of the top the bars at the sides take, in hundredths of the width. */
+export const you = (
+  c: Ctx,
+  x: number,
+  top: number,
+  k: number,
+  time: number,
+  seat = 0,
+  under = 11.5,
+) => {
+  // prettier-ignore
+  const m = c.getTransform();
+  const w = c.canvas.width;
+  const u = unit(w);
+  const at = (m.a * x + m.e) / w;
+  const free = u * (at < 0.44 || at > 0.56 ? under : 1.5) + 15 * k * m.d;
+  const y = Math.max(top, (free - m.f) / m.d);
   const b = Math.sin(time / 190) * 1.2 * k;
   shape(c, [[x - 4 * k, y - 5 * k + b], [x + 4 * k, y - 5 * k + b], [x, y + b]], '#fff', k * 0.8); // prettier-ignore
   text(c, 'You', x, y - 7 * k + b, 7 * k, SEATS[seat]!.light);
+};
+/** Somebody who can't be hit just now: blinks, or stays pale with "less movement". */
+export const pale = (c: Ctx, time: number, calm: boolean) => {
+  if (calm || Math.floor(time / 75) % 3 === 0) c.globalAlpha *= 0.4;
 };
 export interface HudSide {
   /** 0 … 1. */
@@ -283,7 +305,7 @@ export interface HudSide {
 }
 /** Bars at the top, the same size on every screen. Seat 0 left, seat 1 right. */
 export function hud(c: Ctx, w: number, sides: readonly HudSide[]) {
-  const u = Math.max(w / 130, Math.min(w / 92, 5));
+  const u = unit(w);
   const bw = Math.min(w * 0.38, 270 * Math.max(1, u / 5));
   sides.forEach((q, i) => {
     const col = SEATS[i]!;

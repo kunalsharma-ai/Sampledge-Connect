@@ -12,6 +12,7 @@ import {
   botWait,
   computerMove,
   replaySolo,
+  scrambleWords,
   seededRandom,
   soloRules,
   versusRules,
@@ -346,5 +347,13 @@ describe('word chain, scramble and Team Sudoku with the computer', () => {
     };
     expect(solve(() => false)).toMatchObject({ won: false, score: 0 });
     expect(solve((k) => k % 2 === 0)).toMatchObject({ won: true, score: 100 });
+  });
+});
+
+describe('words to unscramble', () => {
+  it('there are enough on every level', () => {
+    for (const d of DIFFICULTIES)
+      for (let seed = 0; seed < 20; seed++)
+        expect(new Set(scrambleWords(seed, d, 10)).size, d).toBe(10);
   });
 });

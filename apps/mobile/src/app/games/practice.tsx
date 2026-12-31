@@ -28,7 +28,7 @@ function Practice() {
   if (!isLiveGame(game)) return null;
   return (
     <Screen edges={full ? ['top', 'bottom'] : ['bottom']}>
-      <Stack.Screen options={{ title: `${HUB_GAME_BY_ID[game]!.title}: practice` }} />
+      <Stack.Screen options={{ title: `${HUB_GAME_BY_ID[game]!.title}: play with computer` }} />
       <FullViewBars />
       <ScrollView
         contentContainerStyle={full ? fullContent : { padding: space.lg, gap: space.md }}
@@ -70,7 +70,7 @@ function Practice() {
           />
         </View>
         <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
-          Practice doesn’t count for SampCoins or rankings.
+          Games against the computer don’t count for SampCoins or rankings.
         </Text>
       </ScrollView>
     </Screen>

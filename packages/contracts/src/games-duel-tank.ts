@@ -254,7 +254,8 @@ export const tankarena: DuelRules<TankState> = {
       const ty = o.y + Math.sin(o.a) * o.v * lead - me.y;
       const off = Math.atan2(ty, tx) - me.a;
       const ok = Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.34;
-      const fire = ok && !me.cool && c < 0.12 + smart * 0.8 - (k > 4 && d > 90 ? 0.6 : 0) ? LIVE_BTN.punch : 0;
+      const fire =
+        ok && !me.cool && c < 0.12 + smart * 0.8 - (k > 4 && d > 90 ? 0.6 : 0) ? LIVE_BTN.punch : 0;
       if (d < 30 && !me.mine && c < smart * 0.5) return go(-tx, -ty, LIVE_BTN.bolt);
       // Good ones keep their distance: far enough to step aside.
       if (ok && k > 3 && d < 74) return go(tx * 0.2 - ty, ty * 0.2 + tx, fire);

@@ -159,7 +159,8 @@ export const bladeduel: DuelRules<BladeState> = {
     if (o.act === 'stun' && c < 0.4 + smart) return { x: to, y: 0, b: d < BLADE.reach + 3 ? LIVE_BTN.punch : 0 }; // prettier-ignore
     if (o.act === 'high' && o.at < 8 && near && c < smart) return { x: 0, y: 0, b: LIVE_BTN.guard };
     if (o.act === 'low' && o.at < 15 && near && c < smart) return { x: 0, y: 0, b: o.at < 6 ? LIVE_BTN.punch : LIVE_BTN.jump }; // prettier-ignore
-    if (o.act === 'parry' && o.at < 9 && near && c < smart) return { x: to, y: 0, b: LIVE_BTN.bolt };
+    if (o.act === 'parry' && o.at < 9 && near && c < smart)
+      return { x: to, y: 0, b: LIVE_BTN.bolt };
     // They cut or parried into the air: now.
     const late = { high: 11, low: 18, parry: 15 }[o.act as string];
     if (late && o.at >= late && d < BLADE.reach + 2 && !o.safe && c < smart) return { x: to, y: 0, b: LIVE_BTN.punch }; // prettier-ignore

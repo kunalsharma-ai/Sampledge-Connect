@@ -12,6 +12,9 @@ const API = process.env.API_URL ?? 'http://localhost:8080/api';
 /** The opponents of a test both look for its game, so tests must not run side by side. */
 test.describe.configure({ mode: 'serial', timeout: 150_000 });
 
+const shot = (name: string) =>
+  `${process.env.SHOTS}/${name.toLowerCase().replaceAll(' ', '-')}.png`;
+
 async function person(browser: Browser, name: string, isMobile: boolean): Promise<Page> {
   const email = `demo-${name}-${randomUUID().slice(0, 8)}@example.invalid`.toLowerCase();
   const password = `Demo-${randomUUID()}`;
@@ -730,6 +733,35 @@ test('live games: both play at the same moment, and both see the same end', asyn
   await Promise.all([a, b].map((p) => p.context().close()));
 });
 
+test('Blade Duel: both fight, both see the same clock, and one of them wins', async ({
+  browser,
+  isMobile,
+}) => {
+  const [a, b] = await Promise.all([
+    person(browser, 'Kim', isMobile),
+    person(browser, 'Leo', isMobile),
+  ]);
+  await meet([a, b], 'games', 'bladeduel');
+  await Promise.all([a, b].map((p) => p.getByTestId('live-board').locator('canvas').waitFor()));
+  if (isMobile) await expect(a.getByRole('button', { name: 'High cut' })).toBeVisible();
+  for (const p of [a, b])
+    expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThan(
+      2,
+    );
+  // One walks up and cuts, the other only stands there.
+  const won = a.getByTestId('match-after');
+  const left = (await a.locator('.gb-live-bar .who').first().innerText()).includes('You');
+  await a.keyboard.down(left ? 'd' : 'a');
+  for (let i = 0; i < 400 && !(await won.count()); i++) {
+    await a.keyboard.press(i % 3 ? 'j' : 'k');
+    await a.waitForTimeout(150);
+  }
+  await Promise.all([a, b].map((p) => p.getByTestId('match-after').waitFor()));
+  await expect(a.getByText('You won!')).toBeVisible();
+  await expect(b.getByText('You won!')).toHaveCount(0);
+  await Promise.all([a, b].map((p) => p.context().close()));
+});
+
 test('Puck Clash: the table works for both, and who leaves loses', async ({
   browser,
   isMobile,
@@ -752,27 +784,79 @@ test('Puck Clash: the table works for both, and who leaves loses', async ({
   await Promise.all([a, b].map((p) => p.context().close()));
 });
 
-test('a live game can be practised against the computer first', async ({ browser, isMobile }) => {
+test('every live game can be played with the computer', async ({ browser, isMobile }) => {
   const a = await person(browser, 'Mia', isMobile);
   const later = a.getByTestId('push-prompt').getByRole('button', { name: 'Not now' });
   await a.addLocatorHandler(later, () => later.click({ timeout: 3000 }).catch(() => undefined), {
     noWaitAfter: true,
   });
-  await a.goto('/app?s=games');
-  const way = a.getByTestId('way-practice');
-  await a
-    .getByPlaceholder(/search/i)
-    .first()
-    .fill('Puck Clash');
-  await a
-    .getByRole('button', { name: /Puck Clash/ })
-    .first()
-    .click();
-  await way.click();
-  const board = a.getByTestId('live-practice');
-  await expect(board.locator('.t')).toHaveText(/^1:5\d$/, { timeout: 15_000 });
-  // Arrow keys reach the board, although it is in a dialog.
-  await a.keyboard.press('ArrowUp');
+  for (const [game, clock] of [
+    ['Puck Clash', /^1:5\d$/],
+    ['Tag Titans', /^\d:\d\d$/],
+    ['Blade Duel', /^\d:\d\d$/],
+    ['Wizard Clash', /^\d:\d\d$/],
+    ['Tank Arena', /^\d:\d\d$/],
+    ['Sky Joust', /^\d:\d\d$/],
+    ['Fort Fight', /^\d:\d\d$/],
+    ['Monster Mash', /^\d:\d\d$/],
+    ['Dodge Storm', /^\d:\d\d$/],
+  ] as const) {
+    await a.goto('/app?s=games');
+    await a
+      .getByPlaceholder(/search/i)
+      .first()
+      .fill(game);
+    await a
+      .getByRole('button', { name: new RegExp(game) })
+      .first()
+      .click();
+    if (process.env.SHOTS)
+      await a.waitForTimeout(700).then(() => a.screenshot({ path: shot(`detail-${game}`) }));
+    await a.getByTestId('way-practice').click();
+    const board = a.getByTestId('live-practice');
+    await expect(board.locator('.t')).toHaveText(clock, { timeout: 15_000 });
+    // It moves.
+    const at = await board.locator('.t').innerText();
+    await expect(board.locator('.t')).not.toHaveText(at, { timeout: 15_000 });
+    // Arrow keys reach the board, although it is in a dialog.
+    await a.keyboard.press('ArrowUp');
+    if (process.env.SHOTS)
+      await a.waitForTimeout(3000).then(() => a.screenshot({ path: shot(`play-${game}`) }));
+  }
+  await a.context().close();
+});
+
+test('Word chain, Scramble battle and Team Sudoku have a computer with six levels', async ({
+  browser,
+  isMobile,
+}) => {
+  const a = await person(browser, 'Nia', isMobile);
+  const later = a.getByTestId('push-prompt').getByRole('button', { name: 'Not now' });
+  await a.addLocatorHandler(later, () => later.click({ timeout: 3000 }).catch(() => undefined), {
+    noWaitAfter: true,
+  });
+  for (const game of ['Word chain', 'Scramble battle', 'Team Sudoku']) {
+    await a.goto('/app?s=games');
+    await a
+      .getByPlaceholder(/search/i)
+      .first()
+      .fill(game);
+    await a
+      .getByRole('button', { name: new RegExp(game, 'i') })
+      .first()
+      .click();
+    await a.getByTestId('way-computer').click();
+    const levels = a.getByTestId('computer-levels');
+    await levels.getByRole('radio', { name: /Impossible/ }).click();
+    if (process.env.SHOTS) await a.screenshot({ path: shot(`levels-${game}`) });
+    await a.getByTestId('computer-start').click();
+    await expect(a.getByText(/Vs computer · Impossible/)).toBeVisible();
+    // The computer takes its part by itself.
+    if (game === 'Scramble battle' || game === 'Team Sudoku')
+      await expect(a.getByText(/Computer/).first()).toBeVisible();
+    if (process.env.SHOTS)
+      await a.waitForTimeout(6000).then(() => a.screenshot({ path: shot(`solo-${game}`) }));
+  }
   await a.context().close();
 });
 

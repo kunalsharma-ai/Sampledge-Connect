@@ -5,11 +5,11 @@
 import { LIVE_BTN, LIVE_HZ, NO_PAD, chance, clamp, fx, sec, type LiveInput, type LivePad } from './games-live-base.js'; // prettier-ignore
 import { BTN_MORE, EVERY, REST, apart, better, drop, duelStart, endRound, gate, less, type DuelRules, type DuelState } from './games-duel-kit.js'; // prettier-ignore
 
-export const TAG = { w: 220, body: 9, hp: 80, en: 100, time: sec(110), cool: 170 } as const;
+export const TAG = { w: 220, body: 11, hp: 80, en: 100, time: sec(110), cool: 170 } as const;
 /** Volt, Boulder. */
 export const PAIR = [
-  { name: 'Volt', v: 92, dmg: 6, reach: 25, jab: 18, cost: 35, soak: 1 },
-  { name: 'Boulder', v: 63, dmg: 9, reach: 27, jab: 25, cost: 45, soak: 0.78 },
+  { name: 'Volt', v: 92, dmg: 6, reach: 28, jab: 18, cost: 35, soak: 1 },
+  { name: 'Boulder', v: 63, dmg: 9, reach: 30, jab: 25, cost: 45, soak: 0.78 },
 ] as const;
 export type TagAct = 'idle' | 'jab' | 'power' | 'hurt' | 'broken' | 'down' | 'enter';
 const LASTS = { idle: 0, jab: 0, power: 34, hurt: 14, broken: 44, down: 46, enter: 20 } as const;

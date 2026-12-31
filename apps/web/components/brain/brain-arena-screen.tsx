@@ -850,7 +850,7 @@ function GamePage({
               game={anyGameById(g.id)!}
               difficulty={level}
               onFriends={() => setChallenge(true)}
-              onComputer={() => onComputer(level, variant)}
+              onComputer={(l) => onComputer(l, variant)}
               onRoom={onRoom}
             />
           )}

@@ -231,3 +231,13 @@ container running four matrices at once.
 | hard       | 24-0-0 (100%)                  | 17-1-6 (73%)                     | 0 ms      | 19 ms   | 0                   | 0           |
 | expert     | 24-0-0 (100%)                  | 21-0-3 (88%)                     | 2 ms      | 87 ms   | 0                   | 0           |
 | impossible | 24-0-0 (100%)                  | 21-2-1 (92%)                     | 8 ms      | 409 ms  | 0                   | 0           |
+
+## Word chain, Scramble battle, Team Sudoku and the live games (31 Dec 2026)
+
+- **Word chain** and **Scramble battle** have a computer rival, **Team Sudoku** a computer partner: you
+  win together, and only when at least a fifth of the squares are yours.
+- `botWait(state, seed, now)` is how long the computer thinks. In games with a clock it depends on the
+  level, so a weak computer is also a slow one.
+- The live games (docs/games-live.md, docs/games-duels.md) have the same six levels, on the device alone.
+- Sketch, Two truths, Guess the colleague and This or that have no computer: they live from what
+  people themselves write, draw or choose.

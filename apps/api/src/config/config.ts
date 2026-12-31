@@ -35,6 +35,11 @@ const EnvSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  /**
+   * How many live games (Robo Ring, Blade Duel …) may run at the same time, everywhere together.
+   * Beyond it no new one starts (docs/games-live.md, "Load"). The default needs no setting.
+   */
+  LIVE_GAMES_MAX: z.coerce.number().int().min(1).max(5000).default(80),
   /** HMAC key for signed download URLs (32+ chars). Required in production. */
   FILES_URL_SECRET: z.string().min(32).optional(),
   /**

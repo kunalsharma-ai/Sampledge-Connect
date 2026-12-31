@@ -4407,6 +4407,9 @@ export function anyGameById(id: string): HubGame | undefined {
   return HUB_GAME_BY_ID[id] ?? (brainGame(id) as HubGame | null) ?? undefined;
 }
 
+/** Has the six levels: of the game, or of the computer in a live game. */
+export const hasLevels = (g: HubGame): boolean => g.difficulty || g.room === 'live';
+
 export function hubGameTitle(id: string): string {
   return HUB_GAME_BY_ID[id]?.title ?? brainGame(id)?.title ?? id;
 }

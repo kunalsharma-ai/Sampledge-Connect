@@ -665,10 +665,12 @@ export interface ScrambleState {
 }
 export function scrambleWords(seed: number, difficulty: Difficulty, count: number): string[] {
   const [lo, hi] = pick(difficulty, [3, 5], [4, 6], [6, 8], [8, 12], [10, 13], [12, 20]);
-  return shuffle(
-    [...new Set(SCRAMBLE_WORDS)].filter((w) => w.length >= lo && w.length <= hi),
-    seededRandom(seed),
-  ).slice(0, count);
+  const all = [...new Set(SCRAMBLE_WORDS)];
+  let pool = all.filter((w) => w.length >= lo && w.length <= hi);
+  // Too few that long: the longest there are, so that every level has a full game.
+  if (pool.length < count * 2)
+    pool = all.sort((a, b) => b.length - a.length || (a < b ? -1 : 1)).slice(0, count * 4);
+  return shuffle(pool, seededRandom(seed)).slice(0, count);
 }
 const scramble: SoloRules<ScrambleState> = {
   create(seed, difficulty) {

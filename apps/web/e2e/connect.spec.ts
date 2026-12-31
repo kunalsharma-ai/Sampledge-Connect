@@ -1246,6 +1246,8 @@ for (const [game, clock] of [
   ['puckclash', /^1:5\d$/],
   ['gridrivals', 'Lap 1 of 3'],
   ['lastbot', /^0:\d\d$/],
+  ['tagtitans', /^\d:\d\d$/],
+  ['tankarena', /^\d:\d\d$/],
 ] as const)
   test(`members play a live game against each other: ${game}`, async ({ browser }) => {
     const [a, b] = await Promise.all([enter(browser, 'Ana'), enter(browser, 'Bo')]);

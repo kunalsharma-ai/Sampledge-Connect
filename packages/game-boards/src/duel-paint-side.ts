@@ -13,7 +13,7 @@ import {
 } from '@sampledge/contracts';
 import type { Ctx } from './kit.js';
 import { SEATS, ball, round, type LivePaint, type PaintOptions } from './live-paint.js';
-import { Backdrop, INK, Show, TAU, cloud, down, ease, face, glow, hud, limb, mix, oval, person, shape, some, stride, you, type Look, type P2, type Pose } from './duel-art.js'; // prettier-ignore
+import { Backdrop, INK, Show, TAU, cloud, down, ease, face, glow, hud, limb, mix, oval, pale, person, shape, some, stride, you, type Look, type P2, type Pose } from './duel-art.js'; // prettier-ignore
 
 const same = (x: number, y: number) => ({ x, y });
 type Seat = (typeof SEATS)[number];
@@ -233,7 +233,7 @@ export function tagPaint(o: PaintOptions): LivePaint {
     draw(c, w, h, sim, dt, time) {
       const s = sim as TagState;
       const [a, b] = s.p as [TagSide, TagSide];
-      const cam = show.follow(a.x, b.x, TAG.w + 24, o.narrow ? 112 : 140, o.narrow ? 74 : 92, dt);
+      const cam = show.follow(a.x, b.x, TAG.w + 24, o.narrow ? 128 : 174, o.narrow ? 88 : 116, dt);
       const [jx, jy] = show.jolt(dt, time);
       const k = w / cam.w;
       const floor = h * 0.8;
@@ -348,7 +348,7 @@ export function tagPaint(o: PaintOptions): LivePaint {
         oval(c, r.x, 1, (r.a ? 14 : 11) - Math.min(6, r.y / 9), 2.6, 'rgba(67,20,7,.35)');
         c.save();
         c.translate(r.x, -r.y);
-        if (r.safe && r.act !== 'down') c.globalAlpha = 0.65 + 0.3 * Math.sin(time / 40);
+        if (r.safe && r.act !== 'down') pale(c, time, o.calm());
         fighter(c, r, i, time, winner === i && r.act === 'idle');
         c.restore();
         if (r.act === 'power' && !r.a && r.at > 4 && r.at < 25 && dt && !o.calm())
@@ -368,7 +368,7 @@ export function tagPaint(o: PaintOptions): LivePaint {
       }
       g.draw(c, dt, 130);
       const me = s.p[o.seat]!;
-      you(c, me.x, -me.y - (me.a ? 57 : 53), 0.85, time, o.seat);
+      you(c, me.x, -me.y - (me.a ? 57 : 53), 0.85, time, o.seat, 17);
       c.restore();
       hud(
         c,
@@ -565,7 +565,14 @@ export function bladePaint(o: PaintOptions): LivePaint {
     draw(c, w, h, sim, dt, time) {
       const s = sim as BladeState;
       const [a, b] = s.p as [Blader, Blader];
-      const cam = show.follow(a.x, b.x, BLADE.w + 26, o.narrow ? 108 : 138, o.narrow ? 72 : 92, dt);
+      const cam = show.follow(
+        a.x,
+        b.x,
+        BLADE.w + 26,
+        o.narrow ? 126 : 172,
+        o.narrow ? 86 : 116,
+        dt,
+      );
       const [jx, jy] = show.jolt(dt, time);
       const k = w / cam.w;
       const floor = h * 0.82;
@@ -658,7 +665,7 @@ export function bladePaint(o: PaintOptions): LivePaint {
         c.translate(r.x, 0);
         c.scale(r.f, 1);
         if (r.act === 'dash') c.globalAlpha = 0.6;
-        else if (r.safe && r.act !== 'down') c.globalAlpha = 0.7 + 0.3 * Math.sin(time / 38);
+        else if (r.safe && r.act !== 'down') pale(c, time, o.calm());
         if (r.act === 'down') {
           c.translate(0, -5 * ease(r.at / 12));
           c.rotate(-1.5 * ease(r.at / 12));
@@ -1004,7 +1011,7 @@ export function monsterPaint(o: PaintOptions): LivePaint {
     draw(c, w, h, sim, dt, time) {
       const s = sim as MonState;
       const [a, b] = s.p as [Monster, Monster];
-      const cam = show.follow(a.x, b.x, MON.w + 10, o.narrow ? 146 : 178, o.narrow ? 100 : 122, dt);
+      const cam = show.follow(a.x, b.x, MON.w + 10, o.narrow ? 158 : 208, o.narrow ? 110 : 140, dt);
       const [jx, jy] = show.jolt(dt, time);
       const k = w / cam.w;
       const floor = h * 0.84;
@@ -1076,7 +1083,7 @@ export function monsterPaint(o: PaintOptions): LivePaint {
         oval(c, r.x, 2, 21, 3.4, 'rgba(15,23,42,.3)');
         c.save();
         c.translate(r.x, -r.y);
-        if (r.safe && r.act !== 'down') c.globalAlpha = 0.65 + 0.3 * Math.sin(time / 40);
+        if (r.safe && r.act !== 'down') pale(c, time, o.calm());
         monster(c, r, i, time, winner === i && r.act === 'idle');
         if (r.has || (r.act === 'lift' && r.at > 4)) {
           const t = r.act === 'lift' ? ease(r.at / 20) : 1;
