@@ -146,6 +146,17 @@ describe('Temporary messages', () => {
     });
     expect(JSON.stringify(search.body)).not.toContain(m.messageId);
 
+    // A downloaded chat says what it was, never what was in it.
+    const out = await fetch(`${h.url}/v1/conversations/${dm.conversationId}/export`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${ravi.accessToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ format: 'txt' }),
+    });
+    const text = await out.text();
+    expect(text).toContain('View once photo');
+    expect(text).not.toContain('guess where');
+    expect(text).not.toContain('beach.jpg');
+
     // Ravi opens it: content + a link that works during the session only.
     const v = await view(ravi, m.messageId);
     expect(v.status).toBe(200);

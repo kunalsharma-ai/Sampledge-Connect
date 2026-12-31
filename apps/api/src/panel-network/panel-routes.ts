@@ -256,7 +256,7 @@ const ROUTES: PanelRoute[] = [
 
   // Messages between two connected people: words, reactions, stickers, greeting cards, polls and
   // games. Files sent before they were taken out can still be opened; there is no way to add one.
-  // No groups, scheduled messages or exports. A theme "for both" is never a picture, and there is
+  // No groups or scheduled messages. Each of the two can download the chat. A theme "for both" is never a picture, and there is
   // no route for a shared background, which would be one.
   { methods: 'GET POST', path: '/v1/conversations', section: 'messages' },
   { methods: READ, path: '/v1/conversations/deleted', section: 'messages' },
@@ -266,6 +266,7 @@ const ROUTES: PanelRoute[] = [
   { methods: READ, path: '/v1/conversations/my-archive/search', section: 'messages' },
   { methods: 'POST', path: '/v1/conversations/my-favourites', section: 'messages' },
   { methods: READ, path: '/v1/conversations/:id', section: 'messages' },
+  { methods: 'GET POST', path: '/v1/conversations/:id/export', section: 'messages' },
   { methods: 'GET POST', path: '/v1/conversations/:id/messages', section: 'messages' },
   { methods: 'POST', path: '/v1/conversations/:id/clear', section: 'messages' },
   { methods: 'POST', path: '/v1/conversations/:id/delete-for-me', section: 'messages' },

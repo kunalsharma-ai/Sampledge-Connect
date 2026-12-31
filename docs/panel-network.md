@@ -134,6 +134,8 @@ When a feature changes what others can see or do, change the text with it. The s
 - **Files:** 1 MB for every upload, refused before the bytes are read. MADP can lower it. The exception is a status (10 MB).
   In Jobs only a company's logo can be uploaded (1 MB), no CV and no document.
   Types, programs and malware: [file sharing](file-sharing.md) and [security](security.md).
+- **No plans:** `PANEL_FEATURES` is all a member has, without limits, also for somebody's own account opened inside a
+  panel. A route in `panel-routes.ts` needs its feature there too; a test compares the two.
 - **No calls:** no route, no menu entry (`calls.*` is off and hidden).
 - **Teens:** games against the computer, the support team and settings. No people, messages, uploads, presence or live
   connection, and nobody finds them. MADP can give less, never more.

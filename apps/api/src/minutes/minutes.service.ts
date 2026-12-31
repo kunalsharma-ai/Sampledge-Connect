@@ -15,6 +15,8 @@ import {
   documentFileName,
   formatCallDuration,
   languageLabel,
+  temporaryLabel,
+  temporaryOf,
   tenantCan,
   uuidv7,
   type CallMinutesResponse,
@@ -48,6 +50,9 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { AiService } from '../ai/ai.service.js';
 import { TranscriptsService } from '../ai/transcripts.service.js';
+import { hiddenFor, isDue } from '../messages/visibility.js';
+import { shownFileName } from '../messages/message.mapper.js';
+import { NetworkTenant } from '../network/network-tenant.js';
 import type { Member, TranscriptLine } from '../ai/engine.js';
 import { BrandingService } from '../branding/branding.service.js';
 import {
@@ -95,6 +100,7 @@ export class MinutesService {
     private readonly audit: AuditService,
     private readonly realtime: RealtimePublisher,
     private readonly rateLimit: RateLimitService,
+    private readonly network: NetworkTenant,
   ) {}
 
   // ---------- organization settings ----------
@@ -886,13 +892,16 @@ export class MinutesService {
   async exportAccess(ctx: TenantContext, conversationId: string): Promise<ChatExportAccess> {
     const loaded = await this.conversations.authorize(ctx, conversationId, 'conversation.read');
     const { chatExport: policy } = await this.settings(ctx.tenantId);
-    const allowed = canExportChat(policy, ctx.role, loaded.membership?.role ?? null);
+    // Everybody in the SampConnect Network has the role `guest` there, but is no guest in their
+    // own chats.
+    const network = await this.network.isNetwork(ctx.tenantId);
+    const allowed = canExportChat(policy, ctx.role, loaded.membership?.role ?? null, network);
     return {
       allowed,
       policy,
       reason: allowed
         ? null
-        : ctx.role === 'guest'
+        : ctx.role === 'guest' && !network
           ? 'Guests can’t export conversations.'
           : policy === 'off'
             ? 'Your organization has turned chat export off.'
@@ -923,11 +932,17 @@ export class MinutesService {
     };
     if (from || to)
       filter.createdAt = { ...(from ? { $gte: from } : {}), ...(to ? { $lte: to } : {}) };
-    const docs = await t.messages
+    const found = await t.messages
       .find(filter as never, { sort: { serverSequence: 1 }, limit: CHAT_EXPORT_MAX_MESSAGES + 1 })
       .toArray();
-    const truncated = docs.length > CHAT_EXPORT_MAX_MESSAGES;
-    if (truncated) docs.length = CHAT_EXPORT_MAX_MESSAGES;
+    const truncated = found.length > CHAT_EXPORT_MAX_MESSAGES;
+    if (truncated) found.length = CHAT_EXPORT_MAX_MESSAGES;
+    // Only what this person sees in the chat: not what they deleted or cleared for themselves, nor
+    // what has disappeared. A temporary message stays sealed: its kind, never its content.
+    const hidden = await hiddenFor(t, ctx.userId, found);
+    const docs = found
+      .filter((d) => !hidden.has(d._id) && !isDue(d))
+      .map((d) => (temporaryOf(d) && !d.deletedAt ? { ...d, attachments: [] } : d));
     const names = await this.senderNames(ctx.tenantId, docs);
     const heard = req.includeTranscripts
       ? await this.transcripts.textsForMessages(
@@ -946,7 +961,9 @@ export class MinutesService {
       edited: !!m.editedAt && !m.deletedAt,
       files: m.deletedAt
         ? []
-        : (m.attachments ?? []).map((a) => (a.deletedAt ? `${a.fileName} (deleted)` : a.fileName)),
+        : (m.attachments ?? []).map((a) =>
+            a.deletedAt ? `${shownFileName(a)} (deleted)` : shownFileName(a),
+          ),
       transcript: heard.get(m._id) ?? null,
     }));
     const memberCount = (await this.conversations.memberIds(ctx.tenantId, conversationId)).length;
@@ -1037,6 +1054,8 @@ const KIND_LABEL: Record<string, string> = {
 
 /** Readable text for system messages (call cards, recordings, minutes); user text as is. */
 function systemText(m: MessageDoc): string {
+  const temporary = temporaryOf(m);
+  if (temporary) return temporaryLabel(temporary);
   if (m.messageType !== 'system') return m.content.text;
   const meta = (m.metadata ?? {}) as {
     call?: { media?: string; status?: string; durationSec?: number | null };

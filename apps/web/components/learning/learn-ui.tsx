@@ -38,6 +38,7 @@ import {
   Sprout,
   Star,
   Telescope,
+  Thermometer,
   UsersRound,
   Utensils,
   Waves,
@@ -50,6 +51,8 @@ import {
   LEARN_FIELDS,
   LEARN_KINDS,
   LEARN_SUBJECTS,
+  CLIMATE_THINGS,
+  GALAXY_THINGS,
   MOUNTAIN_MAKINGS,
   MOUNTAIN_PLACES,
   MOUNTAIN_STOPS,
@@ -99,6 +102,18 @@ const MOUNTAIN_ROWS: SearchRow[] = [
   ...MOUNTAIN_MAKINGS.map((m): SearchRow => [`make:${m.id}`, m.name, 'mountains', 'How mountains are made', m.text]), // prettier-ignore
 ];
 
+/** And for Galaxy Explorer. */
+const GALAXY_ROWS: SearchRow[] = [
+  ['', 'Galaxy Explorer', 'galaxy', 'Galaxies, nebulae, stars and black holes in 3D', ''],
+  ...GALAXY_THINGS.map((t): SearchRow => [t.id, t.name, 'galaxy', t.kind, t.text]),
+];
+
+/** And for Climate Explorer. */
+const CLIMATE_ROWS: SearchRow[] = [
+  ['', 'Climate Explorer', 'climate', 'Warming, ice, seasons, rising seas and storms in 3D', ''],
+  ...CLIMATE_THINGS.map((t): SearchRow => [t.id, t.name, 'climate', t.kind, t.text]),
+];
+
 /** Each category's sign (docs/learning-hub.md → Design). */
 export const MODULE_ICON: Record<LearnModuleId, LucideIcon> = {
   'sub-science': Atom,
@@ -141,6 +156,8 @@ export const MODULE_ICON: Record<LearnModuleId, LucideIcon> = {
   space: Telescope,
   nature: Leaf,
   inventions: Lightbulb,
+  galaxy: Telescope,
+  climate: Thermometer,
   facts: Sparkles,
   challenges: Gamepad2,
   daily: CalendarDays,
@@ -230,6 +247,8 @@ export function LearnSearch({
   const solar = categories.some((c) => c.id === 'solar' && c.on);
   const ocean = categories.some((c) => c.id === 'ocean' && c.on);
   const mountains = categories.some((c) => c.id === 'mountains' && c.on);
+  const galaxy = categories.some((c) => c.id === 'galaxy' && c.on);
+  const climate = categories.some((c) => c.id === 'climate' && c.on);
   const rows = React.useMemo(() => {
     const names = new Map(categories.filter((c) => c.on && c.group === 'subjects').map((c) => [c.id, c.label])); // prettier-ignore
     const lessons = [...(taught?.reads ?? []), ...(taught?.facts ?? [])];
@@ -239,9 +258,11 @@ export function LearnSearch({
       ...(solar ? SOLAR_ROWS : []),
       ...(ocean ? OCEAN_ROWS : []),
       ...(mountains ? MOUNTAIN_ROWS : []),
+      ...(galaxy ? GALAXY_ROWS : []),
+      ...(climate ? CLIMATE_ROWS : []),
       ...(loaded ?? []),
     ];
-  }, [categories, solar, ocean, mountains, loaded, taught]);
+  }, [categories, solar, ocean, mountains, galaxy, climate, loaded, taught]);
   const hits = React.useMemo<Hit[]>(() => {
     const places = found?.hits ?? [];
     const things = onThing ? findThings(rows, slow) : [];
@@ -468,6 +489,8 @@ function HitRow({ hit }: { hit: Hit }) {
                   : shelf === 'solar' ||
                       shelf === 'ocean' ||
                       shelf === 'mountains' ||
+                      shelf === 'galaxy' ||
+                      shelf === 'climate' ||
                       shelf === 'subject'
                     ? kind
                     : (LEARN_KINDS[shelf][kind]?.[0] ?? '')

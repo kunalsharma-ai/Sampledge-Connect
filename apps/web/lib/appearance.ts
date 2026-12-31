@@ -8,12 +8,15 @@ import {
 import { useTheme, type AppearanceChoice } from '@sampledge/ui';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
+import { isConnect } from './connect-mode';
 import { useEngine, useEngineChange } from './engine';
 import { useOrgBranding } from './org-branding';
 
 const ACTION_KEY = 'my-appearance';
 /** When a look was last chosen on this page (shared by every screen that uses the hook). */
 const lastChoice = { at: 0 };
+/** A refused look was already sent again since the page opened. */
+let resent = false;
 
 /**
  * Your app appearance, synced to the account: palette and light/dark from the header, and the
@@ -54,7 +57,15 @@ export function useAppearance() {
   const refresh = React.useCallback(async () => {
     try {
       // A change still waiting in the queue wins over the server's older copy.
-      if (await db.actions.get(ACTION_KEY)) return;
+      const waiting = await db.actions.get(ACTION_KEY);
+      if (waiting) {
+        // One that was refused is sent once more: a panel has no Sync Center to do it from.
+        if (waiting.state === 'failed' && isConnect() && !resent) {
+          resent = true;
+          await engine.retryAction(ACTION_KEY);
+        }
+        return;
+      }
       // A look picked on the sign-in screen is sent to the account instead.
       if (takeUnsynced()) {
         chooseRef.current?.({});
@@ -71,7 +82,7 @@ export function useAppearance() {
     } catch {
       /* offline: keep this device's choice */
     }
-  }, [apply, db, getAccessToken]);
+  }, [apply, db, engine, getAccessToken]);
 
   React.useEffect(() => {
     if (online) void refresh();
