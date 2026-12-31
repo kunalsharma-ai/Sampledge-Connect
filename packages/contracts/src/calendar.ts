@@ -155,7 +155,7 @@ export const UpdateCalendarEventSchema = CalendarFieldsInputSchema;
 
 // ---------- busy blocks ----------
 
-export const CALENDAR_BLOCK_SOURCES = ['manual', 'sampforce', 'feed'] as const;
+export const CALENDAR_BLOCK_SOURCES = ['manual', 'sampforce', 'feed', 'business'] as const;
 
 export const CalendarBlockSchema = z.object({
   blockId: ServerIdSchema,

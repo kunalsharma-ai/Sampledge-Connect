@@ -7,15 +7,16 @@ import {
   fromMinor,
   shopMoney,
   toMinor,
+  type CrmContact,
   type OrderRow,
   type OrderStatus,
   type PaymentState,
   type Product,
   type ShopHome,
 } from '@sampledge/contracts';
-import { Badge, Button, Dialog, DialogContent, Input, StateView, cn } from '@sampledge/ui';
+import { Badge, Button, Dialog, DialogContent, Field, Input, StateView, cn } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
-import { useBusinessChange } from '@/lib/business';
+import { useBusinessApi, useBusinessChange } from '@/lib/business';
 import { shopError, useShopApi } from '@/lib/shop';
 
 /** Small parts the Catalogue, Orders, CRM and Business Inbox share (docs/shop.md). */
@@ -272,5 +273,129 @@ export function SureButton({
     >
       {asked ? sure : children}
     </Button>
+  );
+}
+
+export function Ask({
+  title,
+  description,
+  button,
+  danger,
+  disabled,
+  onClose,
+  onGo,
+  children,
+}: {
+  title: string;
+  description: string;
+  button: string;
+  danger?: boolean;
+  disabled?: boolean;
+  onClose: () => void;
+  onGo: () => Promise<void>;
+  children: React.ReactNode;
+}) {
+  const [error, setError] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  return (
+    <Dialog open onOpenChange={(x) => !x && onClose()}>
+      <DialogContent title={title} description={description}>
+        <form
+          className="space-y-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            setError(null);
+            try {
+              await onGo();
+            } catch (err) {
+              setError(shopError(err));
+              setBusy(false);
+            }
+          }}
+        >
+          {children}
+          {error ? (
+            <p role="alert" className="text-label text-danger">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Not now
+            </Button>
+            <Button
+              type="submit"
+              disabled={busy || disabled}
+              variant={danger ? 'danger' : 'primary'}
+            >
+              {button}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Somebody from the CRM, for people who have it. */
+export function CustomerPicker({ onPick }: { onPick: (c: CrmContact) => void }) {
+  const api = useBusinessApi();
+  const [q, setQ] = React.useState('');
+  const [found, setFound] = React.useState<CrmContact[]>([]);
+  const [off, setOff] = React.useState(false);
+  React.useEffect(() => {
+    api.me().then(
+      (m) => setOff(!m.modules.includes('crm')),
+      () => setOff(true),
+    );
+  }, [api]);
+  React.useEffect(() => {
+    if (off || q.trim().length < 2) return setFound([]);
+    let on = true;
+    const t = setTimeout(
+      () =>
+        void api.contacts({ q: q.trim(), limit: 6 }).then(
+          (r) => on && setFound(r.items.slice(0, 6)),
+          () => undefined,
+        ),
+      250,
+    );
+    return () => {
+      on = false;
+      clearTimeout(t);
+    };
+  }, [api, q, off]);
+  if (off) return null;
+  return (
+    <Field label="From the CRM" htmlFor="n-crm" hint="Optional: fills in the customer.">
+      <Input
+        id="n-crm"
+        value={q}
+        placeholder="Name, email or phone"
+        onChange={(e) => setQ(e.target.value)}
+      />
+      {found.length ? (
+        <ul className="mt-1 rounded-lg border border-border bg-surface">
+          {found.map((x) => (
+            <li key={x.id}>
+              <button
+                type="button"
+                className="w-full px-3 py-2 text-start text-label text-text hover:bg-surface-raised"
+                onClick={() => {
+                  onPick(x);
+                  setQ('');
+                }}
+              >
+                {x.name}
+                <span className="ms-2 text-meta text-text-subtle">
+                  {x.emails[0] ?? x.phones[0] ?? ''}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </Field>
   );
 }

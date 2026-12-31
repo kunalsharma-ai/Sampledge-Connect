@@ -137,7 +137,7 @@ export function CalendarScreen({
     setView('day');
   };
   const onBlock = (b: CalendarBlock) => {
-    if (b.source === 'sampforce') return;
+    if (b.source === 'sampforce' || b.source === 'business') return;
     if (window.confirm(`Remove the block “${b.title}”?`))
       void api.deleteBlock(b.blockId).then(
         () => refresh(),

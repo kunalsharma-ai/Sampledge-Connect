@@ -35,6 +35,7 @@ import { EmptyIcon } from '../../components/AnimatedLogo';
 
 /** The other Business sections, by name: one row that scrolls, however many there are. */
 const SECTIONS = [
+  { module: 'bookings', label: 'Bookings', path: '/business/bookings' },
   { module: 'orders', label: 'Orders', path: '/business/orders' },
   { module: 'catalog', label: 'Catalogue & Shop', path: '/business/catalog' },
   { module: 'broadcasts', label: 'Broadcasts', path: '/business/broadcasts' },

@@ -79,6 +79,7 @@ const BUSINESS: Nav[] = [
   ['webchat', 'Website Chat', 'app-window', 'globe-spin', 'globe'],
   ['crm', 'CRM & Leads', 'handshake', 'handshake-deal', 'people-circle'],
   ['orders', 'Orders', 'package-check', 'gift-open', 'cube'],
+  ['bookings', 'Bookings', 'calendar-check', 'calendar-flip', 'calendar-number'],
   ['catalog', 'Catalogue & Shop', 'shopping-bag', 'shop-front', 'bag-handle'],
   ['campaigns', 'Campaigns', 'target', 'target-hit', 'flag'],
   ['broadcasts', 'Broadcasts', 'megaphone', 'megaphone-live', 'megaphone'],

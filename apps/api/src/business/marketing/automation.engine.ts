@@ -10,6 +10,7 @@ import {
   CONNECTOR_CATALOG,
   LIFECYCLE_LABELS,
   SKIP_LABELS,
+  BOOKING_STEP_LABELS,
   ORDER_STATUS_LABELS,
   TRIGGER_LABELS,
   WAIT_FOR_LABELS,
@@ -26,6 +27,7 @@ import {
   type Condition,
   type LifecycleStage,
   type LogOutcome,
+  type BookingStep,
   type OrderStatus,
   type SkipReason,
   type WaitFor,
@@ -230,7 +232,10 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
         );
       case 'order_placed':
       case 'order_paid':
+      case 'booking_made':
         return true;
+      case 'booking_status':
+        return !t.bookingStatus || t.bookingStatus === e.bookingStatus;
       case 'order_status':
         return !t.orderStatus || t.orderStatus === e.orderStatus;
       case 'replied':
@@ -261,6 +266,10 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
         return `${e.order} was placed`;
       case 'order_paid':
         return `${e.order} was paid`;
+      case 'booking_made':
+        return `${e.booking} was made`;
+      case 'booking_status':
+        return `${e.booking}: ${BOOKING_STEP_LABELS[e.bookingStatus as BookingStep].toLowerCase()}`;
       case 'order_status':
         return `${e.order}: ${ORDER_STATUS_LABELS[e.orderStatus as OrderStatus].toLowerCase()}`;
       case 'wrote':
@@ -1391,7 +1400,7 @@ export class AutomationEngine implements OnModuleInit, OnApplicationShutdown {
         const suffixes = dateFrom(day, tz, w.trigger.daysBefore);
         ids = (
           await t.crm_contacts
-            .find({ [field]: { $type: 'string', $regex: `(${suffixes.join('|')})$` } } as never, {
+            .find({ [field]: { $gt: '', $regex: `(${suffixes.join('|')})$` } } as never, {
               projection: { _id: 1 },
             })
             .toArray()

@@ -74,8 +74,8 @@ export const HUB_CATEGORIES: Record<'work' | 'social' | 'business', readonly Hub
     {
       id: 'sell',
       title: 'Sell',
-      hint: 'Your shop and the orders from it',
-      keys: ['orders', 'catalog'],
+      hint: 'Your shop, orders and bookings',
+      keys: ['bookings', 'orders', 'catalog'],
     },
     {
       id: 'reach',

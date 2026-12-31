@@ -9,6 +9,7 @@ import {
   type LifecycleStage,
 } from './business.js';
 import { ORDER_STATUSES, ORDER_STATUS_LABELS } from './shop.js';
+import { BOOKING_STEPS, BOOKING_STEP_LABELS } from './service-bookings.js';
 import { BROADCAST_CHANNELS, CHANNEL_GUIDES, type BroadcastChannel } from './marketing.js';
 
 /**
@@ -40,6 +41,8 @@ export const WORKFLOW_TRIGGERS = [
   'order_placed',
   'order_status',
   'order_paid',
+  'booking_made',
+  'booking_status',
   'message_sent',
   'answered',
   'finished',
@@ -109,6 +112,14 @@ export const TRIGGER_LABELS: Record<WorkflowTriggerType, { label: string; hint: 
     hint: 'It is confirmed, on the way, completed or cancelled',
   },
   order_paid: { label: 'An order is paid', hint: 'The whole amount was received' },
+  booking_made: {
+    label: 'Somebody books',
+    hint: 'On your booking page, or written down by your team',
+  },
+  booking_status: {
+    label: 'A booking changes',
+    hint: 'It is confirmed, done, cancelled, or the customer did not come',
+  },
   message_sent: {
     label: 'A broadcast reaches them',
     hint: 'An invitation or announcement was sent to them. Add a wait and an If to follow up',
@@ -187,6 +198,8 @@ export const WorkflowTriggerSchema = z
     answer: z.string().trim().max(80).default(''),
     /** order_status: the new status (null = any). */
     orderStatus: z.enum(ORDER_STATUSES).nullable().default(null),
+    /** booking_status: the new step (null = any). */
+    bookingStatus: z.enum(BOOKING_STEPS).nullable().default(null),
     /** date: who, when (instant) and how often. */
     audienceId: z.string().max(64).nullable().default(null),
     at: z.iso.datetime().nullable().default(null),
@@ -1114,6 +1127,10 @@ export function workflowTriggerText(t: WorkflowTrigger, n: AutomationNames = {})
     case 'order_status':
       return t.orderStatus
         ? `An order is ${ORDER_STATUS_LABELS[t.orderStatus].toLowerCase()}`
+        : base;
+    case 'booking_status':
+      return t.bookingStatus
+        ? `A booking: ${BOOKING_STEP_LABELS[t.bookingStatus].toLowerCase()}`
         : base;
     case 'bot_option':
       return `${t.answer ? `Presses “${t.answer}”` : base}${t.botId ? ` in “${n.bots?.get(t.botId) ?? 'a deleted chatbot'}”` : ''}`;

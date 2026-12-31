@@ -381,7 +381,13 @@ function BlockBox({
         backgroundImage:
           'repeating-linear-gradient(135deg, rgb(148 163 184 / 0.16) 0 6px, transparent 6px 12px)',
       }}
-      title={b.source === 'sampforce' ? 'Blocked in SampForce' : 'Blocked time'}
+      title={
+        b.source === 'sampforce'
+          ? 'Blocked in SampForce'
+          : b.source === 'business'
+            ? 'A customer’s booking. Change it under Business → Bookings.'
+            : 'Blocked time'
+      }
     >
       <span className="flex items-center gap-1 truncate font-medium">
         {b.source === 'sampforce' ? <Building2 className="size-3" /> : <Lock className="size-3" />}

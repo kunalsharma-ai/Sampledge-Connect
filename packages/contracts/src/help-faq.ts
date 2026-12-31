@@ -300,6 +300,38 @@ export const HELP_FAQS: readonly HelpFaq[] = [
     featureId: 'client-inbox',
   },
   {
+    id: 'bookings-open',
+    category: 'clients',
+    question: 'How do customers book a time with my business?',
+    answer:
+      'Open Business > Bookings > Services and add what can be booked: its length, price, places and who does it. In Settings check your opening times and days off, open the page, then share its link. Customers see only free times and need no account.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'bookings-work',
+    category: 'clients',
+    question: 'Where do I see and change bookings?',
+    answer:
+      'In Business > Bookings, on a computer or the phone. Confirm, move, cancel, mark as done or “Did not come”, or write down a booking from a call. The customer is told about a yes, a new time and a cancelled booking, but never about “Did not come”.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'bookings-remind',
+    category: 'clients',
+    question: 'Are my customers reminded of their booking?',
+    answer:
+      'Yes, up to three times. Choose how long before in Business > Bookings > Settings. Who booked signed in reads it in the chat with your business, others get an email if they left an address.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'bookings-mine',
+    category: 'clients',
+    question: 'How do I move or cancel something I booked?',
+    answer:
+      'Open the link you got after booking and press “Choose another time” or “Cancel this booking”. The business decides until how many hours before this works. If you booked signed in, press “My bookings” on any booking page to find it.',
+    featureId: 'client-inbox',
+  },
+  {
     id: 'automation-reply',
     category: 'clients',
     question: 'Can a workflow answer new enquiries for me?',

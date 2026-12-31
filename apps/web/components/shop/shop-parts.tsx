@@ -19,6 +19,7 @@ export function ShopShell({
   color,
   href,
   right,
+  kind = 'Shop',
   children,
 }: {
   name: string;
@@ -26,6 +27,8 @@ export function ShopShell({
   color: string;
   href?: string;
   right?: React.ReactNode;
+  /** What the footer calls this page. */
+  kind?: string;
   children: React.ReactNode;
 }) {
   const look = { '--shop': color, '--shop-on': wordsOn(color) };
@@ -68,7 +71,7 @@ export function ShopShell({
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 sm:px-6 sm:py-8">{children}</main>
       <footer className="px-4 pb-6 pt-2 text-center text-meta text-text-subtle print:hidden">
         <Link href="/" className="hover:underline">
-          Shop page by SampConnect
+          {kind} page by SampConnect
         </Link>
       </footer>
     </div>

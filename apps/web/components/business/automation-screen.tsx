@@ -46,6 +46,8 @@ import {
   LEAD_SOURCES,
   LEAD_SOURCE_LABELS,
   LIFECYCLE_LABELS,
+  BOOKING_STEPS,
+  BOOKING_STEP_LABELS,
   ORDER_STATUSES,
   ORDER_STATUS_LABELS,
   LIFECYCLE_STAGES,
@@ -182,6 +184,7 @@ const TRIGGER_GROUPS: { label: string; types: WorkflowTrigger['type'][] }[] = [
     types: ['message_sent', 'link_clicked', 'answered', 'finished', 'replied', 'unsubscribed'],
   },
   { label: 'Orders', types: ['order_placed', 'order_status', 'order_paid'] },
+  { label: 'Bookings', types: ['booking_made', 'booking_status'] },
   { label: 'SampConnect', types: ['joined', 'connected'] },
   { label: 'Date or by hand', types: ['date', 'yearly_date', 'manual'] },
 ];
@@ -964,6 +967,26 @@ function TriggerCard({
               {ORDER_STATUSES.filter((x) => x !== 'new').map((x) => (
                 <option key={x} value={x}>
                   {ORDER_STATUS_LABELS[x]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : t.type === 'booking_status' ? (
+          <Field label="When it is" htmlFor="wf-booking">
+            <select
+              id="wf-booking"
+              className={selectCls}
+              value={t.bookingStatus ?? ''}
+              onChange={(e) =>
+                setT({
+                  bookingStatus: (e.target.value || null) as WorkflowTrigger['bookingStatus'],
+                })
+              }
+            >
+              <option value="">Any step</option>
+              {BOOKING_STEPS.filter((x) => x !== 'pending').map((x) => (
+                <option key={x} value={x}>
+                  {BOOKING_STEP_LABELS[x]}
                 </option>
               ))}
             </select>

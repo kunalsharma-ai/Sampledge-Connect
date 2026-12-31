@@ -362,7 +362,9 @@ function Calendar() {
                   >
                     <Ionicons
                       name={
-                        it.b.source === 'sampforce' ? 'briefcase-outline' : 'remove-circle-outline'
+                        it.b.source === 'sampforce' || it.b.source === 'business'
+                          ? 'briefcase-outline'
+                          : 'remove-circle-outline'
                       }
                       size={18}
                       color={c.textSubtle}
@@ -373,9 +375,11 @@ function Calendar() {
                         {it.b.allDay ? 'All day' : timeRange(it.b.startsAt, it.b.endsAt)} ·{' '}
                         {it.b.source === 'sampforce'
                           ? 'Blocked in SampForce'
-                          : it.b.userId
-                            ? 'Blocked'
-                            : 'Company-wide'}
+                          : it.b.source === 'business'
+                            ? 'A customer’s booking'
+                            : it.b.userId
+                              ? 'Blocked'
+                              : 'Company-wide'}
                       </Text>
                     </View>
                   </View>

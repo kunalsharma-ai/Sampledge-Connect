@@ -14,6 +14,7 @@ import {
   BookUser,
   CakeSlice,
   Bookmark,
+  CalendarCheck,
   Bot,
   Globe,
   CalendarClock,
@@ -162,6 +163,7 @@ export type ModuleId =
   | 'webchat'
   | 'catalog'
   | 'orders'
+  | 'bookings'
   | 'business-profile'
   | 'business-access'
   | 'call-records'
@@ -531,6 +533,7 @@ export const MODULES: ModuleDef[] = [
     business: 'catalog',
   },
   { id: 'orders', label: 'Orders', icon: PackageCheck, built: true, business: 'orders' },
+  { id: 'bookings', label: 'Bookings', icon: CalendarCheck, built: true, business: 'bookings' },
   {
     id: 'business-profile',
     label: 'Business profile',
@@ -914,6 +917,7 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
 export const BUSINESS_ENTRIES: ModuleId[] = [
   'business-inbox',
   'crm',
+  'bookings',
   'orders',
   'catalog',
   'campaigns',

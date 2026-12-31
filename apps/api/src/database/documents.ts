@@ -32,6 +32,10 @@ import type {
 } from '@sampledge/contracts';
 import type { BotFlow, BotReply, BotState, BotStatus, WebchatSettings } from '@sampledge/contracts';
 import type {
+  BookingServiceItem,
+  BookingSettings,
+  BookingStep,
+  ServicePlace,
   Coupon,
   OrderLine,
   OrderStatus,
@@ -221,6 +225,7 @@ export interface TenantDoc {
     maxWorkflows?: number | null;
     webhooks?: boolean;
     maxProducts?: number | null;
+    maxServices?: number | null;
     onlinePayments?: boolean;
   };
   businessReach?: { dailyMessages: number | null; everyone: boolean };
@@ -1284,6 +1289,7 @@ export interface NotificationDoc extends TenantOwned {
   callRecordId?: string | null;
   crmContactId?: string | null;
   shopOrderId?: string | null;
+  serviceBookingId?: string | null;
   inboxConversationId?: string | null;
   /** Knowledge Hub: the note, page or notebook to open. */
   knowledgeId?: string | null;
@@ -2035,7 +2041,9 @@ export interface CalendarBlockDoc extends TenantOwned {
   endsAt: Date;
   allDay: boolean;
   title: string;
-  source: 'manual' | 'sampforce' | 'feed';
+  source: 'manual' | 'sampforce' | 'feed' | 'business';
+  /** Business → Bookings: the booking that keeps this time (source `business`). */
+  serviceBookingId?: string | null;
   sampforceBlockId: string | null;
   /** Outside calendar this busy time came from (source `feed`). */
   feedId?: string | null;
@@ -4506,6 +4514,58 @@ export interface ShopCouponDoc extends TenantOwned, Omit<Coupon, 'id'> {
   createdBy: string;
   createdAt: Date;
 }
+/** The booking page of a workspace and its opening times (docs/bookings.md). */
+export interface BookingDeskDoc extends TenantOwned {
+  slug: string;
+  settings: Omit<BookingSettings, 'slug'>;
+  /** Last booking number given. */
+  seq: number;
+  updatedBy: string;
+  updatedAt: Date;
+}
+export interface BookableServiceDoc
+  extends TenantOwned, Omit<BookingServiceItem, 'id' | 'url' | 'upcoming'> {
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+export interface ServiceBookingDoc extends TenantOwned {
+  number: number;
+  /** Made by the browser: pressing twice makes one booking. */
+  key: string;
+  status: BookingStep;
+  serviceId: string;
+  /** As it was when it was booked. */
+  serviceName: string;
+  minutes: number;
+  people: number;
+  startsAt: Date;
+  endsAt: Date;
+  /** endsAt and the time kept free after it. */
+  freeAt: Date;
+  staffId: string | null;
+  staffChosen: boolean;
+  price: number | null;
+  currency: string;
+  place: ServicePlace;
+  placeText: string;
+  customer: { name: string; email: string; phone: string; address: string };
+  /** The customer's own time zone. */
+  timeZone: string | null;
+  note: string;
+  teamNote: string;
+  source: 'page' | 'team';
+  personId: string | null;
+  contactId: string | null;
+  contactGuess: boolean;
+  history: { at: Date; text: string; by: string | null; public: boolean }[];
+  /** The next reminder to the customer. */
+  remindAt: Date | null;
+  orderId: string | null;
+  createdBy: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
 export interface ShopOrderDoc extends TenantOwned, OrderTotals {
   number: number;
   /** Made by the browser: pressing twice makes one order. */
@@ -4985,6 +5045,9 @@ export interface TenantCollections {
   shop_products: ShopProductDoc;
   shop_coupons: ShopCouponDoc;
   shop_orders: ShopOrderDoc;
+  booking_desks: BookingDeskDoc;
+  bookable_services: BookableServiceDoc;
+  service_bookings: ServiceBookingDoc;
   web_visitors: WebVisitorDoc;
   inbox_agents: InboxAgentDoc;
   journey_profiles: JourneyProfileDoc;

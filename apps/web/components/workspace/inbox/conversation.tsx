@@ -9,6 +9,7 @@ import {
   NotebookPen,
   RotateCw,
   Send,
+  CalendarCheck,
   ShoppingBag,
   ShieldAlert,
   Sparkles,
@@ -27,6 +28,7 @@ import { Avatar, Button, Textarea, cn, useToast } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { InboxApi, PendingInboxItem } from '@/lib/inbox';
 import { formatDay, formatTime, nameOf } from '../helpers';
+import { BookingLinkPicker } from '@/components/business/booking-parts';
 import { ProductPicker, priceText } from '@/components/business/shop-parts';
 import { supportError, useSupportApi } from '@/lib/support';
 import { DeliveryState, PROVIDER_META, ProviderMark, SlaPill, TestModeBadge } from './shared';
@@ -53,6 +55,7 @@ export function InboxConversationView({
   onBack,
   onAssignToMe,
   canShareProducts,
+  canShareBookings,
 }: {
   detail: InboxConversationDetail;
   me: string;
@@ -68,6 +71,7 @@ export function InboxConversationView({
   onBack: () => void;
   onAssignToMe: () => void;
   canShareProducts?: boolean;
+  canShareBookings?: boolean;
 }) {
   const { conversation: c, client } = detail;
   const { toast } = useToast();
@@ -76,6 +80,7 @@ export function InboxConversationView({
   const [templateId, setTemplateId] = React.useState<string | undefined>();
   const [busy, setBusy] = React.useState(false);
   const [picking, setPicking] = React.useState(false);
+  const [pickingTime, setPickingTime] = React.useState(false);
   const [logText, setLogText] = React.useState('');
   const scroller = React.useRef<HTMLDivElement>(null);
   const descriptor = CONNECTOR_CATALOG[c.provider];
@@ -422,6 +427,11 @@ export function InboxConversationView({
                   <ShoppingBag /> Products
                 </Button>
               ) : null}
+              {canShareBookings && mode === 'reply' ? (
+                <Button size="sm" variant="ghost" onClick={() => setPickingTime(true)}>
+                  <CalendarCheck /> Booking link
+                </Button>
+              ) : null}
               {!online ? (
                 <span className="text-meta text-warning">
                   Offline: saved here, sent on reconnect
@@ -451,6 +461,16 @@ export function InboxConversationView({
             const line = `${p.name}, ${priceText(p, home.settings.currency)}${home.settings.open ? `\n${p.url}` : ''}`;
             setText((t) => (t.trim() ? `${t.trimEnd()}\n${line}` : line));
             setPicking(false);
+          }}
+        />
+      ) : null}
+      {pickingTime ? (
+        <BookingLinkPicker
+          onClose={() => setPickingTime(false)}
+          onPick={(s, home) => {
+            const line = `${s ? `Book ${s.name}` : 'Book a time'}: ${s?.url ?? home.url}`;
+            setText((t) => (t.trim() ? `${t.trimEnd()}\n${line}` : line));
+            setPickingTime(false);
           }}
         />
       ) : null}

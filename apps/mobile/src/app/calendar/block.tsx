@@ -187,9 +187,11 @@ function BlockTime() {
                   {b.allDay ? 'All day' : timeRange(b.startsAt, b.endsAt)}
                   {b.source === 'sampforce'
                     ? ' · from SampForce'
-                    : b.userId
-                      ? ''
-                      : ' · company-wide'}
+                    : b.source === 'business'
+                      ? ' · a customer’s booking'
+                      : b.userId
+                        ? ''
+                        : ' · company-wide'}
                 </Text>
               </View>
               {b.source === 'manual' && b.userId ? (

@@ -129,6 +129,7 @@ A workflow for people who opted out can't send them messages (refused when saved
   `workflows/:id/runs/:runId/stop`, `workflows/:id/log`. Live refresh: `business:changed` area
   `workflows`.
 
-## Not in this stage
+## Bookings
 
-Bookings as a trigger: it comes with bookings.
+Two triggers (docs/bookings.md): **Somebody books** and **A booking changes**, for every step or one
+of them (confirmed, done, did not come, cancelled). They reach only customers who are in the CRM.
