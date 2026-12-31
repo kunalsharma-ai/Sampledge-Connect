@@ -317,6 +317,8 @@ export interface OnlinePlayer {
   /** Means this person to you only; opens no profile. */
   key: string;
   name: string;
+  /** Their real name, only for somebody you are connected with. */
+  friend?: string;
   avatar: PlayerAvatar;
   state: PlayerState;
   /** What they play or look for now; null while looking = any game. */
@@ -360,6 +362,9 @@ export interface GameChallenge {
   roomId: string | null;
   /** The match of an accepted one is still there to go into. */
   live?: boolean;
+  /** Into the room `roomId` that waits already; `key` is the other one on your list of players. */
+  invite?: boolean;
+  key?: string;
 }
 export interface MyChallenges {
   challenges: GameChallenge[];
@@ -367,6 +372,8 @@ export interface MyChallenges {
 }
 /** Somebody who is away gets a notification and has this long. */
 export const CHALLENGE_AWAY_MS = 10 * 60_000;
+/** An invitation into a room, to somebody who has the app open. */
+export const ROOM_INVITE_MS = 3 * 60_000;
 export const MUTE_CHALLENGES_S = 3600;
 export const ChallengeRequestSchema = z.object({
   key: z.string().regex(/^p[a-f0-9]{31}$/),
@@ -374,6 +381,7 @@ export const ChallengeRequestSchema = z.object({
   difficulty: z.enum(DIFFICULTIES).optional(),
 });
 export type ChallengeRequest = z.input<typeof ChallengeRequestSchema>;
+export const InviteToRoomRequestSchema = ChallengeRequestSchema.pick({ key: true });
 export const AnswerChallengeRequestSchema = z.object({
   id: ServerIdSchema,
   action: z.enum(['accept', 'decline', 'cancel', 'block']),
@@ -384,6 +392,16 @@ export type AnswerChallengeRequest = z.input<typeof AnswerChallengeRequestSchema
 export const ROOM_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 6;
 export const cleanRoomCode = (raw: string) => raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+/** The code in whatever was typed or pasted: the code, the link, or the whole invitation. */
+export function findRoomCode(raw: string): string | null {
+  const code = `[${ROOM_CODE_CHARS}]{${ROOM_CODE_LENGTH}}`;
+  const plain = cleanRoomCode(raw);
+  if (new RegExp(`^${code}$`).test(plain)) return plain;
+  const said =
+    new RegExp(`[?&]room=(${code})(?![A-Z0-9])`, 'i').exec(raw) ??
+    new RegExp(`\\bcode\\b[\\s:]*(${code})(?![A-Z0-9])`, 'i').exec(raw);
+  return said ? said[1]!.toUpperCase() : null;
+}
 
 // ---------------------------------------------------------------- inside a match
 

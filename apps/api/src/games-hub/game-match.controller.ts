@@ -215,6 +215,12 @@ export class GameMatchController {
   fill(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.battles.fill(ctx, id);
   }
+  /** The room straight to a player: one press here, one press there. */
+  @Post('rooms/:id/invite')
+  @HttpCode(200)
+  inviteToRoom(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {
+    return this.challenges.invite(ctx, id, body);
+  }
   @Post('rooms/:id/chat')
   @HttpCode(200)
   chat(@Ctx() ctx: TenantContext, @Param('id') id: string, @Body() body: unknown) {

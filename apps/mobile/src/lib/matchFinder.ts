@@ -64,6 +64,10 @@ export interface MatchFinderValue {
   asking: { player: OnlinePlayer; section: MatchSection } | null;
   setAsking: (a: { player: OnlinePlayer; section: MatchSection } | null) => void;
   ask: (p: OnlinePlayer, game: string) => Promise<void>;
+  /** Sends the room you wait in to this player. */
+  sendRoom: (roomId: string, p: OnlinePlayer) => Promise<void>;
+  /** Whom you sent a room to, and what they said. */
+  sent: GameChallenge[];
   answerChallenge: (
     c: GameChallenge,
     action: 'accept' | 'decline' | 'cancel' | 'block',
@@ -215,7 +219,9 @@ export function MatchFinderHost() {
           enter(c.roomId);
         } else if (c.status === 'accepted')
           setError(
-            `The match with ${c.them.name} didn’t start: the connection was away. Challenge them again`,
+            c.invite
+              ? 'This room is closed already'
+              : `The match with ${c.them.name} didn’t start: the connection was away. Challenge them again`,
           );
         else if (c.mine && c.status === 'declined')
           setError(`${c.them.name} can’t play now. Ask somebody else`);
@@ -233,6 +239,7 @@ export function MatchFinderHost() {
           for (const c of m.challenges)
             if (
               c.mine &&
+              !c.invite &&
               !said.current.has(c.id) &&
               // Answered while the app was away: the match is waiting.
               (c.status === 'open' || (c.status === 'accepted' && c.live && !opened.current))
@@ -272,6 +279,20 @@ export function MatchFinderHost() {
   const openDuels = useMemo(
     () => (challenges?.challenges ?? []).filter((c) => c.status === 'open'),
     [challenges],
+  );
+  const sent = useMemo(
+    () => (challenges?.challenges ?? []).filter((c) => c.mine && c.invite),
+    [challenges],
+  );
+  const sendRoom = useCallback(
+    async (roomId: string, p: OnlinePlayer) => {
+      try {
+        takeDuels(await api.match.sendRoom(roomId, p.key));
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    },
+    [api, takeDuels],
   );
   const waitingForAnswer = openDuels.some((c) => c.mine);
   // The news normally comes by itself; this is for a connection that was away for a moment.
@@ -571,11 +592,16 @@ export function MatchFinderHost() {
       watching,
       setWatching,
       say: setError,
-      duels: challenges ? { open: openDuels, serverNow: challenges.serverNow } : null,
+      // What you sent from a room is shown in that room.
+      duels: challenges
+        ? { open: openDuels.filter((c) => !(c.mine && c.invite)), serverNow: challenges.serverNow }
+        : null,
       asked: asked?.key ?? null,
       asking,
       setAsking,
       ask,
+      sendRoom,
+      sent,
       answerChallenge,
       error,
     }),
@@ -597,6 +623,8 @@ export function MatchFinderHost() {
       asked,
       asking,
       ask,
+      sendRoom,
+      sent,
       answerChallenge,
       battle,
       join,

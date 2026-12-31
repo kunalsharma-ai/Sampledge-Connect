@@ -18,6 +18,7 @@ import {
   battleGame,
   battleWaitMs,
   computerScore,
+  findRoomCode,
   gamerNameProblem,
   listedHubGames,
   madeUpPlayer,
@@ -26,6 +27,7 @@ import {
   matchableGame,
   moveTextProblem,
   newRoom,
+  playerIdOf,
   ratingWindow,
   roomGame,
   roomView,
@@ -494,5 +496,28 @@ describe('rated or not', () => {
   });
   it('a match nobody finished does not', () => {
     expect(say({ status: 'finished', match: m, result: { unfinished: true } })?.rated).toBe(false);
+  });
+});
+
+describe('a room code, however it comes', () => {
+  it('reads the code, the link and the whole invitation', () => {
+    const link = 'https://connect.example.invalid/app?s=games&room=ABC234';
+    for (const t of [
+      'ABC234',
+      ' abc 234 ',
+      'ABC-234',
+      link,
+      `${link}&x=1`,
+      `Play Chess with me on SampConnect. Open Games, go to the Gaming Arena and enter the room code ABC234, or use this link: ${link}`,
+      'Room code: abc234',
+    ])
+      expect(findRoomCode(t), t).toBe('ABC234');
+    for (const t of ['', 'ABC23', 'ABC2345', 'hello there', 'https://connect.example.invalid/app'])
+      expect(findRoomCode(t), t).toBeNull();
+  });
+  it('reads a Player ID as people type it', () => {
+    expect(playerIdOf('sc 2345-abcd')).toBe('SC-2345-ABCD');
+    expect(playerIdOf('SC-2345-ABC')).toBeNull();
+    expect(playerIdOf('scoobydooo')).toBeNull();
   });
 });

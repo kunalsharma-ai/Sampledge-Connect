@@ -1357,6 +1357,8 @@ export interface GameChallengeDoc extends TenantOwned {
   difficulty: import('@sampledge/contracts').Difficulty | null;
   status: 'open' | 'starting' | 'accepted' | 'declined' | 'cancelled' | 'expired';
   roomId: string | null;
+  /** Into a room that waits already: `roomId` is set from the start. */
+  invite?: boolean;
   expiresAt: Date;
   createdAt: Date;
   answeredAt: Date | null;

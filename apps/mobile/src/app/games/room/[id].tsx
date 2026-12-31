@@ -541,7 +541,10 @@ function RoomScreen() {
               onDragging={(on) => setScrollOn(!on)}
             />
           ) : null}
-          <View style={{ alignItems: 'center' }}>{board}</View>
+          {/* A live game that is over has only its scores left, and those are at the top. */}
+          {room.kind === 'live' && !live ? null : (
+            <View style={{ alignItems: 'center' }}>{board}</View>
+          )}
           {/* A brain battle counts down on its own board. */}
           {strangers && room.kind !== 'brainbattle' ? <MatchCountdown left={starting} /> : null}
         </View>

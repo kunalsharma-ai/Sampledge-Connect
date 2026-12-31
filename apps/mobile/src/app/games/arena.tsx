@@ -2,9 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   DIFFICULTIES,
   DIFFICULTY_LABELS,
-  ROOM_CODE_LENGTH,
   anyGameById,
-  cleanRoomCode,
+  findRoomCode,
   hubGameTitle,
   roomGame,
   sectionOfGame,
@@ -87,7 +86,7 @@ function GamingArenaScreen() {
       setBusy(false);
     }
   };
-  const clean = cleanRoomCode(code);
+  const clean = findRoomCode(code);
   return (
     <Screen edges={[]}>
       <Stack.Screen options={{ title: 'Gaming Arena' }} />
@@ -150,8 +149,12 @@ function GamingArenaScreen() {
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   <TextInput
                     value={code}
-                    onChangeText={(t) => setCode(t.toUpperCase().slice(0, 12))}
-                    placeholder="ABC234"
+                    onChangeText={(t) => {
+                      const v = t.slice(0, 600);
+                      // A pasted link or the whole invitation is as good as the code.
+                      setCode((v.length > 12 && findRoomCode(v)) || v.toUpperCase());
+                    }}
+                    placeholder="Code or link"
                     placeholderTextColor={c.textSubtle}
                     autoCapitalize="characters"
                     autoCorrect={false}
@@ -162,8 +165,8 @@ function GamingArenaScreen() {
                   <Button
                     title="Join"
                     busy={busy}
-                    disabled={clean.length !== ROOM_CODE_LENGTH}
-                    onPress={() => void enter({ code: clean })}
+                    disabled={!clean}
+                    onPress={() => clean && void enter({ code: clean })}
                   />
                 </View>
               </Card>
