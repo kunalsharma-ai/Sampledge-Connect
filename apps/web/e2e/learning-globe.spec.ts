@@ -41,6 +41,17 @@ test('explore the world on the globe and the flat map', async ({ page }, info) =
   await calm(map(page)).toHaveAttribute('data-ready', 'true');
   await shot('home');
 
+  // Earth Explorer is the same globe as a planet: no country names, night on its dark side.
+  await page.getByTestId('learn-earth-open').click();
+  await calm(page.getByRole('heading', { name: 'Earth Explorer', level: 1 }).first()).toBeVisible();
+  await calm(map(page)).toHaveAttribute('data-view', '3d');
+  await expect(page.getByRole('button', { name: 'Day and night' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await shot('earth');
+  await page.getByRole('button', { name: 'Back to the Discovery Hub' }).click();
+
   await page.getByTestId('learn-explore').click();
   await calm(map(page)).toHaveAttribute('data-view', '3d');
   await calm(map(page)).toHaveAttribute('data-ready', 'true');
@@ -112,4 +123,30 @@ test('explore the world on the globe and the flat map', async ({ page }, info) =
   await page.getByRole('button', { name: 'Political' }).click();
   await shot('flat-political');
   expect(errors).toEqual([]);
+});
+
+test('a browser without 3D says so, and the globe comes when it is back', async ({ page }) => {
+  test.setTimeout(120_000);
+  // A browser that has switched its graphics off gives no WebGL 2 to anybody.
+  await page.addInitScript(() => {
+    const own = HTMLCanvasElement.prototype.getContext as (...a: unknown[]) => unknown;
+    const w = window as unknown as { off3d: boolean };
+    w.off3d = true;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: unknown,
+      kind: string,
+      ...a: unknown[]
+    ) {
+      return w.off3d && kind.startsWith('webgl') ? null : own.call(this, kind, ...a);
+    } as typeof HTMLCanvasElement.prototype.getContext;
+  });
+  await openHub(page);
+  const world = page.getByTestId('learn-world');
+  await calm(world.getByTestId('learn-no3d')).toContainText('can’t show 3D');
+  await calm(map(page)).toHaveAttribute('data-view', '2d');
+  await page.evaluate(() => ((window as unknown as { off3d: boolean }).off3d = false));
+  await world.getByRole('button', { name: 'try 3D again' }).click();
+  await calm(map(page)).toHaveAttribute('data-view', '3d');
+  await calm(map(page)).toHaveAttribute('data-ready', 'true');
+  await expect(world.getByTestId('learn-no3d')).toHaveCount(0);
 });

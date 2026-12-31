@@ -1,0 +1,56 @@
+/* The moving pictures on the explorers' cards (live-preview.tsx). */
+.live-earth {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  transform: translate(-50%, -50%) rotate(-18deg);
+  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+button:hover > .live .live-earth {
+  transform: translate(-50%, -50%) rotate(-18deg) scale(1.09);
+}
+.live-system {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+button:hover > .live .live-system {
+  transform: scale(1.12);
+}
+.live-sun {
+  position: absolute !important;
+  left: -22px;
+  top: -22px;
+}
+/* An ellipse seen from the side: the planet runs along it and stays round. */
+.live-orbit {
+  position: absolute;
+  left: calc(var(--o) / -2);
+  top: calc(var(--o) * -0.21);
+  width: var(--o);
+  height: calc(var(--o) * 0.42);
+  border: 1px solid rgb(160 185 255 / 26%);
+  border-radius: 50%;
+}
+.live-planet {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  offset-path: ellipse(50% 50% at 50% 50%);
+  offset-rotate: 0deg;
+  offset-distance: 20%;
+}
+.live[data-turn] .live-planet {
+  animation: live-orbit var(--s) linear infinite;
+  animation-delay: var(--from);
+}
+@keyframes live-orbit {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}

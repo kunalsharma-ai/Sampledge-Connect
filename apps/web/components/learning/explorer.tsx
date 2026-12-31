@@ -45,7 +45,9 @@ import { LearnSearch } from './learn-ui';
 import { CityPeek, CountryPeek, RegionPeek } from './peek';
 import { SKY_THEMES } from './globe-fx-themes';
 import {
+  No3d,
   WorldMap,
+  use3d,
   type EffectLevel,
   type SkyThemeId,
   type MapLayers,
@@ -142,6 +144,7 @@ export function Explorer({
   byCode,
   start,
   startStyle,
+  earth,
   flatOnly,
   onCities,
   onBack,
@@ -156,6 +159,8 @@ export function Explorer({
   byCode: Map<string, LearnCountry>;
   start: Focus;
   startStyle?: MapStyle;
+  /** Earth Explorer: the planet itself, with day and night, rivers and mountains, without borders. */
+  earth?: boolean;
   /** The 3D globe is switched off for this person. */
   flatOnly: boolean;
   onCities: () => void;
@@ -169,11 +174,14 @@ export function Explorer({
   const [focus, setFocus] = React.useState<Focus>(start);
   const [area, setArea] = React.useState<LearnArea | null>(null);
   const [flat, setFlat] = React.useState(flatOnly);
-  const [no3d, setNo3d] = React.useState(false);
+  const { no3d, lost, retry } = use3d();
   const [style, setStyle] = React.useState<MapStyle>(startStyle ?? 'satellite');
   const [layers, setLayers] = React.useState<MapLayers>({
     ...START_LAYERS,
-    nature: startStyle === 'physical',
+    nature: startStyle === 'physical' || !!earth,
+    ...(earth
+      ? { borders: false, names: false, capitals: false, markers: false, night: true }
+      : {}),
   });
   const [look, setLook] = React.useState<GlobeLook>(keptLook);
   const change = (p: Partial<GlobeLook>) =>
@@ -203,6 +211,7 @@ export function Explorer({
   const root = React.useRef<HTMLDivElement>(null);
   const free = React.useRef<HTMLDivElement>(null);
   const inset = useInset(root, free, hidden);
+  const name = earth ? 'Earth Explorer' : 'World Explorer';
   const isFlat = flat || no3d || flatOnly;
 
   const country = focus?.kind === 'country' ? byCode.get(focus.code) : undefined;
@@ -292,7 +301,6 @@ export function Explorer({
     setFocus(null);
     setArea(null);
   };
-  const noNo3d = React.useCallback(() => setNo3d(true), []);
   const has = !!(country || city || area);
   const panel = has && side;
   const world = countries.filter((c) => c.continents[0] === continent);
@@ -372,7 +380,7 @@ export function Explorer({
         effects={effects}
         inset={inset}
         className="absolute inset-0"
-        onNo3d={noNo3d}
+        onNo3d={lost}
         onPick={(spot, picked) => {
           tour.stop();
           setMenu(false);
@@ -392,9 +400,9 @@ export function Explorer({
               <ArrowLeft aria-hidden />
             </Tool>
             <h1 className="xp-large xp-glass flex h-11 shrink-0 items-center rounded-2xl px-4 text-label font-semibold text-white">
-              World Explorer
+              {name}
             </h1>
-            <h1 className="xp-small sr-only">World Explorer</h1>
+            <h1 className="xp-small sr-only">{name}</h1>
             <LearnSearch
               index={index}
               onOpen={open}
@@ -424,11 +432,10 @@ export function Explorer({
           <div className="xp-tools" role="group" aria-label="View">
             {!flatOnly ? (
               <Tool
-                disabled={no3d}
                 label={isFlat ? 'Show the 3D globe' : 'Show the flat map'}
-                title={no3d ? 'This device can’t show the 3D globe' : isFlat ? '3D globe' : 'Flat map'} // prettier-ignore
+                title={isFlat ? '3D globe' : 'Flat map'}
                 data-testid="learn-3d"
-                onClick={() => setFlat((f) => !f)}
+                onClick={() => (no3d ? retry() : setFlat((f) => !f))}
               >
                 {isFlat ? <Box aria-hidden /> : <MapIcon aria-hidden />}
               </Tool>
@@ -598,12 +605,10 @@ export function Explorer({
                 The taller the tower, the more people. Heights are to scale. Source: World Bank.
               </p>
             ) : null}
-            {no3d ? (
-              <p
-                role="status"
-                className="xp-glass rounded-xl px-3 py-1.5 text-center text-meta font-normal text-slate-100"
-              >
-                This device can’t show the 3D globe, so you see the flat map.
+            {no3d && !flatOnly ? <No3d onRetry={retry} /> : null}
+            {flatOnly ? (
+              <p className="xp-glass rounded-xl px-3 py-1.5 text-center text-meta font-normal text-slate-100">
+                The 3D globe is switched off here, so you see the flat map.
               </p>
             ) : null}
             <nav aria-label="Fly to a continent" className="xp-row xp-glass">

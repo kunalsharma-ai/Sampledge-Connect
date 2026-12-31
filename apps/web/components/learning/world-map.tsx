@@ -26,6 +26,7 @@ import {
   type Pictures,
 } from './map-paint';
 import type { SkyThemeId } from './globe-fx-themes';
+import './immersive.css';
 import type { EffectLevel, EngineInput, MapEngine } from './map-engine';
 
 export type { MapLayers, MapStyle } from './map-paint';
@@ -68,8 +69,51 @@ function boxView(b: LearnBox, least: number): { at: [number, number]; span: numb
 /** 3D needs WebGL 2; everything else gets the flat map with the same layers. */
 let can3d: boolean | null = null;
 export async function globeWorks(): Promise<boolean> {
-  if (can3d == null) can3d = (await import('@sampledge/game-boards/three')).webglSupport() === 'ok';
+  // A "no" is asked again next time: a browser that has just restarted its graphics says no for a moment.
+  if (!can3d) can3d = (await import('@sampledge/game-boards/three')).webglSupport() === 'ok';
   return can3d;
+}
+
+/**
+ * Whether the flat map stands in for the globe. A globe that worked and was lost (the browser took its
+ * graphics away) comes back by itself, twice; after that the person can ask for it.
+ */
+export function use3d() {
+  const [no3d, setNo3d] = React.useState(false);
+  const tries = React.useRef(0);
+  const timer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  React.useEffect(() => () => clearTimeout(timer.current), []);
+  const lost = React.useCallback(() => {
+    setNo3d(true);
+    if (can3d && tries.current++ < 2)
+      timer.current = setTimeout(() => setNo3d(false), 1500 * tries.current);
+  }, []);
+  const retry = React.useCallback(() => {
+    clearTimeout(timer.current);
+    can3d = null;
+    setNo3d(false);
+  }, []);
+  return { no3d, lost, retry };
+}
+/** Says why the map is flat and offers the globe again. */
+export function No3d({ onRetry, className }: { onRetry: () => void; className?: string }) {
+  return (
+    <p
+      role="status"
+      data-testid="learn-no3d"
+      className={cn(
+        'xp-glass rounded-xl px-3 py-1.5 text-center text-meta font-normal text-slate-100',
+        className,
+      )}
+    >
+      Your browser can’t show 3D right now, so you see the flat map. Turn on graphics acceleration
+      in its settings, or{' '}
+      <button type="button" onClick={onRetry} className="underline underline-offset-2">
+        try 3D again
+      </button>
+      .
+    </p>
+  );
 }
 
 /**

@@ -200,7 +200,8 @@ than 80 years (`LEARN_PD_YEARS`), not only that it is free in the United States.
 - **Turning a page** (`leaf.ts`): a copy of what is on the screen bends over a moving fold while the next page already lies
   below it, so words are never waited for. The copy is hidden from screen readers and gone after the turn.
 - **Sounds** (`apps/web/public/sounds/book`): made by `scripts/make-book-sounds.py` from noise, so they belong to nobody
-  else. Off at first; the switch and the volume are kept on the device. They come only after a press, and one that would be
+  else. On from the start (Kunal, 2026-12-31), with the switch always in sight, on a phone
+  beside the page number; what somebody chooses, and the volume, are kept on the device. They come only after a press, and one that would be
   late is left out.
 - **Without movement**: "Pages turn like paper" can be switched off, and it is off where the device or the organisation asks
   for less movement. Pages then change at once.
@@ -220,7 +221,8 @@ A picture stands between two paragraphs. Highlights and places are counted in le
 3. **Waiting**: gods, sacred figures and doubtful names (`wait`) are shown to nobody until the team says yes in MADP.
 4. **The team's own** pictures and diagrams, from MADP.
 
-A new book gets all of this by itself with the import. A list with a higher `version` is laid over every book again; what the
+A new book gets all of this by itself with the import, and a book that somebody opens gets its photographs at that moment.
+Fetching texts and fetching drawings take turns, so neither waits for the other. A list with a higher `version` is laid over every book again; what the
 team hid, moved or put in (`hand`) stays.
 
 #### Cards (`learning-cards.ts`)
@@ -257,6 +259,22 @@ Search, expand, minimise, and delete after a second question. Private like highl
 - A finished journey has a certificate; its name and date come from the server.
 - **My progress** has saved things, certificates, history (can be switched off, which empties it), goal, interests
   and results. It follows the person to every device and is erased with the account.
+
+### The first page
+
+The Earth in 3D stands first (`Earth` in `home.tsx`), as it did until 28 December 2026, with the ways into Solar System
+Explorer, Earth Explorer and World Explorer beside it. Under it: the solar system, the four doors, the quick session with
+the 18 subjects, then the sections in the console's order. The moving cards (`live-preview.tsx`) are drawn without WebGL,
+so they cost no 3D context: a browser gives a page only a few.
+
+### When 3D does not run
+
+`use3d` in `world-map.tsx`: a globe that worked and was lost comes back by itself, twice. Otherwise the flat map stays,
+says why, and offers **try 3D again**. With `learning.globe` off it says that 3D is switched off here.
+
+### Earth Explorer
+
+World Explorer's globe as the planet itself: day and night, rivers, mountains and seas, without borders and names of countries.
 
 ### World Explorer
 

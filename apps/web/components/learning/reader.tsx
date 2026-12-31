@@ -698,6 +698,7 @@ function Open({
           <button type="button" className={cn(tool, 'w-auto gap-1 px-3 text-label')} disabled={!place.part && !now} onClick={() => turn(-1)} data-testid="reader-prev">
             <ChevronLeft aria-hidden /> <span className="max-sm:sr-only">Previous page</span>
           </button>
+          <SoundButton book={book_} className={cn(tool, 'sm:hidden')} testId="reader-sound-phone" />
           <p className="min-w-0 truncate text-center text-meta font-normal tabular-nums text-[var(--rd-soft)]" data-testid="reader-place">
             Page {learnPageAt(b.contents, place.part, now)} of {learnPages(b.contents)}, {percent}%
           </p>
