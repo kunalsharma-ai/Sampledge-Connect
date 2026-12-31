@@ -41,6 +41,7 @@ import { Button } from '../../Button';
 import { ReadyQuick } from '../../ReadyLines';
 import { Text } from '../../Text';
 import { STAGE, StageButton } from './MatchLayer';
+import { SendRoom } from './SendRoom';
 import { PlayerFace } from './PlayerFace';
 
 type SetRoom = (f: (cur: RoomView | null) => RoomView | null) => void;
@@ -338,40 +339,43 @@ export function RoomCode({ room, game }: { room: RoomView; game: HubGame }) {
   const [copied, setCopied] = useState(false);
   if (!code || room.status !== 'lobby') return null;
   return (
-    <LinearGradient
-      colors={STAGE}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.codeCard}
-      testID="room-code-card"
-    >
-      <Text variant="label" style={styles.white}>
-        Room code
-      </Text>
-      <Text style={styles.code} selectable testID="room-code-text">
-        {code}
-      </Text>
-      <Text variant="meta" style={[styles.white, { textAlign: 'center' }]}>
-        {room.match?.listed
-          ? 'Also on the list of open rooms: anyone can join.'
-          : 'Only people with this code can join.'}
-      </Text>
-      <StageButton
-        solid
-        title="Share the code"
-        icon="share-social"
-        onPress={() =>
-          void Share.share({
-            message: `Play ${game.title} with me on SampConnect. Open Games, go to the Gaming Arena and enter the room code ${code}`,
-          }).catch(() => undefined)
-        }
-      />
-      <StageButton
-        title={copied ? 'Code copied' : 'Copy the code'}
-        icon={copied ? 'checkmark' : 'copy'}
-        onPress={() => void Clipboard.setStringAsync(code).then(() => setCopied(true))}
-      />
-    </LinearGradient>
+    <View style={{ gap: 12, alignSelf: 'stretch' }}>
+      <SendRoom room={room} />
+      <LinearGradient
+        colors={STAGE}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.codeCard}
+        testID="room-code-card"
+      >
+        <Text variant="label" style={styles.white}>
+          Room code
+        </Text>
+        <Text style={styles.code} selectable testID="room-code-text">
+          {code}
+        </Text>
+        <Text variant="meta" style={[styles.white, { textAlign: 'center' }]}>
+          {room.match?.listed
+            ? 'Also on the list of open rooms: anyone can join.'
+            : 'Only people with this code can join.'}
+        </Text>
+        <StageButton
+          solid
+          title="Share the code"
+          icon="share-social"
+          onPress={() =>
+            void Share.share({
+              message: `Play ${game.title} with me on SampConnect. Open Games, go to the Gaming Arena and enter the room code ${code}`,
+            }).catch(() => undefined)
+          }
+        />
+        <StageButton
+          title={copied ? 'Code copied' : 'Copy the code'}
+          icon={copied ? 'checkmark' : 'copy'}
+          onPress={() => void Clipboard.setStringAsync(code).then(() => setCopied(true))}
+        />
+      </LinearGradient>
+    </View>
   );
 }
 

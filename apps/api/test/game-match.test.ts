@@ -1076,6 +1076,95 @@ describe('online players and challenges', () => {
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect((await bell()).filter((n) => !n.doneAt)).toEqual([]);
   });
+
+  // ---- Send the room (docs/multiplayer.md)
+  const openRoom = async (s: Session, body: Record<string, unknown> = {}) => {
+    const r = await post<RoomView & Err>(s, 'rooms', {
+      clientId: uuidv7(),
+      game: 'fourinrow',
+      ...body,
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    return r.body.roomId;
+  };
+  const send = (s: Session, id: string, key: string) =>
+    post<MyChallenges & Err>(s, `rooms/${id}/invite`, { key });
+  const keyOf = async (s: Session, q: string) =>
+    (await list(s, `?q=${encodeURIComponent(q)}`)).players[0]!.key;
+
+  it('a room is sent with one press and opened with one press', async () => {
+    await as(ben, 'PUT', '/v1/games/me/name', { name: 'Ben Bolt' });
+    await on(ana, ben, gus);
+    await seen(ana, 2);
+    const id = await openRoom(ana);
+    const key = await keyOf(ana, 'ben bolt');
+    const heard = nextEvent(socks[1]!, 'game-match:challenges');
+    const r = await send(ana, id, key);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.challenges[0]).toMatchObject({ mine: true, invite: true, key, roomId: id });
+    const c = (await heard).challenges[0]!;
+    expect(c).toMatchObject({ mine: false, invite: true, roomId: id, game: 'fourinrow' });
+    // Pressed again: asked once. A second player can be asked too.
+    expect((await send(ana, id, key)).body.challenges).toHaveLength(1);
+    expect((await send(ana, id, await keyOf(ana, 'comet'))).body.challenges).toHaveLength(2);
+    // Only from inside, and only into a room that waits.
+    expect((await send(cai, id, key)).status).toBe(404);
+
+    const yes = await reply(ben, c.id, 'accept');
+    expect(yes.status, JSON.stringify(yes.body)).toBe(200);
+    expect(yes.body.challenges[0]).toMatchObject({ status: 'accepted', roomId: id, live: true });
+    // Two are there: the game runs, and nobody else is asked into it any more.
+    expect(await room(ana, id)).toMatchObject({ status: 'active' });
+    expect((await mine(gus)).filter((x) => x.status === 'open')).toEqual([]);
+    expect((await send(ana, id, await keyOf(ana, 'comet'))).status).toBe(409);
+  });
+
+  it('a room for more waits on, and a closed one says so', async () => {
+    await on(ana, ben, gus);
+    await seen(ana, 2);
+    const id = await openRoom(ana, { game: 'ludo', mode: 'group', maxPlayers: 3 });
+    for (const q of ['ben bolt', 'comet']) {
+      const r = await send(ana, id, await keyOf(ana, q));
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+    }
+    expect((await reply(ben, (await mine(ben))[0]!.id, 'accept')).status).toBe(200);
+    expect((await room(ana, id)).members.filter((m) => m.status === 'joined')).toHaveLength(2);
+    const late = (await mine(gus))[0]!;
+    await db.for(net).game_rooms.updateOne({ _id: id }, { $set: { status: 'cancelled' } } as never);
+    expect(await mine(gus)).toEqual([]);
+    expect((await reply(gus, late.id, 'accept')).status).toBe(409);
+    expect(await h.app.get(GameChallengeService).sweep()).toBe(0);
+  });
+
+  it('finds friends by their real name and anybody by Player ID, never strangers by real name', async () => {
+    await on(ana);
+    const names = async (q: string) =>
+      (await list(ana, `?q=${encodeURIComponent(q)}`)).players.map((p) => [p.name, p.friend]);
+    expect(await names('secretcai')).toEqual([]);
+    const link = (a: Session, b: Session) => ({
+      userId: a.user.userId,
+      otherUserId: b.user.userId,
+      circle: 'friends' as const,
+      connectedAt: new Date(),
+    });
+    const t = db.for(net);
+    await t.network_connections.insertOne(link(ana, cai));
+    await t.network_connections.insertOne(link(cai, ana));
+    // Away, and with the name the app gave them.
+    const hit = await names('secretcai');
+    expect(hit).toEqual([[expect.any(String), 'Demo Secretcai']]);
+    expect(await names(hit[0]![0]!)).toContainEqual(hit[0]);
+    expect((await list(ana, '?friends=1')).players[0]).toMatchObject({
+      friend: 'Demo Secretcai',
+      state: 'offline',
+    });
+    const { playerId } = (await db.for(net).gaming_identities.findOne({ userId: gus.user.userId }))!;
+    for (const q of [playerId, playerId.toLowerCase().replaceAll('-', '')])
+      expect(await names(q)).toEqual([['Comet Rider', undefined]]);
+    await prefs(cai, { hidden: true });
+    expect(await names('secretcai')).toEqual([]);
+    await t.network_connections.deleteMany({});
+  });
 });
 
 describe('Battle Rooms', () => {

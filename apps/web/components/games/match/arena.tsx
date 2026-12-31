@@ -25,13 +25,12 @@ import {
 } from 'lucide-react';
 import {
   anyGameById,
-  cleanRoomCode,
+  findRoomCode,
   DIFFICULTIES,
   DIFFICULTY_LABELS,
   hubGameTitle,
   isLiveGame,
   roomGame,
-  ROOM_CODE_LENGTH,
   sectionOfGame,
   type ArenaTopRow,
   type Difficulty,
@@ -344,13 +343,14 @@ function Tile({
 function CodeForm({ onEnter }: { onEnter: (code: string) => Promise<unknown> }) {
   const [code, setCode] = React.useState('');
   const [busy, setBusy] = React.useState(false);
-  const clean = cleanRoomCode(code);
+  // A pasted link or the whole invitation is as good as the code.
+  const clean = findRoomCode(code);
   return (
     <form
       className="flex flex-wrap items-center gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (clean.length !== ROOM_CODE_LENGTH || busy) return;
+        if (!clean || busy) return;
         setBusy(true);
         void onEnter(clean).finally(() => setBusy(false));
       }}
@@ -361,18 +361,17 @@ function CodeForm({ onEnter }: { onEnter: (code: string) => Promise<unknown> }) 
       <input
         id="room-code"
         value={code}
-        onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 12))}
-        placeholder="ABC234"
+        onChange={(e) => {
+          const v = e.target.value.slice(0, 600);
+          setCode((v.length > 12 && findRoomCode(v)) || v.toUpperCase());
+        }}
+        placeholder="Code or link"
         autoComplete="off"
         spellCheck={false}
-        className="h-10 w-32 rounded-lg border border-border bg-surface px-3 text-center font-mono text-title font-bold tracking-widest outline-none focus:border-accent"
+        className="h-10 w-40 rounded-lg border border-border bg-surface px-3 text-center font-mono text-title font-bold tracking-widest outline-none focus:border-accent"
         data-testid="room-code"
       />
-      <Button
-        type="submit"
-        disabled={busy || clean.length !== ROOM_CODE_LENGTH}
-        data-testid="room-code-join"
-      >
+      <Button type="submit" disabled={busy || !clean} data-testid="room-code-join">
         Join
       </Button>
     </form>

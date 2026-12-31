@@ -26,7 +26,7 @@ import './match.css';
 const EVERY_MS = 8_000;
 
 /** Fresh while the screen is open; with `q` players of that name. */
-export function useOnlinePlayers(section: Section | null, q = '') {
+export function useOnlinePlayers(section: Section | null, q = '', friends = false) {
   const api = useGamesApi();
   const [list, setList] = React.useState<OnlinePlayers | null>(null);
   const [failed, setFailed] = React.useState(false);
@@ -37,7 +37,7 @@ export function useOnlinePlayers(section: Section | null, q = '') {
     let live = true;
     const load = () =>
       void api.match
-        .players(section, q)
+        .players(section, q, friends)
         .then((l) => {
           if (!live) return;
           setList(l);
@@ -54,7 +54,7 @@ export function useOnlinePlayers(section: Section | null, q = '') {
       clearTimeout(first);
       clearInterval(id);
     };
-  }, [api, section, q, news]);
+  }, [api, section, q, friends, news]);
   return { list, failed };
 }
 
@@ -65,7 +65,7 @@ export const PLAYER_LOOK: Record<PlayerState, { label: string; dot: string }> = 
   busy: { label: 'Online, busy', dot: 'bg-sky-500' },
   offline: { label: 'Offline', dot: 'bg-slate-400' },
 };
-const doing = (p: OnlinePlayer) =>
+export const doing = (p: OnlinePlayer) =>
   p.state === 'searching'
     ? `Looking for ${p.game ? hubGameTitle(p.game) : 'any game'}`
     : p.state === 'playing' && p.game
@@ -101,6 +101,7 @@ export function PlayerRow({ player: p, section }: { player: OnlinePlayer; sectio
         </span>
         <span className="block min-w-0 flex-1">
           <span className="block truncate text-label font-semibold">{p.name}</span>
+          {p.friend ? <span className="block truncate text-meta">{p.friend}</span> : null}
           <span className="block truncate text-meta text-text-muted">{doing(p)}</span>
           {p.likes.length ? (
             <span className="block truncate text-meta" title="Played last">
@@ -172,7 +173,7 @@ export function OnlinePlayersCard({ section }: { section: Section }) {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value.slice(0, 40))}
-            placeholder="Find a player by name"
+            placeholder="Name or Player ID"
             aria-label="Find a player by name"
             className="h-10 w-full rounded-full border border-border bg-bg pl-9 pr-4 text-body outline-none focus:border-accent"
             data-testid="player-search"
@@ -188,7 +189,7 @@ export function OnlinePlayersCard({ section }: { section: Section }) {
       ) : (
         <p className="rounded-xl bg-bg px-3 py-4 text-center text-body text-text-muted">
           {q.trim()
-            ? 'No player with this name.'
+            ? 'No player with this name or Player ID.'
             : 'No other player is online at this moment. Press Find an opponent: the next one gets you.'}
         </p>
       )}
@@ -267,13 +268,19 @@ export function ChallengeCard({
   };
   if (!left) return null;
   return (
-    <div className={corner} role="alertdialog" aria-label="Challenge" data-testid="challenge-card">
+    <div
+      className={corner}
+      role="alertdialog"
+      aria-label={c.invite ? 'Invitation to a game' : 'Challenge'}
+      data-testid="challenge-card"
+    >
       <div className="flex items-center gap-3">
         <PlayerFace avatar={c.them.avatar} name={c.them.name} size={52} />
         <div className="min-w-0 flex-1">
           <div className="truncate text-title font-bold">{c.them.name}</div>
           <div className="text-label">
-            challenges you to {anyGameById(c.game)?.emoji} {hubGameTitle(c.game)}
+            {c.invite ? 'invites you to play' : 'challenges you to'} {anyGameById(c.game)?.emoji}{' '}
+            {hubGameTitle(c.game)}
           </div>
           <div className="text-meta opacity-90">
             {rankStep('games', c.them.record.tier).title} · {recordLine(c.them.record)}
@@ -296,7 +303,7 @@ export function ChallengeCard({
           onClick={() => void go('accept')}
           data-testid="challenge-accept"
         >
-          <Check /> Accept
+          <Check /> {c.invite ? 'Join' : 'Accept'}
         </Button>
         <Button
           variant="ghost"
@@ -305,7 +312,7 @@ export function ChallengeCard({
           onClick={() => void go('decline')}
           data-testid="challenge-decline"
         >
-          <X /> Decline
+          <X /> {c.invite ? 'Not now' : 'Decline'}
         </Button>
         <Button
           variant="ghost"

@@ -2,6 +2,7 @@
 import * as React from 'react';
 import dynamic from 'next/dynamic';
 import { whenIdle } from '@/lib/on-demand';
+import { dropKeptRoom, keptRoom } from '@/lib/room-link';
 import { FinderContext, openMatchRoom, type Finder, type MatchProps } from './finder-context';
 
 const MatchEngine = dynamic(() => import('./finder').then((m) => m.MatchEngine), { ssr: false });
@@ -22,7 +23,8 @@ export function MatchProvider({ children, ...p }: MatchProps & { children: React
   React.useEffect(() => {
     if (!visible) return;
     const url = new URL(window.location.href);
-    const raw = url.searchParams.get('room');
+    const raw = url.searchParams.get('room') ?? keptRoom();
+    dropKeptRoom();
     if (raw === null) return;
     url.searchParams.delete('room');
     window.history.replaceState(window.history.state, '', url);

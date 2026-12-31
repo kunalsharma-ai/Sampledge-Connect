@@ -6,6 +6,7 @@
  */
 import * as React from 'react';
 import {
+  type GameChallenge,
   type FindOpponentRequest,
   type JoinRoomRequest,
   type QuickBattleRequest,
@@ -36,6 +37,10 @@ export interface Finder {
   asked: { key: string } | null;
   /** Asks this player for this game at once. */
   ask: (p: OnlinePlayer, game: string) => Promise<void>;
+  /** Sends the room you wait in to this player. */
+  sendRoom: (roomId: string, p: OnlinePlayer) => Promise<void>;
+  /** Whom you sent a room to, and what they said. */
+  sent: GameChallenge[];
   /** Into a Battle Room others are waiting in, or a new one. True when you are in it. */
   battle: (r: Omit<QuickBattleRequest, 'clientId'>) => Promise<boolean>;
   join: (r: JoinRoomRequest) => Promise<boolean>;
