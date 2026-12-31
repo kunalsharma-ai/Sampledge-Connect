@@ -7,7 +7,16 @@ import {
   type MessageEditHistory,
   type MessageEditingPolicy,
 } from '@sampledge/contracts';
-import { Badge, Button, Dialog, DialogContent, Field, StateView, Textarea } from '@sampledge/ui';
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  Field,
+  StateView,
+  Textarea,
+  LogoLoader,
+} from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 
 /**
@@ -137,7 +146,7 @@ export function EditHistoryDialog({
         {error ? (
           <StateView state="error" title="Can’t show the history" description={error} />
         ) : !hist ? (
-          <p className="text-meta text-text-subtle">Loading…</p>
+          <LogoLoader label="Loading…" size="sm" row />
         ) : (
           <ol
             className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto"

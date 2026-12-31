@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { useAgain } from './again';
 import {
   JOB_CATEGORIES,
   JOB_CURRENCIES,
@@ -67,10 +68,11 @@ export function useJobsData<T>(path: string | null) {
       setError((e as Error).message);
     }
   }, [call, path]);
+  const again = useAgain();
   React.useEffect(() => {
-    setData(null);
+    if (!again(load)) setData(null);
     void load();
-  }, [load]);
+  }, [load, again]);
   return { data, setData, error, reload: load };
 }
 

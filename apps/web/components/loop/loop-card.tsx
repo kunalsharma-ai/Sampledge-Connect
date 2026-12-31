@@ -24,7 +24,7 @@ import {
   type LoopView,
 } from '@sampledge/contracts';
 import type { LocalMessage } from '@sampledge/offline';
-import { Avatar, Dialog, DialogContent } from '@sampledge/ui';
+import { Avatar, Dialog, DialogContent, LogoLoader } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import type { DirectoryEntry } from '@/lib/engine';
 import { loopApi, useLiveLoop, type LoopRevision } from '@/lib/loop';
@@ -428,7 +428,7 @@ function LoopHistoryDialog({
           </div>
         ) : null}
         {error ? <p className="text-label text-danger">{error}</p> : null}
-        {!rows && !error ? <p className="text-label text-text-subtle">Loading…</p> : null}
+        {!rows && !error ? <LogoLoader label="Loading…" size="sm" row /> : null}
         <ol className="flex flex-col gap-2" data-testid="loop-history">
           {rows?.map((r) => (
             <li key={r.version} className="flex gap-2.5">

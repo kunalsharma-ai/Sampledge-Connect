@@ -11,7 +11,6 @@ import {
   History,
   ImagePlay,
   Info,
-  Loader2,
   RotateCw,
   Search,
   Send,
@@ -38,7 +37,7 @@ import {
   type GifPage,
   type GifReportReason,
 } from '@sampledge/contracts';
-import { cn, useToast } from '@sampledge/ui';
+import { cn, useToast, LogoSpinner } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { gifSrc, gifsLowData, useGifPrefs, useGifSearch } from '@/lib/gifs';
 
@@ -889,7 +888,7 @@ function Sentinel({ onVisible, loading }: { onVisible: () => void; loading: bool
   }, []);
   return (
     <div ref={ref} className="flex h-10 items-center justify-center text-text-subtle">
-      {loading ? <Loader2 className="size-4 animate-spin" aria-label="Loading more GIFs" /> : null}
+      {loading ? <LogoSpinner className="size-4" label="Loading more GIFs" /> : null}
     </div>
   );
 }
@@ -1064,7 +1063,7 @@ function GifPreview({
       data-testid="gif-preview"
     >
       <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl bg-surface-sunken">
-        {!loaded ? <Loader2 className="absolute size-5 animate-spin text-text-subtle" /> : null}
+        {!loaded ? <LogoSpinner className="absolute size-5" /> : null}
         {src && item.format === 'mp4' ? (
           <video
             src={src}

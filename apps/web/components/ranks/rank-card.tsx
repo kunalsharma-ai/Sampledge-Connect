@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import { ChevronRight, Swords } from 'lucide-react';
+import { WaitingSpace } from '../waiting-space';
 import {
   RANK_SYSTEM_TITLE,
   RATED_HOW,
@@ -15,7 +16,7 @@ import {
 } from '@sampledge/contracts';
 import { Dialog, DialogContent, cn } from '@sampledge/ui';
 import { useMyRanks } from '@/lib/player-ranks';
-import { useFinder } from '../games/match/finder';
+import { useFinder } from '../games/match/finder-context';
 import { Emblem } from './emblem';
 
 const num = (v: number) => v.toLocaleString('en');
@@ -49,7 +50,7 @@ export function PlayerRankCard({
   const data = given ?? own;
   const [open, setOpen] = React.useState(false);
   const finder = useFinder();
-  if (!data) return null;
+  if (!data) return <WaitingSpace className="h-[300px] w-full rounded-3xl sm:h-[144px]" />;
   const me: MyRank = data[system];
   const ladder = data.rules[system];
   const step = ladder[me.rank - 1]!;

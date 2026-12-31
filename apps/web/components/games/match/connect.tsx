@@ -13,7 +13,7 @@ import {
   type RoomView,
 } from '@sampledge/contracts';
 import { AnimatedLogo, Button, cn } from '@sampledge/ui';
-import { useFinder } from './finder';
+import { useFinder } from './finder-context';
 import { PlayerFace } from './player-face';
 import { faceIn } from './room';
 import './match.css';

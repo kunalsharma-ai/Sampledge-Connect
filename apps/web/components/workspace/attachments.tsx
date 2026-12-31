@@ -1,13 +1,13 @@
 'use client';
 import * as React from 'react';
-import { AlertCircle, Check, Download, ImageIcon, Loader2, ShieldAlert, X } from 'lucide-react';
+import { AlertCircle, Check, Download, ImageIcon, ShieldAlert, X } from 'lucide-react';
 import {
   isAudioAttachment,
   isImageAttachment,
   isVideoAttachment,
   type Attachment,
 } from '@sampledge/contracts';
-import { cn } from '@sampledge/ui';
+import { cn, LogoSpinner } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { downloadAll, downloadAttachment, useDownloads } from '@/lib/downloads';
 import {
@@ -169,7 +169,7 @@ function DownloadAllButton({ items }: { items: Attachment[] }) {
       }}
       className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-raised px-2.5 py-1 text-meta text-text-muted hover:border-border-strong hover:text-text disabled:opacity-60"
     >
-      {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />}
+      {busy ? <LogoSpinner className="size-3.5" /> : <Download className="size-3.5" />}
       Download all {items.length} · {formatBytes(total)}
     </button>
   );
@@ -193,7 +193,7 @@ function ScreenedFile({ a, own }: { a: Attachment; own: boolean }) {
       data-testid={`file-${a.screen}`}
     >
       {a.screen === 'checking' ? (
-        <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-text-muted" aria-hidden />
+        <LogoSpinner className="mt-0.5 size-4 shrink-0" />
       ) : (
         <ShieldAlert
           className={cn(

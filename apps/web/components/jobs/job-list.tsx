@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { useAgain } from '@/lib/again';
 import {
   Banknote,
   Bookmark,
@@ -626,10 +627,11 @@ function useJobPages(query: string) {
     },
     [call, query],
   );
+  const again = useAgain();
   React.useEffect(() => {
-    setItems(null);
+    if (!again(load)) setItems(null);
     void load(null);
-  }, [load]);
+  }, [load, again]);
   useJobsChanged(() => void load(null));
   return {
     items,

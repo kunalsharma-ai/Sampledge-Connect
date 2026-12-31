@@ -12,7 +12,7 @@ import {
   DIFFICULTY_LABELS,
   type RewardDifficulty,
 } from '@sampledge/contracts';
-import { Badge, Button, Input, StateView, cn, useToast } from '@sampledge/ui';
+import { Badge, Button, Input, StateView, cn, useToast, LogoLoader } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { errorText, usePlatformChange } from './api';
@@ -89,8 +89,19 @@ export function GameRewardsTab({ online }: { online: boolean }) {
   usePlatformChange(['games'], () => void load());
 
   if (error)
-    return <StateView state="error" title="Couldn’t load game rewards" description={error} />;
-  if (!view || !draft) return <div className="p-10 text-center text-text-muted">Loading…</div>;
+    return (
+      <StateView
+        state="error"
+        title="Couldn’t load game rewards"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  if (!view || !draft) return <LogoLoader label="Loading…" />;
 
   const own = (id: string): GameOwnRule => draft.games[id] ?? { enabled: true, sharePct: 100 };
   const setOwn = (id: string, x: Partial<GameOwnRule>) =>

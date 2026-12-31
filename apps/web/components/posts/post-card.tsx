@@ -49,6 +49,7 @@ import {
   cn,
   useToast,
   PersonLink,
+  LogoLoader,
 } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -884,7 +885,7 @@ function Comments({ post, onPerson }: { post: Post; onPerson?: (id: string) => v
             : 'The author limited who can comment.'}
         </p>
       )}
-      {loading && !data ? <p className="text-meta text-text-subtle">Loading comments…</p> : null}
+      {loading && !data ? <LogoLoader label="Loading comments…" size="sm" row /> : null}
       {data?.pinned ? (
         <CommentRow c={data.pinned} post={post} onReply={setReplyTo} onPerson={onPerson} />
       ) : null}

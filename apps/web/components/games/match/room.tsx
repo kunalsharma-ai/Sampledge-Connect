@@ -39,7 +39,7 @@ import { ReadyQuick } from '@/components/ready-lines/ready-lines';
 import { EXTENSION_OPT_OUT } from '@/lib/extension-optout';
 import { useGamesApi } from '@/lib/games-hub';
 import { ConfirmDialog } from '../confirm-dialog';
-import { openMatchRoom, useFinder } from './finder';
+import { openMatchRoom, useFinder } from './finder-context';
 import { PointsNote } from '../../rewards/policy';
 import { PlayerFace } from './player-face';
 import { roomLink } from '@/lib/room-link';

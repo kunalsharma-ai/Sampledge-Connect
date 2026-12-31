@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Hash, ImagePlus, Images, Loader2, Pencil, Plus, Quote, Trash2 } from 'lucide-react';
+import { Hash, ImagePlus, Images, Pencil, Plus, Quote, Trash2 } from 'lucide-react';
 import {
   SOCIAL_CATEGORIES,
   SOCIAL_CATEGORY_MAX,
@@ -19,6 +19,7 @@ import {
   Textarea,
   cn,
   useToast,
+  LogoSpinner,
 } from '@sampledge/ui';
 import { useSocialApi, useSocialLibrary } from '@/lib/social-publishing';
 import { ConfirmDialog } from '../games/confirm-dialog';
@@ -174,7 +175,7 @@ export function LibraryTab({ onUse }: { onUse: (item: SocialLibraryItem) => void
         <Button onClick={start} disabled={up !== null}>
           {up !== null ? (
             <>
-              <Loader2 className="animate-spin" /> {Math.round(up * 100)}%
+              <LogoSpinner /> {Math.round(up * 100)}%
             </>
           ) : (
             <>

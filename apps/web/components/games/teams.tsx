@@ -41,6 +41,7 @@ import {
   Switch,
   cn,
   useToast,
+  LogoLoader,
 } from '@sampledge/ui';
 import { useCompetitionLive } from '@/lib/game-competition';
 import { useTeamsApi, type TeamsAdminView } from '@/lib/game-teams';
@@ -166,7 +167,18 @@ export function TeamsTab({
       />
     );
   if (error && !data)
-    return <StateView state="error" title="Teams didn’t load" description={error} />;
+    return (
+      <StateView
+        state="error"
+        title="Teams didn’t load"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void reload()}>
+            Try again
+          </Button>
+        }
+      />
+    );
   if (!data) return <StateView state="loading" title="Loading teams…" />;
   if (!data.settings.enabled)
     return (
@@ -351,7 +363,7 @@ function TeamBoard({ onTeam }: { onTeam: (id: string) => void }) {
         ))}
       </div>
       {!data ? (
-        <p className="text-meta text-text-muted">Loading…</p>
+        <LogoLoader label="Loading…" size="sm" row />
       ) : data.rows.length ? (
         <ol className="flex flex-col gap-1.5">
           {data.rows.map((r) => (
@@ -422,7 +434,16 @@ function TeamPage({
     return (
       <div className="flex flex-col gap-3">
         {back}
-        <StateView state="error" title="This team didn’t load" description={error} />
+        <StateView
+          state="error"
+          title="This team didn’t load"
+          description={error}
+          action={
+            <Button size="sm" variant="secondary" onClick={() => void reload()}>
+              Try again
+            </Button>
+          }
+        />
       </div>
     );
   if (!t) return <StateView state="loading" title="Loading team…" />;

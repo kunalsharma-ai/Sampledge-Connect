@@ -16,6 +16,8 @@ const EnvSchema = z.object({
     .default('false')
     .transform((v) => v === 'true'),
   PANEL_NETWORK_KEY: z.string().min(32).optional(),
+  /** How long identical small reads share an answer (database/shared-reads.ts). Leave it out. */
+  SHARED_READS_MS: z.coerce.number().int().min(0).max(5000).optional(),
   /** Ed25519 keys in PKCS8 / SPKI PEM. Required in production. */
   JWT_PRIVATE_KEY: z.string().optional(),
   JWT_PUBLIC_KEY: z.string().optional(),

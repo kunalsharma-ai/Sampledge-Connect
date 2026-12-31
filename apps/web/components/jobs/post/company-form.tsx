@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { CircleCheck, Globe, ImageOff, ImageUp, LoaderCircle, RefreshCw } from 'lucide-react';
+import { CircleCheck, Globe, ImageOff, ImageUp, RefreshCw } from 'lucide-react';
 import {
   JOB_COMPANY_SIZES,
   JOB_INDUSTRIES,
@@ -11,7 +11,7 @@ import {
   type JobLogo,
   type SaveCompany,
 } from '@sampledge/contracts';
-import { cn } from '@sampledge/ui';
+import { cn, LogoSpinner } from '@sampledge/ui';
 import { useJobsApi } from '@/lib/jobs';
 import { CompanyLogo, Line, PickOne, field, sideBtn, wire } from '../looks';
 import type { CompanyDraft } from './form';
@@ -154,7 +154,7 @@ export function CompanyForm({
           <p className="flex items-center gap-2 text-[15px] font-bold text-text">
             {state === 'busy' ? (
               <>
-                <LoaderCircle className="size-4 animate-spin" aria-hidden /> Looking for the logo
+                <LogoSpinner className="size-4" /> Looking for the logo
               </>
             ) : c.logoFrom === 'site' && c.logoUrl ? (
               <>

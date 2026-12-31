@@ -35,7 +35,16 @@ import {
 } from '@sampledge/contracts';
 import type { LocalMessage } from '@sampledge/offline';
 import { useT } from '@sampledge/i18n/react';
-import { Button, Dialog, DialogContent, StateView, Tooltip, cn, useToast } from '@sampledge/ui';
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  StateView,
+  Tooltip,
+  cn,
+  useToast,
+  LogoLoader,
+} from '@sampledge/ui';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { useMessageEditing } from '@/lib/message-editing';
 import {
@@ -863,9 +872,14 @@ export function RecentlyDeletedDialog({
               state="error"
               title={t('Couldn’t load Recently Deleted')}
               description={error}
+              action={
+                <Button size="sm" variant="secondary" onClick={() => void load()}>
+                  Try again
+                </Button>
+              }
             />
           ) : items === null ? (
-            <p className="py-10 text-center text-label text-text-subtle">{t('Loading…')}</p>
+            <LogoLoader label={t('Loading…')} />
           ) : shown.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-12 text-center">
               <span className="flex size-12 items-center justify-center rounded-full bg-surface-sunken text-text-muted">

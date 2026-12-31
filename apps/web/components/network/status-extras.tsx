@@ -19,6 +19,7 @@ import {
   cn,
   useToast,
   PersonLink,
+  LogoLoader,
 } from '@sampledge/ui';
 import type { AvatarStickerMessage, Connection } from '@sampledge/contracts';
 import { toApiUrl } from '@/lib/config';
@@ -523,7 +524,7 @@ export function ViewersPanel({
   /** Everybody who looked, also the ones who keep that to themselves. */
   total?: number;
 }) {
-  if (!viewers) return <p className="py-6 text-center text-meta text-white/60">Loading…</p>;
+  if (!viewers) return <LogoLoader label="Loading…" size="sm" row />;
   const unnamed = Math.max(0, total - viewers.length);
   if (viewers.length === 0 && !unnamed)
     return <p className="py-6 text-center text-meta text-white/60">No views yet</p>;

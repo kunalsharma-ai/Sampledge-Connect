@@ -1,8 +1,8 @@
 'use client';
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowLeft, Loader2, Mail, MoreHorizontal, UserRound } from 'lucide-react';
-import { cn } from '@sampledge/ui';
+import { ArrowLeft, Mail, MoreHorizontal, UserRound } from 'lucide-react';
+import { cn, LogoSpinner } from '@sampledge/ui';
 import {
   SIGN_IN_GLYPHS,
   signInGlyphKey,
@@ -190,7 +190,7 @@ export function SocialSignIn({
         >
           <span className="absolute start-4 flex size-6 items-center justify-center">
             {busy === p.id ? (
-              <Loader2 className="size-5 animate-spin text-text-muted" aria-hidden />
+              <LogoSpinner className="size-5" />
             ) : (
               <SignInGlyph icon={p.icon} iconUrl={p.iconUrl} />
             )}
@@ -219,7 +219,7 @@ export function SocialSignIn({
               className="relative flex size-11 items-center justify-center rounded-full border border-border bg-surface-raised shadow-sm transition-[transform,border-color,box-shadow] hover:-translate-y-0.5 hover:border-border-strong hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
             >
               {busy === p.id ? (
-                <Loader2 className="size-5 animate-spin text-text-muted" aria-hidden />
+                <LogoSpinner className="size-5" />
               ) : (
                 <SignInGlyph icon={p.icon} iconUrl={p.iconUrl} />
               )}
@@ -506,7 +506,7 @@ function SocialChooseStep({
               <span className="text-label text-text">{w.name}</span>
             </span>
             {pending === w.slug ? (
-              <Loader2 className="size-4 animate-spin" aria-hidden />
+              <LogoSpinner className="size-4" />
             ) : (
               <span className="text-meta text-text-subtle">
                 {w.personal ? 'Personal account' : w.slug}

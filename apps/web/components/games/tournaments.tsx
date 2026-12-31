@@ -95,7 +95,18 @@ export function TournamentsTab({
       />
     );
   if (error && !data)
-    return <StateView state="error" title="Tournaments didn’t load" description={error} />;
+    return (
+      <StateView
+        state="error"
+        title="Tournaments didn’t load"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void reload()}>
+            Try again
+          </Button>
+        }
+      />
+    );
   if (!data) return <StateView state="loading" title="Loading tournaments…" />;
   const here = (list: TournamentView[]) => list.filter((t) => t.section === only);
   const weekly = here([...data.running, ...data.open]).filter((t) => t.official);
@@ -435,7 +446,16 @@ function TournamentPage({
     return (
       <div className="flex flex-col gap-3">
         {back}
-        <StateView state="error" title="This tournament didn’t load" description={error} />
+        <StateView
+          state="error"
+          title="This tournament didn’t load"
+          description={error}
+          action={
+            <Button size="sm" variant="secondary" onClick={() => void reload()}>
+              Try again
+            </Button>
+          }
+        />
       </div>
     );
   if (!t) return <StateView state="loading" title="Loading tournament…" />;

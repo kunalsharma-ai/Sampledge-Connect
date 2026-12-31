@@ -20,3 +20,4 @@ export * from './components/dialog.js';
 export * from './components/theme-picker.js';
 export * from './components/switch.js';
 export * from './components/logo.js';
+export * from './components/loader.js';

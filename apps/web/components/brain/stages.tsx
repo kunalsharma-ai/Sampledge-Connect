@@ -562,7 +562,16 @@ export function ContentManager({ onBack }: { onBack: () => void }) {
         </Button>
       </div>
       {error && !list ? (
-        <StateView state="error" title="Packs didn’t load" description={error} />
+        <StateView
+          state="error"
+          title="Packs didn’t load"
+          description={error}
+          action={
+            <Button size="sm" variant="secondary" onClick={() => void load()}>
+              Try again
+            </Button>
+          }
+        />
       ) : !list ? (
         <StateView state="loading" title="Loading packs…" />
       ) : !list.length ? (

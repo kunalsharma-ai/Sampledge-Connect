@@ -41,6 +41,7 @@ import {
   cn,
   useToast,
   PersonLink,
+  LogoLoader,
 } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { useEngineChange, type DirectoryEntry } from '@/lib/engine';
@@ -266,7 +267,7 @@ export function MinutesDialog({
           {error ? (
             <p className="px-6 pb-6 text-label text-danger">{error}</p>
           ) : !data ? (
-            <p className="px-6 pb-6 text-label text-text-subtle">Loading…</p>
+            <LogoLoader label="Loading…" size="sm" row className="px-6" />
           ) : !m ? (
             <Empty
               data={data}

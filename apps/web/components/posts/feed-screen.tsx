@@ -26,7 +26,16 @@ import {
   type ProfilePeopleList,
   type ProfilePostsPage,
 } from '@sampledge/contracts';
-import { Avatar, Button, Dialog, DialogContent, StateView, cn, PersonLink } from '@sampledge/ui';
+import {
+  Avatar,
+  Button,
+  Dialog,
+  DialogContent,
+  StateView,
+  cn,
+  PersonLink,
+  LogoLoader,
+} from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { toApiUrl } from '@/lib/config';
 import { useNet, useNetwork } from '@/lib/network';
@@ -514,7 +523,7 @@ function FollowPanel() {
         />
       </label>
       {list.loading && !list.data ? (
-        <p className="px-1 py-4 text-center text-meta text-text-subtle">Loading…</p>
+        <LogoLoader label="Loading…" size="sm" row className="px-1" />
       ) : items.length === 0 ? (
         <p className="px-1 py-4 text-center text-meta text-text-subtle">
           {query

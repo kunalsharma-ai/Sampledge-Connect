@@ -23,7 +23,16 @@ import {
   type LibraryOccasion,
   type LibrarySticker,
 } from '@sampledge/contracts';
-import { Button, Input, StateView, Switch, Textarea, cn, useToast } from '@sampledge/ui';
+import {
+  Button,
+  Input,
+  StateView,
+  Switch,
+  Textarea,
+  cn,
+  useToast,
+  LogoLoader,
+} from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useCardStudio } from '@/lib/cards';
@@ -137,8 +146,19 @@ export function CreativeLibraryTab({ online }: { online: boolean }) {
   usePlatformChange(['content'], () => void load());
 
   if (error)
-    return <StateView state="error" title="Couldn’t load the library" description={error} />;
-  if (!entries) return <div className="p-10 text-center text-text-muted">Loading…</div>;
+    return (
+      <StateView
+        state="error"
+        title="Couldn’t load the library"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  if (!entries) return <LogoLoader label="Loading…" />;
 
   const put = async (entry: Pick<LibraryEntry, 'kind' | 'data' | 'live'>) => {
     const r = await call<LibraryEntryList>('PUT', `/${entry.kind}/${entry.data.id}`, {
