@@ -163,7 +163,6 @@ const CSS = `
 .gb-live-stick i{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#a5b4fc,#4338ca);box-shadow:0 5px 12px rgba(15,23,42,.4)}
 .gb-live-pad .big{width:132px;height:132px;border-radius:50%!important;font-size:20px!important}
 .gb-live-pad .wide{grid-column:1/-1}
-.gb-live-pad .two{grid-column:span 2}
 .gb-live-pad>.three{grid-template-columns:repeat(3,1fr);gap:7px}
 .gb-live-pad>.three button{min-width:0;width:100%;padding:0 3px;font-size:13px!important}
 .gb-live-pad>.three{flex:0 1 176px;min-width:0}
