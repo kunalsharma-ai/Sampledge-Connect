@@ -998,7 +998,23 @@ function motif(g: HubGame, seed: number): ArtShape[] {
     );
     return out;
   }
-  if (id === 'fourinrow' || id === 'tictactoe' || id === 'dots') {
+  if (id === 'tictactoe') {
+    const X = (x: number, y: number): ArtShape => ({ k: 'path', d: `M${x - 6},${y - 6} L${x + 6},${y + 6} M${x + 6},${y - 6} L${x - 6},${y + 6}`, stroke: '#F43F5E', sw: 4 }); // prettier-ignore
+    const O = (x: number, y: number) => [C(x, y, 7.5, '#0EA5E9'), C(x, y, 4, '#FFFFFF')];
+    return [
+      R(47, 17, 66, 66, '#FFFFFF', 7),
+      ...[69, 91].flatMap((v) => [
+        R(v - 1, 21, 2, 58, '#94A3B8', 1),
+        R(51, v - 31, 58, 2, '#94A3B8', 1),
+      ]),
+      X(58, 28),
+      ...O(80, 28),
+      X(80, 50),
+      ...O(58, 72),
+      X(102, 72),
+    ];
+  }
+  if (id === 'fourinrow' || id === 'dots') {
     const out: ArtShape[] = [R(50, 18, 60, 66, '#1D4ED8', 6, 0.85)];
     for (let r = 0; r < 4; r++)
       for (let c = 0; c < 4; c++)
