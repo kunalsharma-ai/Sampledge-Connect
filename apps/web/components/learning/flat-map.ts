@@ -1,5 +1,6 @@
 import { sunAt, whatIsAt } from '@sampledge/contracts';
 import { drawOver, paintMap } from './map-paint';
+import { drawDots, nearDot, type Shown } from './map-dots';
 import { createInset } from './view-inset';
 import {
   ease,
@@ -29,6 +30,8 @@ export function createFlatMap(input: EngineInput): MapEngine {
   let speed: { x: number; y: number } | null = null;
   let flight: { t: number; ms: number; from: number[]; to: number[] } | null = null;
   let last = 0;
+  /** The points on screen, to press. */
+  let shown: Shown[] = [];
   let gone = false;
 
   const inset = createInset(host);
@@ -108,7 +111,7 @@ export function createFlatMap(input: EngineInput): MapEngine {
         layers: o.layers,
         dark: o.dark,
         line: ratio,
-        sun: o.layers.night ? sunAt(new Date()) : undefined,
+        sun: o.layers.night ? sunAt(new Date(o.when ?? Date.now())) : undefined,
         mark: { hover, selected: o.selected },
       },
     );
@@ -127,6 +130,7 @@ export function createFlatMap(input: EngineInput): MapEngine {
       small: input.small,
       covered: inset.covered(),
     });
+    shown = drawDots(g, project, o.dots, o.dot);
     if (more) wake();
     else last = 0;
   };
@@ -163,6 +167,8 @@ export function createFlatMap(input: EngineInput): MapEngine {
       },
       tap: (x, y) => {
         over.style.cursor = 'grab';
+        const dot = nearDot(shown, x, y);
+        if (dot) return input.onDot?.(dot.id);
         const at = spot(x, y);
         input.onPick(whatIsAt(input.world, ...at), at);
       },
@@ -170,12 +176,13 @@ export function createFlatMap(input: EngineInput): MapEngine {
         over.style.cursor = 'grab';
         const at = spot(x, y);
         const s = whatIsAt(input.world, ...at);
-        input.onHover(s, x, y, at);
+        const dot = nearDot(shown, x, y);
+        input.onHover(s, x, y, at, dot);
         if (s.code !== hover) {
           hover = s.code;
           wake();
         }
-        if (s.code || s.area) over.style.cursor = 'pointer';
+        if (dot || s.code || s.area) over.style.cursor = 'pointer';
       },
       leave: () => {
         input.onHover(null, 0, 0);

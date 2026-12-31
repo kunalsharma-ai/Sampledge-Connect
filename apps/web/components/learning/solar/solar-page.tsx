@@ -118,6 +118,7 @@ const REACH: Record<string, number> = {
 /** Where a saved or shared id leads: a world, a place, `mission:…` or `fact:…`. */
 const spotOf = (id: string): Spot => {
   const [what, x = '', nth] = id.split(':');
+  if (what === 'section' && x in SECTIONS) return { section: x as Section, open: null, tab: 'overview' }; // prettier-ignore
   if (what === 'fact') return nth ? { ...spotOf(x), tab: 'facts' } : { section: 'discover', open: null, tab: 'overview' }; // prettier-ignore
   const open = what === 'mission' ? x : id;
   return { section: kindOf(open), open, tab: 'overview' };
