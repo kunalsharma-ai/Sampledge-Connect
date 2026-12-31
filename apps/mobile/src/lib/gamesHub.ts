@@ -114,6 +114,7 @@ export function useGamesApi() {
       invitable: () => call<InvitablePeople>('GET', '/v1/games/invitable'),
       roomReward: (id: string) =>
         call<{ reward: RoomReward | null }>('GET', `/v1/games/rooms/${id}/reward`),
+      rooms: () => call<{ rooms: RoomView[]; open: RoomView[] }>('GET', '/v1/games/rooms'),
       room: (id: string) => call<RoomView>('GET', `/v1/games/rooms/${id}`),
       /** Join someone waiting for this two-player game, or open one and wait. */
       quickMatch: (game: string) =>

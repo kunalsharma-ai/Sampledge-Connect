@@ -336,12 +336,25 @@ export function MatchEngine({
       return;
     said.current.add(r.roomId);
     const on = document.body.dataset.gameRoom;
-    if (on === r.roomId || document.visibilityState !== 'visible') return;
+    if (on === r.roomId || openMatchRoom.get()?.roomId === r.roomId) return;
+    if (document.visibilityState !== 'visible') return;
     if (section && !on && !solo) {
       setLooking(false);
       roomRef.current(r.roomId, r.game);
     } else setBegun(r);
   };
+  const friendsRef = React.useRef(friendsRoom);
+  friendsRef.current = friendsRoom;
+  /** A yes that came while the app was opening or without a connection. */
+  const missedYes = React.useCallback(
+    () =>
+      void api
+        .rooms()
+        .then((x) => x.rooms.forEach((r) => friendsRef.current(r)))
+        .catch(() => {}),
+    [api],
+  );
+  React.useEffect(missedYes, [missedYes]);
   useEngineChange(['gameMatch', 'gameWaiting', 'gameChallenges', 'gameParty', 'gameRoom'], (e) => {
     if (e.type === 'gameMatch') take(e.finder);
     else if (e.type === 'gameWaiting') {
@@ -351,6 +364,7 @@ export function MatchEngine({
     else if (e.type === 'gameParty') setParty(e.mine);
     else if (e.type === 'gameRoom') friendsRoom(e.room);
     else if (duel.current.size) loadDuels();
+    if (e.type === 'reconnected') missedYes();
     if (e.type === 'reconnected' && mine.current)
       void api.match
         .state()

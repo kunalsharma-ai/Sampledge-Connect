@@ -319,6 +319,16 @@ export function MatchFinderHost() {
     setLooking(false);
     setState(null);
   }, [selfId, setLooking]);
+  const friendsRoom = useRef<(r: RoomView) => void>(() => undefined);
+  /** A friend's yes that came while the app was opening or without a connection. */
+  const missedYes = useCallback(
+    () =>
+      void api
+        .rooms()
+        .then((x) => x.rooms.forEach((r) => friendsRoom.current(r)))
+        .catch(() => undefined),
+    [api],
+  );
   useEffect(() => {
     const offs = [
       engine.events.on('gameMatch', (e) => take(e)),
@@ -331,6 +341,7 @@ export function MatchFinderHost() {
       // Connected again: an answer can have come in between.
       engine.events.on('games', (e) => {
         if (e.scope !== null) return;
+        missedYes();
         if (duel.current.size) loadDuels();
         if (mine.current)
           void api.match
@@ -341,7 +352,8 @@ export function MatchFinderHost() {
       engine.events.on('gameRoom', (r) => friendsRoom.current(r)),
     ];
     return () => offs.forEach((off) => off());
-  }, [engine, api, take, takeDuels, loadDuels]);
+  }, [engine, api, take, takeDuels, loadDuels, missedYes]);
+  useEffect(missedYes, [missedYes]);
   // "Still looking": the server takes us off the list when this stops.
   useEffect(() => {
     if (!looking) return;
@@ -406,7 +418,6 @@ export function MatchFinderHost() {
   }, [here, solo, api]);
 
   /** A friend you invited or challenged said yes: their game has begun, and it is yours as well. */
-  const friendsRoom = useRef<(r: RoomView) => void>(() => undefined);
   friendsRoom.current = (r) => {
     if (
       r.status !== 'active' ||
