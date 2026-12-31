@@ -1,14 +1,8 @@
 'use client';
 import { useTranslationSync } from '@/lib/translation';
-import { sectionOfGame } from '@sampledge/contracts';
-import { MatchProvider } from '../games/match/finder';
-import { BrainArenaScreen } from '../brain/brain-arena-screen';
-import { BenefitsScreen } from '../benefits/benefits-screen';
+import { MatchProvider } from '../games/match/match-provider';
 import { benefitFocusOf, type BenefitFocus } from '@/lib/benefits';
-import { RankingsScreen } from '../rankings/rankings-screen';
 import { RankingsNavContext, type RankingsNav, type RankingsTarget } from '@/lib/rankings';
-import { CallOutcomeScreen } from './call-outcome';
-import { PendingCallScreen } from './call-pending';
 import { SectionErrorBoundary } from '@/components/error-boundary';
 import {
   GamesHubScreen,
@@ -51,6 +45,53 @@ import {
   VaultScreen,
   SearchScreen,
   MenuOrderDialog,
+  BrainArenaScreen,
+  BenefitsScreen,
+  RankingsScreen,
+  JobsScreen,
+  LiveNowScreen,
+  CommunityPostsScreen,
+  ScanProfileScreen,
+  MySpaceScreen,
+  PeopleScreen,
+  ClientInboxScreen,
+  AiScreen,
+  CallsScreen,
+  ContactsScreen,
+  SettingsPanel,
+  StorageScreen,
+  NotificationsScreen,
+  HelpCenter,
+  ConnectSettings,
+  SavedScreen,
+  ThreadPanel,
+  ContextPanel,
+  SupportChatView,
+  BusinessAccessPanel,
+  GamesDialog,
+  StickerDialog,
+  GreetingComposerDialog,
+  CreatePollDialog,
+  NewMeetingDialog,
+  ForwardDialog,
+  ChatExportDialog,
+  CommandPalette,
+  NewConversationDialog,
+  SyncCenterDialog,
+  CreateTaskDialog,
+  RequestApprovalDialog,
+  EditMessageDialog,
+  EditConversationDialog,
+  MessageInfoDialog,
+  StreakMomentsHost,
+  CallLayer,
+  ShortcutHelpDialog,
+  useWarmSections,
+  Timeline,
+  Composer,
+  KhDraftSync,
+  MeetingReminderToast,
+  AppearanceStudioHost,
 } from './lazy-sections';
 import type { JourneyFocus } from '../journey/journey-screen';
 import { ARRANGE_MENU_EVENT } from '@/lib/menu-order';
@@ -145,16 +186,11 @@ import { BlueTick } from '../profile/blue-tick';
 import { MyProfileScreen, ProfileButton, ProfileViewerProvider } from '../profile/profile-viewer';
 import { ChatPersonAvatar } from './chat-person-avatar';
 import { ChatSearchBar } from './chat-search';
-import { ScanProfileScreen } from '../scan-profile/scan-profile-screen';
-import { MySpaceScreen, type MySpaceProps } from '../myspace/myspace-screen';
+import type { MySpaceProps } from '../myspace/myspace-screen';
 import { openStatus } from '../network/status';
 import { ConfirmDialog } from '../games/confirm-dialog';
-import { KhDraftSync } from '../knowledge/kh-draft-sync';
 import { khAccount, setKhAccount } from '@/lib/knowledge-account';
-import { PeopleScreen, type PeopleTab } from '../network/people';
-import { JobsScreen } from '../jobs/jobs-screen';
-import { LiveNowScreen } from '../live-now/live-now-screen';
-import { CommunityPostsScreen } from '../community-posts/community-posts-screen';
+import type { PeopleTab } from '../network/people';
 import { cpFocusOf } from '@/lib/community-posts';
 import { jobFocusOf, useOpenJobs, type JobFocus } from '@/lib/jobs';
 import { ReportDialog } from '../network/report-dialog';
@@ -162,7 +198,6 @@ import { AccountStatusBar } from '../safety/account-status';
 import { ProtectionNotices } from '../safety/protection-notice';
 import { SafetyReportDialog, SafetySupportListener } from './safety-parts';
 import { useDailyCheckin } from '@/lib/streaks';
-import { StreakMomentsHost } from '../streaks/moment';
 import { useWelcomePlaying } from '@/lib/welcome';
 import { threadSummaries, useBookmarks } from '@/lib/bookmarks';
 import {
@@ -180,7 +215,7 @@ import {
 import { SystemNotices } from '@/components/system-notices';
 import { IconCustomizer } from '@/components/iconverse/customize-icon';
 import { overlayMessage, type LocalMessage } from '@sampledge/offline';
-import { EditHistoryDialog, EditMessageDialog } from './message-edit';
+import { EditHistoryDialog } from './message-edit';
 import {
   ChatMoreMenu,
   DeleteMessageDialog,
@@ -189,7 +224,6 @@ import {
 } from './message-lifecycle';
 import { useDeleteMessages } from '@/lib/message-lifecycle';
 import { useMessageEditing } from '@/lib/message-editing';
-import { EditConversationDialog } from './edit-dialogs';
 import {
   editBlockedReason,
   gameOf,
@@ -202,16 +236,14 @@ import {
   temporaryOf,
   type NetworkColleague,
 } from '@sampledge/contracts';
-import { CommandPalette } from './command-palette';
-import { NO_FILES, Composer, type ComposerHandle } from './composer';
+import type { ComposerHandle } from './composer';
+import { NO_FILES } from '@/lib/no-files';
 import { ChatDropOverlay, useChatDrop, type DropPayload } from './chat-drop';
 import { ChatTabPanel, ChatTabsBar, type ChatTab } from './chat-tabs';
 import { useFileSharing } from '@/lib/file-sharing';
-import { ContextPanel } from './context-panel';
 import { GroupIconView } from './groups/group-icon';
 import { ResizeHandle, useStoredWidth } from './resize-handle';
 import { GroupInfoHost, openGroupInfo } from './groups/group-info';
-import { MessageInfoDialog } from './groups/message-info';
 import { JoinGroupHost } from './groups/join-group';
 import { ZoneShell } from './zone-shell';
 import { ConversationList } from './conversation-list';
@@ -227,9 +259,7 @@ import {
   useMenuSide,
 } from '@/lib/menu-side';
 import { useLoadBusinessMe } from '@/lib/business';
-import { NewConversationDialog, SyncCenterDialog } from './dialogs';
-import { SettingsFrame, SettingsPanel, isPersonalPanel } from './settings-screen';
-import { ShortcutHelpDialog } from '../shortcuts/shortcut-help';
+import { SettingsFrame, isPersonalPanel } from './settings-frame';
 import { ShortcutHint } from '../shortcuts/keys';
 import {
   ShortcutConfirm,
@@ -288,18 +318,18 @@ import {
   managesPeople,
   useLoadWorkspaceAccess,
 } from '@/lib/workspace-access';
-import { NotificationsScreen } from './notifications-screen';
 import { TopBar } from './top-bar';
 import { VoiceShortcut } from '../voice/voice-shortcut';
 import type { VoiceFocus } from '../voice/voice-screen';
 import { openVoiceShortcut } from '@/lib/voice';
-import { ConsoleMoved, usePlatformRole } from '../platform/console';
+import { usePlatformRole } from '../platform/api';
+import { ConsoleMoved } from '../platform/console-moved';
 import { UpgradePrompt, useMyEntitlements } from '../plans/usage';
 import { useComplianceMe } from '@/lib/compliance';
 import { NotifyLevelMenu } from './notify-level-menu';
-import { StorageFullDialog, StorageScreen } from './storage-screen';
+import { StorageFullDialog } from './storage-screen';
 import { OPEN_ACHIEVEMENT_EVENT, OPEN_CALENDAR_EVENT, OPEN_MODULE_EVENT } from '@/lib/api';
-import { AppearanceStudioHost, openAppearanceStudio } from './appearance-studio';
+import { openAppearanceStudio } from '@/lib/appearance-studio';
 import { useAppIconFavicon } from './appearance/icon-section';
 import { useAppBadge, useDesktopShell } from './appearance/desktop-app';
 import { useMoveDevicePicturesToAccount } from '@/lib/chat-background';
@@ -327,16 +357,11 @@ import { messageReadAction, personalReadCursor, unreadFromAfterRead } from '@sam
 import { useNotifications } from '@/lib/notifications';
 import { ConnectMobileNav, ConnectNav } from '../connect/nav';
 import { ConnectHome } from '../connect/home';
-import { ConnectSettings } from '../connect/settings';
-import { SupportChatView, SupportRows, supportLookId, useSupportChats } from '../connect/support';
+import { SupportRows, supportLookId, useSupportChats } from '../connect/support';
 import { CONNECT_SETTINGS, connectModules } from '../connect/menu';
 import { hearDashboard, isOpenLink, tellDashboard, useConnect } from '@/lib/connect';
 import { NavRail } from './nav-rail';
-import { Timeline } from './timeline';
-import { PinsMenu, SavedScreen, ThreadPanel } from './threads';
-import { CreatePollDialog, ScheduledBar } from './polls';
-import { GamesDialog } from './games';
-import { GreetingComposerDialog } from './greetings';
+import { ScheduledBar } from './polls';
 import { useGifConfig, useGifPrefs } from '@/lib/gifs';
 import {
   featureShown,
@@ -347,16 +372,9 @@ import {
   inMainChat,
   threadReplyOf,
 } from '@sampledge/contracts';
-import { StickerDialog } from '../avatar/stickers';
 import { pollsApi, scheduledApi, useScheduled } from '@/lib/polls';
-import { MeetingReminderToast, NewMeetingDialog } from './meetings';
-import { CallsScreen } from './calls-screen';
-import { ContactsScreen } from './contacts-screen';
 import { useMissedCalls } from '@/lib/call-log';
 import { useCalls } from '@/lib/calls';
-import { ClientInboxScreen } from './inbox/inbox-screen';
-import { BusinessAccessPanel } from '@/components/business/business-access-panel';
-import { AiScreen } from './ai-screen';
 import { AiSummaryCard } from './ai-summary-card';
 import {
   AiContext,
@@ -377,18 +395,10 @@ import type {
   Message,
   Notification,
 } from '@sampledge/contracts';
-import { ForwardDialog, forwardPreview } from './forward';
+import { forwardPreview } from './forward';
 import { CardActionsProvider } from '../creative/send-card';
 import { usePresenceLine } from '@/lib/presence';
-import {
-  CallButtons,
-  CallErrorToast,
-  CallStage,
-  IncomingCall,
-  JitsiCallStage,
-  LiveCallBanner,
-} from './calls';
-import { ChatExportDialog } from './chat-export';
+import { CallButtons, LiveCallBanner } from './call-buttons';
 import { NotificationCenter, targetFromQuery, type PushTarget } from './notification-center';
 import { isNotificationLink, notificationTargetOf, targetUrl } from '@/lib/notification-links';
 import { PushPrompt } from './push-prompt';
@@ -398,9 +408,8 @@ import { OnlineAlerts } from '../team-status/online-alerts';
 import { InsightsBeacon } from '@/lib/insights';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { ConversationWorkProvider } from './work-cards';
-import { CreateTaskDialog, RequestApprovalDialog, type WorkSource } from './work-dialogs';
+import type { WorkSource } from './work-dialogs';
 import { FeatureGuideHost, openFeatureGuide } from '../feature-help';
-import { HelpCenter } from './help-center';
 import { DownloadTray } from './download-tray';
 import { dropQueryKeys, pinnedSection, readPlace, showPlace } from '@/lib/section-url';
 import { useOnScreenEvent } from '@/lib/account-events';
@@ -409,6 +418,7 @@ import { useHubFocus, type HubFocus } from '@/lib/community-hub';
 import { FeaturesProvider } from '@/lib/features';
 import { AppSwitchedOff } from './app-switched-off';
 import { PreviewPrivate, shownInPreview } from './preview-private';
+import { PinsMenu } from './pins-menu';
 
 // v2: the Details panel starts hidden so the chat gets the room (Kunal, 16 Dec 2026).
 const LS_PANEL = 'sampledge.panel.v2';
@@ -533,6 +543,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const side = useMenuSide();
   // SampConnect inside MADP's panels (docs/panel-network.md): its own 16 sections and menu.
   const connect = useConnect();
+  useWarmSections();
   const [module, setModule] = React.useState<ModuleId>(() => {
     const s = startPlace.section;
     // A section of the other account opens there (see the start effect below), not here.
@@ -1405,11 +1416,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
         // A challenge shows by itself wherever you are; here it stands with the online players.
         if (/^(match|challenge|party):/.test(n.messageId)) return setModule('games');
         const id = n.messageId.replace(/^find:/, '');
-        if (id && sectionOfGame(id) === 'brain') {
-          setBrainRoomId(`find:${id}`);
-          return setModule('brain');
-        }
-        setGameRoomId(`find:${id}`);
+        // Which section a game is in comes with the games' rules.
+        void import('@/lib/game-section').then(({ sectionOfGame }) => {
+          const brain = !!id && sectionOfGame(id) === 'brain';
+          (brain ? setBrainRoomId : setGameRoomId)(`find:${id}`);
+          setModule(brain ? 'brain' : 'games');
+        });
+        return;
       } else if (/^tournament:.+:brain$/.test(n.messageId)) {
         setBrainRoomId(n.messageId);
         return setModule('brain');
@@ -2511,13 +2524,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const selectLabel =
     sideNav.find((m) => m.id === navEntryOf(module, sideNav))?.label ?? mod?.label ?? 'MySpace';
   /** A match was found or a room opened, from anywhere in the app (docs/multiplayer.md). */
-  const openMatch = (roomId: string, game: string) => {
+  const openMatch = (roomId: string, _game: string, at: 'games' | 'brain') => {
     if (!view.visible) {
       // A challenge accepted while the other account was on screen.
       if (network) void enterNetwork().catch(() => undefined);
       else enterWork();
     }
-    const brain = sectionOfGame(game) === 'brain';
+    const brain = at === 'brain';
     if (brain) setBrainRoomId(roomId);
     else setGameRoomId(roomId);
     setModule(brain ? 'brain' : 'games');
@@ -4346,12 +4359,6 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 <FeatureGuideHost isAdmin={isAdmin} isPlatform={!!platformRole} />
                 <DownloadTray />
                 <UpgradePrompt />
-                <PendingCallScreen
-                  conversations={conversations ?? []}
-                  me={me}
-                  directory={directory}
-                />
-                <IncomingCall conversations={conversations ?? []} me={me} directory={directory} />
                 <NotificationCenter
                   me={me}
                   activeConversationId={view.visible ? activeId : null}
@@ -4362,30 +4369,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 {connect ? null : <PushPrompt />}
                 {/* On the Connect side nobody is told that a friend came online (docs/notifications.md). */}
                 {network ? null : <OnlineAlerts onMessage={(id) => void messagePerson(id)} />}
-                <CallStage
+                <CallLayer
                   conversations={conversations ?? []}
                   me={me}
                   directory={directory}
                   onOpenRecord={openCallRecord}
-                  onOpenConversation={(id) => {
-                    setModule('messages');
-                    setActiveId(id);
-                  }}
-                />
-                <JitsiCallStage
-                  conversations={conversations ?? []}
-                  me={me}
-                  directory={directory}
-                  onOpenConversation={(id) => {
-                    setModule('messages');
-                    setActiveId(id);
-                  }}
-                />
-                <CallErrorToast />
-                <CallOutcomeScreen
-                  conversations={conversations ?? []}
-                  me={me}
-                  directory={directory}
                   onOpenConversation={(id) => {
                     setModule('messages');
                     setActiveId(id);

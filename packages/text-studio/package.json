@@ -4,6 +4,7 @@
   "private": true,
   "description": "Draws, animates and exports Text & Status Studio designs (web, phone WebView and exports share it)",
   "type": "module",
+  "sideEffects": ["./dist/runtime*.js"],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

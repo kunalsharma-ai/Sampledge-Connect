@@ -13,21 +13,44 @@ import {
   type ProfilePeopleKind,
   type ProfileStep,
 } from '@sampledge/contracts';
-import { PeopleListDialog } from './people-list';
-import { PreviewDialog } from '../network/profile-privacy';
-import { ProfileStudio, type StudioTarget } from './profile-studio';
-import { ProfilePage, type ProfileTab } from './profile-page';
+import type { StudioTarget } from './profile-studio';
+import type { ProfileTab } from './profile-page';
 import { useProfileSafety } from './profile-safety';
 import { BlueTick } from './blue-tick';
-import { CompletionMoment } from './completion';
-import { ProfilePreviewDialog } from './profile-preview';
 import { useOnScreenEvent } from '@/lib/account-events';
 import type { AvatarParts } from '@sampledge/contracts';
 import type { ShareTarget } from '../avatar/share-avatar';
 import type { CharacterArt } from '../look/character-studio';
 import type { LookTab } from '../look/look-studio';
 import { useCloseOnCallScreen } from '@/lib/call-screen';
+import { onDemand } from '@/lib/on-demand';
+import { AnimatedLogo } from '../brand';
+import { CompletionMoment } from './completion';
 
+const wait = () => (
+  <div className="grid h-full min-h-[50vh] place-items-center" role="status" aria-label="Loading">
+    <AnimatedLogo className="size-16" />
+  </div>
+);
+const ProfilePage = dynamic(() => import('./profile-page').then((m) => m.ProfilePage), {
+  loading: wait,
+});
+const PreviewDialog = dynamic(
+  () => import('../network/profile-privacy').then((m) => m.PreviewDialog),
+  { ssr: false },
+);
+const ProfileStudio = onDemand(
+  () => import('./profile-studio').then((m) => m.ProfileStudio),
+  (p) => !!p.target,
+);
+const PeopleListDialog = onDemand(
+  () => import('./people-list').then((m) => m.PeopleListDialog),
+  (p) => !!p.target,
+);
+const ProfilePreviewDialog = onDemand(
+  () => import('./profile-preview').then((m) => m.ProfilePreviewDialog),
+  (p) => !!p.userId,
+);
 /** Its artwork loads when somebody opens it, not with the app. */
 const LookStudio = dynamic(() => import('../look/look-studio'), { ssr: false });
 const Avatar3dDialog = dynamic(() => import('../avatar/studio-3d-dialog'), { ssr: false });

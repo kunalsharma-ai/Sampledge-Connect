@@ -67,7 +67,7 @@ import { TournamentsTab, WeeklyCups } from '../games/tournaments';
 import { PlayerRankCard } from '../ranks/rank-card';
 import { GamingProfileScreen, ProfileButton } from '../gaming-profile/screen';
 import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from '../games/match/arena';
-import { useFinder, useSoloPresence } from '../games/match/finder';
+import { useFinder, useSoloPresence } from '../games/match/finder-context';
 import { OnlinePlayersCard } from '../games/match/online';
 import './brain.css';
 import { avatarUrl } from '../workspace/helpers';

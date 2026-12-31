@@ -4,6 +4,7 @@
   "private": true,
   "description": "SampConnect React component library (shadcn/ui conventions, Tailwind v4, Motion)",
   "type": "module",
+  "sideEffects": ["**/*.css"],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

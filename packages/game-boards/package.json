@@ -4,6 +4,7 @@
   "private": true,
   "description": "Animated boards for the adventure and style games and Ludo (web and the phone WebView share them)",
   "type": "module",
+  "sideEffects": ["./dist/runtime*.js"],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

@@ -42,7 +42,7 @@ import { rankStep } from '@/lib/player-ranks';
 import { useRewards, useStreakDetails, useStreaks } from '@/lib/streaks';
 import { MyWallet } from '../coin/wallet';
 import { ContinuePlaying } from '../games/continue-playing';
-import { useFinder } from '../games/match/finder';
+import { useFinder } from '../games/match/finder-context';
 import { PLAYER_LOOK } from '../games/match/online';
 import { PlayerFace } from '../games/match/player-face';
 import { GamingDashboardPanel } from '../games/missions';

@@ -87,7 +87,7 @@ import { DiscoverTab } from './discover';
 import { PlayerRankCard } from '../ranks/rank-card';
 import { GamingProfileScreen, ProfileButton } from '../gaming-profile/screen';
 import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from './match/arena';
-import { useFinder } from './match/finder';
+import { useFinder } from './match/finder-context';
 import { OnlinePlayersCard } from './match/online';
 import { PlayerNamesAdmin } from './player-name';
 import { GameArt, LevelPicker } from './game-art';

@@ -37,7 +37,7 @@ import { useNotificationPrefs } from '@/lib/notification-prefs';
 import { useMyStatus } from '@/lib/status';
 import { LanguagePicker } from '../language-picker';
 import { LogoColours } from './look-logo';
-import { openAppearanceStudio } from '../workspace/appearance-studio';
+import { openAppearanceStudio } from '@/lib/appearance-studio';
 import { AppMock } from '../workspace/appearance/app-section';
 import { Segmented } from '../workspace/appearance/controls';
 
