@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Bookmark,
   CalendarRange,
+  Earth as Earth3d,
   Flame,
   Globe,
   Orbit,
@@ -63,7 +64,8 @@ import { Poster } from './shelves';
 import { SolarInvite } from './solar/invite';
 import { SubjectArt } from './subject-art';
 import { ReadCard, factCard } from './subjects';
-import { WorldMap } from './world-map';
+import { LivePreview } from './live-preview';
+import { No3d, WorldMap, use3d } from './world-map';
 import { RankCard } from '../rankings/rank-card';
 
 /** The hub's first page (docs/learning-hub.md → First page). The console orders its sections. */
@@ -92,6 +94,7 @@ export interface HomeProps {
   onLab: (id: LearnSubjectId) => void;
   onMine: () => void;
   onWorld: () => void;
+  onEarth: () => void;
   onInteractive: () => void;
 }
 const HERO_LAYERS = { ...START_LAYERS, names: false, capitals: false };
@@ -127,69 +130,139 @@ export function Home(p: HomeProps) {
   const shown = learnHome(policy, 'discovery').filter(
     (id) => p.canQuiz || !['challenge', 'progress', 'board'].includes(id),
   );
-  // The globe and the solar system stand behind the subjects, or first when those are switched off.
-  const after = shown.includes('subjects') ? 'subjects' : shown[0];
-  const onDark = 'border border-white/30 text-white hover:bg-white/15 hover:text-white';
   return (
     <div className="lh-page mx-auto w-full max-w-7xl space-y-12 p-4 md:p-6">
       <Banner {...p} today={today} />
-      {/* The search list may hang over the header's edge, so only the backdrop is clipped. */}
+      <Earth {...p} solar={solar} />
+      {solar ? (
+        <SolarInvite
+          onOpen={(x) => (x ? p.onItem({ kind: 'space', ...x }) : p.onCategory('solar'))}
+        />
+      ) : null}
+      <Doors {...p} solar={solar} />
+      <RankCard board="learning" />
       <section
-        className="lh-hero !overflow-visible flex flex-col rounded-3xl lg:min-h-[36rem] lg:flex-row lg:items-center"
+        aria-labelledby="learn-session"
+        className="lh-hero flex flex-col rounded-3xl lg:min-h-[32rem] lg:flex-row lg:items-center"
         style={paletteVars('cosmos')}
       >
-        <span aria-hidden className="absolute inset-0 -z-10 overflow-hidden rounded-3xl">
-          <span className="lh-hero-light" />
-          <Backdrop kind="stars" />
-        </span>
+        <span className="lh-hero-light" aria-hidden />
+        <Backdrop kind="stars" />
         <div className="relative z-20 flex min-w-0 flex-col justify-center gap-4 p-6 md:p-10 lg:w-[54%]">
-          <h1 className="flex items-center gap-2 text-display-lg text-white">
-            <span>
-              <Words text="Discovery Hub" />
-            </span>
-            <FeatureHelp id="learning-hub" />
-          </h1>
-          <p className="lh-shine w-fit text-h2">Two minutes a day. A world of ideas.</p>
+          <h2 id="learn-session" className="lh-shine w-fit text-h1">
+            Two minutes a day. A world of ideas.
+          </h2>
           <p className="max-w-lg text-body text-white/95">
-            Facts with their sources, things you can move, short readings and quizzes in 18 subjects,
-            with the whole world and the solar system next door.
+            Facts with their sources, things you can move, short readings and quizzes in{' '}
+            {open.length} subjects.
           </p>
-          {p.search}
-          <div className="flex flex-wrap gap-2 max-sm:grid max-sm:grid-cols-2 max-sm:[&>button]:px-3">
-{quick ? (
+          {quick ? (
             <Button
               size="lg"
               onClick={() => p.onSession(quick.id as LearnSubjectId)}
               data-testid="learn-start"
-              className="max-sm:col-span-2 bg-white text-[var(--lh-deep)] hover:bg-white/90"
+              className="w-fit bg-white text-[var(--lh-deep)] hover:bg-white/90"
             >
               <Play aria-hidden /> Today’s quick session
             </Button>
-) : null}
-            <Button size="lg" variant="ghost" onClick={() => p.onGlobe(null)} data-testid="learn-explore" className={onDark}>
-              <Globe aria-hidden /> World Explorer
-            </Button>
-            {solar ? (
-              <Button size="lg" variant="ghost" onClick={() => p.onCategory('solar')} data-testid="learn-solar-open" className={onDark}>
-                <Orbit aria-hidden /> Solar Explorer
-              </Button>
-            ) : null}
-            <Button size="lg" variant="ghost" onClick={p.onMine} data-testid="learn-mine" className={onDark}>
-              <Bookmark aria-hidden /> My progress
-            </Button>
-          </div>
+          ) : null}
         </div>
         <Drums onOpen={p.onCategory} />
       </section>
-      <RankCard board="learning" />
-      <Doors {...p} solar={solar} />
       {shown.map((id) => (
-        <React.Fragment key={id}>
-          {parts[id]()}
-          {id === after ? <Explorers {...p} solar={solar} /> : null}
-        </React.Fragment>
+        <React.Fragment key={id}>{parts[id]()}</React.Fragment>
       ))}
     </div>
+  );
+}
+
+/**
+ * The Earth in 3D, first on the page (docs/learning-hub.md → First page): it turns by itself, a drag
+ * turns it, a press opens the country. The three explorers stand beside it.
+ */
+function Earth(p: HomeProps & { solar: boolean }) {
+  const { policy, motion } = useKit();
+  const { no3d, lost, retry } = use3d();
+  const quiet = 'border border-white/30 text-white hover:bg-white/15 hover:text-white';
+  return (
+    <section
+      aria-labelledby="learn-hub-title"
+      data-testid="learn-world"
+      // The search list may hang over the edge, so only the picture is clipped.
+      className="relative isolate flex min-h-[36rem] flex-col rounded-3xl bg-[#030817] text-white lg:min-h-[36rem] lg:flex-row"
+      style={paletteVars('ocean')}
+    >
+      <span aria-hidden className="absolute inset-0 -z-10 overflow-hidden rounded-3xl">
+        <Backdrop kind="stars" />
+      </span>
+      <div className="relative z-20 flex min-w-0 flex-col justify-center gap-4 p-6 md:p-10 lg:w-[52%]">
+        <h1 id="learn-hub-title" className="flex items-center gap-2 text-display text-white">
+          <span>
+            <Words text="Discovery Hub" />
+          </span>
+          <FeatureHelp id="learning-hub" />
+        </h1>
+        <p className="lh-shine w-fit text-h3">Your world of knowledge starts here.</p>
+        <p className="max-w-lg text-body text-slate-200">
+          Fly through space, turn the Earth and open every country, with its cities, food, clocks
+          and history. Press the globe anywhere.
+        </p>
+        {p.search}
+        <div className="grid gap-2 sm:w-fit sm:grid-cols-2 sm:[&>button]:justify-start">
+          {p.solar ? (
+            <Button
+              size="lg"
+              onClick={() => p.onCategory('solar')}
+              data-testid="learn-solar-open"
+              className="bg-[#6d4be0] text-white hover:bg-[#5b3cc4]"
+            >
+              <Orbit aria-hidden /> Solar System Explorer
+            </Button>
+          ) : null}
+          <Button
+            size="lg"
+            onClick={p.onEarth}
+            data-testid="learn-earth-open"
+            className="bg-[#0f766e] text-white hover:bg-[#115e59]"
+          >
+            <Earth3d aria-hidden /> Earth Explorer
+          </Button>
+          <Button
+            size="lg"
+            onClick={() => p.onGlobe(null)}
+            data-testid="learn-explore"
+            className="bg-white text-[#0a1a4f] hover:bg-sky-100"
+          >
+            <Globe aria-hidden /> World Explorer
+          </Button>
+          <Button size="lg" variant="ghost" onClick={p.onSurprise} className={quiet}>
+            <Shuffle aria-hidden /> Surprise me
+          </Button>
+          <Button size="lg" variant="ghost" onClick={p.onMine} data-testid="learn-mine" className={quiet}>
+            <Bookmark aria-hidden /> My progress
+          </Button>
+        </div>
+      </div>
+      <div className="relative h-80 shrink-0 overflow-hidden rounded-t-3xl max-lg:order-first lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:w-[54%] lg:rounded-tl-none lg:rounded-r-3xl lg:[mask-image:linear-gradient(90deg,transparent,#000_24%)]">
+        <WorldMap
+          countries={p.countries}
+          flat={!p.globe || no3d}
+          style="satellite"
+          layers={HERO_LAYERS}
+          selected={null}
+          onNo3d={lost}
+          small
+          spin={motion !== 'off'}
+          effects={motion === 'full' && policy.effects.ambient ? 'rich' : motion === 'off' ? 'off' : 'light'}
+          onPick={(spot) =>
+            spot.code ? p.onGlobe({ kind: 'country', code: spot.code }) : undefined
+          }
+        />
+        {p.globe && no3d ? (
+          <No3d onRetry={retry} className="absolute inset-x-4 bottom-4 lg:left-1/4" />
+        ) : null}
+      </div>
+    </section>
   ); // prettier-ignore
 }
 
@@ -286,7 +359,11 @@ function Doors(p: HomeProps & { solar: boolean }) {
       {doors.filter((d) => d.on).map((d, i) => (
         <Reveal as="li" key={d.id} i={i} className="flex">
           <button type="button" onClick={d.go} data-testid={`door-${d.id}`} className="cv-tilt relative isolate flex h-52 w-full flex-col justify-end overflow-hidden rounded-3xl p-5 text-left text-white outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:h-72">
-            <Scene {...d.art} sizes="260px" className="cv-slow cv-lift !absolute inset-0 -z-20" />
+            {d.id === 'world' || d.id === 'solar' ? (
+              <LivePreview kind={d.id} />
+            ) : (
+              <Scene {...d.art} sizes="260px" className="cv-slow cv-lift !absolute inset-0 -z-20" />
+            )}
             <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-black/90 via-black/60 via-30% to-transparent to-60%" />
             <span className="text-h3 text-white">{d.title}</span>
             <span className="text-label font-normal text-white/90">{d.text}</span>
@@ -306,7 +383,7 @@ export function WorldLanding(p: HomeProps) {
       data-testid="world-landing"
     >
       <h1 className="sr-only">Explore World</h1>
-      <Explorers {...p} solar={false} />
+      <LivingGlobe {...p} />
       <Today {...p} today={today} />
       <Featured {...p} today={today} />
       <Categories {...p} only={['explore', 'cultures']} />
@@ -336,12 +413,11 @@ export function InteractivePage(p: HomeProps) {
   );
 }
 
-/** The two big ways out: the living globe and the solar system. */
-function Explorers(p: HomeProps & { solar: boolean }) {
+/** The globe at the top of Explore World. */
+function LivingGlobe(p: HomeProps) {
   const { policy, motion } = useKit();
-  const [no3d, setNo3d] = React.useState(false);
+  const { no3d, lost, retry } = use3d();
   return (
-    <div className="space-y-5">
       <section
         aria-labelledby="learn-world"
         data-testid="learn-world"
@@ -373,7 +449,7 @@ function Explorers(p: HomeProps & { solar: boolean }) {
             style="satellite"
             layers={HERO_LAYERS}
             selected={null}
-            onNo3d={() => setNo3d(true)}
+            onNo3d={lost}
             small
             spin={motion !== 'off'}
             effects={motion === 'full' && policy.effects.ambient ? 'rich' : motion === 'off' ? 'off' : 'light'}
@@ -381,14 +457,11 @@ function Explorers(p: HomeProps & { solar: boolean }) {
               spot.code ? p.onGlobe({ kind: 'country', code: spot.code }) : undefined
             }
           />
+          {p.globe && no3d ? (
+            <No3d onRetry={retry} className="absolute inset-x-4 bottom-4 lg:left-1/4" />
+          ) : null}
         </Near>
       </section>
-      {p.solar ? (
-        <SolarInvite
-          onOpen={(x) => (x ? p.onItem({ kind: 'space', ...x }) : p.onCategory('solar'))}
-        />
-      ) : null}
-    </div>
   ); // prettier-ignore
 }
 type Part = HomeProps & { today: string };
