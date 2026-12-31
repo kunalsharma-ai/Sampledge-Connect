@@ -57,7 +57,7 @@ import { Browse, ShelfTitle } from '../gaming-center/browse';
 import { CenterArt } from '../gaming-center/game-card';
 import { CenterHead, SubTabs, setCenterTab, useCenterTab } from '../gaming-center/head';
 import { FindBar } from '../gaming-center/find-bar';
-import { AchievementsPage, BoardsPage } from '../gaming-center/pages';
+import { AchievementsPage, BoardsPage, ProgressPage } from '../gaming-center/pages';
 import { useKeptScroll } from '../gaming-center/scroll';
 
 import { GamingProfileScreen } from '../gaming-profile/screen';
@@ -87,7 +87,7 @@ type View =
 /** Pages inside one of the five (docs/gaming-center.md). */
 type Sub = {
   multiplayer: 'arena' | 'rooms' | 'teams' | 'challenges';
-  achievements: 'badges' | 'missions' | 'trophies' | 'fame';
+  achievements: 'badges' | 'progress' | 'missions' | 'trophies' | 'fame';
   leaderboard: 'players' | 'company';
 };
 type Extra = 'me' | 'admin' | 'guide' | null;
@@ -436,6 +436,7 @@ export function GamesHubScreen({
                       onChange={(achievements) => setSub((x) => ({ ...x, achievements }))}
                       list={[
                         { id: 'badges', title: 'Rank and achievements' },
+                        { id: 'progress', title: 'Performance centre' },
                         { id: 'missions', title: 'Missions' },
                         { id: 'trophies', title: 'Trophies' },
                         { id: 'fame', title: 'Hall of Fame' },
@@ -443,6 +444,8 @@ export function GamesHubScreen({
                     />
                     {sub.achievements === 'badges' ? (
                       <AchievementsPage division="games" />
+                    ) : sub.achievements === 'progress' ? (
+                      <ProgressPage division="games" />
                     ) : sub.achievements === 'missions' ? (
                       <MissionsTab />
                     ) : sub.achievements === 'trophies' ? (

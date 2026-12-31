@@ -27,3 +27,39 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 900px;
 }
+
+/* Performance centre: won and lost stay apart for colour-blind eyes too. */
+.gc-won,
+.gc-finished {
+  background: #2a78d6;
+}
+.gc-lost {
+  background: #eb6834;
+}
+.gc-drawn {
+  background: #8b8f98;
+}
+[data-mode='dark'] .gc-won,
+[data-mode='dark'] .gc-finished {
+  background: #3987e5;
+}
+[data-mode='dark'] .gc-lost {
+  background: #d95926;
+}
+.gc-part:first-child {
+  border-radius: 4px 4px 0 0;
+}
+.gc-col {
+  transform-origin: bottom;
+  animation: gc-grow 0.4s ease-out;
+}
+@keyframes gc-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gc-col {
+    animation: none;
+  }
+}

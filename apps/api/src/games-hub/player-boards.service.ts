@@ -1,9 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  BRAIN_SECTION,
   PlayerBoardQuerySchema,
+  gamesOfArena,
   competitiveScore,
   rankProgress,
   sectionOfGame,
+  type BoardScope,
   type PlayerBoard,
   type PlayerBoardId,
   type PlayerBoardRow,
@@ -24,6 +27,22 @@ const SHOWN = 50;
 /** People looked at for one board, best first. */
 const DEEP = 5000;
 const FRESH_S = 60;
+/** The board over all time reads the most and moves the least. */
+const EVER_FRESH_S = 600;
+const halfOf = (scope: BoardScope, game?: string): 'games' | 'brain' =>
+  scope === 'game'
+    ? sectionOfGame(game!)
+    : scope === 'all' || scope === 'games'
+      ? 'games'
+      : 'brain';
+/** A database filter on `game`. */
+function gamesIn(scope: BoardScope, game?: string): object {
+  if (scope === 'all') return {};
+  if (scope === 'game') return { game };
+  if (scope === 'games') return { game: { $not: BRAIN_SECTION } };
+  if (scope === 'brain') return { game: { $regex: BRAIN_SECTION } };
+  return { game: { $in: gamesOfArena(scope) } };
+}
 type Scored = [userId: string, value: number, place: number];
 
 /**
@@ -44,17 +63,25 @@ export class PlayerBoardsService {
 
   async board(ctx: TenantContext, query: unknown): Promise<PlayerBoard> {
     const q = parse(PlayerBoardQuerySchema, query);
-    if (q.board === 'game') {
+    // The boards by rank are their own scope; the others count what is asked for.
+    const scope: BoardScope =
+      q.board === 'overall'
+        ? 'all'
+        : q.board === 'games' || q.board === 'brain' || q.board === 'game'
+          ? q.board
+          : q.scope;
+    const game = scope === 'game' ? q.game : undefined;
+    if (scope === 'game') {
       if (!q.game) throw new AppError('VALIDATION_FAILED', 'Pick a game');
       await this.people.assertMayMeet(ctx, q.game);
       await this.games.assertGame(ctx, q.game);
     } else {
       const mine = await this.people.assertMayMeet(ctx);
-      if ((q.board === 'games' || q.board === 'brain') && !mine.includes(q.board))
+      if (scope !== 'all' && !mine.includes(halfOf(scope)))
         throw forbidden('This section is not open for you');
     }
     const [all, blocked, prefs] = await Promise.all([
-      this.list(ctx.tenantId, q.board, q.board === 'game' ? q.game : undefined),
+      this.list(ctx.tenantId, q.board, scope, game),
       this.people.blocked(ctx.tenantId, ctx.userId),
       this.games.prefs(ctx.tenantId, ctx.userId),
     ]);
@@ -62,9 +89,7 @@ export class PlayerBoardsService {
     const own = all.find(([u]) => u === ctx.userId);
     const rows = await this.rows(
       ctx,
-      q.board === 'brain' || (q.board === 'game' && sectionOfGame(q.game!) === 'brain')
-        ? 'brain'
-        : 'games',
+      halfOf(scope, game),
       own && !top.includes(own) ? [...top, own] : top,
     );
     return {
@@ -77,7 +102,7 @@ export class PlayerBoardsService {
 
   /** Somebody's place by rating, for the profile. */
   async placeOf(tenantId: string, userId: string, board: 'games' | 'brain') {
-    return (await this.list(tenantId, board)).find(([u]) => u === userId)?.[2] ?? null;
+    return (await this.list(tenantId, board, board)).find(([u]) => u === userId)?.[2] ?? null;
   }
 
   private async rows(
@@ -110,17 +135,22 @@ export class PlayerBoardsService {
   }
 
   /** Everybody on this board who may be shown, best first; the same value is the same place. */
-  private async list(tenantId: string, board: PlayerBoardId, game?: string): Promise<Scored[]> {
-    const key = `gboard:${tenantId}:${board}:${game ?? ''}`;
+  private async list(
+    tenantId: string,
+    board: PlayerBoardId,
+    scope: BoardScope,
+    game?: string,
+  ): Promise<Scored[]> {
+    const key = `gboard:${tenantId}:${board}:${scope}:${game ?? ''}`;
     const kept = await this.redis.get(key).catch(() => null);
     if (kept) return JSON.parse(kept) as Scored[];
-    const values = (await this.values(tenantId, board, game))
+    const values = (await this.values(tenantId, board, scope, game))
       .filter((r) => r.value > 0)
       .sort((a, b) => b.value - a.value || a.userId.localeCompare(b.userId))
       .slice(0, DEEP);
     const { everyone } = await this.scores.shown(
       tenantId,
-      board === 'brain' || (game && sectionOfGame(game) === 'brain') ? 'brain' : 'games',
+      halfOf(scope, game),
       values.map((r) => r.userId),
     );
     const out: Scored[] = [];
@@ -129,13 +159,16 @@ export class PlayerBoardsService {
       const before = out.at(-1);
       out.push([r.userId, r.value, before?.[1] === r.value ? before[2] : out.length + 1]);
     }
-    await this.redis.set(key, JSON.stringify(out), 'EX', FRESH_S).catch(() => {});
+    await this.redis
+      .set(key, JSON.stringify(out), 'EX', board === 'ever' ? EVER_FRESH_S : FRESH_S)
+      .catch(() => {});
     return out;
   }
 
   private async values(
     tenantId: string,
     board: PlayerBoardId,
+    scope: BoardScope,
     game?: string,
   ): Promise<{ userId: string; value: number }[]> {
     const t = this.db.for(tenantId);
@@ -176,17 +209,24 @@ export class PlayerBoardsService {
     if (board === 'cups') {
       const won = new Map<string, number>();
       for (const c of await t.game_tournaments
-        .find({ status: 'finished' }, { sort: { _id: -1 }, limit: 2000, projection: { podium: 1 } })
+        .find({ status: 'finished', ...gamesIn(scope, game) } as never, {
+          sort: { _id: -1 },
+          limit: 2000,
+          projection: { podium: 1 },
+        })
         .toArray())
         for (const p of c.podium ?? [])
           if (p.place <= 3) won.set(p.userId, (won.get(p.userId) ?? 0) + 4 - p.place);
       return [...won].map(([userId, value]) => ({ userId, value }));
     }
-    const since = board === 'week' ? startOfWeek(new Date()) : startOfMonth(new Date());
+    const at =
+      board === 'ever'
+        ? {}
+        : { at: { $gte: board === 'week' ? startOfWeek(new Date()) : startOfMonth(new Date()) } };
     return (
       await t.game_scores
         .aggregate<{ _id: string; value: number }>([
-          { $match: { at: { $gte: since }, hidden: false, points: { $gt: 0 } } },
+          { $match: { ...at, ...gamesIn(scope, game), hidden: false, points: { $gt: 0 } } },
           { $group: { _id: '$userId', value: { $sum: '$points' } } },
         ])
         .toArray()

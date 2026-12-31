@@ -361,3 +361,31 @@ test('from a game’s own screen: one press asks a player, and the chat can be m
       await p.screenshot({ path: `${process.env.SHOT_DIR}/chat-${n}-${isMobile ? 'm' : 'd'}.png` });
   await close([a, b]);
 });
+
+test('achievements, performance and leaderboards belong to the half that is open', async ({
+  browser,
+  isMobile,
+}) => {
+  const [a, b] = await two(browser, isMobile);
+  await games(a);
+  await a.locator('#center-tab-achievements').click();
+  await expect(a.getByTestId('achievement-games-wins')).toBeVisible();
+  await expect(a.getByTestId('achievement-math-wins')).toHaveCount(0);
+  await a.getByTestId('sub-progress').click();
+  await expect(a.getByTestId('center-performance')).toContainText('your weeks show here');
+  await a.locator('#center-tab-leaderboard').click();
+  await a.getByTestId('board-when-ever').click();
+  await expect(a.getByTestId('board-when-ever')).toHaveAttribute('aria-pressed', 'true');
+  await expect(a.getByTestId('board-of-math')).toHaveCount(0);
+
+  await a.goto('/app?s=brain');
+  await a.locator('#center-tab-leaderboard').click();
+  await a.getByTestId('board-of-math').click();
+  // Maths has no rank of its own: only the boards by time.
+  await expect(a.getByTestId('board-when-rank')).toHaveCount(0);
+  await expect(a.getByTestId('board-when-ever')).toHaveAttribute('aria-pressed', 'true');
+  await a.locator('#center-tab-achievements').click();
+  await expect(a.getByTestId('achievement-math-wins')).toBeVisible();
+  await expect(a.getByTestId('achievement-games-wins')).toHaveCount(0);
+  await close([a, b]);
+});

@@ -123,6 +123,10 @@ export class GameMatchController {
   log(@Ctx() ctx: TenantContext, @Query() q: Record<string, string>) {
     return this.profiles.log(ctx, q);
   }
+  @Get('me/progress')
+  progress(@Ctx() ctx: TenantContext, @Query() q: Record<string, string>) {
+    return this.profiles.progress(ctx, q);
+  }
   @Get('boards')
   board(@Ctx() ctx: TenantContext, @Query() q: Record<string, string>) {
     return this.boards.board(ctx, q);
