@@ -365,7 +365,7 @@ function Landing({
   const disabled = hiddenGames(data);
   const recs = recommendations(data).filter((g) => !disabled.has(g.id));
   return (
-    <div className="flex flex-col gap-6 pb-10">
+    <div data-keep className="flex flex-col gap-6 pb-10">
       <div className="flex flex-col gap-4 px-5 pt-5 empty:hidden sm:px-8">
         {hero}
         <PlayerRankCard system="brain" />

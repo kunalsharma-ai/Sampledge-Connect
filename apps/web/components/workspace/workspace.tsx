@@ -1,4 +1,5 @@
 'use client';
+import { KeepSections } from '../keep-sections';
 import { useTranslationSync } from '@/lib/translation';
 import { MatchProvider } from '../games/match/match-provider';
 import { benefitFocusOf, type BenefitFocus } from '@/lib/benefits';
@@ -2719,7 +2720,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     data-select-scope="section"
                     data-select-label={selectLabel}
                   >
-                    <SectionErrorBoundary resetKey={module}>
+                    <KeepSections id={module} body={sectionBodyRef}>
                       <SettingsFrame
                         active={inSettings ? module : null}
                         menu={menuModules}
@@ -4352,7 +4353,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                           </main>
                         )}
                       </SettingsFrame>
-                    </SectionErrorBoundary>
+                    </KeepSections>
                   </div>
                 </SectionFrame>
 

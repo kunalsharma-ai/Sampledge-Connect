@@ -778,6 +778,7 @@ function Pages({
         ref={page}
         className="relative min-h-0 flex-1 overflow-y-auto overflow-x-clip"
         data-testid="learning-hub"
+        data-keep={view.at === 'home' ? '' : undefined}
       >
         {oops ? (
           <p
