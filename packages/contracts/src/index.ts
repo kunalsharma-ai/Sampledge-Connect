@@ -264,6 +264,7 @@ export * from './learning-map.js';
 export * from './learning-earth.js';
 export * from './learning-ocean.js';
 export * from './learning-mountains.js';
+export * from './learning-galaxy.js';
 export * from './learning-search.js';
 export * from './learning-design.js';
 export * from './learning-library.js';
