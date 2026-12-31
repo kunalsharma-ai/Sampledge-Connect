@@ -446,7 +446,7 @@ export function TaskDrawer({
               disabled={!canEdit}
               onChange={(e) => void save({ status: e.target.value as Task['status'] })}
               className={selectCls}
-              style={{ color: STATUS_META[task.status].color, fontWeight: 600 }}
+              style={{ color: STATUS_META[task.status].color, fontWeight: 500 }}
               aria-label="Status"
             >
               {TASK_STATUSES.map((s) => (
@@ -462,7 +462,7 @@ export function TaskDrawer({
               disabled={!canEdit}
               onChange={(e) => void save({ priority: e.target.value as Task['priority'] })}
               className={selectCls}
-              style={{ color: PRIORITY_META[task.priority].color, fontWeight: 600 }}
+              style={{ color: PRIORITY_META[task.priority].color, fontWeight: 500 }}
               aria-label="Priority"
             >
               {TASK_PRIORITIES.map((p) => (

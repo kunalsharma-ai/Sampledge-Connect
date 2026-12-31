@@ -54,6 +54,11 @@
   --font-sans: var(--sc-font-sans);
   --font-display: var(--sc-font-display);
   --font-mono: var(--sc-font-mono);
+  /* Nothing looks bold: every heavier class is the medium weight. */
+  --font-weight-semibold: 500;
+  --font-weight-bold: 500;
+  --font-weight-extrabold: 500;
+  --font-weight-black: 500;
   --radius-xs: var(--sc-radius-xs);
   --radius-sm: var(--sc-radius-sm);
   --radius-md: var(--sc-radius-md);

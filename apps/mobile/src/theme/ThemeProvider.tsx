@@ -192,8 +192,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
   const setOrg = useCallback((b: OrgBranding | null) => {
     setOrgState(b);
-    if (b) Storage.setItemSync(ORG_KEY, JSON.stringify(b));
-    else Storage.removeItemSync(ORG_KEY);
+    try {
+      if (b) Storage.setItemSync(ORG_KEY, JSON.stringify(b));
+      else Storage.removeItemSync(ORG_KEY);
+    } catch {
+      // The web preview's store may not be ready when the app starts; the server sends it again.
+    }
   }, []);
   const setBrand = useCallback((b: CustomBrand) => {
     setBrandState(b);

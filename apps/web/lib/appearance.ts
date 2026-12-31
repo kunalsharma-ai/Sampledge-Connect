@@ -43,8 +43,13 @@ export function useAppearance() {
       const a = r.data as AppearanceChoice;
       // The organization's theme wins for colours, not for the other settings.
       if (themeLocked)
-        setAppearance({ ...a, palette: latest.current.palette, mode: latest.current.mode });
-      else setAppearance({ schedule: null, custom: null, ...a });
+        setAppearance({
+          font: null,
+          ...a,
+          palette: latest.current.palette,
+          mode: latest.current.mode,
+        });
+      else setAppearance({ schedule: null, custom: null, font: null, ...a });
     },
     [setAppearance, themeLocked],
   );
