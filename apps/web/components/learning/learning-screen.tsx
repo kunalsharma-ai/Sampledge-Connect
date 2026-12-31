@@ -60,6 +60,7 @@ import type { MapStyle } from './world-map';
 
 /** Its own download: only people who open space pay for it. */
 const SolarPage = React.lazy(() => import('./solar/solar-page'));
+const OceanPage = React.lazy(() => import('./ocean/ocean-page'));
 
 type ShelfId = Exclude<LearnShelf, 'space' | 'science'>;
 type View =
@@ -69,7 +70,7 @@ type View =
   | { at: 'country'; code: string; tab?: CountryTab }
   | { at: 'city'; city: LearnCity }
   | { at: 'shelf'; shelf: ShelfId; cc?: string }
-  | { at: 'science' | 'facts' | 'solar'; start?: string }
+  | { at: 'science' | 'facts' | 'solar' | 'ocean'; start?: string }
   | { at: 'round'; ask: RoundAsk }
   | { at: 'subject'; id: LearnSubjectId; start?: string }
   | { at: 'session'; id: LearnSubjectId }
@@ -84,7 +85,7 @@ type View =
 const VIEWS: View['at'][] = [
   'home', 'globe', 'countries', 'flags', 'time', 'languages', 'money', 'country', 'city', 'shelf',
   'space', 'science', 'facts', 'daily', 'paths', 'path', 'mine', 'own', 'article',
-  'solar', 'subject', 'session', 'read', 'world', 'interactive',
+  'solar', 'ocean', 'subject', 'session', 'read', 'world', 'interactive',
 ]; // prettier-ignore
 /** Pages of the Knowledge Hub; `own` and `article` belong to both. */
 const READING: View['at'][] = ['home', 'news', 'story', 'books', 'book', 'collection', 'reader', 'reading', 'own', 'article']; // prettier-ignore
@@ -431,6 +432,7 @@ function Pages({
     else if (id === 'time' || id === 'languages' || id === 'money' || id === 'space')
       go({ at: id });
     else if (id === 'solar') toSolar();
+    else if (id === 'ocean') go({ at: 'ocean' });
     else if (id === 'science' || id === 'facts') go({ at: id });
     else if (id === 'daily' || id === 'paths') go({ at: id });
     else if (id === 'challenges') onOpenBrain?.();
@@ -456,6 +458,7 @@ function Pages({
       go({ at: 'subject', id: subjectOf(i.id), start: i.id });
     else if (i.kind === 'fact') go({ at: 'facts', start: i.id });
     else if (i.kind === 'space') toSolar(i.id);
+    else if (i.kind === 'ocean') go({ at: 'ocean', start: i.id });
     else if (i.kind === 'article')
       if (articles.some((a) => a.id === i.id)) go({ at: 'article', id: i.id });
       else setOops(`“${i.name}” is no longer published.`);
@@ -475,13 +478,15 @@ function Pages({
       ? go({ at: 'science', start: q })
       : shelf === 'solar'
         ? toSolar(q || undefined)
-        : shelf === 'subject'
-          ? category(q)
-          : shelf === 'read'
-            ? go({ at: 'read', id: q })
-            : shelf === 'subfact'
-              ? go({ at: 'subject', id: subjectOf(q), start: q })
-              : void thing(q, name, shelf);
+        : shelf === 'ocean'
+          ? go({ at: 'ocean', start: q || undefined })
+          : shelf === 'subject'
+            ? category(q)
+            : shelf === 'read'
+              ? go({ at: 'read', id: q })
+              : shelf === 'subfact'
+                ? go({ at: 'subject', id: subjectOf(q), start: q })
+                : void thing(q, name, shelf);
   const hit = (h: LearnHit) =>
     h.kind === 'country'
       ? toCountry(h.country.code)
@@ -535,6 +540,13 @@ function Pages({
       </React.Suspense>
     );
 
+  if (view.at === 'ocean')
+    return (
+      <React.Suspense fallback={<StateView state="loading" title="Opening Ocean Explorer…" />}>
+        <OceanPage key={view.start} start={view.start} deep={globe} onBack={back} />
+      </React.Suspense>
+    );
+
   const backButton = (
     <Button size="sm" variant="ghost" onClick={back} className={HERO_BUTTON}>
       <ArrowLeft aria-hidden /> Back
@@ -563,6 +575,7 @@ function Pages({
     onGlobe: (focus) => go({ at: 'globe', focus }),
     onEarth: () => category('earth'),
     onSolar: toSolar,
+    onOcean: (start) => go({ at: 'ocean', start }),
     onFind: (find, earth) => go({ at: 'globe', focus: null, find, ...(earth ? { earth } : {}) }),
     onSurprise: lucky,
     onCategory: category,
