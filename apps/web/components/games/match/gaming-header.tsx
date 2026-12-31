@@ -4,7 +4,7 @@
  * results of finished matches against people. All of it is what the server has counted.
  */
 import * as React from 'react';
-import { ChevronRight, Percent, ShieldX, Swords, Trophy } from 'lucide-react';
+import { ChevronRight, Gauge, ShieldHalf, Swords, Trophy } from 'lucide-react';
 import { rankColors, type MyGamingProfile } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
 import { useEngineChange } from '@/lib/engine';
@@ -87,12 +87,12 @@ export function GamingHeader({
       <Rolling key="v" to={me.card.coins ?? 0} />,
     ],
     ['wins', 'Battles won', <Trophy key="i" />, <Rolling key="v" to={wins} />],
-    ['losses', 'Battles lost', <ShieldX key="i" />, <Rolling key="v" to={losses} />],
+    ['losses', 'Battles lost', <ShieldHalf key="i" />, <Rolling key="v" to={losses} />],
     ['played', 'Matches played', <Swords key="i" />, <Rolling key="v" to={played} />],
     [
       'rate',
       'Win rate',
-      <Percent key="i" />,
+      <Gauge key="i" />,
       winRate === null ? (
         '–'
       ) : (
