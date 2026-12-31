@@ -513,7 +513,10 @@ export class LearnNewsService implements OnModuleInit, OnApplicationShutdown {
     const allow = (host: string) => learnNewsHost(s, host);
     const entries = readFeed(await this.fetchFeed(s.feed, allow), s.home, s.lang, s);
     let added = 0;
+    let n = 0;
     for (const e of entries) {
+      // A feed can hold hundreds of stories: let everybody else through in between.
+      if (n++ % 5 === 0) await new Promise((r) => setImmediate(r));
       // Without the publisher's own time nobody can say how old it is.
       if (!e.at || !allow(new URL(e.url).hostname)) continue;
       const text = s.summary ? e.text : '';
