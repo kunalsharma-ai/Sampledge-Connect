@@ -8,6 +8,7 @@ import {
   rankFor,
   BRAIN_SECTION,
   outcomeOf,
+  ALONE_MODES,
   peopleRecord,
   gameOpenIn,
   sectionOfGame,
@@ -48,7 +49,7 @@ const RUN_ROWS = 5000;
 const MATCH_ROWS = 20_000;
 const BRAIN = BRAIN_SECTION;
 /** Rows that are no match against people. */
-const ALONE = ['solo', 'computer', 'daily'] as const;
+const ALONE = ALONE_MODES;
 
 /**
  * The gaming profile (docs/multiplayer.md → Gaming profile): what somebody did in games, by player

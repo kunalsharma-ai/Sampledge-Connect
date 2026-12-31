@@ -116,6 +116,11 @@ Not on it: people the rules below keep out (teens, blocked, MADP's switches), wh
 "Appear offline" in Games (`prefs.hidden`), appears offline in the whole app, or shows nobody that
 they are online. The list carries a `key` per person that means them to this viewer only.
 
+`standing` is their rank, wins and win rate in the half that is asked for (finished matches against
+people only, at most a minute old), or null for somebody who keeps out of the leaderboards. The list can
+be sorted by it and cut down to those who can be challenged now. On a game's own screen the same list
+asks for that game with one press.
+
 ## Challenges
 
 `POST /v1/games/match/challenges {key, game}` asks one player from the list (`game_challenges`). No
@@ -179,6 +184,10 @@ matches a day of the same two people count for the rating.
   header. A report goes to the same place as every other one, with the last messages.
 
 Outside a match people who are not connected still can't write to each other.
+
+The chat of a match has ready lines, reactions, an emoji picker and own text. "Mute" hides what the others
+write until the match is over, on this device only; they are not told. "Minimise" puts the chat away and
+the match goes on; it never lies over the board on a computer, and on a phone the board comes back whole.
 
 ## Races
 

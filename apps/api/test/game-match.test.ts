@@ -943,6 +943,45 @@ describe('online players and challenges', () => {
     expect((await list(ana)).online).toBe(2);
   });
 
+  it('shows rank and results against people, per half, never of who keeps off the boards', async () => {
+    await on(ana, ben);
+    await seen(ana, 1);
+    const scores = db.for(net).game_scores;
+    const row = (game: string, mode: string, outcome: string) => ({
+      _id: `standing-${game}-${mode}-${outcome}`,
+      sourceId: `standing-${game}-${mode}-${outcome}`,
+      userId: ben.user.userId,
+      game,
+      mode,
+      outcome,
+      won: outcome === 'win',
+      points: 0,
+      at: new Date().toISOString(),
+    });
+    const who = async (section: string) => (await list(ana, `?section=${section}`)).players[0]!;
+    const before = (await who('games')).standing!;
+    const brain = (await who('brain')).standing!;
+    await scores.insertMany([
+      row('chess', 'online', 'win'),
+      row('snake', 'online', 'loss'),
+      row('snake', 'online', 'left'),
+      row('snake', 'computer', 'win'),
+      row('sudoku', 'online', 'win'),
+    ] as never);
+    try {
+      const games = (await who('games')).standing!;
+      expect(games.rank.title).toBeTruthy();
+      // Neither the unfinished match nor the one against the computer counts.
+      expect(games.played - before.played).toBe(2);
+      expect(games.wins - before.wins).toBe(1);
+      expect((await who('brain')).standing!.wins - brain.wins).toBe(1);
+      await prefs(ben, { leaderboards: false });
+      expect((await who('games')).standing).toBeNull();
+    } finally {
+      await scores.deleteMany({ _id: { $regex: '^standing-' } } as never);
+    }
+  });
+
   it('finds a player by name, also when they are away, unless they hide', async () => {
     const r = await as(gus, 'PUT', '/v1/games/me/name', { name: 'Comet Rider' });
     expect(r.status, JSON.stringify(r.body)).toBe(200);

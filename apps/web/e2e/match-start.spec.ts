@@ -310,3 +310,54 @@ test('a friend’s yes opens the game for the one who asked', async ({ browser, 
   await expect(a.getByTestId('game-room')).toBeVisible();
   await close([a, b]);
 });
+
+test('from a game’s own screen: one press asks a player, and the chat can be muted and put away', async ({
+  browser,
+  isMobile,
+}) => {
+  const [a, b] = await two(browser, isMobile);
+  const name = `Comet ${randomUUID().slice(0, 6)}`;
+  await call(b, 'PUT', '/v1/games/me/name', { name });
+  await Promise.all([games(a), games(b)]);
+  await a.getByTestId('games-search').fill('Tic-tac-toe');
+  await a.getByTestId('game-tile-tictactoe').getByRole('button').first().click();
+  const detail = a.getByTestId('game-detail');
+  await detail.getByTestId('player-search').fill(name);
+  const row = detail.getByTestId('online-player').filter({ hasText: name });
+  await expect(row.getByTestId('player-standing')).toContainText('Rookie · 0 wins');
+  await row.getByTestId('challenge-player').click();
+  await b.getByTestId('challenge-card').waitFor();
+  await b.getByTestId('challenge-accept').click();
+  await playing(a, b);
+
+  const chat = (p: Page) => p.getByTestId('match-chat');
+  for (const p of [a, b])
+    if (!(await chat(p).isVisible())) await p.getByTestId('match-chat-open').click();
+  const log = (p: Page) => chat(p).getByRole('log');
+  const say = async (p: Page, text: string) => {
+    await p.getByTestId('match-chat-input').fill(text);
+    await p.getByTestId('match-chat-send').click();
+    await expect(log(p).getByText(text)).toBeVisible();
+  };
+  await say(a, 'Nice move');
+  await expect(chat(a)).toContainText('Sent');
+  await expect(log(b).getByText('Nice move')).toBeVisible();
+  await b.getByTestId('match-mute').click();
+  await expect(log(b).getByText('Nice move')).toHaveCount(0);
+  await say(a, 'Well played');
+  await say(b, 'Thank you');
+  await expect(log(b).getByText('Well played')).toHaveCount(0);
+  await b.getByTestId('match-mute').click();
+  await expect(log(b).getByText('Well played')).toBeVisible();
+  // Put away, the match goes on.
+  await b.getByTestId('match-chat-close').click();
+  await expect(chat(b)).toHaveCount(0);
+  await expect(b.getByText('Battle in progress')).toBeVisible();
+  if (process.env.SHOT_DIR)
+    for (const [p, n] of [
+      [a, 'open'],
+      [b, 'away'],
+    ] as const)
+      await p.screenshot({ path: `${process.env.SHOT_DIR}/chat-${n}-${isMobile ? 'm' : 'd'}.png` });
+  await close([a, b]);
+});

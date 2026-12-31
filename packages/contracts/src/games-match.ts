@@ -323,6 +323,17 @@ export interface OnlinePlayer {
   game: string | null;
   /** What they played last. */
   likes: string[];
+  /**
+   * Their rank and their finished matches against people in this half of the Gaming Center; null
+   * for somebody who keeps out of the leaderboards.
+   */
+  standing?: {
+    rank: { title: string; art: number; rank: number };
+    played: number;
+    wins: number;
+    /** In percent of the matches with a winner; null until there is one. */
+    winRate: number | null;
+  } | null;
   /** You may challenge them now. */
   open: boolean;
 }
