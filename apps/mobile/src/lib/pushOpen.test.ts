@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const response = (id: string) => ({
   actionIdentifier: 'default',
@@ -22,6 +22,8 @@ vi.mock('expo-router', () => ({ router: {} }));
 vi.mock('react-native', () => ({ Platform: { OS: 'android' }, AppState: {} }));
 
 describe('a tapped notification', () => {
+  // Reading the shared code for the first time takes seconds on a busy machine: not part of a test.
+  beforeAll(async () => void (await import('./push')), 60_000);
   beforeEach(() => {
     vi.resetModules();
     last = null;
