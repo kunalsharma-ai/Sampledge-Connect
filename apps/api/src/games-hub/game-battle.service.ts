@@ -80,6 +80,7 @@ export class GameBattleService {
       ? (await this.games.assertGame(ctx, req.game)).game
       : await this.anyGame(ctx, fits, at);
     if (!game) throw new AppError('CONFLICT', 'No game is open for this many players');
+    await this.games.assertLiveRoom(game);
     await this.rateLimit.consume('game_create', `${ctx.tenantId}:${ctx.userId}`);
     await this.match.leaveLobbies(ctx.tenantId, ctx.userId);
     const doc = await this.create(ctx, game, wish, {

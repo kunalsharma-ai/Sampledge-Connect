@@ -22,6 +22,7 @@ import {
   HUB_GAME_BY_ID,
   ROOM_RULES,
   botSeat,
+  botWait,
   computerScore,
   levelName,
   guestGameOk,
@@ -351,7 +352,7 @@ export function SoloRunner({
   React.useEffect(() => {
     if (!sess || !versus || paused || counting || done || state === null) return;
     if (botSeat(state as VersusState) === null) return;
-    const delay = 450 + (((sess.seed >>> 0) + (state as VersusState).moves * 97) % 400);
+    const delay = botWait(state as VersusState, sess.seed, elapsed());
     let stale = false;
     const id = setTimeout(() => {
       const vs = stateRef.current as VersusState | null;
@@ -391,7 +392,11 @@ export function SoloRunner({
   React.useEffect(() => {
     if (plays !== hintFor.current) setHint(null);
   }, [plays]);
+  // What only this screen knows: the square picked in Team Sudoku.
+  const [local, setLocal] = React.useState<Record<string, unknown>>({});
   const onVersusMove = (m: unknown) => {
+    const l = (m as { __local?: Record<string, unknown> } | null)?.__local;
+    if (l) return setLocal(l);
     apply({ seat: 0, move: m });
     const vs = stateRef.current as VersusState;
     if (!(m as { hint?: boolean } | null)?.hint || botSeat(vs) !== null) return;
@@ -581,7 +586,7 @@ export function SoloRunner({
         scene={
           isClassic(vs.kind) || !r.scene
             ? null
-            : r.scene(view, 0, { now: Date.now(), names, local: {}, myTurn })
+            : r.scene(view, 0, { now: elapsed(), names, local, myTurn })
         }
       />
     );

@@ -11,6 +11,7 @@ import {
   CHESS_CLOCKS,
   botMove,
   botSeat,
+  botWait,
   computerScore,
   levelName,
   seededRandom,
@@ -251,6 +252,8 @@ function Play() {
     return () => clearTimeout(id);
   }, [toast]);
 
+  // What only this screen knows: the square picked in Team Sudoku.
+  const [local, setLocal] = useState<Record<string, unknown>>({});
   const applyRef = useRef(apply);
   applyRef.current = apply;
   // The computer moves on this phone: after a short "thinking" pause it works out its move
@@ -258,24 +261,27 @@ function Play() {
   useEffect(() => {
     if (!sess || !versus || paused || counting || done || state === null) return;
     if (botSeat(state as VersusState) === null) return;
-    const id = setTimeout(() => {
-      const vs = stateRef.current as VersusState | null;
-      if (!vs) return;
-      // Chess thinks inside the board's page, where it runs many times faster.
-      if (vs.kind === 'chess') {
-        setThink({
-          key: `${vs.moves}.move`,
-          g: vs.g as ChessState,
-          level: vs.level,
-          seed: (sess.seed ^ (vs.moves * 2654435761)) >>> 0,
-          ms: BOT_THINK_MS[vs.level],
-        });
-        return;
-      }
-      const rand = seededRandom((sess.seed ^ (vs.moves * 2654435761)) >>> 0);
-      const m = botMove(vs, rand);
-      if (m) applyRef.current({ seat: m.seat, move: m.move });
-    }, 500);
+    const id = setTimeout(
+      () => {
+        const vs = stateRef.current as VersusState | null;
+        if (!vs) return;
+        // Chess thinks inside the board's page, where it runs many times faster.
+        if (vs.kind === 'chess') {
+          setThink({
+            key: `${vs.moves}.move`,
+            g: vs.g as ChessState,
+            level: vs.level,
+            seed: (sess.seed ^ (vs.moves * 2654435761)) >>> 0,
+            ms: BOT_THINK_MS[vs.level],
+          });
+          return;
+        }
+        const rand = seededRandom((sess.seed ^ (vs.moves * 2654435761)) >>> 0);
+        const m = botMove(vs, rand);
+        if (m) applyRef.current({ seat: m.seat, move: m.move });
+      },
+      botWait(state as VersusState, sess.seed, elapsed()),
+    );
     return () => clearTimeout(id);
   }, [state, sess, versus, paused, counting, done]);
 
@@ -510,8 +516,13 @@ function Play() {
       ) : r.scene ? (
         <SceneView
           game={vs.kind}
-          scene={r.scene(view, 0, { now: Date.now(), names, local: {}, myTurn })}
-          onAction={(m) => apply({ seat: 0, move: m })}
+          scene={r.scene(view, 0, { now: elapsed(), names, local, myTurn })}
+          now={elapsed}
+          onAction={(m) => {
+            const l = (m as { __local?: Record<string, unknown> } | null)?.__local;
+            if (l) setLocal(l);
+            else apply({ seat: 0, move: m });
+          }}
           disabled={!myTurn || paused}
         />
       ) : null;

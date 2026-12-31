@@ -16,6 +16,9 @@
 import { chessThink } from './games-chess-engine.js';
 import { chessLegalMoves, type ChessState } from './games-chess.js';
 import { WORD_BANK } from './games-content.js';
+import { SCRAMBLE_WORDS, SKETCH_WORDS } from './games-hub-content.js';
+import { TYPING_WORDS } from './brain-typing-content.js';
+import type { ChainState, ScrambleRoomState, TeamSudokuState } from './games-party.js';
 import {
   FLEET,
   FLEET_N,
@@ -1152,6 +1155,53 @@ export const BOT_CANDIDATES: Record<string, (state: any, seat: number) => unknow
   flip: (s: FlipState, seat) => flipMoves(s.board, seat).map((cell) => ({ cell })),
   seedsow: (s: SowState, seat) =>
     [0, 1, 2, 3, 4, 5].filter((k) => s.pits[seat * 7 + k]! > 0).map((pit) => ({ pit })),
+  wordchain: (s: ChainState) => [
+    ...chainFits(s)
+      .slice(0, 40)
+      .map((word) => ({ word })),
+    { pass: true },
+  ],
+  scramblebattle: (s: ScrambleRoomState) => [{ answer: s.words[s.i] }],
+  teamsudoku: (s: TeamSudokuState) => sudokuFills(s),
+};
+
+// ---------------------------------------------------------------- word chain, scramble, Team Sudoku
+
+const CHAIN_WORDS: readonly string[] = [
+  ...new Set(
+    [...SCRAMBLE_WORDS, ...SKETCH_WORDS, ...TYPING_WORDS.en.short, ...TYPING_WORDS.en.long]
+      .map((w) => w.toUpperCase())
+      .filter((w) => /^[A-Z]{3,24}$/.test(w)),
+  ),
+].sort();
+/** No word of any kind: no vowel, a letter three times in a row, a long run of consonants. */
+export const noWord = (w: string) =>
+  !/[AEIOUY]/.test(w) || /(.)\1\1/.test(w) || /[^AEIOUY]{6}/.test(w);
+const chainFits = (s: ChainState) =>
+  CHAIN_WORDS.filter((w) => w[0] === s.letter && !s.words.some((x) => x.w === w));
+const chainBot: Bot = (s: ChainState, seat, level, rand) => {
+  const r = difficultyRank(level);
+  const last = s.words.at(-1);
+  if (last && last.seat !== seat && !last.votes.includes(seat) && noWord(last.w))
+    return { reject: true };
+  // Beginners know the short words and are often stuck; the best leave you a hard letter.
+  const longest = [5, 6, 8, 12, 24, 24][r]!;
+  const known = chainFits(s).filter((w) => w.length <= longest);
+  if (!known.length || rand() < [0.3, 0.2, 0.12, 0.06, 0.02, 0][r]!) return { pass: true };
+  if (r < 3) return { word: known[Math.floor(rand() * known.length)] };
+  const left = (w: string) => CHAIN_WORDS.filter((x) => x[0] === w.at(-1)).length;
+  const picks = Array.from({ length: r === 3 ? 3 : r === 4 ? 8 : known.length }, (_, i) =>
+    r === 5 ? known[i]! : known[Math.floor(rand() * known.length)]!,
+  );
+  return { word: picks.reduce((a, b) => (left(b) < left(a) ? b : a)) };
+};
+/** Both are a matter of time, not of the move: botWait in games-hub.ts makes the level. */
+const scrambleBot: Bot = (s: ScrambleRoomState) => ({ answer: s.words[s.i] });
+const sudokuFills = (s: TeamSudokuState) =>
+  s.grid.flatMap((x, i) => (x === 0 ? [{ cell: i, num: s.solution[i]! }] : []));
+const sudokuPartner: Bot = (s: TeamSudokuState, _seat, _level, rand) => {
+  const open = sudokuFills(s);
+  return open[Math.floor(rand() * open.length)] ?? null;
 };
 
 /** Games you can play against the computer, and its move-maker. */
@@ -1169,4 +1219,7 @@ export const BOTS: Record<string, Bot> = {
   dominoes,
   flip: flipBot,
   seedsow: seedsowBot,
+  wordchain: chainBot,
+  scramblebattle: scrambleBot,
+  teamsudoku: sudokuPartner,
 };

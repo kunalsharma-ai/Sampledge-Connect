@@ -13,6 +13,7 @@ import {
   chance,
   clamp,
   fx,
+  isDuel,
   isLiveGame,
   liveDuel,
   sec,
@@ -30,6 +31,7 @@ import {
   type GridState,
 } from './games-live-grid.js';
 import { botsBot, botsCreate, botsOut, botsStep, type BotsState } from './games-live-bots.js';
+import { DUELS, type DuelState } from './games-duels.js';
 import { GameMoveError, topSeats, type GameOutcome } from './games-rules.js';
 import type { RoomRules } from './games-party.js';
 import type { Difficulty } from './games-solo.js';
@@ -37,6 +39,7 @@ import type { Difficulty } from './games-solo.js';
 export * from './games-live-base.js';
 export * from './games-live-grid.js';
 export * from './games-live-bots.js';
+export * from './games-duels.js';
 
 // ---------------------------------------------------------------- Puck Clash
 
@@ -453,7 +456,7 @@ function fall(r: Robo) {
 
 // ---------------------------------------------------------------- both
 
-export type LiveSim = PuckState | RoboState | GridState | BotsState;
+export type LiveSim = PuckState | RoboState | GridState | BotsState | DuelState;
 export function liveCreate(
   game: LiveGameId,
   /** To go on after the server that ran it went away: points and steps left. */
@@ -467,6 +470,7 @@ export function liveCreate(
 ): LiveSim {
   const seats = liveDuel(game) ? 2 : (from.seats ?? 2);
   const score = Array.from({ length: seats }, (_, i) => from.score?.[i] ?? 0);
+  if (isDuel(game)) return DUELS[game].create(score, from.left ?? undefined, from.track ?? 0);
   if (game === 'puckclash') return puckCreate(score, from.left ?? undefined);
   if (game === 'roboring') return roboCreate(score);
   const s = game === 'gridrivals' ? gridCreate(score, from.track) : botsCreate(score);
@@ -475,7 +479,8 @@ export function liveCreate(
 }
 /** One step on. Changes `s`. */
 export function liveStep(game: LiveGameId, s: LiveSim, pads: LivePad[]) {
-  if (game === 'puckclash') puckStep(s as PuckState, pads);
+  if (isDuel(game)) DUELS[game].step(s as DuelState, pads);
+  else if (game === 'puckclash') puckStep(s as PuckState, pads);
   else if (game === 'roboring') roboStep(s as RoboState, pads);
   else if (game === 'gridrivals') gridStep(s as GridState, pads);
   else botsStep(s as BotsState, pads);
@@ -493,6 +498,7 @@ export const liveWinners = (s: LiveSim): number[] => {
   return s.score.length > 2 ? topSeats(s.score, inIt) : [];
 };
 export const liveReason = (game: LiveGameId, s: LiveSim): string => {
+  if (isDuel(game)) return DUELS[game].reason(s as DuelState);
   if (game === 'gridrivals') return s.won === null ? 'time ran out' : 'first over the line';
   if (game === 'lastbot')
     return s.won === null ? 'the same number of rounds' : 'last one standing most often';
@@ -519,8 +525,8 @@ export function cleanLiveInput(game: LiveGameId, v: unknown): LiveInput | null {
     ? { x: clamp(o.x!, 0, PUCK.w), y: clamp(o.y!, 0, PUCK.h), b: 0 }
     : {
         x: clamp(o.x!, -1, 1),
-        y: game === 'lastbot' ? clamp(o.y!, -1, 1) : 0,
-        b: Math.trunc(o.b!) & 15,
+        y: game === 'lastbot' || isDuel(game) ? clamp(o.y!, -1, 1) : 0,
+        b: Math.trunc(o.b!) & (isDuel(game) ? 31 : 15),
       };
 }
 
@@ -549,6 +555,7 @@ export function liveBot(
   prev: LiveInput,
 ): LiveInput {
   const k = LEVEL[level];
+  if (isDuel(game)) return DUELS[game].bot(s as DuelState, seat as 0 | 1, k, prev);
   if (game === 'gridrivals') return gridBot(s as GridState, seat, k);
   if (game === 'lastbot') return botsBot(s as BotsState, seat, k, prev);
   return game === 'puckclash'

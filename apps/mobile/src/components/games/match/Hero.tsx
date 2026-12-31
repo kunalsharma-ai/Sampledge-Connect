@@ -4,6 +4,7 @@ import {
   anyGameById,
   hubGameTitle,
   isLiveGame,
+  levelName,
   roomGame,
   sectionOfGame,
   type Difficulty,
@@ -11,7 +12,7 @@ import {
 } from '@sampledge/contracts';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { useGamesApi } from '../../../lib/gamesHub';
 import {
@@ -24,6 +25,8 @@ import {
 import { radius, space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
 import { Text } from '../../Text';
+import { Button } from '../../Button';
+import { LevelPicker } from '../GameArt';
 import { PlayViewChoice } from '../FullView';
 import { PlayTiles, ResumeBar } from './Battle';
 import { STAGE, usePulse } from './MatchLayer';
@@ -196,7 +199,7 @@ export function WaysToPlay({
   game: HubGame;
   difficulty?: Difficulty;
   onFriends: () => void;
-  onComputer: (() => void) | null;
+  onComputer: ((level: Difficulty) => void) | null;
 }) {
   const f = useMatchFinder();
   const api = useGamesApi();
@@ -204,6 +207,9 @@ export function WaysToPlay({
   const c = theme.colors;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [levels, setLevels] = useState(false);
+  const [level, setLevel] = useState<Difficulty>(difficulty ?? 'medium');
+  useEffect(() => setLevel(difficulty ?? 'medium'), [difficulty]);
   const strangers = !!f && MATCH_GAMES[sectionOfGame(game.id)].some((x) => x.id === game.id);
   const code = roomGame(game, false) && game.modes.includes('two');
   if (!strangers && !code) return null;
@@ -279,21 +285,24 @@ export function WaysToPlay({
       ) : null}
       {way('friends', 'people', 'With my connections', 'Invite someone you know', onFriends)}
       {onComputer
-        ? way(
-            'computer',
-            'hardware-chip',
-            'With the computer',
-            'Six levels, no waiting',
-            onComputer,
+        ? way('computer', 'hardware-chip', 'Play with computer', 'Six levels, no waiting', () =>
+            setLevels((x) => !x),
           )
         : null}
+      {levels && onComputer ? (
+        <View style={{ gap: 10, paddingVertical: 4 }} testID="computer-levels">
+          <Text variant="label">How strong should the computer be?</Text>
+          <LevelPicker game={game.id} value={level} onChange={setLevel} />
+          <Button
+            title={`Play: ${levelName(game.id, level)}`}
+            icon="play"
+            onPress={() => onComputer(level)}
+          />
+        </View>
+      ) : null}
       {isLiveGame(game.id)
-        ? way(
-            'practice',
-            'hardware-chip',
-            'Practise first',
-            'Against the computer, no SampCoins',
-            () => router.push({ pathname: '/games/practice', params: { game: game.id } } as never),
+        ? way('practice', 'hardware-chip', 'Play with computer', 'Six levels, no SampCoins', () =>
+            router.push({ pathname: '/games/practice', params: { game: game.id } } as never),
           )
         : null}
       {code

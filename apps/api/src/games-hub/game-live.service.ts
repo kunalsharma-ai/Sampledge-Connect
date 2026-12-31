@@ -31,7 +31,7 @@ import {
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
-import { GamesHubService } from './games-hub.service.js';
+import { GamesHubService, LIVE_GAMES_KEY } from './games-hub.service.js';
 
 /** The game's own "Get ready" runs under the end of the match's 3, 2, 1. */
 const UNDER_COUNT_MS = 1_200;
@@ -435,11 +435,14 @@ export class GameLiveService implements OnModuleInit, BeforeApplicationShutdown 
   private async hold(g: Table) {
     const ok = await this.redis
       .eval(
-        "if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('pexpire',KEYS[1],ARGV[2]) end return redis.call('set',KEYS[1],ARGV[1],'PX',ARGV[2],'NX') and 1 or 0",
-        1,
+        // The list of games that run now is what the limit is read from (assertLiveRoom).
+        "redis.call('zadd',KEYS[2],ARGV[3],KEYS[1]) if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('pexpire',KEYS[1],ARGV[2]) end return redis.call('set',KEYS[1],ARGV[1],'PX',ARGV[2],'NX') and 1 or 0",
+        2,
         this.lockKey(g),
+        LIVE_GAMES_KEY,
         this.me,
         LOCK_MS,
+        Date.now(),
       )
       .catch(() => 1);
     if (!Number(ok) && !g.done) {
@@ -458,9 +461,10 @@ export class GameLiveService implements OnModuleInit, BeforeApplicationShutdown 
   private async unlock(g: { tenantId: string; roomId: string }) {
     await this.redis
       .eval(
-        "if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('del',KEYS[1]) end return 0",
-        1,
+        "if redis.call('get',KEYS[1])==ARGV[1] then redis.call('zrem',KEYS[2],KEYS[1]) return redis.call('del',KEYS[1]) end return 0",
+        2,
         this.lockKey(g),
+        LIVE_GAMES_KEY,
         this.me,
       )
       .catch(() => undefined);

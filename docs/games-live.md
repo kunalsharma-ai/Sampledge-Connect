@@ -9,6 +9,8 @@ Everybody acts at the same moment:
 | Grid Rivals       | 2 to 8  | first over the line after three laps           |
 | Last Bot Standing | 2 to 8  | two rounds, or the most of five                |
 
+The live duels (Tag Titans, Blade Duel, Head Football …) run on the same engine: docs/games-duels.md.
+
 They are matched, rated, rewarded and shown like every other game (docs/multiplayer.md); only the
 play itself is different. With more than two they are played in Battle Rooms.
 
@@ -45,13 +47,29 @@ and clock. From the first write on, leaving is losing. Nothing moves before the 
 (in its WebView). Mouse, touch and keyboard work; phones get buttons, and a stick for Last Bot Standing. "Less movement"
 in Look and sound, and the system setting, take the shaking away.
 
-**Practise first** on the game's page plays against the computer on the device alone, with six
-levels; races and bots against three computers. Nothing is sent, and it gives no points and no ranking.
+**Play with computer** on the game's page is played on the device alone, with six levels; races and bots against three computers. Nothing is sent, and it gives no points and no ranking.
 
 Viewers of a match see its live score, not the play.
 
 ## Limits
 
 - Accounts only: guests by link can't join these games.
-- An API process gives every match about 60 small steps a second. Ask for more replicas before
-  many hundreds of matches run at the same moment.
+- `LIVE_GAMES_MAX` (80) live games run at the same moment, all API processes together. Beyond it
+  nobody can open or look for a new one; the message says to try again or to play with the computer.
+  Games that run are not touched.
+
+## Load
+
+Measured 31 Dec 2026 with real sockets, all matches on ONE API process on a 4-core cloud machine,
+the eight duels mixed, players in a process of their own:
+
+| Matches running | Input a second | Pictures a second | Data out | One core | Loop delay p99 |
+| --------------- | -------------- | ----------------- | -------- | -------- | -------------- |
+| 14              | 970            | 640               | 0.4 MB/s | 14 %     | 6 ms           |
+| 77              | 4,800          | 3,200             | 2.0 MB/s | 48 %     | 10 ms          |
+| 122             | 8,200          | 5,400             | 3.4 MB/s | 69 %     | 22 ms          |
+
+So a match costs about 100 small messages and 25 KB a second and 0.6 % of a core. Memory is far
+below 1 MB a match. The limit stands where one process has half a core left for everything else; the
+work moves to other processes by itself when there are more of them, and then the limit can go up.
+Against the computer nothing is sent at all.

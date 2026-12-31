@@ -98,7 +98,7 @@ export function LivePractice({ game, onClose }: { game: HubGame; onClose: () => 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        title={`${game.emoji} ${game.title}: practice`}
+        title={`${game.emoji} ${game.title}: play with computer`}
         {...view.dialogProps}
         className={cn('w-[min(820px,calc(100vw-1rem))]', view.dialogProps.className)}
         bodyClassName={cn('p-3 sm:p-5', view.dialogProps.bodyClassName)}
@@ -114,7 +114,7 @@ export function LivePractice({ game, onClose }: { game: HubGame; onClose: () => 
           </div>
           <PracticeBoard key={level} game={game} level={level} />
           <p className="text-center text-meta text-text-muted">
-            Practice doesn’t count for SampCoins or rankings.
+            Games against the computer don’t count for SampCoins or rankings.
           </p>
         </div>
       </DialogContent>

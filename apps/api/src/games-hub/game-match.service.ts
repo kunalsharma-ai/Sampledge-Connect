@@ -36,6 +36,7 @@ import {
   SEEK_HIDDEN_MS,
   WIDEN_MS,
   cleanRoomCode,
+  anyGameById,
   hubGameTitle,
   isAccount,
   matchTextProblem,
@@ -176,6 +177,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
           'VALIDATION_FAILED',
           `${hubGameTitle(req.game)} is played with people you know, or with a room code`,
         );
+      await this.games.assertLiveRoom(anyGameById(req.game));
     } else if (req.section && !sections.includes(req.section))
       throw forbidden('This section is switched off');
     const home = req.game ? sectionOfGame(req.game) : (req.section ?? null);
@@ -1261,6 +1263,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
           ? `${game.title} is played with people you know: share the room code`
           : `${game.title} can’t be played that way`,
       );
+    await this.games.assertLiveRoom(game);
     const max =
       req.mode === 'two'
         ? 2

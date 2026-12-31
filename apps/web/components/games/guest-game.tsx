@@ -11,6 +11,7 @@ import {
   ROOM_RULES,
   anyGameById,
   botMove,
+  botWait,
   botSeat,
   roomScene,
   seededRandom,
@@ -525,23 +526,40 @@ function Practice({ game }: { game: string }) {
   const rules = React.useMemo(() => soloRules(`vs:${game}`)!, [game]);
   const [seed, setSeed] = React.useState(() => Math.floor(Math.random() * 2 ** 31));
   const [s, setS] = React.useState(() => rules.create(seed, 'easy') as VersusState);
+  const began = React.useRef(Date.now());
+  const now = React.useCallback(() => Date.now() - began.current, []);
+  // What only this screen knows: the square picked in Team Sudoku.
+  const [local, setLocal] = React.useState<Record<string, unknown>>({});
   const done = rules.status(s).done;
-  const play = (a: object) => {
-    try {
-      setS((cur) => rules.apply(cur, { ...a, t: 0 }) as VersusState);
-    } catch {
-      // not a legal move
-    }
-  };
+  const play = React.useCallback(
+    (a: object) =>
+      setS((cur) => {
+        try {
+          return rules.apply(cur, { ...a, t: Math.max(now(), cur.lastT ?? 0) }) as VersusState;
+        } catch {
+          return cur; // not a legal move
+        }
+      }),
+    [rules, now],
+  );
   React.useEffect(() => {
     if (done || botSeat(s) === null) return;
-    const id = setTimeout(() => {
-      const m = botMove(s, seededRandom((seed ^ (s.moves * 2654435761)) >>> 0));
-      if (m) play({ seat: m.seat, move: m.move });
-    }, 600);
+    const id = setTimeout(
+      () => {
+        const m = botMove(s, seededRandom((seed ^ (s.moves * 2654435761)) >>> 0));
+        if (m) play({ seat: m.seat, move: m.move });
+      },
+      botWait(s, seed, now()),
+    );
     return () => clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s, seed, done]);
+  }, [s, seed, done, play, now]);
+  // Games with a clock (Word chain, Scramble battle) go on by themselves.
+  const flagAt = done ? null : (ROOM_RULES[s.kind]!.deadline?.(s.g as never) ?? null);
+  React.useEffect(() => {
+    if (flagAt === null) return;
+    const id = setTimeout(() => play({ tick: true }), Math.max(0, flagAt - now()) + 30);
+    return () => clearTimeout(id);
+  }, [flagAt, s, play, now]);
   const r = ROOM_RULES[s.kind]!;
   const view = r.view(s.g as never, 0);
   const players = ['you', 'computer'];
@@ -562,12 +580,16 @@ function Practice({ game }: { game: string }) {
         done={done}
         version={s.moves}
         canPlay={myTurn}
-        onMove={(m) => play({ seat: 0, move: m as object })}
+        onMove={(m) => {
+          const l = (m as { __local?: Record<string, unknown> } | null)?.__local;
+          if (l) setLocal(l);
+          else play({ seat: 0, move: m as object });
+        }}
         directory={new Map(players.map((p, k) => [p, playerEntry(p, names[k]!)]))}
         scene={
           isClassic(s.kind) || !r.scene
             ? null
-            : r.scene(view, 0, { now: Date.now(), names, local: {}, myTurn })
+            : r.scene(view, 0, { now: now(), names, local, myTurn })
         }
       />
       {done ? (
@@ -577,6 +599,8 @@ function Practice({ game }: { game: string }) {
             size="sm"
             onClick={() => {
               const n = Math.floor(Math.random() * 2 ** 31);
+              began.current = Date.now();
+              setLocal({});
               setSeed(n);
               setS(rules.create(n, 'easy') as VersusState);
             }}

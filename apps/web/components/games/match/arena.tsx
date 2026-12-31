@@ -14,6 +14,7 @@ import {
   History,
   KeyRound,
   Lock,
+  Play,
   Plus,
   RefreshCw,
   Settings2,
@@ -30,6 +31,7 @@ import {
   DIFFICULTY_LABELS,
   hubGameTitle,
   isLiveGame,
+  levelName,
   roomGame,
   sectionOfGame,
   type ArenaTopRow,
@@ -46,6 +48,7 @@ import { useEngineChange } from '@/lib/engine';
 import { useGamesApi, lastPlayed, useServerNow } from '@/lib/games-hub';
 import { avatarUrl } from '../../workspace/helpers';
 import { GamePicker, MATCH_GAMES, useFinder, type Section } from './finder';
+import { LevelPicker } from '../game-art';
 import { LivePractice } from '../live-board';
 import { PlayViewChoice } from '../play-view';
 import { PointsNote } from '../../rewards/policy';
@@ -400,7 +403,7 @@ export function WaysToPlay({
   game: HubGame;
   difficulty?: Difficulty;
   onFriends: () => void;
-  onComputer: (() => void) | null;
+  onComputer: ((level: Difficulty) => void) | null;
   /** A private room with a code was made. */
   onRoom: (roomId: string) => void;
 }) {
@@ -409,6 +412,9 @@ export function WaysToPlay({
   const { toast } = useToast();
   const [busy, setBusy] = React.useState(false);
   const [practice, setPractice] = React.useState(false);
+  const [levels, setLevels] = React.useState(false);
+  const [level, setLevel] = React.useState<Difficulty>(difficulty ?? 'medium');
+  React.useEffect(() => setLevel(difficulty ?? 'medium'), [difficulty]);
   const strangers = !!finder && MATCH_GAMES[sectionOfGame(game.id)].some((x) => x.id === game.id);
   const code = roomGame(game, false) && game.modes.includes('two');
   if (!strangers && !code) return null;
@@ -453,17 +459,18 @@ export function WaysToPlay({
         {onComputer ? (
           <Way
             icon={<Zap />}
-            title="With the computer"
+            title="Play with computer"
             sub="Six levels, no waiting"
-            onClick={onComputer}
+            onClick={() => setLevels((x) => !x)}
+            open={levels}
             id="computer"
           />
         ) : null}
         {isLiveGame(game.id) ? (
           <Way
             icon={<Zap />}
-            title="Practise first"
-            sub="Against the computer, no SampCoins"
+            title="Play with computer"
+            sub="Six levels, no SampCoins"
             onClick={() => setPractice(true)}
             id="practice"
           />
@@ -479,6 +486,22 @@ export function WaysToPlay({
           />
         ) : null}
       </div>
+      {levels && onComputer ? (
+        <div
+          className="flex flex-col gap-3 rounded-2xl border border-accent bg-surface p-3"
+          data-testid="computer-levels"
+        >
+          <div className="text-label font-medium">How strong should the computer be?</div>
+          <LevelPicker game={game.id} value={level} onChange={setLevel} />
+          <Button
+            className="self-end max-sm:self-stretch"
+            onClick={() => onComputer(level)}
+            data-testid="computer-start"
+          >
+            <Play /> Play: {levelName(game.id, level)}
+          </Button>
+        </div>
+      ) : null}
       {strangers ? <OnlinePlayersCard section={sectionOfGame(game.id)} game={game.id} /> : null}
       {practice ? <LivePractice game={game} onClose={() => setPractice(false)} /> : null}
     </div>
@@ -490,6 +513,7 @@ function Way({
   sub,
   onClick,
   busy,
+  open,
   id,
 }: {
   icon: React.ReactNode;
@@ -497,6 +521,8 @@ function Way({
   sub: string;
   onClick: () => void;
   busy?: boolean;
+  /** Opens something below itself. */
+  open?: boolean;
   id: string;
 }) {
   return (
@@ -504,7 +530,8 @@ function Way({
       type="button"
       onClick={onClick}
       disabled={busy}
-      className="flex items-center gap-3 rounded-2xl border border-border bg-surface-raised px-3 py-2.5 text-left transition hover:border-accent hover:shadow disabled:opacity-60 [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:text-accent"
+      aria-expanded={open}
+      className="flex items-center gap-3 rounded-2xl border border-border bg-surface-raised px-3 py-2.5 aria-expanded:border-accent text-left transition hover:border-accent hover:shadow disabled:opacity-60 [&_svg]:size-5 [&_svg]:shrink-0 [&_svg]:text-accent"
       data-testid={`way-${id}`}
     >
       {icon}

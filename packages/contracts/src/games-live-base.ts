@@ -14,10 +14,35 @@ export const LIVE_WAIT_MS = 20_000;
 /** A match is over by then, whatever happens. */
 export const LIVE_MAX_MS = 6 * 60_000;
 
-export const LIVE_GAMES = ['puckclash', 'roboring', 'gridrivals', 'lastbot'] as const;
+/** The duels of games-duels.ts. */
+export const DUEL_IDS = [
+  'tagtitans',
+  'bladeduel',
+  'wizardclash',
+  'tankarena',
+  'skyjoust',
+  'fortfight',
+  'monstermash',
+  'dodgestorm',
+  'tugtitans',
+  'orbitduel',
+  'paintwars',
+  'headfootball',
+  'towerguard',
+  'armylanes',
+  'kingdomcards',
+  'hexempire',
+  'kitchenrush',
+  'escaperooms',
+  'shadowheist',
+  'beatstage',
+] as const;
+export type DuelId = (typeof DUEL_IDS)[number];
+export const isDuel = (id: string): id is DuelId => (DUEL_IDS as readonly string[]).includes(id);
+export const LIVE_GAMES = ['puckclash', 'roboring', 'gridrivals', 'lastbot', ...DUEL_IDS] as const;
 export type LiveGameId = (typeof LIVE_GAMES)[number];
 /** With two the match stands still for a lost connection; with more the others play on. */
-export const liveDuel = (id: LiveGameId) => id === 'puckclash' || id === 'roboring';
+export const liveDuel = (id: LiveGameId) => id !== 'gridrivals' && id !== 'lastbot';
 export const isLiveGame = (id: string): id is LiveGameId =>
   (LIVE_GAMES as readonly string[]).includes(id);
 
@@ -36,7 +61,7 @@ export interface LivePad extends LiveInput {
 export const NO_PAD: LivePad = { x: 0, y: 0, b: 0, hit: 0 };
 
 /** A sound and some sparks, once: [number, what, x, y]. */
-export type LiveFx = [number, 'hit' | 'wall' | 'goal' | 'punch' | 'block' | 'bolt' | 'break' | 'ko' | 'jump' | 'go' | 'boost' | 'orb' | 'lap' | 'finish' | 'dash' | 'fall', number, number]; // prettier-ignore
+export type LiveFx = [number, 'hit' | 'wall' | 'goal' | 'punch' | 'block' | 'bolt' | 'break' | 'ko' | 'jump' | 'go' | 'boost' | 'orb' | 'lap' | 'finish' | 'dash' | 'fall' | 'swish' | 'slash' | 'parry' | 'smash' | 'tag' | 'fire' | 'ice' | 'zap' | 'burn' | 'boom' | 'shot' | 'crate' | 'flap' | 'throw' | 'land' | 'ward' | 'roar' | 'catch' | 'note', number, number]; // prettier-ignore
 
 export interface LiveBase {
   /** Steps so far. */

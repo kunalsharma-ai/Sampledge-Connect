@@ -9,8 +9,10 @@ import {
   ROOM_RULES,
   botMove,
   botSeat,
+  botWait,
   computerMove,
   replaySolo,
+  scrambleWords,
   seededRandom,
   soloRules,
   versusRules,
@@ -65,8 +67,11 @@ function playOut(
   let slowest = 0;
   for (let k = 0; k < 3000 && !rules.status(s).done; k++) {
     const seat = botSeat(s);
-    let a: { seat?: number; move: unknown; t: number };
-    if (seat === null) {
+    let a: { seat?: number; move?: unknown; t: number; tick?: boolean };
+    if (seat === null && !ROOM_RULES[kind]!.toMove(s.g as never).length) {
+      // Between two rounds nobody moves: the clock does.
+      a = { tick: true, t: ROOM_RULES[kind]!.deadline!(s.g as never)! };
+    } else if (seat === null) {
       // The player's turn: the computer must not move for them.
       expect(ROOM_RULES[kind]!.toMove(s.g as never), `${game} ${level}`).toContain(0);
       const move = opts.player ? BOTS[kind]!(s.g, 0, opts.player, rand) : randomMove(s, 0, rand);
@@ -80,6 +85,7 @@ function playOut(
       a = { seat: m!.seat, move: m!.move, t: k * 10 };
       if (opts.maxBotMoves && ++botMoves > opts.maxBotMoves) break;
     }
+    a.t = Math.max(a.t, s.lastT);
     log.push(a);
     s = rules.apply(s, a);
   }
@@ -304,4 +310,50 @@ describe('several computers at one table', () => {
         }
         expect(rules.status(s).done).toBe(true);
       });
+});
+
+describe('word chain, scramble and Team Sudoku with the computer', () => {
+  it('says no to letters that are no word, and takes your word otherwise', () => {
+    const rules = versusRules('wordchain');
+    let s = rules.create(3, 'hard');
+    const { letter } = s.g as { letter: string };
+    s = rules.apply(s, { move: { word: `${letter}bcdfgz` }, t: 1000 });
+    expect(botMove(s, seededRandom(1))).toEqual({ seat: 1, move: { reject: true } });
+    s = rules.apply(s, { seat: 1, move: { reject: true }, t: 2000 });
+    expect((s.g as { lives: number[] }).lives).toEqual([2, 3]);
+  });
+  it('is quicker on every level, and never waits past the clock when you are done', () => {
+    const wait = (kind: 'wordchain' | 'scramblebattle', d: Difficulty) =>
+      botWait(versusRules(kind).create(9, d), 9, 0);
+    for (const kind of ['wordchain', 'scramblebattle'] as const) {
+      const all = DIFFICULTIES.map((d) => wait(kind, d));
+      expect(all).toEqual([...all].sort((a, b) => b - a));
+    }
+    const rules = versusRules('scramblebattle');
+    const s = rules.create(9, 'beginner');
+    const { words, i } = s.g as { words: string[]; i: number };
+    const mine = rules.apply(s, { move: { answer: words[i] }, t: 2000 });
+    expect(botWait(mine, 9, 2000)).toBeLessThanOrEqual(1500);
+  });
+  it('Team Sudoku: together you win, watching is not enough', () => {
+    const rules = versusRules('teamsudoku');
+    const solve = (mine: (k: number) => boolean) => {
+      let s = rules.create(4, 'easy');
+      for (let k = 0; !rules.status(s).done; k++) {
+        const m = botMove(s, seededRandom(k))!;
+        s = rules.apply(s, { seat: mine(k) ? 0 : 1, move: m.move, t: k * 1000 });
+      }
+      return rules.status(s);
+    };
+    expect(solve(() => false)).toMatchObject({ won: false, score: 0 });
+    expect(solve((k) => k % 2 === 0)).toMatchObject({ won: true, score: 100 });
+  });
+});
+
+describe('words to unscramble', () => {
+  it('there are enough on every level', () => {
+    for (const d of DIFFICULTIES)
+      for (let seed = 0; seed < 20; seed++)
+        expect(new Set(scrambleWords(seed, d, 10)).size, d).toBe(10);
+  });
 });

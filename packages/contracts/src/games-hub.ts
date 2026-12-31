@@ -11,7 +11,7 @@ import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { CHESS_LEVELS } from './games-chess.js';
 import { BOTS, BOT_CANDIDATES } from './games-ai.js';
 import { TRIVIA_CATEGORY_NAMES, type TriviaCategory } from './games-hub-content.js';
-import { PARTY_RULES, type RoomRules, type SceneCtx } from './games-party.js';
+import { PARTY_RULES, SCRAMBLE_ROUND_MS, type RoomRules, type SceneCtx } from './games-party.js';
 import {
   GAME_RULES,
   GameMoveError,
@@ -1735,6 +1735,450 @@ const GAME_LIST: HubGame[] = [
     addedAt: '2026-12-30',
   }),
   g({
+    id: 'tagtitans',
+    title: 'Tag Titans',
+    emoji: '🤼',
+    blurb:
+      'Live tag-team fighting: fast Volt and strong Boulder on your side. Change fighter at the right moment.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '3 min',
+    colors: ['#7C3AED', '#F59E0B'],
+    howTo: [
+      'Move with the arrows, jump with ↑. J punches, K is the power move, L or ↓ blocks.',
+      'I changes fighter: the one outside gets some power back.',
+      'Volt is quick and flies in with a kick. Boulder is slow and shakes the floor.',
+      'Knock out both fighters of the other side, or have more power left at the bell.',
+    ],
+    tags: ['fighting', 'tag team', 'wrestling', 'boxing', 'pair', 'double', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'tagtitans' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'bladeduel',
+    title: 'Blade Duel',
+    emoji: '⚔️',
+    blurb:
+      'A live sword duel on a garden bridge. High beats low, low beats the parry, the parry beats high.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '3 min',
+    colors: ['#DB2777', '#0EA5E9'],
+    howTo: [
+      'J is the high cut, K the low cut, L or ↓ the parry, ↑ a dash.',
+      'High beats low, low beats the parry, the parry beats high.',
+      'A parried fighter stands stunned for a moment: that cut takes two hearts.',
+      'Five hearts a round. Three rounds win the duel.',
+    ],
+    tags: ['fighting', 'sword', 'samurai', 'fencing', 'duel', 'reaction', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'bladeduel' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'wizardclash',
+    title: 'Wizard Clash',
+    emoji: '🧙',
+    blurb:
+      'Live magic duel over a gorge: fire, ice, lightning and a shield that throws spells back.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '3 min',
+    colors: ['#6D28D9', '#EC4899'],
+    howTo: [
+      'Fly with the arrows or W A S D, on a phone with the stick.',
+      'J fire hurts, K ice slows, I lightning strikes where your rival is standing: move out of the circle.',
+      'L raises the shield. In its first moment it throws the spell back.',
+      'Spells cost mana, which comes back by itself. Two rounds win.',
+    ],
+    tags: ['fighting', 'magic', 'wizard', 'spells', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'wizardclash' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'tankarena',
+    title: 'Tank Arena',
+    emoji: '🛡️',
+    blurb: 'Live tank battle on three grounds. Shells bounce off walls, crates break, mines wait.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '3 min',
+    colors: ['#15803D', '#F97316'],
+    howTo: [
+      'Drive with the arrows or W A S D, on a phone with the stick.',
+      'J or Space fires. A shell bounces off walls twice, and yours can hit you too.',
+      'K lays a mine, L is a short boost.',
+      'Five hits take a tank out. Two rounds win.',
+    ],
+    tags: ['tank', 'fighting', 'battle', 'shooting', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'tankarena' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'skyjoust',
+    title: 'Sky Joust',
+    emoji: '🐉',
+    blurb: 'Live dragon riders in the sky. Whoever is higher when they meet wins the joust.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '2 min',
+    colors: ['#0284C7', '#DB2777'],
+    howTo: [
+      'Flap with Space or ↑, steer with ← and →, dive with ↓.',
+      'When two riders meet, the higher lance wins.',
+      'J breathes fire: it knocks the other dragon down for a moment.',
+      'First to five jousts. Level after 90 seconds: one golden joust.',
+    ],
+    tags: ['fighting', 'dragon', 'flying', 'joust', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'skyjoust' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'fortfight',
+    title: 'Fort Fight',
+    emoji: '🏰',
+    blurb: 'Live catapults: aim, watch the wind, break the walls and hit the crown.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '2 min',
+    colors: ['#B45309', '#0EA5E9'],
+    howTo: [
+      '← and → set the angle. Hold Space to draw, let go to throw.',
+      'The wind changes every round and carries the stones.',
+      'K loads three stones, L raises a shield for a moment.',
+      'Four hits on the crown win a round. Two rounds win.',
+    ],
+    tags: ['catapult', 'castle', 'aim', 'fighting', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'fortfight' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'monstermash',
+    title: 'Monster Mash',
+    emoji: '🦖',
+    blurb: 'Two live giants in a toy town: claws, stomps, thrown houses and a great beam.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '3 min',
+    colors: ['#4F46E5', '#EA580C'],
+    howTo: [
+      'J claws, ↑ stomps: the shock runs along the street.',
+      'K lifts a house and throws it.',
+      'L or ↓ blocks. Hits fill your rage; when it is full, I fires the beam.',
+      'Two rounds win. Nobody in the town is hurt: it is made of toys.',
+    ],
+    tags: ['fighting', 'monster', 'kaiju', 'giant', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'monstermash' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'dodgestorm',
+    title: 'Dodge Storm',
+    emoji: '🤾',
+    blurb: 'Live dodgeball for two: draw, throw, dodge and catch.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '2 min',
+    colors: ['#E11D48', '#2563EB'],
+    howTo: [
+      'Run with the arrows or W A S D, on a phone with the stick.',
+      'You pick balls up by running over them. Hold Space for power, let go to throw.',
+      'K catches: a caught ball costs the thrower a heart, and it is yours.',
+      'L dashes. Three hearts a round, two rounds win.',
+    ],
+    tags: ['dodgeball', 'sport', 'throwing', 'fighting', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'dodgestorm' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'tugtitans',
+    title: 'Tug Titans',
+    emoji: '🪢',
+    blurb: 'Live tug of war: pull on the beat, dig in, and heave the other one into the mud.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '2 min',
+    colors: ['#CA8A04', '#7C3AED'],
+    howTo: [
+      'Two marks run together. Press Space or J when they meet in the green.',
+      'Good pulls fill your power. When it is full, K is the great heave.',
+      'Hold L or ↓ to dig in: a heave hardly moves you, but you can’t pull.',
+      'Off the beat you slip. Two rounds win.',
+    ],
+    tags: ['tug of war', 'rope', 'rhythm', 'strength', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'tugtitans' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'orbitduel',
+    title: 'Orbit Duel',
+    emoji: '🚀',
+    blurb: 'A live ship duel round a planet that pulls at you and bends every shot.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '3 min',
+    colors: ['#312E81', '#F97316'],
+    howTo: [
+      'Fly with the arrows or W A S D, on a phone with the stick. The planet pulls: don’t fall in.',
+      'Hold Space to fire. Shots bend round the planet.',
+      'K sends a seeker that follows the other ship. L raises a shield that throws shots back.',
+      'Four hits take a ship out. Two rounds win.',
+    ],
+    tags: ['space', 'ships', 'shooter', 'gravity', 'planet', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'orbitduel' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'paintwars',
+    title: 'Paint Wars',
+    emoji: '🎨',
+    blurb: 'Live: colour the floor by running over it. More floor after one minute wins.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '1 min',
+    colors: ['#4F46E5', '#EA580C'],
+    howTo: [
+      'Run with the arrows or W A S D, on a phone with the stick. Where you run, the floor gets your colour.',
+      'On your own colour you are quick, on the other one slow.',
+      'Hold Space to spray. Three splashes take the other player out for two seconds.',
+      'New floor fills your bomb. K drops it.',
+    ],
+    tags: ['paint', 'colour', 'color', 'territory', 'floor', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'paintwars' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'headfootball',
+    title: 'Head Football',
+    emoji: '⚽',
+    blurb: 'Live football for two big heads: kick, header, and a burning power shot.',
+    category: 'sports',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '2 min',
+    colors: ['#16A34A', '#1D4ED8'],
+    howTo: [
+      'Run with ← and →, jump with ↑ or W.',
+      'Space or J kicks. The ball also bounces off your head.',
+      'When the bar is full press K, then kick: the power shot burns and knocks a keeper over.',
+      'First to five goals. Level after 90 seconds: the next goal wins.',
+    ],
+    tags: ['football', 'soccer', 'goal', 'sport', 'heads', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'headfootball' },
+    genres: ['sports', 'arcade'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'towerguard',
+    title: 'Tower Guard',
+    emoji: '🏰',
+    blurb: 'Live tower defence for two: build towers on your road and send raids down theirs.',
+    category: 'strategy',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '3 min',
+    colors: ['#15803D', '#EA580C'],
+    howTo: [
+      'Choose a place with the arrows or the stick and build there: arrows, a cannon or frost.',
+      'Press the same button on a tower to make it stronger, up to level 3.',
+      'A raid sends runners to the other side and pays you a little more every second.',
+      'Whoever reaches your castle takes hearts. Out of ten, more left wins.',
+    ],
+    tags: ['tower defence', 'towers', 'castle', 'build', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'towerguard' },
+    genres: ['strategy', 'arcade'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'armylanes',
+    title: 'Army Lanes',
+    emoji: '🛡️',
+    blurb: 'Three roads, four kinds of soldiers: send the right one and take their castle.',
+    category: 'strategy',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '2 min',
+    colors: ['#4338CA', '#DC2626'],
+    howTo: [
+      'Choose a road with ↑ and ↓. Bread fills up by itself and pays for soldiers.',
+      'A spear stops a rider, a rider catches an archer, an archer brings down a giant, a giant crushes spears.',
+      'Who gets through hits the castle.',
+      'In the last 35 seconds bread comes twice as fast.',
+    ],
+    tags: ['army', 'soldiers', 'lanes', 'castle', 'war', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'armylanes' },
+    genres: ['strategy', 'arcade'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'kingdomcards',
+    title: 'Kingdom Cards',
+    emoji: '🃏',
+    blurb: 'A quick card battle: you see every card coming, so answer it in time.',
+    category: 'strategy',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '3 min',
+    colors: ['#6D28D9', '#DB2777'],
+    howTo: [
+      'Four open cards lie in front of you. Crystals fill up and pay for them.',
+      'A card needs a moment before it works. A wall holds it off, a mirror sends it back.',
+      'Arrows bring down a dragon that is still on its way.',
+      'Out of hearts you lose the round. Two rounds win.',
+    ],
+    tags: ['cards', 'deck', 'kings', 'dragon', 'battle', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'kingdomcards' },
+    genres: ['strategy'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'hexempire',
+    title: 'Hex Empire',
+    emoji: '🗺️',
+    blurb: 'Lead your soldiers over a small land of hexagons and take the other castle.',
+    category: 'strategy',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '2 min',
+    colors: ['#0E7490', '#CA8A04'],
+    howTo: [
+      'Your castle and villages raise soldiers all the time.',
+      'Hold Space (Lead) and move: all but one go along. Hold K for half of them.',
+      'You take a field when you bring more than stand there.',
+      'Take the other castle to win at once, or have more land after 100 seconds.',
+    ],
+    tags: ['hexagon', 'map', 'land', 'conquer', 'territory', 'empire', 'duel', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'hexempire' },
+    genres: ['strategy'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'kitchenrush',
+    title: 'Kitchen Rush',
+    emoji: '🍔',
+    blurb: 'Two cooks, one kitchen: earn the stars together and see who serves more.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '2 min',
+    colors: ['#B45309', '#16A34A'],
+    howTo: [
+      'Take food from the crates in the middle. Chop tomato and lettuce on a board, fry meat on a stove.',
+      'Put it all on your own plate at the side, take the plate and bring it to Serve.',
+      'The orders at the top are for both. Meat left too long burns.',
+      'Your coins count together for the stars. Who served for more is the chef of the day.',
+    ],
+    tags: ['cooking', 'kitchen', 'burger', 'food', 'restaurant', 'together', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'kitchenrush' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'escaperooms',
+    title: 'Escape Rooms',
+    emoji: '🗝️',
+    blurb:
+      'Six locked rooms, the same for both: find the key, pull the levers, remember the lights.',
+    category: 'strategy',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '2 min',
+    colors: ['#7C3AED', '#B45309'],
+    howTo: [
+      'Key: search the furniture. Hot, warm or cold tells how close you are.',
+      'Levers: pull them in the order of the picture. One sign is covered, work it out.',
+      'Lights: watch, then press them in the same order.',
+      'Stuck? Ask for a hint. First out of the last room wins.',
+    ],
+    tags: ['escape', 'puzzle', 'clues', 'rooms', 'key', 'memory', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'escaperooms' },
+    genres: ['strategy', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'shadowheist',
+    title: 'Shadow Heist',
+    emoji: '🕵️',
+    blurb: 'A museum at night: sneak past the guards, fill your bag and get back to your van.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '2 min',
+    colors: ['#1E3A8A', '#BE185D'],
+    howTo: [
+      'Walk over a treasure to take it, three at most. The crown counts three.',
+      'Bring it to your own van: only then it counts.',
+      'Stay out of the light. Too long in it and you lose the bag.',
+      'Smoke hides you. A whistle calls a guard, best to where the other thief is.',
+    ],
+    tags: ['stealth', 'museum', 'thief', 'guards', 'treasure', 'sneak', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'shadowheist' },
+    genres: ['arcade', 'strategy'],
+    addedAt: '2026-12-31',
+  }),
+  g({
+    id: 'beatstage',
+    title: 'Beat Stage',
+    emoji: '🎵',
+    blurb: 'Notes fall to the beat: hit them on the line, keep the run going and win the dance.',
+    category: 'arcade',
+    modes: ['two'],
+    players: { min: 2, max: 2 },
+    minutes: '1 min',
+    colors: ['#BE185D', '#7C3AED'],
+    howTo: [
+      'Four lanes, four buttons: press when the note is on the line.',
+      'Perfect counts 2, good counts 1. Ten in a row double it, then three and four times.',
+      'Every fifteen in a row blow fog over the other stage.',
+      'More points at the end of the song win.',
+    ],
+    tags: ['music', 'rhythm', 'dance', 'beat', 'song', 'notes', 'live', 'real time'],
+    room: 'live',
+    settings: { game: 'beatstage' },
+    genres: ['arcade', 'reaction'],
+    addedAt: '2026-12-31',
+  }),
+  g({
     id: 'gridrivals',
     title: 'Grid Rivals',
     emoji: '🏎️',
@@ -2002,9 +2446,10 @@ const GAME_LIST: HubGame[] = [
     emoji: '🔗',
     blurb: 'Each word starts with the last letter of the one before.',
     category: 'social',
-    modes: ['group'],
+    modes: ['computer', 'group'],
     players: { min: 2, max: 8 },
     minutes: '5 min',
+    difficulty: true,
     colors: ['#0EA5E9', '#6366F1'],
     howTo: [
       'Your word must start with the last letter of the previous word.',
@@ -2075,9 +2520,10 @@ const GAME_LIST: HubGame[] = [
     emoji: '🔀',
     blurb: 'Everyone races to unscramble the same word.',
     category: 'social',
-    modes: ['group', 'teams'],
+    modes: ['computer', 'group', 'teams'],
     players: { min: 2, max: 20 },
     minutes: '4 min',
+    difficulty: true,
     colors: ['#F59E0B', '#EF4444'],
     howTo: ['8 scrambled words, 30 seconds each.', 'First right answer 150, others 100.'],
     tags: ['words', 'speed', 'party'],
@@ -2307,11 +2753,16 @@ const GAME_LIST: HubGame[] = [
     emoji: '🧩',
     blurb: 'Solve one Sudoku together, live.',
     category: 'team',
-    modes: ['group'],
+    modes: ['computer', 'group'],
     players: { min: 2, max: 8 },
     minutes: '10 min',
+    difficulty: true,
     colors: ['#4F46E5', '#14B8A6'],
-    howTo: ['Everyone fills the same grid at once.', 'The team shares 8 mistakes.'],
+    howTo: [
+      'Everyone fills the same grid at once.',
+      'The team shares 8 mistakes.',
+      'With the computer: it is your partner and fills a square now and then.',
+    ],
     tags: ['collaborative', 'puzzle', 'co-op'],
     room: 'teamsudoku',
   }),
@@ -2399,6 +2850,24 @@ export interface VersusState {
   moves: number;
   lastT: number;
 }
+/** Room games whose moves carry the time (`at`). */
+const CLOCKED: readonly RoomKind[] = ['wordchain', 'scramblebattle', 'teamsudoku'];
+/** In Team Sudoku the computer is a partner: you win together, and your share is what counts. */
+function partnerStatus(s: VersusState, reason: string | null, solved: boolean) {
+  const [mine = 0, its = 0] = (s.g as { scores: number[] }).scores;
+  const share = Math.min(1, (2 * mine) / Math.max(1, mine + its));
+  const score = solved ? Math.round(byLevel(s.level, 60, 100, 200, 300, 450, 700) * share) : 0;
+  return {
+    done: reason !== null,
+    // Watching the computer do it is no win.
+    won: solved && share >= 0.4,
+    score,
+    summary:
+      reason === null
+        ? `${mine / 10} squares by you, ${its / 10} by the computer`
+        : `${reason[0]!.toUpperCase()}${reason.slice(1)}: ${mine / 10} squares by you, ${its / 10} by the computer`,
+  };
+}
 export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
   const rules = ROOM_RULES[kind]!;
   const self: SoloRules<VersusState> = {
@@ -2429,13 +2898,16 @@ export function versusRules(kind: RoomKind, seats = 2): SoloRules<VersusState> {
         : rules.toMove(s.g as never).includes(seat);
       if (!may) throw new GameMoveError('It’s not your turn');
       const n = clone(s);
-      n.g = rules.play(n.g as never, seat, a?.move ?? {}, t);
+      // Games with a clock read the time from the move: here it is the time on this game's clock.
+      const move = CLOCKED.includes(kind) ? { ...a?.move, at: t } : (a?.move ?? {});
+      n.g = rules.play(n.g as never, seat, move, t);
       n.moves += 1;
       n.lastT = t;
       return n;
     },
     status(s) {
       const o = rules.outcome(s.g as never);
+      if (kind === 'teamsudoku') return partnerStatus(s, o?.reason ?? null, !!o?.winners.length);
       const won = !!o && o.winners.length === 1 && o.winners[0] === 0;
       // Tied at the top with the computer; two computers tying above you is a loss.
       const draw = !!o && !won && (!o.winners.length || (o.draw && o.winners.includes(0)));
@@ -2466,6 +2938,29 @@ export function botSeat(s: VersusState): number | null {
   // Seat 0 is always the player: the computer never moves for them.
   const seat = rules.toMove(s.g as never).find((k) => k > 0 && k < s.seats);
   return seat ?? null;
+}
+
+/**
+ * How long the computer thinks before its move, at `now` on the game's clock (docs/games-ai.md).
+ * In games against the clock this is what makes it strong or weak.
+ */
+export function botWait(s: VersusState, seed: number, now: number): number {
+  const jitter = ((seed >>> 0) + s.moves * 97) % 400;
+  if (s.kind === 'wordchain') return byLevel(s.level, 5200, 4200, 3300, 2500, 1800, 1200) + jitter;
+  if (s.kind === 'scramblebattle') {
+    const g = s.g as { i: number; ends: number; solved: number[] };
+    const luck = seededRandom((seed ^ ((g.i + 1) * 2654435761)) >>> 0)();
+    const think = byLevel(s.level, 27_000, 21_000, 15_000, 10_000, 6500, 3600) * (0.65 + luck * 0.7); // prettier-ignore
+    const wait = Math.max(400, g.ends - SCRAMBLE_ROUND_MS + think - now);
+    // Once you have the word nobody waits long.
+    return g.solved.includes(0) ? Math.min(wait, 1500) : wait;
+  }
+  if (s.kind === 'teamsudoku') {
+    // A square every so often, on a beat of its own, however fast you are.
+    const beat = byLevel(s.level, 8000, 10_000, 13_000, 17_000, 22_000, 30_000);
+    return beat - ((now + 300) % beat) + 300;
+  }
+  return 450 + jitter;
 }
 
 /**
@@ -4176,6 +4671,9 @@ export interface GamesActivity {
 export function anyGameById(id: string): HubGame | undefined {
   return HUB_GAME_BY_ID[id] ?? (brainGame(id) as HubGame | null) ?? undefined;
 }
+
+/** Has the six levels: of the game, or of the computer in a live game. */
+export const hasLevels = (g: HubGame): boolean => g.difficulty || g.room === 'live';
 
 export function hubGameTitle(id: string): string {
   return HUB_GAME_BY_ID[id]?.title ?? brainGame(id)?.title ?? id;

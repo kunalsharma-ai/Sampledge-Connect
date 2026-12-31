@@ -1,6 +1,8 @@
 import { generateKeyPairSync } from 'node:crypto';
+import type { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  DUEL_IDS,
   liveBot,
   uuidv7,
   type Difficulty,
@@ -11,6 +13,9 @@ import {
   type RoomView,
   type Session,
 } from '@sampledge/contracts';
+import { APP_CONFIG, type AppConfig } from '../src/config/config.js';
+import { REDIS } from '../src/redis/redis.module.js';
+import { LIVE_GAMES_KEY } from '../src/games-hub/games-hub.service.js';
 import { TenantDb } from '../src/database/tenant-db.js';
 import {
   api,
@@ -70,7 +75,8 @@ const player = (
   s: ClientSocket,
   roomId: string,
   seat: number,
-  level: Difficulty,
+  /** null: the hands stay still. */
+  level: Difficulty | null,
   game: LiveGameId = 'roboring',
 ) => {
   const got: LiveSnap[] = [];
@@ -82,7 +88,11 @@ const player = (
   s.on('game-live:state', on);
   const t = setInterval(() => {
     const last = got.at(-1);
-    was = last ? liveBot(game, last.s, seat, level, was) : { x: 0, y: 0, b: 0 };
+    // The computer thinks at every few steps; a picture may never fall on one of them.
+    was =
+      last && level
+        ? liveBot(game, { ...last.s, t: last.s.t - (last.s.t % 12) }, seat, level, was)
+        : { x: 0, y: 0, b: 0 };
     s.emit('game-live:input', { roomId, n: ++n, ...was });
   }, 33);
   return {
@@ -294,6 +304,59 @@ describe('live games', () => {
     pa.stop();
     for (const s of [a, b, c]) s.close();
   }, 80_000);
+
+  it.each(DUEL_IDS)(
+    '%s: two play it to the end, and who only stands there loses',
+    async (game) => {
+      // One round is left, so that all of them are quick.
+      const each = { bladeduel: 2, skyjoust: 4, headfootball: 4 }[game as string] ?? 1;
+      const { id, seat } = await start(game, {
+        scores: [each, each],
+        // These two always run to the end of their clock.
+        ...(game === 'kitchenrush' || game === 'shadowheist' ? { left: 60 * 55 } : {}),
+      });
+      const on = await Promise.all([connect(one, ana.accessToken), connect(two, ben.accessToken)]);
+      const pa = player(on[0], id, seat, 'impossible', game);
+      const pb = player(on[1], id, 1 - seat, null, game);
+      const end = await until(async () => {
+        const r = await see(ana, id);
+        return r.status === 'finished' && r;
+      }, 100_000);
+      expect(end.result!.winners).toEqual([ana.user.userId]);
+      expect(pb.got.length).toBeGreaterThan(20);
+      for (const p of [pa, pb]) p.stop();
+      for (const s of on) s.close();
+    },
+    120_000,
+  );
+
+  it('no new live game starts when very many run, and one that is over makes room', async () => {
+    const cfg = one.app.get<AppConfig>(APP_CONFIG);
+    const max = cfg.LIVE_GAMES_MAX;
+    const redis = one.app.get<Redis>(REDIS);
+    const fakes = Array.from({ length: 50 }, (_, i) => `gl:own:test:${i}`);
+    const make = () =>
+      api<RoomView & Err>(one, 'POST', '/v1/games/rooms', {
+        token: ana.accessToken,
+        body: { game: 'bladeduel', mode: 'two', clientId: uuidv7(), visibility: 'private', invite: [ben.user.userId] }, // prettier-ignore
+      });
+    try {
+      // Other suites may play at the same moment on the same Redis: they are far from this many.
+      cfg.LIVE_GAMES_MAX = 50;
+      const fill = (at: number) =>
+        redis.zadd(LIVE_GAMES_KEY, ...fakes.flatMap((k) => [String(at), k]));
+      await fill(Date.now());
+      const no = await make();
+      expect(no.status).toBe(409);
+      expect(no.body.error!.message).toContain('play with the computer');
+      // Nothing heard of them for a while: they do not count any more.
+      await fill(Date.now() - 10_000);
+      expect((await make()).status).toBeLessThan(300);
+    } finally {
+      cfg.LIVE_GAMES_MAX = max;
+      await redis.zrem(LIVE_GAMES_KEY, ...fakes);
+    }
+  });
 
   it('last bot standing: three play to the end', async () => {
     const made = await api<RoomView & Err>(one, 'POST', '/v1/games/rooms', {

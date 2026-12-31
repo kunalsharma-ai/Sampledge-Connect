@@ -159,6 +159,20 @@ const TUNES: Record<string, Note[]> = {
   check: [[880, 80], [698, 130]],
   tock: [[1500, 14, 'square']],
   lost: [[392, 130], [330, 130], [262, 240]],
+  swish: [[900, 30, 'triangle'], [520, 45, 'triangle']],
+  slash: [[1700, 22, 'sawtooth'], [700, 40, 'sawtooth'], [240, 70, 'square']],
+  clang: [[2100, 35, 'square'], [1580, 60], [2380, 110]],
+  smash: [[170, 50, 'square'], [90, 110, 'sawtooth']],
+  fire: [[260, 40, 'sawtooth'], [420, 60, 'sawtooth'], [300, 50, 'sawtooth']],
+  ice: [[1760, 40], [2090, 40], [2640, 90]],
+  zap: [[1400, 30, 'square'], [900, 30, 'square'], [1700, 40, 'square']],
+  burn: [[200, 60, 'sawtooth'], [150, 80, 'sawtooth']],
+  boom: [[120, 70, 'square'], [70, 160, 'sawtooth']],
+  shot: [[420, 25, 'square'], [170, 60, 'square']],
+  crash: [[340, 25, 'square'], [210, 35, 'square'], [280, 25, 'square'], [120, 60, 'square']],
+  flap: [[300, 30], [400, 35]],
+  throw: [[380, 35], [560, 45], [720, 40]],
+  roar: [[110, 140, 'sawtooth'], [150, 160, 'sawtooth'], [90, 220, 'sawtooth']],
 }; // prettier-ignore
 export type Mood = 'happy' | 'fast' | 'calm';
 const MOODS: Record<Mood, { ms: number; wave: OscillatorType; chords: number[][]; tune: number[] }> = {
@@ -221,6 +235,26 @@ export class Sound {
     };
     show();
     return b;
+  }
+  /** One note of an instrument, `semi` half steps from the lowest A. */
+  tone(semi: number, vol: number, len: number, type: OscillatorType = 'triangle') {
+    if (this.muted ? this.muted() : !this.on) return;
+    try {
+      this.ctx ??= new AudioContext();
+      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      const at = this.ctx.currentTime;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = type;
+      o.frequency.value = 220 * 2 ** (semi / 12);
+      g.gain.setValueAtTime(vol, at);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+      o.connect(g).connect(this.ctx.destination);
+      o.start(at);
+      o.stop(at + len);
+    } catch {
+      // no sound on this device
+    }
   }
   private beat: ReturnType<typeof setTimeout> | 0 = 0;
   private step = 0;

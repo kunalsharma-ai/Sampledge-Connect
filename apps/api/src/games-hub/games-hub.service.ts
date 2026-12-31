@@ -191,6 +191,10 @@ const sketchKey = (tenantId: string, roomId: string, round: number) =>
 /** Every game a client can be given (the Game library feature's choices). */
 export const ALL_GAME_IDS = [...HUB_GAMES, ...BRAIN_GAMES].map((g) => g.id);
 
+/** Every live game that runs now, with when it was last seen (Redis, all processes). */
+export const LIVE_GAMES_KEY = 'gl:running';
+const LIVE_SEEN_MS = 6_000;
+
 /**
  * Games hub (docs/games-hub.md). Built to stay light on the server:
  * - single-player and computer games run on the device; the server stores the seed, an
@@ -288,6 +292,22 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const game = enabledHubGames(s).find((g) => g.id === gameId);
     if (!game) throw forbidden('This game isn’t available here');
     return { settings: s, game };
+  }
+
+  /**
+   * Live games cost the server work sixty times a second (docs/games-live.md, "Load"). When very
+   * many run, no new one is started: the ones that run stay smooth. The computer needs no server.
+   */
+  async assertLiveRoom(game: Pick<HubGame, 'room'> | undefined): Promise<void> {
+    if (game?.room !== 'live') return;
+    const now = Date.now();
+    // Who stopped without a word is out after a few seconds.
+    await this.redis.zremrangebyscore(LIVE_GAMES_KEY, 0, now - LIVE_SEEN_MS);
+    if ((await this.redis.zcard(LIVE_GAMES_KEY)) < this.cfg.LIVE_GAMES_MAX) return;
+    throw new AppError(
+      'CONFLICT',
+      'Very many live games are being played right now. Try again in a few minutes, or play with the computer meanwhile.',
+    );
   }
 
   async prefs(tenantId: string, userId: string): Promise<GamePrefs> {
@@ -873,6 +893,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     }
     if (!game.room || !game.modes.includes(req.mode))
       throw new AppError('VALIDATION_FAILED', `${game.title} can’t be played that way`);
+    await this.assertLiveRoom(game);
     if (
       req.visibility === 'public' &&
       (!settings.publicRooms || (await this.network.isNetwork(ctx.tenantId)))
@@ -1071,6 +1092,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     const { settings, game } = await this.assertGame(ctx, req.game);
     if (!game.room || !game.modes.includes('two'))
       throw new AppError('VALIDATION_FAILED', `${game.title} has no two-player game`);
+    await this.assertLiveRoom(game);
     if (!settings.publicRooms || (await this.network.isNetwork(ctx.tenantId)))
       throw new AppError(
         'VALIDATION_FAILED',
