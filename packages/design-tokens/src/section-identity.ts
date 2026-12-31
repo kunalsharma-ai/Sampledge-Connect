@@ -56,6 +56,8 @@ export type SectionKey =
   | 'business-inbox'
   | 'crm'
   | 'campaigns'
+  | 'chatbot'
+  | 'webchat'
   | 'broadcasts'
   | 'automation'
   | 'business-profile'
@@ -403,6 +405,18 @@ export const SECTION_IDENTITIES: Record<SectionKey, SectionIdentityDef> = {
     work: { from: '#0F766E', via: '#0891B2', to: '#7DD3FC' },
     motion: 'stack',
     scene: 'layers',
+  },
+  chatbot: {
+    vibe: 'Indigo to sky, answers that light up',
+    work: { from: '#3730A3', via: '#2563EB', to: '#67E8F9' },
+    motion: 'float',
+    scene: 'bubbles',
+  },
+  webchat: {
+    vibe: 'Emerald to lime, a window that opens',
+    work: { from: '#047857', via: '#16A34A', to: '#BEF264' },
+    motion: 'rise',
+    scene: 'cards',
   },
   campaigns: {
     vibe: 'Tangerine to magenta',

@@ -15,6 +15,8 @@ import { z } from 'zod';
 
 export const BUSINESS_MODULE_KEYS = [
   'inbox',
+  'chatbot',
+  'webchat',
   'crm',
   'campaigns',
   'ads',
@@ -61,6 +63,26 @@ export const BUSINESS_MODULES: readonly BusinessModuleInfo[] = [
     description: 'Customer conversations from connected channels, shared by your team',
     built: true,
     phase: 1,
+  },
+  {
+    key: 'chatbot',
+    label: 'Chatbot',
+    feature: 'business.chatbot',
+    group: 'customers',
+    description:
+      'Clickable questions and answers for people who write to you, with a way to an executive',
+    built: true,
+    phase: 2,
+  },
+  {
+    key: 'webchat',
+    label: 'Website Chat',
+    feature: 'business.webchat',
+    group: 'customers',
+    description:
+      'A chat button for your own websites: visitors need no account, chats arrive in the Business Inbox',
+    built: true,
+    phase: 2,
   },
   {
     key: 'crm',
@@ -192,6 +214,10 @@ export const ConsoleBusinessSchema = z.object({
   dailyMessages: z.number().int().min(0).max(10_000_000).nullable().optional(),
   /** May write to everyone on SampConnect and to new registrations, not only its own network. */
   reachEveryone: z.boolean().optional(),
+  /** Chatbots, websites with a chat button, and new website chats a day. null = no limit. */
+  maxChatbots: z.number().int().min(0).max(1000).nullable().optional(),
+  maxWebsites: z.number().int().min(0).max(1000).nullable().optional(),
+  webChatsPerDay: z.number().int().min(0).max(1_000_000).nullable().optional(),
 });
 export type ConsoleBusinessInput = z.input<typeof ConsoleBusinessSchema>;
 export interface ConsoleBusinessView extends Required<z.output<typeof ConsoleBusinessSchema>> {
@@ -306,6 +332,29 @@ export const DAY_NAMES = [
   'Friday',
   'Saturday',
 ];
+
+/** Open at this moment, in the business's own time zone. null = no hours set. */
+export function isOpenNow(
+  p: { hours: BusinessHours[]; timezone: string | null } | null,
+  now = new Date(),
+): boolean | null {
+  if (!p?.hours.length) return null;
+  const part = (options: Intl.DateTimeFormatOptions) => {
+    try {
+      return new Intl.DateTimeFormat('en-GB', {
+        ...options,
+        timeZone: p.timezone ?? 'UTC',
+      }).format(now);
+    } catch {
+      return new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(now);
+    }
+  };
+  return isOpenAt(
+    p.hours,
+    DAY_NAMES.indexOf(part({ weekday: 'long' })),
+    part({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
+  );
+}
 
 /** Open now? `now` is read in the profile's time zone by the caller (web/phone pass local). */
 export function isOpenAt(hours: BusinessHours[], day: number, hhmm: string): boolean | null {
@@ -774,6 +823,8 @@ export interface BusinessChangedEvent {
     | 'marketing'
     | 'workflows'
     | 'campaigns'
-    | 'links';
+    | 'links'
+    | 'chatbots'
+    | 'webchat';
   id?: string;
 }

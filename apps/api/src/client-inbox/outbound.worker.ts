@@ -199,6 +199,7 @@ export class OutboundWorker implements OnModuleInit, OnApplicationShutdown {
                 conversation.externalThreadId,
                 m._id,
                 m.text,
+                m.bot ? { links: m.buttonLinks ?? [], options: m.options ?? [] } : undefined,
               ),
             }
           : await adapter.send(m.text, {

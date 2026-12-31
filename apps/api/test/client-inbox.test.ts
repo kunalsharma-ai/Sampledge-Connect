@@ -416,7 +416,7 @@ describe('Telegram in test mode, end to end', () => {
 
 describe('every webhook adapter round-trips in test mode', () => {
   const webhookProviders = CONNECTOR_PROVIDERS.filter(
-    (p) => p !== 'signal' && p !== 'imessage' && p !== 'sampconnect',
+    (p) => p !== 'signal' && p !== 'imessage' && p !== 'sampconnect' && p !== 'website',
   );
   for (const provider of webhookProviders) {
     it(provider, async () => {

@@ -102,6 +102,8 @@ export function toConversation(
     awaitingReply: c.awaitingReply,
     unread: !!lastInbound && (!readAt || readAt < lastInbound),
     snoozedUntil: iso(c.snoozedUntil),
+    bot: c.bot ?? null,
+    visitor: c.visitor ?? null,
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
   };
@@ -126,6 +128,8 @@ export const toMessage = (m: ExternalMessageDoc): InboxMessage => ({
     : null,
   createdAt: m.createdAt.toISOString(),
   sentAt: iso(m.sentAt),
+  bot: !!m.bot,
+  options: (m.options ?? []).map((o) => o.label),
 });
 
 export const toNote = (n: InboxNoteDoc): InboxNote => ({

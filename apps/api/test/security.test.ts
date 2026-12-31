@@ -27,6 +27,15 @@ const PUBLIC = new Set([
   // The chat frame of a client's own app, before sign-in (docs/client-apps.md): its name and organization, only
   // for the address saved in the Console; rate limited per IP.
   'POST /v1/public/client-apps/:publicId/open',
+  // Chat on a business's website (docs/website-chat.md): `:key` is public and only opens a switched-on
+  // chat; what a visitor wrote needs the key kept in their browser. Rate limited per IP and visitor.
+  'GET /v1/webchat/:key',
+  'GET /v1/webchat/:key/frame',
+  'GET /v1/webchat/:key/messages',
+  'POST /v1/webchat/:key/messages',
+  'PUT /v1/webchat/:key/details',
+  'POST /v1/webchat/:key/link',
+  'POST /v1/webchat/:key/leave',
   'GET /health/live',
   'GET /health/ready',
   'GET /health/metrics', // METRICS_TOKEN bearer; 404 when unset

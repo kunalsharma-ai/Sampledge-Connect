@@ -28,6 +28,10 @@ import { PlatformAudit } from '../platform/platform-audit.service.js';
 /** SampConnect messages a day until the Console sets another number (docs/broadcasts.md). */
 export const DEFAULT_DAILY_MESSAGES = 10_000;
 
+/** Chatbots and website chat until the Console sets other numbers (docs/chatbot.md). */
+export const DEFAULT_SUPPORT_LIMITS = { maxChatbots: 10, maxWebsites: 5, webChatsPerDay: 2000 };
+export type SupportLimits = Record<keyof typeof DEFAULT_SUPPORT_LIMITS, number | null>;
+
 const MODULE_FEATURES = new Map(BUSINESS_MODULES.map((m) => [m.key, m.feature]));
 
 /** What SampConnect allows a workspace: on/off and the built modules its rules turn on. */
@@ -69,6 +73,19 @@ export class BusinessAccessService {
       enabled,
       allowed: enabled ? BUILT_BUSINESS_MODULES.filter((k) => on(MODULE_FEATURES.get(k)!)) : [],
     };
+  }
+
+  /** Is the module on for this workspace? For what runs without a signed-in person. */
+  async allows(tenantId: string, module: BusinessModuleKey): Promise<boolean> {
+    return (await this.workspace(tenantId)).allowed.includes(module);
+  }
+
+  async supportLimits(tenantId: string): Promise<SupportLimits> {
+    const t = await this.db.tenants.findOne(
+      { _id: tenantId },
+      { projection: { businessSupport: 1 } },
+    );
+    return t?.businessSupport ?? DEFAULT_SUPPORT_LIMITS;
   }
 
   private canManage(ctx: Pick<TenantContext, 'role' | 'grants' | 'delegated'>) {
@@ -286,7 +303,7 @@ export class BusinessAccessService {
       this.db
         .for(tenantId)
         .entitlement_overrides.findOne({ subject: 'workspace', subjectId: null, by: 'platform' }),
-      this.db.tenants.findOne({ _id: tenantId }, { projection: { businessReach: 1 } }),
+      this.db.tenants.findOne({ _id: tenantId }, { projection: { businessReach: 1, businessSupport: 1 } }),
     ]);
     const rules = (override?.rules ?? {}) as Record<string, { access?: string }>;
     return {
@@ -297,6 +314,7 @@ export class BusinessAccessService {
         ? tenant.businessReach.dailyMessages
         : DEFAULT_DAILY_MESSAGES,
       reachEveryone: tenant?.businessReach?.everyone ?? false,
+      ...(tenant?.businessSupport ?? DEFAULT_SUPPORT_LIMITS),
       seatsUsed: ws.enabled ? await this.seatsUsed(tenantId) : 0,
       fromPlan: ws.enabled && rules[BUSINESS_HUB_FEATURE]?.access !== 'on',
     };
@@ -354,6 +372,22 @@ export class BusinessAccessService {
         },
       );
     }
+    const { maxChatbots, maxWebsites, webChatsPerDay } = input;
+    if ([maxChatbots, maxWebsites, webChatsPerDay].some((v) => v !== undefined)) {
+      const now = await this.supportLimits(tenantId);
+      await this.db.tenants.updateOne(
+        { _id: tenantId },
+        {
+          $set: {
+            businessSupport: {
+              maxChatbots: maxChatbots === undefined ? now.maxChatbots : maxChatbots,
+              maxWebsites: maxWebsites === undefined ? now.maxWebsites : maxWebsites,
+              webChatsPerDay: webChatsPerDay === undefined ? now.webChatsPerDay : webChatsPerDay,
+            },
+          },
+        },
+      );
+    }
     const limits = await this.limits.get(tenantId);
     await this.limits.set(tenantId, { ...limits, maxBusinessSeats: input.maxSeats });
     // People keep their rows when a module or Business is switched off, so turning it back on
@@ -369,6 +403,9 @@ export class BusinessAccessService {
         maxSeats: input.maxSeats,
         dailyMessages: input.dailyMessages,
         reachEveryone: input.reachEveryone,
+        maxChatbots,
+        maxWebsites,
+        webChatsPerDay,
       },
       ip,
       orgAction: 'business.changed_by_sampconnect',

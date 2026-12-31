@@ -91,6 +91,8 @@ describe('section identities', () => {
       'team-status',
       'apps',
       'business-inbox',
+      'chatbot',
+      'webchat',
       'crm',
       'campaigns',
       'broadcasts',

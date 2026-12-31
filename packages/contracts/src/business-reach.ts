@@ -97,10 +97,12 @@ export const BusinessMessageSchema = z.object({
   purpose: z.enum(BUSINESS_PURPOSES).nullable().default(null),
   title: z.string().max(200).nullable().default(null),
   footer: z.string().max(200).nullable().default(null),
-  buttons: z.array(BusinessButtonSchema).max(10).default([]),
+  buttons: z.array(BusinessButtonSchema).max(16).default([]),
   /** The answer button this person pressed. */
   picked: z.string().max(40).nullable().default(null),
   reminder: z.boolean().default(false),
+  /** Written by the business's chatbot: a pressed choice goes to it (docs/chatbot.md). */
+  bot: z.boolean().default(false),
 });
 export type BusinessMessage = z.infer<typeof BusinessMessageSchema>;
 

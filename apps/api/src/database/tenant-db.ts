@@ -174,6 +174,9 @@ export class TenantDb {
       connectors: this.db.collection<TenantCollections['connectors']>('connectors'),
       external_messages:
         this.db.collection<TenantCollections['external_messages']>('external_messages'),
+      chatbot_sessions: this.db.collection<TenantCollections['chatbot_sessions']>('chatbot_sessions'),
+      web_widgets: this.db.collection<TenantCollections['web_widgets']>('web_widgets'),
+      web_visitors: this.db.collection<TenantCollections['web_visitors']>('web_visitors'),
       external_conversations:
         this.db.collection<TenantCollections['external_conversations']>('external_conversations'),
     };
@@ -775,6 +778,12 @@ export class TenantDb {
       crm_deals: c('crm_deals'),
       crm_activities: c('crm_activities'),
       business_subscribers: c('business_subscribers'),
+      chatbots: c('chatbots'),
+      chatbot_versions: c('chatbot_versions'),
+      chatbot_sessions: c('chatbot_sessions'),
+      web_widgets: c('web_widgets'),
+      web_visitors: c('web_visitors'),
+      inbox_agents: c('inbox_agents'),
       marketing_audiences: c('marketing_audiences'),
       marketing_audience_members: c('marketing_audience_members'),
       marketing_templates: c('marketing_templates'),
