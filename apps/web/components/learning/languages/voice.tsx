@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Snail, Volume2 } from 'lucide-react';
+import { Turtle, Volume2 } from 'lucide-react';
 import { useT } from '@sampledge/i18n/react';
 import { LU_VOICES, type LuHear, type LuLanguage } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
@@ -94,7 +94,7 @@ export function Hear({ text, hear, small, slow, secret }: { text: string; hear: 
       title={can ? undefined : t('This device has no voice for this language')}
       onClick={() => setOn(say(text, hear, voice, !!slow, () => alive.current && setOn(false)))}
     >
-      {slow ? <Snail aria-hidden className="size-5" /> : <Volume2 aria-hidden className="size-5" />}
+      {slow ? <Turtle aria-hidden className="size-5" /> : <Volume2 aria-hidden className="size-5" />}
     </button>
   );
 } // prettier-ignore
