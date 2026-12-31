@@ -7,7 +7,6 @@ import {
   ExternalLink,
   Flag,
   ImagePlay,
-  Loader2,
   Plug,
   RotateCw,
   Trash2,
@@ -33,7 +32,7 @@ import {
   type GifReportView,
   type UploadTicket,
 } from '@sampledge/contracts';
-import { Button, Switch, cn, useToast } from '@sampledge/ui';
+import { Button, Switch, cn, useToast, LogoSpinner } from '@sampledge/ui';
 import { toApiUrl } from '@/lib/config';
 import { gifSrc, useGifAdmin, useGifConfig } from '@/lib/gifs';
 import { useEngineChange } from '@/lib/engine';
@@ -784,11 +783,7 @@ function SafetySection({
             </ul>
           ) : (
             <p className="rounded-lg bg-surface-raised px-3 py-4 text-center text-meta text-text-subtle">
-              {view ? (
-                'No reports. All clear.'
-              ) : (
-                <Loader2 className="mx-auto size-4 animate-spin" />
-              )}
+              {view ? 'No reports. All clear.' : <LogoSpinner className="mx-auto size-4" />}
             </p>
           )}
         </div>

@@ -17,7 +17,7 @@ import {
   type RoomView,
   type WebglGameId,
 } from '@sampledge/contracts';
-import { Button, useToast } from '@sampledge/ui';
+import { Button, useToast, LogoLoader } from '@sampledge/ui';
 import { Countdown } from './celebrate';
 import { JigdiBoard } from './jigdi-board';
 import { SceneView } from './scene-view';
@@ -231,11 +231,7 @@ export function ArenaRunPanel({
   if (state === null) return null;
   return (
     <div className="relative w-full" data-testid="arena-run">
-      <React.Suspense
-        fallback={
-          <div className="grid h-72 place-items-center text-text-muted">Loading the game…</div>
-        }
-      >
+      <React.Suspense fallback={<LogoLoader label="Loading the game…" className="h-72" />}>
         {scene && rulesId.startsWith('jigdi') ? (
           <JigdiBoard
             state={state as JigdiState}

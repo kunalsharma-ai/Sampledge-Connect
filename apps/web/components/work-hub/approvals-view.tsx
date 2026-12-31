@@ -39,6 +39,7 @@ import {
   cn,
   useToast,
   PersonLink,
+  LogoLoader,
 } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { useWorkApi, useWorkThread } from '@/lib/work';
@@ -387,7 +388,7 @@ export function ApprovalsView({
         </Button>
       </div>
       {raw === null ? (
-        <p className="py-16 text-center text-label text-text-subtle">Loading…</p>
+        <LogoLoader label="Loading…" />
       ) : items.length === 0 ? (
         <div className="mx-auto flex max-w-md flex-col items-center py-16 text-center">
           <span className="mb-4 flex size-16 items-center justify-center rounded-2xl bg-success/15 text-success">
@@ -477,9 +478,7 @@ export function ApprovalDrawer({
   if (!a)
     return (
       <Sheet open onClose={onClose} label="Approval">
-        <div className="flex flex-1 items-center justify-center text-label text-text-muted">
-          Loading…
-        </div>
+        <LogoLoader label="Loading…" size="sm" row />
       </Sheet>
     );
   const money = formatMoney(a.amount);

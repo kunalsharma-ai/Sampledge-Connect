@@ -264,7 +264,7 @@ Search, expand, minimise, and delete after a second question. Private like highl
 ### The first page
 
 The Earth in 3D stands first (`Earth` in `home.tsx`), as it did until 28 December 2026, with the ways into Solar System
-Explorer, Earth Explorer and World Explorer beside it. Under it: the solar system, the four doors, the quick session with
+Explorer, Earth Explorer and World Explorer beside it. Under it: the solar system, the explorers, the quick session with
 the 18 subjects, then the sections in the console's order. The moving cards (`live-preview.tsx`) are drawn without WebGL,
 so they cost no 3D context: a browser gives a page only a few.
 
@@ -273,9 +273,39 @@ so they cost no 3D context: a browser gives a page only a few.
 `use3d` in `world-map.tsx`: a globe that worked and was lost comes back by itself, twice. Otherwise the flat map stays,
 says why, and offers **try 3D again**. With `learning.globe` off it says that 3D is switched off here.
 
+### Explorers
+
+`explorers.tsx`: every explorer as a moving card (`live-preview.tsx`, drawn by the browser's own layers, so a card takes
+no 3D context), with kinds, a search, one discovery a day and what was saved. A card opens the globe with something to
+find on it (`find` on the globe view) or a section of the solar system (`section:galaxy`).
+
 ### Earth Explorer
 
-World Explorer's globe as the planet itself: day and night, rivers, mountains and seas, without borders and names of countries.
+The globe as a planet (module `earth`): without borders, with day and night. What it adds:
+
+| What                                                           | Where from                                    | How new                                              |
+| -------------------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------- |
+| Earthquakes, magnitude 2.5 and more                            | USGS summary feed, last 24 hours              | asked for every 5 minutes: "live"                    |
+| Fires, storms, volcanoes, floods, ice                          | NASA EONET v3, open events of 30 days         | asked for every hour                                 |
+| Satellite photo, rain, sea and land temperature, snow          | NASA GIBS, one picture of the whole Earth     | one day at a time, the day is shown                  |
+| Mountains, volcanoes, rivers, lakes, deserts, forests, islands | our library (Wikidata)                        | reference                                            |
+| Sun, day and night, seasons                                    | calculated (`sunAt`) for now or a chosen hour | calculated, and says so                              |
+| Drifting clouds, satellites, trails                            | drawn                                         | decoration, and says so; off under a satellite photo |
+
+- **The server asks, never the browser** (`earth.service.ts`): when somebody looks, once for everybody, into this
+  server's memory. After a failure a service is left alone for a minute. Reports older than a day are let go when their
+  service stays silent. The page says when each service last answered, or that it can't be reached. Nothing is made up.
+- The server needs outgoing internet to `earthquake.usgs.gov`, `eonet.gsfc.nasa.gov` and `gibs.earthdata.nasa.gov`,
+  like the news needs it for its feeds. No key, no account, no setting.
+- Checked with the real services on 31 Dec 2026. Land and snow come from the VIIRS satellites: Terra and SNPP stopped
+  sending pictures late in 2026. Planned burns are in NASA's list of fires and are named as such. An empty day is known by
+  its size, per width. Terms: USGS is public domain, NASA's data is open; both ask for credit, which the page gives.
+- `GET /v1/learning/earth` (signed in) gives reports and the time of each service. `GET /v1/learning/earth/pictures/:layer?w=2048|4096`
+  gives a picture without a session, like the news pictures; the day is in `X-Picture-Day`. Only our own layers and sizes.
+- What the services send is read by `readQuakes` and `readEonet` (`packages/contracts/src/learning-earth.ts`): places off
+  the Earth, blasts, tags in names and links to other sites are dropped.
+- Points on the globe are `globe-dots.ts` (one draw call; a point near a better known one waits until the globe is
+  close). The same points are a list with a search, for reading and for the keyboard. The tour goes from one to the next.
 
 ### World Explorer
 
@@ -295,6 +325,10 @@ Keyboard: arrows, `+`, `-`, `0`, Enter. With reduced motion nothing flies or spi
   leaves a sentence out when its figure is missing. **Read more** opens the panel.
 
 Clouds, satellites, trails and the sky are decoration, and the menu says so.
+
+Things to find (`finds.tsx`): landmarks, World Heritage, hidden places (World Heritage from the far end of the list, others
+every day), mountains, rivers, islands and parks. **Compare** on a country's card puts two countries side by side
+(`country-compare.tsx`): shapes at one scale, and figures with their year. A figure we don't have says so.
 
 ### Full screen
 

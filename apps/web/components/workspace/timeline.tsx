@@ -6,7 +6,6 @@ import {
   Ban,
   Forward,
   Languages,
-  Loader2,
   MessagesSquare,
   PencilLine,
   Pin,
@@ -59,6 +58,7 @@ import {
   StateView,
   cn,
   PersonLink,
+  LogoSpinner,
 } from '@sampledge/ui';
 import { SecretReminder } from '@/components/security/link-safety';
 import { securityNoticeOf, showSecurityNotice } from '@/lib/security-gate';
@@ -442,7 +442,7 @@ export function Timeline({
               className="flex items-center justify-center gap-2 pb-3 text-meta text-text-subtle"
               role="status"
             >
-              <Loader2 className="size-3.5 animate-spin" aria-hidden /> Loading older messages
+              <LogoSpinner className="size-3.5" /> Loading older messages
             </p>
           ) : null}
           {messages.slice(hidden).map((m, at) => {
@@ -1154,7 +1154,7 @@ function TranslationBar({
           </>
         ) : view.state === 'loading' ? (
           <span className="inline-flex items-center gap-1.5" data-testid="translation-loading">
-            <span className="size-2.5 animate-spin rounded-full border border-current border-t-transparent" />
+            <LogoSpinner className="size-2.5" />
             Translating…
           </span>
         ) : view.state === 'error' ? (

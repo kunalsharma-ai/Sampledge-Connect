@@ -13,7 +13,7 @@ import {
   type PlanExpiryStage,
   type PlanLockMode,
 } from '@sampledge/contracts';
-import { Badge, Button, Input, Switch, useToast } from '@sampledge/ui';
+import { Badge, Button, Input, Switch, useToast, LogoLoader } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { urgencyColour } from '@/components/workspace/plan-expiry-gate';
@@ -86,7 +86,7 @@ export function PlanExpiryTab({ online }: { online: boolean }) {
   };
 
   if (error) return <p className="text-body text-danger">{error}</p>;
-  if (!view || !rules) return <p className="text-body text-text-subtle">Loading…</p>;
+  if (!view || !rules) return <LogoLoader label="Loading…" size="sm" row />;
   const check = PlanExpiryRulesSchema.safeParse(rules);
   const rows = view.orgs.filter((o) => filter === 'all' || o.state.stage === filter);
 

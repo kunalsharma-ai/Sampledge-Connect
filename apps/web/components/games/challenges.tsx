@@ -30,6 +30,7 @@ import {
   Switch,
   cn,
   useToast,
+  LogoLoader,
 } from '@sampledge/ui';
 import { rankStep } from '@/lib/player-ranks';
 import { useAuth } from '@/lib/auth';
@@ -132,8 +133,19 @@ export function ChallengesTab({ onOpenRoom }: { onOpenRoom: (roomId: string) => 
   };
 
   if (error)
-    return <StateView state="error" title="Couldn’t load challenges" description={error} />;
-  if (!data) return <div className="p-10 text-center text-text-muted">Loading…</div>;
+    return (
+      <StateView
+        state="error"
+        title="Couldn’t load challenges"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void reload()}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  if (!data) return <LogoLoader label="Loading…" />;
   const row = (c: ChallengeView) => {
     const status =
       c.status === 'finished' && c.result
@@ -760,7 +772,7 @@ function HeadToHeadDialog({ userId, onClose }: { userId: string; onClose: () => 
         className="max-w-md"
       >
         {!h ? (
-          <div className="text-text-muted">Loading…</div>
+          <LogoLoader label="Loading…" size="sm" row />
         ) : (
           <div className="flex flex-col gap-3">
             <div className="grid grid-cols-4 gap-2 text-center">
@@ -821,7 +833,7 @@ function StandingsCard() {
       }
     >
       {!data ? (
-        <div className="text-meta text-text-muted">Loading…</div>
+        <LogoLoader label="Loading…" size="sm" row />
       ) : data.length ? (
         <ol className="flex flex-col gap-1" data-testid="standings">
           {data.map((r) => (
@@ -898,7 +910,7 @@ export function CompetitionAdmin() {
       setVersion(r.version);
     });
   }, [api]);
-  if (!c) return <div className="p-6 text-text-muted">Loading…</div>;
+  if (!c) return <LogoLoader label="Loading…" size="sm" row />;
   const set = (patch: Partial<CompetitiveConfig>) => setC({ ...c, ...patch });
   const num = (v: string, min: number, max: number) =>
     Math.max(min, Math.min(max, Math.round(Number(v) || 0)));
@@ -1141,7 +1153,7 @@ function ReviewQueue() {
         </div>
       ) : null}
       {!data ? (
-        <div className="text-meta text-text-muted">Loading…</div>
+        <LogoLoader label="Loading…" size="sm" row />
       ) : data.items.length ? (
         <ul className="flex flex-col gap-3">
           {data.items.map((m) => (

@@ -12,7 +12,6 @@ import {
   Download,
   FileText,
   History,
-  Loader2,
   NotebookPen,
   Pause,
   Pencil,
@@ -65,6 +64,7 @@ import {
   useToast,
   PersonLink,
   ZonePanel,
+  LogoSpinner,
 } from '@sampledge/ui';
 import { PeoplePicker } from './work-ui';
 import {
@@ -472,7 +472,7 @@ function RecordRow({ r, active, onOpen }: { r: CallRecord; active: boolean; onOp
             <span className="truncate text-label text-text">{r.title}</span>
             <Chip className={cn('ml-auto shrink-0', STATUS_TONE[r.status])}>
               {r.status === 'recording' || r.status === 'processing' ? (
-                <Loader2 className="size-3 animate-spin" />
+                <LogoSpinner className="size-3" />
               ) : null}
               {CALL_RECORD_STATUS_LABEL[r.status]}
             </Chip>
@@ -647,7 +647,18 @@ function RecordDetail({
   };
 
   if (error && !r)
-    return <StateView state="error" title="Couldn’t open this recording" description={error} />;
+    return (
+      <StateView
+        state="error"
+        title="Couldn’t open this recording"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
+    );
   if (!r) return <StateView state="loading" />;
   const speakers = [...new Set(segs.map((s) => s.speakerName))];
   const summary = buildCallSummary(notes, segs, me);
@@ -1768,7 +1779,7 @@ function NotesPanel({
       ) : null}
       {notes === null ? (
         <div className="p-4">
-          <Loader2 className="size-4 animate-spin" />
+          <LogoSpinner className="size-4" />
         </div>
       ) : notes.length === 0 && !editing ? (
         <p className="p-4 text-meta text-text-muted">
@@ -1913,7 +1924,7 @@ function NoteHistory({ noteId, me }: { noteId: string; me: string }) {
       .catch((e: Error) => setError(e.message));
   }, [api, noteId]);
   if (error) return <p className="mt-2 text-[11px] text-danger">{error}</p>;
-  if (!h) return <Loader2 className="mt-2 size-3.5 animate-spin" />;
+  if (!h) return <LogoSpinner className="mt-2 size-3.5" />;
   return (
     <ol className="mt-2 space-y-1.5 border-l-2 border-border pl-3" data-testid="note-history">
       {h.versions.length === 0 ? (

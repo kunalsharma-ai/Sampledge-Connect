@@ -2906,3 +2906,43 @@ html[data-call-screen] [data-testid='notification-banners'][data-position='botto
 [data-rest]::after {
   animation-play-state: paused !important;
 }
+
+/* ---------- Loading (packages/ui loader.tsx, docs/loading.md) ----------
+   Comes up after a moment, so quick work never flashes. Transform and opacity only. */
+.sc-wait-in {
+  animation: sc-arrive 240ms 180ms ease-out both;
+}
+.sc-arrive,
+[data-select-scope='section'] > main {
+  animation: sc-arrive 220ms ease-out;
+}
+@keyframes sc-arrive {
+  from {
+    opacity: 0;
+  }
+}
+.sc-wait {
+  animation: sc-wait 1.1s ease-in-out infinite alternate;
+}
+@keyframes sc-wait {
+  from {
+    opacity: 0.6;
+    transform: scale(0.8);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+.sc-wait-glow {
+  animation: sc-wait-glow 1.8s ease-in-out infinite alternate;
+}
+@keyframes sc-wait-glow {
+  to {
+    transform: scale(1.06);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) :is(.sc-wait-in, .sc-arrive, .sc-wait, .sc-wait-glow) {
+    animation: none;
+  }
+}

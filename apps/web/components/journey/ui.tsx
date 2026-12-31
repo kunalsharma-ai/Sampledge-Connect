@@ -1,7 +1,7 @@
 'use client';
 import { AnimatedLogo } from '../brand';
 import * as React from 'react';
-import { Check, FileText, ImagePlus, LoaderCircle, Paperclip, Search, X } from 'lucide-react';
+import { Check, FileText, ImagePlus, Paperclip, Search, X } from 'lucide-react';
 import {
   addDays,
   dayDiff,
@@ -20,6 +20,7 @@ import {
   cn,
   useToast,
   type ButtonProps,
+  LogoSpinner,
 } from '@sampledge/ui';
 import { dayText } from '@/lib/calendy';
 import { toApiUrl } from '@/lib/config';
@@ -937,7 +938,7 @@ export function UploadButton({
         disabled={busy}
         onClick={() => ref.current?.click()}
       >
-        {busy ? <LoaderCircle className="animate-spin" /> : null}
+        {busy ? <LogoSpinner /> : null}
         {children}
       </Button>
       <input

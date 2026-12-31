@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import type { KhPolicy } from '@sampledge/contracts';
-import { Button, Input, Switch, useToast } from '@sampledge/ui';
+import { Button, Input, Switch, useToast, LogoLoader } from '@sampledge/ui';
 import { useKhApi } from '@/lib/knowledge';
 
 /** Settings → Knowledge Hub rules (owner and admins given `knowledge.manage`). */
@@ -20,7 +20,7 @@ export function KnowledgePolicyPanel() {
       () => undefined,
     );
   }, [api]);
-  if (!p) return <p className="text-label text-text-muted">Loading rules…</p>;
+  if (!p) return <LogoLoader label="Loading rules…" size="sm" row />;
   const num = (k: keyof KhPolicy, label: string, hint: string, min: number, max: number) => (
     <label className="flex flex-wrap items-center gap-3 py-2">
       <span className="min-w-0 flex-1">

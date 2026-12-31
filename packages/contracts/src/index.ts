@@ -258,6 +258,7 @@ export * from './world-clock.js';
 export * from './vault.js';
 export * from './learning.js';
 export * from './learning-map.js';
+export * from './learning-earth.js';
 export * from './learning-search.js';
 export * from './learning-design.js';
 export * from './learning-library.js';

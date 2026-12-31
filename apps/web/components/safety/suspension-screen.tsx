@@ -1,7 +1,7 @@
 'use client';
 import { AnimatedLogo } from '../brand';
 import * as React from 'react';
-import { FileText, ImagePlus, Loader2, Mail, X } from 'lucide-react';
+import { FileText, ImagePlus, Mail, X } from 'lucide-react';
 import {
   SAFETY_APPEAL_FILE_BYTES,
   SAFETY_APPEAL_FILE_TYPES,
@@ -17,6 +17,7 @@ import { useT } from '@sampledge/i18n/react';
 import { PortalError, safetyPortal, setSafetyLock } from '@/lib/safety-lock';
 import { LockShield } from './art';
 import css from './safety.module.css';
+import { LogoSpinner } from '@sampledge/ui';
 
 const REFRESH_MS = 30_000;
 const when = (iso: string) =>
@@ -388,7 +389,7 @@ function Write({
         }}
       >
         {busy === 'upload' ? (
-          <Loader2 className="size-5 shrink-0 animate-spin" aria-hidden />
+          <LogoSpinner className="size-5 shrink-0" />
         ) : (
           <ImagePlus className="size-5 shrink-0" aria-hidden />
         )}
@@ -435,7 +436,7 @@ function Write({
         className={`${css.button} ${css.wide}`}
         disabled={!!busy || text.trim().length < 10}
       >
-        {busy === 'send' ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+        {busy === 'send' ? <LogoSpinner className="size-4" /> : null}
         {first ? t('Send appeal') : t('Send')}
       </button>
     </form>

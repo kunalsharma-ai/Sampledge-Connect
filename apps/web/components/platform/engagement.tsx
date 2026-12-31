@@ -37,7 +37,17 @@ import {
   POINT_SOURCES,
   streakName,
 } from '@sampledge/contracts';
-import { Avatar, Badge, Button, Input, StateView, Switch, cn, useToast } from '@sampledge/ui';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Input,
+  StateView,
+  Switch,
+  cn,
+  useToast,
+  LogoLoader,
+} from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { ChallengeForm, metricLabel, newChallenge } from '../streaks/challenge-form';
@@ -127,8 +137,19 @@ export function EngagementTab({ online }: { online: boolean }) {
   };
 
   if (error && !view)
-    return <StateView state="error" title="Couldn’t load streaks & rewards" description={error} />;
-  if (!view || !draft) return <div className="p-10 text-center text-text-muted">Loading…</div>;
+    return (
+      <StateView
+        state="error"
+        title="Couldn’t load streaks & rewards"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  if (!view || !draft) return <LogoLoader label="Loading…" />;
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(view.config);
   const change = (f: (c: EngagementConfig) => void) => {

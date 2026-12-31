@@ -33,6 +33,7 @@ import { CityPage, cityId } from './city-page';
 import { CountryPage, HERO_BUTTON, type CountryTab } from './country-page';
 import { useLearnDesk } from './desk';
 import { Explorer, surprise, type Focus } from './explorer';
+import type { FindId } from './finds';
 import { FactsPage } from './facts';
 import { Gallery } from './gallery';
 import { Home, InteractivePage, WorldLanding } from './home';
@@ -67,7 +68,7 @@ const SolarPage = React.lazy(() => import('./solar/solar-page'));
 type ShelfId = Exclude<LearnShelf, 'space' | 'science'>;
 type View =
   | { at: 'home' | 'time' | 'languages' | 'money' | 'space' | 'daily' | 'paths' | 'mine' }
-  | { at: 'globe'; focus: Focus; style?: MapStyle; earth?: true }
+  | { at: 'globe'; focus: Focus; style?: MapStyle; earth?: true; find?: FindId }
   | { at: 'countries' | 'flags'; continent: LearnContinent | null }
   | { at: 'country'; code: string; tab?: CountryTab }
   | { at: 'city'; city: LearnCity }
@@ -436,6 +437,7 @@ function Pages({
   const category = (id: string) => {
     if (isLearnSubject(id)) go({ at: 'subject', id });
     else if (id === 'globe') go({ at: 'globe', focus: null });
+    else if (id === 'earth') go({ at: 'globe', focus: null, earth: true });
     else if (id === 'atlas') go({ at: 'globe', focus: null, style: 'physical' });
     else if (id === 'countries' || id === 'flags') go({ at: id, continent: null });
     else if (id === 'time' || id === 'languages' || id === 'money' || id === 'space')
@@ -509,13 +511,14 @@ function Pages({
   if (view.at === 'globe')
     return (
       <Explorer
-        key={`${view.earth}${JSON.stringify(view.focus)}`}
+        key={`${view.earth}${view.find}${JSON.stringify(view.focus)}`}
         countries={countries}
         index={index}
         byCode={byCode}
         start={view.focus}
         startStyle={view.style}
         earth={view.earth}
+        find={view.find}
         flatOnly={!globe}
         onCities={needCities}
         onBack={back}
@@ -570,7 +573,9 @@ function Pages({
     onCountry: toCountry,
     onCity: toCity,
     onGlobe: (focus) => go({ at: 'globe', focus }),
-    onEarth: () => go({ at: 'globe', focus: null, earth: true }),
+    onEarth: () => category('earth'),
+    onSolar: toSolar,
+    onFind: (find, earth) => go({ at: 'globe', focus: null, find, ...(earth ? { earth } : {}) }),
     onSurprise: lucky,
     onCategory: category,
     onArticle: (id) => go({ at: 'article', id }),
@@ -589,7 +594,7 @@ function Pages({
   const entries: HubEntry[] = [
     { id: 'home', label: 'Home', go: () => root({ at: 'home' }) },
     ...(['globe', 'countries', 'atlas', 'heritage'].some(on) ? [{ id: 'world', label: 'Explore World', go: () => root({ at: 'world' }) }] : []),
-    ...(on('globe') ? [{ id: 'earth', label: 'Earth', go: () => go({ at: 'globe', focus: null, earth: true }) }] : []),
+    ...(on('earth') ? [{ id: 'earth', label: 'Earth', go: () => category('earth') }] : []),
     ...(on('solar') ? [{ id: 'solar', label: 'Solar System', go: () => category('solar') }] : []),
     ...(on('facts') ? [{ id: 'facts', label: 'Amazing Facts', go: () => root({ at: 'facts' }) }] : []),
     { id: 'interactive', label: 'Interactive', go: () => root({ at: 'interactive' }) },

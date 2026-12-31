@@ -20,6 +20,7 @@ import { notFound } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { LearnBookDeskService } from './book-desk.service.js';
 import { LearnBooksService } from './books.service.js';
+import { LearnEarthService } from './earth.service.js';
 import { LearnNewsService } from './news.service.js';
 import { LearnReadService } from './read.service.js';
 
@@ -41,6 +42,33 @@ export class LearnPicturesController {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'");
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.end(p.data);
+  }
+}
+
+/** Earth Explorer: reports of today and pictures of yesterday, from public services through our own. */
+@Controller('v1/learning/earth')
+@UseGuards(AuthGuard)
+export class LearnEarthController {
+  constructor(private readonly earth: LearnEarthService) {}
+  @Get()
+  now() {
+    return this.earth.now();
+  }
+}
+/** Its pictures; without a session, like the pictures of the news. They are the same for everybody. */
+@Controller('v1/learning/earth/pictures')
+export class LearnEarthPicturesController {
+  constructor(private readonly earth: LearnEarthService) {}
+  @Get(':layer')
+  async picture(@Param('layer') layer: string, @Query('w') w: unknown, @Res() res: Response) {
+    const p = await this.earth.picture(layer, w);
+    res.setHeader('Content-Type', p.type);
+    res.setHeader('Content-Length', String(p.data.length));
+    res.setHeader('X-Picture-Day', p.day);
+    res.setHeader('Cache-Control', 'public, max-age=1800');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'");
     res.end(p.data);
   }
 }

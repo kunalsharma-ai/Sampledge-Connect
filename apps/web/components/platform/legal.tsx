@@ -108,7 +108,15 @@ export function LegalTab({ me, online }: { me: PlatformMe; online: boolean }) {
       {me.role === 'owner' ? <LegalPeople /> : null}
       {roles === null ? (
         error ? (
-          <StateView state="error" description={error} />
+          <StateView
+            state="error"
+            description={error}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => void load()}>
+                Try again
+              </Button>
+            }
+          />
         ) : (
           <StateView state="loading" title="Loading" />
         )

@@ -37,7 +37,10 @@ export interface MapWindow {
 }
 export type Pictures = Partial<
   Record<'satellite' | 'night' | 'relief' | 'terrain', HTMLImageElement>
->;
+> & {
+  /** A satellite's picture of one day, laid over the whole world (docs/learning-hub.md → Earth Explorer). */
+  day?: HTMLImageElement;
+};
 
 interface Part {
   path: Path2D;
@@ -263,6 +266,12 @@ function paintWorld(
         ctx.fill(c.path, 'evenodd');
       }
 
+  if (o.pictures.day) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    image(o.pictures.day);
+    degrees();
+  }
+
   const deg = Math.min(view.w, view.h * 2);
   const depth = deg > 200 ? 2 : deg > 90 ? 4 : deg > 40 ? 6 : 9;
   if (!onPhoto && (o.layers.nature || o.style === 'physical')) {
@@ -328,7 +337,7 @@ function paintWorld(
 // ─── pictures ───────────────────────────────────────────────────────────────
 
 const pics = new Map<string, Promise<HTMLImageElement>>();
-export type PictureName = keyof Pictures;
+export type PictureName = Exclude<keyof Pictures, 'day'>;
 /** Downloads a picture once, sized for the device. */
 export function loadPicture(name: PictureName, size: 2048 | 4096): Promise<HTMLImageElement> {
   const url = learnFile(`/learn/img/${name}-${size}.webp`);

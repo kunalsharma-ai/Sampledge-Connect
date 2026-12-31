@@ -1,7 +1,9 @@
 import { sunAt, whatIsAt } from '@sampledge/contracts';
 import { THREE, createStage } from '@sampledge/game-boards/three';
 import { createFx, createSlab, spherePoint, type Slab } from './globe-fx';
+import { createDots } from './globe-dots';
 import { createMarks } from './globe-marks';
+import { drawDots, nearDot, type Shown } from './map-dots';
 import { drawOver, paintMap, type Project } from './map-paint';
 import { createInset } from './view-inset';
 import {
@@ -39,6 +41,8 @@ uniform sampler2D night;
 uniform vec3 sun;
 uniform vec3 eye;
 uniform float dark;
+uniform float photo;
+uniform float near;
 varying vec2 vMap;
 varying vec3 vAt;
 void main() {
@@ -48,8 +52,15 @@ void main() {
   vec3 lit = day * mix(0.62, 1.0, pow(rim, 0.45)) + vec3(0.10, 0.22, 0.45) * pow(1.0 - rim, 4.0);
   vec2 at = vec2(fract(atan(n.z, -n.x) / 6.28318531 + 1.0), 0.5 + asin(clamp(n.y, -1.0, 1.0)) / 3.14159265);
   vec3 lights = texture2D(night, at).rgb;
-  vec3 dim = lights * 1.35 + day * 0.07;
-  float light = smoothstep(-0.2, 0.12, dot(n, sun));
+  vec3 dim = lights * 1.35 + day * mix(0.07, 0.34, near);
+  float high = dot(n, sun);
+  float light = smoothstep(-0.2, 0.12, high);
+  // Only where the sun is real: its light on the sea, and the red of sunrise and sunset.
+  float sea = photo * smoothstep(0.02, 0.1, day.b - max(day.r, day.g * 0.92)) * (1.0 - smoothstep(0.35, 0.6, day.r));
+  float shine = max(dot(n, normalize(normalize(eye - n) + sun)), 0.0);
+  lit += vec3(1.0, 0.9, 0.72) * sea * dark * light * (pow(shine, 220.0) * 0.55 + pow(shine, 24.0) * 0.16);
+  float low = smoothstep(-0.14, 0.02, high) * (1.0 - smoothstep(0.02, 0.26, high)) * dark;
+  lit = mix(lit, lit * vec3(1.28, 0.88, 0.66) + vec3(0.05, 0.015, 0.0), low * 0.7);
   gl_FragColor = vec4(mix(lit, mix(dim, lit, light), dark), 1.0);
 }`;
 const AIR_VERT = /* glsl */ `
@@ -62,11 +73,17 @@ void main() {
 }`;
 const AIR_FRAG = /* glsl */ `
 uniform vec3 eye;
+uniform vec3 sun;
+uniform float dark;
 varying vec3 vN;
 varying vec3 vP;
 void main() {
   float edge = pow(clamp(dot(vN, normalize(vP - eye)) * 1.9, 0.0, 1.0), 3.0);
-  gl_FragColor = vec4(0.32, 0.6, 1.0, edge * 0.62);
+  // The air shines where the sun lights it, and turns red where the sun is low.
+  float high = dot(vN, sun);
+  float lit = mix(1.0, 0.12 + 1.05 * smoothstep(-0.3, 0.35, high), dark);
+  float low = dark * smoothstep(-0.35, -0.05, high) * (1.0 - smoothstep(-0.05, 0.3, high));
+  gl_FragColor = vec4(mix(vec3(0.32, 0.6, 1.0), vec3(1.0, 0.55, 0.3), low * 0.65), edge * 0.62 * lit);
 }`;
 
 export function createGlobe(input: EngineInput): MapEngine {
@@ -155,6 +172,9 @@ export function createGlobe(input: EngineInput): MapEngine {
     sun: { value: new THREE.Vector3(1, 0, 0) },
     eye: { value: new THREE.Vector3() },
     dark: { value: 0 },
+    photo: { value: 0 },
+    /** Close to the ground the night is lighter, or there would be nothing to see. */
+    near: { value: 0 },
   };
   const surface = (map: THREE.Texture) =>
     new THREE.ShaderMaterial({
@@ -172,7 +192,7 @@ export function createGlobe(input: EngineInput): MapEngine {
     new THREE.ShaderMaterial({
       vertexShader: AIR_VERT,
       fragmentShader: AIR_FRAG,
-      uniforms: { eye: shared.eye },
+      uniforms: { eye: shared.eye, sun: shared.sun, dark: shared.dark },
       side: THREE.BackSide,
       transparent: true,
       depthWrite: false,
@@ -203,6 +223,9 @@ export function createGlobe(input: EngineInput): MapEngine {
     clouds: () => (o.style === 'satellite' || o.style === 'terrain') && o.clouds,
   });
   const marks = input.small ? null : createMarks(stage.scene, input.data().countries, effects === 'off'); // prettier-ignore
+  const dots = input.small ? null : createDots(stage.scene, effects === 'off');
+  /** The points on screen, to press. */
+  let shown: Shown[] = [];
   const patchAt = { value: new THREE.Vector4() };
   const ground = { map: { value: baseTex }, patch: { value: patchTex }, patchAt };
   let slab: Slab | null = null;
@@ -436,11 +459,14 @@ export function createGlobe(input: EngineInput): MapEngine {
     shared.dark.value += ((o.layers.night ? 1 : 0) - shared.dark.value) * Math.min(1, dt * 5);
     if (Math.abs((o.layers.night ? 1 : 0) - shared.dark.value) > 0.01) moving = true;
     if (o.layers.night) {
-      const s = sunAt(new Date());
+      const s = sunAt(new Date(o.when ?? Date.now()));
       shared.sun.value.copy(spherePoint(s[0], s[1]));
     }
     place();
     fx.frame(dt, dist, stage.camera.position);
+    shared.near.value = Math.max(0, Math.min(1, (2.2 - dist) / 1));
+    shared.photo.value = o.style === 'satellite' ? 1 : 0;
+    dots?.frame(dt, dist, stage.renderer.getPixelRatio());
     if (marks?.frame(dt, dist, stage.renderer.getPixelRatio(), o.layers)) moving = true;
     time += dt;
     for (const x of [slab, regionSlab]) {
@@ -489,6 +515,7 @@ export function createGlobe(input: EngineInput): MapEngine {
             project(la, lo, 1.0007 + slab!.height * slab!.up + regionSlab!.height * regionSlab!.up)
         : undefined,
     });
+    if (dots) shown = drawDots(g, project, dots.seen(dist), o.dot, true);
     // Nothing moves: stop drawing until something does.
     if (!moving && settle < 0 && effects === 'off' && ++idle > 2) stage.setRunning(false);
   };
@@ -527,6 +554,8 @@ export function createGlobe(input: EngineInput): MapEngine {
       },
       tap: (x, y) => {
         over.style.cursor = 'grab';
+        const dot = nearDot(shown, x, y);
+        if (dot) return input.onDot?.(dot.id);
         const at = spot(x, y);
         if (!at) return;
         const found = whatIsAt(input.world, ...at);
@@ -539,8 +568,9 @@ export function createGlobe(input: EngineInput): MapEngine {
         let s = at ? whatIsAt(input.world, ...at) : null;
         const mark = s && !s.code && !s.area ? marks?.near(x, y, project, o.layers, dist) : null;
         if (mark) s = { code: mark, area: null };
-        over.style.cursor = s && (s.code || s.area) ? 'pointer' : 'grab';
-        input.onHover(s, x, y, at ?? undefined);
+        const dot = nearDot(shown, x, y);
+        over.style.cursor = dot || (s && (s.code || s.area)) ? 'pointer' : 'grab';
+        input.onHover(s, x, y, at ?? undefined, dot);
         if ((s?.code ?? null) !== hover) {
           hover = s?.code ?? null;
           wake();
@@ -563,6 +593,7 @@ export function createGlobe(input: EngineInput): MapEngine {
   };
   night(o.pictures.night);
   fx.setTheme(o.sky);
+  dots?.set(o.dots);
   raise();
 
   const go = (to: number[]) => {
@@ -584,6 +615,7 @@ export function createGlobe(input: EngineInput): MapEngine {
       o = { ...o, ...next };
       night(o.pictures.night);
       if (was.sky !== o.sky) fx.setTheme(o.sky);
+      if (was.dots !== o.dots) dots?.set(o.dots);
       raise();
       const inked =
         was.style !== o.style ||
@@ -636,6 +668,7 @@ export function createGlobe(input: EngineInput): MapEngine {
       regionSlab?.dispose();
       fx.dispose();
       marks?.dispose();
+      dots?.dispose();
       stage.dispose();
       for (const t of [baseTex, patchTex, nightTex]) t.dispose();
     },

@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Box,
   Check,
+  Clock,
   ChevronDown,
   ChevronUp,
   Compass,
@@ -14,11 +15,15 @@ import {
   PanelRight,
   Plus,
   RotateCcw,
+  Scale,
+  Satellite as SatelliteIcon,
   Shuffle,
   Users,
   X,
 } from 'lucide-react';
 import {
+  EARTH_LAYERS,
+  EARTH_LAYER_IDS,
   GEO_LANDMARKS,
   LEARN_CONTINENTS,
   LEARN_PALETTES,
@@ -28,6 +33,7 @@ import {
   learnPaletteOf,
   learnShort,
   learnStatus,
+  type EarthLayerId,
   type LearnContinent,
   type LearnArea,
   type LearnCity,
@@ -39,9 +45,12 @@ import { Button, cn } from '@sampledge/ui';
 import { loadCities, loadFacts, useLoaded, useRegions, type SearchRow } from '@/lib/learning';
 import { Flag } from '../brain/geo/geo-visuals';
 import { CONTINENT_COLOURS, CONTINENT_SPAN } from './continents';
+import { EARTH_FINDS, FINDS, FindList, FindNote, SatelliteNote, SunPanel, WORLD_FINDS, aboutFind, dotsOf, iconOf, saveOf, useFinds, useSatellite, useSunTime, type Find, type FindId } from './finds'; // prettier-ignore
 import { HideTool, HudCard, Immersive, ShowTools, Tool, ViewTools, useInset, useTour, type HudFact } from './immersive'; // prettier-ignore
 import { useKit } from './kit';
+import { KIND_ICON, Pic, useLibrary } from './library';
 import { LearnSearch } from './learn-ui';
+import { CountryCompare } from './country-compare';
 import { CityPeek, CountryPeek, RegionPeek } from './peek';
 import { SKY_THEMES } from './globe-fx-themes';
 import {
@@ -145,6 +154,7 @@ export function Explorer({
   start,
   startStyle,
   earth,
+  find,
   flatOnly,
   onCities,
   onBack,
@@ -161,6 +171,8 @@ export function Explorer({
   startStyle?: MapStyle;
   /** Earth Explorer: the planet itself, with day and night, rivers and mountains, without borders. */
   earth?: boolean;
+  /** What stands on the globe at the start. */
+  find?: FindId;
   /** The 3D globe is switched off for this person. */
   flatOnly: boolean;
   onCities: () => void;
@@ -202,9 +214,24 @@ export function Explorer({
       : motion === 'calm' && look.effects === 'rich'
         ? 'light'
         : look.effects;
-  const [menu, setMenu] = React.useState(false);
+  /** One box of settings is open at a time. */
+  const [box, setBox] = React.useState<'layers' | 'sun' | 'sky' | null>(null);
+  const menu = box !== null;
+  const setMenu = (on: boolean) => setBox(on ? 'layers' : null);
+  // What is to be found on the globe: today's reports, mountains, landmarks.
+  const [findId, setFindId] = React.useState<FindId | null>(find ?? (earth ? 'now' : null));
+  const finds = useFinds(findId);
+  const [found, setFound] = React.useState<Find | null>(null);
+  const dots = React.useMemo(() => dotsOf(finds?.list ?? []), [finds]);
+  const [satId, setSatId] = React.useState<EarthLayerId | null>(null);
+  const [satTries, setSatTries] = React.useState(0);
+  const sat = useSatellite(satId, satTries);
+  const sun = useSunTime();
+  const library = useLibrary();
   /** The panel with everything about a place; the small card is there without it. */
   const [side, setSide] = React.useState(false);
+  /** The country the chosen one is compared with. */
+  const [versus, setVersus] = React.useState<string | null>(null);
   const [tall, setTall] = React.useState(false);
   const [hidden, setHidden] = React.useState(false);
   const map = React.useRef<WorldMapHandle>(null);
@@ -238,6 +265,19 @@ export function Explorer({
     else if (city) map.current?.go({ at: city.at, span: 9 });
     else if (spot) map.current?.go({ at: spot.at, span: 12 });
   }, [country, regionId, city, spot, isFlat]);
+  const toFind = (f: Find) => {
+    setArea(null);
+    setContinent(null);
+    setFocus(null);
+    setSide(false);
+    setMenu(false);
+    setFound(f);
+    map.current?.go({ at: f.at, span: f.span });
+  };
+  React.useEffect(() => {
+    setVersus(null);
+    if (focus) setFound(null);
+  }, [focus]);
   const visited = React.useRef(onVisit);
   visited.current = onVisit;
   React.useEffect(() => {
@@ -252,7 +292,14 @@ export function Explorer({
     }
     return list;
   }, [countries]);
-  const tour = useTour(stops.length, (i) => {
+  // With points on the globe, the tour goes from one to the next.
+  const seen = finds?.list.slice(0, 20) ?? [];
+  const length = seen.length || stops.length;
+  const tour = useTour(length, (i) => {
+    if (seen.length) {
+      setHidden(false);
+      return toFind(seen[i % seen.length]!);
+    }
     setArea(null);
     setContinent(null);
     setSide(false);
@@ -260,10 +307,22 @@ export function Explorer({
     setMenu(false);
     setFocus({ kind: 'country', code: stops[i]!.code });
   });
+  const chooseFinds = (id: FindId) => {
+    tour.stop();
+    setFound(null);
+    setFocus(null);
+    setArea(null);
+    setContinent(null);
+    setSide(false);
+    setMenu(false);
+    setFindId((was) => (was === id ? null : id));
+    map.current?.go(null);
+  };
   const toContinent = (id: LearnContinent) => {
     tour.stop();
     setArea(null);
     setFocus(null);
+    setFound(null);
     setSide(false);
     setMenu(false);
     setContinent(id);
@@ -297,16 +356,50 @@ export function Explorer({
   };
   const clear = () => {
     tour.stop();
+    setFound(null);
     setContinent(null);
     setFocus(null);
     setArea(null);
   };
   const has = !!(country || city || area);
-  const panel = has && side;
+  const panel = (has || (!!finds?.list.length && !found)) && side;
   const world = countries.filter((c) => c.continents[0] === continent);
+  /** A neighbour to start with, or the most crowded country. */
+  const rival = (c: LearnCountry) =>
+    [...countries]
+      .filter((x) => x.code !== c.code && x.map)
+      .sort(
+        (x, y) =>
+          +c.borders.includes(y.code) - +c.borders.includes(x.code) ||
+          (y.pop?.v ?? 0) - (x.pop?.v ?? 0),
+      )[0]!.code;
+  const other = country && versus ? byCode.get(versus) : undefined;
   const card = () => {
     if (panel || menu) return null;
-    const shared = { tour, length: stops.length, onClose: clear };
+    const shared = { tour, length, onClose: clear };
+    if (found) {
+      const about = aboutFind(found);
+      const { event, thing } = found;
+      const Icon = event ? iconOf(event.kind) : (KIND_ICON[thing!.t.kind] ?? Compass);
+      return (
+        <HudCard
+          key={found.id}
+          {...shared}
+          id={found.id}
+          title={found.name}
+          {...about}
+          colour={found.colour}
+          art={thing ? <Pic q={thing.t.q} kind={thing.t.kind} className="size-12 rounded-xl" /> : <span className="flex size-11 items-center justify-center rounded-full text-[#0b1437]" style={{ background: found.colour }}><Icon aria-hidden className="size-6" /></span>}
+          save={saveOf(found)}
+          onMore={() => {
+            tour.stop();
+            if (thing) library.open(thing.t, thing.shelf);
+            else window.open(event!.url, '_blank', 'noopener,noreferrer');
+          }}
+          data-testid="learn-card"
+        />
+      );
+    }
     if (area) return <HudCard key={area.name} {...shared} id={area.name} title={area.name} text="Status disputed" colour="#ffd166" facts={[{ text: area.text, source: LEARN_SOURCES.naturalearth.name }]} more="See who claims it" onMore={() => setSide(true)} data-testid="learn-card" />;
     if (country) {
       const p = LEARN_PALETTES[learnPaletteOf(country.code)];
@@ -328,6 +421,7 @@ export function Explorer({
           facts={facts}
           more={region ? 'About this region' : 'Read more'}
           onMore={() => { tour.stop(); setSide(true); }}
+          extra={region ? undefined : <button type="button" data-testid="learn-compare-open" onClick={() => { tour.stop(); setVersus(rival(country)); setSide(true); }} className="flex h-10 items-center gap-1.5 rounded-xl bg-white/10 px-3 text-label text-white hover:bg-white/25"><Scale aria-hidden className="size-4" /> Compare</button>}
           data-testid="learn-card"
         />
       );
@@ -376,7 +470,17 @@ export function Explorer({
         handle={map}
         spin={!start}
         sky={look.sky}
-        clouds={look.clouds}
+        // Real clouds and drawn ones are never mixed.
+        clouds={look.clouds && satId !== 'photo'}
+        dots={dots}
+        dot={found?.id ?? null}
+        onDot={(id) => {
+          tour.stop();
+          const f = finds?.list.find((x) => x.id === id);
+          if (f) toFind(f);
+        }}
+        when={sun.when}
+        day={sat.img}
         effects={effects}
         inset={inset}
         className="absolute inset-0"
@@ -385,6 +489,7 @@ export function Explorer({
           tour.stop();
           setMenu(false);
           setContinent(null);
+          setFound(null);
           setArea(spot.area);
           if (spot.code)
             setFocus({ kind: 'country', code: spot.code, region: picked ?? undefined });
@@ -413,7 +518,7 @@ export function Explorer({
               className="min-w-0 max-w-md flex-1"
             />
             <span className="xp-large !pointer-events-none flex-1" />
-            {has ? (
+            {has || (finds?.list.length && !found) ? (
               <Tool
                 label={side ? 'Hide the information' : 'Show the information'}
                 aria-expanded={side}
@@ -463,7 +568,32 @@ export function Explorer({
             >
               <MoonStar aria-hidden />
             </Tool>
-            {!isFlat ? (
+            {earth ? (
+              <>
+                <Tool
+                  label="Move the sun"
+                  title="Another hour or season"
+                  aria-expanded={box === 'sun'}
+                  data-testid="learn-sun-open"
+                  onClick={() => {
+                    setLayers((l) => ({ ...l, night: true }));
+                    setBox((b) => (b === 'sun' ? null : 'sun'));
+                  }}
+                >
+                  <Clock aria-hidden />
+                </Tool>
+                <Tool
+                  label="Satellite data"
+                  title="Real clouds, rain and temperature"
+                  aria-expanded={box === 'sky'}
+                  data-testid="learn-satellite-open"
+                  onClick={() => setBox((b) => (b === 'sky' ? null : 'sky'))}
+                >
+                  <SatelliteIcon aria-hidden />
+                </Tool>
+              </>
+            ) : null}
+            {!isFlat && !earth ? (
               <Tool
                 label="Population towers"
                 aria-pressed={!!layers.towers}
@@ -475,14 +605,42 @@ export function Explorer({
             ) : null}
             <Tool
               label="Map style and layers"
-              aria-expanded={menu}
+              aria-expanded={box === 'layers'}
               data-testid="learn-layers"
-              onClick={() => setMenu((m) => !m)}
+              onClick={() => setBox((b) => (b === 'layers' ? null : 'layers'))}
             >
               <Layers aria-hidden />
             </Tool>
             <HideTool className="xp-small" onHide={() => setHidden(true)} />
-            {menu ? (
+            {box === 'sun' ? <SunPanel sun={sun} /> : null}
+            {box === 'sky' ? (
+              <div className="xp-pop xp-glass xp-rise text-white" data-testid="learn-sky">
+                <p className="text-label">What satellites measured</p>
+                <p className="mt-1 text-meta font-normal text-slate-300">
+                  From NASA, one day at a time. The day stands under the globe. It is not live.
+                </p>
+                <div role="radiogroup" aria-label="Satellite data" className="mt-3 space-y-2">
+                  {[null, ...EARTH_LAYER_IDS].map((id) => (
+                    <button
+                      key={id ?? 'none'}
+                      type="button"
+                      role="radio"
+                      aria-checked={satId === id}
+                      onClick={() => setSatId(id)}
+                      className={cn(
+                        'flex min-h-10 w-full items-center rounded-lg border px-3 py-1.5 text-left text-label',
+                        satId === id
+                          ? 'border-sky-300 bg-sky-700'
+                          : 'border-white/20 hover:bg-white/10',
+                      )}
+                    >
+                      {id ? EARTH_LAYERS[id].label : 'None: the map as it is'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {box === 'layers' ? (
               <div className="xp-pop xp-glass xp-rise text-white">
                 <p className="mb-2 text-label">Map style</p>
                 <div className="grid grid-cols-2 gap-2">
@@ -605,13 +763,25 @@ export function Explorer({
                 The taller the tower, the more people. Heights are to scale. Source: World Bank.
               </p>
             ) : null}
+            {satId ? (
+              <SatelliteNote layer={satId} sat={sat} onRetry={() => setSatTries((n) => n + 1)} />
+            ) : null}
+            {finds && !found ? (
+              <FindNote
+                finds={finds}
+                onList={() => {
+                  tour.stop();
+                  setSide(true);
+                }}
+              />
+            ) : null}
             {no3d && !flatOnly ? <No3d onRetry={retry} /> : null}
             {flatOnly ? (
               <p className="xp-glass rounded-xl px-3 py-1.5 text-center text-meta font-normal text-slate-100">
                 The 3D globe is switched off here, so you see the flat map.
               </p>
             ) : null}
-            <nav aria-label="Fly to a continent" className="xp-row xp-glass">
+            <nav aria-label="Places to explore" className="xp-row xp-glass">
               <button
                 type="button"
                 aria-pressed={tour.on}
@@ -641,6 +811,23 @@ export function Explorer({
                 <Shuffle aria-hidden className="size-6" />
                 <span className="text-meta">Surprise me</span>
               </button>
+              {(earth ? EARTH_FINDS : WORLD_FINDS).map((id) => {
+                const { label, icon: Icon, colour } = FINDS[id];
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={findId === id}
+                    data-testid={`learn-find-${id}`}
+                    onClick={() => chooseFinds(id)}
+                    className="xp-chip"
+                    style={{ '--xp-c': colour } as React.CSSProperties}
+                  >
+                    <Icon aria-hidden className="size-6" style={{ color: colour }} />
+                    <span className="whitespace-nowrap text-meta">{label}</span>
+                  </button>
+                );
+              })}
               {(Object.keys(LEARN_CONTINENTS) as LearnContinent[]).map((id) => (
                 <button
                   key={id}
@@ -666,7 +853,11 @@ export function Explorer({
             >
               <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2">
                 <p className="min-w-0 flex-1 truncate px-2 text-label text-text">
-                  {region?.name ?? country?.name ?? city?.name ?? area?.name}
+                  {region?.name ??
+                    country?.name ??
+                    city?.name ??
+                    area?.name ??
+                    (finds ? FINDS[finds.id].label : '')}
                 </p>
                 <PanelButton
                   label={tall ? 'Smaller panel' : 'Larger panel'}
@@ -680,6 +871,7 @@ export function Explorer({
                 </PanelButton>
               </div>
               <div className="xp-scroll min-h-0 flex-1 p-4">
+                {!has && finds ? <FindList finds={finds} onPick={toFind} /> : null}
                 {area ? (
                   <AreaNote
                     area={area}
@@ -687,7 +879,15 @@ export function Explorer({
                     onOpen={(code) => setFocus({ kind: 'country', code })}
                   />
                 ) : null}
-                {country && region ? (
+                {country && other ? (
+                  <CountryCompare
+                    a={country}
+                    b={other}
+                    countries={countries}
+                    onChange={setVersus}
+                    onShow={(code) => setFocus({ kind: 'country', code })}
+                  />
+                ) : country && region ? (
                   <RegionPeek
                     region={region}
                     country={country}

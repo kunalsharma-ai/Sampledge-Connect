@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/auth';
 import { rememberEmbedParent } from '@/lib/embed';
 import { launchTarget } from '@/lib/section-url';
 import { apiRequest } from '@/lib/api';
+import { BrandLoader } from '@/components/brand';
 import { connectTarget } from '@/components/connect/menu';
 import { isConnect, isOpenLink, rememberDashboard, tellDashboard } from '@/lib/connect';
 import { launchApp } from '@/lib/workplace';
@@ -77,20 +78,15 @@ export function LaunchScreen() {
     })();
   }, [auth, router]);
 
+  if (!error) return <BrandLoader label="Opening SampConnect…" />;
   return (
     <main className="flex min-h-dvh items-center justify-center p-6 text-center">
-      {error ? (
-        <div role="alert" className="max-w-sm space-y-2">
-          <h1 className="text-lg font-semibold">
-            {isConnect() ? 'Connect' : 'SampConnect'} could not open
-          </h1>
-          <p className="text-sm opacity-80">{error}</p>
-        </div>
-      ) : (
-        <p role="status" className="text-sm opacity-80">
-          Opening…
-        </p>
-      )}
+      <div role="alert" className="max-w-sm space-y-2">
+        <h1 className="text-lg font-semibold">
+          {isConnect() ? 'Connect' : 'SampConnect'} could not open
+        </h1>
+        <p className="text-sm opacity-80">{error}</p>
+      </div>
     </main>
   );
 }

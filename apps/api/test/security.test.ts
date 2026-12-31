@@ -37,6 +37,9 @@ const PUBLIC = new Set([
   // Approved recordings of words and sentences (docs/language-universe.md): an <audio> sends no session, and
   // there is nothing of a member in them; a recording nobody approved answers 404.
   'GET /v1/learning/universe/audio/:id',
+  // NASA's pictures of the Earth (docs/learning-hub.md → Earth Explorer): the globe loads them as an image, without a
+  // session. The same for everybody; only five layers in two sizes, kept in memory, nothing of a person in them.
+  'GET /v1/learning/earth/pictures/:layer',
   // A greeting card somebody shared with a link (docs/creative-studio.md); rate limited per IP.
   'GET /v1/creative/open/:code',
   // SampForce launch (docs/sampforce-partner.md): a one-use code swapped for a session, rate
