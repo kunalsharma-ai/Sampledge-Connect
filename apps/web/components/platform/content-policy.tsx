@@ -70,7 +70,15 @@ export function ContentPolicyTab({ me, online }: { me: PlatformMe; online: boole
 
   if (!draft || !view)
     return error ? (
-      <StateView state="error" description={error} />
+      <StateView
+        state="error"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
     ) : (
       <StateView state="loading" title="Loading the Content Studio rules" />
     );

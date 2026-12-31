@@ -37,6 +37,7 @@ import {
 } from '@sampledge/contracts';
 import { useT } from '@sampledge/i18n/react';
 import {
+  LogoSpinner,
   Avatar,
   Badge,
   Button,
@@ -250,12 +251,7 @@ export function SearchScreen(props: SearchScreenProps) {
               className="h-14 w-full rounded-xl border border-border bg-surface-sunken pl-12 pr-28 text-body text-text shadow-sm outline-none transition-[border-color,box-shadow] duration-[var(--sc-duration-fast)] placeholder:text-text-subtle focus:border-accent focus:shadow-[0_0_0_4px_var(--sc-color-accent-soft)]"
             />
             <span className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center gap-2">
-              {api.loading ? (
-                <span
-                  className="size-4 animate-spin rounded-full border-2 border-accent border-t-transparent"
-                  aria-label="Searching"
-                />
-              ) : null}
+              {api.loading ? <LogoSpinner label="Searching" /> : null}
               {q ? (
                 <button
                   type="button"

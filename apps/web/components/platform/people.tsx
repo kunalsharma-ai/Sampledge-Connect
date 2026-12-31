@@ -79,7 +79,15 @@ export function AdminsTab({ me, online }: { me: PlatformMe; online: boolean }) {
       </div>
       {!rows ? (
         error ? (
-          <StateView state="error" description={error} />
+          <StateView
+            state="error"
+            description={error}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => void load()}>
+                Try again
+              </Button>
+            }
+          />
         ) : (
           <StateView state="loading" title="Loading Console Admins" />
         )
@@ -307,7 +315,15 @@ export function AuditTab({ onOpenOrg }: { onOpenOrg: (tenantId: string) => void 
       ) : null}
       {!items ? (
         error ? (
-          <StateView state="error" description={error} />
+          <StateView
+            state="error"
+            description={error}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => void load()}>
+                Try again
+              </Button>
+            }
+          />
         ) : (
           <StateView state="loading" title="Loading the audit log" />
         )

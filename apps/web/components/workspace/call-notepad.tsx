@@ -7,7 +7,6 @@ import {
   Copy,
   GripHorizontal,
   History,
-  Loader2,
   Lock,
   Maximize2,
   Minus,
@@ -32,7 +31,7 @@ import {
   type CallNoteKind,
   type LiveTranscriptLine,
 } from '@sampledge/contracts';
-import { Avatar, cn, PersonLink } from '@sampledge/ui';
+import { Avatar, cn, PersonLink, LogoSpinner } from '@sampledge/ui';
 import { useCallRecordChange, useCallRecordsApi } from '@/lib/call-records';
 import type { CaptionLine } from '@/lib/captions';
 import {
@@ -376,7 +375,7 @@ function SaveState({ callId }: { callId: string }) {
   if (waiting.length)
     return (
       <span className="flex items-center gap-1 text-[11px] text-white/55" role="status">
-        <Loader2 className="size-3 animate-spin" /> Saving…
+        <LogoSpinner className="size-3" /> Saving…
       </span>
     );
   return (
@@ -484,7 +483,7 @@ function NotesPanel({
       >
         {data.notes === null ? (
           <li className="flex items-center gap-2 text-meta text-white/55">
-            <Loader2 className="size-4 animate-spin" /> Loading notes…
+            <LogoSpinner className="size-4" /> Loading notes…
           </li>
         ) : notes.length === 0 && waiting.length === 0 ? (
           <li className="rounded-xl border border-dashed border-white/15 p-3 text-meta text-white/60">

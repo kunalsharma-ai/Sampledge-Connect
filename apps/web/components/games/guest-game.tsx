@@ -22,7 +22,7 @@ import {
   type RoomView,
   type VersusState,
 } from '@sampledge/contracts';
-import { Avatar, Button, Input, cn, useToast } from '@sampledge/ui';
+import { Avatar, Button, Input, cn, useToast, LogoSpinner } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useServerNow } from '@/lib/games-hub';
 import { useGameMuted } from '@/lib/shortcuts';
@@ -432,7 +432,7 @@ function GuestRoom({
       </div>
       {room.status === 'lobby' ? (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-surface p-6 text-center">
-          <div className="size-10 animate-spin rounded-full border-4 border-border border-t-accent" />
+          <LogoSpinner className="size-10" />
           <div className="text-title font-semibold">You’re in!</div>
           <p className="text-body text-text-muted">
             {people.length} of {room.max} players are here. The game opens by itself when{' '}

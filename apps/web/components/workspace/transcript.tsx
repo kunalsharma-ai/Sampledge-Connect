@@ -6,7 +6,6 @@ import {
   ChevronDown,
   FileText,
   Languages,
-  Loader2,
   Pencil,
   RotateCcw,
 } from 'lucide-react';
@@ -19,7 +18,7 @@ import {
   type Attachment,
   type TranscriptSegment,
 } from '@sampledge/contracts';
-import { cn } from '@sampledge/ui';
+import { cn, LogoSpinner, LogoLoader } from '@sampledge/ui';
 import { aiErrorText, languageName, useAiContext } from '@/lib/ai';
 import { ApiFailure } from '@/lib/api';
 import { useEngineChange } from '@/lib/engine';
@@ -109,7 +108,7 @@ export function TranscriptToggle({ a, compact = false }: { a: Attachment; compac
         }}
       >
         {busy || busyStatus(t?.status) ? (
-          <Loader2 className="size-3.5 animate-spin" />
+          <LogoSpinner className="size-3.5" />
         ) : (
           <FileText className="size-3.5" />
         )}
@@ -124,7 +123,7 @@ export function TranscriptToggle({ a, compact = false }: { a: Attachment; compac
           {error ? (
             <p className="text-danger">{error}</p>
           ) : !t ? (
-            <p className="text-text-subtle">Loading…</p>
+            <LogoLoader label="Loading…" size="sm" row />
           ) : t.status === 'done' ? (
             <TranscriptBody
               t={t}
@@ -272,7 +271,7 @@ function TranscriptBody({
             active={lang === x.language}
             onClick={() => !editing && setLang(x.language)}
           >
-            {busyStatus(x.status) ? <Loader2 className="size-3 animate-spin" /> : null}
+            {busyStatus(x.status) ? <LogoSpinner className="size-3" /> : null}
             {languageName(x.language)}
             {x.outdated ? (
               <AlertTriangle className="size-3 text-warning" aria-label="Out of date" />
@@ -431,7 +430,7 @@ function TranscriptBody({
                   )
                 }
               >
-                {saving ? <Loader2 className="size-3 animate-spin" /> : null} Save corrections
+                {saving ? <LogoSpinner className="size-3" /> : null} Save corrections
               </button>
             </>
           ) : (

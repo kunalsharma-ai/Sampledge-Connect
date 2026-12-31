@@ -206,7 +206,15 @@ export function RecordingsScreen({
           ) : items === null ? (
             <StateView state="loading" title="Loading recordings" />
           ) : error && items.length === 0 ? (
-            <StateView state="error" description={error} />
+            <StateView
+              state="error"
+              description={error}
+              action={
+                <Button size="sm" variant="secondary" onClick={() => void load()}>
+                  Try again
+                </Button>
+              }
+            />
           ) : items.length === 0 ? (
             <StateView
               state="empty"

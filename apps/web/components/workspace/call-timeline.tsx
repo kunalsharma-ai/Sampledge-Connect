@@ -20,7 +20,7 @@ import {
   type CallEvent,
   type CallEventGroup,
 } from '@sampledge/contracts';
-import { cn } from '@sampledge/ui';
+import { cn, LogoLoader } from '@sampledge/ui';
 import { useCallTimeline } from '@/lib/call-log';
 
 const FILTERS: { id: 'all' | CallEventGroup; label: string }[] = [
@@ -125,7 +125,7 @@ export function CallTimelinePanel({
         ))}
       </div>
       {error ? <p className="text-meta text-danger">{error}</p> : null}
-      {!events && !error ? <p className="text-meta text-text-muted">Loading…</p> : null}
+      {!events && !error ? <LogoLoader label="Loading…" size="sm" row /> : null}
       {events && !events.length ? (
         <p className="text-meta text-text-muted">
           No activity was noted for this call. Calls made before this was added show none.

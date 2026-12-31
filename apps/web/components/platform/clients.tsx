@@ -549,7 +549,15 @@ export function SignupTab({ me, online }: { me: PlatformMe; online: boolean }) {
   const canEdit = online && platformCan(me.role, 'orgs.manage');
   if (!p)
     return error ? (
-      <StateView state="error" description={error} />
+      <StateView
+        state="error"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
     ) : (
       <StateView state="loading" title="Loading sign-up settings" />
     );

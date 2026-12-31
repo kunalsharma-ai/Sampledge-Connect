@@ -8,7 +8,7 @@ import { useShortcutHelp } from '@/lib/shortcuts';
 import { useCalls } from '@/lib/calls';
 import { isConnect } from '@/lib/connect-mode';
 import type { CallLayerProps } from './call-layer';
-import { AnimatedLogo } from '../brand';
+import { LogoLoader } from '@sampledge/ui';
 
 /**
  * Sections that load when they are first opened, not with the app (docs/navigation.md →
@@ -18,15 +18,7 @@ import { AnimatedLogo } from '../brand';
  * boundary reloads the page once to get the new version (components/error-boundary.tsx).
  */
 function SectionLoading() {
-  return (
-    <div
-      role="status"
-      aria-label="Loading"
-      className="flex min-h-0 flex-1 items-center justify-center text-text-muted"
-    >
-      <AnimatedLogo className="size-16" />
-    </div>
-  );
+  return <LogoLoader silent size="lg" className="min-h-0 flex-1" />;
 }
 const loading = () => <SectionLoading />;
 

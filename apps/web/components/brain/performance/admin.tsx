@@ -41,7 +41,19 @@ function Rules() {
   React.useEffect(() => {
     if (data) setDraft(structuredClone(data.settings));
   }, [data]);
-  if (error) return <StateView state="error" title="Couldn't load the rules" description={error} />;
+  if (error)
+    return (
+      <StateView
+        state="error"
+        title="Couldn't load the rules"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void reload()}>
+            Try again
+          </Button>
+        }
+      />
+    );
   if (!data || !draft) return <StateView state="loading" title="Loading rules…" />;
   const set = <K extends keyof BrainPerfSettings>(k: K, v: BrainPerfSettings[K]) =>
     setDraft({ ...draft, [k]: v });

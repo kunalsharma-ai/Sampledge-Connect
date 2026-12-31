@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { CheckSquare, Download, Loader2, Search, Square, Trash2, X } from 'lucide-react';
+import { CheckSquare, Download, Search, Square, Trash2, X } from 'lucide-react';
 import {
   HELD_FILE_REASON,
   type DeleteFilesResult,
@@ -8,7 +8,15 @@ import {
   type FileKind,
 } from '@sampledge/contracts';
 import type { DirectoryEntry } from '@/lib/engine';
-import { Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  cn,
+  useToast,
+  LogoSpinner,
+  LogoLoader,
+} from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { downloadAll, downloadAttachment } from '@/lib/downloads';
 import { deleteFiles, useFiles } from '@/lib/files';
@@ -200,11 +208,7 @@ export function SharedFilesPanel({
             disabled={!picked.size || zipping || !online}
             onClick={() => void zip([...picked])}
           >
-            {zipping ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <Download className="size-3.5" />
-            )}
+            {zipping ? <LogoSpinner className="size-3.5" /> : <Download className="size-3.5" />}
             Download {picked.size || ''} as ZIP
           </Button>
           {deletable.length ? (
@@ -241,9 +245,7 @@ export function SharedFilesPanel({
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {items === null ? (
-          <p className="py-10 text-center text-label font-normal text-text-subtle">
-            Loading files…
-          </p>
+          <LogoLoader label="Loading files…" />
         ) : !list.length ? (
           <p className="py-10 text-center text-label font-normal text-text-subtle">
             {error

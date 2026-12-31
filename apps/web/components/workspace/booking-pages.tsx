@@ -34,6 +34,7 @@ import {
   Textarea,
   cn,
   PersonLink,
+  LogoLoader,
 } from '@sampledge/ui';
 import { useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { useMeetingsApi } from '@/lib/meetings';
@@ -689,7 +690,7 @@ export function BookingPagesDialog({
             <PersonalLinkPanel pages={pages} myName={nameOf(me, directory)} />
             <p className="pt-1 text-label text-text">Meeting types and team links</p>
             {pages === null ? (
-              <p className="text-meta text-text-subtle">Loading…</p>
+              <LogoLoader label="Loading…" size="sm" row />
             ) : pages.length === 0 ? (
               <StateView
                 state="empty"
