@@ -4,12 +4,17 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import { X } from 'lucide-react';
 import { cn } from '../cn.js';
+import { liftOverDialogs, onCloseDialogs } from '../layers.js';
 import { useZoneSurface } from '../zone.js';
 import { AnimatedLogo } from './logo.js';
 
 export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
 export const DialogClose = DialogPrimitive.Close;
+
+/** The close button answers `closeDialogs()`, so a dialog closes the way it does by hand. */
+const closeWithDialogs = (button: HTMLButtonElement | null) =>
+  button ? onCloseDialogs(() => button.click()) : undefined;
 
 export function DialogContent({
   className,
@@ -33,7 +38,10 @@ export function DialogContent({
   const zone = useZoneSurface();
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-[50] bg-black/50 backdrop-blur-sm data-[state=open]:animate-[sc-fade-in_var(--sc-duration-base)_var(--sc-ease-standard)] data-[state=closed]:animate-[sc-fade-out_var(--sc-duration-fast)_var(--sc-ease-exit)]" />
+      <DialogPrimitive.Overlay
+        ref={liftOverDialogs}
+        className="fixed inset-0 z-[50] bg-black/50 backdrop-blur-sm data-[state=open]:animate-[sc-fade-in_var(--sc-duration-base)_var(--sc-ease-standard)] data-[state=closed]:animate-[sc-fade-out_var(--sc-duration-fast)_var(--sc-ease-exit)]"
+      />
       <DialogPrimitive.Content
         className={cn(
           'fixed left-1/2 top-1/2 z-[60] max-h-[calc(100dvh-2rem)] w-[min(520px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-surface p-6 shadow-lg',
@@ -61,6 +69,7 @@ export function DialogContent({
         )}
         <div className={cn('mt-5', bodyClassName)}>{children}</div>
         <DialogPrimitive.Close
+          ref={closeWithDialogs}
           className="absolute end-4 top-4 z-10 rounded-sm p-1 text-text-subtle hover:bg-surface-raised hover:text-text"
           aria-label="Close"
         >
