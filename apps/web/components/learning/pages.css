@@ -629,3 +629,88 @@
     display: none;
   }
 }
+
+/* Full view: the page alone. The bars wait outside the screen and come over the page. */
+.lh-reader[data-play-full] {
+  overflow: hidden;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+.lh-reader[data-play-full] > :is(header, footer) {
+  position: absolute;
+  z-index: 25;
+  inset-inline: 0;
+  opacity: 0;
+  background: var(--rd-paper);
+  pointer-events: none;
+  transition:
+    transform 0.2s ease-out,
+    opacity 0.2s ease-out;
+}
+.lh-reader[data-play-full] > header {
+  top: 0;
+  padding-top: max(0.25rem, env(safe-area-inset-top));
+  transform: translateY(-100%);
+}
+.lh-reader[data-play-full] > footer {
+  bottom: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+  transform: translateY(100%);
+}
+.lh-reader[data-play-full][data-bars] > :is(header, footer),
+.lh-reader[data-play-full] > :is(header, footer):has(:focus-visible) {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+/* The bar has the notepad and the way out; under it their edges would show. */
+.lh-reader[data-play-full] .np-pill,
+.lh-reader[data-bars] .rd-exit {
+  display: none;
+}
+.lh-reader[data-play-full] .lh-said {
+  bottom: 4.5rem;
+}
+.rd-exit {
+  position: absolute;
+  z-index: 16;
+  top: 0.75rem;
+  left: 0.75rem;
+  display: inline-flex;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--rd-edge);
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--rd-paper) 88%, transparent);
+  color: var(--rd-ink);
+}
+/* Where the margin has no room for its name, the sign alone; where there is no margin it would lie
+   on the words, so there it goes after a moment. The bars have it too. */
+@container (max-width: 1150px) {
+  .rd-exit span {
+    display: none;
+  }
+}
+@container (max-width: 960px) {
+  .rd-exit:not(:focus-visible) {
+    animation: rd-exit-goes 0.3s 4s forwards;
+  }
+}
+@keyframes rd-exit-goes {
+  to {
+    visibility: hidden;
+    opacity: 0;
+  }
+}
+.rd-exit:focus-visible {
+  outline: 2px solid currentcolor;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lh-reader[data-play-full] > :is(header, footer) {
+    transition: none;
+  }
+}

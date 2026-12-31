@@ -714,6 +714,52 @@ test('books: find, read, keep a place, and go on from there', async ({ page }, i
   await calm(page.getByTestId('my-notes')).toBeVisible();
 });
 
+/** The page alone over the whole window; the bars come back when they are asked for. */
+async function fullView(page: Page, name: string, root: string, place: string) {
+  const phone = name === 'phone';
+  const reader = page.getByTestId(root);
+  const bar = reader.locator('header');
+  const gone = () => expect.poll(() => bar.evaluate((e) => getComputedStyle(e).opacity)).toBe('0');
+  const there = () => expect.poll(() => bar.evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
+  await page.getByTestId(phone ? 'full-view-phone' : 'full-view').click();
+  await expect(reader).toHaveAttribute('data-play-full', 'true');
+  await expect
+    .poll(() => reader.evaluate((e) => Math.round(e.clientWidth) === innerWidth && e.clientHeight === innerHeight))
+    .toBe(true); // prettier-ignore
+  // Nothing of the app lies over it.
+  expect(await reader.evaluate((e) => [[4, innerHeight / 2], [innerWidth / 2, 90], [innerWidth / 2, innerHeight - 4]].every(([x, y]) => e.contains(document.elementFromPoint(x!, y!))))).toBe(true); // prettier-ignore
+  await gone();
+  await sound(page, `full-view-${root}`);
+  const was = await page.getByTestId(place).textContent();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId(place)).not.toHaveText(was!);
+  const middle = { x: page.viewportSize()!.width / 2, y: page.viewportSize()!.height / 2 };
+  if (phone) await page.touchscreen.tap(middle.x, middle.y);
+  else await page.mouse.move(middle.x, 6);
+  await there();
+  await sound(page, `full-view-bars-${root}`);
+  if (phone) await page.touchscreen.tap(middle.x, middle.y);
+  else await page.mouse.move(middle.x, middle.y);
+  await gone();
+  if (phone) {
+    // There it would lie on the words, so it goes; the bar has it.
+    await expect(page.getByTestId('full-view-exit')).toBeHidden();
+    await page.touchscreen.tap(middle.x, middle.y);
+    await there();
+    await page.getByTestId('full-view-phone').click();
+  } else await page.getByTestId('full-view-exit').click();
+  await expect(reader).not.toHaveAttribute('data-play-full');
+  await expect(bar).toBeVisible();
+  // The key, and Escape.
+  await page.getByTestId(root).getByRole('region').first().focus();
+  await page.keyboard.press('f');
+  await expect(reader).toHaveAttribute('data-play-full', 'true');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Escape');
+  if (await page.evaluate(() => !!document.fullscreenElement)) await page.evaluate(() => document.exitFullscreen()); // prettier-ignore
+  await expect(reader).not.toHaveAttribute('data-play-full');
+}
+
 test('books: a book opens and closes, its pages turn with a sound, pictures and cards stand in the text', async ({
   page,
 }, info) => {
@@ -732,6 +778,7 @@ test('books: a book opens and closes, its pages turn with a sound, pictures and 
   const text = page.getByTestId('reader-text');
   await calm(text).toContainText('Line 1 of chapter 1');
   await expect(page.getByTestId('book-picture')).toHaveCount(0);
+  await fullView(page, info.project.name, 'reader', 'reader-place');
 
   // Heard from the start, with the switch in sight on every screen; what somebody chooses is kept.
   await expect.poll(() => played.length).toBeGreaterThan(3);
@@ -873,6 +920,8 @@ test('comics and children: a shelf of their own, pages to turn, zoom and strip',
   await expect.poll(wide).toBeGreaterThan(was * 1.3);
   await sound(page, 'pages');
   await page.keyboard.press('0');
+  await page.keyboard.press('Home');
+  await fullView(page, info.project.name, 'page-reader', 'pages-place');
   await page.getByTestId('pages-mark').click();
   await expect(page.getByText('Bookmark kept')).toBeVisible();
   const pad = page.getByTestId('notepad');

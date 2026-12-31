@@ -8,8 +8,6 @@ import {
   ChevronLeft,
   ChevronRight,
   List,
-  Maximize,
-  Minimize,
   NotebookPen,
   Search,
   Trash2,
@@ -35,6 +33,7 @@ import {
   type LearnReadingRow,
 } from '@sampledge/contracts';
 import { Button, StateView, cn } from '@sampledge/ui';
+import { FULL_SCREEN } from '@/lib/play-screen';
 import { useAsk } from './ask';
 import { byline } from './books';
 import { Cover, Opening } from './cover';
@@ -49,6 +48,7 @@ import {
   type Draft,
 } from './marking';
 import { FeelChoices, SoundButton, useFeel } from './feel';
+import { ExitFullView, FullViewButton, useFullView } from './full-view';
 import { useLeaf } from './leaf';
 import { flyToNotes, middleOf, type Spot } from './fly';
 import { useMine } from './me';
@@ -170,7 +170,6 @@ function Open({
   const [marks, setMarks] = React.useState(had);
   const [said, setSaid] = React.useState('');
   const [now, setNow] = React.useState(start.at);
-  const [full, setFull] = React.useState(false);
   const root = React.useRef<HTMLDivElement>(null);
   /** Where on the screen the next thing that is kept comes from. */
   const from_ = React.useRef<Spot | null>(null);
@@ -410,8 +409,24 @@ function Open({
     );
     if (d > 0) void (place.part + 1 < b.parts && look() > 0.6 && load(place.part + 1).catch(() => undefined)); // prettier-ignore
   };
+  const view = useFullView({
+    page,
+    busy: !!panel || pad !== 'min',
+    onEnter: (how) => {
+      setPanel(null);
+      setPadSize('min');
+      setSaid(how);
+    },
+    onLeave: () => setPadSize(keptPad(root.current?.clientWidth ?? 0)),
+  });
   const turning = React.useRef(turn);
   turning.current = turn;
+  const viewKeys = React.useRef<(k: 'f' | 'esc') => void>(() => undefined);
+  viewKeys.current = (k) => {
+    if (k === 'f') view.toggle();
+    else if (panel) setPanel(null);
+    else if (view.full) view.leave();
+  };
   React.useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if ((e.target as Element).closest?.('input, select, textarea, [role=tablist], [role=dialog]'))
@@ -419,17 +434,13 @@ function Open({
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown') turning.current(1);
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') turning.current(-1);
-      else if (e.key === 'Escape') setPanel(null);
+      else if (e.key === 'f') viewKeys.current('f');
+      else if (e.key === 'Escape') viewKeys.current('esc');
       else return;
       e.preventDefault();
     };
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
-  }, []);
-  React.useEffect(() => {
-    const on = () => setFull(!!document.fullscreenElement);
-    document.addEventListener('fullscreenchange', on);
-    return () => document.removeEventListener('fullscreenchange', on);
   }, []);
   React.useEffect(() => {
     if (!said) return;
@@ -510,7 +521,8 @@ function Open({
       data-testid="reader"
       data-look={set.look}
       data-copy={b.rules.copy ? 'yes' : 'no'}
-      className="lh-reader relative flex min-h-0 flex-1 flex-col"
+      className={cn('lh-reader flex min-h-0 flex-1 flex-col', view.full ? FULL_SCREEN : 'relative')}
+      {...view.hold}
       data-design={set.design}
       style={{ ...look_, background: 'var(--rd-paper)', color: 'var(--rd-ink)' } as React.CSSProperties} // prettier-ignore
     >
@@ -522,6 +534,7 @@ function Open({
           <h1 lang={b.lang} dir="auto" className="truncate text-label">{b.title}</h1>
           <p className="truncate text-meta font-normal text-[var(--rd-soft)]">{b.contents[place.part]?.title ?? byline(b)}</p>
         </div>
+        <FullViewButton full={view.full} onClick={view.toggle} className={tool} />
         {Tool('contents', 'Contents', <List aria-hidden />)}
         {Tool('search', 'Search in this book', <Search aria-hidden />)}
         <span className="max-sm:hidden">{Tool('marks', 'Bookmarks', <BookMarked aria-hidden />)}</span>
@@ -531,21 +544,18 @@ function Open({
         <button type="button" className={tool} onClick={mark} disabled={!shown} aria-label="Bookmark this place" title="Bookmark this place" data-testid="reader-mark">
           <Bookmark aria-hidden />
         </button>
-        {typeof document !== 'undefined' && document.fullscreenEnabled ? (
-          <button type="button" className={cn(tool, 'max-sm:hidden')} aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'} onClick={() => void (full ? document.exitFullscreen() : root.current?.requestFullscreen())?.catch(() => undefined)}>
-            {full ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
-          </button>
-        ) : null}
       </header>
 
       <div className="rd-row" data-pad={pad === 'min' ? undefined : room}>
         <div className="rd-room flex min-w-0 flex-1 flex-col">
         {plain ? null : <Room arts={arts.slice(1)} />}
+        {view.full ? <ExitFullView onClick={view.leave} /> : null}
         <div
           ref={page}
           tabIndex={0}
           role="region"
           aria-label={shown?.title ?? 'Text'}
+          onClick={view.onTap}
           onScroll={() => {
             if (!shown) return;
             const x = look();
@@ -675,14 +685,14 @@ function Open({
                   ))}
                 </Choice>
                 <FeelChoices book={book_} />
-                <p className="text-meta font-normal text-[var(--rd-soft)]">Now: {LOOKS[set.look][0]}, {DESIGNS[set.design].name}. Arrow keys turn the page.{b.rules.copy ? '' : ' Copying, printing and downloading are switched off here.'}</p>
+                <p className="text-meta font-normal text-[var(--rd-soft)]">Now: {LOOKS[set.look][0]}, {DESIGNS[set.design].name}. Arrow keys turn the page, F opens the full view.{b.rules.copy ? '' : ' Copying, printing and downloading are switched off here.'}</p>
               </div>
             )}
           </Side>
         ) : null}
         <Notepad vars={look_} room={room} title={b.title} notes={notes} sheets={sheets} size={pad} dark={set.look === 'dark'} here={spotOf} onSize={setPad} onEdit={openNote} onOpen={(n) => toPart(n.part, 0, undefined, n.from)} />
         {pad === 'min' && !panel ? <PadPill n={notes.list.filter((n) => n.text).length} onOpen={() => setPad('side')} /> : null}
-        {said ? <p role="status" className="absolute bottom-4 left-1/2 z-30 max-w-[90%] truncate -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--rd-ink)] px-5 py-2 text-label text-[var(--rd-paper)]">{said}</p> : null}
+        {said ? <p role="status" className="lh-said absolute bottom-4 left-1/2 z-30 max-w-[90%] truncate -translate-x-1/2 whitespace-nowrap rounded-full bg-[var(--rd-ink)] px-5 py-2 text-label text-[var(--rd-paper)]">{said}</p> : null}
       </div>
 
       {picked && !draft ? <PickedTools picked={picked} onInk={highlight} onNote={write} onClose={drop} /> : null}
@@ -699,6 +709,7 @@ function Open({
             <ChevronLeft aria-hidden /> <span className="max-sm:sr-only">Previous page</span>
           </button>
           <SoundButton book={book_} className={cn(tool, 'sm:hidden')} testId="reader-sound-phone" />
+          <FullViewButton phone full={view.full} onClick={view.toggle} className={tool} />
           <p className="min-w-0 truncate text-center text-meta font-normal tabular-nums text-[var(--rd-soft)]" data-testid="reader-place">
             Page {learnPageAt(b.contents, place.part, now)} of {learnPages(b.contents)}, {percent}%
           </p>
