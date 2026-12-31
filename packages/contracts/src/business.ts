@@ -218,6 +218,10 @@ export const ConsoleBusinessSchema = z.object({
   maxChatbots: z.number().int().min(0).max(1000).nullable().optional(),
   maxWebsites: z.number().int().min(0).max(1000).nullable().optional(),
   webChatsPerDay: z.number().int().min(0).max(1_000_000).nullable().optional(),
+  /** Workflows switched on at the same time. null = no limit. */
+  maxWorkflows: z.number().int().min(0).max(1000).nullable().optional(),
+  /** Workflows may send what happened to addresses of the business (webhooks). */
+  webhooks: z.boolean().optional(),
 });
 export type ConsoleBusinessInput = z.input<typeof ConsoleBusinessSchema>;
 export interface ConsoleBusinessView extends Required<z.output<typeof ConsoleBusinessSchema>> {
@@ -428,6 +432,11 @@ const text = (max: number) =>
     .transform((v) => (v === '' ? null : v))
     .nullable();
 
+const dayDate = z.iso
+  .date('Use a date like 1990-04-23')
+  .nullable()
+  .refine((v) => !v || v >= '1900-01-01', 'Use a date after 1900');
+
 /** Contact fields with no defaults: a patch only changes what it names. */
 const contactFields = {
   kind: z.enum(CRM_KINDS),
@@ -460,6 +469,9 @@ const contactFields = {
   customFields,
   consent: z.partialRecord(z.enum(CONSENT_CHANNELS), z.enum(MARKETING_CONSENT_STATES)),
   notes: text(4000),
+  /** YYYY-MM-DD, for greetings (Automation → Birthday or anniversary). */
+  birthday: dayDate,
+  anniversary: dayDate,
   /** Link to a Business Inbox customer (creating a lead from a conversation). */
   inboxClientId: z.string().max(64).nullable(),
 };
@@ -483,6 +495,8 @@ export const CrmContactInputSchema = z.object({
   customFields: contactFields.customFields.default({}),
   consent: contactFields.consent.default({}),
   notes: contactFields.notes.default(null),
+  birthday: contactFields.birthday.default(null),
+  anniversary: contactFields.anniversary.default(null),
   inboxClientId: contactFields.inboxClientId.default(null),
 });
 export type CrmContactInput = z.input<typeof CrmContactInputSchema>;
@@ -515,10 +529,14 @@ export interface CrmContact {
   tags: string[];
   customFields: Record<string, string>;
   consent: Partial<Record<ConsentChannel, MarketingConsentState>>;
+  birthday: string | null;
+  anniversary: string | null;
   inboxClientId: string | null;
   score: LeadScore;
   openDeals: number;
   openValue: number;
+  /** Deals won so far: two or more make a repeat customer. */
+  wonDeals: number;
   nextFollowUpAt: string | null;
   lastActivityAt: string | null;
   createdAt: string;
@@ -647,17 +665,19 @@ export interface CrmStage {
   color: string;
   kind: StageKind;
   order: number;
+  /** How likely an open deal here is won, in percent (the forecast). Won is 100, lost is 0. */
+  probability: number;
 }
 
 /** The recommended pipeline (Kunal's brief): New Lead → … → Won / Lost. Admins can change it. */
 export const DEFAULT_STAGES: Omit<CrmStage, 'id'>[] = [
-  { name: 'New Lead', color: '#64748b', kind: 'open', order: 0 },
-  { name: 'Contacted', color: '#0ea5e9', kind: 'open', order: 1 },
-  { name: 'Qualified', color: '#6366f1', kind: 'open', order: 2 },
-  { name: 'Proposal Sent', color: '#8b5cf6', kind: 'open', order: 3 },
-  { name: 'Negotiation', color: '#f59e0b', kind: 'open', order: 4 },
-  { name: 'Won', color: '#10b981', kind: 'won', order: 5 },
-  { name: 'Lost', color: '#ef4444', kind: 'lost', order: 6 },
+  { name: 'New Lead', color: '#64748b', kind: 'open', order: 0, probability: 10 },
+  { name: 'Contacted', color: '#0ea5e9', kind: 'open', order: 1, probability: 20 },
+  { name: 'Qualified', color: '#6366f1', kind: 'open', order: 2, probability: 40 },
+  { name: 'Proposal Sent', color: '#8b5cf6', kind: 'open', order: 3, probability: 60 },
+  { name: 'Negotiation', color: '#f59e0b', kind: 'open', order: 4, probability: 80 },
+  { name: 'Won', color: '#10b981', kind: 'won', order: 5, probability: 100 },
+  { name: 'Lost', color: '#ef4444', kind: 'lost', order: 6, probability: 0 },
 ];
 
 export const PipelineStagesSchema = z
@@ -668,6 +688,7 @@ export const PipelineStagesSchema = z
       name: z.string().trim().min(1, 'Name every stage').max(40),
       color: z.string().regex(/^#[0-9a-f]{6}$/i),
       kind: z.enum(STAGE_KINDS),
+      probability: z.number().int().min(0).max(100).optional(),
     }),
   )
   .min(2)
@@ -752,6 +773,82 @@ export interface PipelineView {
   openTotal: Record<string, number>;
   wonThisMonth: Record<string, number>;
 }
+
+/** The same everywhere, so lost deals can be compared; a note can follow the reason. */
+export const LOST_REASONS = [
+  'Price',
+  'Chose somebody else',
+  'No budget',
+  'No answer any more',
+  'Not the right time',
+  'Something was missing',
+  'Other',
+] as const;
+
+// Reports and forecast
+
+export const CRM_REPORT_DAYS = [30, 90, 365] as const;
+type Money = Record<string, number>;
+/** GET /v1/business/crm/reports?days= : everything is counted from the records, per currency. */
+export interface CrmReport {
+  days: number;
+  /**
+   * Contacts added in the period, and how many of them are now this far. `repeat`: customers
+   * (new or not) who won the business at least a second deal in the period.
+   */
+  leads: { added: number; qualified: number; customers: number; repeat: number };
+  deals: {
+    created: number;
+    won: number;
+    lost: number;
+    /** won / (won + lost) in percent, null when nothing was closed. */
+    winRate: number | null;
+    wonValue: Money;
+    /** Average days from creating a deal to winning it. */
+    daysToWin: number | null;
+  };
+  /** Open deals now, with the value weighted by the chance of their stage. */
+  stages: {
+    id: string;
+    name: string;
+    color: string;
+    probability: number;
+    count: number;
+    value: Money;
+    weighted: Money;
+  }[];
+  /** Open deals by expected closing month; the ones without a date come last (month null). */
+  forecast: { month: string | null; count: number; value: Money; weighted: Money }[];
+  lostReasons: { reason: string; count: number }[];
+  sources: { source: LeadSource; added: number; customers: number; wonValue: Money }[];
+  team: {
+    person: CrmPersonRef | null;
+    contacts: number;
+    open: number;
+    won: number;
+    lost: number;
+    wonValue: Money;
+    overdue: number;
+  }[];
+}
+
+// Duplicates
+
+/** GET /v1/business/crm/duplicates */
+export interface CrmDuplicateGroup {
+  why: 'email' | 'phone' | 'name';
+  /** The email, phone or name they share. */
+  value: string;
+  contacts: Pick<
+    CrmContact,
+    'id' | 'kind' | 'name' | 'emails' | 'phones' | 'companyName' | 'lifecycle' | 'updatedAt'
+  >[];
+}
+export const MergeContactsSchema = z.object({
+  /** Stays; its own answers win over the other's. */
+  keepId: z.string().min(1).max(64),
+  mergeId: z.string().min(1).max(64),
+});
 
 // Activities (the customer timeline)
 

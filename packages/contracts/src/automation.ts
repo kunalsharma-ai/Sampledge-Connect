@@ -8,7 +8,7 @@ import {
   type ConsentChannel,
   type LifecycleStage,
 } from './business.js';
-import { CHANNEL_GUIDES } from './marketing.js';
+import { BROADCAST_CHANNELS, CHANNEL_GUIDES, type BroadcastChannel } from './marketing.js';
 
 /**
  * Business → Automation (docs/automation.md): workflows that react to what happens in the CRM
@@ -30,6 +30,17 @@ export const WORKFLOW_TRIGGERS = [
   'replied',
   'unsubscribed',
   'inactive',
+  'joined',
+  'connected',
+  'enquiry',
+  'bot_option',
+  'asked_human',
+  'chat_resolved',
+  'message_sent',
+  'answered',
+  'finished',
+  'date',
+  'yearly_date',
   'manual',
 ] as const;
 export type WorkflowTriggerType = (typeof WORKFLOW_TRIGGERS)[number];
@@ -52,7 +63,10 @@ export const TRIGGER_LABELS: Record<WorkflowTriggerType, { label: string; hint: 
     label: 'A link is clicked',
     hint: 'The contact clicks a link in a broadcast or workflow message',
   },
-  replied: { label: 'The contact replies', hint: 'A WhatsApp reply to one of your messages' },
+  replied: {
+    label: 'The contact replies',
+    hint: 'On WhatsApp or SampConnect, to one of your messages',
+  },
   unsubscribed: {
     label: 'The contact opts out',
     hint: 'Unsubscribe link, STOP reply or WhatsApp opt-out',
@@ -61,8 +75,82 @@ export const TRIGGER_LABELS: Record<WorkflowTriggerType, { label: string; hint: 
     label: 'The contact goes quiet',
     hint: 'No CRM activity for a number of days (checked every hour)',
   },
+  joined: {
+    label: 'Someone joins SampConnect',
+    hint: 'A new registration. Only when SampConnect lets your business write to everyone',
+  },
+  connected: {
+    label: 'A new connection is accepted',
+    hint: 'Somebody and you, who made this workflow, become connected',
+  },
+  enquiry: {
+    label: 'A new enquiry comes in',
+    hint: 'A new conversation in the Business Inbox, from your website or another channel',
+  },
+  bot_option: {
+    label: 'A chatbot choice is pressed',
+    hint: 'Somebody presses one of the choices of your chatbot',
+  },
+  asked_human: {
+    label: 'Someone asks for an executive',
+    hint: 'The chatbot hands a conversation to your team',
+  },
+  chat_resolved: {
+    label: 'A conversation is resolved',
+    hint: 'By your team or by the chatbot: a good moment to ask for feedback',
+  },
+  message_sent: {
+    label: 'A broadcast reaches them',
+    hint: 'An invitation or announcement was sent to them. Add a wait and an If to follow up',
+  },
+  answered: {
+    label: 'They answer a broadcast',
+    hint: 'They press an answer button of a SampConnect broadcast',
+  },
+  finished: {
+    label: 'They finish a survey or task',
+    hint: 'They press “I have finished it”, or reach the end page of your survey',
+  },
+  date: { label: 'On a date and time', hint: 'For everybody in an audience, once or repeating' },
+  yearly_date: {
+    label: 'Birthday or anniversary',
+    hint: 'Every year, for CRM contacts with that date filled in',
+  },
   manual: { label: 'Added by hand', hint: 'You add contacts or an audience from here' },
 };
+
+export const ENQUIRY_CHANNELS = ['any', 'website', 'sampconnect', 'other'] as const;
+export type EnquiryChannel = (typeof ENQUIRY_CHANNELS)[number];
+export const ENQUIRY_CHANNEL_LABELS: Record<EnquiryChannel, string> = {
+  any: 'Any channel',
+  website: 'Your website',
+  sampconnect: 'SampConnect',
+  other: 'Other channels',
+};
+export const TRIGGER_REPEATS = ['none', 'day', 'week', 'month'] as const;
+export type TriggerRepeat = (typeof TRIGGER_REPEATS)[number];
+export const TRIGGER_REPEAT_LABELS: Record<TriggerRepeat, string> = {
+  none: 'Once',
+  day: 'Every day',
+  week: 'Every week',
+  month: 'Every month',
+};
+export const YEARLY_DATES = ['birthday', 'anniversary'] as const;
+export type YearlyDate = (typeof YEARLY_DATES)[number];
+export const YEARLY_DATE_LABELS: Record<YearlyDate, string> = {
+  birthday: 'Birthday',
+  anniversary: 'Anniversary',
+};
+/** Triggers about a broadcast (all of them can be narrowed to one). */
+export const BROADCAST_TRIGGERS: readonly WorkflowTriggerType[] = [
+  'link_clicked',
+  'message_sent',
+  'answered',
+  'finished',
+];
+/** Triggers that come round by themselves: entering again is what they are for. */
+export const comesRound = (t: Pick<WorkflowTrigger, 'type' | 'repeat'>) =>
+  t.type === 'yearly_date' || (t.type === 'date' && t.repeat !== 'none');
 
 export const WorkflowTriggerSchema = z
   .object({
@@ -78,9 +166,26 @@ export const WorkflowTriggerSchema = z
     /** link_clicked: only links in this broadcast (null = any message). */
     broadcastId: z.string().max(64).nullable().default(null),
     /** replied / unsubscribed: only on this channel (null = any). */
-    channel: z.enum(CONSENT_CHANNELS).nullable().default(null),
+    channel: z.enum(BROADCAST_CHANNELS).nullable().default(null),
     /** inactive: days without activity. */
     days: z.number().int().min(1).max(365).default(30),
+    /** enquiry, asked_human, chat_resolved: where it comes from. */
+    enquiryFrom: z.enum(ENQUIRY_CHANNELS).default('any'),
+    /** bot_option: this chatbot (null = any). */
+    botId: z.string().max(64).nullable().default(null),
+    /** bot_option / answered: the words on the button (empty = any). */
+    answer: z.string().trim().max(80).default(''),
+    /** date: who, when (instant) and how often. */
+    audienceId: z.string().max(64).nullable().default(null),
+    at: z.iso.datetime().nullable().default(null),
+    repeat: z.enum(TRIGGER_REPEATS).default('none'),
+    /** yearly_date: which date, how many days before it, and the business's local time. */
+    date: z.enum(YEARLY_DATES).default('birthday'),
+    daysBefore: z.number().int().min(0).max(60).default(0),
+    time: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM')
+      .default('09:00'),
   })
   .strip();
 export type WorkflowTrigger = z.output<typeof WorkflowTriggerSchema>;
@@ -97,6 +202,10 @@ export const CONDITION_KINDS = [
   'has_owner',
   'replied',
   'clicked',
+  'answer',
+  'finished',
+  'in_crm',
+  'open_now',
 ] as const;
 export type ConditionKind = (typeof CONDITION_KINDS)[number];
 
@@ -110,7 +219,19 @@ export const CONDITION_LABELS: Record<ConditionKind, string> = {
   has_owner: 'Has an owner',
   replied: 'Replied since entering this workflow',
   clicked: 'Clicked a link since entering this workflow',
+  answer: 'Pressed the answer',
+  finished: 'Finished the survey or task',
+  in_crm: 'Is in the CRM',
+  open_now: 'Your business is open now',
 };
+
+/** What a person did after they entered: can't be asked before that. */
+export const EVENT_CONDITIONS: readonly ConditionKind[] = [
+  'replied',
+  'clicked',
+  'answer',
+  'finished',
+];
 
 /** Kinds that need a value (the rest are yes/no). */
 export const CONDITION_NEEDS_VALUE: Record<ConditionKind, boolean> = {
@@ -123,6 +244,10 @@ export const CONDITION_NEEDS_VALUE: Record<ConditionKind, boolean> = {
   has_owner: false,
   replied: false,
   clicked: false,
+  answer: true,
+  finished: false,
+  in_crm: false,
+  open_now: false,
 };
 
 export const ConditionSchema = z
@@ -163,6 +288,13 @@ export const STEP_TYPES = [
   'assign_owner',
   'follow_up',
   'notify',
+  'wait_reply',
+  'reply_chat',
+  'assign_chat',
+  'close_chat',
+  'add_to_crm',
+  'start_workflow',
+  'webhook',
 ] as const;
 export type StepType = (typeof STEP_TYPES)[number];
 
@@ -175,7 +307,34 @@ export const STEP_LABELS: Record<StepType, { label: string; hint: string }> = {
   assign_owner: { label: 'Assign an owner', hint: 'A teammate with CRM access' },
   follow_up: { label: 'Create a follow-up', hint: 'A CRM task with a due date' },
   notify: { label: 'Notify the team', hint: 'In-app notification with sound and push' },
+  wait_reply: {
+    label: 'Wait for them',
+    hint: 'Until they reply, click or finish, or the time is over',
+  },
+  reply_chat: {
+    label: 'Write in their chat',
+    hint: 'A message in the conversation they started with you',
+  },
+  assign_chat: {
+    label: 'Give the chat to your team',
+    hint: 'Priority, team and executive; the chatbot stops',
+  },
+  close_chat: { label: 'Resolve the chat', hint: 'Marks their conversation resolved' },
+  add_to_crm: { label: 'Add to the CRM', hint: 'Somebody who wrote to you becomes a lead' },
+  start_workflow: { label: 'Start another workflow', hint: 'They enter it from its first step' },
+  webhook: { label: 'Tell another system', hint: 'Sends a signed request to your own address' },
 };
+
+/** Steps the picker shows together. */
+export const STEP_GROUPS: { label: string; types: StepType[] }[] = [
+  { label: 'Messages', types: ['send', 'reply_chat'] },
+  { label: 'Flow', types: ['wait', 'wait_reply', 'if', 'start_workflow'] },
+  {
+    label: 'CRM',
+    types: ['add_to_crm', 'update_contact', 'audience', 'assign_owner', 'follow_up'],
+  },
+  { label: 'Team', types: ['assign_chat', 'close_chat', 'notify', 'webhook'] },
+];
 
 export const WAIT_UNITS = ['minutes', 'hours', 'days'] as const;
 export type WaitUnit = (typeof WAIT_UNITS)[number];
@@ -194,9 +353,9 @@ const SendStep = z.object({
   type: z.literal('send'),
   /** In order: the first channel the contact can get is used. */
   content: z
-    .array(z.object({ channel: z.enum(CONSENT_CHANNELS), templateId: z.string().min(1).max(64) }))
+    .array(z.object({ channel: z.enum(BROADCAST_CHANNELS), templateId: z.string().min(1).max(64) }))
     .min(1, 'Pick a template')
-    .max(3)
+    .max(4)
     .refine((c) => new Set(c.map((x) => x.channel)).size === c.length, 'Each channel once'),
 });
 const WaitStep = z.object({
@@ -252,6 +411,75 @@ const NotifyStep = z.object({
   text: z.string().trim().min(1, 'Write the note').max(200),
 });
 
+export const WAIT_FOR = ['reply', 'click', 'finish', 'any'] as const;
+export type WaitFor = (typeof WAIT_FOR)[number];
+export const WAIT_FOR_LABELS: Record<WaitFor, string> = {
+  reply: 'They reply or press an answer',
+  click: 'They click a link',
+  finish: 'They finish the survey or task',
+  any: 'They do any of these',
+};
+const WaitReplyStep = z.object({
+  ...base,
+  type: z.literal('wait_reply'),
+  for: z.enum(WAIT_FOR).default('reply'),
+  /** At most this long. */
+  amount: z.number().int().min(1).max(999),
+  unit: z.enum(WAIT_UNITS),
+});
+const ReplyChatStep = z.object({
+  ...base,
+  type: z.literal('reply_chat'),
+  text: z.string().trim().min(1, 'Write the message').max(2000),
+  links: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1, 'Name the link').max(60),
+        url: z
+          .string()
+          .trim()
+          .max(500)
+          .regex(/^https?:\/\/\S+\.\S+$/, 'Start the link with https://'),
+      }),
+    )
+    .max(3)
+    .default([]),
+});
+const AssignChatStep = z.object({
+  ...base,
+  type: z.literal('assign_chat'),
+  /** null = as it is. */
+  teamId: z.string().max(64).nullable().default(null),
+  /** null = the inbox decides, or whoever takes it first. */
+  userId: z.string().max(64).nullable().default(null),
+  priority: z.enum(['low', 'normal', 'high', 'urgent']).nullable().default(null),
+});
+const CloseChatStep = z.object({ ...base, type: z.literal('close_chat') });
+const AddToCrmStep = z.object({
+  ...base,
+  type: z.literal('add_to_crm'),
+  addTags: z.array(z.string().trim().min(1).max(40)).max(10).default([]),
+});
+const StartWorkflowStep = z.object({
+  ...base,
+  type: z.literal('start_workflow'),
+  workflowId: z.string().min(1, 'Pick a workflow').max(64),
+});
+const WebhookStep = z.object({
+  ...base,
+  type: z.literal('webhook'),
+  url: z
+    .string()
+    .trim()
+    .max(500)
+    .regex(/^https:\/\/\S+\.\S+$/, 'Start the address with https://'),
+  /** Tried again this many times when the other side does not answer well. */
+  retries: z.number().int().min(0).max(5).default(3),
+});
+
+/** Before each new try of a webhook step. */
+export const WEBHOOK_BACKOFF_MS = [60_000, 5 * 60_000, 30 * 60_000, 2 * 3_600_000, 6 * 3_600_000];
+
 export const WorkflowStepSchema = z.union([
   SendStep,
   WaitStep,
@@ -261,6 +489,13 @@ export const WorkflowStepSchema = z.union([
   OwnerStep,
   FollowUpStep,
   NotifyStep,
+  WaitReplyStep,
+  ReplyChatStep,
+  AssignChatStep,
+  CloseChatStep,
+  AddToCrmStep,
+  StartWorkflowStep,
+  WebhookStep,
 ]);
 export type WorkflowStep = z.output<typeof WorkflowStepSchema>;
 export type WorkflowStepOf<T extends StepType> = Extract<WorkflowStep, { type: T }>;
@@ -358,12 +593,16 @@ export const WorkflowInputSchema = z
   .superRefine((w, ctx) => {
     for (const p of stepProblems(w.start, w.steps))
       ctx.addIssue({ code: 'custom', message: p, path: ['steps'] });
-    if (w.filters.some((f) => f.kind === 'replied' || f.kind === 'clicked'))
+    if (w.filters.some((f) => EVENT_CONDITIONS.includes(f.kind)))
       ctx.addIssue({
         code: 'custom',
-        message: 'Replied and clicked can only be checked in an If step',
+        message: 'What they did after entering can only be checked in an If step',
         path: ['filters'],
       });
+    if (w.trigger.type === 'date' && !w.trigger.at)
+      ctx.addIssue({ code: 'custom', message: 'Pick the date and time', path: ['trigger'] });
+    if (w.trigger.type === 'date' && !w.trigger.audienceId)
+      ctx.addIssue({ code: 'custom', message: 'Pick who it is for', path: ['trigger'] });
     if (w.trigger.type === 'unsubscribed' && w.steps.some((s) => s.type === 'send'))
       ctx.addIssue({
         code: 'custom',
@@ -372,6 +611,7 @@ export const WorkflowInputSchema = z
       });
   });
 export type WorkflowInput = z.input<typeof WorkflowInputSchema>;
+export type WorkflowSnapshot = z.output<typeof WorkflowInputSchema>;
 
 export const WORKFLOW_STATUSES = ['draft', 'active', 'paused'] as const;
 export type WorkflowStatus = (typeof WORKFLOW_STATUSES)[number];
@@ -415,6 +655,20 @@ export interface Workflow extends z.output<typeof WorkflowInputSchema> {
   createdAt: string;
   updatedAt: string;
   can: { edit: boolean; activate: boolean };
+  /** date / birthday triggers: the next time it starts. */
+  nextFireAt: string | null;
+  /** How many versions were turned on so far. */
+  version: number;
+}
+
+/** GET workflows/:id/versions: what was turned on before, newest first. */
+export interface WorkflowVersion {
+  version: number;
+  name: string;
+  steps: number;
+  trigger: WorkflowTrigger;
+  byName: string;
+  at: string;
 }
 
 export const ENROLLMENT_STATUSES = [
@@ -435,9 +689,16 @@ export const ENROLLMENT_LABELS: Record<EnrollmentStatus, string> = {
   failed: 'Failed',
 };
 
+/** Who is in a workflow. `inCrm`: `id` opens the CRM contact. */
+export interface WorkflowPerson {
+  id: string;
+  name: string;
+  inCrm: boolean;
+}
+
 export interface WorkflowRun {
   id: string;
-  contact: { id: string; name: string } | null;
+  contact: WorkflowPerson | null;
   status: EnrollmentStatus;
   /** What brought them in, in words. */
   reason: string;
@@ -466,7 +727,7 @@ export type LogOutcome = (typeof LOG_OUTCOMES)[number];
 export interface WorkflowLogEntry {
   id: string;
   runId: string;
-  contact: { id: string; name: string } | null;
+  contact: WorkflowPerson | null;
   stepId: string | null;
   stepType: StepType | null;
   outcome: LogOutcome;
@@ -486,6 +747,9 @@ export const WorkflowTestSchema = z.object({
   /** Answers for "replied / clicked since entering" (a test does not wait). */
   assumeReplied: z.boolean().default(false),
   assumeClicked: z.boolean().default(false),
+  assumeFinished: z.boolean().default(false),
+  /** The answer they press ("Pressed the answer …"). */
+  assumeAnswer: z.string().trim().max(80).default(''),
 });
 
 /** A test run: what would happen to one contact, step by step. Nothing is sent or changed. */
@@ -517,7 +781,7 @@ const trig = (t: Partial<WorkflowTrigger> & Pick<WorkflowTrigger, 'type'>): Work
 const send = (
   id: string,
   next: string | null,
-  channel: ConsentChannel = 'email',
+  channel: BroadcastChannel = 'email',
 ): WorkflowStep => ({ id, next, type: 'send', content: [{ channel, templateId: '' }] });
 const wait = (
   id: string,
@@ -649,6 +913,107 @@ export const WORKFLOW_RECIPES: WorkflowRecipe[] = [
     exitOnReply: false,
     steps: [send('s1', 's2'), wait('s2', 's3', 7), send('s3', null)],
   },
+  {
+    key: 'new_registration',
+    name: 'Welcome people who join SampConnect',
+    description:
+      'Send a welcome message with choices, wait for the answer, then give people who need help to your team.',
+    trigger: trig({ type: 'joined' }),
+    start: 's1',
+    exitOnReply: false,
+    steps: [
+      send('s1', 's2', 'sampconnect'),
+      { id: 's2', next: 's3', type: 'wait_reply', for: 'reply', amount: 2, unit: 'days' },
+      {
+        id: 's3',
+        next: null,
+        type: 'if',
+        match: 'all',
+        conditions: [{ kind: 'answer', value: 'I need help', negate: false }],
+        yes: 's4',
+        no: null,
+      },
+      { id: 's4', next: null, type: 'assign_chat', teamId: null, userId: null, priority: 'high' },
+    ],
+  },
+  {
+    key: 'new_connection',
+    name: 'Thank new connections',
+    description: 'When a connection is accepted, send an introduction on SampConnect.',
+    trigger: trig({ type: 'connected' }),
+    start: 's1',
+    exitOnReply: true,
+    steps: [send('s1', null, 'sampconnect')],
+  },
+  {
+    key: 'website_lead',
+    name: 'Turn website enquiries into leads',
+    description:
+      'Add everybody who writes from your website to the CRM and create a follow-up for tomorrow.',
+    trigger: trig({ type: 'enquiry', enquiryFrom: 'website' }),
+    start: 's1',
+    exitOnReply: false,
+    steps: [
+      { id: 's1', next: 's2', type: 'add_to_crm', addTags: ['website'] },
+      {
+        id: 's2',
+        next: null,
+        type: 'follow_up',
+        text: 'Ask whether their question was answered',
+        dueInDays: 1,
+        assignee: 'owner',
+      },
+    ],
+  },
+  {
+    key: 'survey_follow_up',
+    name: 'Follow up a survey that is not finished',
+    description:
+      'After a survey invitation, wait up to 3 days for them to finish; if they do not, send another message.',
+    trigger: trig({ type: 'message_sent' }),
+    start: 's1',
+    exitOnReply: false,
+    steps: [
+      { id: 's1', next: 's2', type: 'wait_reply', for: 'finish', amount: 3, unit: 'days' },
+      {
+        id: 's2',
+        next: null,
+        type: 'if',
+        match: 'all',
+        conditions: [{ kind: 'finished', value: '', negate: true }],
+        yes: 's3',
+        no: null,
+      },
+      send('s3', null, 'sampconnect'),
+    ],
+  },
+  {
+    key: 'feedback',
+    name: 'Ask for feedback after a chat',
+    description: 'An hour after a conversation is resolved, ask how it went.',
+    trigger: trig({ type: 'chat_resolved' }),
+    start: 's1',
+    exitOnReply: true,
+    steps: [
+      wait('s1', 's2', 1, 'hours'),
+      {
+        id: 's2',
+        next: null,
+        type: 'reply_chat',
+        text: 'Hello {{first_name}}, did we solve your question? Your answer helps us to do better.',
+        links: [],
+      },
+    ],
+  },
+  {
+    key: 'birthday',
+    name: 'Birthday greeting',
+    description: 'Every year on their birthday, send a greeting at 9:00.',
+    trigger: trig({ type: 'yearly_date' }),
+    start: 's1',
+    exitOnReply: true,
+    steps: [send('s1', null)],
+  },
 ];
 
 /** Text of a condition, e.g. "Lifecycle is not Customer". */
@@ -676,6 +1041,14 @@ export function conditionText(
       return not ? 'Has not replied' : 'Replied';
     case 'clicked':
       return not ? 'Has not clicked a link' : 'Clicked a link';
+    case 'answer':
+      return `${not ? 'Did not press' : 'Pressed'} “${c.value}”`;
+    case 'finished':
+      return not ? 'Has not finished' : 'Finished';
+    case 'in_crm':
+      return not ? 'Is not in the CRM' : 'Is in the CRM';
+    case 'open_now':
+      return not ? 'Your business is closed' : 'Your business is open';
   }
 }
 
@@ -689,11 +1062,15 @@ export interface AutomationNames {
   templates?: Map<string, string>;
   audiences?: Map<string, string>;
   people?: Map<string, string>;
+  bots?: Map<string, string>;
+  teams?: Map<string, string>;
+  workflows?: Map<string, string>;
 }
 
 /** "Becomes customer", "Tagged “hot”"... */
 export function workflowTriggerText(t: WorkflowTrigger, n: AutomationNames = {}): string {
   const base = TRIGGER_LABELS[t.type].label;
+  const broadcast = `“${n.broadcasts?.get(t.broadcastId ?? '') ?? 'a broadcast'}”`;
   switch (t.type) {
     case 'contact_added':
       return t.sources.length
@@ -706,9 +1083,25 @@ export function workflowTriggerText(t: WorkflowTrigger, n: AutomationNames = {})
     case 'deal_stage_changed':
       return t.stageId ? `A deal moves to ${n.stages?.get(t.stageId) ?? 'a stage'}` : base;
     case 'link_clicked':
-      return t.broadcastId
-        ? `Clicks a link in “${n.broadcasts?.get(t.broadcastId) ?? 'a broadcast'}”`
-        : base;
+      return t.broadcastId ? `Clicks a link in ${broadcast}` : base;
+    case 'message_sent':
+      return t.broadcastId ? `${broadcast} was sent to them` : base;
+    case 'answered':
+      return `${t.answer ? `Answers “${t.answer}”` : base}${t.broadcastId ? ` (${broadcast})` : ''}`;
+    case 'finished':
+      return t.broadcastId ? `Finishes ${broadcast}` : base;
+    case 'enquiry':
+    case 'asked_human':
+    case 'chat_resolved':
+      return t.enquiryFrom === 'any'
+        ? base
+        : `${base} (${ENQUIRY_CHANNEL_LABELS[t.enquiryFrom].toLowerCase().replace('sampconnect', 'SampConnect')})`;
+    case 'bot_option':
+      return `${t.answer ? `Presses “${t.answer}”` : base}${t.botId ? ` in “${n.bots?.get(t.botId) ?? 'a deleted chatbot'}”` : ''}`;
+    case 'date':
+      return `${TRIGGER_REPEAT_LABELS[t.repeat]}${t.audienceId ? ` for “${n.audiences?.get(t.audienceId) ?? 'a deleted audience'}”` : ''}`;
+    case 'yearly_date':
+      return `${YEARLY_DATE_LABELS[t.date]}${t.daysBefore ? `, ${t.daysBefore} day${t.daysBefore === 1 ? '' : 's'} before` : ''}, at ${t.time}`;
     case 'replied':
     case 'unsubscribed':
       return t.channel ? `${base} on ${CHANNEL_GUIDES[t.channel].label}` : base;
@@ -751,6 +1144,26 @@ export function workflowStepText(s: WorkflowStep, n: AutomationNames = {}): stri
       return `${s.userIds.length > 1 ? 'Take turns: ' : ''}${s.userIds.map(person).join(', ') || 'pick a teammate'}`;
     case 'follow_up':
       return `“${s.text}” for ${person(s.assignee)}, due ${s.dueInDays ? `in ${s.dueInDays}d` : 'today'}`;
+    case 'wait_reply':
+      return `${WAIT_FOR_LABELS[s.for]}, at most ${s.amount} ${s.amount === 1 ? s.unit.replace(/s$/, '') : s.unit}`;
+    case 'reply_chat':
+      return `“${s.text || 'write the message'}”`;
+    case 'assign_chat':
+      return [
+        s.userId ? `To ${person(s.userId)}` : 'To whoever is free',
+        s.teamId ? `team ${n.teams?.get(s.teamId) ?? 'deleted'}` : '',
+        s.priority ? `${s.priority} priority` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+    case 'close_chat':
+      return 'Marks their conversation resolved';
+    case 'add_to_crm':
+      return `As a lead${s.addTags.length ? `, tagged ${s.addTags.join(', ')}` : ''}`;
+    case 'start_workflow':
+      return `“${n.workflows?.get(s.workflowId) ?? 'pick a workflow'}”`;
+    case 'webhook':
+      return s.url || 'write the address';
     case 'notify':
       return `${s.to.map(person).join(', ') || 'pick someone'}: “${s.text}”`;
   }

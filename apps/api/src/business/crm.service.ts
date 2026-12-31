@@ -61,18 +61,18 @@ export class CrmService {
     return this.db.for(ctx.tenantId);
   }
 
-  private isManager(ctx: TenantContext) {
+  isManager(ctx: TenantContext) {
     return ctx.role === 'owner' || tenantCan(ctx, 'business.manage');
   }
 
-  private async changed(ctx: TenantContext, e: BusinessChangedEvent) {
+  async changed(ctx: TenantContext, e: BusinessChangedEvent) {
     const people = await this.access.holders(ctx.tenantId, 'crm');
     this.realtime.toUsers(ctx.tenantId, people, 'business:changed', e);
   }
 
   // ─── people ─────────────────────────────────────────────────────────────
 
-  private async peopleRefs(tenantId: string, ids: (string | null)[]) {
+  async peopleRefs(tenantId: string, ids: (string | null)[]) {
     const want = [...new Set(ids.filter((x): x is string => !!x))];
     if (!want.length) return new Map<string, CrmPersonRef>();
     const users = await this.db
@@ -134,11 +134,11 @@ export class CrmService {
     }
   }
 
-  async listContacts(ctx: TenantContext, q: Record<string, string>): Promise<CrmContactList> {
+  /** The list as filtered and searched on screen. */
+  whereFor(ctx: TenantContext, q: Record<string, string>): Filter<CrmContactDoc> {
     const filter = (CRM_LIST_FILTERS as readonly string[]).includes(q.filter ?? '')
       ? (q.filter as CrmListFilter)
       : 'all';
-    const t = this.t(ctx);
     const where: Filter<CrmContactDoc> = { ...this.filterFor(ctx, filter) };
     const words = (q.q ?? '').trim().toLowerCase().slice(0, 80);
     if (words) {
@@ -155,6 +155,12 @@ export class CrmService {
     }
     if (q.companyId) Object.assign(where, { companyId: q.companyId });
     if (q.kind === 'person' || q.kind === 'company') Object.assign(where, { kind: q.kind });
+    return where;
+  }
+
+  async listContacts(ctx: TenantContext, q: Record<string, string>): Promise<CrmContactList> {
+    const t = this.t(ctx);
+    const where = this.whereFor(ctx, q);
     const skip = Math.max(0, Math.min(10_000, Number(q.offset) || 0));
     const limit = Math.max(1, Math.min(200, Number(q.limit) || PAGE));
     const sort: Record<string, 1 | -1> =
@@ -193,8 +199,11 @@ export class CrmService {
         : Promise.resolve([]),
       t.crm_deals
         .find(
-          { status: 'open', $or: [{ contactId: { $in: ids } }, { companyId: { $in: ids } }] },
-          { projection: { contactId: 1, companyId: 1, value: 1 } },
+          {
+            status: { $in: ['open', 'won'] },
+            $or: [{ contactId: { $in: ids } }, { companyId: { $in: ids } }],
+          },
+          { projection: { contactId: 1, companyId: 1, value: 1, status: 1 } },
         )
         .toArray(),
       this.peopleRefs(
@@ -208,7 +217,8 @@ export class CrmService {
     ]);
     const companyName = new Map(companies.map((c) => [c._id, c.name]));
     return docs.map((d) => {
-      const mine = deals.filter((x) => x.contactId === d._id || x.companyId === d._id);
+      const all = deals.filter((x) => x.contactId === d._id || x.companyId === d._id);
+      const mine = all.filter((x) => x.status === 'open');
       const openValue = mine.reduce((s, x) => s + (x.value ?? 0), 0);
       return {
         id: d._id,
@@ -230,6 +240,8 @@ export class CrmService {
         tags: d.tags,
         customFields: d.customFields ?? {},
         consent: (d.consent ?? {}) as CrmContact['consent'],
+        birthday: d.birthday ?? null,
+        anniversary: d.anniversary ?? null,
         inboxClientId: d.inboxClientId,
         score: leadScore({
           emails: d.emails.length,
@@ -243,6 +255,7 @@ export class CrmService {
         }),
         openDeals: mine.length,
         openValue,
+        wonDeals: all.length - mine.length,
         nextFollowUpAt: iso(d.nextFollowUpAt),
         lastActivityAt: iso(d.lastActivityAt),
         createdAt: d.createdAt.toISOString(),
@@ -252,7 +265,7 @@ export class CrmService {
     });
   }
 
-  private async contactDoc(ctx: TenantContext, id: string) {
+  async contactDoc(ctx: TenantContext, id: string) {
     const d = await this.t(ctx).crm_contacts.findOne({ _id: id });
     if (!d) throw notFound('Contact');
     return d;
@@ -367,6 +380,8 @@ export class CrmService {
       consent: input.consent,
       consentAt: Object.keys(input.consent).length ? now : null,
       notes: input.notes,
+      birthday: input.birthday,
+      anniversary: input.anniversary,
       inboxClientId: input.inboxClientId,
       lastActivityAt: now,
       nextFollowUpAt: null,
@@ -426,6 +441,8 @@ export class CrmService {
       'ownerId',
       'customFields',
       'notes',
+      'birthday',
+      'anniversary',
     ] as const;
     for (const k of keys) if (p[k] !== undefined) (set as Record<string, unknown>)[k] = p[k];
     if (p.name !== undefined) {
@@ -584,10 +601,18 @@ export class CrmService {
     // Save the new list first, so a "move deals to" target can be a stage kept in it.
     const saved: CrmStageDoc[] = [];
     for (const [order, s] of input.stages.entries()) {
+      const probability =
+        s.kind === 'won'
+          ? 100
+          : s.kind === 'lost'
+            ? 0
+            : (s.probability ??
+              current.find((c) => c.id === s.id && c.kind === 'open')?.probability ??
+              50);
       if (s.id) {
         await t.crm_stages.updateOne(
           { _id: s.id },
-          { $set: { name: s.name, color: s.color, kind: s.kind, order } },
+          { $set: { name: s.name, color: s.color, kind: s.kind, order, probability } },
         );
         saved.push({
           _id: s.id,
@@ -596,10 +621,17 @@ export class CrmService {
           color: s.color,
           kind: s.kind,
           order,
+          probability,
         });
       } else
         saved.push(
-          await t.crm_stages.insertOne({ name: s.name, color: s.color, kind: s.kind, order }),
+          await t.crm_stages.insertOne({
+            name: s.name,
+            color: s.color,
+            kind: s.kind,
+            order,
+            probability,
+          }),
         );
     }
     if (withDeals) {
@@ -755,9 +787,28 @@ export class CrmService {
       dealId: doc._id,
       contactId: contactId ?? companyId,
     });
+    if (stage.kind === 'won') await this.nowCustomers(ctx, [contactId, companyId]);
     await this.touchContacts(ctx, [contactId, companyId]);
     await this.changed(ctx, { area: 'deals', id: doc._id });
     return (await this.toDeals(ctx, [doc]))[0]!;
+  }
+
+  /** Workflows hear of it like of a change by hand. */
+  private async nowCustomers(ctx: TenantContext, ids: (string | null)[]) {
+    const t = this.t(ctx);
+    for (const id of new Set(ids.filter((x): x is string => !!x))) {
+      const r = await t.crm_contacts.updateOne(
+        { _id: id, lifecycle: { $ne: 'customer' } },
+        { $set: { lifecycle: 'customer', updatedAt: new Date() } },
+      );
+      if (r.modifiedCount)
+        this.bus.emit({
+          tenantId: ctx.tenantId,
+          type: 'lifecycle_changed',
+          contactId: id,
+          lifecycle: 'customer',
+        });
+    }
   }
 
   async updateDeal(ctx: TenantContext, id: string, body: unknown): Promise<CrmDeal> {
@@ -818,14 +869,7 @@ export class CrmService {
     }
     if (moved?.kind === 'won') {
       // A won deal makes its contact (and company) a customer.
-      const ids = [set.contactId ?? d.contactId, set.companyId ?? d.companyId].filter(
-        (x): x is string => !!x,
-      );
-      if (ids.length)
-        await t.crm_contacts.updateMany(
-          { _id: { $in: ids }, lifecycle: { $ne: 'customer' } },
-          { $set: { lifecycle: 'customer', updatedAt: now } },
-        );
+      await this.nowCustomers(ctx, [set.contactId ?? d.contactId, set.companyId ?? d.companyId]);
     }
     if (p.ownerId && p.ownerId !== d.ownerId && p.ownerId !== ctx.userId)
       this.realtime.toUser(ctx.tenantId, p.ownerId, 'business:changed', { area: 'deals', id });
@@ -877,7 +921,7 @@ export class CrmService {
     }));
   }
 
-  private async log(
+  async log(
     ctx: TenantContext,
     a: { kind: string; text: string; contactId?: string | null; dealId?: string | null },
   ) {
@@ -896,7 +940,7 @@ export class CrmService {
   }
 
   /** Last activity and the next open follow-up, kept on the contact for lists and filters. */
-  private async touchContacts(ctx: TenantContext, ids: (string | null | undefined)[]) {
+  async touchContacts(ctx: TenantContext, ids: (string | null | undefined)[]) {
     const t = this.t(ctx);
     for (const id of new Set(ids.filter((x): x is string => !!x))) {
       const deals = await t.crm_deals
@@ -1015,5 +1059,12 @@ export class CrmService {
 }
 
 function toStage(s: CrmStageDoc): CrmStage {
-  return { id: s._id, name: s.name, color: s.color, kind: s.kind, order: s.order };
+  return {
+    id: s._id,
+    name: s.name,
+    color: s.color,
+    kind: s.kind,
+    order: s.order,
+    probability: s.kind === 'won' ? 100 : s.kind === 'lost' ? 0 : (s.probability ?? 50),
+  };
 }

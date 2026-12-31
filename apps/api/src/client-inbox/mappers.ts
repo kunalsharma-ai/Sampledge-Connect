@@ -129,6 +129,7 @@ export const toMessage = (m: ExternalMessageDoc): InboxMessage => ({
   createdAt: m.createdAt.toISOString(),
   sentAt: iso(m.sentAt),
   bot: !!m.bot,
+  auto: !!m.auto,
   options: (m.options ?? []).map((o) => o.label),
 });
 

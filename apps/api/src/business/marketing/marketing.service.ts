@@ -59,6 +59,7 @@ import type {
   MarketingSettingsDoc,
   MarketingSuppressionDoc,
   MarketingTemplateDoc,
+  MarketingWorkflowDoc,
 } from '../../database/documents.js';
 import { TenantDb, newId } from '../../database/tenant-db.js';
 import { AuditService } from '../../audit/audit.service.js';
@@ -412,6 +413,19 @@ export class MarketingService {
       [...new Set(rows.map((r) => r.createdBy))].map((u) => this.reach.networkId(tenantId, u)),
     );
     return ids.filter((x): x is string => !!x);
+  }
+
+  /** For a workflow: the network of who made it, and of the audience it starts for. */
+  async workflowOwners(
+    w: Pick<MarketingWorkflowDoc, 'tenantId' | 'createdBy' | 'trigger'>,
+  ): Promise<string[]> {
+    const [me, owners] = await Promise.all([
+      this.reach.networkId(w.tenantId, w.createdBy),
+      w.trigger.type === 'date' && w.trigger.audienceId
+        ? this.networkOwners(w.tenantId, [w.trigger.audienceId])
+        : [],
+    ]);
+    return [...new Set([...(me ? [me] : []), ...owners])];
   }
 
   /** SampConnect messages of this workspace since midnight (UTC). */
@@ -1276,6 +1290,8 @@ export class MarketingService {
     tenantId: string,
     b: Pick<BroadcastDoc, 'audienceIds' | 'excludeAudienceIds' | 'content' | 'askFirst'>,
     contactIds?: string[],
+    /** Whose network it is (default: whoever made the audiences). */
+    owners?: string[],
   ) {
     const everyone =
       contactIds ?? (await this.contactIds(tenantId, b.audienceIds, b.excludeAudienceIds));
@@ -1283,7 +1299,7 @@ export class MarketingService {
     const t = this.t(tenantId);
     const people = everyone.map(networkUserIdOf).filter((x): x is string => !!x);
     const ids = people.length ? everyone.filter((id) => !networkUserIdOf(id)) : everyone;
-    const out: PlannedSend[] = people.length ? await this.planNetwork(tenantId, b, people, s) : [];
+    const out: PlannedSend[] = people.length ? await this.planNetwork(tenantId, b, people, s, owners) : []; // prettier-ignore
     const used = new Set<string>();
     for (let i = 0; i < ids.length; i += BATCH) {
       const contacts = await t.crm_contacts
@@ -1367,6 +1383,7 @@ export class MarketingService {
     b: Pick<BroadcastDoc, 'audienceIds' | 'content' | 'askFirst'>,
     people: string[],
     s: MarketingSettings,
+    from?: string[],
   ): Promise<PlannedSend[]> {
     const templateId = b.content.find((c) => c.channel === 'sampconnect')?.templateId;
     const tpl = templateId
@@ -1376,7 +1393,7 @@ export class MarketingService {
         )
       : null;
     const purpose: BusinessPurpose = tpl?.category === 'utility' ? 'updates' : 'offers';
-    const owners = await this.networkOwners(tenantId, b.audienceIds);
+    const owners = from ?? (await this.networkOwners(tenantId, b.audienceIds));
     const out: PlannedSend[] = [];
     for (let i = 0; i < people.length; i += BATCH) {
       const part = people.slice(i, i + BATCH);

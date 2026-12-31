@@ -35,6 +35,7 @@ import type {
   CrmContactDoc,
   MarketingSendDoc,
   MarketingTemplateDoc,
+  MarketingWorkflowDoc,
 } from '../../database/documents.js';
 import { TenantDb } from '../../database/tenant-db.js';
 import { REDIS } from '../../redis/redis.module.js';
@@ -507,10 +508,14 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     contact: CrmContactDoc | null,
     category: MarketingTemplateDoc['category'] | undefined,
     audienceIds: string[],
+    workflowOwners: string[],
   ): Promise<GateResult> {
     const person = networkUserIdOf(row.contactId);
     if (person) {
-      const owners = await this.svc.networkOwners(row.tenantId, audienceIds);
+      const owners = [
+        ...workflowOwners,
+        ...(await this.svc.networkOwners(row.tenantId, audienceIds)),
+      ];
       const purpose = category === 'utility' ? 'updates' : 'offers';
       return (await this.reach.gate(row.tenantId, owners, [person], purpose)).get(person)!;
     }
@@ -539,6 +544,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     // A broadcast row, or a workflow message (docs/automation.md) that reads its template now.
     let b: SendPlan & Pick<BroadcastDoc, 'snapshot'>;
     let bc: BroadcastDoc | null = null;
+    let flow: MarketingWorkflowDoc | null = null;
     if (row.broadcastId) {
       bc = await t.broadcasts.findOne({ _id: row.broadcastId });
       if (!bc || bc.status === 'cancelled')
@@ -559,6 +565,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
         ? await t.marketing_workflows.findOne({ _id: row.workflowId })
         : null;
       if (!w) return set({ status: 'cancelled', attempts: row.attempts - 1 });
+      flow = w;
       const tpl = row.templateId
         ? await t.marketing_templates.findOne({ _id: row.templateId })
         : null;
@@ -591,6 +598,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
       contact,
       tpl?.category,
       bc?.audienceIds ?? [],
+      flow ? await this.svc.workflowOwners(flow) : [],
     );
     const ask = !!person && !!row.ask && !!why && (askable || waiting);
     if (why && !ask) await set({ status: 'skipped', skipReason: why, ask: false });
@@ -638,6 +646,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
           error: null,
         });
         if (bc) await this.planReminders(row, bc, sentAt);
+        if (bc && !row.reminder) this.tell(row, 'message_sent');
       } catch (e) {
         const err = e instanceof SendError ? e : new SendError((e as Error).message, false);
         if (err.optedOut) {
@@ -663,7 +672,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** `c` null = a person of the network (`to` is their account). */
-  private async values(
+  async values(
     tenantId: string,
     c: CrmContactDoc | null,
     to: string,
@@ -1157,16 +1166,25 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
       .marketing_sends.updateOne({ _id: row._id }, { $inc: { clicks: 1 } });
     if (!row.clickedAt) {
       await this.reacted(row, { clickedAt: new Date() });
-      if (!networkUserIdOf(row.contactId))
-        this.bus.emit({
-          tenantId: row.tenantId,
-          type: 'link_clicked',
-          contactId: row.contactId,
-          broadcastId: row.broadcastId,
-          channel: row.channel,
-        });
+      this.tell(row, 'link_clicked');
     }
     return url;
+  }
+
+  /** Workflows hear about it (docs/automation.md). */
+  private tell(
+    row: Pick<MarketingSendDoc, 'tenantId' | 'contactId' | 'broadcastId' | 'channel'>,
+    type: 'message_sent' | 'link_clicked' | 'answered' | 'finished' | 'replied' | 'unsubscribed',
+    answer?: string,
+  ) {
+    this.bus.emit({
+      tenantId: row.tenantId,
+      type,
+      contactId: row.contactId,
+      broadcastId: row.broadcastId,
+      channel: row.channel,
+      ...(answer ? { answer } : {}),
+    });
   }
 
   /**
@@ -1226,7 +1244,10 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
   async finished(token: string): Promise<boolean> {
     const row = await this.sendFor(this.readToken(token, 'd'));
     if (!row) return false;
-    if (!row.doneAt) await this.reacted(row, { doneAt: new Date() });
+    if (!row.doneAt) {
+      await this.reacted(row, { doneAt: new Date() });
+      this.tell(row, 'finished');
+    }
     return true;
   }
 
@@ -1262,12 +1283,15 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     if (e.type === 'answered' || e.type === 'done') {
       const row = await t.marketing_sends.findOne({ ...mine, providerMessageId: e.messageId });
       if (!row) return;
+      const again = !!row.doneAt; // `reacted` fills it in
       await this.reacted(
         row,
         e.type === 'done'
           ? { doneAt: now }
           : { repliedAt: now, answer: e.label, contactName: e.name },
       );
+      if (e.type === 'answered') this.tell(row, 'answered', e.label);
+      else if (!again) this.tell(row, 'finished');
       return;
     }
     if (e.type === 'replied') {
@@ -1277,7 +1301,10 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
           { sort: { sentAt: -1 }, limit: 1 },
         )
         .next();
-      if (last) await this.reacted(last, { repliedAt: now, contactName: e.name });
+      if (last) {
+        await this.reacted(last, { repliedAt: now, contactName: e.name });
+        this.tell(last, 'replied');
+      }
       return;
     }
     if (e.type === 'allowed') {
@@ -1308,7 +1335,10 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
       { ...mine, status: { $in: ['queued', 'paused', 'asked'] } },
       'suppressed',
     );
-    if (last) await this.stats(e.businessId, last.broadcastId);
+    if (last) {
+      await this.stats(e.businessId, last.broadcastId);
+      if (!last.unsubscribedAt) this.tell(last, 'unsubscribed');
+    }
   }
 
   private async dropAll(

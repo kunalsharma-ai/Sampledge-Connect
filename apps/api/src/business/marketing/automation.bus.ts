@@ -1,9 +1,22 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { BroadcastChannel, LifecycleStage, WorkflowTriggerType } from '@sampledge/contracts';
+import type {
+  BroadcastChannel,
+  ConnectorProvider,
+  LifecycleStage,
+  WorkflowTriggerType,
+} from '@sampledge/contracts';
 
 export interface AutomationEvent {
   tenantId: string;
-  type: Exclude<WorkflowTriggerType, 'inactive' | 'manual'> | 'contact_deleted';
+  /** wrote: any message of theirs, also in the middle of a conversation. */
+  type:
+    | Exclude<
+        WorkflowTriggerType,
+        'inactive' | 'manual' | 'joined' | 'connected' | 'date' | 'yearly_date'
+      >
+    | 'contact_deleted'
+    | 'wrote';
+  /** CRM contact, person of the network or customer of the inbox (automation.subjects.ts). */
   contactId: string;
   source?: string;
   lifecycle?: LifecycleStage | string;
@@ -11,6 +24,11 @@ export interface AutomationEvent {
   stageId?: string;
   broadcastId?: string | null;
   channel?: BroadcastChannel;
+  /** Conversations: the channel they came by. */
+  provider?: ConnectorProvider;
+  botId?: string;
+  /** The words on the button they pressed. */
+  answer?: string;
 }
 
 type Listener = (e: AutomationEvent) => Promise<void>;

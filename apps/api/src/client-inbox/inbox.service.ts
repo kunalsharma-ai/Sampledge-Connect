@@ -48,12 +48,16 @@ import { OutboxSignal } from './outbox-signal.js';
 import { LINKED_RECORD_RESOLVER, type LinkedRecordResolver } from './linked-records.js';
 import { SafetyService } from '../safety/safety.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { AutomationBus } from '../business/marketing/automation.bus.js';
+import { clientSubjectId } from '../business/marketing/subject-id.js';
 import { BusinessAccessService } from '../business/business-access.service.js';
 
 /** Used while the chatbot looks after a conversation (docs/chatbot.md). */
 export interface IngestOptions {
   /** The chatbot answers this one: nobody of the team is waited for. */
   byBot?: boolean;
+  /** The team is told another way. */
+  quiet?: boolean;
   visitor?: ExternalConversationDoc['visitor'];
 }
 const REOPENS: readonly string[] = ['resolved', 'closed', 'snoozed'];
@@ -76,6 +80,7 @@ export class InboxService {
     private readonly safety: SafetyService,
     private readonly notifications: NotificationsService,
     private readonly business: BusinessAccessService,
+    private readonly automation: AutomationBus,
   ) {}
 
   async settings(tenantId: string): Promise<InboxSettings> {
@@ -262,12 +267,136 @@ export class InboxService {
 
   // ---------- the chatbot (docs/chatbot.md) ----------
 
+  /** Workflows hear what happens in conversations (docs/automation.md). */
+  private happened(
+    c: Pick<ExternalConversationDoc, 'tenantId' | 'clientId' | 'provider'>,
+    type: 'enquiry' | 'wrote' | 'asked_human' | 'chat_resolved',
+  ) {
+    this.automation.emit({
+      tenantId: c.tenantId,
+      type,
+      contactId: clientSubjectId(c.clientId),
+      provider: c.provider,
+    });
+  }
+
+  /** A message of a workflow, in the conversation the person started. */
+  async autoSaid(
+    tenantId: string,
+    id: string,
+    m: { key: string; text: string; links: { label: string; url: string }[] },
+  ) {
+    const c = (await this.db.for(tenantId).external_conversations.findOne({ _id: id }))!;
+    const web = c.provider === 'website';
+    await this.botSaid(
+      tenantId,
+      id,
+      { stepId: null, text: m.text, links: m.links, options: [] },
+      { key: m.key, state: web ? 'sent' : 'queued', auto: true },
+    );
+    if (!web) this.worker.poke();
+  }
+
+  /** A workflow gives the conversation to the team. */
+  async giveToTeam(
+    tenantId: string,
+    id: string,
+    g: {
+      teamId: string | null;
+      userId: string | null;
+      priority: InboxPriority | null;
+      why: string;
+    },
+  ) {
+    const t = this.db.for(tenantId);
+    const settings = await this.settings(tenantId);
+    const before = await t.external_conversations.findOne({ _id: id });
+    if (!before) return;
+    if (before.bot === 'bot')
+      await this.handover(tenantId, id, {
+        teamId: g.teamId,
+        priority: g.priority ?? before.priority,
+        by: null,
+        quiet: true,
+      });
+    const c = (await t.external_conversations.findOne({ _id: id }))!;
+    const now = new Date();
+    const teamId = settings.teams.some((x) => x.teamId === g.teamId) ? g.teamId : c.teamId;
+    const priority = g.priority ?? c.priority;
+    const assigneeId =
+      g.userId ?? c.assigneeId ?? (await this.pickAssignee(tenantId, settings, teamId));
+    const since = c.waitingSince ?? now;
+    const updated = (await t.external_conversations.findOneAndUpdate(
+      { _id: id },
+      {
+        $set: {
+          status: 'open',
+          teamId,
+          priority,
+          assigneeId,
+          waitingSince: since,
+          slaDueAt: new Date(since.getTime() + settings.sla[priority] * 60_000),
+          slaBreachedAt: null,
+          awaitingReply: Math.max(1, c.awaitingReply),
+          resolvedAt: null,
+          snoozedUntil: null,
+          updatedAt: now,
+        },
+      },
+      { returnDocument: 'after' },
+    ))!;
+    await this.activity(
+      tenantId,
+      id,
+      'assigned',
+      null,
+      `${assigneeId ? `Given to ${await this.nameOf(tenantId, assigneeId)}` : 'Given to the team'}. ${g.why}`,
+    );
+    await this.access.emit(tenantId, updated, 'updated');
+    this.waiting(tenantId, updated, 'needs an executive');
+  }
+
+  /** A workflow resolves the conversation. */
+  async resolveBy(tenantId: string, id: string, why: string) {
+    const now = new Date();
+    const t = this.db.for(tenantId);
+    const c = await t.external_conversations.findOne({ _id: id });
+    if (!c) return;
+    const updated = (await t.external_conversations.findOneAndUpdate(
+      { _id: id },
+      {
+        $set: {
+          status: 'resolved',
+          resolvedAt: now,
+          slaDueAt: null,
+          waitingSince: null,
+          snoozedUntil: null,
+          awaitingReply: 0,
+          ...(c.bot ? { bot: 'done' as const } : {}),
+          updatedAt: now,
+        },
+      },
+      { returnDocument: 'after' },
+    ))!;
+    if (c.bot) await this.endBot(c, 'solved');
+    await this.activity(tenantId, id, 'status_changed', null, why);
+    await this.access.emit(tenantId, updated, 'updated');
+    this.happened(updated, 'chat_resolved');
+  }
+
   /** What the chatbot said. `send`: this channel's queue delivers it. */
   async botSaid(
     tenantId: string,
     conversationId: string,
     r: BotReply,
-    o: { key: string; at?: Date; state: ExternalMessageDoc['deliveryState']; retryAt?: Date },
+    o: {
+      key: string;
+      at?: Date;
+      state: ExternalMessageDoc['deliveryState'];
+      retryAt?: Date;
+      /** A workflow, not the chatbot. */
+      auto?: boolean;
+    },
   ): Promise<ExternalMessageDoc> {
     const t = this.db.for(tenantId);
     const at = o.at ?? new Date();
@@ -294,6 +423,7 @@ export class InboxService {
         createdAt: at,
         sentAt: o.state === 'queued' ? null : at,
         bot: true,
+        ...(o.auto ? { auto: true } : {}),
         options: r.options,
         buttonLinks: r.links,
       });
@@ -367,7 +497,10 @@ export class InboxService {
         `Auto-assigned to ${await this.nameOf(tenantId, assigneeId)}`,
       );
     await this.access.emit(tenantId, updated, 'updated');
-    if (!h.by && !h.quiet) this.waiting(tenantId, updated, 'wants to talk to an executive');
+    if (!h.by && !h.quiet) {
+      this.waiting(tenantId, updated, 'wants to talk to an executive');
+      this.happened(updated, 'asked_human');
+    }
   }
 
   /** The chatbot solved it, or nobody answered it any more. */
@@ -394,6 +527,7 @@ export class InboxService {
       why === 'solved' ? 'Solved by the chatbot' : 'Closed: no answer to the chatbot',
     );
     await this.access.emit(tenantId, updated, 'updated');
+    if (why === 'solved') this.happened(updated, 'chat_resolved');
   }
 
   /** An executive gives the conversation back to the chatbot. */
@@ -629,8 +763,13 @@ export class InboxService {
       );
     await this.access.emit(tenantId, updated!, 'message');
     // Once per wait: further messages before somebody answers don't ring again.
-    if (!o.byBot && updated!.awaitingReply === 1)
+    if (!o.byBot && !o.quiet && updated!.awaitingReply === 1)
       this.waiting(tenantId, updated!, 'wrote to your business');
+    // A conversation that was over and starts again is a new enquiry. Reopening one the workflow
+    // itself opened (`quiet`) is not something the person did.
+    const fresh =
+      c.createdAt.getTime() === now.getTime() || c.status === 'resolved' || c.status === 'closed';
+    if (!o.quiet) this.happened(updated!, fresh ? 'enquiry' : 'wrote');
     return c._id;
   }
 
@@ -1042,6 +1181,7 @@ export class InboxService {
       { returnDocument: 'after' },
     );
     if (set.bot === 'done') await this.endBot(c, 'solved');
+    if (set.status === 'resolved') this.happened(updated!, 'chat_resolved');
     for (const [kind, summary] of acts)
       await this.activity(ctx.tenantId, id, kind, ctx.userId, summary);
     await this.access.emit(ctx.tenantId, updated!, 'updated');

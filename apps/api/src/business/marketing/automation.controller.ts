@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   Param,
+  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -71,6 +72,21 @@ export class AutomationController {
   @HttpCode(200)
   activate(@Ctx() ctx: TenantContext, @Param('id') id: string) {
     return this.svc.activate(ctx, id);
+  }
+
+  @Get('workflows/:id/versions')
+  versions(@Ctx() ctx: TenantContext, @Param('id') id: string) {
+    return this.svc.versions(ctx, id);
+  }
+
+  @Post('workflows/:id/versions/:version/restore')
+  @HttpCode(200)
+  restore(
+    @Ctx() ctx: TenantContext,
+    @Param('id') id: string,
+    @Param('version', ParseIntPipe) version: number,
+  ) {
+    return this.svc.restore(ctx, id, version);
   }
 
   @Post('workflows/:id/pause')
