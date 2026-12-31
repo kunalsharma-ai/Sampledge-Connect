@@ -5,21 +5,14 @@ import { MONGO_DB } from '../database/database.module.js';
 import { partnerLinks } from '../partner/partner-links.js';
 
 const TTL_MS = 30_000;
-interface People {
-  apps: ReadonlyMap<string, readonly PartnerProduct[]>;
-  /** Support and Console people (docs/sampforce-partner.md → Guests): only the apps they share with someone. */
-  guests: ReadonlySet<string>;
-  /** `person:app` for people the app has removed. */
-  left: ReadonlySet<string>;
-}
-const NOBODY: People = { apps: new Map(), guests: new Set(), left: new Set() };
+type People = ReadonlyMap<string, readonly PartnerProduct[]>;
+const NOBODY: People = new Map();
 
 interface LinkRow {
   tenantId: string;
   userId: string;
   module: string;
   partnerStatus?: string;
-  partnerRole?: string;
 }
 
 /**
@@ -45,13 +38,12 @@ export class AppLinksService {
   private async load(tenantId: string): Promise<People> {
     const apps = await this.liveApps(tenantId);
     if (!apps.length) return NOBODY;
-    const all = await this.links
+    const rows = await this.links
       .find(
-        { tenantId, module: { $in: apps } },
-        { projection: { userId: 1, module: 1, partnerRole: 1, partnerStatus: 1 } },
+        { tenantId, module: { $in: apps }, partnerStatus: { $ne: 'inactive' } },
+        { projection: { userId: 1, module: 1 } },
       )
       .toArray();
-    const rows = all.filter((r) => r.partnerStatus !== 'inactive');
     const people = new Map<string, PartnerProduct[]>();
     for (const app of apps)
       for (const r of rows)
@@ -60,14 +52,7 @@ export class AppLinksService {
           if (!mine) people.set(r.userId, [app]);
           else if (!mine.includes(app)) mine.push(app);
         }
-    const guests = new Set(rows.filter((r) => r.partnerRole === 'guest').map((r) => r.userId));
-    for (const r of rows) if (r.partnerRole !== 'guest') guests.delete(r.userId);
-    const left = new Set(
-      all
-        .filter((r) => !people.get(r.userId)?.includes(r.module as PartnerProduct))
-        .map((r) => `${r.userId}:${r.module}`),
-    );
-    return { apps: people, guests, left };
+    return people;
   }
 
   private people(tenantId: string) {
@@ -85,71 +70,30 @@ export class AppLinksService {
     this.cache.delete(tenantId);
   }
 
-  /** The apps both people use (for lists; up to half a minute old). */
+  /** The apps both people have an account in (for lists; up to half a minute old). */
   async shared(tenantId: string, ids: readonly string[]): Promise<PartnerProduct[]> {
     if (ids.length !== 2) return [];
-    const { apps } = await this.people(tenantId);
-    const b = apps.get(ids[1]!);
-    return b ? (apps.get(ids[0]!) ?? []).filter((a) => b.includes(a)) : [];
+    const people = await this.people(tenantId);
+    const b = people.get(ids[1]!);
+    return b ? (people.get(ids[0]!) ?? []).filter((a) => b.includes(a)) : [];
   }
 
-  /**
-   * The apps `me` can write to `other` in (docs/app-chats.md): the ones that person uses, whether or not `me` uses them
-   * too. Guests are the exception, both ways. For lists; up to half a minute old.
-   */
-  async reachable(tenantId: string, me: string, other: string): Promise<PartnerProduct[]> {
-    const { apps, guests } = await this.people(tenantId);
-    const theirs = [...(apps.get(other) ?? [])];
-    if (!guests.has(me) && !guests.has(other)) return theirs;
-    return theirs.filter((a) => apps.get(me)?.includes(a));
-  }
-
-  /**
-   * Can `me` answer `other` in a chat of an app that only `me` uses? Yes: that person wrote from SampConnect and reads
-   * it there. Not when the app has removed them.
-   */
-  async answerable(tenantId: string, me: string, other: string, app: PartnerProduct) {
-    const { left } = await this.people(tenantId);
-    return (
-      !left.has(`${other}:${app}`) && (await this.reachable(tenantId, other, me)).includes(app)
-    );
-  }
-
-  /** The apps both people use, read now. */
+  /** The apps both people have an account in, read now. */
   async sharedNow(tenantId: string, a: string, b: string): Promise<PartnerProduct[]> {
-    const { mine, theirs } = await this.usedNow(tenantId, a, b);
-    return mine.filter((app) => theirs.includes(app));
-  }
-
-  /**
-   * The apps each of two people uses, read now; `open` = the ones `a` can write to `b` in, `answer` = the ones only `a`
-   * uses, where `b` can be answered.
-   */
-  async usedNow(tenantId: string, a: string, b: string) {
     const apps = await this.liveApps(tenantId);
-    const all = apps.length
-      ? await this.links
-          .find(
-            { tenantId, userId: { $in: [a, b] }, module: { $in: apps } },
-            { projection: { userId: 1, module: 1, partnerRole: 1, partnerStatus: 1 } },
-          )
-          .toArray()
-      : [];
-    const active = (id: string) =>
-      all.filter((r) => r.userId === id && r.partnerStatus !== 'inactive');
-    const used = (id: string) => apps.filter((app) => active(id).some((r) => r.module === app));
-    const guest = (id: string) =>
-      active(id).length > 0 && active(id).every((r) => r.partnerRole === 'guest');
-    const mine = used(a);
-    const theirs = used(b);
-    const both = guest(a) || guest(b);
-    return {
-      mine,
-      theirs,
-      open: both ? theirs.filter((x) => mine.includes(x)) : theirs,
-      answer: both
-        ? []
-        : mine.filter((app) => !all.some((r) => r.userId === b && r.module === app)),
-    };
+    if (!apps.length) return [];
+    const rows = await this.links
+      .find(
+        {
+          tenantId,
+          userId: { $in: [a, b] },
+          module: { $in: apps },
+          partnerStatus: { $ne: 'inactive' },
+        },
+        { projection: { userId: 1, module: 1 } },
+      )
+      .toArray();
+    const has = (id: string, app: string) => rows.some((r) => r.userId === id && r.module === app);
+    return apps.filter((app) => has(a, app) && has(b, app));
   }
 }
