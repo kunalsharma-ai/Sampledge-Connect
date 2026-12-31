@@ -1,13 +1,14 @@
 'use client';
 import * as React from 'react';
 import {
-  ArrowLeft, ChevronDown, ChevronUp, CircleDot, Globe2, Hand, Info, LayoutGrid, Menu, Minus, Moon,
+  ArrowLeft, ChevronDown, ChevronUp, CircleDot, Eclipse, Globe2, Hand, Info, LayoutGrid, Menu, Minus, Moon,
   Orbit, PanelRight, Pause, Play, Plus, Rocket, RotateCcw, Rotate3d, Ruler, Scale,
   SlidersHorizontal, Sparkles, Sun, Telescope, Tornado, Trophy, X, type LucideIcon,
 } from 'lucide-react'; // prettier-ignore
 import { SOLAR_PLANETS, solarBody, solarMoons, spacePlace, spaceMissions, SPACE_MISSIONS, SOLAR_BODIES, learnFile } from '@sampledge/contracts'; // prettier-ignore
 import { webglSupport } from '@sampledge/game-boards/three';
 import { cn } from '@sampledge/ui';
+import { eclipseOf } from '@/lib/eclipses';
 import { distanceBetween, SKY_FROM, SKY_TO } from '@/lib/solar-sky';
 import {
   HideTool,
@@ -23,6 +24,7 @@ import {
 import { useKit } from '../kit';
 import { useMine } from '../me';
 import type { RoundAsk } from '../quiz';
+import { EclipseBar, EclipseFace, EclipsePanel, EYES, comingEclipses, eclipseDay, eclipseHour, eclipseName, eclipsePlace, eclipseWords, share } from './eclipses'; // prettier-ignore
 import type { SkyData, SpaceEngine, SpaceOptions, SpaceView } from './engine';
 import { MAPS_FROM, SOLAR_MAPS } from './maps';
 import { Orrery } from './orrery';
@@ -42,6 +44,7 @@ const SECTIONS = {
   moons: ['Moons', Moon],
   small: ['Asteroids & Comets', CircleDot],
   dwarfs: ['Dwarf Planets & Beyond', LayoutGrid],
+  eclipses: ['Eclipses', Eclipse],
   galaxy: ['Milky Way', Tornado],
   universe: ['Explore the Universe', Telescope],
   missions: ['Space Missions', Rocket],
@@ -118,7 +121,10 @@ const REACH: Record<string, number> = {
 /** Where a saved or shared id leads: a world, a place, `mission:…` or `fact:…`. */
 const spotOf = (id: string): Spot => {
   const [what, x = '', nth] = id.split(':');
+  if (what === 'section' && x in SECTIONS) return { section: x as Section, open: null, tab: 'overview' }; // prettier-ignore
   if (what === 'fact') return nth ? { ...spotOf(x), tab: 'facts' } : { section: 'discover', open: null, tab: 'overview' }; // prettier-ignore
+  if (what === 'solar' || what === 'lunar')
+    return { section: 'eclipses', open: id, tab: 'overview' };
   const open = what === 'mission' ? x : id;
   return { section: kindOf(open), open, tab: 'overview' };
 };
@@ -244,6 +250,10 @@ export default function SolarPage({ onBack, onRound, deep, quiz, start }: SolarP
     if (works === 'yes') engine.current?.inset(inset);
   }, [inset, works]);
 
+  const coming = React.useMemo(() => (section === 'eclipses' ? comingEclipses() : []), [section]);
+  const eclipse = React.useMemo(() => (section === 'eclipses' ? ((open && eclipseOf(open)) || coming[0]) : undefined), [section, open, coming]); // prettier-ignore
+  const eclipseId = eclipse?.id;
+
   // What the picture shows follows what is open.
   const lineup = section === 'compare' ? pair.join() : '';
   React.useEffect(() => {
@@ -251,6 +261,7 @@ export default function SolarPage({ onBack, onRound, deep, quiz, start }: SolarP
     if (!e || works !== 'yes') return;
     const place = open ? spacePlace(open) : undefined;
     if (lineup) return e.compare(lineup.split(','));
+    if (eclipseId) return e.view('eclipse', eclipseId);
     if (section === 'galaxy') return e.view(place?.model && place.model !== 'galaxy' ? 'model' : 'galaxy', place?.model); // prettier-ignore
     if (section === 'universe')
       return !place || place.model === 'universe' ? e.view('universe') : e.view('model', place.model ?? place.id); // prettier-ignore
@@ -262,7 +273,7 @@ export default function SolarPage({ onBack, onRound, deep, quiz, start }: SolarP
     const out = open ? REACH[open] : undefined;
     if (out) return e.reach(out);
     e.focus(open && solarBody(open) ? open : section === 'sun' ? 'sun' : null);
-  }, [section, open, lineup, works]);
+  }, [section, open, lineup, eclipseId, works]);
   React.useEffect(() => {
     if (works === 'yes' && open && solarBody(open)) engine.current?.focus(open, close ? 0.56 : 1);
     // Only when "Explore more" is pressed; opening is handled above.
@@ -356,13 +367,14 @@ export default function SolarPage({ onBack, onRound, deep, quiz, start }: SolarP
   const body = open ? solarBody(open) : section === 'sun' ? solarBody('sun') : undefined;
   const place = open ? spacePlace(open) : undefined;
   const [title] = SECTIONS[section];
-  const outside = section === 'galaxy' || section === 'universe' || (place?.at === 'small' && place.model !== 'system'); // prettier-ignore
-  const scale = section === 'compare' ? 'Sizes at one common scale' : section === 'galaxy' ? 'Model of our galaxy' : section === 'universe' ? (!place || place.model === 'universe' ? 'Each step is ten times farther' : 'Model, not a photo') : outside ? 'Model, not to scale' : look.real ? 'True to scale' : 'Overview: not to scale'; // prettier-ignore
+  const outside = section === 'eclipses' || section === 'galaxy' || section === 'universe' || (place?.at === 'small' && place.model !== 'system'); // prettier-ignore
+  const scale = section === 'eclipses' ? 'Real shadows, Moon drawn nearer' : section === 'compare' ? 'Sizes at one common scale' : section === 'galaxy' ? 'Model of our galaxy' : section === 'universe' ? (!place || place.model === 'universe' ? 'Each step is ten times farther' : 'Model, not a photo') : outside ? 'Model, not to scale' : look.real ? 'True to scale' : 'Overview: not to scale'; // prettier-ignore
 
   const words = () => {
     if (section === 'about') return <About light={flat} />;
     if (section === 'distance') return <DistancePanel value={distance} onChange={setDistance} />;
     if (section === 'compare') return <ComparePanel ids={pair} onChange={setPair} onBody={openAny} />; // prettier-ignore
+    if (eclipse) return <EclipsePanel list={coming} chosen={eclipse} onOpen={(id) => { tour.stop(); go('eclipses', id); }} />; // prettier-ignore
     if (section === 'discover') return <DiscoverPanel onOpen={openAny} />;
     if (section === 'quiz' && quiz) return <QuizPanel onRound={onRound} />;
     if (section === 'missions')
@@ -422,6 +434,17 @@ export default function SolarPage({ onBack, onRound, deep, quiz, start }: SolarP
     if (place) return { id: place.id, title: place.name, text: place.text, colour: place.colour, facts: [{ text: place.more, source: sourceOf(place.src).name }] };
     const mission = section === 'missions' ? spaceMissions(policy).find((m) => m.id === open) : undefined;
     if (mission) return { id: mission.id, title: mission.name, text: `${mission.agency} · ${mission.launch.slice(0, 4)}. ${mission.now}`, colour: mission.colour, facts: [] };
+    if (eclipse)
+      return {
+        id: eclipse.id, title: eclipseName(eclipse), text: eclipseDay(eclipse), colour: eclipse.kind === 'solar' ? '#ffb347' : '#ff7a4a',
+        art: <EclipseFace e={eclipse} ms={eclipse.peak} size={46} />,
+        stats: [
+          ['Your time', eclipseHour(eclipse.peak)],
+          [eclipse.kind === 'solar' ? 'Sun covered' : 'In full shadow', share(eclipse.covered)],
+          ...(eclipse.at ? [['Greatest at', eclipsePlace(eclipse.at)] as [string, string]] : []),
+        ],
+        facts: [{ text: eclipseWords(eclipse), source: 'Astronomy Engine, calculated' }, ...(eclipse.kind === 'solar' ? [{ text: EYES, source: 'NASA' }] : [])],
+      };
     if (section === 'galaxy') return { id: 'galaxy', title: 'Milky Way', text: 'Our galaxy from outside: a model, because nobody could photograph it from there.', colour: '#c9a4ff', facts: [] };
     if (section === 'universe') return { id: 'universe', title: 'The Universe', text: 'Every step outwards is ten times farther than the one before.', colour: '#48e0d0', facts: [] };
     return null;
@@ -552,6 +575,7 @@ export default function SolarPage({ onBack, onRound, deep, quiz, start }: SolarP
                 })}
               </nav>
             )}
+            {eclipse && !flat ? <EclipseBar key={eclipse.id} engine={engine} e={eclipse} /> : null}
             {inSpace ? (
               <div className="xp-glass flex max-w-full items-center gap-1 rounded-2xl p-1" role="group" aria-label="Time">
                 <Mini label={playing ? 'Stop the clock' : 'Start the clock'} onClick={() => play(!playing)} data-testid="solar-play">{playing ? <Pause aria-hidden /> : <Play aria-hidden />}</Mini>
@@ -612,6 +636,7 @@ function About({ light }: { light: boolean }) {
         <li>Where the planets, the Moon and Jupiter’s four large moons stand on the date shown.</li>
         <li>The tilt and turning of the planets, and which side is lit by the Sun.</li>
         <li>The stars and constellations in the sky behind them.</li>
+        <li>The days, hours and shadows of eclipses.</li>
         <li>The maps on the balls, unless a world’s page says that it is drawn.</li>
       </ul>
       <Head>Approximate</Head>

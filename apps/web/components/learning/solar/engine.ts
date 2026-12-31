@@ -6,6 +6,7 @@ import {
 import { ease, fit, gestures, layerCanvas } from '../map-engine';
 import { colour, createBall, createMaps, place, type Ball } from './balls';
 import { createDeep, type DeepView } from './deep';
+import { ECLIPSE_TURN, type EclipseClock } from './eclipse';
 import { NEAR_UNIT, REAL_UNIT, SQUEEZE, shownFar, shownMoon, shownPlace, shownSize } from './scale';
 import {
   BELT_FRAG, BELT_VERT, PATH_FRAG, PATH_VERT, SKY_FRAG, SKY_VERT, STAR_FRAG, STAR_VERT,
@@ -62,6 +63,9 @@ export interface SpaceEngine {
   reach(au: number): void;
   view(v: SpaceView, id?: string): void;
   compare(ids: string[]): void;
+  /** The eclipse on screen and its own clock; `moment` sets it and lets it run or rest. */
+  eclipse(): EclipseClock | null;
+  moment(ms: number, run: boolean): void;
   zoom(f: number): void;
   turn(dx: number, dy: number): void;
   pan(dx: number, dy: number): void;
@@ -360,7 +364,7 @@ export function createSpace(input: SpaceInput): SpaceEngine {
     return { line, wait: 2 + i * 4, t: 0, a: new THREE.Vector3(), d: new THREE.Vector3() };
   });
 
-  const deep = createDeep(stage.scene, { light, dots, still: input.still });
+  const deep = createDeep(stage.scene, { light, dots, still: input.still, maps });
 
   // ─── camera ───────────────────────────────────────────────────────────────
   let target: string | null = null;
@@ -548,7 +552,7 @@ export function createSpace(input: SpaceInput): SpaceEngine {
       const k = Math.exp(-3.2 * dt);
       spin = { x: spin.x * k, y: spin.y * k };
       if (Math.hypot(spin.x, spin.y) < 0.01) spin = null;
-    } else if (view !== 'system' && !input.still) turnTo += dt * 0.022;
+    } else if (view !== 'system' && view !== 'eclipse' && !input.still) turnTo += dt * 0.022;
     lift = Math.max(-1.45, Math.min(1.45, lift));
 
     const isSystem = view === 'system';
@@ -1005,9 +1009,18 @@ export function createSpace(input: SpaceInput): SpaceEngine {
               ? start.near
               : to * 2.2;
         lift = start.lift;
+        if (next === 'eclipse') turnTo = ECLIPSE_TURN;
         if (dist !== to)
-          flight = { t: 0, ms: next === 'galaxy' ? 4200 : 1800, from: [0, 0, 0], dist, to, turn: turnTo, lift, turnEnd: turnTo + 0.35, liftEnd: start.lift }; // prettier-ignore
+          flight = { t: 0, ms: next === 'galaxy' ? 4200 : 1800, from: [0, 0, 0], dist, to, turn: turnTo, lift, turnEnd: turnTo + (next === 'eclipse' ? 0 : 0.35), liftEnd: start.lift }; // prettier-ignore
       }
+      wake();
+    },
+    eclipse: () => (view === 'eclipse' ? deep.clock() : null),
+    moment(ms, run) {
+      const c = deep.clock();
+      if (!c) return;
+      c.ms = Math.max(c.from, Math.min(c.to, ms));
+      c.run = run;
       wake();
     },
     compare(ids) {

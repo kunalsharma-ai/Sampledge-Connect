@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { SOLAR_PLANETS } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
+import { Scene } from './cover';
 import { Backdrop, useKit } from './kit';
 import { Globe } from './solar/parts';
 import './live-preview.css';
@@ -18,9 +19,35 @@ const SHOWN = [
   { id: 'jupiter', size: 30, orbit: 240, seconds: 44 },
 ] as const;
 
-export function LivePreview({ kind, className }: { kind: 'world' | 'solar'; className?: string }) {
+export type PreviewKind = 'world' | 'earth' | 'solar' | 'galaxy' | 'spots' | 'facts' | 'labs';
+/** Where the lights of `spots` stand on the ball, in hundredths. */
+const SPOTS = [[30, 34], [52, 24], [66, 46], [42, 58], [24, 56], [58, 70]] as const; // prettier-ignore
+
+export function LivePreview({
+  kind,
+  colour = '#7bcfff',
+  view = 0,
+  className,
+}: {
+  kind: PreviewKind;
+  /** Of the lights on the Earth. */
+  colour?: string;
+  /** Another side of the Earth, nearer or farther, so cards beside each other differ. */
+  view?: number;
+  className?: string;
+}) {
   const { motion } = useKit();
   const turn = motion === 'full';
+  if (kind === 'facts' || kind === 'labs')
+    return (
+      <Scene
+        {...(kind === 'facts'
+          ? { hero: 'bulb', side: ['magnifier'], scene: 'rays', tone: 'gold' }
+          : { hero: 'headgears', side: ['target'], scene: 'cogs', tone: 'wine' })}
+        sizes="260px"
+        className={cn('cv-slow cv-lift !absolute inset-0 -z-20', className)}
+      />
+    );
   return (
     <span
       aria-hidden
@@ -28,9 +55,31 @@ export function LivePreview({ kind, className }: { kind: 'world' | 'solar'; clas
       className={cn('live absolute inset-0 -z-20 overflow-hidden bg-[#040818]', className)}
     >
       <Backdrop kind="stars" />
-      {kind === 'world' ? (
-        <span className="live-earth">
+      {kind === 'galaxy' ? (
+        <span className="live-galaxy">
+          <i />
+          <i />
+          <b />
+        </span>
+      ) : kind !== 'solar' ? (
+        <span
+          className={cn('live-earth', kind === 'earth' && 'live-air')}
+          data-near={(kind === 'spots' && view % 3) || undefined}
+          style={{ '--turn': `${-view * 5.3}s` } as React.CSSProperties}
+        >
           <Globe id="earth" size={190} turn={turn} />
+          {kind === 'earth' ? <span className="live-night" /> : null}
+          {kind === 'spots'
+            ? SPOTS.map(([x, y], i) => (
+                <span
+                  key={i}
+                  className="live-spot"
+                  style={
+                    { left: `${x}%`, top: `${y}%`, '--c': colour, animationDelay: `${-i * 0.6}s` } as React.CSSProperties // prettier-ignore
+                  }
+                />
+              ))
+            : null}
         </span>
       ) : (
         <span className="live-system">

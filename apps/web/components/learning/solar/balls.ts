@@ -1,6 +1,7 @@
 import { SOLAR_RINGS, learnFile, solarBody } from '@sampledge/contracts';
 import { THREE } from '@sampledge/game-boards/three';
 import type { Axis, Vec } from '@/lib/solar-sky';
+import type { Shade } from './eclipse';
 import { SOLAR_MAPS } from './maps';
 import {
   BALL_FRAG, BALL_VERT, CORONA_FRAG, CORONA_VERT, HALO_FRAG, LOOP_FRAG, LOOP_VERT, RING_FRAG,
@@ -145,7 +146,8 @@ export interface Ball {
 
 const place = (v: Vec) => new THREE.Vector3(v[0], v[2], -v[1]);
 
-export function createBall(id: string, maps: Maps, light: boolean): Ball {
+/** `shade`: something may stand before the Sun (eclipse.ts). */
+export function createBall(id: string, maps: Maps, light: boolean, shade?: Shade): Ball {
   const b = solarBody(id)!;
   const style = STYLE[id] ?? {};
   const group = new THREE.Group();
@@ -155,7 +157,11 @@ export function createBall(id: string, maps: Maps, light: boolean): Ball {
   const sun = { value: new THREE.Vector3(1, 0, 0) };
   const centre = { value: new THREE.Vector3() };
   const pole = { value: new THREE.Vector3(0, 1, 0) };
-  const defines = { OCTAVES: light ? 3 : 5, ...(light ? { LOW: '' } : {}) };
+  const defines = {
+    OCTAVES: light ? 3 : 5,
+    ...(light ? { LOW: '' } : {}),
+    ...(shade ? { ECLIPSE: '' } : {}),
+  };
   const off = () => ({ value: empty() as THREE.Texture });
   const rings = SOLAR_RINGS[id];
   const strip = rings ? { value: ringStrip(id) as THREE.Texture } : null;
@@ -184,7 +190,7 @@ export function createBall(id: string, maps: Maps, light: boolean): Ball {
             hasClouds: { value: id === 'earth' ? 1 : 0 }, hasRing: { value: id === 'saturn' ? 1 : 0 },
             flow: { value: light && !(id in VEILED) ? 0 : (style.flow ?? 0) }, dust: { value: light ? 0 : (style.dust ?? 0) },
             bump: { value: light ? 0 : (style.bump ?? (b.kind === 'moon' && !(id in VEILED) ? 1.4 : 0)) },
-            fill: { value: 0.035 }, gain: { value: style.gain ?? 1 },
+            fill: { value: 0.035 }, gain: { value: style.gain ?? 1 }, ...shade,
           },
         }, // prettier-ignore
   );
