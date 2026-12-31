@@ -164,7 +164,7 @@ function Tab({
 }
 
 /**
- * The app switch of a direct chat (docs/app-chats.md), as on the web: SampConnect, the Samp apps that person uses, then
+ * The app switch of a direct chat (docs/app-chats.md), as on the web: SampConnect, the Samp apps you both have an account in, then
  * the Social side. The chosen tab opens to its logo and name on the app's colour.
  */
 export function ChatDock({
