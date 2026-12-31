@@ -26,6 +26,7 @@ import { LearnBooksService, bookFind } from './books.service.js';
 const DAY = 86_400_000;
 const TICK_MS = 5000;
 const REST_MS = 60_000;
+const ILLUSTRATE_MS = 2000;
 const LOCK = 'learn:books:lock';
 const LOCK_MS = 5 * 60_000;
 const TRIES = 4;
@@ -130,8 +131,13 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
     if (await this.seedWorld()) return true;
     if (await this.shipped()) return true;
     if (await this.seed()) return true;
+    await this.illustrate();
+    // Texts and drawings take turns: with a thousand texts to come, or a source that can't be
+    // reached, the books that are here already would wait for hours, or days, for theirs.
+    this.drawingsTurn = !this.drawingsTurn;
+    if (this.drawingsTurn && (await this.drawings())) return true;
     if (await this.fetchNext()) return true;
-    if (await this.pictures()) return true;
+    if (!this.drawingsTurn && (await this.drawings())) return true;
     const d = await this.c.settings.findOne({ _id: 'books' }, { projection: { lastRunAt: 1 } });
     if (!d?.lastRunAt || Date.now() - d.lastRunAt.getTime() > 7 * DAY) {
       await this.tidy();
@@ -384,9 +390,14 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
     }
     return true;
   }
-  /** Pictures for the books that are here: one small step, and the source is asked for one thing. */
-  async pictures(): Promise<boolean> {
-    if (await this.art.illustrate()) return true;
+  private drawingsTurn = false;
+  /** Our own photographs need no source, so many books get theirs in one step. */
+  async illustrate(): Promise<void> {
+    for (const until = Date.now() + ILLUSTRATE_MS; Date.now() < until;)
+      if (!(await this.art.illustrate())) return;
+  }
+  /** The drawings of the printed books: one small step, and the source is asked for one thing. */
+  async drawings(): Promise<boolean> {
     if (await this.art.fetchOne()) return true;
     return this.redrawNext();
   }
@@ -394,7 +405,7 @@ export class LearnBookImport implements OnModuleInit, OnApplicationShutdown {
   async redrawNext(): Promise<boolean> {
     const d = await this.c.books.findOne(
       { _id: /^pg-/, 'parts.0': { $exists: true }, drawn: { $ne: true }, hash: { $exists: false }, state: { $nin: ['removed', 'failed'] } }, // prettier-ignore
-      { sort: { featured: -1, readers: -1, rank: 1 } },
+      { sort: { readers: -1, featured: -1, rank: 1 } },
     );
     if (!d) return false;
     try {

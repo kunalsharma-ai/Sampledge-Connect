@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Binary } from 'mongodb';
 import {
   LEARN_LICENCES,
@@ -23,6 +23,8 @@ import { pictureOf } from './library-file.js';
 const SHARED = 'photos';
 const GUTENBERG_LICENCE = 'Public domain';
 const FETCH_TRIES = 3;
+/** A chapter never waits longer than this for its pictures; the next one has them. */
+const LAY_MS = 2000;
 
 const forTeam = ({ hand: _h, ...p }: PartArt): LibraryPicture => p;
 /**
@@ -32,10 +34,13 @@ const forTeam = ({ hand: _h, ...p }: PartArt): LibraryPicture => p;
  */
 @Injectable()
 export class LearnBookArtService {
+  private readonly log = new Logger('LearnBooks');
   constructor(
     private readonly db: TenantDb,
     private readonly books: LearnBooksService,
-  ) {}
+  ) {
+    books.lay = (b) => this.lay(b);
+  }
   private get c() {
     return this.db.learning;
   }
@@ -157,6 +162,33 @@ export class LearnBookArtService {
       { sort: { featured: -1, readers: -1, rank: 1 } },
     );
     if (!b) return false;
+    await this.illustrateOne(b, list);
+    return true;
+  }
+  /** `illustrate` for one book, now: somebody is opening it, or its text has just come. */
+  async lay(b: Pick<LearnBookDoc, '_id' | 'art' | 'pages'>): Promise<void> {
+    if (b.pages?.length || (this.list && b.art === this.list.version)) return;
+    let job = this.laying.get(b._id);
+    if (!job) {
+      job = this.layOne(b._id)
+        .catch((e: unknown) =>
+          this.log.warn(`No pictures for ${b._id}: ${e instanceof Error ? e.message : String(e)}`),
+        ) // prettier-ignore
+        .finally(() => this.laying.delete(b._id));
+      this.laying.set(b._id, job);
+    }
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([job, new Promise<void>((ok) => (timer = setTimeout(ok, LAY_MS)))]);
+    clearTimeout(timer);
+  }
+  private readonly laying = new Map<string, Promise<void>>();
+  private async layOne(id: string) {
+    const list = await this.photos();
+    if (!list) return;
+    const b = await this.c.books.findOne({ _id: id, 'parts.0': { $exists: true }, art: { $ne: list.version } }); // prettier-ignore
+    if (b) await this.illustrateOne(b, list);
+  }
+  private async illustrateOne(b: LearnBookDoc, list: NamedPhotos) {
     const parts = await this.c.bookParts.find({ book: b._id }, { sort: { n: 1 } }).toArray();
     // What the list chose before is chosen again; what the team touched stays as they left it.
     const kept = parts.map((p) => ({ n: p.n, blocks: p.blocks, art: (p.art ?? []).filter((a) => a.kind !== 'photo' || a.hand) })); // prettier-ignore
@@ -168,7 +200,6 @@ export class LearnBookArtService {
         await this.c.bookParts.updateOne({ book: b._id, n: p.n }, art.length ? { $set: { art } } : { $unset: { art: '' } }); // prettier-ignore
     }
     await this.c.books.updateOne({ _id: b._id }, { $set: { art: list.version } });
-    return true;
   }
 
   // ─── the team ─────────────────────────────────────────────────────────────
