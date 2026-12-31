@@ -500,5 +500,3 @@ export function moveTextProblem(move: unknown): string | null {
   return null;
 }
 
-/** The section of the app a game belongs to. */
-export const sectionOfGame = (id: string): 'games' | 'brain' => (brainGame(id) ? 'brain' : 'games');

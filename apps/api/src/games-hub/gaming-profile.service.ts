@@ -5,9 +5,12 @@ import {
   MatchLogQuerySchema,
   PlayerCardPrefsSchema,
   availablePoints,
-  outcomeOf,
   rankFor,
+  BRAIN_SECTION,
+  outcomeOf,
+  peopleRecord,
   sectionOfGame,
+  todayIn,
   winRateOfMatches,
   type GamingNameCheck,
   type GamingProfile,
@@ -39,7 +42,11 @@ const RECENT = 10;
 const BEST_BADGES = 3;
 /** Results looked at for the runs of wins. */
 const RUN_ROWS = 5000;
-const BRAIN = /^brain-/;
+/** Matches against people counted for the record: far more than anybody has. */
+const MATCH_ROWS = 20_000;
+const BRAIN = BRAIN_SECTION;
+/** Rows that are no match against people. */
+const ALONE = ['solo', 'computer', 'daily'] as const;
 
 /**
  * The gaming profile (docs/multiplayer.md → Gaming profile): what somebody did in games, by player
@@ -79,7 +86,8 @@ export class GamingProfileService {
       t.game_scores.findOne({ userId: ctx.userId }, { sort: { at: 1 }, projection: { at: 1 } }),
       t.game_prefs.findOne({ userId: ctx.userId }, { projection: { gamerName: 1 } }),
     ]);
-    const [games, brain, name] = await Promise.all([
+    const [practice, games, brain, name] = await Promise.all([
+      this.practice(ctx),
       this.section(ctx, me, 'games'),
       this.section(ctx, me, 'brain'),
       this.identities.state(who, prefs?.gamerName ?? null),
@@ -93,6 +101,7 @@ export class GamingProfileService {
       ranks,
       games,
       brain,
+      practice,
       people: {
         played: completed,
         wins,
@@ -108,6 +117,25 @@ export class GamingProfileService {
     };
   }
 
+  /** Days with a Brain Arena round, by the person's own calendar. */
+  private async practice(ctx: TenantContext): Promise<MyGamingProfile['practice']> {
+    const timezone = await this.streaks.tzFor(ctx.tenantId, ctx.userId);
+    const rows = await this.db
+      .for(ctx.tenantId)
+      .game_scores.aggregate<{ _id: string }>([
+        { $match: { userId: ctx.userId, game: { $regex: BRAIN } } },
+        { $group: { _id: { $dateToString: { date: '$at', format: '%Y-%m-%d', timezone } } } },
+      ])
+      .toArray();
+    const days = new Set(rows.map((r) => r._id));
+    const back = (n: number) => todayIn(timezone, new Date(Date.now() - n * 86_400_000));
+    // Today still open doesn't end it.
+    let i = days.has(back(0)) ? 0 : 1;
+    const from = i;
+    while (days.has(back(i))) i++;
+    return { streak: i - from, days: days.size };
+  }
+
   private async section(
     ctx: TenantContext,
     me: MyGames,
@@ -117,7 +145,17 @@ export class GamingProfileService {
     const game = which === 'brain' ? { $regex: BRAIN } : { $not: BRAIN };
     const mine = me.stats.perGame.filter((g) => sectionOfGame(g.game) === which);
     const add = (f: (g: (typeof mine)[number]) => number) => mine.reduce((a, g) => a + f(g), 0);
-    const [rows, best, ratings, place, hidden] = await Promise.all([
+    const [met, rows, best, ratings, place, hidden] = await Promise.all([
+      t.game_scores
+        .find(
+          { userId: ctx.userId, game, mode: { $nin: [...ALONE] } },
+          {
+            sort: { at: -1 },
+            limit: MATCH_ROWS,
+            projection: { won: 1, draw: 1, lost: 1, outcome: 1 },
+          },
+        )
+        .toArray(),
       t.game_scores
         .find(
           { userId: ctx.userId, game },
@@ -146,6 +184,7 @@ export class GamingProfileService {
     const losses = add((g) => g.losses);
     const rated = new Map(ratings.map((r) => [r.game, r.rating]));
     return {
+      people: peopleRecord(met.map(outcomeOf)),
       played: add((g) => g.completed),
       wins,
       losses,
