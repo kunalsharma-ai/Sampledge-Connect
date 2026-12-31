@@ -130,6 +130,7 @@ export type ModuleId =
   | 'reading'
   | 'my-notes'
   | 'learning'
+  | 'languages'
   | 'profile'
   | 'scan-profile'
   | 'insights'
@@ -533,6 +534,13 @@ export const MODULES: ModuleDef[] = [
   { id: 'reading', label: 'Knowledge Hub', icon: BookOpenText, built: true, group: 'My Library' },
   { id: 'my-notes', label: 'My Notes', icon: NotebookPen, built: true, group: 'My Library' },
   { id: 'learning', label: 'Discovery Hub', icon: Earth, built: true, group: 'My Library' },
+  {
+    id: 'languages',
+    label: 'Language Universe',
+    icon: Languages,
+    built: true,
+    group: 'My Library',
+  },
   // Your Voice (docs/your-voice.md): feedback, questions, ideas and their answers.
   { id: 'voice', label: 'Your Voice', icon: MessageSquareHeart, built: true },
   // Work's own figures (docs/analytics.md): on the Work side only, never in Connect's Insights.
@@ -638,6 +646,13 @@ export const NETWORK_MODULES: ModuleDef[] = [
   { id: 'reading', label: 'Knowledge Hub', icon: BookOpenText, built: true, group: 'My Library' },
   { id: 'my-notes', label: 'My Notes', icon: NotebookPen, built: true, group: 'My Library' },
   { id: 'learning', label: 'Discovery Hub', icon: Earth, built: true, group: 'My Library' },
+  {
+    id: 'languages',
+    label: 'Language Universe',
+    icon: Languages,
+    built: true,
+    group: 'My Library',
+  },
   { id: 'voice', label: 'Your Voice', icon: MessageSquareHeart, built: true },
   {
     id: 'content',
@@ -778,6 +793,7 @@ export function accountOf(id: ModuleId): 'work' | 'network' | 'current' {
       'reading',
       'my-notes',
       'learning',
+      'languages',
       'streaks',
       'rankings',
       'journey',
@@ -851,6 +867,7 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
   'reading',
   'my-notes',
   'learning',
+  'languages',
 ];
 
 /**

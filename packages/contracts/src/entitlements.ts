@@ -982,9 +982,10 @@ export const BUILT_IN_FEATURES: readonly FeatureDefinition[] = [
   }),
   f({
     key: 'learning.hub',
-    label: 'My Library: Knowledge Hub and Discovery Hub',
+    label: 'My Library: Knowledge Hub, Discovery Hub and Language Universe',
     category: 'social',
-    description: 'Daily news and free e-books; every country, space, subjects and facts to explore',
+    description:
+      'Daily news and free e-books; every country, space, subjects and facts; language courses',
     audiences: BOTH,
   }),
   f({

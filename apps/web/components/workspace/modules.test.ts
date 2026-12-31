@@ -62,6 +62,7 @@ describe('Work | Social menu (docs/navigation.md)', () => {
       'reading',
       'my-notes',
       'learning',
+      'languages',
     ]);
   });
 

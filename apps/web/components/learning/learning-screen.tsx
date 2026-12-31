@@ -58,6 +58,10 @@ import { ReadPage, SessionPage, SubjectPage, subjectOf } from './subjects';
 import { TopicList, WorldClockPage } from './topics';
 import type { MapStyle } from './world-map';
 
+/** Its own download: only people who learn a language pay for it. */
+const LanguageUniverse = React.lazy(() =>
+  import('./languages/universe').then((m) => ({ default: m.LanguageUniverse })),
+);
 /** Its own download: only people who open space pay for it. */
 const SolarPage = React.lazy(() => import('./solar/solar-page'));
 
@@ -89,11 +93,11 @@ const VIEWS: View['at'][] = [
 /** Pages of the Knowledge Hub; `own` and `article` belong to both. */
 const READING: View['at'][] = ['home', 'news', 'story', 'books', 'book', 'collection', 'reader', 'reading', 'own', 'article']; // prettier-ignore
 /** My Notes is a section of its own, with the Knowledge Hub's books behind it. */
-export type LibraryId = LearnHubId | 'notes';
+export type LibraryId = LearnHubId | 'notes' | 'languages';
 const views = (hub: LibraryId) => (hub === 'discovery' ? VIEWS : READING);
 const KEEP = { knowledge: 'sc.learn.reading', notes: 'sc.learn.notes', discovery: 'sc.learn.view' };
-const keep = (hub: LibraryId) => KEEP[hub];
-const kept = (hub: LibraryId): View => {
+const keep = (hub: Exclude<LibraryId, 'languages'>) => KEEP[hub];
+const kept = (hub: Exclude<LibraryId, 'languages'>): View => {
   try {
     const v = JSON.parse(sessionStorage.getItem(keep(hub)) ?? 'null') as View | null;
     if (v && views(hub).includes(v.at)) return v;
@@ -123,7 +127,15 @@ export function LearningScreen(p: ScreenProps) {
   return (
     <KitRoot policy={desk.policy}>
       <LearnMine call={p.call}>
-        <Hub {...p} {...desk} />
+        {p.hub === 'languages' ? (
+          <React.Suspense
+            fallback={<StateView state="loading" title="Opening Language Universe…" />}
+          >
+            <LanguageUniverse onLeave={p.onLeave} />
+          </React.Suspense>
+        ) : (
+          <Hub {...p} {...desk} hub={p.hub} />
+        )}
       </LearnMine>
     </KitRoot>
   );
@@ -134,7 +146,7 @@ interface DeskProps {
   trending: LearnTrend[];
   seen: (topic: string) => void;
 }
-function Hub(p: ScreenProps & DeskProps) {
+function Hub(p: ScreenProps & DeskProps & { hub: Exclude<LibraryId, 'languages'> }) {
   const [trail, setTrail] = React.useState<View[]>(() => [kept(p.hub)]);
   const view = trail.at(-1)!;
   const { data: countries, error, retry } = useLoaded(loadCountries);

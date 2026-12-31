@@ -21,6 +21,7 @@ const HUBS = {
   knowledge: { name: 'Knowledge Hub', icon: 'book' },
   notes: { name: 'My Notes', icon: 'bookmarks' },
   discovery: { name: 'Discovery Hub', icon: 'earth' },
+  languages: { name: 'Language Universe', icon: 'language' },
 } as const;
 
 /**
@@ -30,7 +31,8 @@ const HUBS = {
  */
 function LearningHub() {
   const asked = useLocalSearchParams<{ hub?: string }>().hub;
-  const hub = asked === 'knowledge' || asked === 'notes' ? asked : 'discovery';
+  const hub =
+    asked === 'knowledge' || asked === 'notes' || asked === 'languages' ? asked : 'discovery';
   const { name, icon } = HUBS[hub];
   const web = useRef<ElementRef<typeof WebView>>(null);
   const { theme } = useTheme();

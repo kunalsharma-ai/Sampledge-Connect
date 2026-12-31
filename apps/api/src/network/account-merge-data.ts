@@ -130,6 +130,11 @@ export const MERGE_SKIPS: ReadonlySet<string> = new Set([
   'learn_own_news_pics',
   'learn_seen',
   'learn_settings',
+  'lu_entries',
+  'lu_languages',
+  'lu_settings',
+  'lu_audio',
+  'lu_log',
   'voice_settings',
   // Made again from the messages when needed.
   'ai_embeddings',
@@ -393,6 +398,23 @@ export const MERGE_TOGETHER: Readonly<
     tally: sums(a.tally, b.tally),
     days: sums(a.days, b.days),
   }),
+  // XP is counted once per lesson, so what both finished is not added twice.
+  lu_me: (a, b) => {
+    const langs = new Map(
+      [...((b.langs as Document[]) ?? []), ...((a.langs as Document[]) ?? [])].map((l) => [
+        l.lang,
+        l,
+      ]),
+    );
+    return {
+      ...most(a, b, ['xp', 'heard']),
+      done: both(a.done, b.done),
+      placed: both(a.placed, b.placed),
+      langs: [...langs.values()],
+      votes: [...new Set([...((a.votes as []) ?? []), ...((b.votes as []) ?? [])])],
+      badges: [...new Set([...((a.badges as []) ?? []), ...((b.badges as []) ?? [])])],
+    };
+  },
   game_ratings: (a, b) => most(a, b, ['rating']),
   // The higher rank stays, and the best one ever reached. The Player ID and the gaming name
   // (gaming_identities) are the kept account's own.
