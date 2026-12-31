@@ -72,6 +72,12 @@ export const HUB_CATEGORIES: Record<'work' | 'social' | 'business', readonly Hub
       keys: ['business-inbox', 'chatbot', 'webchat', 'crm', 'business-profile'],
     },
     {
+      id: 'sell',
+      title: 'Sell',
+      hint: 'Your shop and the orders from it',
+      keys: ['orders', 'catalog'],
+    },
+    {
       id: 'reach',
       title: 'Reach out',
       hint: 'Campaigns, broadcasts and automation',

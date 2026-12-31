@@ -24,6 +24,7 @@ import {
 } from '@sampledge/ui';
 import { useBusinessChange } from '@/lib/business';
 import { supportError, useSupportApi } from '@/lib/support';
+import { wordsOn } from '@/lib/words-on';
 import { selectClass } from './chatbot-screen';
 
 const COLORS = ['#0F6B4F', '#1D4ED8', '#7C3AED', '#BE123C', '#C2410C', '#0F172A'];
@@ -33,14 +34,6 @@ const DETAILS: Record<WebchatDetails, string> = {
   required: 'Ask before the team answers',
 };
 const settingsOf = (w: WebchatWidget): WebchatSettings => WebchatSettingsSchema.parse(w);
-/** White or black words, whichever reads better on the colour. */
-const wordsOn = (hex: string) => {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.36 ? '#111827' : '#ffffff';
-};
 
 /** Business → Website Chat (docs/website-chat.md): the chat button for the business's websites. */
 export function WebchatScreen({ onOpenChatbots }: { onOpenChatbots?: () => void }) {

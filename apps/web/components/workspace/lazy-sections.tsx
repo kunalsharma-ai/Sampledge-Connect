@@ -162,6 +162,14 @@ export const WebchatScreen = dynamic(
   () => import('@/components/business/webchat-screen').then((m) => m.WebchatScreen),
   { loading },
 );
+export const CatalogScreen = dynamic(
+  () => import('@/components/business/catalog-screen').then((m) => m.CatalogScreen),
+  { loading },
+);
+export const OrdersScreen = dynamic(
+  () => import('@/components/business/orders-screen').then((m) => m.OrdersScreen),
+  { loading },
+);
 export const CampaignsScreen = dynamic(
   () => import('@/components/business/campaigns-screen').then((m) => m.CampaignsScreen),
   { loading },

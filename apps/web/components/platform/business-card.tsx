@@ -21,6 +21,8 @@ type Draft = {
   webChatsPerDay: number | null;
   maxWorkflows: number | null;
   webhooks: boolean;
+  maxProducts: number | null;
+  onlinePayments: boolean;
 };
 const draftOf = (v: ConsoleBusinessView): Draft => ({
   enabled: v.enabled,
@@ -33,6 +35,8 @@ const draftOf = (v: ConsoleBusinessView): Draft => ({
   webChatsPerDay: v.webChatsPerDay,
   maxWorkflows: v.maxWorkflows,
   webhooks: v.webhooks,
+  maxProducts: v.maxProducts,
+  onlinePayments: v.onlinePayments,
 });
 
 /**
@@ -234,6 +238,7 @@ export function WorkspaceBusinessCard({
                 'Workflows on at once',
                 'Automation. Those already on keep running.',
               ],
+              ['maxProducts', 'Products and services', 'In their catalogue.'],
             ] as const
           ).map(([key, label, hint]) => (
             <Field
@@ -277,6 +282,23 @@ export function WorkspaceBusinessCard({
             <span className="block text-meta text-text-subtle">
               Automation can send what happened to the business’s own web address (webhook). Turning
               it off stops it at once, also in workflows that are on.
+            </span>
+          </span>
+        </label>
+
+        <label className="flex items-start gap-3">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 accent-[var(--color-accent)]"
+            disabled={!canEdit || !draft.enabled}
+            checked={draft.onlinePayments}
+            onChange={(e) => setDraft({ ...draft, onlinePayments: e.target.checked })}
+          />
+          <span>
+            <span className="block text-label text-text">Their shop may take payments online</span>
+            <span className="block text-meta text-text-subtle">
+              Into the business’s own Razorpay or Stripe account. Turning it off stops new payment
+              pages; one that is open can still be paid.
             </span>
           </span>
         </label>

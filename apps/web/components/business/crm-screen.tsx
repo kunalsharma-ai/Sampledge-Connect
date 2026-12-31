@@ -58,6 +58,7 @@ import {
   PersonLink,
 } from '@sampledge/ui';
 import { money, totals, useBusinessApi, useBusinessChange, type BusinessApi } from '@/lib/business';
+import { ContactOrders } from './shop-parts';
 import { CrmReports, DuplicatesDialog, LostDialog } from './crm-reports';
 import { avatarUrl } from '@/components/workspace/helpers';
 
@@ -98,11 +99,15 @@ const isOverdue = (iso: string | null) => !!iso && new Date(iso).getTime() < Dat
 export function CrmScreen({
   me,
   focusContactId,
+  showOrders,
+  onOpenOrder,
   onFocusHandled,
 }: {
   me: string;
   /** Open this contact (e.g. from Business Inbox). */
   focusContactId?: string | null;
+  showOrders?: boolean;
+  onOpenOrder?: (orderId: string) => void;
   onFocusHandled?: () => void;
 }) {
   const api = useBusinessApi();
@@ -264,6 +269,7 @@ export function CrmScreen({
           onOpenDeal={(id) => setDealId(id)}
           onOpenContact={setContactId}
           onNewDeal={(cid) => setNewDeal({ contactId: cid })}
+          onOpenOrder={showOrders ? onOpenOrder : undefined}
           onChanged={refresh}
         />
       ) : null}
@@ -1079,6 +1085,7 @@ function ContactDrawer({
   onOpenDeal,
   onOpenContact,
   onNewDeal,
+  onOpenOrder,
   onChanged,
 }: {
   api: BusinessApi;
@@ -1089,6 +1096,7 @@ function ContactDrawer({
   onOpenDeal: (id: string) => void;
   onOpenContact: (id: string) => void;
   onNewDeal: (contactId: string) => void;
+  onOpenOrder?: (orderId: string) => void;
   onChanged: () => void;
 }) {
   const { toast } = useToast();
@@ -1276,6 +1284,7 @@ function ContactDrawer({
               <p className="text-meta text-text-subtle">No deals yet.</p>
             )}
           </section>
+          {onOpenOrder ? <ContactOrders contactId={c.id} onOpen={onOpenOrder} /> : null}
           <Timeline
             api={api}
             activities={c.activities}

@@ -124,21 +124,22 @@ export const BUSINESS_MODULES: readonly BusinessModuleInfo[] = [
   },
   {
     key: 'catalog',
-    label: 'Product & Service Catalog',
+    label: 'Catalogue & Shop',
     feature: 'business.catalog',
     group: 'operations',
-    description: 'Products, services, prices and enquiries',
-    built: false,
-    phase: 3,
+    description:
+      'Products and services with prices and stock, on a shop page anybody can open and share',
+    built: true,
+    phase: 2,
   },
   {
     key: 'orders',
-    label: 'Orders & Payments',
+    label: 'Orders',
     feature: 'business.orders',
     group: 'operations',
-    description: 'Orders, invoices and payment status',
-    built: false,
-    phase: 4,
+    description: 'Orders from the shop or the team: status, payments, invoices, returns',
+    built: true,
+    phase: 2,
   },
   {
     key: 'support',
@@ -222,6 +223,10 @@ export const ConsoleBusinessSchema = z.object({
   maxWorkflows: z.number().int().min(0).max(1000).nullable().optional(),
   /** Workflows may send what happened to addresses of the business (webhooks). */
   webhooks: z.boolean().optional(),
+  /** Products and services in the catalogue. null = no limit. */
+  maxProducts: z.number().int().min(0).max(100_000).nullable().optional(),
+  /** The shop may take payments online, through the business's own Razorpay or Stripe. */
+  onlinePayments: z.boolean().optional(),
 });
 export type ConsoleBusinessInput = z.input<typeof ConsoleBusinessSchema>;
 export interface ConsoleBusinessView extends Required<z.output<typeof ConsoleBusinessSchema>> {
@@ -384,6 +389,7 @@ export const LEAD_SOURCES = [
   'phone',
   'email',
   'partner',
+  'shop',
   'manual',
   'other',
 ] as const;
@@ -398,6 +404,7 @@ export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
   phone: 'Phone call',
   email: 'Email',
   partner: 'Partner',
+  shop: 'Shop',
   manual: 'Added by hand',
   other: 'Other',
 };
@@ -922,6 +929,8 @@ export interface BusinessChangedEvent {
     | 'campaigns'
     | 'links'
     | 'chatbots'
-    | 'webchat';
+    | 'webchat'
+    | 'shop'
+    | 'orders';
   id?: string;
 }

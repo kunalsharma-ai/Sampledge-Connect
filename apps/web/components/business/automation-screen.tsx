@@ -46,6 +46,8 @@ import {
   LEAD_SOURCES,
   LEAD_SOURCE_LABELS,
   LIFECYCLE_LABELS,
+  ORDER_STATUSES,
+  ORDER_STATUS_LABELS,
   LIFECYCLE_STAGES,
   REENTRY,
   REENTRY_LABELS,
@@ -179,6 +181,7 @@ const TRIGGER_GROUPS: { label: string; types: WorkflowTrigger['type'][] }[] = [
     label: 'Broadcasts',
     types: ['message_sent', 'link_clicked', 'answered', 'finished', 'replied', 'unsubscribed'],
   },
+  { label: 'Orders', types: ['order_placed', 'order_status', 'order_paid'] },
   { label: 'SampConnect', types: ['joined', 'connected'] },
   { label: 'Date or by hand', types: ['date', 'yearly_date', 'manual'] },
 ];
@@ -946,6 +949,24 @@ function TriggerCard({
                 </button>
               ))}
             </div>
+          </Field>
+        ) : t.type === 'order_status' ? (
+          <Field label="When it is" htmlFor="wf-order">
+            <select
+              id="wf-order"
+              className={selectCls}
+              value={t.orderStatus ?? ''}
+              onChange={(e) =>
+                setT({ orderStatus: (e.target.value || null) as WorkflowTrigger['orderStatus'] })
+              }
+            >
+              <option value="">Any step</option>
+              {ORDER_STATUSES.filter((x) => x !== 'new').map((x) => (
+                <option key={x} value={x}>
+                  {ORDER_STATUS_LABELS[x]}
+                </option>
+              ))}
+            </select>
           </Field>
         ) : t.type === 'lifecycle_changed' ? (
           <Field label="Becomes" htmlFor="wf-lc">

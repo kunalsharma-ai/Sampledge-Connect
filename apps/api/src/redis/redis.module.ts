@@ -63,6 +63,10 @@ const POLICIES = {
   webchat_new_ip: { points: 20, duration: 3600 },
   webchat_send: { points: 20, duration: 60 },
   webchat_poll: { points: 90, duration: 60 },
+  /** Shop pages (docs/shop.md): looking, orders placed, and what a customer does with an order. */
+  shop_open: { points: 240, duration: 60 },
+  shop_order: { points: 15, duration: 3600 },
+  shop_order_do: { points: 30, duration: 60 },
   /** Public booking: confirmed bookings per IP. */
   booking_create: { points: 10, duration: 3600 },
   /** Public booking form: files attached per IP. */

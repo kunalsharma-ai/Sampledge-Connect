@@ -72,6 +72,7 @@ export function ClientInboxScreen({
   directory,
   role,
   onOpenCrmContact,
+  canShareProducts,
   focusId,
   onFocusHandled,
 }: {
@@ -80,6 +81,8 @@ export function ClientInboxScreen({
   role: string;
   /** Business side with the CRM module: link customers to CRM contacts. */
   onOpenCrmContact?: (contactId: string) => void;
+  /** The person has the Catalogue: products can go into a reply. */
+  canShareProducts?: boolean;
   /** Opened from a notification. */
   focusId?: string | null;
   onFocusHandled?: () => void;
@@ -402,6 +405,7 @@ export function ClientInboxScreen({
                   void data.refresh()
                 )}
                 onBack={() => setActiveId(null)}
+                canShareProducts={canShareProducts}
                 onAssignToMe={() =>
                   void data.queueUpdate(detail.conversation.conversationId, { assigneeId: me })
                 }

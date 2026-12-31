@@ -79,6 +79,8 @@ import {
   Earth,
   LibraryBig,
   Vault,
+  PackageCheck,
+  ShoppingBag,
 } from 'lucide-react';
 
 export type ModuleId =
@@ -158,6 +160,8 @@ export type ModuleId =
   | 'campaigns'
   | 'chatbot'
   | 'webchat'
+  | 'catalog'
+  | 'orders'
   | 'business-profile'
   | 'business-access'
   | 'call-records'
@@ -519,6 +523,14 @@ export const MODULES: ModuleDef[] = [
   { id: 'campaigns', label: 'Campaigns', icon: Target, built: true, business: 'campaigns' },
   { id: 'chatbot', label: 'Chatbot', icon: Bot, built: true, business: 'chatbot' },
   { id: 'webchat', label: 'Website Chat', icon: Globe, built: true, business: 'webchat' },
+  {
+    id: 'catalog',
+    label: 'Catalogue & Shop',
+    icon: ShoppingBag,
+    built: true,
+    business: 'catalog',
+  },
+  { id: 'orders', label: 'Orders', icon: PackageCheck, built: true, business: 'orders' },
   {
     id: 'business-profile',
     label: 'Business profile',
@@ -902,6 +914,8 @@ export const SOCIAL_ENTRIES: ModuleId[] = [
 export const BUSINESS_ENTRIES: ModuleId[] = [
   'business-inbox',
   'crm',
+  'orders',
+  'catalog',
   'campaigns',
   'broadcasts',
   'automation',

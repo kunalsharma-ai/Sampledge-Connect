@@ -35,9 +35,12 @@ export const DEFAULT_SUPPORT_LIMITS = {
   webChatsPerDay: 2000,
   /** Workflows switched on at the same time (docs/automation.md). */
   maxWorkflows: 50,
+  /** Products and services in the catalogue (docs/shop.md). */
+  maxProducts: 500,
 };
 export type SupportLimits = Record<keyof typeof DEFAULT_SUPPORT_LIMITS, number | null> & {
   webhooks: boolean;
+  onlinePayments: boolean;
 };
 
 const MODULE_FEATURES = new Map(BUSINESS_MODULES.map((m) => [m.key, m.feature]));
@@ -93,7 +96,12 @@ export class BusinessAccessService {
       { _id: tenantId },
       { projection: { businessSupport: 1 } },
     );
-    return { ...DEFAULT_SUPPORT_LIMITS, webhooks: true, ...t?.businessSupport };
+    return {
+      ...DEFAULT_SUPPORT_LIMITS,
+      webhooks: true,
+      onlinePayments: true,
+      ...t?.businessSupport,
+    };
   }
 
   private canManage(ctx: Pick<TenantContext, 'role' | 'grants' | 'delegated'>) {
@@ -327,6 +335,7 @@ export class BusinessAccessService {
       reachEveryone: tenant?.businessReach?.everyone ?? false,
       ...DEFAULT_SUPPORT_LIMITS,
       webhooks: true,
+      onlinePayments: true,
       ...tenant?.businessSupport,
       seatsUsed: ws.enabled ? await this.seatsUsed(tenantId) : 0,
       fromPlan: ws.enabled && rules[BUSINESS_HUB_FEATURE]?.access !== 'on',
@@ -385,11 +394,25 @@ export class BusinessAccessService {
         },
       );
     }
-    const { maxChatbots, maxWebsites, webChatsPerDay, maxWorkflows, webhooks } = input;
+    const {
+      maxChatbots,
+      maxWebsites,
+      webChatsPerDay,
+      maxWorkflows,
+      webhooks,
+      maxProducts,
+      onlinePayments,
+    } = input;
     if (
-      [maxChatbots, maxWebsites, webChatsPerDay, maxWorkflows, webhooks].some(
-        (v) => v !== undefined,
-      )
+      [
+        maxChatbots,
+        maxWebsites,
+        webChatsPerDay,
+        maxWorkflows,
+        webhooks,
+        maxProducts,
+        onlinePayments,
+      ].some((v) => v !== undefined)
     ) {
       const now = await this.supportLimits(tenantId);
       await this.db.tenants.updateOne(
@@ -402,6 +425,8 @@ export class BusinessAccessService {
               webChatsPerDay: webChatsPerDay === undefined ? now.webChatsPerDay : webChatsPerDay,
               maxWorkflows: maxWorkflows === undefined ? now.maxWorkflows : maxWorkflows,
               webhooks: webhooks ?? now.webhooks,
+              maxProducts: maxProducts === undefined ? now.maxProducts : maxProducts,
+              onlinePayments: onlinePayments ?? now.onlinePayments,
             },
           },
         },
@@ -427,6 +452,8 @@ export class BusinessAccessService {
         webChatsPerDay,
         maxWorkflows,
         webhooks,
+        maxProducts,
+        onlinePayments,
       },
       ip,
       orgAction: 'business.changed_by_sampconnect',

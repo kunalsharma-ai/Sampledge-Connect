@@ -94,6 +94,8 @@ export const NAV_SECTIONS: NavSectionDef[] = [
   },
   { id: 'chatbot', label: 'Chatbot', side: 'business', features: ['business.chatbot'] },
   { id: 'webchat', label: 'Website Chat', side: 'business', features: ['business.webchat'] },
+  { id: 'catalog', label: 'Catalogue & Shop', side: 'business', features: ['business.catalog'] },
+  { id: 'orders', label: 'Orders', side: 'business', features: ['business.orders'] },
   { id: 'crm', label: 'CRM & Leads', side: 'business', features: ['business.crm'] },
   { id: 'campaigns', label: 'Campaigns', side: 'business', features: ['business.campaigns'] },
   { id: 'broadcasts', label: 'Broadcasts', side: 'business', features: ['business.broadcasts'] },
