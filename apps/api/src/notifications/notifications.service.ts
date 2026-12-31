@@ -462,6 +462,8 @@ export class NotificationsService {
             conversationId: message.conversationId,
             messageId: message._id,
             actorId: message.senderId,
+            // A business account is in nobody's directory: its name comes along.
+            ...(conversation.business ? { actorName: conversation.business.name } : {}),
             preview,
             createdAt: now,
             readAt: null,

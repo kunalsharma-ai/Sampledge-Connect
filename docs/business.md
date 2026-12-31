@@ -14,7 +14,8 @@ https://claude.ai/artifact/Y5ENedF577UB8j7yVbEjPF
    may use, and how many people may have it (the owner included; empty = no limit). Needs the
    console `billing.manage` permission; `orgs.view` can look. Saved as platform overrides on the
    `business.*` features plus `tenants.limits.maxBusinessSeats`, audited as
-   `platform.business_changed`.
+   `platform.business_changed`. The same card sets how many messages a day the workspace may send to
+   people on SampConnect and whether it may write to everyone (docs/broadcasts.md → SampConnect).
 2. **The owner then picks the people.** Settings → Workspace → **Business access** (owner, or a
    Super Admin given `business.manage`). Each person gets a seat and some of the allowed modules.
    The owner always has a seat with every allowed module. Guests can't have Business. When all

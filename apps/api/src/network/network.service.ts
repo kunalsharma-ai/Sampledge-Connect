@@ -2171,7 +2171,9 @@ export class NetworkService {
   async block(ctx: TenantContext, userId: string): Promise<void> {
     const net = await this.assertNetwork(ctx);
     if (userId === ctx.userId) throw new AppError('VALIDATION_FAILED', "You can't block yourself");
-    await this.requireProfile(userId);
+    // Business accounts (docs/broadcasts.md → SampConnect) can be blocked too and have no profile.
+    if (!(await net.users.countDocuments({ _id: userId, businessOf: { $type: 'string' } })))
+      await this.requireProfile(userId);
     await net.network_blocks.updateOne(
       { userId: ctx.userId, blockedUserId: userId },
       {

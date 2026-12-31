@@ -89,6 +89,15 @@ export class NetworkRules {
       );
   }
 
+  /** The business account of a workspace (docs/broadcasts.md → SampConnect): anyone may write to it. */
+  private async isBusiness(userId: string): Promise<boolean> {
+    const net = await this.network.scoped();
+    return !!(await net.users.findOne(
+      { _id: userId, businessOf: { $type: 'string' } },
+      { projection: { _id: 1 } },
+    ));
+  }
+
   /** Before creating a DM. */
   async assertCanDm(ctx: TenantContext, otherId: string): Promise<void> {
     await this.contacts.assertCanMessage(ctx.tenantId, ctx.userId, otherId);
@@ -96,6 +105,7 @@ export class NetworkRules {
     if (await this.panel.assertMayWrite(ctx.userId, otherId)) return;
     if (await this.connected(ctx.userId, otherId)) return;
     if (await this.follows(otherId, ctx.userId)) return;
+    if (await this.isBusiness(otherId)) return;
     throw new AppError(
       'FORBIDDEN',
       'Connect with this person, or wait for them to follow you, before messaging them',
@@ -112,6 +122,7 @@ export class NetworkRules {
     if (await this.panel.assertMayWrite(ctx.userId, other)) return;
     if (await this.connected(ctx.userId, other)) return;
     if ((await this.follows(other, ctx.userId)) || (await this.follows(ctx.userId, other))) return;
+    if (c.business || (await this.isBusiness(other))) return;
     throw forbidden('You are no longer connected with this person');
   }
 

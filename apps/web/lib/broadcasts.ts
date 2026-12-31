@@ -17,6 +17,8 @@ import type {
   MarketingSettingsView,
   MarketingTemplate,
   MarketingTemplateInput,
+  NetworkAudienceRules,
+  NetworkReachOptions,
   Suppression,
 } from '@sampledge/contracts';
 import { apiRequest } from './api';
@@ -36,6 +38,7 @@ export function useBroadcastsApi() {
       channels: () => req<ChannelStatus[]>('GET', '/channels'),
       settings: () => req<MarketingSettingsView>('GET', '/settings'),
       saveSettings: (s: MarketingSettings) => req<MarketingSettingsView>('PUT', '/settings', s),
+      network: () => req<NetworkReachOptions>('GET', '/network'),
       audiences: () => req<MarketingAudience[]>('GET', '/audiences'),
       audience: (id: string) =>
         req<{ audience: MarketingAudience; members: AudienceMember[]; more: number }>(
@@ -45,7 +48,12 @@ export function useBroadcastsApi() {
       createAudience: (b: AudienceInput) => req<MarketingAudience>('POST', '/audiences', b),
       updateAudience: (
         id: string,
-        b: { name?: string; description?: string | null; rules?: AudienceRules },
+        b: {
+          name?: string;
+          description?: string | null;
+          rules?: AudienceRules;
+          network?: NetworkAudienceRules;
+        },
       ) => req<unknown>('PATCH', `/audiences/${enc(id)}`, b),
       setMembers: (id: string, b: { add?: string[]; remove?: string[] }) =>
         req<unknown>('PUT', `/audiences/${enc(id)}/members`, b),

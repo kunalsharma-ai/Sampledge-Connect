@@ -206,6 +206,67 @@ export class ConversationsService {
     return this.networkRules.assertNotColleagueDm(ctx, otherId);
   }
 
+  /**
+   * The one chat between a person and a workspace's business account (docs/broadcasts.md →
+   * SampConnect). The caller has checked that the person may be written to.
+   */
+  async ensureBusinessDm(
+    ctx: TenantContext,
+    personId: string,
+    business: { businessId: string; name: string },
+  ): Promise<ConversationDoc> {
+    const t = this.db.for(ctx.tenantId);
+    const dmKey = [ctx.userId, personId].sort().join(':');
+    const found = await t.conversations.findOne({ dmKey });
+    if (found?.business) return found;
+    const now = new Date();
+    if (found) {
+      await t.conversations.updateOne({ _id: found._id }, { $set: { business } });
+      return { ...found, business };
+    }
+    let c: ConversationDoc;
+    try {
+      c = await t.conversations.insertOne({
+        workspaceId: ctx.workspaceId,
+        kind: 'dm',
+        name: null,
+        topic: null,
+        dmKey,
+        business,
+        createdBy: ctx.userId,
+        createdAt: now,
+        archivedAt: null,
+        lastChangeSequence: 0,
+        lastMessageAt: null,
+      });
+    } catch (e) {
+      if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
+      return (await t.conversations.findOne({ dmKey }))!;
+    }
+    await t.conversation_members.insertMany(
+      [ctx.userId, personId].map((userId) => ({
+        conversationId: c._id,
+        userId,
+        role: 'owner' as const,
+        joinedAt: now,
+      })),
+    );
+    await this.announce(ctx, c, [ctx.userId, personId]);
+    return c;
+  }
+
+  /** What the viewer allows the business of this chat. */
+  private async businessOf(ctx: TenantContext, c: ConversationDoc) {
+    if (!c.business) return {};
+    const s = await this.db.for(ctx.tenantId).business_subscribers.findOne({
+      businessId: c.business.businessId,
+      userId: ctx.userId,
+    });
+    return {
+      business: { ...c.business, offers: s?.offers ?? null, stopped: s?.stopped ?? false },
+    };
+  }
+
   async memberIds(tenantId: string, conversationId: string): Promise<string[]> {
     const rows = await this.db
       .for(tenantId)
@@ -324,6 +385,7 @@ export class ConversationsService {
       ...(c.gameId ? { gameId: c.gameId } : {}),
       ...(c.gameRoomId ? { gameRoomId: c.gameRoomId, gameTeam: c.gameTeam ?? null } : {}),
       ...(c.app ? { app: c.app } : {}),
+      ...(await this.businessOf(ctx, c)),
       ...(sharedApps.length || c.app ? { sharedApps } : {}),
       ...(c.socialOf ? { socialOf: { conversationId: c.socialOf.conversationId } } : {}),
       ...(c.postingPolicy ? { postingPolicy: c.postingPolicy } : {}),

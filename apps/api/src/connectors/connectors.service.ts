@@ -192,6 +192,8 @@ export class ConnectorsService {
     const req = parse(CreateConnectorRequestSchema, input);
     await this.checkTeam(ctx.tenantId, req.teamId);
     const adapter = ADAPTERS[req.provider];
+    if (adapter.descriptor.builtIn)
+      throw new AppError('VALIDATION_FAILED', adapter.descriptor.auth.authorization);
     const creds =
       req.environment === 'test'
         ? adapter.testCredentials()

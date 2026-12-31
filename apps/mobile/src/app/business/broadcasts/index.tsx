@@ -84,7 +84,8 @@ export default function BroadcastsScreen() {
               <View key={ch.channel} style={{ paddingVertical: 4 }}>
                 <Text variant="label">
                   {CHANNEL_GUIDES[ch.channel].label}: {ch.connected ? 'ready' : 'not set up'} ·{' '}
-                  {o.data!.optedIn[ch.channel]} opted in
+                  {o.data!.optedIn[ch.channel]}{' '}
+                  {ch.channel === 'sampconnect' ? 'said yes to offers' : 'opted in'}
                 </Text>
                 {ch.problem ? (
                   <Text variant="meta" tone="muted">

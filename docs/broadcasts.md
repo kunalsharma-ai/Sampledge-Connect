@@ -26,6 +26,53 @@ dashboard → WhatsApp → Configuration paste the webhook address from Broadcas
 with the same verify token and subscribe to `messages` and `message_template_status_update`.
 Webhook calls are accepted only with a valid `X-Hub-Signature-256`.
 
+## SampConnect
+
+The `sampconnect` channel writes to people inside SampConnect, in an ordinary chat with the business account of
+the workspace. A manager switches it on in Broadcasts → Channels & rules; nothing has to be connected.
+
+**Who (audience kind `network`).** One or several sources: connections, followers, people I follow, communities I run,
+colleagues, business subscribers; with the Console's permission also new members and everyone. Narrowed down by country,
+city and interests, only from what people show to everyone. Nothing is copied: the people are read when the audience is used.
+The business sees **numbers, never names**; a person's name appears once they wrote or answered ("SampConnect member" until
+then). An audience uses the network of the person who made it, so only that person can change it. Members of groups are not a
+source (a business does not get to see who is in a group); website visitors come with the website chat.
+
+**Consent**, checked in the estimate, when a run starts and right before each message:
+
+| Template kind                       | Reaches                                                                                                                                                                                         |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Offer or promotion (`marketing`)    | Only people who said **yes** to offers of this business                                                                                                                                         |
+| Update, survey or event (`utility`) | People who said yes, or have something to do with the business: a connection, follower, community member, colleague, or somebody who wrote to it. With "everyone" from the Console: all members |
+
+Stop, a block, and the person's own "Businesses may write to me first" switch win over everything. **Ask first** sends people
+who never answered one Yes / No question, at most once in 90 days; the offer follows a Yes. The chat has an Offers switch and
+Stop messages; Settings → My Safety & Privacy → Business messages lists every business. Writing STOP does the same.
+
+**Buttons** (up to 10): Answer (sends the label back with one tap, first press counts), Finished, Link, Call. Text only: no
+files or pictures on the Connect side. Answers are counted per button in the results. Anything a person writes arrives in the
+**Business Inbox** through the built-in SampConnect channel, and replies go back into the same chat. Answers do not open an
+inbox conversation.
+
+**Limits.** Console → organization → Business: messages a day (default 10,000) and "May write to everyone". A broadcast that
+reaches the daily limit goes on the next day. The frequency cap and the speed limit apply as on the other channels.
+
+## Batches
+
+"100 people, then wait 15 minutes": the queue rows get their due time when the run starts, so the next batch starts by itself,
+also after a restart. Pause moves the rest by the time it was paused; Cancel drops what has not gone out.
+
+## Reminders
+
+Up to 3, each some hours or days after a person's first message, to who did not answer, has not finished or has not read it, with
+its own template or the same message. The row is dropped when the person answers, finishes, stops or opts out. A repeating
+broadcast has none.
+
+## Finished
+
+For a survey on your own page: with "See who finished" on, links carry `sc_ref`. Send people to the address shown in Channels &
+rules (`/v1/m/d/<ref>`) at the end; they count as finished and get no more reminders. The reference is signed (HMAC).
+
 ## Consent and opt-outs
 
 - A contact gets a channel only when their CRM consent for it is **opted in**, they have an address
@@ -44,7 +91,7 @@ Webhook calls are accepted only with a valid `X-Hub-Signature-256`.
   owner, date added). CSV import (UTF-8; Excel → Save as CSV): validation per row, duplicates by
   email then phone, companies created, other columns become custom fields, up to 20,000 rows.
 - **Templates** per channel and language with variables `{{first_name}}`, `{{name}}`, `{{company}}`,
-  `{{city}}`, `{{business_name}}`, `{{custom.<field>}}`, buttons, footer, picture (email). WhatsApp
+  `{{city}}`, `{{business_name}}`, `{{campaign_name}}`, `{{date}}`, `{{time}}`, `{{custom.<field>}}`, buttons, footer, picture (email). WhatsApp
   templates are sent to Meta (`{{1}}`, `{{2}}` in order) and usable once approved; editing one needs
   a new review. Test sends go to up to 5 of your own team's addresses, marked `[Test]`.
 - **Broadcasts**: audiences (with exclusions), channels in order (each person gets the first one they

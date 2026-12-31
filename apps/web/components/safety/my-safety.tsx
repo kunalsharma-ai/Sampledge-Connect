@@ -1,6 +1,15 @@
 'use client';
 import * as React from 'react';
-import { Ban, BellRing, FileWarning, Flag, ShieldCheck, UserRoundX, Users } from 'lucide-react';
+import {
+  Ban,
+  BellRing,
+  FileWarning,
+  Flag,
+  ShieldCheck,
+  Store,
+  UserRoundX,
+  Users,
+} from 'lucide-react';
 import {
   SAFETY_CATEGORY_INFO,
   SAFETY_HIDDEN_LABELS,
@@ -12,6 +21,7 @@ import { Avatar, Button, Card, Switch, cn, useToast, LogoLoader } from '@sampled
 import { ApiFailure } from '@/lib/api';
 import { isConnect } from '@/lib/connect-mode';
 import { useMySafety, useMySafetyActions } from '@/lib/my-safety';
+import { BusinessMessagesSettings } from '../workspace/business-chat';
 import { avatarUrl } from '../workspace/helpers';
 
 const when = (iso: string) =>
@@ -112,6 +122,16 @@ export function MySafetyPanel() {
             </div>
           ))}
         </div>
+      </Section>
+
+      <Section
+        icon={Store}
+        title={t('Business messages')}
+        hint={t(
+          'Businesses you have something to do with can send you news and surveys. Offers come only when you say yes.',
+        )}
+      >
+        <BusinessMessagesSettings />
       </Section>
 
       <Section

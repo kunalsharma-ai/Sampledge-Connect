@@ -8,6 +8,7 @@ import {
 } from '@sampledge/contracts';
 import { useT } from '@sampledge/i18n/react';
 import { Avatar } from '../../components/Avatar';
+import { BusinessMessagesSettings } from '../../components/BusinessChat';
 import { Glass } from '../../components/Glass';
 import { netErrorText, SmallButton } from '../../components/NetworkBits';
 import { Screen } from '../../components/Screen';
@@ -124,6 +125,15 @@ export default function MySafetyScreen() {
               </View>
             </View>
           ))}
+        </Part>
+
+        <Part
+          title={t('Business messages')}
+          hint={t(
+            'Businesses you have something to do with can send you news and surveys. Offers come only when you say yes.',
+          )}
+        >
+          <BusinessMessagesSettings />
         </Part>
 
         <Part

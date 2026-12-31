@@ -6,6 +6,13 @@ import {
   type ConsentChannel,
   type MarketingConsentState,
 } from './business.js';
+import {
+  BroadcastBatchSchema,
+  BroadcastReminderSchema,
+  MAX_REMINDERS,
+  NetworkAudienceRulesSchema,
+  type NetworkSource,
+} from './business-reach.js';
 
 /**
  * Business → Broadcasts (docs/broadcasts.md): messages to opted-in customers on official
@@ -13,14 +20,14 @@ import {
  * that channel and is not on the suppression list; every message carries a way to opt out.
  */
 
-export const BROADCAST_CHANNELS = CONSENT_CHANNELS;
-export type BroadcastChannel = ConsentChannel;
+export const BROADCAST_CHANNELS = ['sampconnect', ...CONSENT_CHANNELS] as const;
+export type BroadcastChannel = 'sampconnect' | ConsentChannel;
 
 export interface ChannelGuide {
   channel: BroadcastChannel;
   label: string;
-  /** Integrations provider that sends it. */
-  provider: 'whatsapp_cloud' | 'smtp' | 'sms';
+  /** Integrations provider that sends it (null = SampConnect itself, switched on in Channels). */
+  provider: 'whatsapp_cloud' | 'smtp' | 'sms' | null;
   /** What the official channel allows and requires, shown before anyone sets it up. */
   facts: string[];
   /** Official page to set the account up. */
@@ -28,6 +35,18 @@ export interface ChannelGuide {
 }
 
 export const CHANNEL_GUIDES: Record<BroadcastChannel, ChannelGuide> = {
+  sampconnect: {
+    channel: 'sampconnect',
+    label: 'SampConnect',
+    provider: null,
+    facts: [
+      'Goes to people on SampConnect as a chat from your business account, with buttons they can press. Free, nothing to connect.',
+      'Offers and promotions only reach people who said yes to them. The others can be asked once, with a Yes / No question.',
+      'Announcements, surveys, events and reminders reach people who are connected with you, follow you, are in your communities or work with you.',
+      'Every message has Stop. Whoever stops, blocks you or switched business messages off is left out at once.',
+    ],
+    setupUrl: '',
+  },
   whatsapp: {
     channel: 'whatsapp',
     label: 'WhatsApp',
@@ -83,7 +102,8 @@ export const AudienceRulesSchema = z.object({
 });
 export type AudienceRules = z.output<typeof AudienceRulesSchema>;
 
-export const AUDIENCE_KINDS = ['list', 'segment'] as const;
+/** network: people of SampConnect (docs/broadcasts.md → SampConnect); the others are CRM contacts. */
+export const AUDIENCE_KINDS = ['list', 'segment', 'network'] as const;
 export type AudienceKind = (typeof AUDIENCE_KINDS)[number];
 
 export const AudienceInputSchema = z.object({
@@ -97,12 +117,14 @@ export const AudienceInputSchema = z.object({
     .default(null),
   kind: z.enum(AUDIENCE_KINDS).default('list'),
   rules: AudienceRulesSchema.default(AudienceRulesSchema.parse({})),
+  network: NetworkAudienceRulesSchema.nullable().default(null),
 });
 export type AudienceInput = z.input<typeof AudienceInputSchema>;
 export const AudiencePatchSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   description: z.string().trim().max(300).nullable().optional(),
   rules: AudienceRulesSchema.optional(),
+  network: NetworkAudienceRulesSchema.optional(),
 });
 
 export const AudienceMembersSchema = z.object({
@@ -116,6 +138,11 @@ export interface MarketingAudience {
   description: string | null;
   kind: AudienceKind;
   rules: AudienceRules;
+  network: z.output<typeof NetworkAudienceRulesSchema> | null;
+  /** Network audiences: how many people each source gives (one person can be in several). */
+  sources?: Partial<Record<NetworkSource, number>>;
+  /** Network audiences: how many said yes to offers. */
+  offersReachable?: number;
   /** Contacts in it now. */
   size: number;
   /** Of those, how many may get each channel (opted in, has an address, not suppressed). */
@@ -359,6 +386,9 @@ export const MESSAGE_VARIABLES = [
   { key: 'company', label: 'Company', example: 'Acme Traders' },
   { key: 'city', label: 'City', example: 'Pune' },
   { key: 'business_name', label: 'Your business name', example: 'Northwind' },
+  { key: 'campaign_name', label: 'Broadcast name', example: 'Customer survey' },
+  { key: 'date', label: 'Today’s date', example: '5 March 2027' },
+  { key: 'time', label: 'Time of sending', example: '10:30' },
 ] as const;
 export type MessageVariableKey = (typeof MESSAGE_VARIABLES)[number]['key'];
 
@@ -391,7 +421,8 @@ export function toPositional(text: string): { text: string; order: string[] } {
   return { text: text.replace(VAR_RE, (_m, k: string) => `{{${order.indexOf(k) + 1}}}`), order };
 }
 
-export const TEMPLATE_BUTTON_KINDS = ['url', 'quick_reply', 'phone'] as const;
+/** done: "I have finished it" (SampConnect only), so reminders stop. */
+export const TEMPLATE_BUTTON_KINDS = ['url', 'quick_reply', 'phone', 'done'] as const;
 export const TemplateButtonSchema = z
   .object({
     kind: z.enum(TEMPLATE_BUTTON_KINDS),
@@ -456,7 +487,7 @@ export const MarketingTemplateSchema = z
         (v) => v === '' || /^https:\/\/\S+\.\S+/.test(v),
         'Picture links start with https://',
       ),
-    buttons: z.array(TemplateButtonSchema).max(3).default([]),
+    buttons: z.array(TemplateButtonSchema).max(10).default([]),
   })
   .superRefine((t, ctx) => {
     if (t.channel === 'email' && !t.subject)
@@ -473,6 +504,16 @@ export const MarketingTemplateSchema = z
         message: 'WhatsApp templates up to 1,024 characters',
         path: ['body'],
       });
+    if (t.channel !== 'sampconnect') {
+      if (t.buttons.length > 3)
+        ctx.addIssue({ code: 'custom', message: 'Up to 3 buttons', path: ['buttons'] });
+      if (t.buttons.some((b) => b.kind === 'done'))
+        ctx.addIssue({
+          code: 'custom',
+          message: '“Finished” buttons work in SampConnect only',
+          path: ['buttons'],
+        });
+    }
     if (t.channel === 'sms' && t.buttons.length)
       ctx.addIssue({ code: 'custom', message: 'SMS has no buttons', path: ['buttons'] });
     for (const field of ['body', 'subject'] as const) {
@@ -599,7 +640,7 @@ export const BroadcastInputSchema = z.object({
   excludeAudienceIds: z.array(z.string().max(64)).max(20).default([]),
   content: z
     .array(BroadcastContentSchema)
-    .max(3)
+    .max(4)
     .default([])
     .refine((c) => new Set(c.map((x) => x.channel)).size === c.length, 'Each channel once'),
   schedule: BroadcastScheduleSchema.default(BroadcastScheduleSchema.parse({})),
@@ -612,6 +653,21 @@ export const BroadcastInputSchema = z.object({
     .max(80)
     .regex(/^[A-Za-z0-9_.-]*$/, 'Letters, numbers, dots, dashes and underscores')
     .default(''),
+  /** Send in groups of `size`, one group every `everyMinutes` (null = as fast as the speed allows). */
+  batch: BroadcastBatchSchema.nullable().default(null),
+  /** Follow-ups for people who have not reacted. */
+  reminders: z
+    .array(BroadcastReminderSchema)
+    .max(MAX_REMINDERS)
+    .default([])
+    .refine(
+      (l) => l.every((r, i) => i === 0 || r.afterHours > l[i - 1]!.afterHours),
+      'Each reminder comes later than the one before',
+    ),
+  /** SampConnect offers: ask people who never answered whether they want offers. */
+  askFirst: z.boolean().default(false),
+  /** Links carry a reference, so the survey's end page can report that somebody finished. */
+  trackDone: z.boolean().default(false),
 });
 export type BroadcastInput = z.input<typeof BroadcastInputSchema>;
 export const BroadcastPatchSchema = BroadcastInputSchema.partial();
@@ -626,6 +682,8 @@ export const SEND_STATUSES = [
   'skipped',
   'paused',
   'cancelled',
+  /** Asked whether they want offers; the message goes out when they say yes. */
+  'asked',
 ] as const;
 export type SendStatus = (typeof SEND_STATUSES)[number];
 
@@ -635,6 +693,8 @@ export const SKIP_REASONS = [
   'no_address',
   'frequency_cap',
   'duplicate_address',
+  'answered',
+  'unavailable',
 ] as const;
 export type SkipReason = (typeof SKIP_REASONS)[number];
 export const SKIP_LABELS: Record<SkipReason, string> = {
@@ -643,6 +703,8 @@ export const SKIP_LABELS: Record<SkipReason, string> = {
   no_address: 'No address',
   frequency_cap: 'Messaged too often',
   duplicate_address: 'Same address twice',
+  answered: 'Already answered',
+  unavailable: 'Cannot be written to',
 };
 
 export interface BroadcastStats {
@@ -658,6 +720,17 @@ export interface BroadcastStats {
   unsubscribed: number;
   byChannel: Partial<Record<BroadcastChannel, { sent: number; failed: number; skipped: number }>>;
   skippedBy: Partial<Record<SkipReason, number>>;
+  /** Clicked, answered or finished: people, not presses. */
+  engaged: number;
+  /** Reported finished (the "Finished" button or the survey's end page). */
+  done: number;
+  /** Asked whether they want offers, no answer yet. */
+  asked: number;
+  reminders: { waiting: number; sent: number; notNeeded: number; failed: number };
+  /** Batches started, of all. */
+  batches: { started: number; total: number };
+  /** What people pressed, by button. */
+  answers: Record<string, number>;
 }
 
 export const emptyBroadcastStats = (): BroadcastStats => ({
@@ -673,6 +746,12 @@ export const emptyBroadcastStats = (): BroadcastStats => ({
   unsubscribed: 0,
   byChannel: {},
   skippedBy: {},
+  engaged: 0,
+  done: 0,
+  asked: 0,
+  reminders: { waiting: 0, sent: 0, notNeeded: 0, failed: 0 },
+  batches: { started: 0, total: 0 },
+  answers: {},
 });
 
 export interface Broadcast extends z.output<typeof BroadcastInputSchema> {
@@ -702,6 +781,8 @@ export interface BroadcastEstimate {
   /** Who would get it on each channel, after consent, suppression, caps and fallbacks. */
   perChannel: Partial<Record<BroadcastChannel, number>>;
   skipped: Partial<Record<SkipReason, number>>;
+  /** People asked first whether they want offers; the message follows a Yes. */
+  ask: number;
   /** Problems that block sending, in words. */
   blockers: string[];
 }
@@ -722,6 +803,11 @@ export interface BroadcastRecipient {
   readAt: string | null;
   clickedAt: string | null;
   repliedAt: string | null;
+  doneAt: string | null;
+  /** The button they pressed. */
+  answer: string | null;
+  /** 0 = the first message, 1-3 = that reminder. */
+  reminder: number;
 }
 
 export const TestSendSchema = z.object({
@@ -749,8 +835,11 @@ export const MarketingSettingsSchema = z.object({
       whatsapp: z.number().int().min(1).max(80).default(20),
       email: z.number().int().min(1).max(50).default(5),
       sms: z.number().int().min(1).max(50).default(5),
+      sampconnect: z.number().int().min(1).max(50).default(20),
     })
-    .default({ whatsapp: 20, email: 5, sms: 5 }),
+    .default({ whatsapp: 20, email: 5, sms: 5, sampconnect: 20 }),
+  /** The SampConnect channel is on: the business account exists and may write. */
+  sampconnect: z.boolean().default(false),
   /** Email opens via a tiny picture: off by default (privacy; Apple Mail hides it anyway). */
   trackOpens: z.boolean().default(false),
   /** Postal address in email footers (CAN-SPAM, many countries). */
@@ -760,6 +849,10 @@ export type MarketingSettings = z.output<typeof MarketingSettingsSchema>;
 export interface MarketingSettingsView extends MarketingSettings {
   /** WhatsApp webhook address to paste in Meta's app dashboard. */
   whatsappWebhookUrl: string;
+  /** Where a survey sends people who finished; {ref} is the sc_ref value of their link. */
+  doneUrl: string;
+  /** Messages a day on SampConnect this workspace may send (Console); null = no limit. */
+  dailyLimit: number | null;
   canEdit: boolean;
 }
 
@@ -779,7 +872,7 @@ export const SUPPRESSION_LABELS: Record<SuppressionReason, string> = {
   manual: 'Added by your team',
 };
 export const SuppressionInputSchema = z.object({
-  channel: z.enum(BROADCAST_CHANNELS),
+  channel: z.enum(CONSENT_CHANNELS),
   address: z.string().trim().min(3).max(254),
   note: z.string().trim().max(200).default(''),
 });

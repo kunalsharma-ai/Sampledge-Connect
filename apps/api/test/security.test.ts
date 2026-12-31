@@ -145,10 +145,11 @@ const PUBLIC = new Set([
   'GET /v1/network/public/communities/:slug', // public community page
   'GET /v1/network/public/invites/:token', // invite link token
   'GET /v1/network/public/community-links/:token', // community invite link token
-  // Business → Broadcasts (docs/broadcasts.md): HMAC-signed tracked links, unsubscribe and open
-  // picture in sent messages; the WhatsApp webhook checks Meta's X-Hub-Signature-256.
+  // Business → Broadcasts (docs/broadcasts.md): HMAC-signed tracked links, unsubscribe, "finished"
+  // and open picture in sent messages; the WhatsApp webhook checks Meta's X-Hub-Signature-256.
   'GET /v1/m/c/:token',
   'GET /v1/m/o/:token',
+  'GET /v1/m/d/:token', // marks one signed message as finished; shows a thank-you page, no user data
   'GET /v1/m/u/:token',
   'POST /v1/m/u/:token',
   'GET /v1/m/whatsapp/:key',

@@ -774,6 +774,7 @@ export class TenantDb {
       crm_stages: c('crm_stages'),
       crm_deals: c('crm_deals'),
       crm_activities: c('crm_activities'),
+      business_subscribers: c('business_subscribers'),
       marketing_audiences: c('marketing_audiences'),
       marketing_audience_members: c('marketing_audience_members'),
       marketing_templates: c('marketing_templates'),

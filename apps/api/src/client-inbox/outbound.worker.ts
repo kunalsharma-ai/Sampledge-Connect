@@ -11,7 +11,8 @@ import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { REDIS } from '../redis/redis.module.js';
 import { TenantDb } from '../database/tenant-db.js';
 import type { ConnectorDoc, ExternalMessageDoc } from '../database/documents.js';
-import { ADAPTERS, ProviderError } from '../connectors/adapters/index.js';
+import { BusinessReachService } from '../business/reach/business-reach.service.js';
+import { ADAPTERS, ProviderError, type SendResult } from '../connectors/adapters/index.js';
 import { ConnectorsService } from '../connectors/connectors.service.js';
 import { ConnectorHttp, type SandboxTransport } from '../connectors/transport.js';
 import { InboxAccess } from './inbox-events.js';
@@ -48,6 +49,7 @@ export class OutboundWorker implements OnModuleInit, OnApplicationShutdown {
     private readonly http: ConnectorHttp,
     private readonly access: InboxAccess,
     private readonly inbox: InboxService,
+    private readonly reach: BusinessReachService,
     signal: OutboxSignal,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     @Inject(REDIS) private readonly redis: Redis,
@@ -188,15 +190,26 @@ export class OutboundWorker implements OnModuleInit, OnApplicationShutdown {
       ? await t.external_accounts.findOne({ _id: conversation.accountId })
       : null;
     try {
-      const result = await adapter.send(m.text, {
-        credentials: creds,
-        http,
-        tokens: this.connectors.tokenCache(connector),
-        externalThreadId: conversation.externalThreadId,
-        replyContext: conversation.replyContext,
-        clientHandle: account?.handle ?? null,
-        testMode,
-      });
+      const result: SendResult =
+        connector.provider === 'sampconnect'
+          ? {
+              kind: 'sent',
+              externalMessageId: await this.reach.reply(
+                m.tenantId,
+                conversation.externalThreadId,
+                m._id,
+                m.text,
+              ),
+            }
+          : await adapter.send(m.text, {
+              credentials: creds,
+              http,
+              tokens: this.connectors.tokenCache(connector),
+              externalThreadId: conversation.externalThreadId,
+              replyContext: conversation.replyContext,
+              clientHandle: account?.handle ?? null,
+              testMode,
+            });
       const captured = testMode ? ((http as SandboxTransport).captured.at(-1) ?? null) : null;
       await t.external_messages.updateOne(
         { _id: m._id },

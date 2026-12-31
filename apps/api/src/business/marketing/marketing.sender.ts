@@ -18,9 +18,14 @@ import {
   normalizePhone,
   variablesIn,
   localMoment,
+  networkUserIdOf,
   type BroadcastChannel,
   type BroadcastStats,
+  type BusinessButton,
+  type ConsentChannel,
+  type ReminderWho,
   type SendStatus,
+  type SkipReason,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../../config/config.js';
 import { AppError, parse } from '../../common/errors.js';
@@ -52,18 +57,24 @@ import {
   testWhatsApp,
   whatsappProviderDef,
 } from './whatsapp.js';
+import { STOP_RE } from './stop-words.js';
+import {
+  BusinessReachService,
+  type GateResult,
+  type ReachEvent,
+} from '../reach/business-reach.service.js';
 import { runJob } from '../../health/jobs.js';
 
-const TICK_MS = 2_000;
+const TICK_MS = 1_000;
 const LEASE_MS = 60_000;
 const BROADCAST_LEASE_MS = 5 * 60_000;
 const MAX_ACTIVE = 4;
 const MAX_ATTEMPTS = 3;
 const BACKOFF_MS = [30_000, 2 * 60_000, 10 * 60_000];
 const BATCH = 1000;
+/** A yes to offers still brings the message it was asked for within this time. */
+const ASK_VALID_MS = 14 * 86_400_000;
 const URL_RE = /https?:\/\/[^\s<>"')\]]+/g;
-const STOP_RE =
-  /^\s*(stop|stop all|unsubscribe|opt ?out|cancel|end|quit|band karo|रोकें)\s*[.!]?\s*$/i;
 const STATUS_RANK: Record<string, number> = { sending: 0, sent: 1, delivered: 2, read: 3 };
 
 const escapeHtml = (s: string) =>
@@ -84,7 +95,21 @@ class SendError extends Error {
   }
 }
 
-type Link = { kind: 'c' | 'u' | 'o'; tenantId: string; sendId: string; i: number };
+/** c = tracked link, u = unsubscribe, o = open picture, d = finished (docs/broadcasts.md → Finished). */
+type Link = { kind: 'c' | 'u' | 'o' | 'd'; tenantId: string; sendId: string; i: number };
+
+/** Whether a reminder still has a reason, by what the person did since the first message. */
+export function stillNeeded(
+  who: ReminderWho,
+  first: Pick<MarketingSendDoc, 'clickedAt' | 'repliedAt' | 'readAt' | 'doneAt'>,
+) {
+  if (first.doneAt) return false;
+  if (who === 'not_done') return true;
+  if (first.clickedAt || first.repliedAt) return false;
+  return who === 'no_answer' || !first.readAt;
+}
+
+type SendPlan = Pick<BroadcastDoc, 'fallback' | 'utmCampaign' | 'trackDone'> & { medium?: string };
 
 /**
  * Business → Broadcasts sending (docs/broadcasts.md). MongoDB is the queue: one row per
@@ -107,6 +132,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     private readonly mailer: MailerService,
     private readonly audit: AuditService,
     private readonly bus: AutomationBus,
+    private readonly reach: BusinessReachService,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {
@@ -116,6 +142,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
   }
 
   onModuleInit() {
+    this.reach.listen((e) => this.onReach(e));
     this.settings.register(whatsappProviderDef, {
       test: async (values) => testWhatsApp(this.svc.fetch, values),
     });
@@ -165,14 +192,29 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
       if (!b) break;
       await this.materialize(b).catch((e) => this.log.error(`broadcast ${b._id}: ${String(e)}`));
     }
+    await this.pump();
+  }
+
+  /**
+   * Keeps up to MAX_ACTIVE messages going until nothing is due. A delivery that ran into the speed
+   * limit does not take another one, so a long queue waits for the next tick.
+   */
+  private async pump(): Promise<void> {
     while (this.active < MAX_ACTIVE) {
-      const row = await this.claimSend();
-      if (!row) return;
       this.active++;
+      const row = await this.claimSend().catch(() => null);
+      if (!row) {
+        this.active--;
+        return;
+      }
       void this.deliver(row)
-        .catch((e) => this.log.error(`send ${row._id}: ${String(e)}`))
-        .finally(() => {
+        .catch((e) => {
+          this.log.error(`send ${row._id}: ${String(e)}`);
+          return undefined;
+        })
+        .then((r) => {
           this.active--;
+          if (r !== 'slow' && this.timer) void this.pump();
         });
     }
   }
@@ -203,6 +245,11 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
       )
       .toArray();
     if (!stale.length) return;
+    // SampConnect recognizes a message it already has, so those are simply finished.
+    await this.db.marketingDue.sends.updateMany(
+      { _id: { $in: stale.map((s) => s._id) }, status: 'sending', channel: 'sampconnect' },
+      { $set: { status: 'queued', leaseUntil: null, updatedAt: now } },
+    );
     await this.db.marketingDue.sends.updateMany(
       { _id: { $in: stale.map((s) => s._id) }, status: 'sending' },
       {
@@ -261,17 +308,38 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
       const tpl = await t.marketing_templates.findOne({ _id: c.templateId });
       if (tpl) snapshot[c.channel] = tpl;
     }
+    const reminderSnapshot: NonNullable<BroadcastDoc['reminderSnapshot']> = {};
+    for (const [i, r] of (b.reminders ?? []).entries())
+      for (const c of r.content) {
+        const tpl = await t.marketing_templates.findOne({ _id: c.templateId });
+        if (tpl) reminderSnapshot[`${i + 1}:${c.channel}`] = tpl;
+      }
+    if (b.content.some((c) => c.channel === 'sampconnect')) await this.reach.refresh(b.tenantId);
     await t.broadcasts.updateOne(
       { _id: b._id },
-      { $set: { snapshot, problem: null, ...(b.startedAt ? {} : { startedAt: now }) } },
+      {
+        $set: {
+          snapshot,
+          reminderSnapshot,
+          problem: null,
+          ...(b.startedAt ? {} : { startedAt: now }),
+        },
+      },
     );
     const plan = await this.svc.plan(b.tenantId, b);
     const profile = await t.business_profiles.findOne({}, { projection: { timezone: 1 } });
     const s = b.schedule;
-    const dueFor = (c: CrmContactDoc) => {
+    const dueFor = (c: Pick<CrmContactDoc, 'timezone'>) => {
       if (s.kind !== 'local') return now;
       const at = localMoment(s.localDate!, s.localTime!, c.timezone || profile?.timezone || 'UTC');
       return at < now ? now : at;
+    };
+    // Batches count the people who get it, so a group is never half empty.
+    let place = 0;
+    const pace = (due: Date) => {
+      if (!b.batch) return { dueAt: due, batch: 1 };
+      const n = Math.floor(place++ / b.batch.size);
+      return { dueAt: new Date(due.getTime() + n * b.batch.everyMinutes * 60_000), batch: n + 1 };
     };
     for (let i = 0; i < plan.length; i += BATCH) {
       const docs = plan.slice(i, i + BATCH).map((p) => ({
@@ -285,7 +353,9 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
         skipReason: p.skip,
         error: null,
         attempts: 0,
-        dueAt: dueFor(p.contact),
+        ...(p.skip ? { dueAt: now } : pace(dueFor(p.contact))),
+        reminder: 0,
+        ...(p.ask ? { ask: true } : {}),
         leaseUntil: null,
         providerMessageId: null,
         links: [],
@@ -344,7 +414,120 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     return n <= limit;
   }
 
-  private async deliver(row: MarketingSendDoc) {
+  /** Counts one SampConnect message against the Console's limit of the day; false = no more today. */
+  private async underDaily(tenantId: string, limit: number | null) {
+    if (limit === null) return true;
+    const key = `mkt:day:${tenantId}:${new Date().toISOString().slice(0, 10)}`;
+    if (!(await this.redis.exists(key)))
+      await this.redis.set(key, await this.svc.sentToday(tenantId), 'EX', 2 * 86_400, 'NX');
+    if ((await this.redis.incr(key)) <= limit) return true;
+    await this.redis.decr(key);
+    return false;
+  }
+
+  /** The rest of today's SampConnect messages go tomorrow, batches as far apart as before. */
+  private async tomorrow(row: MarketingSendDoc, limit: number) {
+    const t = this.db.for(row.tenantId);
+    const now = new Date();
+    const next = new Date(now);
+    next.setUTCHours(24, 0, 5, 0);
+    await t.marketing_sends.updateMany(
+      { channel: 'sampconnect', status: { $in: ['queued', 'sending'] }, dueAt: { $lt: next } },
+      [
+        {
+          $set: {
+            dueAt: { $max: [next, { $add: ['$dueAt', next.getTime() - now.getTime()] }] },
+          },
+        },
+      ] as never,
+    );
+    if (row.broadcastId)
+      await t.broadcasts.updateOne(
+        { _id: row.broadcastId },
+        {
+          $set: {
+            problem: `Today’s limit of ${limit.toLocaleString('en')} SampConnect messages is reached. The rest goes out tomorrow.`,
+          },
+        },
+      );
+  }
+
+  /** A follow-up for this person per planned reminder, once the first message is out. */
+  private async planReminders(row: MarketingSendDoc, b: BroadcastDoc, sentAt: Date) {
+    if (row.reminder || !b.reminders?.length) return;
+    const docs = b.reminders.map((r, i) => ({
+      broadcastId: row.broadcastId,
+      run: row.run,
+      contactId: row.contactId,
+      contactName: row.contactName,
+      channel: row.channel,
+      to: row.to,
+      status: 'queued' as SendStatus,
+      skipReason: null,
+      error: null,
+      attempts: 0,
+      dueAt: new Date(sentAt.getTime() + r.afterHours * 3_600_000),
+      leaseUntil: null,
+      providerMessageId: null,
+      links: [],
+      clicks: 0,
+      sentAt: null,
+      deliveredAt: null,
+      readAt: null,
+      clickedAt: null,
+      repliedAt: null,
+      unsubscribedAt: null,
+      reminder: i + 1,
+      createdAt: sentAt,
+      updatedAt: sentAt,
+    }));
+    await this.db
+      .for(row.tenantId)
+      .marketing_sends.insertMany(docs, { ordered: false })
+      .catch((e: { code?: number }) => {
+        if (e.code !== 11000) throw e;
+      });
+  }
+
+  /** The first message a reminder belongs to (the row itself when it is one). */
+  private async firstOf(row: MarketingSendDoc): Promise<MarketingSendDoc> {
+    if (!row.reminder) return row;
+    const first = await this.db.for(row.tenantId).marketing_sends.findOne({
+      broadcastId: row.broadcastId,
+      run: row.run,
+      contactId: row.contactId,
+      reminder: 0,
+    });
+    return first ?? row;
+  }
+
+  /** Why this person may not get it on this channel now, or null. Checked right before sending. */
+  private async refusal(
+    row: MarketingSendDoc,
+    contact: CrmContactDoc | null,
+    category: MarketingTemplateDoc['category'] | undefined,
+    audienceIds: string[],
+  ): Promise<GateResult> {
+    const person = networkUserIdOf(row.contactId);
+    if (person) {
+      const owners = await this.svc.networkOwners(row.tenantId, audienceIds);
+      const purpose = category === 'utility' ? 'updates' : 'offers';
+      return (await this.reach.gate(row.tenantId, owners, [person], purpose)).get(person)!;
+    }
+    const no = (why: SkipReason | null) => ({ why, askable: false, waiting: false });
+    if (!contact) return no('no_address');
+    const suppressed = await this.db.for(row.tenantId).marketing_suppressions.countDocuments({
+      channel: row.channel as ConsentChannel,
+      address: row.to,
+    });
+    if (suppressed) return no('suppressed');
+    return no(
+      contact.consent?.[row.channel as ConsentChannel] === 'opted_in' ? null : 'no_consent',
+    );
+  }
+
+  /** 'slow' = held back by the speed limit. */
+  private async deliver(row: MarketingSendDoc): Promise<'slow' | void> {
     const t = this.db.for(row.tenantId);
     const now = () => new Date();
     const set = async (s: Partial<MarketingSendDoc>) => {
@@ -354,13 +537,23 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
       );
     };
     // A broadcast row, or a workflow message (docs/automation.md) that reads its template now.
-    let b: Pick<BroadcastDoc, 'fallback' | 'utmCampaign' | 'snapshot'> & { medium: string };
+    let b: SendPlan & Pick<BroadcastDoc, 'snapshot'>;
+    let bc: BroadcastDoc | null = null;
     if (row.broadcastId) {
-      const bc = await t.broadcasts.findOne({ _id: row.broadcastId });
+      bc = await t.broadcasts.findOne({ _id: row.broadcastId });
       if (!bc || bc.status === 'cancelled')
         return set({ status: 'cancelled', attempts: row.attempts - 1 });
       if (bc.status === 'paused') return set({ status: 'paused', attempts: row.attempts - 1 });
       b = { ...bc, medium: 'broadcast' };
+      if (row.reminder) {
+        const r = bc.reminders?.[row.reminder - 1];
+        if (!r || !stillNeeded(r.who, await this.firstOf(row))) {
+          await set({ status: 'skipped', skipReason: 'answered' });
+          return this.stats(row.tenantId, row.broadcastId);
+        }
+        const own = bc.reminderSnapshot?.[`${row.reminder}:${row.channel}`];
+        if (own) b.snapshot = { ...bc.snapshot, [row.channel]: own };
+      }
     } else {
       const w = row.workflowId
         ? await t.marketing_workflows.findOne({ _id: row.workflowId })
@@ -381,25 +574,51 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
       };
     }
     const settings = await this.svc.settings(row.tenantId);
-    if (!(await this.underRate(row.tenantId, row.channel, settings.rate[row.channel])))
-      return set({
+    if (!(await this.underRate(row.tenantId, row.channel, settings.rate[row.channel]))) {
+      await set({
         status: 'queued',
         attempts: row.attempts - 1,
         dueAt: new Date(Date.now() + 1000),
       });
-    const contact = await t.crm_contacts.findOne({ _id: row.contactId });
-    const suppressed = await t.marketing_suppressions.countDocuments({
-      channel: row.channel,
-      address: row.to,
-    });
+      return 'slow';
+    }
+    const person = networkUserIdOf(row.contactId);
+    const contact = person ? null : await t.crm_contacts.findOne({ _id: row.contactId });
+    const tpl = b.snapshot[row.channel];
     // Consent and the opt-out list are checked again right before sending.
-    if (!contact) await set({ status: 'skipped', skipReason: 'no_address' });
-    else if (suppressed) await set({ status: 'skipped', skipReason: 'suppressed' });
-    else if (contact.consent?.[row.channel] !== 'opted_in')
-      await set({ status: 'skipped', skipReason: 'no_consent' });
+    const { why, askable, waiting } = await this.refusal(
+      row,
+      contact,
+      tpl?.category,
+      bc?.audienceIds ?? [],
+    );
+    const ask = !!person && !!row.ask && !!why && (askable || waiting);
+    if (why && !ask) await set({ status: 'skipped', skipReason: why, ask: false });
     else {
-      const tpl = b.snapshot[row.channel];
+      if (person) {
+        const limit = (await this.reach.policy(row.tenantId)).dailyMessages;
+        if (!(await this.underDaily(row.tenantId, limit))) {
+          await this.tomorrow(row, limit!);
+          // Keeps the new time it was just given.
+          await set({ status: 'queued', attempts: row.attempts - 1 });
+          return 'slow';
+        }
+        if (bc?.problem) await t.broadcasts.updateOne({ _id: bc._id }, { $set: { problem: null } });
+      }
       try {
+        if (ask) {
+          await set({ status: 'asked' });
+          try {
+            // Asked for another broadcast already: this one waits for the same answer.
+            if (askable) await this.reach.ask(row.tenantId, person, row._id);
+          } catch (e) {
+            await t.marketing_sends.updateOne(
+              { _id: row._id, status: 'asked' },
+              { $set: { status: 'failed', error: (e as Error).message.slice(0, 300) } },
+            );
+          }
+          return this.stats(row.tenantId, row.broadcastId);
+        }
         if (!tpl)
           throw new SendError(
             row.broadcastId
@@ -407,21 +626,24 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
               : 'The template was deleted or is not approved',
             false,
           );
-        const values = await this.values(row.tenantId, contact);
+        const values = await this.values(row.tenantId, contact, row.to, bc?.name ?? '');
         const r = await this.sendOne(row, b, tpl, values);
+        const sentAt = now();
         await set({
           status: 'sent',
-          sentAt: now(),
+          sentAt,
           providerMessageId: r.id,
           links: r.links,
+          ...(r.seq !== undefined ? { seq: r.seq } : {}),
           error: null,
         });
+        if (bc) await this.planReminders(row, bc, sentAt);
       } catch (e) {
         const err = e instanceof SendError ? e : new SendError((e as Error).message, false);
         if (err.optedOut) {
           await this.svc.suppress(
             row.tenantId,
-            row.channel,
+            row.channel as ConsentChannel,
             row.to,
             'unsubscribed',
             null,
@@ -440,23 +662,41 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     await this.stats(row.tenantId, row.broadcastId);
   }
 
-  private async values(tenantId: string, c: CrmContactDoc): Promise<Record<string, string>> {
+  /** `c` null = a person of the network (`to` is their account). */
+  private async values(
+    tenantId: string,
+    c: CrmContactDoc | null,
+    to: string,
+    broadcast: string,
+  ): Promise<Record<string, string>> {
     const t = this.db.for(tenantId);
+    const fullName = c ? c.name : ((await this.reach.namesOf([to])).get(to) ?? '');
     const [company, profile, tenant] = await Promise.all([
-      c.companyId
+      c?.companyId
         ? t.crm_contacts.findOne({ _id: c.companyId }, { projection: { name: 1 } })
         : null,
-      t.business_profiles.findOne({}, { projection: { name: 1 } }),
+      t.business_profiles.findOne({}, { projection: { name: 1, timezone: 1 } }),
       this.db.tenants.findOne({ _id: tenantId }, { projection: { name: 1 } }),
     ]);
-    const out: Record<string, string> = {
-      first_name: c.name.split(/\s+/)[0] ?? '',
-      name: c.name,
-      company: company?.name ?? '',
-      city: c.city ?? '',
-      business_name: profile?.name || tenant?.name || '',
+    const at = (o: Intl.DateTimeFormatOptions) => {
+      const timeZone = c?.timezone || profile?.timezone || 'UTC';
+      try {
+        return new Intl.DateTimeFormat('en-GB', { ...o, timeZone }).format(new Date());
+      } catch {
+        return new Intl.DateTimeFormat('en-GB', { ...o, timeZone: 'UTC' }).format(new Date());
+      }
     };
-    for (const [k, v] of Object.entries(c.customFields ?? {})) out[`custom.${k}`] = v;
+    const out: Record<string, string> = {
+      first_name: fullName.split(/\s+/)[0] ?? '',
+      name: fullName,
+      company: company?.name ?? '',
+      city: c?.city ?? '',
+      business_name: profile?.name || tenant?.name || '',
+      campaign_name: broadcast,
+      date: at({ day: 'numeric', month: 'long', year: 'numeric' }),
+      time: at({ hour: '2-digit', minute: '2-digit' }),
+    };
+    for (const [k, v] of Object.entries(c?.customFields ?? {})) out[`custom.${k}`] = v;
     return out;
   }
 
@@ -480,24 +720,55 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
 
   /** One message. `row` null = a test send (no tracking, marked as a test). */
   private async sendOne(
-    row: Pick<MarketingSendDoc, '_id' | 'tenantId' | 'channel' | 'to' | 'contactName'> | null,
-    b: Pick<BroadcastDoc, 'fallback' | 'utmCampaign'> & { medium?: string },
+    row: Pick<
+      MarketingSendDoc,
+      '_id' | 'tenantId' | 'channel' | 'to' | 'contactName' | 'reminder'
+    > | null,
+    b: SendPlan,
     tpl: MarketingTemplateDoc,
     values: Record<string, string>,
     test?: { tenantId: string; to: string },
-  ): Promise<{ id: string | null; links: string[] }> {
+  ): Promise<{ id: string | null; links: string[]; seq?: number }> {
     const tenantId = row?.tenantId ?? test!.tenantId;
     const to = row?.to ?? test!.to;
     const ch = tpl.channel;
     const fill = (s: string) => fillVariables(s, values, b.fallback);
     const links: string[] = [];
     const track = (url: string) => {
-      const full = this.withUtm(url, b, ch);
+      let full = this.withUtm(url, b, ch);
       if (!row) return full;
+      if (b.trackDone)
+        try {
+          const u = new URL(full);
+          u.searchParams.set('sc_ref', this.token({ kind: 'd', tenantId, sendId: row._id, i: 0 }));
+          full = u.toString();
+        } catch {
+          // Not an address we can add to: the link works, the end is just not reported.
+        }
       links.push(full);
       return this.url({ kind: 'c', tenantId, sendId: row._id, i: links.length - 1 });
     };
     const unsubscribe = row ? this.url({ kind: 'u', tenantId, sendId: row._id, i: 0 }) : null;
+
+    if (ch === 'sampconnect') {
+      const buttons = tpl.buttons.map((x, i): BusinessButton => ({
+        id: `b${i + 1}`,
+        kind: x.kind === 'quick_reply' ? 'reply' : x.kind,
+        label: x.label,
+        // Without a public address there is nothing to count clicks with: the link itself.
+        value: x.kind === 'url' && this.cfg.PUBLIC_API_URL ? track(x.value) : x.value,
+      }));
+      const sent = await this.reach.send(tenantId, to, {
+        key: row ? `send:${row._id}` : `test:${randomBytes(12).toString('hex')}`,
+        title: tpl.subject ? fill(tpl.subject) : null,
+        text: `${row ? '' : '[Test] '}${fill(tpl.body)}`,
+        footer: tpl.footer ? fill(tpl.footer) : null,
+        buttons,
+        purpose: tpl.category === 'utility' ? 'updates' : 'offers',
+        reminder: !!row?.reminder,
+      });
+      return { id: sent.messageId, links, seq: sent.seq };
+    }
 
     if (ch === 'whatsapp') {
       const r = await this.settings.get(tenantId, WHATSAPP_PROVIDER);
@@ -660,7 +931,18 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     if (n > 20) throw new AppError('RATE_LIMITED', 'Up to 20 test sends an hour');
     const t = this.db.for(ctx.tenantId);
     const addresses: string[] = [];
-    for (const raw of input.to) {
+    if (tpl.channel === 'sampconnect') {
+      if (!(await this.svc.settings(ctx.tenantId)).sampconnect)
+        throw new AppError('VALIDATION_FAILED', 'Switch SampConnect on in Channels first');
+      const me = await this.reach.networkId(ctx.tenantId, ctx.userId);
+      if (!me)
+        throw new AppError(
+          'VALIDATION_FAILED',
+          'Open the Connect side of SampConnect once, then the test arrives in your messages there',
+        );
+      addresses.push(me);
+    }
+    for (const raw of tpl.channel === 'sampconnect' ? [] : input.to) {
       if (tpl.channel === 'email') {
         const e = raw.toLowerCase();
         if (!isEmail(e)) throw new AppError('VALIDATION_FAILED', `${raw} is not an email address`);
@@ -687,6 +969,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     );
     const profile = await t.business_profiles.findOne({}, { projection: { name: 1 } });
     if (profile?.name) values.business_name = profile.name;
+    const label = (to: string) => (tpl.channel === 'sampconnect' ? 'you' : maskAddress(to));
     const results: { to: string; ok: boolean; error: string | null }[] = [];
     for (const to of addresses) {
       try {
@@ -694,9 +977,9 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
           tenantId: ctx.tenantId,
           to,
         });
-        results.push({ to: maskAddress(to), ok: true, error: null });
+        results.push({ to: label(to), ok: true, error: null });
       } catch (e) {
-        results.push({ to: maskAddress(to), ok: false, error: (e as Error).message });
+        results.push({ to: label(to), ok: false, error: (e as Error).message });
       }
     }
     await this.audit.record({
@@ -737,7 +1020,10 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     const t = this.db.for(tenantId);
     const rows = await t.marketing_sends
       .aggregate<{
-        _id: { s: SendStatus; c: BroadcastChannel; r: string | null };
+        _id: { s: SendStatus; c: BroadcastChannel; r: string | null; reminder: boolean };
+        engaged: number;
+        done: number;
+        batch: number;
         n: number;
         clicked: number;
         replied: number;
@@ -746,7 +1032,29 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
         { $match: { broadcastId } },
         {
           $group: {
-            _id: { s: '$status', c: '$channel', r: '$skipReason' },
+            _id: {
+              s: '$status',
+              c: '$channel',
+              r: '$skipReason',
+              reminder: { $gt: ['$reminder', 0] },
+            },
+            batch: { $max: '$batch' },
+            done: { $sum: { $cond: [{ $gt: ['$doneAt', null] }, 1, 0] } },
+            engaged: {
+              $sum: {
+                $cond: [
+                  {
+                    $or: [
+                      { $gt: ['$clickedAt', null] },
+                      { $gt: ['$repliedAt', null] },
+                      { $gt: ['$doneAt', null] },
+                    ],
+                  },
+                  1,
+                  0,
+                ],
+              },
+            },
             n: { $sum: 1 },
             clicked: { $sum: { $cond: [{ $ne: ['$clickedAt', null] }, 1, 0] } },
             replied: { $sum: { $cond: [{ $ne: ['$repliedAt', null] }, 1, 0] } },
@@ -758,6 +1066,22 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     const st: BroadcastStats = emptyBroadcastStats();
     for (const r of rows) {
       const { s, c } = r._id;
+      if (r._id.reminder) {
+        // Reminders are about the same people: they have their own numbers.
+        const m = st.reminders;
+        if (s === 'queued' || s === 'sending' || s === 'paused') m.waiting += r.n;
+        else if (s === 'sent' || s === 'delivered' || s === 'read') m.sent += r.n;
+        else if (s === 'skipped') m.notNeeded += r.n;
+        else if (s === 'failed') m.failed += r.n;
+        st.unsubscribed += r.unsub;
+        continue;
+      }
+      st.engaged += r.engaged;
+      st.done += r.done;
+      if (s === 'asked') st.asked += r.n;
+      st.batches.total = Math.max(st.batches.total, r.batch ?? 0);
+      if (s !== 'queued' && s !== 'paused' && s !== 'skipped')
+        st.batches.started = Math.max(st.batches.started, r.batch ?? 0);
       st.recipients += r.n;
       st.clicked += r.clicked;
       st.replied += r.replied;
@@ -781,6 +1105,16 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
         st.skippedBy[why] = (st.skippedBy[why] ?? 0) + r.n;
       }
     }
+    const picks = await t.marketing_sends
+      .aggregate<{ _id: string; n: number }>([
+        { $match: { broadcastId, answer: { $type: 'string' }, reminder: { $not: { $gt: 0 } } } },
+        { $group: { _id: '$answer', n: { $sum: 1 } } },
+        { $sort: { n: -1 } },
+        { $limit: 30 },
+      ])
+      .toArray();
+    // A field name can't hold a dot or start with a dollar in every place this is copied to.
+    st.answers = Object.fromEntries(picks.map((p) => [p._id.replace(/[.$]/g, ' '), p.n]));
     const b = await t.broadcasts.findOne({ _id: broadcastId });
     if (!b) return;
     const set: Partial<BroadcastDoc> = { stats: st, updatedAt: new Date() };
@@ -818,24 +1152,178 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     const row = await this.sendFor(l);
     const url = row?.links[l!.i];
     if (!row || !url) return null;
-    const now = new Date();
     await this.db
       .for(row.tenantId)
-      .marketing_sends.updateOne(
-        { _id: row._id },
-        { $inc: { clicks: 1 }, $set: { clickedAt: row.clickedAt ?? now, updatedAt: now } },
-      );
+      .marketing_sends.updateOne({ _id: row._id }, { $inc: { clicks: 1 } });
     if (!row.clickedAt) {
-      await this.stats(row.tenantId, row.broadcastId);
-      this.bus.emit({
-        tenantId: row.tenantId,
-        type: 'link_clicked',
-        contactId: row.contactId,
-        broadcastId: row.broadcastId,
-        channel: row.channel,
-      });
+      await this.reacted(row, { clickedAt: new Date() });
+      if (!networkUserIdOf(row.contactId))
+        this.bus.emit({
+          tenantId: row.tenantId,
+          type: 'link_clicked',
+          contactId: row.contactId,
+          broadcastId: row.broadcastId,
+          channel: row.channel,
+        });
     }
     return url;
+  }
+
+  /**
+   * Somebody did something with a message. A reminder is about the first message, so that one
+   * gets it too, and reminders that have no reason any more are dropped at once.
+   */
+  private async reacted(
+    row: MarketingSendDoc,
+    did: Partial<
+      Pick<MarketingSendDoc, 'clickedAt' | 'repliedAt' | 'doneAt' | 'answer' | 'contactName'>
+    >,
+  ) {
+    const t = this.db.for(row.tenantId);
+    const now = new Date();
+    const first = await this.firstOf(row);
+    for (const x of new Map([row, first].map((r) => [r._id, r])).values()) {
+      const set: Partial<MarketingSendDoc> = { updatedAt: now };
+      if (did.clickedAt) set.clickedAt = x.clickedAt ?? did.clickedAt;
+      if (did.repliedAt) set.repliedAt = x.repliedAt ?? did.repliedAt;
+      if (did.doneAt) set.doneAt = x.doneAt ?? did.doneAt;
+      if (did.answer) set.answer = did.answer;
+      if (did.contactName) set.contactName = did.contactName;
+      // Who presses or answers has read it, also with read receipts off.
+      if (x.channel === 'sampconnect' && ['sent', 'delivered'].includes(x.status))
+        Object.assign(set, {
+          status: 'read',
+          deliveredAt: x.deliveredAt ?? now,
+          readAt: x.readAt ?? now,
+        });
+      await t.marketing_sends.updateOne({ _id: x._id }, { $set: set });
+      Object.assign(x, set);
+    }
+    if (row.broadcastId) {
+      const b = await t.broadcasts.findOne(
+        { _id: row.broadcastId },
+        { projection: { reminders: 1 } },
+      );
+      const over = (b?.reminders ?? []).flatMap((r, i) =>
+        stillNeeded(r.who, first) ? [] : [i + 1],
+      );
+      if (over.length)
+        await t.marketing_sends.updateMany(
+          {
+            broadcastId: row.broadcastId,
+            run: row.run,
+            contactId: row.contactId,
+            reminder: { $in: over },
+            status: { $in: ['queued', 'paused'] },
+          },
+          { $set: { status: 'skipped', skipReason: 'answered', updatedAt: now } },
+        );
+    }
+    await this.stats(row.tenantId, row.broadcastId);
+  }
+
+  /** The end page of a survey: false = not one of our links. */
+  async finished(token: string): Promise<boolean> {
+    const row = await this.sendFor(this.readToken(token, 'd'));
+    if (!row) return false;
+    if (!row.doneAt) await this.reacted(row, { doneAt: new Date() });
+    return true;
+  }
+
+  /** What people did in the chat with the business account (docs/broadcasts.md → SampConnect). */
+  private async onReach(e: ReachEvent) {
+    const t = this.db.for(e.businessId);
+    const mine = { channel: 'sampconnect' as const, to: e.userId };
+    const now = new Date();
+    if (e.type === 'seen') {
+      // The receipt can be faster than our own note that it was sent.
+      if (await t.marketing_sends.countDocuments({ ...mine, status: 'sending' }))
+        await new Promise((r) => setTimeout(r, 500));
+      const f = {
+        ...mine,
+        seq: { $lte: e.upTo },
+        status: { $in: (e.read ? ['sent', 'delivered'] : ['sent']) as SendStatus[] },
+      };
+      const rows = await t.marketing_sends.find(f, { projection: { broadcastId: 1 } }).toArray();
+      if (!rows.length) return;
+      await t.marketing_sends.updateMany({ ...f, _id: { $in: rows.map((r) => r._id) } }, [
+        {
+          $set: {
+            status: e.read ? 'read' : 'delivered',
+            deliveredAt: { $ifNull: ['$deliveredAt', now] },
+            ...(e.read ? { readAt: now } : {}),
+            updatedAt: now,
+          },
+        },
+      ] as never);
+      for (const id of new Set(rows.map((r) => r.broadcastId))) await this.stats(e.businessId, id);
+      return;
+    }
+    if (e.type === 'answered' || e.type === 'done') {
+      const row = await t.marketing_sends.findOne({ ...mine, providerMessageId: e.messageId });
+      if (!row) return;
+      await this.reacted(
+        row,
+        e.type === 'done'
+          ? { doneAt: now }
+          : { repliedAt: now, answer: e.label, contactName: e.name },
+      );
+      return;
+    }
+    if (e.type === 'replied') {
+      const last = await t.marketing_sends
+        .find(
+          { ...mine, sentAt: { $gte: new Date(now.getTime() - 30 * 86_400_000) } },
+          { sort: { sentAt: -1 }, limit: 1 },
+        )
+        .next();
+      if (last) await this.reacted(last, { repliedAt: now, contactName: e.name });
+      return;
+    }
+    if (e.type === 'allowed') {
+      // They said yes: what waited for the answer goes out now, unless it is long over.
+      const waiting = { ...mine, status: 'asked' as const };
+      const fresh = new Date(now.getTime() - ASK_VALID_MS);
+      await t.marketing_sends.updateMany(
+        { ...waiting, dueAt: { $gte: fresh } },
+        { $set: { status: 'queued', ask: false, dueAt: now, updatedAt: now } },
+      );
+      await this.dropAll(e.businessId, waiting, 'no_consent');
+      return;
+    }
+    if (e.type === 'declined') {
+      await this.dropAll(e.businessId, { ...mine, status: 'asked' }, 'suppressed');
+      return;
+    }
+    const last = await t.marketing_sends
+      .find({ ...mine, sentAt: { $ne: null } }, { sort: { sentAt: -1 }, limit: 1 })
+      .next();
+    if (last && !last.unsubscribedAt)
+      await t.marketing_sends.updateOne(
+        { _id: last._id },
+        { $set: { unsubscribedAt: now, updatedAt: now } },
+      );
+    await this.dropAll(
+      e.businessId,
+      { ...mine, status: { $in: ['queued', 'paused', 'asked'] } },
+      'suppressed',
+    );
+    if (last) await this.stats(e.businessId, last.broadcastId);
+  }
+
+  private async dropAll(
+    tenantId: string,
+    f: { channel: 'sampconnect'; to: string; status: SendStatus | { $in: SendStatus[] } },
+    skipReason: SkipReason,
+  ) {
+    const t = this.db.for(tenantId);
+    const rows = await t.marketing_sends.find(f, { projection: { broadcastId: 1 } }).toArray();
+    if (!rows.length) return;
+    await t.marketing_sends.updateMany(
+      { ...f, _id: { $in: rows.map((r) => r._id) } },
+      { $set: { status: 'skipped', skipReason, ask: false, updatedAt: new Date() } },
+    );
+    for (const id of new Set(rows.map((r) => r.broadcastId))) await this.stats(tenantId, id);
   }
 
   async open(token: string) {
@@ -870,6 +1358,8 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
   async unsubscribe(token: string) {
     const row = await this.sendFor(this.readToken(token, 'u'));
     if (!row) return false;
+    // SampConnect has its own Stop in the chat and no such links.
+    if (row.channel === 'sampconnect') return false;
     await this.svc.suppress(row.tenantId, row.channel, row.to, 'unsubscribed', null);
     const now = new Date();
     await this.db

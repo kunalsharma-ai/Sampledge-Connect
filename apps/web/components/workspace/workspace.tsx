@@ -5,6 +5,7 @@ import { MatchProvider } from '../games/match/match-provider';
 import { benefitFocusOf, type BenefitFocus } from '@/lib/benefits';
 import { RankingsNavContext, type RankingsNav, type RankingsTarget } from '@/lib/rankings';
 import { SectionErrorBoundary } from '@/components/error-boundary';
+import { BusinessChatBar } from './business-chat';
 import {
   GamesHubScreen,
   StreaksScreen,
@@ -3522,7 +3523,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     >
                                       <ArrowLeft className="size-4" />
                                     </button>
-                                    {active.kind === 'dm' ? (
+                                    {active.business ? (
+                                      <ChatPersonAvatar
+                                        userId={null}
+                                        name={active.business.name}
+                                        src={null}
+                                      />
+                                    ) : active.kind === 'dm' ? (
                                       <ProfileButton
                                         userId={active.memberIds.find((id) => id !== me)}
                                       >
@@ -3552,17 +3559,18 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                     )}
                                     <div
                                       className={cn(
+                                        active.business && 'pointer-events-none',
                                         // Room for the name: the icons sit close together instead. On a
                                         // phone the name gives way so the ⋮ menu and bell stay on screen.
                                         'ml-2 mr-1 min-w-[6rem] flex-1 @[36rem]:min-w-[10rem]',
                                         'cursor-pointer rounded-md transition hover:opacity-85',
                                       )}
-                                      role="button"
-                                      tabIndex={0}
+                                      role={active.business ? undefined : 'button'}
+                                      tabIndex={active.business ? undefined : 0}
                                       // Groups and channels: the visible name and subtitle are the
                                       // accessible name (axe label-content-name-mismatch).
                                       aria-label={
-                                        dmOther
+                                        dmOther && !active.business
                                           ? `${nameOf(dmOther, directory)}, open profile`
                                           : undefined
                                       }
@@ -3603,7 +3611,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                           />
                                         ) : (
                                           <span className="block truncate">
-                                            {active.kind === 'dm' ? (
+                                            {active.business ? (
+                                              t('Business account')
+                                            ) : active.kind === 'dm' ? (
                                               <DmSubtitle
                                                 userId={active.memberIds.find((id) => id !== me)}
                                                 directory={directory}
@@ -3663,11 +3673,13 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                         compact
                                       />
                                     </button>
-                                    <CallButtons
-                                      conversation={active}
-                                      offline={offline}
-                                      readOnly={readOnly}
-                                    />
+                                    {active.business ? null : (
+                                      <CallButtons
+                                        conversation={active}
+                                        offline={offline}
+                                        readOnly={readOnly}
+                                      />
+                                    )}
                                     <PinsMenu
                                       messages={messages ?? []}
                                       me={me}
@@ -3778,7 +3790,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       </button>
                                     </Tooltip>
                                   </header>
-                                  {dmOther ? <AccountStatusBar userId={dmOther} /> : null}
+                                  {active.business ? (
+                                    <BusinessChatBar business={active.business} />
+                                  ) : dmOther ? (
+                                    <AccountStatusBar userId={dmOther} />
+                                  ) : null}
                                   {chatSearch ? (
                                     <ChatSearchBar
                                       // Its own key: the Timeline below is keyed by the chat id, and two
@@ -4025,7 +4041,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                       }
                                       noFiles={network}
                                       starters={
-                                        active.kind === 'personal'
+                                        active.kind === 'personal' || active.business
                                           ? undefined
                                           : {
                                               place: active.kind === 'dm' ? 'chat' : 'group',

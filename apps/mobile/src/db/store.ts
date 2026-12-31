@@ -354,12 +354,14 @@ export type LocalGroupInfo = Pick<
   // Direct chats: the Samp app it belongs to, and those you can write to them in (docs/app-chats.md).
   | 'app'
   | 'sharedApps'
+  // Direct chats with a business account (docs/broadcasts.md → SampConnect).
+  | 'business'
 >;
 
 const groupInfoOf = (c: Conversation): string | null =>
   c.kind === 'dm'
-    ? c.app || c.sharedApps?.length
-      ? JSON.stringify({ app: c.app, sharedApps: c.sharedApps })
+    ? c.app || c.sharedApps?.length || c.business
+      ? JSON.stringify({ app: c.app, sharedApps: c.sharedApps, business: c.business })
       : null
     : c.kind === 'personal'
       ? null

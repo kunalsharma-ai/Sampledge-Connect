@@ -31,6 +31,7 @@ import {
   hasCodeBlock,
   gameOf,
   loopOf,
+  businessMessageOf,
   greetingOf,
   avatarStickerOf,
   stickerOf,
@@ -64,6 +65,7 @@ import { SecretReminder } from '@/components/security/link-safety';
 import { securityNoticeOf, showSecurityNotice } from '@/lib/security-gate';
 import type { ThreadSummary } from '@/lib/threads';
 import type { DirectoryEntry } from '@/lib/engine';
+import { BusinessButtons } from './business-chat';
 import { CHAT_GUTTER, avatarOf, formatDay, formatTime, nameOf, senderNameOf } from './helpers';
 import { DisappearingNotice, ExpiresMark } from './message-lifecycle';
 import { TemporaryBubble } from './temporary';
@@ -567,7 +569,9 @@ export function Timeline({
                         <button
                           type="button"
                           className="rounded-full transition hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                          onClick={() => m.senderId && openProfile(m.senderId)}
+                          onClick={() =>
+                            m.senderId && !businessMessageOf(m) && openProfile(m.senderId)
+                          }
                         >
                           <Avatar
                             name={own ? nameOf(me, directory) : name}
@@ -598,7 +602,9 @@ export function Timeline({
                           <button
                             type="button"
                             className="min-w-0 truncate text-label text-text hover:underline"
-                            onClick={() => m.senderId && openProfile(m.senderId)}
+                            onClick={() =>
+                              m.senderId && !businessMessageOf(m) && openProfile(m.senderId)
+                            }
                           >
                             {name}
                             {m.senderId && directory.get(m.senderId)?.mood ? (
@@ -872,13 +878,20 @@ export function Timeline({
                                 {own ? 'You deleted this message' : 'This message was deleted'}
                               </span>
                             ) : (
-                              <MessageText
-                                text={shownText(m, tr.views.get(m.messageId ?? ''))}
-                                mentions={m.content.mentions}
-                                directory={directory}
-                                me={me}
-                                own={own}
-                              />
+                              <>
+                                {businessMessageOf(m)?.title ? (
+                                  <strong className="mb-1 block">
+                                    {businessMessageOf(m)!.title}
+                                  </strong>
+                                ) : null}
+                                <MessageText
+                                  text={shownText(m, tr.views.get(m.messageId ?? ''))}
+                                  mentions={m.content.mentions}
+                                  directory={directory}
+                                  me={me}
+                                  own={own}
+                                />
+                              </>
                             )}
                             {!own && !m.deletedAt && asksForSecret(m.content.text) ? (
                               <SecretReminder />
@@ -891,6 +904,7 @@ export function Timeline({
                             ) : null}
                           </div>
                         ) : null}
+                        {!m.deletedAt ? <BusinessButtons message={m} /> : null}
                         {!m.deletedAt && forwardedOf(m) && !gifOf(m) ? (
                           <div
                             className={cn(
