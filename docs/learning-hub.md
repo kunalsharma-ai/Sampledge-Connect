@@ -260,6 +260,22 @@ Search, expand, minimise, and delete after a second question. Private like highl
 - **My progress** has saved things, certificates, history (can be switched off, which empties it), goal, interests
   and results. It follows the person to every device and is erased with the account.
 
+### The first page
+
+The Earth in 3D stands first (`Earth` in `home.tsx`), as it did until 28 December 2026, with the ways into Solar System
+Explorer, Earth Explorer and World Explorer beside it. Under it: the solar system, the four doors, the quick session with
+the 18 subjects, then the sections in the console's order. The moving cards (`live-preview.tsx`) are drawn without WebGL,
+so they cost no 3D context: a browser gives a page only a few.
+
+### When 3D does not run
+
+`use3d` in `world-map.tsx`: a globe that worked and was lost comes back by itself, twice. Otherwise the flat map stays,
+says why, and offers **try 3D again**. With `learning.globe` off it says that 3D is switched off here.
+
+### Earth Explorer
+
+World Explorer's globe as the planet itself: day and night, rivers, mountains and seas, without borders and names of countries.
+
 ### World Explorer
 
 `world-map.tsx` drives either engine: `globe.ts` (three.js) or `flat-map.ts` (canvas). Both use
