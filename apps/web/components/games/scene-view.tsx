@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import type { Scene, SceneButton, SceneCell, SceneGrid, SceneMark } from '@sampledge/contracts';
-import { SHORTCUT_ACTIONS, type ShortcutActionId } from '@sampledge/contracts';
+import { SHORTCUT_ACTIONS, sceneHasTable, type ShortcutActionId } from '@sampledge/contracts';
 import { Button, cn } from '@sampledge/ui';
 import { useShortcutClaim, useShortcutMap } from '@/lib/shortcuts';
 import { LookSwitch, useGameLook } from './look-picker';
@@ -114,7 +114,8 @@ export function SceneView({
   // sight, so the keyboard and screen readers play the same game.
   const look = useGameLook();
   const [flatOnly, setFlatOnly] = React.useState(false);
-  const deep = !!game && (always ?? look.view === '3d') && !flatOnly && !scene.canvas;
+  const table = !!game && !flatOnly && !scene.canvas && sceneHasTable(scene);
+  const deep = table && (always ?? look.view === '3d');
   const [parts, setParts] = React.useState<SceneParts>(ALL);
   const [spot, setSpot] = React.useState<string | null>(null);
   const hide = (part: keyof SceneParts) => (deep && parts[part] ? 'sr-only' : 'contents');
@@ -202,9 +203,7 @@ export function SceneView({
           ))}
         </div>
       ) : null}
-      {game && !scene.canvas && !flatOnly && always === undefined ? (
-        <LookSwitch className="-my-1 self-end" />
-      ) : null}
+      {table && always === undefined ? <LookSwitch className="-my-1 self-end" /> : null}
       {scene.prompt ? (
         <div className={cn('max-w-2xl text-center', deep && parts.prompt && 'sr-only')}>
           {scene.promptLabel ? (
@@ -226,7 +225,7 @@ export function SceneView({
         </ul>
       ) : null}
       {scene.mark ? <SceneMarkView mark={scene.mark} /> : null}
-      {deep ? (
+      {deep && game ? (
         <React.Suspense
           fallback={<div className="h-72 w-full animate-pulse rounded-3xl bg-surface-raised" />}
         >

@@ -725,6 +725,8 @@ test('live games: both play at the same moment, and both see the same end', asyn
   await Promise.all([a, b].map((p) => p.getByTestId('match-after').waitFor()));
   await expect(a.getByText('You won!')).toBeVisible();
   await expect(b.getByText('You won!')).toHaveCount(0);
+  // The scores are at the top: no second card with an empty 3D table under the result.
+  for (const p of [a, b]) await expect(p.getByTestId('game-scene')).toHaveCount(0);
   await Promise.all([a, b].map((p) => p.context().close()));
 });
 

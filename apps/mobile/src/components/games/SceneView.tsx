@@ -1,4 +1,10 @@
-import type { Scene, SceneButton, SceneCell, SceneGrid } from '@sampledge/contracts';
+import {
+  sceneHasTable,
+  type Scene,
+  type SceneButton,
+  type SceneCell,
+  type SceneGrid,
+} from '@sampledge/contracts';
 import { useEffect, useReducer, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { alpha, radius, space } from '../../theme/themes';
@@ -49,7 +55,8 @@ export function SceneView({
   const look = useDeep();
   const [flatOnly, setFlatOnly] = useState(false);
   const [parts, setParts] = useState(ALL);
-  const deep = !!game && (always ?? look.deep) && !flatOnly && !scene.canvas;
+  const table = !!game && !flatOnly && !scene.canvas && sceneHasTable(scene);
+  const deep = table && (always ?? look.deep);
   const hides = (part: keyof SceneParts) => deep && parts[part];
   const tone =
     scene.statusTone === 'good'
@@ -92,7 +99,7 @@ export function SceneView({
           ))}
         </View>
       ) : null}
-      {game && !scene.canvas && !flatOnly && always === undefined ? <LookSwitch /> : null}
+      {table && always === undefined ? <LookSwitch /> : null}
       {scene.prompt && !hides('prompt') ? (
         <View style={{ alignItems: 'center', gap: 2 }}>
           {scene.promptLabel ? (

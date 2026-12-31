@@ -1327,11 +1327,14 @@ export function RoomScreen({
             onExit={onExit}
           />
         ) : null}
-        <div className="relative flex flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-2 sm:p-4">
-          {board}
-          {/* A brain battle counts down on its own board. */}
-          {strangers && room.kind !== 'brainbattle' ? <MatchCountdown left={starting} /> : null}
-        </div>
+        {/* A live game that is over has only its scores left, and those are at the top. */}
+        {room.kind === 'live' && !live ? null : (
+          <div className="relative flex flex-col items-center gap-4 rounded-2xl border border-border bg-surface p-2 sm:p-4">
+            {board}
+            {/* A brain battle counts down on its own board. */}
+            {strangers && room.kind !== 'brainbattle' ? <MatchCountdown left={starting} /> : null}
+          </div>
+        )}
         {room.lastMove?.text && room.kind !== 'ludo' ? (
           <div className="text-center text-meta text-text-muted">{room.lastMove.text}</div>
         ) : null}
