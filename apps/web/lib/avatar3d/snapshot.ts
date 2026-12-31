@@ -33,9 +33,12 @@ let assets: Assets | null = null;
 export const sharedAssets = () => (assets ??= new Assets(ASSET_BASE));
 
 let able: boolean | null = null;
-/** Whether this browser can draw 3D at all. Without it people see the drawn avatar. */
-export function can3d() {
-  if (able !== null) return able;
+/**
+ * Whether this browser can draw 3D at all. Without it people see the drawn avatar. `again` asks
+ * the browser once more, for somebody who has just changed a setting.
+ */
+export function can3d(again = false) {
+  if (able !== null && !again) return able;
   if (typeof document === 'undefined' || typeof DecompressionStream === 'undefined') return false;
   const gl = document.createElement('canvas').getContext('webgl2');
   gl?.getExtension('WEBGL_lose_context')?.loseContext();

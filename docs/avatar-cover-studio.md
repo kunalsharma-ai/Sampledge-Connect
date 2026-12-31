@@ -53,6 +53,10 @@ written into the drawing.
 
 ## 3D avatar in the same window
 
+**Walking.** The Walk button beside the preview makes any character walk, and the pose Walking walks by itself (not with
+reduced motion). `gait` in `lib/look/body.ts` gives the joints for one moment of a round of two steps; `WalkingFigure`
+paints 20 of them once and plays them on a plain canvas, so it needs no 3D. A saved walk is only the pose `walk`.
+
 **3D avatar** in the Photo tab, or **Make a 3D avatar instead** in the 2D studio, opens the
 [3D Avatar Studio](avatar-studio.md) as a window over the profile (`components/avatar/studio-3d-dialog.tsx`), with the
 same editor as its own screen. Unsaved work stays on the device. **Photo** in it makes a profile photo or a cover, which
@@ -75,6 +79,9 @@ avatar before its owner switches something on there.
 - **Greeting sound**: one of the built-in tones. It plays only when somebody taps the speaker,
   never by itself, and the public page has none. Notification sounds, with your own audio, are in
   Settings → Notifications.
+- **It moves**: an avatar saved with a move, or in the walking pose, moves by itself once it is in view, for people whose
+  settings allow motion. Play on any other one makes it walk. Three move at once, one on phones and small computers
+  (`lib/live-slots.ts`); what was tapped goes first. Without 3D the drawn version stands in.
 - **Send it**: the link in your chats, or in another app.
 - **Save a picture**: PNG, JPG or WebP; as a card with the name, only the avatar, or without a
   background. An **avatar file** (`.avatar.json`) opens again under Gallery → Mine. Other 3D files

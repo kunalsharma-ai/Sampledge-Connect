@@ -244,10 +244,11 @@ export function Editor3d({
   const set: Change = (next) => onChange(withBody3d(spec, next));
   const slot = tab.startsWith('w:') ? (tab.slice(2) as WearSlot) : null;
   const sliders = BODY_SLIDERS.find((g) => g.id === tab);
-  // Clothes are easier to judge standing still; moves are what the other tabs are for.
   const playing = group.id === 'moves' ? motion : 'idle';
   const gearSlot = tab.startsWith('g:') ? (tab.slice(2) as GearSlot) : null;
-  const move = ['moves', 'photo', 'scene'].includes(group.id) || tab === 'heroes' ? movesFor(b).find((m) => m.id === b.move)?.id : null; // prettier-ignore
+  // The chosen move goes on wherever the whole person is in view, and stops for a close look.
+  const whole = now.focus === 'body' || ['moves', 'photo', 'scene'].includes(group.id);
+  const move = whole ? movesFor(b).find((m) => m.id === b.move)?.id : null;
   const [live, setLive] = React.useState<LiveAvatar | null>(null);
   const [photo, setPhoto] = React.useState<PhotoSet>(NEW_PHOTO);
   const change = (p: Partial<PhotoSet>) => setPhoto((x) => ({ ...x, ...p }));
@@ -274,7 +275,8 @@ export function Editor3d({
           spec={spec}
           act={{ pose: spec.pose, expression: spec.expression, motion: playing, move }}
           focus={focus}
-          moving={moving && (!taking || photo.playing)}
+          moving={moving}
+          paused={taking && !photo.playing}
           onLive={setLive}
           own={taking ? photo.own : null}
           blur={taking && photo.blur}
