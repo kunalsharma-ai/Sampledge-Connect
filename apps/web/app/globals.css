@@ -2881,3 +2881,10 @@ html[data-call-screen] [data-testid='notification-banners'][data-position='botto
     transform: scale(1.004, 1.014);
   }
 }
+
+/* Endless movement out of sight (components/motion-rest.tsx). */
+[data-rest],
+[data-rest]::before,
+[data-rest]::after {
+  animation-play-state: paused !important;
+}

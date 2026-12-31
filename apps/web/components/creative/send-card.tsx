@@ -29,7 +29,7 @@ import { useBusinessApi } from '@/lib/business';
 import { cardFile, cardImage, type CardFormat } from '@/lib/card-export';
 import { useCreativeCall, useCreativeUpload } from '@/lib/creative';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
-import { saveBlob } from '@/lib/knowledge-export';
+import { saveBlob } from '@/lib/save-blob';
 import { scheduledApi } from '@/lib/polls';
 import { uploadFile } from '@/lib/uploads';
 import { ConversationPicker, NEW_CHAT } from '../workspace/forward';

@@ -65,7 +65,7 @@ import { JigdiBoard, forgetJigdiPhoto, keepJigdiPhoto, readJigdiPhoto } from './
 import { Confetti, CountUp, Countdown } from './celebrate';
 import { ArenaRunPanel } from './arena-run';
 import { LiveRoomBoard } from './live-board';
-import { openMatchRoom, useSoloPresence } from './match/finder';
+import { openMatchRoom, useSoloPresence } from './match/finder-context';
 import { PlayerFace } from './match/player-face';
 import {
   isRaceRoom,

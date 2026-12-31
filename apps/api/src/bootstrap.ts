@@ -11,6 +11,7 @@ import { ModuleSettingsService } from './integrations/module-settings.service.js
 import { rewardsPolicyMiddleware } from './streaks/rewards-policy.middleware.js';
 import { MaintenanceService } from './system/maintenance.service.js';
 import { surfaceOf } from './safety/safety.interceptor.js';
+import { indexRoutes, type RouterLike } from './common/route-index.js';
 import type { RawBodyGate } from './common/raw-body.js';
 import { SecurityGate } from './security/security-gate.service.js';
 import { Metrics } from './health/metrics.js';
@@ -90,5 +91,9 @@ export async function createApp(cfg: AppConfig): Promise<NestExpressApplication>
   });
   app.useWebSocketAdapter(new RedisIoAdapter(app, cfg, moduleSettings));
   app.enableShutdownHooks();
+  indexRoutes(
+    app.getHttpAdapter().getInstance().router as unknown as RouterLike,
+    `${API_PREFIX}/v1/`,
+  );
   return app;
 }

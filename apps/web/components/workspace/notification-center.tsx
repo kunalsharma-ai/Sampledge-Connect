@@ -46,7 +46,7 @@ import { embedAllows, embedHidden, embedNotify, embedded, onEmbedOpen } from '@/
 import { useMyStatus } from '@/lib/status';
 import { onOtherSpaceAlert, spaceLabel } from '@/lib/other-space';
 import { avatarOf, nameOf } from './helpers';
-import { NOTIFICATION_KIND, actorOf, iconOf, verbOf } from './notifications-screen';
+import { NOTIFICATION_KIND, actorOf, iconOf, verbOf } from './notification-words';
 import { useCalls } from '@/lib/calls';
 
 /** Where a banner or a system notification leads (same fields as a push's data). */

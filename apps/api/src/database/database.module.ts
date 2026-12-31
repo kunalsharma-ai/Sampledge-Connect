@@ -9,6 +9,7 @@ import {
 import { MongoClient, type Db } from 'mongodb';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { runMigrations } from './migrations/runner.js';
+import { withSharedReads } from './shared-reads.js';
 import { TenantDb } from './tenant-db.js';
 
 export const MONGO_CLIENT = Symbol('MONGO_CLIENT');
@@ -26,7 +27,11 @@ export const MONGO_DB = Symbol('MONGO_DB');
     {
       provide: MONGO_DB,
       inject: [MONGO_CLIENT, APP_CONFIG],
-      useFactory: (c: MongoClient, cfg: AppConfig) => c.db(cfg.MONGO_DB),
+      useFactory: (c: MongoClient, cfg: AppConfig) =>
+        withSharedReads(
+          c.db(cfg.MONGO_DB),
+          cfg.SHARED_READS_MS ?? (cfg.NODE_ENV === 'production' ? 1000 : 0),
+        ),
     },
     { provide: TenantDb, inject: [MONGO_DB], useFactory: (db: Db) => new TenantDb(db) },
   ],

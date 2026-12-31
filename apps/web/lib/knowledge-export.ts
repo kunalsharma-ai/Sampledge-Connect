@@ -5,22 +5,12 @@ import {
   type KhExportFormat,
   type KhLayout,
 } from '@sampledge/contracts';
+import { saveBlob } from './save-blob';
 
 /**
  * Downloads and printing (docs/knowledge-hub.md → Downloads). PDF, Word, web page, Markdown and
  * text are made by the server; pictures of a note and the print view are made here.
  */
-
-export function saveBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
 
 /** The note as a page in a hidden frame, with its fonts and pictures ready. */
 async function frame(html: string, width: number): Promise<HTMLIFrameElement> {

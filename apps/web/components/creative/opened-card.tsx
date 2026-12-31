@@ -5,7 +5,7 @@ import type { OpenCard } from '@sampledge/contracts';
 import { Button } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { cardFile, type CardFormat } from '@/lib/card-export';
-import { saveBlob } from '@/lib/knowledge-export';
+import { saveBlob } from '@/lib/save-blob';
 import { PlayableCard } from './card';
 import { HtmlFrame } from './html-card';
 import { StickerArtView } from './sticker';

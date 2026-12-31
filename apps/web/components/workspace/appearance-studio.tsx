@@ -39,26 +39,7 @@ import { AppIcon, AppIconSection } from './appearance/icon-section';
 import { useAppearance } from '@/lib/appearance';
 import { isConnect } from '@/lib/connect-mode';
 import { useOnScreenEvent } from '@/lib/account-events';
-
-/**
- * Settings → Appearance & Personalisation: the Trinity Theme Studio (a look for each panel,
- * docs/trinity-themes.md), chat themes (library, solid colours, gradients,
- * emoji, imported pictures, single chats, My themes), app appearance (mode and schedule, theme
- * gallery, colour schemes, your own colours, interface, motion) and the app icon.
- *
- * Open it from anywhere with `openAppearanceStudio()`.
- */
-export type StudioSection = 'zones' | 'chat' | 'app' | 'icon';
-export interface OpenStudio {
-  section?: StudioSection;
-  tab?: TrinityTab | ChatTab | AppTab;
-  /** Open the chat themes for this conversation. */
-  conversationId?: string | null;
-}
-const OPEN = 'sampconnect:open-appearance';
-export function openAppearanceStudio(o: OpenStudio = {}) {
-  window.dispatchEvent(new CustomEvent<OpenStudio>(OPEN, { detail: o }));
-}
+import { OPEN_APPEARANCE, type OpenStudio, type StudioSection } from '@/lib/appearance-studio';
 
 type NavItem =
   | {
@@ -137,7 +118,10 @@ export function AppearanceStudioHost({
   titleOf,
   ownChats,
   places,
+  first,
 }: {
+  /** What the studio was asked to open while its code was not here yet. */
+  first: OpenStudio;
   ownChats?: OwnChat[];
   conversations: Conversation[];
   titleOf: (c: Conversation) => string;
@@ -155,8 +139,7 @@ export function AppearanceStudioHost({
   const [conversationId, setConversationId] = React.useState<string | null>(null);
   const { appearance } = useAppearance();
 
-  useOnScreenEvent<OpenStudio | undefined>(OPEN, (detail) => {
-    const o = detail ?? {};
+  const show = (o: OpenStudio) => {
     const s = o.section ?? 'chat';
     setSection(s);
     if (s === 'zones') setZoneTab((o.tab as TrinityTab) ?? 'gallery');
@@ -165,7 +148,10 @@ export function AppearanceStudioHost({
     if (s === 'app') setAppTab((o.tab as AppTab) ?? 'mode');
     setConversationId(o.conversationId ?? null);
     setOpen(true);
-  });
+  };
+  useOnScreenEvent<OpenStudio | undefined>(OPEN_APPEARANCE, (detail) => show(detail ?? {}));
+  // This window's code came with the first ask, so that ask is answered here.
+  React.useEffect(() => show(first), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isOn = (i: NavItem) =>
     i.section === section &&

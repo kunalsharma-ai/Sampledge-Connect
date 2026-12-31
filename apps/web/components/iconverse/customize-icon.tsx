@@ -6,8 +6,10 @@ import { useToast } from '@sampledge/ui';
 import { useT } from '@sampledge/i18n/react';
 import { useAppearance } from '@/lib/appearance';
 import { ensureGlyphs, previewIcons, useIconStore } from '@/lib/iconverse';
-import { IconEditor } from './icon-editor';
 import { IconSync } from './icon-sync';
+import dynamic from 'next/dynamic';
+
+const IconEditor = dynamic(() => import('./icon-editor').then((m) => m.IconEditor), { ssr: false });
 
 const EVENT = 'sc:customize-icon';
 type Ask = { id: string; at?: { x: number; y: number } };

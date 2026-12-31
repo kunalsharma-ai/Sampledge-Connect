@@ -1,14 +1,6 @@
 'use client';
 import * as React from 'react';
-import {
-  ConnectionState,
-  Room,
-  RoomEvent,
-  Track,
-  type TrackPublication,
-  DisconnectReason,
-  type Participant,
-} from 'livekit-client';
+import type { DisconnectReason, Participant, Room, Track, TrackPublication } from 'livekit-client';
 import {
   CALL_ATTR_HOLD,
   CALL_ATTR_LOCAL_REC,
@@ -46,11 +38,15 @@ import { useAuth } from './auth';
 import { useEngine, useEngineChange } from './engine';
 import { addCallSeat, leaveCallsInTab, setCallSeat } from './call-session';
 import { deviceOptions } from './call-devices';
-import { hdRoomOptions } from './call-quality';
 import { CallSoundsProvider } from './call-sounds';
-import { playDtmf, startLocalRecording, type LocalRecorder } from './call-extras';
-import { setShareAttr, startScreenShare, VideoFileShare, type ShareSurface } from './call-share';
-import { micProcessingDefaults } from './voice-changer';
+import type { LocalRecorder } from './call-extras';
+import type { ShareSurface, VideoFileShare } from './call-share';
+
+type CallEngine = typeof import('./call-engine');
+let callEngine: CallEngine | null = null;
+/** The part that carries sound and picture; it comes with the first call. */
+export const loadCallEngine = async (): Promise<CallEngine> =>
+  (callEngine ??= await import('./call-engine'));
 
 /** A reaction or keypad press someone sent in the call, shown for a few seconds. */
 export interface CallBurst {
@@ -510,6 +506,8 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
       } = {},
     ) => {
       const callId = res.call.callId;
+      const media = res.join.engine === 'jitsi' ? null : await loadCallEngine();
+      // Checked after the wait: the call may have ended while the engine was loading.
       if (endedRef.current.has(callId)) throw new CallGone('ended');
       if (res.join.engine === 'jitsi') {
         await disconnectRoom();
@@ -518,6 +516,8 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
         setJitsi(next);
         return;
       }
+      const { ConnectionState, DisconnectReason, Room, RoomEvent, Track, ...tools } = media!;
+      const { hdRoomOptions, micProcessingDefaults, playDtmf, setShareAttr } = tools;
       jitsiRef.current = null;
       setJitsi(null);
       await currentRef.current?.room.disconnect().catch(() => undefined);
@@ -1107,7 +1107,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     if (c.videoShare) await c.videoShare.stop().catch(() => undefined);
     else {
       await lp.setScreenShareEnabled(false).catch(() => undefined);
-      await setShareAttr(lp, null);
+      await callEngine?.setShareAttr(lp, null);
     }
     bump({ videoShare: null, shareNotice: null });
   }, [bump]);
@@ -1118,7 +1118,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
       if (!c || !lp) return;
       if (c.videoShare || lp.isScreenShareEnabled) await stopSharing();
       try {
-        const { sound } = await startScreenShare(lp, surface);
+        const { sound } = await (await loadCallEngine()).startScreenShare(lp, surface);
         bump({
           shareNotice: sound
             ? null
@@ -1147,7 +1147,9 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
       if (!c || !lp) return;
       if (c.videoShare || lp.isScreenShareEnabled) await stopSharing();
       try {
-        const share = await VideoFileShare.start(lp, file, () => {
+        const share = await (
+          await loadCallEngine()
+        ).VideoFileShare.start(lp, file, () => {
           setCurrent((x) =>
             x && x.videoShare === share ? { ...x, videoShare: null, version: x.version + 1 } : x,
           );
@@ -1246,7 +1248,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
           await lp.setCameraEnabled(false).catch(() => undefined);
           await currentRef.current?.videoShare?.stop().catch(() => undefined);
           await lp.setScreenShareEnabled(false).catch(() => undefined);
-          await setShareAttr(lp, null);
+          await callEngine?.setShareAttr(lp, null);
         }
         bump({ videoShare: null });
       } catch (e) {
@@ -1312,7 +1314,7 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
     (key: string) => {
       const c = currentRef.current;
       if (!c) return;
-      playDtmf(key);
+      callEngine?.playDtmf(key);
       addBurst(c.room.localParticipant.identity, 'dtmf', key);
       void c.room.localParticipant
         .publishData(encodeCallPacket({ key, at: Date.now() }), {
@@ -1348,7 +1350,9 @@ export function CallsProvider({ children }: { children: React.ReactNode }) {
       if (!c || localRecRef.current) return;
       const lp = c.room.localParticipant;
       try {
-        const rec = await startLocalRecording(c.room, kind, (file) => {
+        const rec = await (
+          await loadCallEngine()
+        ).startLocalRecording(c.room, kind, (file) => {
           localRecRef.current = null;
           void lp.setAttributes({ [CALL_ATTR_LOCAL_REC]: '' }).catch(() => undefined);
           setCurrent((x) => (x ? { ...x, localRec: null, localFile: file ?? x.localFile } : x));
@@ -1431,10 +1435,10 @@ export function recordingLocally(p: Participant): string | null {
 }
 
 export function cameraTrackOf(p: Participant) {
-  const pub = p.getTrackPublication(Track.Source.Camera);
+  const pub = p.getTrackPublication('camera' as Track.Source);
   return pub && !pub.isMuted && pub.track ? pub.track : null;
 }
 export function screenTrackOf(p: Participant) {
-  const pub = p.getTrackPublication(Track.Source.ScreenShare);
+  const pub = p.getTrackPublication('screen_share' as Track.Source);
   return pub && !pub.isMuted && pub.track ? pub.track : null;
 }
