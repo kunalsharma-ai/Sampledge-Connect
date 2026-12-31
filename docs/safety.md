@@ -103,6 +103,8 @@ else about it (`safety/safety-protection.service.ts`, web and phone `components/
 
 - **Block User**, **Report User**, **Block & Report**, **Dismiss**. A block is the person's own choice: it works
   at once and needs nobody's approval. The report carries the hidden content for the moderators by itself.
+- The notice never keeps the app covered: **Dismiss** closes it at once and saves in the background, and its
+  buttons work over any window that is open (`apps/web/e2e/safety-notice.spec.ts`).
 - One notice per person for one incident (`safety_incidents`); more attempts within 10 minutes add to it.
   In a group everyone decides for themselves, and can also tell the group's admins without being named.
 - Five looks (shield, alert, card, glass, scan) chosen by what was hidden, or one for all. They follow light,

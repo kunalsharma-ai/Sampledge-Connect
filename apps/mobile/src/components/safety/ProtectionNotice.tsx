@@ -110,7 +110,12 @@ function ProtectionNotice({
       return { blocked: action !== 'report', caseNo: action === 'block' ? null : r.caseNo };
     });
   // Closing without a choice dismisses it: nothing is blocked or reported.
-  const dismiss = () => void run(async () => (await act(n.id, { action: 'dismiss' }), null));
+  // It closes at once: a slow or failing server must never keep the app covered. If saving fails,
+  // the notice is simply there again next time.
+  const dismiss = () => {
+    if (!busy) void act(n.id, { action: 'dismiss' }).catch(() => undefined);
+    onClose();
+  };
   const look = done ? 'done' : n.look;
   const hue = PROTECTION_COLOURS[look][1];
   const ink = theme.dark ? mix(hue, '#ffffff', 0.45) : mix(hue, '#000000', 0.35);

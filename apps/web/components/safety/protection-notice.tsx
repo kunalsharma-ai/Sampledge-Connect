@@ -136,7 +136,12 @@ export function ProtectionNotice({
       return { blocked: action !== 'report', caseNo: action === 'block' ? null : r.caseNo };
     });
   // Closing without a choice dismisses it: nothing is blocked or reported.
-  const dismiss = () => run(async () => (await act(n.id, { action: 'dismiss' }), null));
+  // It closes at once: a slow or failing server must never keep the app covered. If saving fails,
+  // the notice is simply there again next time.
+  const dismiss = () => {
+    if (!sample && !busy) void act(n.id, { action: 'dismiss' }).catch(() => undefined);
+    onClose();
+  };
   const where = n.group
     ? n.group.name
     : n.surface === 'comment'
@@ -280,12 +285,7 @@ export function ProtectionNotice({
                 >
                   {t('Block & Report')}
                 </button>
-                <button
-                  type="button"
-                  className={`${css.button} ${css.plain}`}
-                  disabled={busy}
-                  onClick={dismiss}
-                >
+                <button type="button" className={`${css.button} ${css.plain}`} onClick={dismiss}>
                   {t('Dismiss')}
                 </button>
               </div>
@@ -365,6 +365,7 @@ export function ProtectionNotice({
   const close = done ? onClose : dismiss;
   return n.group ? (
     <section
+      ref={keepToItself}
       className={css.corner}
       role="alertdialog"
       aria-labelledby={`${id}t`}
@@ -377,6 +378,26 @@ export function ProtectionNotice({
       {body}
     </Modal>
   );
+}
+
+/**
+ * A window open under the notice takes every press and focus outside itself as "close me" or "back
+ * to me". Those on the notice stay with the notice, so that window is still there afterwards.
+ */
+function keepToItself(el: HTMLElement | null) {
+  if (!el) return;
+  const stop = (e: Event) => e.stopPropagation();
+  const kinds = ['pointerdown', 'focusin'];
+  kinds.forEach((k) => el.addEventListener(k, stop));
+  // The window hears of focus leaving it for the notice first, on its own element.
+  const leaving = (e: FocusEvent) => {
+    if (e.relatedTarget instanceof Node && el.contains(e.relatedTarget)) e.stopPropagation();
+  };
+  window.addEventListener('focusout', leaving, true);
+  return () => {
+    kinds.forEach((k) => el.removeEventListener(k, stop));
+    window.removeEventListener('focusout', leaving, true);
+  };
 }
 
 function Modal({
@@ -395,8 +416,12 @@ function Modal({
   const ref = React.useRef<HTMLDialogElement>(null);
   React.useEffect(() => {
     const d = ref.current!;
+    const release = keepToItself(d);
     if (!d.open) d.showModal();
-    return () => d.close();
+    return () => {
+      d.close();
+      release?.();
+    };
   }, []);
   return (
     <dialog
