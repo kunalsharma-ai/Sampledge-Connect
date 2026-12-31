@@ -215,6 +215,18 @@ button.lu-card {
   color: #0f1b33;
   background: #fff;
 }
+.lu-chip.lu-beta {
+  align-self: start;
+  vertical-align: middle;
+  color: #3d2800;
+  background: #ffd24a;
+}
+.lu-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
 .lu-chip.lu-good {
   color: var(--lu-ok);
   background: var(--lu-ok-bg);
@@ -356,7 +368,11 @@ button.lu-card {
   width: 100%;
   max-width: 40rem;
   gap: 0.35rem;
+  grid-template-columns: minmax(0, 1fr);
   margin-inline: auto;
+}
+.lu-stop > :last-child {
+  min-width: 0;
 }
 .lu-stop {
   display: flex;

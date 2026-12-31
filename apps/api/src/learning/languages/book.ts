@@ -25,6 +25,8 @@ export interface Live<K extends LuKind = LuKind> {
   key: string;
   level: LuLevel;
   data: LuData<K>;
+  /** Shown before somebody checked it. */
+  beta?: boolean;
 }
 export interface Lesson {
   key: string;
@@ -40,6 +42,8 @@ export interface Course {
   /** In the order they are learned. */
   lessons: Lesson[];
   bases: string[];
+  /** Something in it was not checked yet. */
+  beta: boolean;
 }
 
 export const tell = (t: LuTexts | undefined, base: string) => t?.[base] ?? t?.en ?? '';
@@ -73,6 +77,7 @@ export class Book {
   levels = (lang: string) =>
     (Object.keys(LU_LEVELS) as LuLevel[]).filter((l) => this.courses.has(`${lang}:${l}`));
   open = () => [...new Set([...this.courses.values()].map((c) => c.lang))];
+  beta = (lang: string) => this.coursesWith(lang).some((c) => c.beta);
   /** Every language the meanings of a whole course exist in. */
   bases = (lang: string) => [
     ...new Set(this.levels(lang).flatMap((l) => this.courseOf(lang, l)!.bases)),
@@ -118,7 +123,8 @@ export class Book {
             ].every((x) => !!this.meaningIn(x, b)),
           ),
       );
-    return { lang: e.lang, level: e.level, data: e.data, units, lessons, bases };
+    const beta = [...this.all.values()].some((x) => x.beta && x.lang === e.lang && x.level === e.level); // prettier-ignore
+    return { lang: e.lang, level: e.level, data: e.data, units, lessons, bases, beta };
   }
 
   /** Written for this language, or taken from the entry with the same meaning in it. */

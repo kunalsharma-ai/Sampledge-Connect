@@ -166,6 +166,16 @@ export class LanguageDeskController {
   publish(@Body() body: unknown, @Headers('x-madp-actor') by?: string) {
     return this.desk.publish(body, actor(by));
   }
+  @Post('course')
+  @HttpCode(200)
+  step(@Body() body: unknown, @Headers('x-madp-actor') by?: string) {
+    return this.desk.step(body, actor(by));
+  }
+  @Post('beta')
+  @HttpCode(200)
+  beta(@Body() body: unknown, @Headers('x-madp-actor') by?: string) {
+    return this.desk.setBeta(body, actor(by));
+  }
   @Post('take-off')
   @HttpCode(200)
   takeOff(@Body() body: unknown, @Headers('x-madp-actor') by?: string) {
