@@ -11,6 +11,7 @@ import { ModuleSettingsService } from './integrations/module-settings.service.js
 import { rewardsPolicyMiddleware } from './streaks/rewards-policy.middleware.js';
 import { MaintenanceService } from './system/maintenance.service.js';
 import { surfaceOf } from './safety/safety.interceptor.js';
+import { compressAnswers } from './common/compress-answers.js';
 import { indexRoutes, type RouterLike } from './common/route-index.js';
 import type { RawBodyGate } from './common/raw-body.js';
 import { SecurityGate } from './security/security-gate.service.js';
@@ -43,6 +44,7 @@ export async function createApp(cfg: AppConfig): Promise<NestExpressApplication>
       contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
     }),
   );
+  app.use(compressAnswers);
   app.use(app.get(MaintenanceService).middleware);
   app.use(app.get(Metrics).middleware);
   app.use(rewardsPolicyMiddleware);
