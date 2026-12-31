@@ -13,7 +13,7 @@ export const onBall = (lat: number, lon: number, r = 1, v = new THREE.Vector3())
   v.set(Math.cos(lat * RAD) * Math.sin(lon * RAD) * r, Math.sin(lat * RAD) * r, Math.cos(lat * RAD) * Math.cos(lon * RAD) * r); // prettier-ignore
 
 /** A ball whose texture place is its longitude and latitude, from −180° on. */
-function earthBall(w: number, h: number) {
+export function earthBall(w: number, h: number) {
   const g = new THREE.PlaneGeometry(1, 1, w, h);
   const p = g.attributes.position as THREE.BufferAttribute;
   const uv = g.attributes.uv as THREE.BufferAttribute;
@@ -70,6 +70,17 @@ const WATER = /* glsl */ `
     gl_FragColor = vec4(c * light + vec3(0.75, 0.9, 1.0) * shine * 0.35 + vec3(0.10, 0.34, 0.5) * rim, mix(0.38, 0.93, thick));
   }`;
 
+/** The thin blue line of air round a ball of size 1. */
+export const airBall = () =>
+  new THREE.Mesh(
+    new THREE.SphereGeometry(1.045, 64, 48),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'varying vec3 n; varying vec3 e; void main(){ n = normalize(position); e = (inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz - position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: 'varying vec3 n; varying vec3 e; void main(){ float k = pow(max(0.0, -dot(n, normalize(e))) * 3.0, 2.0); gl_FragColor = vec4(vec3(0.16,0.5,0.85) * min(k, 1.0) * 0.75, 1.0); }',
+    }),
+  ); // prettier-ignore
+
 export interface OceanGlobe {
   group: THREE.Group;
   /** Metres the sea has been let out. */
@@ -103,15 +114,7 @@ export function createGlobe(light: boolean, sharp: number, loaded: () => void): 
   const water = new THREE.Mesh(ball, material(WATER, 1));
   water.renderOrder = 1;
   group.add(new THREE.Mesh(ball, material(FLOOR, 0)), water);
-  const air = new THREE.Mesh(
-    new THREE.SphereGeometry(1.045, 64, 48),
-    new THREE.ShaderMaterial({
-      side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: 'varying vec3 n; varying vec3 e; void main(){ n = normalize(position); e = (inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz - position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: 'varying vec3 n; varying vec3 e; void main(){ float k = pow(max(0.0, -dot(n, normalize(e))) * 3.0, 2.0); gl_FragColor = vec4(vec3(0.16,0.5,0.85) * min(k, 1.0) * 0.75, 1.0); }',
-    }),
-  ); // prettier-ignore
-  group.add(air);
+  group.add(airBall());
   let read: Uint8ClampedArray | null = null;
   return {
     group,
