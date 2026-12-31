@@ -174,6 +174,7 @@ function RootStack() {
                   name="settings/appearance"
                   options={{ title: 'Appearance & Personalisation' }}
                 />
+                <Stack.Screen name="settings/font" options={{ title: t('Font') }} />
                 <Stack.Screen name="settings/trinity" options={{ title: 'Trinity Theme Studio' }} />
                 <Stack.Screen name="settings/icons" options={{ title: t('Iconverse Studio') }} />
                 <Stack.Screen name="settings/app-icon" options={{ title: 'App icon' }} />

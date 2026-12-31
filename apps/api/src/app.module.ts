@@ -335,8 +335,11 @@ import {
   LearnLibraryAdminController,
   LearnLibraryController,
   LearnPicturesController,
+  LearnEarthController,
+  LearnEarthPicturesController,
 } from './learning/library.controller.js';
 import { LearnReadService } from './learning/read.service.js';
+import { LearnEarthService } from './learning/earth.service.js';
 import { LearnNewsService } from './learning/news.service.js';
 import {
   ReadyLinesAdminController,
@@ -798,6 +801,8 @@ export class AppModule {
         LearningController,
         LearningAdminController,
         LearnPicturesController,
+        LearnEarthPicturesController,
+        LearnEarthController,
         LearnBookPicturesController,
         DigitalLibraryController,
         OwnNewsController,
@@ -1075,6 +1080,7 @@ export class AppModule {
         LearningService,
         LearningConsoleService,
         LearnNewsService,
+        LearnEarthService,
         OwnNewsService,
         ReadyLinesService,
         RequestGreetingsService,

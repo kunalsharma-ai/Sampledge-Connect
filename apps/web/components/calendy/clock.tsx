@@ -186,7 +186,7 @@ export function AnalogFace({
               y={107 - Math.cos((n * Math.PI) / 6) * 62}
               textAnchor="middle"
               fontSize="21"
-              fontWeight="700"
+              fontWeight="500"
               fill="#fff"
             >
               {n}

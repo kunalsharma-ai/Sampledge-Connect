@@ -140,7 +140,7 @@ button.jy-card:hover,
 .jy-nav[aria-current='page'] {
   color: var(--sc-color-text);
   background: color-mix(in srgb, var(--jy-p) 17%, transparent);
-  font-weight: 600;
+  font-weight: 500;
 }
 .jy-chip {
   border: 1px solid var(--sc-color-border);
@@ -150,7 +150,7 @@ button.jy-card:hover,
 .jy-chip[aria-selected='true'],
 .jy-chip[aria-checked='true'] {
   color: var(--sc-color-text);
-  font-weight: 600;
+  font-weight: 500;
   border-color: color-mix(in srgb, var(--jy-p) 70%, var(--sc-color-border));
   background: color-mix(in srgb, var(--jy-p) 15%, transparent);
 }

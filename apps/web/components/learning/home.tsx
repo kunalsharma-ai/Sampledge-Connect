@@ -52,7 +52,6 @@ import { KnowledgeBoard } from './board';
 import { START_LAYERS, type Focus } from './explorer';
 import { FactCard, mixFacts } from './facts';
 import { LAB_NAMES } from './lab-names';
-import { Scene } from './cover';
 import { Backdrop, Count, Press, Reveal, Ring, Section, Shelf, Tabs, Tint, Waiting, Words, paletteVars, useKit } from './kit'; // prettier-ignore
 import { ModuleTile } from './learn-ui';
 import { SaveButton } from './library';
@@ -64,7 +63,8 @@ import { Poster } from './shelves';
 import { SolarInvite } from './solar/invite';
 import { SubjectArt } from './subject-art';
 import { ReadCard, factCard } from './subjects';
-import { LivePreview } from './live-preview';
+import { Explorers } from './explorers';
+import type { FindId } from './finds';
 import { No3d, WorldMap, use3d } from './world-map';
 import { RankCard } from '../rankings/rank-card';
 
@@ -95,6 +95,8 @@ export interface HomeProps {
   onMine: () => void;
   onWorld: () => void;
   onEarth: () => void;
+  onSolar: (start?: string) => void;
+  onFind: (id: FindId, earth: boolean) => void;
   onInteractive: () => void;
 }
 const HERO_LAYERS = { ...START_LAYERS, names: false, capitals: false };
@@ -139,7 +141,7 @@ export function Home(p: HomeProps) {
           onOpen={(x) => (x ? p.onItem({ kind: 'space', ...x }) : p.onCategory('solar'))}
         />
       ) : null}
-      <Doors {...p} solar={solar} />
+      <Explorers {...p} />
       <RankCard board="learning" />
       <section
         aria-labelledby="learn-session"
@@ -181,7 +183,7 @@ export function Home(p: HomeProps) {
  * turns it, a press opens the country. The three explorers stand beside it.
  */
 function Earth(p: HomeProps & { solar: boolean }) {
-  const { policy, motion } = useKit();
+  const { policy, motion, categories } = useKit();
   const { no3d, lost, retry } = use3d();
   const quiet = 'border border-white/30 text-white hover:bg-white/15 hover:text-white';
   return (
@@ -219,6 +221,7 @@ function Earth(p: HomeProps & { solar: boolean }) {
               <Orbit aria-hidden /> Solar System Explorer
             </Button>
           ) : null}
+          {categories.some((c) => c.id === 'earth' && c.on) ? (
           <Button
             size="lg"
             onClick={p.onEarth}
@@ -227,6 +230,7 @@ function Earth(p: HomeProps & { solar: boolean }) {
           >
             <Earth3d aria-hidden /> Earth Explorer
           </Button>
+          ) : null}
           <Button
             size="lg"
             onClick={() => p.onGlobe(null)}
@@ -342,36 +346,6 @@ function Near({ children, className }: { children: React.ReactNode; className?: 
       {near ? children : null}
     </div>
   );
-}
-
-/** The four parts of the hub, each behind a picture. */
-function Doors(p: HomeProps & { solar: boolean }) {
-  const { categories } = useKit();
-  const on = (id: string) => categories.some((c) => c.id === id && c.on);
-  const doors = [
-    { id: 'world', title: 'Explore World', text: 'Every country, city, flag and landmark', art: { hero: 'globe', side: ['compass'], scene: 'clouds', tone: 'lagoon' }, go: p.onWorld, on: on('globe') || on('countries') },
-    { id: 'solar', title: 'Explore Solar System', text: 'Fly from the Sun to distant stars', art: { hero: 'planet', side: ['rocket'], scene: 'space', tone: 'royal' }, go: () => p.onCategory('solar'), on: p.solar },
-    { id: 'facts', title: 'Amazing Facts', text: 'Discoveries with their sources', art: { hero: 'bulb', side: ['magnifier'], scene: 'rays', tone: 'gold' }, go: () => p.onCategory('facts'), on: on('facts') },
-    { id: 'interactive', title: 'Interactive Exploration', text: 'Things to move, quizzes and journeys', art: { hero: 'headgears', side: ['target'], scene: 'cogs', tone: 'wine' }, go: p.onInteractive, on: true },
-  ] as const; // prettier-ignore
-  return (
-    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="discovery-doors">
-      {doors.filter((d) => d.on).map((d, i) => (
-        <Reveal as="li" key={d.id} i={i} className="flex">
-          <button type="button" onClick={d.go} data-testid={`door-${d.id}`} className="cv-tilt relative isolate flex h-52 w-full flex-col justify-end overflow-hidden rounded-3xl p-5 text-left text-white outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 lg:h-72">
-            {d.id === 'world' || d.id === 'solar' ? (
-              <LivePreview kind={d.id} />
-            ) : (
-              <Scene {...d.art} sizes="260px" className="cv-slow cv-lift !absolute inset-0 -z-20" />
-            )}
-            <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-black/90 via-black/60 via-30% to-transparent to-60%" />
-            <span className="text-h3 text-white">{d.title}</span>
-            <span className="text-label font-normal text-white/90">{d.text}</span>
-          </button>
-        </Reveal>
-      ))}
-    </ul>
-  ); // prettier-ignore
 }
 
 /** Explore World: the globe, places of the day and everything about countries and cultures. */

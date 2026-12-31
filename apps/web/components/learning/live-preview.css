@@ -54,3 +54,145 @@ button:hover > .live .live-system {
     offset-distance: 100%;
   }
 }
+
+.live-air::before {
+  content: '';
+  position: absolute;
+  inset: -9%;
+  border-radius: 50%;
+  background: radial-gradient(circle, transparent 58%, rgb(90 170 255 / 55%) 63%, transparent 71%);
+}
+/* Night goes once round the Earth. */
+.live-night {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50%;
+}
+.live-night::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 220%;
+  background: linear-gradient(
+    90deg,
+    transparent 22%,
+    rgb(255 140 70 / 26%) 27%,
+    rgb(2 5 20 / 86%) 34%,
+    rgb(2 5 20 / 86%) 60%,
+    transparent 72%
+  );
+}
+.live[data-turn] .live-night::before {
+  animation: live-night 16s linear infinite alternate;
+}
+@keyframes live-night {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-45%);
+  }
+}
+.live-spot {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, var(--c) 55%);
+  box-shadow: 0 0 10px var(--c);
+}
+.live-spot::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 1.5px solid var(--c);
+  border-radius: 50%;
+  opacity: 0;
+}
+.live[data-turn] .live-spot::after {
+  animation: live-ring 3.6s ease-out infinite;
+  animation-delay: inherit;
+}
+@keyframes live-ring {
+  from {
+    opacity: 0.9;
+    transform: scale(0.7);
+  }
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(3.4);
+  }
+}
+.live-galaxy {
+  position: absolute;
+  left: 50%;
+  top: 36%;
+  width: 250px;
+  height: 250px;
+  transform: translate(-50%, -50%) rotateX(62deg) rotateZ(-20deg);
+  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+button:hover > .live .live-galaxy {
+  transform: translate(-50%, -50%) rotateX(52deg) rotateZ(-20deg) scale(1.12);
+}
+.live-galaxy > i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    transparent 0 6%,
+    rgb(130 160 255 / 75%) 16%,
+    rgb(255 170 230 / 50%) 24%,
+    transparent 40% 56%,
+    rgb(130 200 255 / 75%) 66%,
+    rgb(200 150 255 / 50%) 74%,
+    transparent 90%
+  );
+  filter: blur(7px);
+  mask: radial-gradient(circle, #000 12%, rgb(0 0 0 / 65%) 40%, transparent 70%);
+}
+.live-galaxy > i + i {
+  inset: 22%;
+  rotate: 55deg;
+}
+.live-galaxy > b {
+  position: absolute;
+  inset: 36%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    #fffdf0,
+    #ffd98a 32%,
+    rgb(255 160 90 / 45%) 58%,
+    transparent 72%
+  );
+}
+.live[data-turn] .live-galaxy > i {
+  animation: live-turn 40s linear infinite;
+}
+.live[data-turn] .live-galaxy > i + i {
+  animation-duration: 26s;
+}
+@keyframes live-turn {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+/* Another side of the Earth, and some from closer by. */
+.live[data-turn] .live-earth .sol-ball > i {
+  animation-delay: var(--turn);
+}
+.live-earth[data-near='1'] {
+  left: 30%;
+  top: 52%;
+  scale: 1.7;
+}
+.live-earth[data-near='2'] {
+  left: 76%;
+  top: 44%;
+  scale: 1.4;
+}

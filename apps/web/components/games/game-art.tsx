@@ -186,7 +186,7 @@ function drawShape(s: ArtShape, key: number): React.ReactNode {
           fontSize={s.size}
           fill={s.fill}
           opacity={s.o}
-          fontWeight={s.bold ? 800 : 500}
+          fontWeight={s.bold ? 500 : 400}
           textAnchor="middle"
           fontFamily="inherit"
         >

@@ -16,8 +16,12 @@ const load = (): LanguageCode | null => {
   }
 };
 const persist = (c: LanguageCode | null) => {
-  if (c) Storage.setItemSync(KEY, c);
-  else Storage.removeItemSync(KEY);
+  try {
+    if (c) Storage.setItemSync(KEY, c);
+    else Storage.removeItemSync(KEY);
+  } catch {
+    // The web preview's store may not be ready when the app starts; the account has a copy too.
+  }
 };
 
 /** The phone's languages, best first (Hermes reports the device locale through Intl). */

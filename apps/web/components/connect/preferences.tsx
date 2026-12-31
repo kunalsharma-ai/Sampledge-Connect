@@ -1,6 +1,7 @@
 'use client';
 import * as React from 'react';
 import {
+  CaseSensitive,
   Check,
   MessagesSquare,
   Monitor,
@@ -13,6 +14,7 @@ import {
   Sun,
 } from 'lucide-react';
 import {
+  APP_FONTS,
   APPEARANCE_DEFAULTS,
   APPEARANCE_FONT_SIZES,
   DEFAULT_APPEARANCE,
@@ -20,6 +22,7 @@ import {
   DEFAULT_NOTIFICATION_PREFS,
   MUTE_OPTIONS,
   NOTIFICATION_TONES,
+  appFont,
   muteUntilFor,
   notificationCategoryInfo,
   type ConnectSection,
@@ -509,6 +512,21 @@ export function LookPage({ menu, onIcons }: { menu?: string[]; onIcons?: () => v
           ) : null}
         </>
       ) : null}
+      <section className={cn(box, 'flex flex-wrap items-center gap-4')} aria-label="Font">
+        <span className="min-w-0 flex-1 basis-60">
+          <span className="block text-label font-semibold text-text">Font</span>
+          <span className="block text-meta text-text-muted">
+            Now {appFont(a.font).name}. Choose from {APP_FONTS.length} for the whole app.
+          </span>
+        </span>
+        <Button
+          variant="secondary"
+          onClick={() => openAppearanceStudio({ section: 'app', tab: 'font' })}
+          data-testid="open-fonts"
+        >
+          <CaseSensitive /> Choose a font
+        </Button>
+      </section>
       <section className={box} aria-label="Text size">
         <h3 className="mb-3 text-label font-semibold text-text">Text size</h3>
         <Segmented
@@ -529,6 +547,7 @@ export function LookPage({ menu, onIcons }: { menu?: string[]; onIcons?: () => v
             schedule: null,
             presetId: null,
             fontSize: null,
+            font: null,
             appIcon: null,
             icons: null,
           });

@@ -67,6 +67,28 @@ varying vec2 vMap;
 varying vec3 vN;
 varying vec3 vP;
 varying vec3 vO;
+#ifdef ECLIPSE
+// The Sun and what stands before it, with their radii, in Earth radii from the Earth's centre.
+uniform vec4 sunAt;
+uniform vec4 shadeAt;
+uniform vec3 self;
+uniform float blush;
+/** The share of the Sun's disc that is still seen from a point: two circles, one before the other. */
+float sunLeft(vec3 p) {
+  vec3 s = sunAt.xyz - p;
+  vec3 m = shadeAt.xyz - p;
+  if (dot(s, m) < 0.0) return 1.0;
+  float a = sunAt.w / length(s);
+  float b = shadeAt.w / length(m);
+  float d = length(normalize(s) - normalize(m));
+  if (d >= a + b) return 1.0;
+  if (d <= abs(b - a)) return b >= a ? 0.0 : 1.0 - (b * b) / (a * a);
+  float x = acos(clamp((d * d + a * a - b * b) / (2.0 * d * a), -1.0, 1.0));
+  float y = acos(clamp((d * d + b * b - a * a) / (2.0 * d * b), -1.0, 1.0));
+  float kite = 0.5 * sqrt(max((-d + a + b) * (d + a - b) * (d - a + b) * (d + a + b), 0.0));
+  return clamp(1.0 - (a * a * x + b * b * y - kite) / (3.14159265 * a * a), 0.0, 1.0);
+}
+#endif
 ${NOISE}
 vec3 drawn(vec3 o) {
   // Clouds are pulled out along the wind.
@@ -114,9 +136,16 @@ void main() {
   float day = smoothstep(-0.02 - air * 0.12, 0.24 + air * 0.1, up);
   if (hasClouds > 0.5) {
     float k = cover(vO);
+    #ifdef ECLIPSE
+    // Thin, or they would hide the shadow on the ground.
+    k *= 0.3;
+    #endif
     float shade = cover(vO + sun * 0.012);
     vec3 halfway = normalize(sun + eye);
     float sea = smoothstep(0.02, 0.16, c.b - c.r) * (1.0 - k);
+    #ifdef ECLIPSE
+    shade *= 0.3;
+    #endif
     c = mix(c * (1.0 - shade * 0.35), vec3(0.97, 0.98, 1.0), clamp(k * 1.05, 0.0, 1.0));
     c += sea * vec3(1.0, 0.92, 0.75) * pow(max(dot(normalize(vN), halfway), 0.0), 46.0) * 0.55;
   }
@@ -135,13 +164,25 @@ void main() {
       if (r > 0.0 && r < 1.0) dim = 1.0 - texture2D(ring, vec2(r, 0.5)).a * 0.78;
     }
   }
+  #ifdef ECLIPSE
+  float left = sunLeft(self + vP - centre);
+  // As an eye would see it: faint light on the Moon still looks bright, and on the ground the shadow stands out.
+  dim *= mix(0.02, 1.0, blush > 0.0 ? pow(left, 0.4) : left * left);
+  #endif
   vec3 lit = c * gain * (day * dim * (0.80 + 0.32 * max(up, 0.0)) + fill);
   if (hasNight > 0.5) {
     vec3 lamps = texture2D(night, vMap).rgb;
     lit += max(lamps - 0.05, 0.0) * vec3(1.35, 1.1, 0.75) * 1.5 * (1.0 - smoothstep(-0.12, 0.05, smoothUp));
   }
+  #ifdef ECLIPSE
+  // Red light that was bent round the Earth by its air reaches into the full shadow.
+  lit += c * vec3(0.62, 0.17, 0.07) * blush * day * pow(1.0 - left, 6.0);
+  #endif
   float rim = 1.0 - max(dot(normalize(vN), eye), 0.0);
   float glow = smoothstep(-0.35, 0.5, smoothUp);
+  #ifdef ECLIPSE
+  glow *= mix(0.25, 1.0, left);
+  #endif
   lit += airTint * air * pow(rim, 2.6) * glow * 0.95;
   // Sunlight comes through the air redder at dusk.
   lit += vec3(0.75, 0.28, 0.08) * air * 0.22 * exp(-pow(smoothUp * 7.0, 2.0)) * (0.3 + rim);

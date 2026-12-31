@@ -13,7 +13,7 @@
   border-radius: 14px;
   background: rgb(0 0 0 / 0.35);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   overflow-wrap: anywhere;
   max-height: 84px;
   overflow: auto;
@@ -57,7 +57,7 @@
   display: block;
   margin-top: 6px;
   font-size: 24px;
-  font-weight: 800;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 .trust {
@@ -101,7 +101,7 @@
   min-height: 40px;
   padding: 0 10px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 3px;
   color: inherit;
@@ -109,7 +109,7 @@
 .told {
   margin-top: 14px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .report {
   margin-top: 14px;
@@ -128,7 +128,7 @@
   border-radius: 99px;
   border: 1px solid rgb(255 255 255 / 0.35);
   background: rgb(255 255 255 / 0.1);
-  font-weight: 600;
+  font-weight: 500;
   color: inherit;
 }
 .report button:disabled {

@@ -1,7 +1,9 @@
 import { SPACE_PLACES, learnDice, learnFile } from '@sampledge/contracts';
 import { THREE } from '@sampledge/game-boards/three';
 import { toPlane } from '@/lib/solar-sky';
-import { colour, place } from './balls';
+import { eclipseOf, eclipsesAfter } from '@/lib/eclipses';
+import { colour, place, type Maps } from './balls';
+import { eclipseScene, type EclipseClock } from './eclipse';
 import { BALL_FRAG, BALL_VERT, DISK_FRAG, DISK_VERT, HALO_FRAG, NOISE } from './shaders';
 import { PHOTOS } from './maps';
 import { makeTail } from './tail';
@@ -11,7 +13,7 @@ import { makeTail } from './tail';
  * have been measured, known objects in their real direction, and models of things too far or too
  * strange to photograph from all sides. One scene is built at a time and freed when another opens.
  */
-export type DeepView = 'galaxy' | 'universe' | 'model';
+export type DeepView = 'galaxy' | 'universe' | 'model' | 'eclipse';
 export interface DeepLabel {
   id?: string;
   text: string;
@@ -29,6 +31,8 @@ interface Mark {
   fill: string;
   r?: number;
   dot?: boolean;
+  /** Not in sight now. */
+  off?: boolean;
 }
 interface Scene {
   group: THREE.Group;
@@ -645,8 +649,8 @@ function model(id: string, light: boolean, dots: { value: number }): Scene {
   return s;
 }
 
-export function createDeep(scene: THREE.Scene, o: { light: boolean; dots: { value: number }; still: boolean }) {
-  let now: (Scene & { view: DeepView; id?: string }) | null = null;
+export function createDeep(scene: THREE.Scene, o: { light: boolean; dots: { value: number }; still: boolean; maps: Maps }) {
+  let now: (Scene & { view: DeepView; id?: string; clock?: EclipseClock }) | null = null;
   const v = new THREE.Vector3();
   const drop = () => {
     if (!now) return;
@@ -661,6 +665,7 @@ export function createDeep(scene: THREE.Scene, o: { light: boolean; dots: { valu
   };
   const spots = (camera: THREE.PerspectiveCamera, w: number, h: number) =>
     (now?.marks ?? []).flatMap((m) => {
+      if (m.off) return [];
       v.copy(m.at).add(now!.group.position).project(camera);
       if (v.z >= 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return [];
       return [{ ...m, x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h }];
@@ -671,7 +676,9 @@ export function createDeep(scene: THREE.Scene, o: { light: boolean; dots: { valu
       if (view && now?.view === view && now.id === id) return now;
       drop();
       if (!view) return null;
-      const s = view === 'galaxy' ? galaxy(o.light, o.dots) : view === 'universe' ? universe(o.light, o.dots) : model(id ?? 'spiral', o.light, o.dots); // prettier-ignore
+      const chosen = view === 'eclipse' ? (eclipseOf(id ?? '') ?? eclipsesAfter(Date.now(), 1)[0]) : undefined;
+      if (view === 'eclipse' && !chosen) return null;
+      const s: Scene & { clock?: EclipseClock } = chosen ? eclipseScene(chosen, o.maps, o.light, o.still) : view === 'galaxy' ? galaxy(o.light, o.dots) : view === 'universe' ? universe(o.light, o.dots) : model(id ?? 'spiral', o.light, o.dots); // prettier-ignore
       now = { ...s, view, id };
       scene.add(s.group);
       return now;
@@ -692,6 +699,7 @@ export function createDeep(scene: THREE.Scene, o: { light: boolean; dots: { valu
     },
     range: () => now?.range ?? [1, 100],
     current: () => now?.id,
+    clock: () => now?.clock ?? null,
     dispose: drop,
   };
 } // prettier-ignore
