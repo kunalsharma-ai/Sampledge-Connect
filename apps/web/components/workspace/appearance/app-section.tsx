@@ -19,10 +19,19 @@ import { useT } from '@sampledge/i18n/react';
 import { Button, cn, useTheme, useToast, type AppearanceChoice, TimeSelect } from '@sampledge/ui';
 import { useAppearance } from '@/lib/appearance';
 import { Block, ColorField, Segmented } from './controls';
+import { FontTab } from './font-tab';
 import { SeasonsTab } from './seasons-tab';
 
 export type AppTab =
-  'mode' | 'presets' | 'schemes' | 'custom' | 'interface' | 'motion' | 'access' | 'seasons';
+  | 'mode'
+  | 'presets'
+  | 'schemes'
+  | 'custom'
+  | 'font'
+  | 'interface'
+  | 'motion'
+  | 'access'
+  | 'seasons';
 
 /** A tiny picture of the app in some colours: sidebar, list, chat bubbles. */
 export function AppMock({ c, className }: { c: ThemeColors; className?: string }) {
@@ -69,6 +78,7 @@ export function AppAppearanceSection({ tab }: { tab: AppTab }) {
       {tab === 'presets' ? <PresetsTab a={a} set={set} locked={colorsLocked} /> : null}
       {tab === 'schemes' ? <SchemesTab a={a} set={set} locked={colorsLocked} /> : null}
       {tab === 'custom' ? <CustomTab a={a} set={set} locked={colorsLocked} /> : null}
+      {tab === 'font' ? <FontTab a={a} set={set} /> : null}
       {tab === 'interface' ? <InterfaceTab a={a} set={set} /> : null}
       {tab === 'motion' ? <MotionTab a={a} set={set} /> : null}
       {tab === 'access' ? <AccessTab a={a} set={set} /> : null}
@@ -85,6 +95,7 @@ export function AppAppearanceSection({ tab }: { tab: AppTab }) {
               custom: null,
               density: undefined,
               fontSize: undefined,
+              font: null,
               bubbleStyle: undefined,
               corners: undefined,
               motion: undefined,

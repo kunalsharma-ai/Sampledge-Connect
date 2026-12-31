@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
-import { APPEARANCE_UNSYNCED_KEY, AppearanceSchema } from '@sampledge/contracts';
+import { APPEARANCE_UNSYNCED_KEY, AppearanceSchema, siteOf } from '@sampledge/contracts';
 import Storage from 'expo-sqlite/kv-store';
 import { useIconSync } from '../state/icons';
 import { useApp } from '../state/AppProvider';
+import { showLettersOf } from '../ui/appFont';
 import { useTheme } from '../theme/ThemeProvider';
 
 /**
@@ -11,11 +12,16 @@ import { useTheme } from '../theme/ThemeProvider';
  * Renders nothing.
  */
 export function AppearanceSync() {
-  const { sessionState, workspace } = useApp();
+  const { session, sessionState, workspace } = useApp();
   const { appearance, setAppearance, org } = useTheme();
   const engine = workspace?.engine;
   const locked = !!org?.enforceTheme;
   useIconSync();
+
+  // Its files come from the workspace's own site, and are tried again when the connection is back.
+  const font = appearance.font;
+  const site = session?.serverUrl ? siteOf(session.serverUrl) : null;
+  useEffect(() => void showLettersOf(font, site), [font, site, sessionState]);
 
   useEffect(() => {
     if (!engine || sessionState !== 'active') return;

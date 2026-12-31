@@ -103,6 +103,12 @@ export const AppearanceSchema = z
     custom: z.object({ primary: Hex, secondary: Hex }).strict().nullable().optional(),
     density: z.enum(APPEARANCE_DENSITIES).nullable().optional(),
     fontSize: z.enum(APPEARANCE_FONT_SIZES).nullable().optional(),
+    /** The app's letters: an id of APP_FONTS (app-fonts.ts). Unknown ones show as the default. */
+    font: z
+      .string()
+      .regex(/^[a-z0-9-]{1,40}$/)
+      .nullable()
+      .optional(),
     bubbleStyle: z.enum(APPEARANCE_BUBBLE_STYLES).nullable().optional(),
     corners: z.enum(APPEARANCE_CORNERS).nullable().optional(),
     motion: z.enum(APPEARANCE_MOTION).nullable().optional(),
@@ -153,6 +159,7 @@ export const DEFAULT_APPEARANCE: Appearance = { palette: 'sapphire', mode: 'dark
 export const APPEARANCE_DEFAULTS = {
   density: 'comfortable',
   fontSize: 'medium',
+  font: 'poppins',
   bubbleStyle: 'classic',
   corners: 'standard',
   motion: 'system',

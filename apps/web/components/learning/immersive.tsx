@@ -5,7 +5,9 @@ import {
   ArrowRight, ChevronLeft, ChevronRight, Eye, EyeOff, Lightbulb, Maximize2, Minimize2, Pause, Play, X,
 } from 'lucide-react'; // prettier-ignore
 import { cn } from '@sampledge/ui';
+import type { LearnItem } from '@sampledge/contracts';
 import { useKit } from './kit';
+import { SaveButton } from './library';
 import { NO_INSET, type Inset } from './view-inset';
 import './immersive.css';
 
@@ -187,7 +189,7 @@ export interface HudFact {
 }
 /** The small card: what is on the picture, a few numbers and one fact at a time. */
 export function HudCard({
-  id, title, text, art, colour, stats = [], facts, more, onMore, onClose, tour, length, 'data-testid': testId,
+  id, title, text, art, colour, stats = [], facts, more, onMore, extra, save, onClose, tour, length, 'data-testid': testId,
 }: {
   /** Changes with the thing shown. */
   id: string;
@@ -199,6 +201,9 @@ export function HudCard({
   facts: HudFact[];
   more?: string;
   onMore?: () => void;
+  extra?: React.ReactNode;
+  /** Can be kept under My progress. */
+  save?: LearnItem;
   onClose: () => void;
   tour?: Tour;
   length?: number;
@@ -258,6 +263,8 @@ export function HudCard({
               Next fact
             </button>
           ) : null}
+          {extra}
+          {save ? <SaveButton item={save} onDark /> : null}
           {touring ? (
             <span className="ml-auto flex items-center gap-1">
               <span className="sr-only" role="status">Stop {tour.at + 1} of {length}</span>

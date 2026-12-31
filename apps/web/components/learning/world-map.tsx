@@ -27,10 +27,10 @@ import {
 } from './map-paint';
 import type { SkyThemeId } from './globe-fx-themes';
 import './immersive.css';
-import type { EffectLevel, EngineInput, MapEngine } from './map-engine';
+import type { EffectLevel, EngineInput, MapDot, MapEngine } from './map-engine';
 
 export type { MapLayers, MapStyle } from './map-paint';
-export type { EffectLevel } from './map-engine';
+export type { EffectLevel, MapDot } from './map-engine';
 export type { SkyThemeId } from './globe-fx-themes';
 
 /** What a country or region wears on the globe, the same as on its page. */
@@ -49,6 +49,7 @@ export interface WorldMapHandle {
   ): void;
   zoom(factor: number): void;
 }
+const NO_DOTS: MapDot[] = [];
 export type Marker = { at: [number, number]; name: string };
 
 /** The middle and width of a country's main part, or a small window around its marker. */
@@ -136,6 +137,11 @@ export function WorldMap({
   sky = 'space',
   effects = 'rich',
   clouds = true,
+  dots = NO_DOTS,
+  dot = null,
+  when = null,
+  day,
+  onDot,
   inset = NO_INSET,
   className,
 }: {
@@ -157,6 +163,14 @@ export function WorldMap({
   sky?: SkyThemeId;
   effects?: EffectLevel;
   clouds?: boolean;
+  /** Things to find on it, and the chosen one. */
+  dots?: MapDot[];
+  dot?: string | null;
+  onDot?: (id: string) => void;
+  /** The moment the sun is drawn for; null = now. */
+  when?: number | null;
+  /** A satellite's picture of one day, over the map. */
+  day?: HTMLImageElement | null;
   /** What floating panels cover. */
   inset?: Inset;
   className?: string;
@@ -170,13 +184,18 @@ export function WorldMap({
   const nature = useLoaded(loadPhysical, layers.nature || style === 'physical').data;
   const cities = useLoaded(loadCities, layers.cities).data;
   const regions = useRegions(small ? null : selected).data;
-  const [pictures, setPictures] = React.useState<Pictures>({});
+  const [loaded, setPictures] = React.useState<Pictures>({});
   const [tip, setTip] = React.useState<{
     spot: LearnSpot;
     region?: LearnRegion;
     x: number;
     y: number;
+    dot?: MapDot | null;
   } | null>(null);
+  const pictures = React.useMemo<Pictures>(
+    () => (day ? { ...loaded, day } : loaded),
+    [loaded, day],
+  );
   const hoverRegion = tip?.region?.id ?? null;
   const byCode = React.useMemo(() => new Map(countries.map((c) => [c.code, c])), [countries]);
 
@@ -208,14 +227,14 @@ export function WorldMap({
 
   const colours = React.useMemo(() => coloursOf(selected), [selected]);
   const regionColours = React.useMemo(() => coloursOf(region), [region]);
-  const options = { style, layers, dark, selected, region, hoverRegion, marker, pictures, colours, regionColours, sky, clouds }; // prettier-ignore
+  const options = { style, layers, dark, selected, region, hoverRegion, marker, pictures, colours, regionColours, sky, clouds, dots, dot, when }; // prettier-ignore
   /** The region at a point, when its country is the selected one. */
   const regionAt = (spot: LearnSpot, at?: [number, number]) =>
     at && layers.regions && regions?.world && spot.code === regions.code
       ? whatIsAt(regions.world, ...at).code
       : null;
-  const latest = React.useRef({ options, onPick, onNo3d, regionAt });
-  latest.current = { options, onPick, onNo3d, regionAt };
+  const latest = React.useRef({ options, onPick, onNo3d, onDot, regionAt });
+  latest.current = { options, onPick, onNo3d, onDot, regionAt };
 
   React.useEffect(() => {
     if (!paths || !world.data || !host.current) return;
@@ -227,7 +246,9 @@ export function WorldMap({
       world: world.data,
       data: () => data.current!,
       options: latest.current.options,
-      onHover: (spot, x, y, at) => {
+      onDot: (id) => latest.current.onDot?.(id),
+      onHover: (spot, x, y, at, dot) => {
+        if (spot && dot) return setTip({ spot, x, y, dot });
         if (!spot || !(spot.code || spot.area)) return setTip(null);
         const id = latest.current.regionAt(spot, at);
         setTip({ spot, region: id ? data.current!.regions!.byId.get(id) : undefined, x, y });
@@ -277,8 +298,11 @@ export function WorldMap({
       regionColours,
       sky,
       clouds,
+      dots,
+      dot,
+      when,
     });
-  }, [ready, style, layers, dark, selected, region, hoverRegion, marker, pictures, colours, regionColours, sky, clouds]); // prettier-ignore
+  }, [ready, style, layers, dark, selected, region, hoverRegion, marker, pictures, colours, regionColours, sky, clouds, dots, dot, when]); // prettier-ignore
   React.useEffect(() => {
     if (paths && nature) {
       addNature(paths, nature);
@@ -379,12 +403,13 @@ export function WorldMap({
             top: Math.max(64, tip.y - 14),
           }}
         >
-          <span className="flex items-center gap-2">
+          {tip.dot ? <span>{tip.dot.name}</span> : null}
+          <span className={cn('flex items-center gap-2', tip.dot && 'hidden')}>
             {country ? <Flag code={country.code} className="w-6 rounded-sm" /> : null}
             {tip.region ? `${tip.region.name}, ` : ''}
             {country?.name ?? tip.spot.area?.name}
           </span>
-          {tip.spot.area ? (
+          {tip.spot.area && !tip.dot ? (
             <span className="mt-0.5 block text-meta font-normal text-slate-300">
               {country ? `${tip.spot.area.name}. ` : ''}
               {tip.spot.area.text}

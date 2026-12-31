@@ -63,7 +63,7 @@ const PAGES: { id: Page; label: string; hint: string; icon: LucideIcon; adults?:
   {
     id: 'status',
     label: 'Status & presence',
-    hint: 'Online, last seen, read receipts',
+    hint: 'Online and last seen',
     icon: CircleDot,
     adults: true,
   },
@@ -83,7 +83,7 @@ const PAGES: { id: Page; label: string; hint: string; icon: LucideIcon; adults?:
     adults: true,
   },
   { id: 'notifications', label: 'Notifications', hint: 'Sounds and quiet times', icon: Bell },
-  { id: 'look', label: 'Look', hint: 'Colours, logo and icons', icon: Palette },
+  { id: 'look', label: 'Look', hint: 'Font, colours and icons', icon: Palette },
   {
     id: 'icons',
     label: 'Iconverse Studio',
