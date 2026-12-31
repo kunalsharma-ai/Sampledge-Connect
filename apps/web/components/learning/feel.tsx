@@ -6,7 +6,7 @@ import { useKit } from './kit';
 
 /**
  * How a book feels in the hand (docs/learning-hub.md → The book in the hand): paper sounds and the
- * turning of its pages. Kept on the device; silent until somebody switches the sound on.
+ * turning of its pages. Kept on the device; on until somebody switches it off.
  */
 export interface Feel {
   sound: boolean;
@@ -16,12 +16,12 @@ export interface Feel {
   turn: boolean;
 }
 const KEY = 'sc.learn.book-feel';
-const START: Feel = { sound: false, volume: 0.6, turn: true };
+const START: Feel = { sound: true, volume: 0.6, turn: true };
 const kept = (): Feel => {
   try {
     const f = { ...START, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Feel>) };
     return {
-      sound: f.sound === true,
+      sound: f.sound !== false,
       volume: typeof f.volume === 'number' ? Math.min(1, Math.max(0, f.volume)) : START.volume,
       turn: f.turn !== false,
     };
@@ -124,8 +124,8 @@ export function FeelChoices({ book: { feel, change, sound, still } }: { book: Bo
   ); // prettier-ignore
 }
 /** One press at the top of the reader. */
-export const SoundButton = ({ book: { feel, change, sound }, className }: { book: BookFeel; className: string }) => (
-  <button type="button" className={className} aria-pressed={feel.sound} aria-label="Paper sounds" title={feel.sound ? 'Paper sounds are on' : 'Paper sounds are off'} data-testid="reader-sound" onClick={() => { change({ sound: !feel.sound }); if (!feel.sound) sound('page'); }}>
+export const SoundButton = ({ book: { feel, change, sound }, className, testId = 'reader-sound' }: { book: BookFeel; className: string; testId?: string }) => (
+  <button type="button" className={className} aria-pressed={feel.sound} aria-label="Paper sounds" title={feel.sound ? 'Paper sounds are on' : 'Paper sounds are off'} data-testid={testId} onClick={() => { change({ sound: !feel.sound }); if (!feel.sound) sound('page'); }}>
     {feel.sound ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}
   </button>
 ); // prettier-ignore

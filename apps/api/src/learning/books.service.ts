@@ -130,6 +130,8 @@ export class LearnBooksService {
   private policyCache: { at: number; policy: LearnBookPolicy; updatedAt: Date | null } | null =
     null;
   private startCache: { at: number; v: LearnBookStart } | null = null;
+  /** Lays the pictures of a book that somebody opens; LearnBookArtService, which needs this one, puts itself here. */
+  lay: (book: LearnBookDoc) => Promise<void> = async () => undefined;
 
   constructor(
     private readonly db: TenantDb,
@@ -476,6 +478,7 @@ export class LearnBooksService {
     const d = await this.one(id);
     if (learnBookRules(d.licence, d.parts.length > 0).read !== 'here') throw notFound('Chapter');
     await this.calm(ctx);
+    await this.lay(d);
     const p = await this.c.bookParts.findOne({ book: id, n });
     if (!p) throw notFound('Chapter');
     return { n: p.n, title: p.title, blocks: p.blocks, aid: p.aid ?? null, art: readersArt(p.art), cards: d.cards !== false }; // prettier-ignore

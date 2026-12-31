@@ -1,5 +1,5 @@
 import { gzipSync } from 'node:zlib';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type LearnBookDesk,
   type LearnBookList,
@@ -108,6 +108,47 @@ describe('books', () => {
       await db().books.updateOne({ _id: 'pg-13' }, { $set: { triedAt: ago(5) } });
     }
     expect(await db().books.findOne({ _id: 'pg-13' })).toMatchObject({ state: 'failed', tries: 4 });
+  });
+
+  it('gives a book its photographs when it is opened, and while other texts are still to come', async () => {
+    const paris =
+      `<p>${line}</p>`.repeat(30) +
+      `<p>They came to Paris at night, and Paris was asleep. ${line} ${line} ${line}</p>`;
+    web.set(
+      url(14),
+      Buffer.from(
+        bookHtml(
+          `<h2>Chapter 1</h2>${paris}${`<p>${line}</p>`.repeat(60)}${chapter(2)}${chapter(3)}`,
+        ),
+      ),
+    );
+    await db().books.insertOne(imp.doc(pd(14, 'A Night in the City') as never, { starter: true }));
+    expect(await imp.fetchNext()).toBe(true);
+    const seen = async () => (await call<LearnBookPart>(mia, 'GET', '/v1/learning/books/pg-14/parts/0')).body.art; // prettier-ignore
+    const art = await seen();
+    expect(art).toMatchObject([{ kind: 'photo', pic: 'photo-paris', after: 30 }]);
+    const pic = await fetch(`${h.url}/v1/learning/books/pictures/${art[0]!.pic}`);
+    expect(pic.headers.get('content-type')).toBe('image/webp');
+    // Opened again, nothing is laid twice.
+    expect(await seen()).toEqual(art);
+
+    // The source can't be reached and texts are waiting: the books that are here don't wait with them.
+    await db().bookParts.updateOne({ _id: 'pg-14:0' }, { $unset: { art: '' } });
+    await db().books.updateOne({ _id: 'pg-14' }, { $unset: { art: '' } });
+    await db().books.insertMany([15, 16].map((n) => imp.doc(pd(n, 'Still to Come') as never)));
+    imp.readWorld = () => null;
+    expect(await imp.step()).toBe(true);
+    expect((await db().bookParts.findOne({ _id: 'pg-14:0' }))!.art).toMatchObject([{ pic: 'photo-paris' }]); // prettier-ignore
+    // Texts and drawings take turns.
+    const drawings = vi.spyOn(imp, 'drawings').mockResolvedValue(true);
+    const texts = vi.spyOn(imp, 'fetchNext').mockResolvedValue(true);
+    for (let i = 0; i < 4; i++) await imp.step();
+    expect([drawings.mock.calls.length, texts.mock.calls.length]).toEqual([2, 2]);
+    drawings.mockRestore();
+    texts.mockRestore();
+    const mine = { $in: ['pg-14', 'pg-15', 'pg-16'] };
+    await db().books.deleteMany({ _id: mine });
+    await db().bookParts.deleteMany({ book: 'pg-14' });
   });
 
   it('is found by words, genre, language, licence, year and place to read', async () => {
