@@ -32,7 +32,7 @@ import { Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
 import { rankStep } from '@/lib/player-ranks';
 import { useEngineChange } from '@/lib/engine';
 import { useGamesApi } from '@/lib/games-hub';
-import { takeRoomCode } from '@/lib/room-link';
+import { cleanCode } from '@/lib/room-link';
 import { useClock } from './clock';
 import { useMatchRing } from './ring';
 import { PlayerFace, recordLine } from './player-face';
@@ -100,8 +100,9 @@ export function MatchEngine({
   section,
   onRoom: openRoom,
   visible = true,
+  link = null,
   publish,
-}: MatchProps & { publish: (f: Finder | null) => void }) {
+}: MatchProps & { link?: string | null; publish: (f: Finder | null) => void }) {
   const onRoom = (roomId: string, game: string) => openRoom(roomId, game, sectionOfGame(game));
   const api = useGamesApi();
   const { toast } = useToast();
@@ -153,16 +154,18 @@ export function MatchEngine({
     const was = openMatchRoom.get();
     if (was) roomRef.current(was.roomId, was.game);
   }, []);
+  const joined = React.useRef<string | null>(null);
   React.useEffect(() => {
-    if (!visible) return;
+    if (!visible || joined.current === link) return;
+    joined.current = link;
     // Came with a link to a private room.
-    const code = takeRoomCode();
+    const code = cleanCode(link);
     if (code)
       void api.match
         .join({ code })
         .then((r) => roomRef.current(r.roomId, r.game))
         .catch((e) => toast({ title: (e as Error).message, tone: 'danger' }));
-  }, [visible, api, toast]);
+  }, [visible, link, api, toast]);
   /** Challenges this tab asked or accepted: only here their game opens by itself. */
   const duel = React.useRef(new Set<string>());
   const said = React.useRef(new Set<string>());

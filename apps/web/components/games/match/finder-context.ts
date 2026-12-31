@@ -55,6 +55,24 @@ export const FinderContext = React.createContext<Finder | null>(null);
 /** null where nobody can be matched (a guest's page, a preview). */
 export const useFinder = () => React.useContext(FinderContext);
 
+/** Does something with the finder: now, or as soon as it is there (it loads after the app opened). */
+export function useWhenFinder() {
+  const finder = useFinder();
+  const now = React.useRef(finder);
+  now.current = finder;
+  const waits = React.useRef<((f: Finder) => void) | null>(null);
+  React.useEffect(() => {
+    const run = waits.current;
+    if (!finder || !run) return;
+    waits.current = null;
+    run(finder);
+  }, [finder]);
+  return React.useCallback((run: (f: Finder) => void) => {
+    if (now.current) run(now.current);
+    else waits.current = run;
+  }, []);
+}
+
 /** Tells the finder which game you play alone here, while the screen is open. */
 export function useSoloPresence(game: string | null) {
   const setSolo = useFinder()?.setSolo;

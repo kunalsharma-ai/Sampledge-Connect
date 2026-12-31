@@ -67,7 +67,7 @@ import { TournamentsTab, WeeklyCups } from '../games/tournaments';
 import { PlayerRankCard } from '../ranks/rank-card';
 import { GamingProfileScreen, ProfileButton } from '../gaming-profile/screen';
 import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from '../games/match/arena';
-import { useFinder, useSoloPresence } from '../games/match/finder-context';
+import { useWhenFinder, useSoloPresence } from '../games/match/finder-context';
 import { OnlinePlayersCard } from '../games/match/online';
 import './brain.css';
 import { avatarUrl } from '../workspace/helpers';
@@ -112,19 +112,18 @@ export function BrainArenaScreen({
 } = {}) {
   const [view, setView] = React.useState<View>({ kind: 'landing' });
   const { data, error, reload } = useBrainOverview();
-  const finder = useFinder();
-  const findRef = React.useRef(finder);
-  findRef.current = finder;
+  const whenFinder = useWhenFinder();
   React.useEffect(() => {
     if (!openRoomId) return;
     if (openRoomId.startsWith('find:')) {
       setView({ kind: 'landing' });
-      void findRef.current?.find({ game: openRoomId.slice(5) || null, section: 'brain' });
+      const game = openRoomId.slice(5) || null;
+      whenFinder((f) => void f.find({ game, section: 'brain' }));
     } else if (openRoomId.startsWith('tournament:'))
       setView({ kind: 'cups', id: openRoomId.split(':')[1]! });
     else setView({ kind: 'battle', roomId: openRoomId });
     onRoomOpened?.();
-  }, [openRoomId, onRoomOpened]);
+  }, [openRoomId, onRoomOpened, whenFinder]);
   // Somebody waiting for this game can be offered while you play it alone.
   useSoloPresence(view.kind === 'play' ? view.id : null);
   const top = React.useRef<HTMLDivElement>(null);

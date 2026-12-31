@@ -88,7 +88,7 @@ import { DiscoverTab } from './discover';
 import { PlayerRankCard } from '../ranks/rank-card';
 import { GamingProfileScreen, ProfileButton } from '../gaming-profile/screen';
 import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from './match/arena';
-import { useFinder } from './match/finder-context';
+import { useWhenFinder } from './match/finder-context';
 import { OnlinePlayersCard } from './match/online';
 import { PlayerNamesAdmin } from './player-name';
 import { GameArt, LevelPicker } from './game-art';
@@ -159,9 +159,7 @@ export function GamesHubScreen({
   const [detail, setDetail] = React.useState<HubGame | null>(null);
   const [inviteTo, setInviteTo] = React.useState<RoomView | null>(null);
   const { hub, error, reload } = useGamesHub();
-  const finder = useFinder();
-  const findRef = React.useRef(finder);
-  findRef.current = finder;
+  const whenFinder = useWhenFinder();
 
   React.useEffect(() => {
     if (!openRoomId) return;
@@ -170,7 +168,7 @@ export function GamesHubScreen({
       setView({ kind: 'hub' });
       setTab('play');
       const game = openRoomId.slice(5) || null;
-      void findRef.current?.find({ game, section: 'games' });
+      whenFinder((f) => void f.find({ game, section: 'games' }));
     } else if (openRoomId === 'leaderboard') {
       setView({ kind: 'hub' });
       setTab('leaderboard');
@@ -188,7 +186,7 @@ export function GamesHubScreen({
       setTeamFocus(openRoomId.startsWith('battle:') ? null : openRoomId.split(':')[1]!);
     } else setView({ kind: 'room', roomId: openRoomId });
     onRoomOpened?.();
-  }, [openRoomId, onRoomOpened]);
+  }, [openRoomId, onRoomOpened, whenFinder]);
   React.useEffect(() => {
     if (!openGame || !hub) return;
     const id =
