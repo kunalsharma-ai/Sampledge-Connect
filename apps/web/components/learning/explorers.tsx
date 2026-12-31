@@ -60,6 +60,7 @@ export function Explorers(p: ExplorersProps) {
   const find = (id: FindId, inEarth: boolean) => ({ colour: FINDS[id].colour, go: () => p.onFind(id, inEarth), on: inEarth ? earth : globe }); // prettier-ignore
   const cards: Card[] = [
     { id: 'solar', title: 'Solar System Explorer', text: 'Fly from the Sun past every planet and moon', words: 'planet moon sun mars saturn comet asteroid orbit', group: 'space', art: 'solar', go: () => p.onSolar(), on: on('solar') },
+    { id: 'eclipses', title: 'Eclipses', text: 'The coming ones in 3D, with the shadow on the ground', words: 'solar lunar sun moon shadow grahan', group: 'space', art: 'solar', go: () => p.onSolar('section:eclipses'), on: on('solar') },
     { id: 'earth', title: 'Earth Explorer', text: 'The living planet: day and night, clouds, rivers and mountains', words: 'globe satellite weather rain temperature sun season', group: 'planet', art: 'earth', go: p.onEarth, on: earth },
     { id: 'globe', title: 'World Explorer', text: 'Turn the globe, open any country, region or city', words: 'map country city compare flag capital', group: 'world', art: 'world', go: () => p.onGlobe(null), on: globe },
     { id: 'galaxy', title: 'Galaxy Explorer', text: 'The Milky Way, black holes and the edge of what we can see', words: 'milky way star nebula universe black hole deep space', group: 'space', art: 'galaxy', go: () => p.onSolar('section:galaxy'), on: on('solar') },

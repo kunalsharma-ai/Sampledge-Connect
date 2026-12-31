@@ -273,6 +273,41 @@ test('distances, comparing, missions, discovering and the controls', async ({ pa
   expect(errors).toEqual([]);
 });
 
+test('eclipses: the coming ones, their clock and what a capital sees', async ({ page }) => {
+  const errors = await openSolar(page);
+  await section(page, 'Eclipses', false);
+  const bar = page.getByTestId('solar-eclipse-bar');
+  const time = page.getByTestId('solar-eclipse-time');
+  await expect(page.getByTestId('solar-card')).toContainText(/(solar|lunar) eclipse/);
+  const was = await time.textContent();
+  await calm(time).not.toHaveText(was!);
+  await bar.getByRole('button', { name: 'Stop the eclipse' }).click();
+  await tidy(page, 'an eclipse');
+  await read(page);
+  const list = page.getByTestId('solar-eclipses');
+  await list
+    .getByRole('button', { name: /solar eclipse/ })
+    .first()
+    .click();
+  await expect(list).toContainText('Never look at the Sun');
+  await page.getByTestId('solar-eclipse-from').selectOption('IN');
+  await expect(page.getByTestId('solar-eclipse-seen')).toContainText('New Delhi');
+  await tidy(page, 'the list of eclipses');
+  await page.getByTestId('solar-close').click();
+  // In the middle of it the Sun is covered most.
+  const moment = bar.getByRole('slider');
+  await moment.focus();
+  await moment.press('Home');
+  await expect(bar).toContainText('Sun 0% covered');
+  await expect(bar.getByRole('button', { name: 'Let the eclipse run' })).toBeVisible();
+  await shot(page, '27-eclipse');
+  // The small card closes back into the solar system, with its own clock.
+  await section(page, 'Solar System', false);
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByTestId('solar-date')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('the tour, the small card and nothing but the picture', async ({ page }) => {
   const errors = await openSolar(page);
   const card = page.getByTestId('solar-card');
