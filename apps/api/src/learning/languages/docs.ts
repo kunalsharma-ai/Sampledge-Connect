@@ -44,10 +44,11 @@ export interface LuLanguageDoc extends LuLanguage {
   updatedAt: Date;
   by: string;
 }
-/** `policy` holds the switches, `rev` is new with everything published, so every server reads it again. */
+/** `policy` holds the switches, `beta` the languages shown before the check, `rev` is new with everything published, so every server reads it again. */
 export interface LuSettingDoc {
-  _id: 'policy' | 'rev';
+  _id: 'policy' | 'beta' | 'rev';
   policy?: LuPolicy;
+  langs?: string[];
   at?: string;
 }
 export interface LuAudioDoc {

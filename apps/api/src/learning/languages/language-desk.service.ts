@@ -7,6 +7,8 @@ import {
   LU_PAGE,
   LU_STATES,
   LuAudioInputSchema,
+  LuBetaSchema,
+  LuCourseStepSchema,
   LuEntryInputSchema,
   LuEntryQuerySchema,
   LuImportSchema,
@@ -100,9 +102,10 @@ export class LanguageDeskService {
 
   async desk(): Promise<LuDesk> {
     const week = new Date(Date.now() - 7 * DAY);
-    const [policy, languages, states, votes, langs, learners, activeWeek, done, openReports] =
+    const [policy, beta, languages, states, votes, langs, learners, activeWeek, done, openReports] =
       await Promise.all([
         this.store.policy(),
+        this.store.beta(),
         this.store.languages(),
         this.c.entries
           .aggregate<{ _id: { lang: string; kind: LuKind; state: (typeof LU_STATES)[number]; live: boolean; changed: boolean }; n: number }>([
@@ -141,6 +144,7 @@ export class LanguageDeskService {
           votes: votes.find((v) => v._id === l.code)?.n ?? 0,
           learners: langs.find((v) => v._id === l.code)?.n ?? 0,
           prepared: prepared.get(l.code) ?? 0,
+          beta: beta.includes(l.code),
         };
       }),
       learners,
@@ -155,6 +159,24 @@ export class LanguageDeskService {
     await this.store.note(by, 'switched', '', `Members see it: ${policy.on ? 'yes' : 'no'}. Speech check: ${policy.speechCheck ? 'on' : 'off'}`); // prettier-ignore
     await this.store.changed();
     return policy;
+  }
+  /** Shows a language before it is checked, or hides what is not checked. The prepared course comes along as drafts. */
+  async setBeta(body: unknown, by: string): Promise<{ ok: true }> {
+    const { lang, on } = parse(LuBetaSchema, body);
+    await this.language(lang);
+    if (on && PREPARED[lang]) await this.loadPrepared(lang, by);
+    if (on && !(await this.c.entries.findOne({ lang, kind: 'course' }, { projection: { _id: 1 } })))
+      throw wrong('There is no course in this language yet');
+    const langs = (await this.store.beta()).filter((x) => x !== lang);
+    await this.c.settings.updateOne({ _id: 'beta' }, { $set: { langs: on ? [...langs, lang] : langs } }, { upsert: true }); // prettier-ignore
+    await this.store.note(by, on ? 'shown before the check' : 'hidden until checked', lang, '');
+    await this.store.changed();
+    return { ok: true };
+  }
+  /** Members of a language that is shown before the check see a change at once. */
+  private async seen(...langs: string[]) {
+    const beta = await this.store.beta();
+    if (langs.some((l) => beta.includes(l))) await this.store.changed();
   }
   async saveLanguage(body: unknown, by: string): Promise<LuLanguage> {
     const l = parse(LuLanguageInputSchema, body);
@@ -293,7 +315,10 @@ export class LanguageDeskService {
     if (was && Number(version) !== was.version)
       throw new AppError('CONFLICT', 'Somebody else changed this. Open it again.');
     const did = await this.put(e, by, was);
-    if (did !== 'same') await this.store.note(by, did, e.lang, `${id}: ${luTitle(e.kind, e.data)[0]}`); // prettier-ignore
+    if (did !== 'same') {
+      await this.store.note(by, did, e.lang, `${id}: ${luTitle(e.kind, e.data)[0]}`);
+      await this.seen(e.lang);
+    }
     return this.one(id);
   }
   async remove(id: string, by: string) {
@@ -305,13 +330,27 @@ export class LanguageDeskService {
     await this.c.entries.deleteOne({ _id: id });
     await this.c.audio.deleteMany({ entry: id });
     await this.store.note(by, 'deleted', d.lang, `${id}: ${luTitle(d.kind, d.data)[0]}`);
+    await this.seen(d.lang);
     return { ok: true };
   }
 
   // ─── the way to members ───────────────────────────────────────────────────
 
-  async move(body: unknown, by: string): Promise<LuDone> {
-    const { ids, to, note } = parse(LuMoveSchema, body);
+  move = (body: unknown, by: string) => this.moveAll(parse(LuMoveSchema, body), by);
+  publish = (body: unknown, by: string) => this.publishAll(parse(LuPublishSchema, body), by);
+  /** A whole language or level at once: what is a draft, what waits, or what is approved. The same rules as one by one. */
+  async step(body: unknown, by: string): Promise<LuDone> {
+    const { lang, level, to } = parse(LuCourseStepSchema, body);
+    const state = ({ review: 'draft', approved: 'review', published: 'approved' } as const)[to];
+    const ids = (await this.c.entries.find({ lang, ...(level ? { level } : {}), state }, { projection: { _id: 1 } }).toArray()).map((d) => d._id); // prettier-ignore
+    return to === 'published' ? this.publishAll({ ids }, by) : this.moveAll({ ids, to, note: '' }, by); // prettier-ignore
+  }
+
+  private async moveAll(
+    { ids, to, note }: { ids: string[]; to: 'draft' | 'review' | 'approved'; note: string },
+    by: string,
+  ): Promise<LuDone> {
+    // prettier-ignore
     const docs = await this.c.entries.find({ _id: { $in: ids } }).toArray();
     const langs = new Map((await this.store.languages()).map((l) => [l.code, l]));
     const left: LuDone['left'] = ids.filter((id) => !docs.some((d) => d._id === id)).map((id) => ({ id, why: 'It does not exist any more' })); // prettier-ignore
@@ -347,8 +386,7 @@ export class LanguageDeskService {
    * Shows entries to members. A lesson takes along what it teaches. Nobody publishes what they
    * approved themselves, so two people have looked at everything a member learns.
    */
-  async publish(body: unknown, by: string): Promise<LuDone> {
-    const { ids } = parse(LuPublishSchema, body);
+  private async publishAll({ ids }: { ids: string[] }, by: string): Promise<LuDone> {
     const asked = await this.c.entries.find({ _id: { $in: ids } }).toArray();
     const need = [...new Set(asked.filter((d) => d.kind === 'lesson').flatMap((d) => uses('lesson', d.lang, d.data)))]; // prettier-ignore
     const rest = need.length ? await this.c.entries.find({ _id: { $in: need } }).toArray() : [];
@@ -450,7 +488,10 @@ export class LanguageDeskService {
         out.wrong.push({ at, id, why: said(x) });
       }
     }
-    if (!f.dry && out.added + out.changed) await this.store.note(by, 'imported', read[0]!.e.lang, `${out.added} new, ${out.changed} changed`); // prettier-ignore
+    if (!f.dry && out.added + out.changed) {
+      await this.store.note(by, 'imported', read[0]!.e.lang, `${out.added} new, ${out.changed} changed`); // prettier-ignore
+      await this.seen(...read.map((r) => r.e.lang));
+    }
     return out;
   }
   async export(query: unknown, by: string): Promise<LuPack> {

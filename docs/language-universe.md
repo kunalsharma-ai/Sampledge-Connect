@@ -55,6 +55,17 @@ each. MADP loads them as drafts, never over something that is there. They were w
 **no speaker has checked them yet**; their source line says so. The sound help (IPA, Devanagari, English
 letters) is made by `scripts/languages/make-sounds.py` with eSpeak NG.
 
+## Before the check
+
+Members see only what is published, with one exception that MADP switches for each language: **Beta**
+(`POST admin/languages/beta`). English, Hindi, French and Spanish start with it on, also before their drafts are loaded. Then members also see entries nobody has checked; the language, its course page and
+"Continue learning" say "Beta", and the course page says that no teacher has checked the lessons yet. Nothing counts
+as checked by it. The label goes away by itself when every entry of the level is published. Without Beta, a prepared
+language stands under "Coming first" in Explore and on Home.
+
+`POST admin/languages/course` (`lang`, `to`: `review`, `approved` or `published`, and `level` if only one) moves everything of a language
+that is ready for the step. The rules are the same as for one entry; another admin still has to publish.
+
 ## API
 
 Members, `/v1/learning/universe` (needs `learning.hub`): `GET /`, `PATCH prefs`, `POST votes`, `POST reports`,

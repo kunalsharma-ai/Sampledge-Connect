@@ -41,6 +41,7 @@ import { StreaksService } from '../../streaks/streaks.service.js';
 import { tell, type Book, type Course, type Lesson, type Live } from './book.js';
 import type { LuCardDoc, LuKey, LuMeDoc, LuRoundDoc } from './docs.js';
 import { LanguageStore } from './language-store.service.js';
+import { PREPARED } from './prepared/index.js';
 import { ladder, lessonSteps, mixSteps } from './questions.js';
 
 const DAYS_KEPT = 90;
@@ -164,6 +165,8 @@ export class LanguageLearnService {
       languages: book.languages.map((l) => ({
         ...l,
         open: open.has(l.code),
+        beta: open.has(l.code) && book.beta(l.code),
+        soon: !open.has(l.code) && l.code in PREPARED,
         levels: open.has(l.code) ? book.levels(l.code) : [],
         bases: open.has(l.code) ? book.bases(l.code) : [],
         wanted: m.votes.includes(l.code),
@@ -218,6 +221,7 @@ export class LanguageLearnService {
     return {
       lang: book.language(lang)!,
       level: c.level,
+      beta: c.beta,
       title: tell(c.data.title, base),
       aim: tell(c.data.aim, base),
       words: new Set(c.lessons.flatMap((l) => l.data.words)).size,
