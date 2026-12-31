@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { useAgain } from '@/lib/again';
+import { useAgain } from './again';
 import { SAM_TERMS_VERSION, type ConnectSection, type MyConnect } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
 import { useAuth } from './auth';
