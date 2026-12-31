@@ -125,6 +125,8 @@ export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'calendar.invites',
   'calendar.special_days',
   'calendar.world',
+  // One's own reminders in My Calendar.
+  'workspace.reminders',
   'workspace.celebrations',
   'professional.profile',
   'professional.discovery',
@@ -136,6 +138,8 @@ export const PANEL_FEATURES: ReadonlySet<string> = new Set([
   'personalisation.chat_backgrounds',
   'personalisation.custom_chat_themes',
   'personalisation.theme_studio',
+  // Every look, the app icon too: it goes along with each change of the look (PUT /v1/me/appearance).
+  'personalisation.app_icons',
   'personalisation.app_themes',
   'personalisation.occasion_themes',
   'personalisation.greeting',

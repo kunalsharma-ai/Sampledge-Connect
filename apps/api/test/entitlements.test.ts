@@ -203,12 +203,8 @@ describe('plans', () => {
     expect((await poll(saurabh)).status).toBe(200);
   });
 
-  it('limits app icon choices to the plan’s groups', async () => {
-    expect((await as(ravi, 'PUT', '/v1/me/appearance', { appIcon: 'brand' })).status).toBe(200);
-    const gold = await as(ravi, 'PUT', '/v1/me/appearance', { appIcon: 'gold' });
-    expect(gold.status).toBe(403);
-    expect(gold.body.error?.details?.feature).toBe('personalisation.app_icons');
-    // Other appearance changes are never gated.
+  it('leaves every look to everybody, whatever the plan says', async () => {
+    expect((await as(ravi, 'PUT', '/v1/me/appearance', { appIcon: 'gold' })).status).toBe(200);
     expect((await as(ravi, 'PUT', '/v1/me/appearance', { mode: 'light' })).status).toBe(200);
   });
 

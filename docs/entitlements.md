@@ -59,6 +59,11 @@ For each feature, in order:
    steps 1-3 (docs/feature-allocation.md). Owners and full Super Admins get everything.
 5. Off everywhere wins; a feature also follows the features it depends on.
 
+**Looks are in every plan** (Kunal, 31 December 2026): the built-in features of the category
+`personalisation` (app icons, themes, backgrounds, avatars, text designs) ignore the plan
+(`inEveryPlan` in contracts). The emergency switch, a rollout, and rules the console or a workspace
+sets for its own people still count.
+
 Rules are cached for 30 seconds per person; every change bumps a version, so all API
 instances recompute on the next request, and `entitlements:changed` tells every affected
 device to refetch (full sync rule).

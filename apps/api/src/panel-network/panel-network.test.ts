@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BUILT_IN_FEATURES,
   CONNECT_SECTIONS,
+  PANEL_FEATURES,
   PanelNetworkSettingsSchema,
   PanelPersonSchema,
 } from '@sampledge/contracts';
+import { ROUTE_RULES } from '../entitlements/entitlements.interceptor.js';
 import { memberRoute, panelRouteExists, routePath } from './panel-routes.js';
 import { sectionsFor } from './panel-access.js';
 import { stateOf, type StateFacts } from './panel-network.service.js';
@@ -172,5 +175,16 @@ describe('what MADP may send about a person', () => {
     expect(PanelPersonSchema.safeParse({ ...ok, personId: 'a@example.invalid' }).success).toBe(
       false,
     );
+  });
+});
+
+describe('features of the members', () => {
+  it('every route open to them has its feature too, so nothing asks for a plan', () => {
+    const missing = ROUTE_RULES.filter(
+      (r) => typeof r.feature !== 'function' && memberRoute(r.method, r.path.replace(/:\w+/g, 'x')),
+    ).flatMap((r) => [r.feature].flat().filter((f) => !PANEL_FEATURES.has(String(f))));
+    expect(missing).toEqual([]);
+    for (const f of BUILT_IN_FEATURES.filter((x) => /^personalisation\.app_/.test(x.key)))
+      expect(PANEL_FEATURES.has(f.key), f.key).toBe(true);
   });
 });
