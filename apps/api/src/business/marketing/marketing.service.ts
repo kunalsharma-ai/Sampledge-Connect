@@ -9,6 +9,8 @@ import {
   BroadcastInputSchema,
   BroadcastPatchSchema,
   CHANNEL_GUIDES,
+  CONSENT_CHANNELS,
+  EMPTY_NETWORK_RULES,
   ContactImportSchema,
   MESSAGE_VARIABLES,
   MarketingSettingsSchema,
@@ -18,6 +20,8 @@ import {
   emptyBroadcastStats,
   isEmail,
   maskAddress,
+  networkContactId,
+  networkUserIdOf,
   metaTemplateName,
   normalizePhone,
   readContactCsv,
@@ -31,6 +35,8 @@ import {
   type BroadcastEstimate,
   type BroadcastRecipient,
   type BusinessChangedEvent,
+  type BusinessPurpose,
+  type ConsentChannel,
   type ChannelStatus,
   type ContactImportResult,
   type MarketingAudience,
@@ -50,6 +56,7 @@ import type {
   CrmContactDoc,
   MarketingAudienceDoc,
   MarketingSendDoc,
+  MarketingSettingsDoc,
   MarketingSuppressionDoc,
   MarketingTemplateDoc,
 } from '../../database/documents.js';
@@ -66,6 +73,7 @@ import {
   waTemplateStatuses,
   type FetchLike,
 } from './whatsapp.js';
+import { BusinessReachService, NETWORK_MEMBER } from '../reach/business-reach.service.js';
 import { SafetyService } from '../../safety/safety.service.js';
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
@@ -74,6 +82,8 @@ const DEFAULT_SETTINGS = MarketingSettingsSchema.parse({});
 
 /** First address a channel can use for a contact. */
 export function addressFor(c: Pick<CrmContactDoc, 'emails' | 'phones'>, ch: BroadcastChannel) {
+  // People of the network are reached by their account, never by an address of the CRM.
+  if (ch === 'sampconnect') return null;
   if (ch === 'email') return c.emails.find((e) => isEmail(e)) ?? null;
   for (const p of c.phones) {
     const n = normalizePhone(p);
@@ -83,10 +93,12 @@ export function addressFor(c: Pick<CrmContactDoc, 'emails' | 'phones'>, ch: Broa
 }
 
 export interface PlannedSend {
-  contact: CrmContactDoc;
+  contact: Pick<CrmContactDoc, '_id' | 'name' | 'timezone'>;
   channel: BroadcastChannel | null;
   to: string | null;
   skip: SkipReason | null;
+  /** SampConnect offers: asked first whether they want them. */
+  ask?: boolean;
 }
 
 /**
@@ -107,6 +119,7 @@ export class MarketingService {
     private readonly bus: AutomationBus,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly safety: SafetyService,
+    private readonly reach: BusinessReachService,
   ) {}
 
   private t(tenantId: string) {
@@ -168,7 +181,16 @@ export class MarketingService {
   }
 
   async settings(tenantId: string): Promise<MarketingSettings> {
-    return { ...DEFAULT_SETTINGS, ...(await this.settingsDoc(tenantId)).settings };
+    return this.filled(await this.settingsDoc(tenantId));
+  }
+
+  /** Stored settings with whatever was added since filled in. */
+  private filled(doc: MarketingSettingsDoc): MarketingSettings {
+    return {
+      ...DEFAULT_SETTINGS,
+      ...doc.settings,
+      rate: { ...DEFAULT_SETTINGS.rate, ...doc.settings.rate },
+    };
   }
 
   private apiBase() {
@@ -178,9 +200,10 @@ export class MarketingService {
   async settingsView(ctx: TenantContext): Promise<MarketingSettingsView> {
     const doc = await this.settingsDoc(ctx.tenantId);
     return {
-      ...DEFAULT_SETTINGS,
-      ...doc.settings,
+      ...this.filled(doc),
       whatsappWebhookUrl: `${this.apiBase() || 'https://<your-address>/api'}/v1/m/whatsapp/${doc.webhookKey}`,
+      doneUrl: `${this.apiBase() || 'https://<your-address>/api'}/v1/m/d/{ref}`,
+      dailyLimit: (await this.reach.policy(ctx.tenantId)).dailyMessages,
       canEdit: this.isManager(ctx),
     };
   }
@@ -191,8 +214,10 @@ export class MarketingService {
         'FORBIDDEN',
         'Only the owner or a Business manager can change these settings.',
       );
-    const s = parse(MarketingSettingsSchema, body);
-    await this.settingsDoc(ctx.tenantId);
+    const before = await this.settings(ctx.tenantId);
+    // Apps that don't know a setting yet leave it as it is.
+    const s = parse(MarketingSettingsSchema, { ...before, ...(body as object) });
+    if (s.sampconnect) await this.reach.refresh(ctx.tenantId);
     await this.t(ctx.tenantId).marketing_settings.updateOne(
       {},
       { $set: { settings: s, updatedAt: new Date(), updatedBy: ctx.userId } },
@@ -209,6 +234,16 @@ export class MarketingService {
     const out: ChannelStatus[] = [];
     for (const ch of BROADCAST_CHANNELS) {
       const g = CHANNEL_GUIDES[ch];
+      if (!g.provider) {
+        const on = (await this.settings(tenantId)).sampconnect;
+        out.push({
+          channel: ch,
+          connected: on,
+          sender: on ? await this.reach.businessName(tenantId) : null,
+          problem: on ? null : 'Switch it on in Broadcasts → Channels',
+        });
+        continue;
+      }
       const r = await this.settingsStore.get(tenantId, g.provider);
       let problem: string | null = null;
       let sender: string | null = null;
@@ -276,6 +311,13 @@ export class MarketingService {
             .find({ audienceId: id }, { projection: { contactId: 1 } })
             .toArray();
           for (const r of rows) set.add(r.contactId);
+        } else if (a.kind === 'network') {
+          const { ids: people } = await this.reach.people(
+            tenantId,
+            a.createdBy,
+            a.network ?? EMPTY_NETWORK_RULES,
+          );
+          for (const p of people) set.add(networkContactId(p));
         } else {
           const rows = await t.crm_contacts
             .find(this.segmentFilter(a.rules), { projection: { _id: 1 } })
@@ -291,7 +333,7 @@ export class MarketingService {
   }
 
   private async suppressedSet(tenantId: string, ch: BroadcastChannel, addresses: string[]) {
-    if (!addresses.length) return new Set<string>();
+    if (!addresses.length || ch === 'sampconnect') return new Set<string>();
     const rows = await this.t(tenantId)
       .marketing_suppressions.find(
         { channel: ch, address: { $in: addresses } },
@@ -305,7 +347,7 @@ export class MarketingService {
     tenantId: string,
     ids: string[],
   ): Promise<Record<BroadcastChannel, number>> {
-    const out = { whatsapp: 0, email: 0, sms: 0 } as Record<BroadcastChannel, number>;
+    const out: Record<BroadcastChannel, number> = { sampconnect: 0, whatsapp: 0, email: 0, sms: 0 };
     for (let i = 0; i < ids.length; i += BATCH) {
       const contacts = await this.t(tenantId)
         .crm_contacts.find(
@@ -313,7 +355,7 @@ export class MarketingService {
           { projection: { emails: 1, phones: 1, consent: 1 } },
         )
         .toArray();
-      for (const ch of BROADCAST_CHANNELS) {
+      for (const ch of CONSENT_CHANNELS) {
         const ok = contacts
           .filter((c) => c.consent?.[ch] === 'opted_in')
           .map((c) => addressFor(c, ch))
@@ -330,18 +372,60 @@ export class MarketingService {
     a: MarketingAudienceDoc,
     names: Map<string, string>,
   ): Promise<MarketingAudience> {
-    const ids = await this.contactIds(tenantId, [a._id]);
-    return {
+    const base = {
       id: a._id,
       name: a.name,
       description: a.description,
       kind: a.kind,
       rules: a.rules,
-      size: ids.length,
-      reachable: await this.reachable(tenantId, ids),
+      network: a.kind === 'network' ? (a.network ?? EMPTY_NETWORK_RULES) : null,
       createdAt: a.createdAt.toISOString(),
       createdByName: names.get(a.createdBy) ?? null,
     };
+    if (a.kind === 'network') {
+      const { ids, sources } = await this.reach.people(tenantId, a.createdBy, base.network!);
+      const owners = await this.networkOwners(tenantId, [a._id]);
+      const free = async (purpose: BusinessPurpose) =>
+        [...(await this.reach.gate(tenantId, owners, ids, purpose)).values()].filter((g) => !g.why)
+          .length;
+      return {
+        ...base,
+        size: ids.length,
+        sources,
+        reachable: { sampconnect: await free('updates'), whatsapp: 0, email: 0, sms: 0 },
+        offersReachable: await free('offers'),
+      };
+    }
+    const ids = await this.contactIds(tenantId, [a._id]);
+    return { ...base, size: ids.length, reachable: await this.reachable(tenantId, ids) };
+  }
+
+  /** The network accounts whose connections, followers and communities these audiences use. */
+  async networkOwners(tenantId: string, audienceIds: string[]): Promise<string[]> {
+    const rows = await this.t(tenantId)
+      .marketing_audiences.find(
+        { _id: { $in: audienceIds }, kind: 'network' },
+        { projection: { createdBy: 1 } },
+      )
+      .toArray();
+    const ids = await Promise.all(
+      [...new Set(rows.map((r) => r.createdBy))].map((u) => this.reach.networkId(tenantId, u)),
+    );
+    return ids.filter((x): x is string => !!x);
+  }
+
+  /** SampConnect messages of this workspace since midnight (UTC). */
+  async sentToday(tenantId: string): Promise<number> {
+    const day = new Date();
+    day.setUTCHours(0, 0, 0, 0);
+    return this.t(tenantId).marketing_sends.countDocuments({
+      channel: 'sampconnect',
+      sentAt: { $gte: day },
+    });
+  }
+
+  async networkOptions(ctx: TenantContext) {
+    return this.reach.options(ctx, await this.sentToday(ctx.tenantId));
   }
 
   async audiences(ctx: TenantContext): Promise<MarketingAudience[]> {
@@ -357,6 +441,17 @@ export class MarketingService {
 
   async audience(ctx: TenantContext, id: string) {
     const a = await this.audienceDoc(ctx.tenantId, id);
+    // People of the network are counted, never listed: the business does not get to know them here.
+    if (a.kind === 'network')
+      return {
+        audience: await this.audienceView(
+          ctx.tenantId,
+          a,
+          await this.names(ctx.tenantId, [a.createdBy]),
+        ),
+        members: [],
+        more: 0,
+      };
     const ids = await this.contactIds(ctx.tenantId, [id]);
     const contacts = await this.t(ctx.tenantId)
       .crm_contacts.find(
@@ -385,6 +480,9 @@ export class MarketingService {
 
   async createAudience(ctx: TenantContext, body: unknown) {
     const input = parse(AudienceInputSchema, body);
+    if (input.kind === 'network' && !input.network?.sources.length)
+      throw new AppError('VALIDATION_FAILED', 'Pick at least one group of people');
+    if (input.kind !== 'network') input.network = null;
     const now = new Date();
     const doc = await this.t(ctx.tenantId).marketing_audiences.insertOne({
       ...input,
@@ -412,6 +510,19 @@ export class MarketingService {
       if (a.kind !== 'segment')
         throw new AppError('VALIDATION_FAILED', 'Only segments have rules.');
       set.rules = p.rules;
+    }
+    if (p.network !== undefined) {
+      if (a.kind !== 'network')
+        throw new AppError('VALIDATION_FAILED', 'This audience is made of CRM contacts.');
+      // The connections used are its author's, so nobody else decides which of them.
+      if (a.createdBy !== ctx.userId)
+        throw new AppError(
+          'FORBIDDEN',
+          'Only the person who made this audience can change it: it uses their own network.',
+        );
+      if (!p.network.sources.length)
+        throw new AppError('VALIDATION_FAILED', 'Pick at least one group of people');
+      set.network = p.network;
     }
     await this.t(ctx.tenantId).marketing_audiences.updateOne({ _id: id }, { $set: set });
     await this.changed(ctx.tenantId, { area: 'audiences', id });
@@ -659,7 +770,7 @@ export class MarketingService {
   /** Stops every future message to an address on a channel and records the "no" on contacts. */
   async suppress(
     tenantId: string,
-    ch: BroadcastChannel,
+    ch: ConsentChannel,
     rawAddress: string,
     reason: SuppressionReason,
     by: string | null,
@@ -713,8 +824,8 @@ export class MarketingService {
 
   async suppressions(ctx: TenantContext, q: Record<string, string>): Promise<Suppression[]> {
     const f: Filter<MarketingSuppressionDoc> = {};
-    if (q.channel && (BROADCAST_CHANNELS as readonly string[]).includes(q.channel))
-      f.channel = q.channel as BroadcastChannel;
+    if (q.channel && (CONSENT_CHANNELS as readonly string[]).includes(q.channel))
+      f.channel = q.channel as ConsentChannel;
     if (q.q)
       f.address = {
         $regex: q.q
@@ -886,7 +997,7 @@ export class MarketingService {
     await this.templateDoc(ctx.tenantId, id);
     const inUse = await this.t(ctx.tenantId).broadcasts.countDocuments({
       status: { $in: ['pending_approval', 'scheduled', 'sending', 'paused'] },
-      'content.templateId': id,
+      $or: [{ 'content.templateId': id }, { 'reminders.content.templateId': id }],
     });
     if (inUse)
       throw new AppError('CONFLICT', 'A broadcast that is waiting or sending uses this template.');
@@ -922,7 +1033,7 @@ export class MarketingService {
         body: text,
         examples: order.map(example),
         footer: d.footer,
-        buttons: d.buttons,
+        buttons: d.buttons as Parameters<typeof submitWaTemplate>[2]['buttons'],
       });
       await this.t(ctx.tenantId).marketing_templates.updateOne(
         { _id: id },
@@ -1011,6 +1122,10 @@ export class MarketingService {
       schedule: b.schedule,
       fallback: b.fallback,
       utmCampaign: b.utmCampaign,
+      batch: b.batch ?? null,
+      reminders: b.reminders ?? [],
+      askFirst: b.askFirst ?? false,
+      trackDone: b.trackDone ?? false,
       status: b.status,
       run: b.run,
       nextRunAt: iso(b.nextRunAt),
@@ -1132,6 +1247,10 @@ export class MarketingService {
       schedule: { kind: 'now' },
       fallback: b.fallback,
       utmCampaign: b.utmCampaign,
+      batch: b.batch ?? null,
+      reminders: b.reminders ?? [],
+      askFirst: b.askFirst ?? false,
+      trackDone: b.trackDone ?? false,
     });
   }
 
@@ -1155,30 +1274,26 @@ export class MarketingService {
    */
   async plan(
     tenantId: string,
-    b: Pick<BroadcastDoc, 'audienceIds' | 'excludeAudienceIds' | 'content'>,
+    b: Pick<BroadcastDoc, 'audienceIds' | 'excludeAudienceIds' | 'content' | 'askFirst'>,
     contactIds?: string[],
   ) {
-    const ids =
+    const everyone =
       contactIds ?? (await this.contactIds(tenantId, b.audienceIds, b.excludeAudienceIds));
     const s = await this.settings(tenantId);
     const t = this.t(tenantId);
-    const out: PlannedSend[] = [];
+    const people = everyone.map(networkUserIdOf).filter((x): x is string => !!x);
+    const ids = people.length ? everyone.filter((id) => !networkUserIdOf(id)) : everyone;
+    const out: PlannedSend[] = people.length ? await this.planNetwork(tenantId, b, people, s) : [];
     const used = new Set<string>();
     for (let i = 0; i < ids.length; i += BATCH) {
       const contacts = await t.crm_contacts
         .find({ _id: { $in: ids.slice(i, i + BATCH) } })
         .toArray();
-      const recent = new Map<string, number>();
-      if (s.capPerContact) {
-        const since = new Date(Date.now() - s.capDays * 86_400_000);
-        const rows = await t.marketing_sends
-          .aggregate<{ _id: string; n: number }>([
-            { $match: { contactId: { $in: contacts.map((c) => c._id) }, sentAt: { $gte: since } } },
-            { $group: { _id: '$contactId', n: { $sum: 1 } } },
-          ])
-          .toArray();
-        for (const r of rows) recent.set(r._id, r.n);
-      }
+      const recent = await this.recentTo(
+        tenantId,
+        contacts.map((c) => c._id),
+        s,
+      );
       const sup = new Map<BroadcastChannel, Set<string>>();
       for (const { channel } of b.content)
         sup.set(
@@ -1198,7 +1313,7 @@ export class MarketingService {
             ? 'no_address'
             : sup.get(channel)!.has(to)
               ? 'suppressed'
-              : c.consent?.[channel] !== 'opted_in'
+              : c.consent?.[channel as ConsentChannel] !== 'opted_in'
                 ? 'no_consent'
                 : used.has(`${channel}:${to}`)
                   ? 'duplicate_address'
@@ -1231,10 +1346,77 @@ export class MarketingService {
     return out;
   }
 
+  /** Sent to each of these contacts within the cap's days. */
+  private async recentTo(tenantId: string, contactIds: string[], s: MarketingSettings) {
+    const recent = new Map<string, number>();
+    if (!s.capPerContact) return recent;
+    const since = new Date(Date.now() - s.capDays * 86_400_000);
+    const rows = await this.t(tenantId)
+      .marketing_sends.aggregate<{ _id: string; n: number }>([
+        { $match: { contactId: { $in: contactIds }, sentAt: { $gte: since } } },
+        { $group: { _id: '$contactId', n: { $sum: 1 } } },
+      ])
+      .toArray();
+    for (const r of rows) recent.set(r._id, r.n);
+    return recent;
+  }
+
+  /** The people of network audiences: SampConnect only, by their own consent. */
+  private async planNetwork(
+    tenantId: string,
+    b: Pick<BroadcastDoc, 'audienceIds' | 'content' | 'askFirst'>,
+    people: string[],
+    s: MarketingSettings,
+  ): Promise<PlannedSend[]> {
+    const templateId = b.content.find((c) => c.channel === 'sampconnect')?.templateId;
+    const tpl = templateId
+      ? await this.t(tenantId).marketing_templates.findOne(
+          { _id: templateId },
+          { projection: { category: 1 } },
+        )
+      : null;
+    const purpose: BusinessPurpose = tpl?.category === 'utility' ? 'updates' : 'offers';
+    const owners = await this.networkOwners(tenantId, b.audienceIds);
+    const out: PlannedSend[] = [];
+    for (let i = 0; i < people.length; i += BATCH) {
+      const part = people.slice(i, i + BATCH);
+      const [gate, recent, wrote] = await Promise.all([
+        this.reach.gate(tenantId, owners, part, purpose),
+        this.recentTo(tenantId, part.map(networkContactId), s),
+        this.reach.wroteTo(tenantId, part),
+      ]);
+      const names = await this.reach.namesOf([...wrote]);
+      for (const id of part) {
+        const contact = {
+          _id: networkContactId(id),
+          name: names.get(id) ?? NETWORK_MEMBER,
+          timezone: null,
+        };
+        const g = gate.get(id)!;
+        const ask = !!b.askFirst && (g.askable || g.waiting);
+        const skip: SkipReason | null = !templateId
+          ? 'no_address'
+          : g.why && !ask
+            ? g.why
+            : s.capPerContact && (recent.get(contact._id) ?? 0) >= s.capPerContact
+              ? 'frequency_cap'
+              : null;
+        out.push({
+          contact,
+          channel: skip ? null : 'sampconnect',
+          to: skip ? null : id,
+          skip,
+          ...(ask && !skip ? { ask } : {}),
+        });
+      }
+    }
+    return out;
+  }
+
   /** Problems that stop a broadcast from going out, in words. */
   async blockers(
     tenantId: string,
-    b: Pick<BroadcastDoc, 'audienceIds' | 'content' | 'schedule'>,
+    b: Pick<BroadcastDoc, 'audienceIds' | 'content' | 'schedule' | 'batch' | 'reminders'>,
   ): Promise<string[]> {
     const out: string[] = [];
     if (!b.audienceIds.length) out.push('Pick at least one audience');
@@ -1257,6 +1439,24 @@ export class MarketingService {
       new Date(b.schedule.at).getTime() < Date.now() - 60_000
     )
       out.push('The send time has passed');
+    if (b.reminders?.length && b.schedule.kind === 'repeat')
+      out.push('Reminders go with a single sending: a repeating broadcast comes back by itself');
+    if (b.batch && b.schedule.kind === 'local')
+      out.push('Batches can’t be combined with sending at everyone’s local time');
+    const onNetwork = await this.t(tenantId).marketing_audiences.countDocuments({
+      _id: { $in: b.audienceIds },
+      kind: 'network',
+    });
+    if (onNetwork && b.content.length && !b.content.some((c) => c.channel === 'sampconnect'))
+      out.push('One of the audiences is people on SampConnect: add the SampConnect channel');
+    for (const [i, r] of (b.reminders ?? []).entries())
+      for (const c of r.content) {
+        const tpl = await this.t(tenantId).marketing_templates.findOne({ _id: c.templateId });
+        if (!tpl || tpl.channel !== c.channel)
+          out.push(`Reminder ${i + 1}: pick a ${CHANNEL_GUIDES[c.channel].label} template`);
+        else if (tpl.channel === 'whatsapp' && tpl.whatsapp?.status !== 'approved')
+          out.push(`Reminder ${i + 1}: “${tpl.name}” is not approved by Meta yet`);
+      }
     return out;
   }
 
@@ -1272,7 +1472,13 @@ export class MarketingService {
     const blockers = await this.blockers(ctx.tenantId, b);
     if (plan.length && !Object.keys(perChannel).length)
       blockers.push('No one in these audiences can get it yet (see why below)');
-    return { audience: plan.length, perChannel, skipped, blockers };
+    return {
+      audience: plan.length,
+      perChannel,
+      skipped,
+      ask: plan.filter((p) => p.ask).length,
+      blockers,
+    };
   }
 
   /** First moment of the next run. */
@@ -1369,7 +1575,10 @@ export class MarketingService {
     if (action === 'pause') {
       if (!['scheduled', 'sending'].includes(b.status))
         throw new AppError('CONFLICT', 'Only a scheduled or sending broadcast can be paused.');
-      await t.broadcasts.updateOne({ _id: id }, { $set: { status: 'paused', updatedAt: now } });
+      await t.broadcasts.updateOne(
+        { _id: id },
+        { $set: { status: 'paused', pausedAt: now, updatedAt: now } },
+      );
       await t.marketing_sends.updateMany(
         { broadcastId: id, status: 'queued' },
         { $set: { status: 'paused', updatedAt: now } },
@@ -1382,14 +1591,20 @@ export class MarketingService {
         {
           $set: {
             status: b.materialized && b.run > 0 && !b.completedAt ? 'sending' : 'scheduled',
+            pausedAt: null,
             updatedAt: now,
           },
         },
       );
-      await t.marketing_sends.updateMany(
-        { broadcastId: id, status: 'paused' },
-        { $set: { status: 'queued', updatedAt: now } },
-      );
+      // Batches keep their distance: what was planned moves on by as long as the pause took. Local
+      // times stay what they are.
+      const waited =
+        b.batch && b.pausedAt && b.schedule.kind !== 'local'
+          ? now.getTime() - b.pausedAt.getTime()
+          : 0;
+      await t.marketing_sends.updateMany({ broadcastId: id, status: 'paused' }, [
+        { $set: { status: 'queued', updatedAt: now, dueAt: { $add: ['$dueAt', waited] } } },
+      ] as never);
     } else {
       if (!['pending_approval', 'scheduled', 'sending', 'paused'].includes(b.status))
         throw new AppError('CONFLICT', 'This broadcast has already finished.');
@@ -1398,7 +1613,7 @@ export class MarketingService {
         { $set: { status: 'cancelled', nextRunAt: null, completedAt: now, updatedAt: now } },
       );
       await t.marketing_sends.updateMany(
-        { broadcastId: id, status: { $in: ['queued', 'paused'] } },
+        { broadcastId: id, status: { $in: ['queued', 'paused', 'asked'] } },
         { $set: { status: 'cancelled', updatedAt: now } },
       );
     }
@@ -1426,6 +1641,11 @@ export class MarketingService {
     else if (q.status === 'replied') f.repliedAt = { $ne: null };
     else if (q.status === 'delivered') f.status = { $in: ['delivered', 'read'] };
     else if (q.status === 'sent') f.status = { $in: ['sent', 'delivered', 'read'] };
+    else if (q.status === 'waiting') f.status = { $in: ['queued', 'sending', 'paused'] };
+    else if (q.status === 'asked') f.status = 'asked';
+    else if (q.status === 'done') f.doneAt = { $ne: null };
+    // One line per person; reminders have their own list.
+    f.reminder = q.status === 'reminders' ? { $gt: 0 } : { $not: { $gt: 0 } };
     const page = Math.max(0, Number(q.page ?? 0) || 0);
     const t = this.t(ctx.tenantId);
     const [rows, total] = await Promise.all([
@@ -1441,7 +1661,7 @@ export class MarketingService {
         contactId: r.contactId,
         contactName: r.contactName,
         channel: r.channel,
-        to: maskAddress(r.to),
+        to: r.channel === 'sampconnect' ? '' : maskAddress(r.to),
         status: r.status,
         skipReason: r.skipReason,
         error: r.error,
@@ -1451,6 +1671,9 @@ export class MarketingService {
         readAt: iso(r.readAt),
         clickedAt: iso(r.clickedAt),
         repliedAt: iso(r.repliedAt),
+        doneAt: iso(r.doneAt),
+        answer: r.answer ?? null,
+        reminder: r.reminder ?? 0,
       })),
     };
   }
@@ -1497,7 +1720,9 @@ export class MarketingService {
         ])
         .toArray(),
       ...BROADCAST_CHANNELS.map((ch) =>
-        t.crm_contacts.countDocuments({ [`consent.${ch}`]: 'opted_in' }),
+        ch === 'sampconnect'
+          ? this.reach.optedIn(ctx.tenantId)
+          : t.crm_contacts.countDocuments({ [`consent.${ch}`]: 'opted_in' }),
       ),
     ]);
     const a = agg[0];

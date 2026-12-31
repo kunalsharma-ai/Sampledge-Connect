@@ -85,6 +85,16 @@ export const ConversationSchema = z.object({
    * and shows only that one. Absent = SampConnect only.
    */
   app: PartnerAppKeySchema.optional(),
+  /** Direct chats: with the business account of a workspace (docs/broadcasts.md → SampConnect). */
+  business: z
+    .object({
+      businessId: z.string(),
+      name: z.string(),
+      /** What the viewer allows: offers (null = not answered), and nothing at all. */
+      offers: z.boolean().nullable(),
+      stopped: z.boolean(),
+    })
+    .optional(),
   /** Direct chats: the Samp apps both people use, which the chat's switch offers. Absent = none. */
   sharedApps: z.array(PartnerAppKeySchema).optional(),
   /** Team chat of that room: the team number. Absent or null = everyone in the room. */

@@ -50,6 +50,7 @@ import { withLock } from '../redis/lock.js';
 import { flushArchive, nudgeArchive } from '../compliance/dirty.js';
 import { pollClosedAt, toMessage, toReceipt } from './message.mapper.js';
 import { receiptsOffAmong } from './receipt-privacy.js';
+import { BusinessChatBus } from '../business/reach/business-chat.bus.js';
 import { hiddenFor, isDue } from './visibility.js';
 import { WebhooksService } from '../integrations/webhooks.service.js';
 import { MessageEditingService } from './message-editing.service.js';
@@ -87,6 +88,7 @@ export class MessagesService {
     private readonly creative: CreativeService,
     private readonly screener: MediaScreener,
     private readonly security: SecurityGate,
+    private readonly businessChats: BusinessChatBus,
   ) {
     screener.onScreen((a, screen) => this.markAttachmentScreen(a, screen));
   }
@@ -123,7 +125,10 @@ export class MessagesService {
   async send(
     ctx: TenantContext,
     input: unknown,
-    opts: { quiet?: boolean } = {},
+    opts: {
+      quiet?: boolean;
+      /** They pressed a button of a business message. */ answer?: true;
+    } = {},
   ): Promise<SendMessageAck> {
     const req = parse(SendMessageRequestSchema, input);
     const t = this.db.for(ctx.tenantId);
@@ -425,6 +430,17 @@ export class MessagesService {
       .catch((e) => this.log.warn(`webhook fan-out failed for ${doc._id}: ${String(e)}`));
     // Friend and community streaks (docs/streaks.md). Never blocks or fails the send.
     if (!opts.quiet) void this.streaks.onMessage(ctx.tenantId, doc);
+    if (conversation.business)
+      this.businessChats.emit({
+        type: 'wrote',
+        businessId: conversation.business.businessId,
+        userId: ctx.userId,
+        conversationId: conversation._id,
+        messageId: doc._id,
+        text: doc.content.text,
+        at: doc.createdAt,
+        answer: !!opts.answer,
+      });
     // A birthday card in a DM counts as wishing them (Home and bell clear everywhere).
     const other = conversation.dmKey?.split(':').find((id) => id !== ctx.userId);
     if (req.greeting?.occasionId === 'birthday' && conversation.kind === 'dm' && other)
@@ -711,6 +727,81 @@ export class MessagesService {
     const message = toMessage(doc);
     this.realtime.toConversation(tenantId, conversationId, 'message:new', message);
     return message;
+  }
+
+  /**
+   * A message of a workspace's business account in a person's chat (docs/broadcasts.md →
+   * SampConnect). The same `clientMessageId` never posts twice. The caller has checked consent.
+   */
+  async postBusiness(
+    tenantId: string,
+    conversationId: string,
+    senderId: string,
+    clientMessageId: string,
+    text: string,
+    metadata: Record<string, unknown>,
+  ): Promise<MessageDoc> {
+    const t = this.db.for(tenantId);
+    let doc: MessageDoc;
+    try {
+      doc = await withLock(this.redis, this.lockKey(tenantId, conversationId), async () => {
+        const seq = await this.nextSequence(tenantId, conversationId, true);
+        return t.messages.insertOne({
+          conversationId,
+          clientMessageId,
+          senderId,
+          senderDeviceId: 'server',
+          messageType: 'text',
+          content: { text, mentions: [] },
+          attachmentIds: [],
+          replyToMessageId: null,
+          serverSequence: seq,
+          changeSequence: seq,
+          createdAt: new Date(),
+          editedAt: null,
+          deletedAt: null,
+          metadata,
+        });
+      });
+    } catch (e) {
+      if (!(e instanceof MongoServerError && e.code === 11000)) throw e;
+      return (await t.messages.findOne({ clientMessageId }))!;
+    }
+    this.realtime.toConversation(tenantId, conversationId, 'message:new', toMessage(doc));
+    await Promise.all([
+      this.conversations.restoreOnNewMessage(tenantId, conversationId, senderId),
+      this.conversations.reviveDeletedChats(tenantId, conversationId),
+      this.notifications.onMessageCreated(tenantId, doc, null),
+    ]).catch((e) => this.log.warn(`after business message ${doc._id}: ${String(e)}`));
+    return doc;
+  }
+
+  /** The person pressed an answer button. Only the first press counts; null = already pressed. */
+  async pickBusinessButton(
+    tenantId: string,
+    messageId: string,
+    buttonId: string,
+  ): Promise<Message | null> {
+    const t = this.db.for(tenantId);
+    const m = await t.messages.findOne({ _id: messageId });
+    if (!m || m.deletedAt) return null;
+    return withLock(this.redis, this.lockKey(tenantId, m.conversationId), async () => {
+      const open = await t.messages.countDocuments({
+        _id: messageId,
+        'metadata.business.picked': null,
+      });
+      if (!open) return null;
+      const seq = await this.nextSequence(tenantId, m.conversationId, false);
+      const updated = await t.messages.findOneAndUpdate(
+        { _id: messageId, deletedAt: null },
+        { $set: { 'metadata.business.picked': buttonId, changeSequence: seq } as never },
+        { returnDocument: 'after' },
+      );
+      if (!updated) return null;
+      const dto = toMessage(updated);
+      this.realtime.toConversation(tenantId, m.conversationId, 'message:updated', dto);
+      return dto;
+    });
   }
 
   /** Keeps a work card current (its task or approval changed); who gave it and why stay. */
@@ -1403,6 +1494,15 @@ export class MessagesService {
           .toArray()
       ).map((x) => x.userId);
       const off = await receiptsOffAmong(this.db, ctx.tenantId, memberIds, this.entitlements);
+      if (conversation.business && marks.length)
+        this.businessChats.emit({
+          type: 'seen',
+          businessId: conversation.business.businessId,
+          userId: ctx.userId,
+          upTo,
+          // Read receipts off: the business only learns that it arrived.
+          read: req.kind === 'read' && !off.has(ctx.userId),
+        });
       const me = await t.users.findOne({ _id: ctx.userId }, { projection: { restrictedIds: 1 } });
       const shy = new Set(me?.restrictedIds ?? []);
       if (off.size === 0 && !memberIds.some((id) => shy.has(id)))

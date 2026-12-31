@@ -11,6 +11,9 @@ import { BROADCAST_CHANNELS, type BroadcastChannel } from './marketing.js';
 // ─── kinds, goals, colours ─────────────────────────────────────────────────
 
 export const CAMPAIGN_KINDS = [
+  'survey',
+  'research',
+  'feedback',
   'promotional',
   'announcement',
   'lead_generation',
@@ -24,10 +27,16 @@ export const CAMPAIGN_KINDS = [
   're_engagement',
   'follow_up',
   'drip',
+  'education',
+  'business_notice',
+  'participation_reminder',
   'other',
 ] as const;
 export type CampaignKind = (typeof CAMPAIGN_KINDS)[number];
 export const CAMPAIGN_KIND_LABELS: Record<CampaignKind, string> = {
+  survey: 'Survey invitation',
+  research: 'Market research participation',
+  feedback: 'Feedback and reviews',
   promotional: 'Promotion',
   announcement: 'Product or service announcement',
   lead_generation: 'Lead generation',
@@ -41,6 +50,9 @@ export const CAMPAIGN_KIND_LABELS: Record<CampaignKind, string> = {
   re_engagement: 'Re-engagement',
   follow_up: 'Automated follow-up',
   drip: 'Drip sequence',
+  education: 'Education and information',
+  business_notice: 'Important business notice',
+  participation_reminder: 'Payment or participation reminder',
   other: 'Other',
 };
 

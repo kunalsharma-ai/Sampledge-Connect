@@ -131,6 +131,7 @@ import { charactersMigration } from './215-characters.js';
 import { playerRanksMigration } from './216-player-ranks.js';
 import { gamingIdentitiesMigration } from './217-gaming-identities.js';
 import { avatarGalleryMigration } from './230-avatar-gallery.js';
+import { businessReachMigration } from './232-business-reach.js';
 import { languageUniverseMigration } from './231-language-universe.js';
 import { gameMatchingMigration } from './192-game-matching.js';
 import { networkRedesignMigration } from './173-network-redesign.js';
@@ -366,6 +367,7 @@ export const MIGRATIONS: Migration[] = [
   gamingIdentitiesMigration,
   avatarGalleryMigration,
   languageUniverseMigration,
+  businessReachMigration,
 ];
 
 /**

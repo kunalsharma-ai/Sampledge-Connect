@@ -25,6 +25,9 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 
+/** SampConnect messages a day until the Console sets another number (docs/broadcasts.md). */
+export const DEFAULT_DAILY_MESSAGES = 10_000;
+
 const MODULE_FEATURES = new Map(BUSINESS_MODULES.map((m) => [m.key, m.feature]));
 
 /** What SampConnect allows a workspace: on/off and the built modules its rules turn on. */
@@ -277,18 +280,23 @@ export class BusinessAccessService {
   }
 
   private async consoleState(tenantId: string): Promise<ConsoleBusinessView> {
-    const [ws, limits, override] = await Promise.all([
+    const [ws, limits, override, tenant] = await Promise.all([
       this.workspace(tenantId),
       this.limits.get(tenantId),
       this.db
         .for(tenantId)
         .entitlement_overrides.findOne({ subject: 'workspace', subjectId: null, by: 'platform' }),
+      this.db.tenants.findOne({ _id: tenantId }, { projection: { businessReach: 1 } }),
     ]);
     const rules = (override?.rules ?? {}) as Record<string, { access?: string }>;
     return {
       enabled: ws.enabled,
       modules: ws.allowed,
       maxSeats: limits.maxBusinessSeats,
+      dailyMessages: tenant?.businessReach
+        ? tenant.businessReach.dailyMessages
+        : DEFAULT_DAILY_MESSAGES,
+      reachEveryone: tenant?.businessReach?.everyone ?? false,
       seatsUsed: ws.enabled ? await this.seatsUsed(tenantId) : 0,
       fromPlan: ws.enabled && rules[BUSINESS_HUB_FEATURE]?.access !== 'on',
     };
@@ -331,6 +339,21 @@ export class BusinessAccessService {
       },
       { upsert: true },
     );
+    if (input.dailyMessages !== undefined || input.reachEveryone !== undefined) {
+      const now = await this.consoleState(tenantId);
+      await this.db.tenants.updateOne(
+        { _id: tenantId },
+        {
+          $set: {
+            businessReach: {
+              dailyMessages:
+                input.dailyMessages === undefined ? now.dailyMessages : input.dailyMessages,
+              everyone: input.reachEveryone ?? now.reachEveryone,
+            },
+          },
+        },
+      );
+    }
     const limits = await this.limits.get(tenantId);
     await this.limits.set(tenantId, { ...limits, maxBusinessSeats: input.maxSeats });
     // People keep their rows when a module or Business is switched off, so turning it back on
@@ -340,7 +363,13 @@ export class BusinessAccessService {
       action: 'platform.business_changed',
       tenantId,
       target: { type: 'tenant', id: tenantId, label: tenant.name },
-      metadata: { enabled: input.enabled, modules, maxSeats: input.maxSeats },
+      metadata: {
+        enabled: input.enabled,
+        modules,
+        maxSeats: input.maxSeats,
+        dailyMessages: input.dailyMessages,
+        reachEveryone: input.reachEveryone,
+      },
       ip,
       orgAction: 'business.changed_by_sampconnect',
     });

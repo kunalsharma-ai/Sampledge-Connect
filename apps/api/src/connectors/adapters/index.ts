@@ -11,6 +11,7 @@ import { nextcloudTalkAdapter } from './nextcloud-talk.js';
 import { wechatAdapter } from './wechat.js';
 import { qqAdapter } from './qq.js';
 import { imessageAdapter, signalAdapter } from './handoff.js';
+import { sampconnectAdapter } from './sampconnect.js';
 
 /** The plugin registry. Adding a provider = one adapter file + one catalog entry. */
 export const ADAPTERS: Record<ConnectorProvider, ConnectorAdapter> = {
@@ -26,6 +27,7 @@ export const ADAPTERS: Record<ConnectorProvider, ConnectorAdapter> = {
   qq: qqAdapter,
   signal: signalAdapter,
   imessage: imessageAdapter,
+  sampconnect: sampconnectAdapter,
 };
 
 export * from './types.js';

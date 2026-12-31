@@ -167,6 +167,7 @@ describe('Broadcasts', () => {
     const o = await api<MarketingOverview>(h, 'GET', `${B}/overview`, as(mia));
     expect(o.status).toBe(200);
     expect(o.body.channels.map((c) => [c.channel, c.connected])).toEqual([
+      ['sampconnect', false],
       ['whatsapp', true],
       ['email', true],
       ['sms', true],
@@ -217,7 +218,12 @@ describe('Broadcasts', () => {
       members: { name: string; tags: string[] }[];
     }>(h, 'GET', `${B}/audiences/${list.id}`, as(mia));
     expect(a.body.audience.size).toBe(3);
-    expect(a.body.audience.reachable).toEqual({ whatsapp: 2, email: 3, sms: 2 });
+    expect(a.body.audience.reachable).toEqual({
+      sampconnect: 0,
+      whatsapp: 2,
+      email: 3,
+      sms: 2,
+    });
     expect(a.body.members.find((m) => m.name === 'Sen, Ana')!.tags).toEqual(['vip', 'new']);
   });
 

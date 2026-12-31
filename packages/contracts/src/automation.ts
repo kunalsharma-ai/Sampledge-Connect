@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import {
+  CONSENT_CHANNELS,
   LIFECYCLE_STAGES,
   LIFECYCLE_LABELS,
   LEAD_SOURCES,
   LEAD_SOURCE_LABELS,
+  type ConsentChannel,
   type LifecycleStage,
 } from './business.js';
-import { BROADCAST_CHANNELS, CHANNEL_GUIDES, type BroadcastChannel } from './marketing.js';
+import { CHANNEL_GUIDES } from './marketing.js';
 
 /**
  * Business → Automation (docs/automation.md): workflows that react to what happens in the CRM
@@ -76,7 +78,7 @@ export const WorkflowTriggerSchema = z
     /** link_clicked: only links in this broadcast (null = any message). */
     broadcastId: z.string().max(64).nullable().default(null),
     /** replied / unsubscribed: only on this channel (null = any). */
-    channel: z.enum(BROADCAST_CHANNELS).nullable().default(null),
+    channel: z.enum(CONSENT_CHANNELS).nullable().default(null),
     /** inactive: days without activity. */
     days: z.number().int().min(1).max(365).default(30),
   })
@@ -142,7 +144,7 @@ export const ConditionSchema = z
     if (
       c.kind === 'consent' &&
       c.value &&
-      !(BROADCAST_CHANNELS as readonly string[]).includes(c.value)
+      !(CONSENT_CHANNELS as readonly string[]).includes(c.value)
     )
       ctx.addIssue({ code: 'custom', message: 'Pick a channel' });
     if (c.kind === 'source' && c.value && !(LEAD_SOURCES as readonly string[]).includes(c.value))
@@ -192,7 +194,7 @@ const SendStep = z.object({
   type: z.literal('send'),
   /** In order: the first channel the contact can get is used. */
   content: z
-    .array(z.object({ channel: z.enum(BROADCAST_CHANNELS), templateId: z.string().min(1).max(64) }))
+    .array(z.object({ channel: z.enum(CONSENT_CHANNELS), templateId: z.string().min(1).max(64) }))
     .min(1, 'Pick a template')
     .max(3)
     .refine((c) => new Set(c.map((x) => x.channel)).size === c.length, 'Each channel once'),
@@ -515,7 +517,7 @@ const trig = (t: Partial<WorkflowTrigger> & Pick<WorkflowTrigger, 'type'>): Work
 const send = (
   id: string,
   next: string | null,
-  channel: BroadcastChannel = 'email',
+  channel: ConsentChannel = 'email',
 ): WorkflowStep => ({ id, next, type: 'send', content: [{ channel, templateId: '' }] });
 const wait = (
   id: string,
@@ -665,7 +667,7 @@ export function conditionText(
     case 'country':
       return `Country ${not ? 'is not' : 'is'} ${c.value}`;
     case 'consent':
-      return `${not ? 'Not opted in' : 'Opted in'} on ${CHANNEL_GUIDES[c.value as BroadcastChannel]?.label ?? c.value}`;
+      return `${not ? 'Not opted in' : 'Opted in'} on ${CHANNEL_GUIDES[c.value as ConsentChannel]?.label ?? c.value}`;
     case 'audience':
       return `${not ? 'Not in' : 'In'} list “${names.audiences?.get(c.value) ?? 'deleted list'}”`;
     case 'has_owner':
