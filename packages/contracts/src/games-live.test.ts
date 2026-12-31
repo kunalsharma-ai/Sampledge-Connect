@@ -288,32 +288,28 @@ describe('live games', () => {
     press(bit);
     expect(s.p[0]).toMatchObject({ points: 2, run: 0, how: 0 });
   });
-  it('duels: a stronger computer wins more often than the one below it', () => {
-    for (const g of DUEL_IDS) {
-      const won = [0, 0, 0, 0].reduce((n, _, i) => {
-        const strong = i % 2;
-        const s = liveCreate(g);
-        s.t = i * 1013;
-        let was = [NONE, NONE];
-        while (s.phase !== 'over' && s.t < 30_000) {
-          const now = was.map((p, k) =>
-            liveBot(g, s, k, k === strong ? 'impossible' : 'medium', p),
-          );
-          liveStep(
-            g,
-            s,
-            now.map((p, k) => ({ ...p, hit: p.b & ~was[k]!.b })),
-          );
-          was = now;
-        }
-        return n + Number(s.won === strong);
-      }, 0);
-      expect(won, g).toBeGreaterThanOrEqual(3);
-    }
+  // One test for each game: together they are too much work for one time limit.
+  it.each([...DUEL_IDS])('%s: a stronger computer wins more often than the one below it', (g) => {
+    const won = [0, 0, 0, 0].reduce((n, _, i) => {
+      const strong = i % 2;
+      const s = liveCreate(g);
+      s.t = i * 1013;
+      let was = [NONE, NONE];
+      while (s.phase !== 'over' && s.t < 30_000) {
+        const now = was.map((p, k) => liveBot(g, s, k, k === strong ? 'impossible' : 'medium', p));
+        liveStep(
+          g,
+          s,
+          now.map((p, k) => ({ ...p, hit: p.b & ~was[k]!.b })),
+        );
+        was = now;
+      }
+      return n + Number(s.won === strong);
+    }, 0);
+    expect(won, g).toBeGreaterThanOrEqual(3);
   });
-  it('is small on the way', () => {
-    for (const g of LIVE_GAMES)
-      expect(JSON.stringify(livePack(match(g, ['medium', 'medium']).s)).length).toBeLessThan(1_050);
+  it.each([...LIVE_GAMES])('%s: is small on the way', (g) => {
+    expect(JSON.stringify(livePack(match(g, ['medium', 'medium']).s)).length).toBeLessThan(1_050);
   });
   it('takes only what a player can send', () => {
     expect(cleanLiveInput('puckclash', { x: 1e9, y: -5, b: 3 })).toEqual({ x: 100, y: 0, b: 0 });
