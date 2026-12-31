@@ -1,58 +1,26 @@
 'use client';
 import * as React from 'react';
-import { WalletButton } from '../coin/wallet';
-import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
+
+import { RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
 import { isConnect } from '@/lib/connect-mode';
-import { ChessOptions, readChessChoice, type ChessChoice } from './chess-options';
-import { LookPicker } from './look-picker';
+import { readChessChoice, type ChessChoice } from './chess-options';
+
+import { ArrowLeft, BookOpen, Gamepad2, Play, Users } from 'lucide-react';
 import {
-  BookOpen,
-  Award,
-  Gift,
-  Landmark,
-  Crown,
-  Flame,
-  Gamepad2,
-  Medal,
-  MessageCircle,
-  Play,
-  Settings2,
-  Shield,
-  Sparkles,
-  Swords,
-  Target,
-  Trophy,
-  UserPlus,
-  Users,
-  Zap,
-} from 'lucide-react';
-import {
-  guestGameOk,
-  localGameOk,
-  maxComputers,
-  roomComputersOk,
+  GAMING_CENTER,
   anyGameById,
-  DIFFICULTIES,
-  DIFFICULTY_LABELS,
-  GAME_GENRES,
-  gameGenres,
+  gamesOfDivision,
+  type CenterTab,
   listedHubGames,
-  quizRoomSettings,
-  quizVariant,
   HUB_CATEGORIES,
   HUB_GAMES,
   HUB_GAME_BY_ID,
-  HUB_MODE_LABELS,
   hubGameTitle,
   type Difficulty,
   type GamesActivity,
   type GamesHub,
   type GamesSettings,
   type HubGame,
-  type HubMode,
-  INVITE_REASON_LABEL,
-  type InvitablePeople,
-  type InvitablePerson,
   type LeaderboardRow,
   type UnfinishedGame,
   type RoomView,
@@ -61,8 +29,6 @@ import {
   Skeleton,
   Avatar,
   Button,
-  Dialog,
-  DialogContent,
   StateView,
   cn,
   useToast,
@@ -73,32 +39,39 @@ import { AvatarImage, useAvatarLookup, useAvatarMotion } from '@/lib/avatar';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
 import { useGamesApi, useGamesHub, usePlayerName } from '@/lib/games-hub';
-import { avatarOf, avatarUrl, nameOf } from '../workspace/helpers';
+import { avatarOf, nameOf } from '../workspace/helpers';
 import { LocalRunner, RoomScreen, SoloRunner, type SoloExtra } from './play';
-import { JigdiPicturePicker } from './jigdi-board';
+
 import { ContinuePlaying } from './continue-playing';
 import { ChallengesTab, CompetitionAdmin } from './challenges';
 import { MissionsAdmin, MissionsTab } from './missions';
 import { TeamsAdmin, TeamsTab } from './teams';
-import { TournamentsAdmin, TournamentsTab, WeeklyCups } from './tournaments';
+import { TournamentsAdmin, TournamentsTab } from './tournaments';
 import { FameAdmin, HallOfFameTab, TrophiesTab } from './fame';
 import { GamesControlCentre } from './control-centre';
-import { CompanyBoard, RewardTableCard } from './company-board';
-import { GameChatPanel } from './game-chat';
-import { DiscoverTab } from './discover';
-import { PlayerRankCard } from '../ranks/rank-card';
-import { GamingProfileScreen, ProfileButton } from '../gaming-profile/screen';
-import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from './match/arena';
+import { CompanyBoard } from './company-board';
+
+import { GameOfTheDayCard } from './missions';
+import { Chip, GameDetail, InviteMore, OtherAccountGames } from './game-detail';
+import { Browse, ShelfTitle } from '../gaming-center/browse';
+import { CenterArt } from '../gaming-center/game-card';
+import { CenterHead, SubTabs, setCenterTab, useCenterTab } from '../gaming-center/head';
+import { FindBar } from '../gaming-center/find-bar';
+import { AchievementsPage, BoardsPage, ProgressPage } from '../gaming-center/pages';
+import { useKeptScroll } from '../gaming-center/scroll';
+
+import { GamingProfileScreen } from '../gaming-profile/screen';
+import { GamingArenaPage } from './match/arena';
+import { GamingHeader } from './match/gaming-header';
 import { useWhenFinder } from './match/finder-context';
-import { OnlinePlayersCard } from './match/online';
 import { PlayerNamesAdmin } from './player-name';
-import { GameArt, LevelPicker } from './game-art';
-import { GuideButton, GuideTab } from './game-guide';
-import { RankCard } from '../rankings/rank-card';
+
+import { GuideTab } from './game-guide';
 
 type Dir = Map<string, DirectoryEntry>;
 type View =
   | { kind: 'hub' }
+  | { kind: 'game'; game: HubGame }
   | ({
       kind: 'solo';
       game: HubGame;
@@ -106,27 +79,23 @@ type View =
       difficulty: Difficulty;
       daily?: boolean;
       resumeId?: string;
+      /** Started from the game's own screen: that is where it goes back to. */
+      from?: 'game';
     } & SoloExtra)
   | { kind: 'local'; game: HubGame; chess?: ChessChoice }
   | { kind: 'room'; roomId: string };
-type Tab =
-  | 'play'
-  | 'arena'
-  | 'rooms'
-  | 'missions'
-  | 'teams'
-  | 'tournaments'
-  | 'trophies'
-  | 'fame'
-  | 'challenges'
-  | 'leaderboard'
-  | 'guide'
-  | 'me'
-  | 'admin';
+/** Pages inside one of the five (docs/gaming-center.md). */
+type Sub = {
+  multiplayer: 'arena' | 'rooms' | 'teams' | 'challenges';
+  achievements: 'badges' | 'progress' | 'missions' | 'trophies' | 'fame';
+  leaderboard: 'players' | 'company';
+};
+type Extra = 'me' | 'admin' | 'guide' | null;
 
 /**
- * Games (docs/games-hub.md): daily challenges, a catalogue of solo, vs-computer and multiplayer
- * games, rooms with colleagues or connections, leaderboards and badges. Lives on the Social side.
+ * Your Games, one half of the Gaming Center (docs/gaming-center.md, docs/games-hub.md): search and
+ * shelves, rooms and matches, tournaments, achievements and leaderboards. The other half is
+ * components/brain/brain-arena-screen.tsx.
  */
 export function GamesHubScreen({
   openRoomId,
@@ -138,6 +107,7 @@ export function GamesHubScreen({
   isOwner,
   otherAccount = null,
   onOpenChat,
+  onDivision,
 }: {
   /** Open a conversation in Messages (team chat). */
   onOpenChat?: (conversationId: string) => void;
@@ -148,46 +118,58 @@ export function GamesHubScreen({
   otherAccount?: { to: 'work' | 'network'; go: () => void } | null;
   openRoomId?: string | null;
   onRoomOpened?: () => void;
-  /** From MySpace: open a game's card, or play it (or today's first) as the daily challenge. */
+  /** From MySpace: open a game's screen, or play it (or today's first) as the daily challenge. */
   openGame?: { gameId: string | null; daily: boolean } | null;
   onGameOpened?: () => void;
   isOwner: boolean;
+  /** Goes over to Brain Arena; not given when this person does not have it. */
+  onDivision?: () => void;
 }) {
   const [view, setView] = React.useState<View>({ kind: 'hub' });
-  const [tab, setTab] = React.useState<Tab>('play');
+  const tab = useCenterTab();
+  const [extra, setExtra] = React.useState<Extra>(null);
+  const [sub, setSub] = React.useState<Sub>({
+    multiplayer: 'arena',
+    achievements: 'badges',
+    leaderboard: 'players',
+  });
+  const setTab = React.useCallback((t: CenterTab) => {
+    setExtra(null);
+    setCenterTab(t);
+  }, []);
   const [teamFocus, setTeamFocus] = React.useState<string | null>(null);
   const [tournamentFocus, setTournamentFocus] = React.useState<string | null>(null);
-  const [detail, setDetail] = React.useState<HubGame | null>(null);
   const [inviteTo, setInviteTo] = React.useState<RoomView | null>(null);
   const { hub, error, reload } = useGamesHub();
   const whenFinder = useWhenFinder();
+  const page = view.kind === 'hub' ? `hub ${tab} ${extra ?? ''}` : view.kind;
+  const scroll = useKeptScroll<HTMLElement>(page, 'hub play ');
 
   React.useEffect(() => {
     if (!openRoomId) return;
+    const go = (t: CenterTab, s?: Partial<Sub>) => {
+      setView({ kind: 'hub' });
+      setTab(t);
+      if (s) setSub((x) => ({ ...x, ...s }));
+    };
     if (openRoomId.startsWith('find:')) {
       // "Players are waiting" (docs/multiplayer.md): straight to finding one.
-      setView({ kind: 'hub' });
-      setTab('play');
+      go('play');
       const game = openRoomId.slice(5) || null;
       whenFinder((f) => void f.find({ game, section: 'games' }));
-    } else if (openRoomId === 'leaderboard') {
-      setView({ kind: 'hub' });
-      setTab('leaderboard');
-    } else if (openRoomId.startsWith('cheer:')) {
-      setView({ kind: 'hub' });
-      setTab('fame');
-    } else if (/^(tournament|season):/.test(openRoomId)) {
-      setView({ kind: 'hub' });
-      setTab('tournaments');
+    } else if (openRoomId === 'back:') whenFinder((f) => void f.back());
+    else if (openRoomId === 'leaderboard') go('leaderboard');
+    else if (openRoomId.startsWith('cheer:')) go('achievements', { achievements: 'fame' });
+    else if (/^(tournament|season):/.test(openRoomId)) {
+      go('tournaments');
       setTournamentFocus(openRoomId.startsWith('tournament:') ? openRoomId.split(':')[1]! : null);
     } else if (/^(team|team-invite|battle):/.test(openRoomId)) {
-      // Team invites, team chat and battles open the Teams tab (docs/game-teams.md).
-      setView({ kind: 'hub' });
-      setTab('teams');
+      // Team invites, team chat and battles open Teams (docs/game-teams.md).
+      go('multiplayer', { multiplayer: 'teams' });
       setTeamFocus(openRoomId.startsWith('battle:') ? null : openRoomId.split(':')[1]!);
     } else setView({ kind: 'room', roomId: openRoomId });
     onRoomOpened?.();
-  }, [openRoomId, onRoomOpened, whenFinder]);
+  }, [openRoomId, onRoomOpened, whenFinder, setTab]);
   React.useEffect(() => {
     if (!openGame || !hub) return;
     const id =
@@ -201,12 +183,14 @@ export function GamesHubScreen({
       (openGame.gameId || hub.daily.games.some((d) => d.game === game.id && !d.done))
     )
       setView({ kind: 'solo', game, mode: 'solo', difficulty: 'medium', daily: true });
-    else if (game) setDetail(game);
+    else if (game) setView({ kind: 'game', game });
     onGameOpened?.();
   }, [openGame, hub, onGameOpened]);
 
   const back = () => {
-    setView({ kind: 'hub' });
+    setView(
+      view.kind === 'solo' && view.from ? { kind: 'game', game: view.game } : { kind: 'hub' },
+    );
     void reload();
   };
   const gamesApi = useGamesApi();
@@ -238,16 +222,18 @@ export function GamesHubScreen({
     setTournamentFocus(id);
     setTab('tournaments');
   };
-  /** The game of a cup: its own page, to pick a level. */
+  const open = React.useCallback((game: HubGame) => setView({ kind: 'game', game }), []);
+  const playNow = React.useCallback((game: HubGame) => setView(quickStart(game)), []);
+  /** The game of a cup: its own screen, to pick a level. */
   const playFor = (id: string) => {
     const g = hub?.games.find((x) => x.id === id);
-    if (g) setDetail(g);
+    if (g) open(g);
   };
+  const toRoom = (roomId: string) => setView({ kind: 'room', roomId });
   /** Open an unfinished game exactly where it was left. */
   const resume = (x: UnfinishedGame) => {
     const game = HUB_GAME_BY_ID[x.game];
     if (!game) return;
-    setDetail(null);
     setView({
       kind: 'solo',
       game,
@@ -257,21 +243,20 @@ export function GamesHubScreen({
       resumeId: x.sessionId,
     });
   };
+  const on = !!hub?.settings.enabled;
+  const games = React.useMemo(
+    () =>
+      hub
+        ? gamesOfDivision('games', hub.games, { brain: !!onDivision }).filter(
+            (g) => !hub.settings.hiddenCategories.includes(g.category),
+          )
+        : [],
+    [hub, onDivision],
+  );
 
   return (
-    <OtherAccountGames.Provider
-      value={
-        otherAccount && {
-          ...otherAccount,
-          // The game's dialog would stay over the other account: close it first.
-          go: () => {
-            setDetail(null);
-            otherAccount.go();
-          },
-        }
-      }
-    >
-      <main className="min-w-0 flex-1 overflow-y-auto bg-bg" data-testid="games-hub">
+    <OtherAccountGames.Provider value={otherAccount}>
+      <main {...scroll} className="min-w-0 flex-1 overflow-y-auto bg-bg" data-testid="games-hub">
         {view.kind === 'solo' ? (
           <SoloRunner
             key={`${view.game.id}-${view.mode}-${view.difficulty}-${view.variant ?? ''}-${view.resumeId ?? ''}-${view.daily ? 'd' : ''}`}
@@ -288,326 +273,340 @@ export function GamesHubScreen({
             onExit={back}
           />
         ) : view.kind === 'local' ? (
-          <LocalRunner game={view.game} chess={view.chess} onExit={back} />
+          <LocalRunner game={view.game} chess={view.chess} onExit={() => open(view.game)} />
         ) : view.kind === 'room' ? (
           <RoomScreen
             key={view.roomId}
             roomId={view.roomId}
             onExit={back}
             onInvite={(r) => setInviteTo(r)}
-            onOpenRoom={(roomId) => setView({ kind: 'room', roomId })}
+            onOpenRoom={toRoom}
+          />
+        ) : view.kind === 'game' ? (
+          <GameDetail
+            key={view.game.id}
+            game={view.game}
+            hub={hub}
+            back="All games"
+            onClose={() => setView({ kind: 'hub' })}
+            onResume={resume}
+            onSolo={(mode, difficulty, more) =>
+              setView({ kind: 'solo', game: view.game, mode, difficulty, from: 'game', ...more })
+            }
+            onLocal={(chess) => setView({ kind: 'local', game: view.game, chess })}
+            onRoom={toRoom}
           />
         ) : (
           <div data-keep className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
-            {tab === 'play' && hub?.settings.enabled ? (
-              <>
-                <FindOpponentHero
-                  section="games"
-                  onArena={() => setTab('arena')}
-                  other={otherAccount}
-                />
-                <OnlinePlayersCard section="games" />
-                <WeeklyCups section="games" onOpen={openCup} onPlay={playFor} />
-                <FloatingFind section="games" />
-              </>
-            ) : null}
-            {tab === 'me' || (!hub && !error) ? null : (
-              <HubHeader hub={hub} tab={tab} setTab={setTab} isOwner={isOwner} />
-            )}
-            {hub?.settings.enabled && tab === 'play' ? <PlayerRankCard system="games" /> : null}
-            {hub?.settings.enabled && (tab === 'play' || tab === 'leaderboard') ? (
-              <RankCard board="games" />
-            ) : null}
-            {error && !hub ? (
-              <StateView
-                state="error"
-                title="Games didn’t load"
-                description={error}
-                action={
-                  <Button size="sm" variant="secondary" onClick={() => void reload()}>
-                    Try again
-                  </Button>
-                }
-              />
-            ) : null}
-            {!hub && !error ? (
-              <div role="status" className="flex flex-col gap-5">
-                <span className="sr-only">Loading games…</span>
-                <Skeleton className="h-[333px] w-full rounded-3xl sm:h-[292px]" />
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {[0, 1, 2, 3].map((i) => (
-                    <Skeleton key={i} className="h-44 rounded-2xl" />
-                  ))}
-                </div>
-                <Skeleton className="h-40 w-full rounded-3xl" />
-              </div>
-            ) : null}
-            {hub?.settings.enabled &&
-            (tab === 'missions' ||
-              tab === 'tournaments' ||
-              tab === 'teams' ||
-              tab === 'challenges' ||
-              tab === 'leaderboard' ||
-              tab === 'trophies') ? (
-              <PointsNote className="self-start" />
-            ) : null}
-            {hub && !hub.settings.enabled ? (
-              <StateView
-                state="empty"
-                title="Games are switched off"
-                description="Your workspace owner has turned games off."
-              />
-            ) : null}
-            {hub && hub.settings.enabled && tab === 'play' ? (
-              <RewardsPolicyCard about="games" />
-            ) : null}
-            {hub && hub.settings.enabled && tab === 'play' ? (
-              <DiscoverTab
-                onResume={resume}
-                openRooms={
-                  hub.openRooms.length ? (
-                    <section>
-                      <SectionTitle icon={<Users />} title="Open games you can join" />
-                      <RoomList
-                        rooms={hub.openRooms}
-                        onRoom={(roomId) => setView({ kind: 'room', roomId })}
-                      />
-                    </section>
-                  ) : null
-                }
-                hub={hub}
-                onOpen={setDetail}
-                onDaily={(g) =>
-                  setView({
-                    kind: 'solo',
-                    game: g,
-                    mode: 'solo',
-                    difficulty: 'medium',
-                    daily: true,
-                  })
-                }
-                onRoom={(roomId) => setView({ kind: 'room', roomId })}
-              />
-            ) : null}
-            {hub && hub.settings.enabled && tab === 'arena' ? (
-              <GamingArenaPage
-                section="games"
-                other={otherAccount}
-                onRoom={(roomId) => setView({ kind: 'room', roomId })}
-                onCup={openCup}
-                onPlay={playFor}
-              />
-            ) : null}
-            {hub && hub.settings.enabled && tab === 'rooms' ? (
-              <RoomsTab
-                hub={hub}
-                onRoom={(roomId) => setView({ kind: 'room', roomId })}
-                onBrowse={() => setTab('play')}
-              />
-            ) : null}
-            {hub && hub.settings.enabled && tab === 'missions' ? <MissionsTab /> : null}
-            {hub && hub.settings.enabled && tab === 'teams' ? (
-              <TeamsTab onOpenChat={onOpenChat} focus={teamFocus} />
-            ) : null}
-            {hub && hub.settings.enabled && tab === 'tournaments' ? (
-              <TournamentsTab
-                key={tournamentFocus ?? ''}
-                focus={tournamentFocus}
-                onPlay={playFor}
-              />
-            ) : null}
-            {hub && hub.settings.enabled && tab === 'trophies' ? <TrophiesTab /> : null}
-            {hub && hub.settings.enabled && tab === 'fame' ? <HallOfFameTab /> : null}
-            {hub && hub.settings.enabled && tab === 'challenges' ? (
-              <ChallengesTab onOpenRoom={(roomId) => setView({ kind: 'room', roomId })} />
-            ) : null}
-            {hub && tab === 'leaderboard' ? <LeaderboardTab hub={hub} /> : null}
-            {hub && tab === 'me' ? (
+            {extra === 'me' ? (
               <GamingProfileScreen
-                back="Games"
-                onBack={() => setTab('play')}
+                back={GAMING_CENTER}
+                onBack={() => setExtra(null)}
                 onResume={resume}
-                onMissions={() => setTab('missions')}
+                onMissions={() => {
+                  setTab('achievements');
+                  setSub((x) => ({ ...x, achievements: 'missions' }));
+                }}
               />
-            ) : null}
-            {hub && hub.settings.enabled && tab === 'guide' ? (
-              <GuideTab games={hub.games} onPlay={setDetail} />
-            ) : null}
-            {tab === 'admin' && isOwner ? <AdminTab onSaved={() => void reload()} /> : null}
+            ) : (
+              <>
+                <CenterHead
+                  division="games"
+                  onDivision={onDivision}
+                  tab={tab}
+                  onTab={setTab}
+                  onProfile={() => setExtra('me')}
+                  onSettings={isOwner ? () => setExtra('admin') : undefined}
+                  card={<GamingHeader section="games" onOpen={() => setExtra('me')} />}
+                />
+                {extra === 'admin' && isOwner ? (
+                  <>
+                    <Back onClick={() => setExtra(null)} />
+                    <AdminTab onSaved={() => void reload()} />
+                  </>
+                ) : extra === 'guide' && hub ? (
+                  <>
+                    <Back onClick={() => setExtra(null)} />
+                    <GuideTab games={games} onPlay={open} />
+                  </>
+                ) : error && !hub ? (
+                  <StateView
+                    state="error"
+                    title="Games didn’t load"
+                    description={error}
+                    action={
+                      <Button size="sm" variant="secondary" onClick={() => void reload()}>
+                        Try again
+                      </Button>
+                    }
+                  />
+                ) : !hub ? (
+                  <div role="status" className="flex flex-col gap-5">
+                    <span className="sr-only">Loading games…</span>
+                    <Skeleton className="h-[132px] w-full rounded-2xl sm:h-[76px]" />
+                    <Skeleton className="h-52 w-full rounded-2xl" />
+                    <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                      {[0, 1, 2, 3].map((i) => (
+                        <Skeleton key={i} className="h-72 rounded-2xl" />
+                      ))}
+                    </div>
+                  </div>
+                ) : !on ? (
+                  <StateView
+                    state="empty"
+                    title="Games are switched off"
+                    description="Your workspace owner has turned games off."
+                  />
+                ) : tab === 'play' ? (
+                  <>
+                    <FindBar division="games" onMore={() => setTab('multiplayer')} />
+                    <Browse
+                      division="games"
+                      games={games}
+                      discover={hub.discover}
+                      onOpen={open}
+                      onPlay={playNow}
+                    >
+                      <Today
+                        hub={hub}
+                        onResume={resume}
+                        onOpen={open}
+                        onRoom={toRoom}
+                        onDaily={(g) =>
+                          setView({
+                            kind: 'solo',
+                            game: g,
+                            mode: 'solo',
+                            difficulty: 'medium',
+                            daily: true,
+                          })
+                        }
+                      />
+                    </Browse>
+                    <Button
+                      variant="ghost"
+                      className="self-center"
+                      onClick={() => setExtra('guide')}
+                      data-testid="open-guides"
+                    >
+                      <BookOpen /> Game guide: rules, controls and tips of every game
+                    </Button>
+                    <RewardsPolicyCard about="games" />
+                  </>
+                ) : tab === 'multiplayer' ? (
+                  <>
+                    <SubTabs
+                      label="Multiplayer"
+                      value={sub.multiplayer}
+                      onChange={(multiplayer) => setSub((x) => ({ ...x, multiplayer }))}
+                      list={[
+                        { id: 'arena', title: 'Players and rooms' },
+                        { id: 'rooms', title: 'My games', count: hub.rooms.length },
+                        { id: 'challenges', title: 'Challenges' },
+                        { id: 'teams', title: 'Teams' },
+                      ]}
+                    />
+                    {sub.multiplayer === 'arena' ? (
+                      <GamingArenaPage
+                        section="games"
+                        other={otherAccount}
+                        onRoom={toRoom}
+                        onCup={openCup}
+                        onPlay={playFor}
+                      />
+                    ) : sub.multiplayer === 'rooms' ? (
+                      <RoomsTab hub={hub} onRoom={toRoom} onBrowse={() => setTab('play')} />
+                    ) : sub.multiplayer === 'teams' ? (
+                      <TeamsTab onOpenChat={onOpenChat} focus={teamFocus} />
+                    ) : (
+                      <ChallengesTab onOpenRoom={toRoom} />
+                    )}
+                  </>
+                ) : tab === 'tournaments' ? (
+                  <TournamentsTab
+                    key={tournamentFocus ?? ''}
+                    focus={tournamentFocus}
+                    onPlay={playFor}
+                  />
+                ) : tab === 'achievements' ? (
+                  <>
+                    <SubTabs
+                      label="Achievements"
+                      value={sub.achievements}
+                      onChange={(achievements) => setSub((x) => ({ ...x, achievements }))}
+                      list={[
+                        { id: 'badges', title: 'Rank and achievements' },
+                        { id: 'progress', title: 'Performance centre' },
+                        { id: 'missions', title: 'Missions' },
+                        { id: 'trophies', title: 'Trophies' },
+                        { id: 'fame', title: 'Hall of Fame' },
+                      ]}
+                    />
+                    {sub.achievements === 'badges' ? (
+                      <AchievementsPage division="games" />
+                    ) : sub.achievements === 'progress' ? (
+                      <ProgressPage division="games" />
+                    ) : sub.achievements === 'missions' ? (
+                      <MissionsTab />
+                    ) : sub.achievements === 'trophies' ? (
+                      <TrophiesTab />
+                    ) : (
+                      <HallOfFameTab />
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <SubTabs
+                      label="Leaderboard"
+                      value={sub.leaderboard}
+                      onChange={(leaderboard) => setSub((x) => ({ ...x, leaderboard }))}
+                      list={[
+                        { id: 'players', title: 'Players' },
+                        {
+                          id: 'company',
+                          title: isConnect() ? 'SampCoins and games' : 'My company',
+                        },
+                      ]}
+                    />
+                    {sub.leaderboard === 'players' ? (
+                      <BoardsPage division="games" />
+                    ) : (
+                      <LeaderboardTab hub={hub} />
+                    )}
+                  </>
+                )}
+              </>
+            )}
           </div>
         )}
         <RewardsPolicyFirst about="games" />
-        {detail ? (
-          <GameDetail
-            game={detail}
-            hub={hub}
-            onClose={() => setDetail(null)}
-            onResume={resume}
-            onSolo={(mode, difficulty, extra) => {
-              setDetail(null);
-              setView({ kind: 'solo', game: detail, mode, difficulty, ...extra });
-            }}
-            onLocal={(chess) => {
-              setDetail(null);
-              setView({ kind: 'local', game: detail, chess });
-            }}
-            onRoom={(roomId) => {
-              setDetail(null);
-              setView({ kind: 'room', roomId });
-            }}
-          />
-        ) : null}
         {inviteTo ? <InviteMore room={inviteTo} onClose={() => setInviteTo(null)} /> : null}
       </main>
     </OtherAccountGames.Provider>
   );
 }
 
-// ---------------------------------------------------------------- header
+const Back = ({ onClick }: { onClick: () => void }) => (
+  <Button variant="ghost" size="sm" className="self-start" onClick={onClick}>
+    <ArrowLeft /> Back
+  </Button>
+);
 
-function HubHeader({
-  hub,
-  tab,
-  setTab,
-  isOwner,
-}: {
-  hub: GamesHub | null;
-  tab: Tab;
-  setTab: (t: Tab) => void;
-  isOwner: boolean;
-}) {
-  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
-    { id: 'play', label: 'Play', icon: <Gamepad2 /> },
-    { id: 'arena', label: 'Gaming Arena', icon: <Swords /> },
-    {
-      id: 'rooms',
-      label: `My games${hub?.rooms.length ? ` (${hub.rooms.length})` : ''}`,
-      icon: <Users />,
-    },
-    { id: 'missions', label: 'Missions', icon: <Target /> },
-    { id: 'teams', label: 'Teams', icon: <Shield /> },
-    { id: 'tournaments', label: 'Tournaments', icon: <Award /> },
-    { id: 'trophies', label: 'Trophies', icon: <Gift /> },
-    { id: 'fame', label: 'Hall of Fame', icon: <Landmark /> },
-    { id: 'challenges', label: 'Challenges', icon: <Swords /> },
-    { id: 'leaderboard', label: 'Leaderboard', icon: <Trophy /> },
-    { id: 'me', label: 'My Gaming Profile', icon: <Medal /> },
-    { id: 'guide', label: 'Game guide', icon: <BookOpen /> },
-    ...(isOwner ? [{ id: 'admin' as Tab, label: 'Game settings', icon: <Settings2 /> }] : []),
-  ];
-  const me = hub?.me;
-  return (
-    <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#4F46E5] via-[#7C3AED] to-[#DB2777] p-5 text-white shadow-lg sm:p-7">
-      <div className="pointer-events-none absolute -right-6 -top-6 select-none text-[120px] leading-none opacity-20">
-        🎲
-      </div>
-      <div className="relative flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-meta font-semibold uppercase tracking-widest opacity-90">
-            <Sparkles className="size-4" /> Games
-          </div>
-          <h1 className="mt-1 text-display font-black leading-tight">Play, puzzle and compete</h1>
-          <p className="mt-1 max-w-xl text-body opacity-90">
-            Daily challenges, quick brain games and real multiplayer with{' '}
-            {isConnect() ? 'your connections' : 'your colleagues and friends'}.
-          </p>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <ProfileButton onClick={() => setTab('me')} />
-            <WalletButton />
-            <PointsNote onColour />
-          </div>
-        </div>
-        {me ? (
-          <div className="flex flex-wrap gap-2">
-            <HeaderStat
-              icon={<Trophy className="size-4" />}
-              label="This week"
-              value={`${me.pointsThisWeek} SC`}
-            />
-            <HeaderStat
-              icon={<Crown className="size-4" />}
-              label="Rank"
-              value={me.rankThisWeek ? `#${me.rankThisWeek}` : '–'}
-            />
-            <HeaderStat
-              icon={<Flame className="size-4" />}
-              label="Streak"
-              value={`${me.streak} day${me.streak === 1 ? '' : 's'}`}
-            />
-            <HeaderStat icon={<Medal className="size-4" />} label="Wins" value={String(me.wins)} />
-          </div>
-        ) : null}
-      </div>
-      <div className="relative mt-5 flex flex-wrap gap-1.5" role="tablist">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className={cn(
-              'flex items-center gap-1.5 rounded-full px-4 py-1.5 text-label font-semibold transition [&_svg]:size-4',
-              tab === t.id
-                ? 'bg-white text-[#4F46E5] shadow'
-                : 'bg-white/15 text-white hover:bg-white/25',
-            )}
-          >
-            {t.icon}
-            {t.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
+/** Play now: alone at the middle level, else against the computer, else the game's own screen. */
+function quickStart(game: HubGame): View {
+  if (game.axes) return { kind: 'game', game };
+  if (game.modes.includes('solo'))
+    return { kind: 'solo', game, mode: 'solo', difficulty: 'medium' };
+  if (game.modes.includes('computer'))
+    return {
+      kind: 'solo',
+      game,
+      mode: 'computer',
+      difficulty: 'medium',
+      ...(game.id === 'chess' ? { chess: readChessChoice() } : {}),
+    };
+  return { kind: 'game', game };
 }
 
-function HeaderStat({
-  icon,
-  label,
-  value,
+/** Between the search and the shelves: what waits for you, and today's games. */
+function Today({
+  hub,
+  onResume,
+  onOpen,
+  onDaily,
+  onRoom,
 }: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
+  hub: GamesHub;
+  onResume: (x: UnfinishedGame) => void;
+  onOpen: (g: HubGame) => void;
+  onDaily: (g: HubGame) => void;
+  onRoom: (roomId: string) => void;
 }) {
+  const me = useAuth().session!.user.userId;
+  const invites = hub.rooms.filter(
+    (r) => r.status === 'lobby' && r.members.some((m) => m.status === 'invited' && m.userId === me),
+  );
   return (
-    <div className="min-w-24 rounded-2xl bg-white/15 px-3 py-2 backdrop-blur">
-      <div className="flex items-center gap-1 text-meta opacity-90">
-        {icon}
-        {label}
-      </div>
-      <div className="text-title font-bold tabular-nums">{value}</div>
-    </div>
+    <>
+      {invites.length ? (
+        <section className="flex flex-col gap-2" aria-label="Invitations">
+          {invites.map((r) => (
+            <button
+              key={r.roomId}
+              type="button"
+              onClick={() => onRoom(r.roomId)}
+              className="flex items-center gap-3 rounded-2xl border border-accent/40 bg-accent-soft px-4 py-3 text-start transition hover:shadow-md"
+            >
+              <span className="text-2xl" aria-hidden>
+                {anyGameById(r.game)?.emoji}
+              </span>
+              <span className="flex-1 text-body text-text">
+                You’re invited to {hubGameTitle(r.game)} ·{' '}
+                {r.members.filter((m) => m.status === 'joined').length} joined
+              </span>
+              <span className="text-label text-accent">Open</span>
+            </button>
+          ))}
+        </section>
+      ) : null}
+      <ContinuePlaying section="games" onResume={onResume} onStarted={onResume} />
+      {hub.settings.dailyChallenges && hub.daily.games.length ? (
+        <section className="flex flex-col gap-3" aria-label="Today’s challenges">
+          <ShelfTitle
+            title="Today’s challenges"
+            sub={`${hub.daily.streak ? `${hub.daily.streak}-day streak · ` : ''}The same for everyone, new every day`}
+          />
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {hub.daily.games.map((x) => {
+              const g = HUB_GAME_BY_ID[x.game];
+              return g ? (
+                <button
+                  key={x.game}
+                  type="button"
+                  disabled={x.done}
+                  onClick={() => onDaily(g)}
+                  className="flex min-w-0 items-center gap-3 overflow-hidden rounded-2xl border border-border bg-surface p-2 text-start transition enabled:hover:border-accent enabled:hover:shadow-md"
+                  data-testid={`daily-${x.game}`}
+                >
+                  <span className="h-16 w-24 shrink-0 overflow-hidden rounded-xl">
+                    <CenterArt game={g} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-label font-medium text-text">
+                      {g.title}
+                    </span>
+                    <span className="block text-meta text-text-muted">
+                      {x.done
+                        ? `Score ${x.score}${x.rank ? ` · #${x.rank} today` : ''}`
+                        : `${x.players} played today`}
+                    </span>
+                  </span>
+                  <span
+                    className={cn(
+                      'me-1 rounded-full px-3 py-1 text-meta',
+                      x.done ? 'bg-success/15 text-text' : 'bg-accent text-accent-fg',
+                    )}
+                  >
+                    {x.done ? 'Done' : 'Play'}
+                  </span>
+                </button>
+              ) : null;
+            })}
+          </div>
+        </section>
+      ) : null}
+      <GameOfTheDayCard onPlay={onOpen} />
+      {hub.openRooms.length ? (
+        <section className="flex flex-col gap-3" aria-label="Open games you can join">
+          <ShelfTitle title="Open games you can join" />
+          <RoomList rooms={hub.openRooms} onRoom={onRoom} />
+        </section>
+      ) : null}
+    </>
   );
 }
 
 // ---------------------------------------------------------------- play tab
-
-function Chip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        'shrink-0 rounded-full border px-4 py-1.5 text-label font-medium transition',
-        active
-          ? 'border-accent bg-accent text-accent-fg'
-          : 'border-border bg-surface hover:border-accent',
-      )}
-    >
-      {children}
-    </button>
-  );
-}
 
 function SectionTitle({
   icon,
@@ -627,677 +626,8 @@ function SectionTitle({
   );
 }
 
-function modeTags(g: HubGame): string[] {
-  const out: string[] = [];
-  if (g.modes.includes('solo')) out.push('Solo');
-  if (g.modes.includes('computer')) out.push('Vs computer');
-  if (g.modes.some((m) => m === 'two' || m === 'group' || m === 'teams'))
-    out.push(g.players.max > 2 ? `${g.players.min}-${g.players.max} players` : '2 players');
-  if (g.modes.includes('teams')) out.push('Teams');
-  return out;
-}
-
 /** Games the owner can switch on or off (retired ones follow the game they were folded into). */
 const OFFERED = listedHubGames(HUB_GAMES);
-
-// ---------------------------------------------------------------- game detail: pick a mode
-
-function GameDetail({
-  game: g,
-  hub,
-  onClose,
-  onSolo,
-  onRoom,
-  onLocal,
-  onResume,
-}: {
-  game: HubGame;
-  hub: GamesHub | null;
-  onClose: () => void;
-  onResume: (x: UnfinishedGame) => void;
-  onSolo: (mode: 'solo' | 'computer', d: Difficulty, extra: SoloExtra) => void;
-  /** Two people on this device. */
-  onLocal: (chess?: ChessChoice) => void;
-  onRoom: (roomId: string) => void;
-}) {
-  const api = useGamesApi();
-  const { toast } = useToast();
-  const [difficulty, setDifficulty] = React.useState<Difficulty>('medium');
-  const [variant, setVariant] = React.useState<string | undefined>(g.variants?.[0]?.id);
-  // Two-choice variants (Quiz arena: format, then topic).
-  const [axis, setAxis] = React.useState<string[]>(
-    () => g.axes?.map((a) => a.options[0]!.id) ?? [],
-  );
-  React.useEffect(() => {
-    if (g.axes) setVariant(axis.join('.'));
-  }, [g.axes, axis]);
-  const [art, setArt] = React.useState<number | null>(null);
-  const [photo, setPhoto] = React.useState<string | null>(null);
-  const roomModes = g.modes.filter(
-    (m): m is 'two' | 'group' | 'teams' => m === 'two' || m === 'group' || m === 'teams',
-  );
-  const [mode, setMode] = React.useState<HubMode>(g.modes[0]!);
-  const [invite, setInvite] = React.useState<string[]>([]);
-  const [teams, setTeams] = React.useState<Record<string, number>>({});
-  const [visibility, setVisibility] = React.useState<'private' | 'public'>('private');
-  const [busy, setBusy] = React.useState(false);
-  const [chat, setChat] = React.useState(false);
-  const options = React.useRef<HTMLDivElement>(null);
-  const [board, setBoard] = React.useState(false);
-  // Computers at the table, and friends without an account (docs/game-guests.md).
-  const [computers, setComputers] = React.useState(mode === 'computer' ? 1 : 0);
-  const [guests, setGuests] = React.useState(false);
-  // Two people on this device: nothing to set up or send.
-  const [here, setHere] = React.useState(false);
-  const [chess, setChess] = React.useState(readChessChoice);
-  const isRoom = !here && (mode === 'two' || mode === 'group' || mode === 'teams');
-  // Rooms can't use solo-only options (Quiz arena: Survival): fall back to the first other one.
-  React.useEffect(() => {
-    if (!g.axes || !isRoom) return;
-    setAxis((cur) =>
-      cur.map((x, i) => {
-        const opts = g.axes![i]!.options;
-        return opts.find((o) => o.id === x)?.solo ? opts.find((o) => !o.solo)!.id : x;
-      }),
-    );
-  }, [g.axes, isRoom]);
-  const max = mode === 'two' ? 2 : g.players.max;
-  const need = mode === 'two' ? 1 : Math.max(0, g.players.min - 1);
-  const canGuests = !!hub?.settings.guestLinks && guestGameOk(g) && mode !== 'teams';
-  const mostComputers =
-    mode === 'computer'
-      ? maxComputers(g)
-      : mode === 'group' && roomComputersOk(g)
-        ? Math.min(3, max - 1 - invite.length)
-        : 0;
-  const leastComputers = mode === 'computer' ? 1 : 0;
-  const robots = Math.min(mostComputers, Math.max(leastComputers, computers));
-
-  /** Quick match: play whoever is waiting for this game, or wait for the next one. */
-  const quick = async () => {
-    setBusy(true);
-    try {
-      const r = await api.quickMatch(g.id);
-      toast({
-        title: r.matched
-          ? 'Matched! Your game is starting'
-          : 'Waiting for someone to join. You’ll hear when they do',
-        tone: r.matched ? 'success' : 'info',
-      });
-      onRoom(r.roomId);
-    } catch (e) {
-      toast({ title: (e as Error).message, tone: 'danger' });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const create = async () => {
-    setBusy(true);
-    try {
-      const r = await api.createRoom({
-        game: g.id,
-        mode: mode as 'two' | 'group' | 'teams',
-        invite,
-        visibility,
-        ...(robots ? { computers: robots } : {}),
-        ...(canGuests && guests ? { guests: true } : {}),
-        ...(mode === 'teams'
-          ? { teams: invite.map((u, i) => teams[u] ?? (i % 2 === 0 ? 1 : 0)), hostTeam: 0 }
-          : {}),
-        ...(g.id === 'chess' ? { settings: { clock: chess.clock } } : {}),
-        ...(g.settings
-          ? {
-              settings: {
-                ...g.settings,
-                ...(g.room === 'arena' ? { difficulty, ...(variant ? { variant } : {}) } : {}),
-                ...(robots ? { difficulty } : {}),
-                ...(g.id === 'quiz' && variant && quizVariant(variant)
-                  ? quizRoomSettings(quizVariant(variant)!.format, quizVariant(variant)!.topic)
-                  : {}),
-              },
-            }
-          : {}),
-      });
-      onRoom(r.roomId);
-    } catch (e) {
-      toast({ title: (e as Error).message, tone: 'danger' });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // The players' chat replaces the game card while open (back to the card when closed).
-  if (chat) return <GameChatPanel game={g} onClose={() => setChat(false)} />;
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={g.title} className="max-w-2xl" bodyClassName="p-0">
-        <div className="relative h-40 overflow-hidden">
-          <GameArt game={g} />
-          <span className="absolute bottom-3 left-4 text-6xl drop-shadow-lg">{g.emoji}</span>
-        </div>
-        <div className="flex flex-col gap-4 p-5" data-testid="game-detail">
-          <div>
-            <div className="text-heading font-bold">{g.title}</div>
-            <div className="text-body text-text-muted">{g.blurb}</div>
-            <div className="mt-2 flex flex-wrap gap-1.5 text-meta text-text-muted">
-              {gameGenres(g).map((k) => {
-                const x = GAME_GENRES.find((y) => y.id === k)!;
-                return (
-                  <span key={k} className="rounded-full bg-surface-raised px-2 py-0.5">
-                    {x.emoji} {x.title}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="game-info">
-            {[
-              ['Players', modeTags(g).join(' · ') || 'Solo'],
-              ['Time', g.minutes],
-              [
-                'Levels',
-                g.difficulty
-                  ? `${DIFFICULTIES.length}, up to ${DIFFICULTY_LABELS.impossible}`
-                  : 'One',
-              ],
-              ['Multiplayer', roomModes.length ? 'Yes' : 'Solo only'],
-            ].map(([k, v]) => (
-              <div key={k} className="rounded-xl border border-border bg-surface-raised px-3 py-2">
-                <dt className="text-meta text-text-muted">{k}</dt>
-                <dd className="text-label font-semibold">{v}</dd>
-              </div>
-            ))}
-          </dl>
-          <RewardTableCard gameId={g.id} />
-          <div>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setBoard((b) => !b)}
-              aria-expanded={board}
-              data-testid="game-leaderboard"
-              className="max-[359px]:h-auto max-[359px]:max-w-full max-[359px]:whitespace-normal"
-            >
-              <Trophy /> {board ? 'Hide leaderboard' : 'Leaderboard for this game'}
-            </Button>
-            {board && hub ? (
-              <div className="mt-3">
-                <CompanyBoard games={hub.games} initialGame={g.id} />
-              </div>
-            ) : null}
-          </div>
-          {/* An unfinished game of this one: carry on, or start a new one (the old one stays). */}
-          <ContinuePlaying
-            game={g.id}
-            title="You have an unfinished game"
-            onResume={onResume}
-            onStarted={onResume}
-          />
-          <WaysToPlay
-            game={g}
-            difficulty={difficulty}
-            onRoom={onRoom}
-            onFriends={() => {
-              setHere(false);
-              setMode('two');
-              setTimeout(
-                () => options.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-                50,
-              );
-            }}
-            onComputer={
-              g.modes.includes('computer')
-                ? () =>
-                    onSolo('computer', difficulty, {
-                      variant,
-                      art: null,
-                      photo: null,
-                      ...(g.id === 'chess' ? { chess } : {}),
-                    })
-                : null
-            }
-          />
-          <div ref={options}>
-            <div className="mb-1.5 text-label font-semibold">All ways to play</div>
-            <div className="flex flex-wrap gap-2">
-              {g.modes.map((m) => (
-                <Chip
-                  key={m}
-                  active={!here && mode === m}
-                  onClick={() => {
-                    setHere(false);
-                    setMode(m);
-                  }}
-                >
-                  {m === 'two' && localGameOk(g) ? 'Online' : HUB_MODE_LABELS[m]}
-                </Chip>
-              ))}
-              {localGameOk(g) ? (
-                <Chip active={here} onClick={() => setHere(true)}>
-                  Two players, this device
-                </Chip>
-              ) : null}
-              {g.modes.includes('two') && hub?.settings.publicRooms ? (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  loading={busy}
-                  disabled={busy}
-                  onClick={() => void quick()}
-                  data-testid="quick-match"
-                >
-                  <Zap /> Quick match
-                </Button>
-              ) : null}
-            </div>
-          </div>
-          {g.id === 'chess' ? (
-            <ChessOptions value={chess} onChange={setChess} colour={!here && !isRoom} />
-          ) : null}
-          {!here && mostComputers > leastComputers ? (
-            <div>
-              <div className="mb-1.5 text-label font-semibold">Computer players</div>
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Computer players">
-                {Array.from({ length: mostComputers - leastComputers + 1 }, (_, i) => {
-                  const n = i + leastComputers;
-                  return (
-                    <Chip key={n} active={robots === n} onClick={() => setComputers(n)}>
-                      {n === 0 ? 'None' : `🤖 ${n}`}
-                    </Chip>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-          {!here && (!isRoom || g.room === 'arena' || robots > 0) && g.difficulty ? (
-            <div>
-              <div className="mb-1.5 text-label font-semibold">Difficulty</div>
-              <LevelPicker game={g.id} value={difficulty} onChange={setDifficulty} />
-            </div>
-          ) : null}
-          {g.axes
-            ? g.axes.map((ax, k) => (
-                <div key={ax.label}>
-                  <div className="mb-1.5 text-label font-semibold">{ax.label}</div>
-                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={ax.label}>
-                    {ax.options
-                      .filter((o) => !isRoom || !o.solo)
-                      .map((o) => (
-                        <button
-                          key={o.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={axis[k] === o.id}
-                          title={o.blurb}
-                          onClick={() => setAxis((cur) => cur.map((x, i) => (i === k ? o.id : x)))}
-                          data-testid={`axis-${o.id}`}
-                          className={cn(
-                            'flex items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-label font-semibold transition',
-                            axis[k] === o.id
-                              ? 'border-accent bg-accent-soft'
-                              : 'border-border hover:border-accent',
-                          )}
-                        >
-                          <span aria-hidden>{o.emoji}</span> {o.title}
-                        </button>
-                      ))}
-                  </div>
-                  {ax.options.find((o) => o.id === axis[k])?.blurb ? (
-                    <div className="mt-1 text-meta text-text-muted">
-                      {ax.options.find((o) => o.id === axis[k])!.blurb}
-                    </div>
-                  ) : null}
-                </div>
-              ))
-            : null}
-          {(!isRoom || g.room === 'arena') && g.variants?.length && !g.axes ? (
-            <div>
-              <div className="mb-1.5 text-label font-semibold">Way to play</div>
-              <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Way to play">
-                {g.variants.map((v) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={variant === v.id}
-                    onClick={() => setVariant(v.id)}
-                    data-testid={`variant-${v.id}`}
-                    className={cn(
-                      'flex items-start gap-2 rounded-xl border-2 p-2.5 text-left transition',
-                      variant === v.id
-                        ? 'border-accent bg-accent-soft'
-                        : 'border-border hover:border-accent',
-                    )}
-                  >
-                    <span className="text-2xl leading-none">{v.emoji}</span>
-                    <span>
-                      <span className="block text-label font-semibold">{v.title}</span>
-                      <span className="block text-meta text-text-muted">{v.blurb}</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-          <LookPicker />
-          {!isRoom && g.board === 'jigdi' ? (
-            <JigdiPicturePicker
-              custom={variant === 'custom'}
-              art={art}
-              onArt={setArt}
-              photo={photo}
-              onPhoto={setPhoto}
-            />
-          ) : null}
-          {isRoom ? (
-            <>
-              <PeoplePicker
-                selected={invite}
-                max={max - 1}
-                onChange={setInvite}
-                teams={mode === 'teams' ? teams : undefined}
-                onTeam={(u, t) => setTeams((x) => ({ ...x, [u]: t }))}
-              />
-              {canGuests ? (
-                <label className="flex items-start gap-2 text-body">
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={guests}
-                    onChange={(e) => setGuests(e.target.checked)}
-                    data-testid="invite-guests"
-                  />
-                  <span>
-                    Invite friends outside SampConnect
-                    <span className="block text-meta text-text-muted">
-                      You get a private link to share. They play in their browser, no account
-                      needed.
-                    </span>
-                  </span>
-                </label>
-              ) : null}
-              {hub?.settings.publicRooms && mode !== 'two' ? (
-                <label className="flex items-center gap-2 text-body">
-                  <input
-                    type="checkbox"
-                    checked={visibility === 'public'}
-                    onChange={(e) => setVisibility(e.target.checked ? 'public' : 'private')}
-                  />
-                  Let anyone in the workspace join (open game)
-                </label>
-              ) : null}
-              <div className="text-meta text-text-muted">
-                {guests && canGuests
-                  ? 'You start the game from the waiting room when your friends are in.'
-                  : mode === 'two'
-                    ? 'The game starts as soon as they accept.'
-                    : `Needs ${g.players.min} to start, up to ${max}. You start it from the waiting room.`}
-              </div>
-            </>
-          ) : null}
-          <div>
-            <details className="text-body">
-              <summary className="cursor-pointer font-semibold">How to play</summary>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-text-muted">
-                {g.howTo.map((h) => (
-                  <li key={h}>{h}</li>
-                ))}
-              </ul>
-              <div className="mt-3">
-                <GuideButton id={g.id} />
-              </div>
-            </details>
-          </div>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="secondary" onClick={() => setChat(true)} data-testid="open-game-chat">
-              <MessageCircle /> Players’ chat
-            </Button>
-            <Button variant="secondary" onClick={onClose}>
-              Close
-            </Button>
-            {isRoom ? (
-              <Button
-                loading={busy}
-                disabled={
-                  busy ||
-                  (visibility === 'private' &&
-                    !(guests && canGuests) &&
-                    invite.length + robots < need)
-                }
-                onClick={() => void create()}
-                data-testid="create-room"
-              >
-                <UserPlus /> {mode === 'two' ? 'Send challenge' : 'Create game'}
-              </Button>
-            ) : (
-              <Button
-                disabled={g.board === 'jigdi' && variant === 'custom' && !photo}
-                onClick={() =>
-                  here
-                    ? onLocal(g.id === 'chess' ? chess : undefined)
-                    : onSolo(mode as 'solo' | 'computer', difficulty, {
-                        variant,
-                        computers: mode === 'computer' ? robots : undefined,
-                        art: g.board === 'jigdi' && variant !== 'custom' ? art : null,
-                        photo: variant === 'custom' ? photo : null,
-                        chess: g.id === 'chess' ? chess : undefined,
-                      })
-                }
-                data-testid="play-now"
-              >
-                <Play /> Play now
-              </Button>
-            )}
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** Opens Games in your other account (work ↔ SampConnect Network), when you have one. */
-const OtherAccountGames = React.createContext<{ to: 'work' | 'network'; go: () => void } | null>(
-  null,
-);
-
-/**
- * Who you can invite comes from the server (`GET /v1/games/invitable`), so the list always
- * matches what the server accepts (docs/games-hub.md → "Who you can invite").
- */
-export function PeoplePicker({
-  selected,
-  max,
-  onChange,
-  teams,
-  onTeam,
-  exclude = [],
-}: {
-  selected: string[];
-  max: number;
-  onChange: (ids: string[]) => void;
-  teams?: Record<string, number>;
-  onTeam?: (userId: string, team: number) => void;
-  exclude?: string[];
-}) {
-  const api = useGamesApi();
-  const other = React.useContext(OtherAccountGames);
-  const [q, setQ] = React.useState('');
-  const [data, setData] = React.useState<InvitablePeople | null>(null);
-  const [failed, setFailed] = React.useState(false);
-  React.useEffect(() => {
-    let live = true;
-    const timer = setTimeout(
-      () =>
-        void api
-          .invitable(q.trim())
-          .then((d) => live && (setData(d), setFailed(false)))
-          .catch(() => live && setFailed(true)),
-      q ? 250 : 0,
-    );
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [api, q]);
-  // Keep the people already picked visible while the search changes.
-  const [picked, setPicked] = React.useState<Map<string, InvitablePerson>>(new Map());
-  const people = (data?.people ?? []).filter((p) => !exclude.includes(p.userId));
-  const toggle = (p: InvitablePerson) => {
-    const id = p.userId;
-    if (!selected.includes(id)) setPicked((m) => new Map(m).set(id, p));
-    onChange(
-      selected.includes(id)
-        ? selected.filter((x) => x !== id)
-        : selected.length >= max
-          ? selected
-          : [...selected, id],
-    );
-  };
-  const shown = [
-    ...selected
-      .filter((id) => !people.some((p) => p.userId === id))
-      .map((id) => picked.get(id))
-      .filter((p): p is InvitablePerson => !!p),
-    ...people,
-  ];
-  const emptyText = q
-    ? `No one matching “${q}” can be invited.`
-    : data?.account === 'network'
-      ? 'No one to invite yet. You can invite your connections, colleagues from your organization, people who follow you and people you chat with.'
-      : 'No one to invite yet. Here you can invite active colleagues in your workspace.';
-  return (
-    <div>
-      <div className="mb-1.5 flex items-center justify-between text-label font-semibold">
-        <span>Invite people</span>
-        <span className="text-meta font-normal text-text-muted">
-          {selected.length} of {max} picked
-        </span>
-      </div>
-      <input
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="Search by name, @ID or title"
-        aria-label="Search people to invite"
-        className="mb-2 h-9 w-full rounded-lg border border-border bg-surface px-3 text-body outline-none focus:border-accent"
-      />
-      <div className="max-h-56 overflow-y-auto rounded-xl border border-border">
-        {shown.length ? (
-          shown.map((p) => {
-            const on = selected.includes(p.userId);
-            return (
-              <div
-                key={p.userId}
-                className={cn('flex items-center gap-3 px-3 py-2', on && 'bg-accent-soft')}
-              >
-                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
-                  <input
-                    type="checkbox"
-                    checked={on}
-                    onChange={() => toggle(p)}
-                    disabled={!on && selected.length >= max}
-                  />
-                  <Avatar
-                    size="sm"
-                    name={p.displayName}
-                    src={avatarUrl(p.avatarUrl)}
-                    userId={p.userId}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-label font-medium">
-                      <PersonLink userId={p.userId} name={p.displayName} />
-                      {p.handle ? (
-                        <span className="ml-1 font-normal text-text-muted">@{p.handle}</span>
-                      ) : null}
-                    </span>
-                    {p.title ? (
-                      <span className="block truncate text-meta text-text-muted">{p.title}</span>
-                    ) : null}
-                  </span>
-                  <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-meta text-text-muted">
-                    {INVITE_REASON_LABEL[p.reason]}
-                  </span>
-                </label>
-                {teams && on && onTeam ? (
-                  <select
-                    value={teams[p.userId] ?? 1}
-                    onChange={(e) => onTeam(p.userId, Number(e.target.value))}
-                    className="h-8 rounded-md border border-border bg-surface px-2 text-meta"
-                    aria-label={`Team for ${p.displayName}`}
-                  >
-                    <option value={0}>Your team</option>
-                    <option value={1}>Other team</option>
-                  </select>
-                ) : null}
-              </div>
-            );
-          })
-        ) : (
-          <div className="p-4 text-center text-meta text-text-muted">
-            {failed
-              ? 'Couldn’t load people. Check your connection.'
-              : data
-                ? emptyText
-                : 'Loading…'}
-          </div>
-        )}
-      </div>
-      {data?.notTakingInvites ? (
-        <p className="mt-1.5 text-meta text-text-muted">
-          {data.notTakingInvites === 1 ? '1 person has' : `${data.notTakingInvites} people have`}{' '}
-          turned off game invites.
-        </p>
-      ) : null}
-      {other ? (
-        <p className="mt-1.5 text-meta text-text-muted">
-          {other.to === 'network'
-            ? 'Friends outside your organization are in your SampConnect Network account. '
-            : 'Colleagues without a Network profile are in your organization account. '}
-          <button type="button" className="font-medium text-accent underline" onClick={other.go}>
-            {other.to === 'network' ? 'Play with connections' : 'Play with your organization'}
-          </button>
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-export function InviteMore({ room, onClose }: { room: RoomView; onClose: () => void }) {
-  const api = useGamesApi();
-  const { toast } = useToast();
-  const [ids, setIds] = React.useState<string[]>([]);
-  const taken = room.members
-    .filter((m) => m.status === 'joined' || m.status === 'invited')
-    .map((m) => m.userId);
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={`Invite to ${hubGameTitle(room.game)}`} className="max-w-lg">
-        <PeoplePicker
-          selected={ids}
-          max={Math.max(0, room.max - taken.length)}
-          onChange={setIds}
-          exclude={taken}
-        />
-        <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            disabled={!ids.length}
-            onClick={() =>
-              void api
-                .act(room.roomId, { action: 'invite', userIds: ids })
-                .then(onClose)
-                .catch((e: Error) => toast({ title: e.message, tone: 'danger' }))
-            }
-          >
-            Send invites
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 // ---------------------------------------------------------------- rooms tab
 

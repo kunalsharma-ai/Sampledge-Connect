@@ -15,9 +15,12 @@ import {
   RotateCcw,
   SendHorizontal,
   Share2,
+  Star,
   Swords,
   UserPlus,
-  X,
+  Minus,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   BATTLE_SIZES,
@@ -26,6 +29,7 @@ import {
   MATCH_CHAT_MAX,
   MATCH_REACTIONS,
   matchableGame,
+  matchRating,
   matchTextProblem,
   sectionOfGame,
   type HubGame,
@@ -33,11 +37,12 @@ import {
   type RoomView,
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
+import { EmojiButton } from '@/components/workspace/emoji-picker';
 import { ReadyQuick } from '@/components/ready-lines/ready-lines';
 import { EXTENSION_OPT_OUT } from '@/lib/extension-optout';
 import { useGamesApi } from '@/lib/games-hub';
 import { ConfirmDialog } from '../confirm-dialog';
-import { openMatchRoom, useFinder } from './finder';
+import { openMatchRoom, useFinder } from './finder-context';
 import { PointsNote } from '../../rewards/policy';
 import { PlayerFace } from './player-face';
 import { roomLink } from '@/lib/room-link';
@@ -48,8 +53,12 @@ const RACES = ['race', 'arena', 'brainbattle', 'live'];
 export const isRaceRoom = (room: RoomView) => RACES.includes(room.kind);
 /** Players who may not know each other: this room has its own chat, clock and result. */
 export const matchOf = (room: RoomView | null): RoomMatchView | null => room?.match ?? null;
-const face = (m: RoomMatchView, u: string) =>
+export const faceIn = (m: RoomMatchView, u: string) =>
   m.players[u] ?? { name: 'Player', avatar: { emoji: '🎮', from: '#6366F1', to: '#A855F7' } };
+
+const face = faceIn;
+/** While two screens are being brought together it is said this often. */
+const CONNECT_BEAT_MS = 1_500;
 
 /** "Still here" while the match is on the screen; the answer is the newest room. */
 export function useMatchHere(
@@ -68,7 +77,10 @@ export function useMatchHere(
   const id = room?.roomId;
   const game = room?.game;
   // A reload in the middle of a match comes back to it; leaving the screen forgets it.
-  const playing = on && (room?.status === 'active' || (room?.status === 'lobby' && !!room.battle));
+  const playing =
+    on &&
+    (room?.status === 'active' || (room?.status === 'lobby' && (!!room.battle || !!room.connect)));
+  const joining = room?.status === 'lobby' && !!room.connect;
   React.useEffect(() => {
     if (!playing || !id || !game) return;
     openMatchRoom.set({ roomId: id, game });
@@ -86,7 +98,7 @@ export function useMatchHere(
         )
         .catch(() => {});
     beat();
-    const t = setInterval(beat, HERE_MS);
+    const t = setInterval(beat, joining ? CONNECT_BEAT_MS : HERE_MS);
     // Back on this tab: catch up at once.
     const back = () => document.visibilityState === 'visible' && beat();
     document.addEventListener('visibilitychange', back);
@@ -94,7 +106,7 @@ export function useMatchHere(
       clearInterval(t);
       document.removeEventListener('visibilitychange', back);
     };
-  }, [on, id, api, setRoom]);
+  }, [on, id, joining, api, setRoom]);
 }
 
 /** Milliseconds until the match starts (0 once it has). */
@@ -231,6 +243,35 @@ export function MatchPlayers({ room, me, now }: { room: RoomView; me: string; no
         );
       })}
     </div>
+  );
+}
+
+/** Rated or not, and why, on every match (docs/multiplayer.md → Rated or not). */
+export function RatedTag({ room }: { room: RoomView }) {
+  const r = matchRating(room);
+  if (!r) return null;
+  // A live board of many needs the whole phone.
+  const onBoard = room.status === 'active' && room.seats.length > 2 && isLiveGame(room.game);
+  return (
+    <p
+      className={cn(
+        'flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-meta text-text-muted',
+        onBoard && 'max-sm:hidden',
+      )}
+      data-testid="match-rated"
+      data-rated={r.rated}
+    >
+      <span
+        className={cn(
+          'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-bold',
+          r.rated ? 'border-accent bg-accent-soft text-text' : 'border-border text-text-muted',
+        )}
+      >
+        {r.rated ? <Star className="size-3.5 fill-current text-accent" aria-hidden /> : null}
+        {r.rated ? 'Rated' : 'Not rated'}
+      </span>
+      <span>{r.why}</span>
+    </p>
   );
 }
 
@@ -419,6 +460,23 @@ export function MatchAfter({
   );
 }
 
+const muteKey = (roomId: string) => `sc.match.muted.${roomId}`;
+function readMuted(roomId: string): boolean {
+  try {
+    return window.sessionStorage.getItem(muteKey(roomId)) === '1';
+  } catch {
+    return false;
+  }
+}
+function keepMuted(roomId: string, on: boolean) {
+  try {
+    if (on) window.sessionStorage.setItem(muteKey(roomId), '1');
+    else window.sessionStorage.removeItem(muteKey(roomId));
+  } catch {
+    // private window: muted until the page is closed
+  }
+}
+
 /** The chat of this match: it opens beside the board and ends with the room. */
 export function MatchChat({
   room,
@@ -444,6 +502,15 @@ export function MatchChat({
   const [seen, setSeen] = React.useState(m.chat.length);
   const [menu, setMenu] = React.useState<'report' | 'block' | null>(null);
   const [fly, setFly] = React.useState<{ id: string; text: string } | null>(null);
+  const box = React.useRef<HTMLInputElement>(null);
+  // Muted: their messages are not shown to you until the match is over. They are not told.
+  const [muted, setMuted] = React.useState(() => readMuted(room.roomId));
+  const mute = (on: boolean) => {
+    setMuted(on);
+    keepMuted(room.roomId, on);
+    if (on) setFly(null);
+  };
+  const shown = muted ? m.chat.filter((x) => x.by === me) : m.chat;
   const setOpen = (o: boolean) => {
     setOpenState(o);
     onOpenChange?.(o);
@@ -463,9 +530,10 @@ export function MatchChat({
     if (newest && newest.id !== known.current) {
       known.current = newest.id;
       // A reaction or a line flies up over the board while the chat is closed.
-      if (newest.by !== me && (newest.big || !open)) setFly({ id: newest.id, text: newest.text });
+      if (newest.by !== me && !muted && (newest.big || !open))
+        setFly({ id: newest.id, text: newest.text });
     }
-  }, [open, m.chat.length, newest, me]);
+  }, [open, m.chat.length, newest, me, muted]);
   const others = room.members.filter(
     (x) => x.userId !== me && x.kind !== 'computer' && room.match!.players[x.userId],
   );
@@ -492,7 +560,7 @@ export function MatchChat({
       setSending(false);
     }
   };
-  const unread = Math.max(0, m.chat.slice(seen).filter((x) => x.by !== me).length);
+  const unread = muted ? 0 : Math.max(0, m.chat.slice(seen).filter((x) => x.by !== me).length);
   return (
     <>
       {fly ? (
@@ -548,6 +616,17 @@ export function MatchChat({
                 <Button
                   size="icon-sm"
                   variant="ghost"
+                  aria-label={muted ? 'Show their messages' : 'Mute'}
+                  title={muted ? 'Show their messages' : 'Mute: hide their messages in this match'}
+                  aria-pressed={muted}
+                  onClick={() => mute(!muted)}
+                  data-testid="match-mute"
+                >
+                  {muted ? <VolumeX /> : <Volume2 />}
+                </Button>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
                   aria-label="Report"
                   title="Report"
                   onClick={() => setMenu('report')}
@@ -570,19 +649,26 @@ export function MatchChat({
             <Button
               size="icon-sm"
               variant="ghost"
-              aria-label="Close chat"
+              aria-label="Minimise chat"
+              title="Minimise: the game keeps going"
               onClick={() => setOpen(false)}
+              data-testid="match-chat-close"
             >
-              <X />
+              <Minus />
             </Button>
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3" role="log">
-            {!m.chat.length ? (
+            {muted ? (
+              <p className="text-center text-meta text-text-muted" data-testid="match-muted">
+                Muted for this match. You don’t see their messages.
+              </p>
+            ) : null}
+            {!shown.length && !muted ? (
               <p className="m-auto max-w-56 text-center text-meta text-text-muted">
                 Say hi! Phone numbers, links and rude words can’t be sent here.
               </p>
             ) : null}
-            {m.chat.map((x) => (
+            {shown.map((x) => (
               <div
                 key={x.id}
                 className={cn('flex max-w-[85%] flex-col', x.by === me ? 'self-end' : 'self-start')}
@@ -602,8 +688,14 @@ export function MatchChat({
                 >
                   {x.text}
                 </span>
+                {x === shown.at(-1) && x.by === me ? (
+                  <span className="px-2 text-end text-[11px] text-text-muted">Sent</span>
+                ) : null}
               </div>
             ))}
+            {sending ? (
+              <span className="self-end px-2 text-[11px] text-text-muted">Sending…</span>
+            ) : null}
             <div ref={end} />
           </div>
           {joined ? (
@@ -635,8 +727,15 @@ export function MatchChat({
                   void send(text);
                 }}
               >
+                <EmojiButton
+                  inputRef={box}
+                  value={text}
+                  onChange={setText}
+                  maxLength={MATCH_CHAT_MAX}
+                />
                 <input
                   {...EXTENSION_OPT_OUT}
+                  ref={box}
                   value={text}
                   maxLength={MATCH_CHAT_MAX}
                   onChange={(e) => {

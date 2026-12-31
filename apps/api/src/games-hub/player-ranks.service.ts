@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
+  BRAIN_SECTION,
   EMPTY_BRAIN_RATING,
   RANK_SYSTEM_TITLE,
   bestRated,
@@ -75,13 +76,19 @@ export class PlayerRanksService {
     await this.engagement.config();
     const t = this.db.for(tenantId);
     const [rows, meets, matches] = await Promise.all([
-      t.game_ratings.find({ userId, games: { $gte: 1 } }).toArray(),
-      t.game_meets.distinct('users', { users: userId, rated: true, endedAt: { $ne: null } }),
+      t.game_ratings.find({ userId, games: { $gte: 1 }, game: { $not: BRAIN_SECTION } }).toArray(),
+      t.game_meets.distinct('users', {
+        users: userId,
+        rated: true,
+        endedAt: { $ne: null },
+        game: { $not: BRAIN_SECTION },
+      }),
       t.game_matches.distinct('playerIds', {
         playerIds: userId,
         counts: true,
         state: { $ne: 'voided' },
         type: { $ne: 'friendly' },
+        game: { $not: BRAIN_SECTION },
       }),
     ]);
     const before = await t.player_ranks.findOne({ userId, system: 'games' });
@@ -152,7 +159,7 @@ export class PlayerRanksService {
       for (;;) {
         const rows = await t.game_scores
           .find(
-            { userId, game: { $regex: '^brain-' }, at: { $gt: new Date(s.upTo) } },
+            { userId, game: { $regex: BRAIN_SECTION }, at: { $gt: new Date(s.upTo) } },
             { sort: { at: 1 }, limit: BATCH },
           )
           .toArray();
@@ -274,9 +281,16 @@ export class PlayerRanksService {
 
   async mine(tenantId: string, userId: string): Promise<MyRanks> {
     await this.engagement.config();
-    const [games, brain] = await Promise.all([
+    const [games, brain, [nearest]] = await Promise.all([
       this.games(tenantId, userId),
       this.brain(tenantId, userId),
+      this.db
+        .for(tenantId)
+        .game_ratings.find(
+          { userId, games: { $gte: 1 }, game: { $not: BRAIN_SECTION } },
+          { sort: { games: -1, updatedAt: -1 }, limit: 1 },
+        )
+        .toArray(),
     ]);
     const rules = this.rules();
     const base = (d: PlayerRankDoc | null) => ({
@@ -296,6 +310,7 @@ export class PlayerRanksService {
         matches: games?.runs ?? 0,
         rivals,
         game: games?.game ?? null,
+        towards: !games?.game && nearest ? { game: nearest.game, done: nearest.games } : null,
         need: !games?.game
           ? `Finish ${rules.placement} rated matches in one game to get your rating.`
           : g.next && rankForRivals(rivals) < g.next

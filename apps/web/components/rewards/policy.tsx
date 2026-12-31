@@ -115,7 +115,7 @@ export function PointsNote({
           setOpen(true);
         }}
         className={cn(
-          'inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-start text-meta font-bold leading-tight',
+          'inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-start text-meta font-medium leading-tight',
           onColour
             ? 'bg-black/30 text-white ring-1 ring-white/40 hover:bg-black/40'
             : 'border border-border bg-surface text-text hover:border-accent',

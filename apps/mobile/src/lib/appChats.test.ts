@@ -50,4 +50,16 @@ describe('a chat for each app on the phone', () => {
     expect(chatWith([force, { ...bidx, unread: 1 }], 'manish')).toBe('c2');
     expect(chatWith([force], 'someone-else')).toBeUndefined();
   });
+
+  it('leaves out an app only one of you has, and keeps an older chat of it to read', () => {
+    const only = { app: 'sampforce' as const, sharedApps: [] };
+    const empty = { ...chat('c3', 'sampforce', null), group: only };
+    const home = { ...chat('c4', null, null), group: null };
+    expect(sideTabs([empty, home].map(appChatOf), 'manish')).toEqual([]);
+    rememberSide('manish', 'sampforce');
+    expect(chatWith([empty, home], 'manish')).toBe('c4');
+    expect(
+      sideTabs([appChatOf({ ...force, group: only }), appChatOf(home)], 'manish').map((x) => x.id),
+    ).toEqual(['sc', 'sampforce']);
+  });
 });

@@ -3,7 +3,7 @@
  * Player ID that never changes, and the boards by verified results.
  */
 import { z } from 'zod';
-import type { GameOutcomeKind } from './game-stats.js';
+import { winRuns, type GameOutcomeKind } from './game-stats.js';
 import type { HubMode, MyGames } from './games-hub.js';
 import { GAMER_NAME_MAX, cleanGamerName, gamerNameKey, gamerNameProblem } from './games-hub.js';
 import type { PlayerAvatar, PlayerState } from './games-match.js';
@@ -142,7 +142,44 @@ export interface PlayerCardView {
 
 // ─── the profile ─────────────────────────────────────────────────────────────
 
+/** Finished matches against people. Rounds alone or against the computer are not in here. */
+export interface PeopleRecord {
+  played: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  /** In percent of those with a winner; null until there is one. */
+  winRate: number | null;
+  lossRate: number | null;
+  /** Matches won in a row, now and at best. */
+  run: number;
+  bestRun: number;
+  /** The last five, newest first. */
+  form: GameOutcomeKind[];
+}
+/** From match results, newest first. */
+export function peopleRecord(outcomes: readonly GameOutcomeKind[]): PeopleRecord {
+  const done = outcomes.filter((o) => o !== 'left');
+  const n = (k: GameOutcomeKind) => done.filter((o) => o === k).length;
+  const [wins, losses, draws] = [n('win'), n('loss'), n('draw')];
+  const runs = winRuns([...done].reverse());
+  const winRate = wins + losses ? Math.round((wins / (wins + losses)) * 100) : null;
+  return {
+    played: done.length,
+    wins,
+    losses,
+    draws,
+    winRate,
+    lossRate: winRate === null ? null : 100 - winRate,
+    run: runs.current,
+    bestRun: runs.best,
+    form: done.slice(0, 5),
+  };
+}
+
 export interface SectionStats {
+  /** Only matches against people: what the gaming card shows as wins, defeats and rates. */
+  people: PeopleRecord;
   /** Finished games. */
   played: number;
   wins: number;
@@ -168,6 +205,8 @@ export interface SectionStats {
   }[];
 }
 export interface MyGamingProfile {
+  /** Your own name and photo, for your eyes: others see only `card`. */
+  self: { name: string; photo: string | null };
   card: PlayerCardView;
   prefs: PlayerCardPrefs;
   name: GamingNameState;
@@ -175,6 +214,8 @@ export interface MyGamingProfile {
   ranks: MyRanks;
   games: SectionStats;
   brain: SectionStats;
+  /** Days with a Brain Arena round: in a row now, and in all. */
+  practice: { streak: number; days: number };
   /** Matches against other players. */
   people: { played: number; wins: number; losses: number; draws: number; winRate: number | null };
   cups: { gold: number; silver: number; bronze: number };
@@ -212,6 +253,27 @@ export interface MatchLog {
   next: string | null;
 }
 
+/** GET /v1/games/match/me/progress?section=games|brain */
+export const PROGRESS_WEEKS = 12;
+export const ProgressQuerySchema = z.object({ section: z.enum(['games', 'brain']) });
+export interface ProgressWeek {
+  /** Monday, UTC. */
+  from: string;
+  /** Finished games, alone ones too. */
+  finished: number;
+  /** Finished matches against people. */
+  won: number;
+  drawn: number;
+  lost: number;
+  coins: number;
+}
+export interface GamingProgress {
+  /** Oldest first, the last one is this week. */
+  weeks: ProgressWeek[];
+  /** By shelf, most played first. */
+  kinds: { id: string; title: string; emoji: string; finished: number; won: number }[];
+}
+
 // ─── boards ──────────────────────────────────────────────────────────────────
 
 export const PLAYER_BOARDS = [
@@ -229,6 +291,7 @@ export const PLAYER_BOARDS = [
     how: 'What checked games of this week were worth: harder and better play counts more.',
   },
   { id: 'month', title: 'This month', how: 'The same for this calendar month.' },
+  { id: 'ever', title: 'All time', how: 'The same for everything ever played.' },
   {
     id: 'cups',
     title: 'Tournaments',
@@ -236,8 +299,13 @@ export const PLAYER_BOARDS = [
   },
 ] as const;
 export type PlayerBoardId = (typeof PLAYER_BOARDS)[number]['id'];
+/** What the boards by time and the tournaments count. */
+export const BOARD_SCOPES = ['all', 'games', 'brain', 'math', 'iq', 'game'] as const;
+export type BoardScope = (typeof BOARD_SCOPES)[number];
 export const PlayerBoardQuerySchema = z.object({
   board: z.enum(PLAYER_BOARDS.map((b) => b.id) as [PlayerBoardId, ...PlayerBoardId[]]),
+  /** For week, month, ever and cups; `game` counts one game. */
+  scope: z.enum(BOARD_SCOPES).default('all'),
   game: z
     .string()
     .regex(/^[a-z0-9-]{1,40}$/)

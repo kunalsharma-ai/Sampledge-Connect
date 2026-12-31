@@ -15,6 +15,8 @@ import {
   type MyGamingProfile,
   type PlayerBoard,
   type PlayerBoardId,
+  type BoardScope,
+  type GamingProgress,
   type PlayerCardPrefs,
   type ProfileSection,
   type MyParty,
@@ -114,6 +116,7 @@ export function useGamesApi() {
       invitable: () => call<InvitablePeople>('GET', '/v1/games/invitable'),
       roomReward: (id: string) =>
         call<{ reward: RoomReward | null }>('GET', `/v1/games/rooms/${id}/reward`),
+      rooms: () => call<{ rooms: RoomView[]; open: RoomView[] }>('GET', '/v1/games/rooms'),
       room: (id: string) => call<RoomView>('GET', `/v1/games/rooms/${id}`),
       /** Join someone waiting for this two-player game, or open one and wait. */
       quickMatch: (game: string) =>
@@ -220,10 +223,12 @@ export function useGamesApi() {
             'GET',
             `/v1/games/match/me/log?${new URLSearchParams({ section, ...(before ? { before } : {}) })}`,
           ),
-        board: (board: PlayerBoardId, game?: string) =>
+        progress: (section: 'games' | 'brain') =>
+          call<GamingProgress>('GET', `/v1/games/match/me/progress?section=${section}`),
+        board: (board: PlayerBoardId, game?: string, scope: BoardScope = 'all') =>
           call<PlayerBoard>(
             'GET',
-            `/v1/games/match/boards?${new URLSearchParams({ board, ...(game ? { game } : {}) })}`,
+            `/v1/games/match/boards?${new URLSearchParams({ board, scope, ...(game ? { game } : {}) })}`,
           ),
         party: () => call<MyParty>('GET', '/v1/games/match/party'),
         partyCreate: () => call<MyParty>('POST', '/v1/games/match/party', {}),
@@ -287,12 +292,22 @@ export function useRoom(roomId: string) {
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
-      setRoom(await api.room(roomId));
+      const r = await api.room(roomId);
+      // An answer that was long on its way never puts back an older state.
+      setRoom((cur) => (!cur || cur.roomId !== r.roomId || r.version >= cur.version ? r : cur));
       setError(null);
     } catch (e) {
       setError((e as Error).message);
     }
   }, [api, roomId]);
+  // A weak connection at the start: the room still opens by itself.
+  const missing = !!error && !room;
+  useEffect(() => {
+    if (!missing) return;
+    let n = 0;
+    const id = setInterval(() => (++n > 10 ? clearInterval(id) : void load()), 2_000);
+    return () => clearInterval(id);
+  }, [missing, load]);
   useEffect(() => {
     void load();
     const offs = [

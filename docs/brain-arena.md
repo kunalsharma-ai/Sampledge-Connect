@@ -1,5 +1,7 @@
 # Brain & Skills Arena
 
+> Brain Arena is one half of the [Gaming Center](gaming-center.md), which also brings the puzzles here.
+
 A section of its own on the **Connect** side, next to Games (web menu and phone "Me" tiles / More), for practice and intelligence games: typing, maths, geography, memory, logic and more. It works for work accounts and personal (network) accounts.
 
 ## How it fits together
@@ -41,7 +43,7 @@ Logos have their own page: [brain-logos.md](brain-logos.md).
 1. Contracts: export a `BrainGame[]` (id `brain-…`, `arena`, `skills`, `howTo`, colours) and add it to `BRAIN_GAMES`; add your rules to `BRAIN_RULE_TABLES` (or a resolver for free-form variants with `variantPattern`).
 2. Web: add a lazy board to `BRAIN_BOARDS` in `apps/web/components/brain/registry.tsx` (props `BrainBoardProps`, use `useBrainRun` and `RunFrame`). Without one, the game plays through its scene (`SceneBrainBoard`).
 3. Phone: pick a board in `apps/mobile/src/app/brain/play.tsx`; without one it plays through `SceneBrainBoard`.
-4. Whole pages (not games) go in `ARENA_EXTRA_TILES` (web `components/brain/arena-tiles.ts`, phone `components/brain/arenaTiles.ts`).
+4. Whole pages (not games) go in `ARENA_EXTRA_TILES` (web `components/brain/arena-tiles.ts`); on the phone, add a row to the page it belongs to in `app/brain/index.tsx`.
 
 Phone links: `/brain`, `/brain?category=<id>`, `/brain/game?id=<brain-id>`, `/brain/play?id=&level=&variant=`. Web: `/app?s=brain`.
 

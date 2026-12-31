@@ -101,7 +101,12 @@ describe('Games rank', () => {
     expect(r.games).toMatchObject({ rank: 1, game: null, matches: 0 });
     expect(r.games.need).toContain('3 rated matches');
     await rated(people[0]!, people[1]!, 2);
-    expect((await ranks(people[0]!)).games).toMatchObject({ rank: 1, game: null, matches: 2 });
+    expect((await ranks(people[0]!)).games).toMatchObject({
+      rank: 1,
+      game: null,
+      matches: 2,
+      towards: { game: 'chess', done: 2 },
+    });
   });
 
   it('goes up with wins, down with losses, and one rival alone can’t carry it high', async () => {

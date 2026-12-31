@@ -148,7 +148,7 @@ describe('routes', () => {
       ['GET', '/v1/platform/partners'],
       ['PUT', '/v1/partner/orgs/x'],
       ['POST', '/v1/safety/appeals/public'],
-      ['GET', '/v1/conversations/c1/export'],
+      ['POST', '/v1/storage/me/export'],
       ['PUT', '/v1/me/email'],
     ] as const)
       expect(panelRouteExists(m, p), `${m} ${p}`).toBe(false);

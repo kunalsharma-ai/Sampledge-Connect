@@ -118,6 +118,8 @@ test('every section leads to its own board', async ({ browser, isMobile }) => {
     ['learning', 'learning', 'Learning'],
   ] as const) {
     await p.goto(`/app?s=${section}`);
+    if (section === 'games' || section === 'brain')
+      await p.getByTestId('center-leaderboard').click();
     const card = p.getByTestId(`rank-card-${board}`);
     await card.getByText('See ranking').click();
     await expect(p.getByTestId(`board-${board}`)).toHaveAttribute('aria-pressed', 'true');

@@ -255,7 +255,7 @@ export const racingScene = (): SceneDef<RaceState> => ({
             c.fillStyle = color;
             c.fillRect(0, 0, 512, 88);
             c.fillStyle = '#fff';
-            c.font = '900 58px system-ui,sans-serif';
+            c.font = '500 58px system-ui,sans-serif';
             c.textAlign = 'center';
             c.textBaseline = 'middle';
             c.fillText(words, 256, 47);

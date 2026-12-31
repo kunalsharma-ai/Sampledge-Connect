@@ -117,7 +117,7 @@ function hud({ c, s, sparks }: Frame<RaceState>) {
   const r = RACES[s.race];
   const chip = (x: number, y: number, w: number, big: string, small: string, fill = 'rgba(15,23,42,.66)') => {
     rr(c, x, y, w, 46, 14, fill);
-    text(c, small, x + w / 2, y + 12, 11, 'rgba(255,255,255,.75)', 'center', 700);
+    text(c, small, x + w / 2, y + 12, 11, 'rgba(255,255,255,.75)', 'center');
     text(c, big, x + w / 2, y + 30, 20);
   }; // prettier-ignore
   const race = s.tick - 100;
@@ -141,7 +141,7 @@ function hud({ c, s, sparks }: Frame<RaceState>) {
   // Speed and nitro, bottom left; how far along, at the bottom.
   rr(c, 12, H - 74, 150, 62, 16, 'rgba(15,23,42,.66)');
   text(c, String(rcSpeed(s)), 78, H - 50, 30, s.boost ? '#7dd3fc' : '#fff', 'right');
-  text(c, 'km/h', 84, H - 46, 13, 'rgba(255,255,255,.8)', 'left', 700);
+  text(c, 'km/h', 84, H - 46, 13, 'rgba(255,255,255,.8)', 'left');
   rr(c, 24, H - 28, 126, 8, 4, 'rgba(255,255,255,.2)');
   if (s.nitro > 1) rr(c, 24, H - 28, (126 * s.nitro) / 100, 8, 4, s.boost ? '#7dd3fc' : '#0ea5e9');
   rr(c, 200, H - 20, 400, 7, 4, 'rgba(15,23,42,.5)');

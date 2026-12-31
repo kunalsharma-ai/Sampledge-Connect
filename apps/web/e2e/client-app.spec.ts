@@ -237,7 +237,7 @@ test('New client gives one line that puts the chat in the client’s own site', 
   await full.bringToFront();
   await expect(menu('Vault')).toHaveCount(0);
   await connectSide.click();
-  await expect(menu('Games')).toBeVisible();
+  await expect(menu('Gaming Center')).toBeVisible();
   await page.bringToFront();
   await features.getByRole('switch', { name: 'Connect side' }).click();
   await expect(features.getByRole('switch', { name: 'Games' })).not.toBeChecked();

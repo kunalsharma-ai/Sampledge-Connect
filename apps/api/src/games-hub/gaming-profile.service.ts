@@ -3,14 +3,25 @@ import {
   DEFAULT_PLAYER_CARD,
   MATCH_LOG_PAGE,
   MatchLogQuerySchema,
+  PROGRESS_WEEKS,
+  ProgressQuerySchema,
+  anyGameById,
+  categoriesOf,
+  centerCategories,
   PlayerCardPrefsSchema,
   availablePoints,
-  outcomeOf,
   rankFor,
+  BRAIN_SECTION,
+  outcomeOf,
+  ALONE_MODES,
+  peopleRecord,
+  gameOpenIn,
   sectionOfGame,
+  todayIn,
   winRateOfMatches,
   type GamingNameCheck,
   type GamingProfile,
+  type GamingProgress,
   type MatchLog,
   type MyGames,
   type MyGamingProfile,
@@ -19,6 +30,7 @@ import {
   type SectionStats,
 } from '@sampledge/contracts';
 import { notFound, parse } from '../common/errors.js';
+import { photoOf } from '../common/shown-user.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { RateLimitService } from '../redis/redis.module.js';
@@ -27,6 +39,7 @@ import { GameMatchService } from './game-match.service.js';
 import { GamesHubService } from './games-hub.service.js';
 import { MatchOnline } from './match-online.js';
 import { PlayerRanksService } from './player-ranks.service.js';
+import { startOfWeek } from './periods.js';
 import { MatchPeople } from './match-people.js';
 import { GamingIdentityService } from './gaming-identity.service.js';
 import { PlayerBoardsService } from './player-boards.service.js';
@@ -39,7 +52,12 @@ const RECENT = 10;
 const BEST_BADGES = 3;
 /** Results looked at for the runs of wins. */
 const RUN_ROWS = 5000;
-const BRAIN = /^brain-/;
+/** Matches against people counted for the record: far more than anybody has. */
+const MATCH_ROWS = 20_000;
+const WEEK_MS = 7 * 86_400_000;
+const BRAIN = BRAIN_SECTION;
+/** Rows that are no match against people. */
+const ALONE = ALONE_MODES;
 
 /**
  * The gaming profile (docs/multiplayer.md → Gaming profile): what somebody did in games, by player
@@ -70,7 +88,7 @@ export class GamingProfileService {
     const t = this.db.for(ctx.tenantId);
     // Ranks first: they fold in what was played since.
     const ranks = await this.ranks.mine(ctx.tenantId, ctx.userId);
-    const [who, me, card, look, cups, first, prefs] = await Promise.all([
+    const [who, me, card, look, cups, first, prefs, self] = await Promise.all([
       this.identities.of(ctx.tenantId, ctx.userId),
       this.games.me(ctx),
       this.card(ctx.tenantId, ctx.userId, true),
@@ -78,14 +96,23 @@ export class GamingProfileService {
       this.cups(ctx.tenantId, ctx.userId),
       t.game_scores.findOne({ userId: ctx.userId }, { sort: { at: 1 }, projection: { at: 1 } }),
       t.game_prefs.findOne({ userId: ctx.userId }, { projection: { gamerName: 1 } }),
+      t.users.findOne(
+        { _id: ctx.userId },
+        { projection: { displayName: 1, avatarKey: 1, linkedAvatarUrl: 1, tenantId: 1 } },
+      ),
     ]);
-    const [games, brain, name] = await Promise.all([
+    const [practice, games, brain, name] = await Promise.all([
+      this.practice(ctx),
       this.section(ctx, me, 'games'),
       this.section(ctx, me, 'brain'),
       this.identities.state(who, prefs?.gamerName ?? null),
     ]);
     const { completed, wins, losses, draws } = me.stats.byMode.people;
     return {
+      self: {
+        name: self?.displayName ?? card.name,
+        photo: self ? photoOf(self, self.tenantId) : null,
+      },
       card,
       prefs: who.card ?? DEFAULT_PLAYER_CARD,
       name,
@@ -93,6 +120,7 @@ export class GamingProfileService {
       ranks,
       games,
       brain,
+      practice,
       people: {
         played: completed,
         wins,
@@ -108,6 +136,25 @@ export class GamingProfileService {
     };
   }
 
+  /** Days with a Brain Arena round, by the person's own calendar. */
+  private async practice(ctx: TenantContext): Promise<MyGamingProfile['practice']> {
+    const timezone = await this.streaks.tzFor(ctx.tenantId, ctx.userId);
+    const rows = await this.db
+      .for(ctx.tenantId)
+      .game_scores.aggregate<{ _id: string }>([
+        { $match: { userId: ctx.userId, game: { $regex: BRAIN } } },
+        { $group: { _id: { $dateToString: { date: '$at', format: '%Y-%m-%d', timezone } } } },
+      ])
+      .toArray();
+    const days = new Set(rows.map((r) => r._id));
+    const back = (n: number) => todayIn(timezone, new Date(Date.now() - n * 86_400_000));
+    // Today still open doesn't end it.
+    let i = days.has(back(0)) ? 0 : 1;
+    const from = i;
+    while (days.has(back(i))) i++;
+    return { streak: i - from, days: days.size };
+  }
+
   private async section(
     ctx: TenantContext,
     me: MyGames,
@@ -117,7 +164,17 @@ export class GamingProfileService {
     const game = which === 'brain' ? { $regex: BRAIN } : { $not: BRAIN };
     const mine = me.stats.perGame.filter((g) => sectionOfGame(g.game) === which);
     const add = (f: (g: (typeof mine)[number]) => number) => mine.reduce((a, g) => a + f(g), 0);
-    const [rows, best, ratings, place, hidden] = await Promise.all([
+    const [met, rows, best, ratings, place, hidden] = await Promise.all([
+      t.game_scores
+        .find(
+          { userId: ctx.userId, game, mode: { $nin: [...ALONE] } },
+          {
+            sort: { at: -1 },
+            limit: MATCH_ROWS,
+            projection: { won: 1, draw: 1, lost: 1, outcome: 1 },
+          },
+        )
+        .toArray(),
       t.game_scores
         .find(
           { userId: ctx.userId, game },
@@ -146,6 +203,7 @@ export class GamingProfileService {
     const losses = add((g) => g.losses);
     const rated = new Map(ratings.map((r) => [r.game, r.rating]));
     return {
+      people: peopleRecord(met.map(outcomeOf)),
       played: add((g) => g.completed),
       wins,
       losses,
@@ -304,6 +362,57 @@ export class GamingProfileService {
     };
   }
 
+  /** Your last weeks in one half, and what you play there. Finished games only. */
+  async progress(ctx: TenantContext, query: unknown): Promise<GamingProgress> {
+    await this.people.assertMayMeet(ctx);
+    const { section } = parse(ProgressQuerySchema, query);
+    const first = startOfWeek(new Date()).getTime() - (PROGRESS_WEEKS - 1) * WEEK_MS;
+    const rows = await this.db
+      .for(ctx.tenantId)
+      .game_scores.find(
+        {
+          userId: ctx.userId,
+          game: section === 'brain' ? { $regex: BRAIN } : { $not: BRAIN },
+          at: { $gte: new Date(first) },
+        },
+        {
+          projection: { game: 1, mode: 1, won: 1, draw: 1, lost: 1, outcome: 1, points: 1, at: 1 },
+          sort: { at: -1 },
+          limit: MATCH_ROWS,
+        },
+      )
+      .toArray();
+    const weeks = Array.from({ length: PROGRESS_WEEKS }, (_, i) => ({
+      from: new Date(first + i * WEEK_MS).toISOString(),
+      finished: 0,
+      won: 0,
+      drawn: 0,
+      lost: 0,
+      coins: 0,
+    }));
+    const kinds = new Map(
+      centerCategories(section).map((c) => [c.id, { ...c, finished: 0, won: 0 }]),
+    );
+    for (const r of rows) {
+      const w = weeks[Math.floor((r.at.getTime() - first) / WEEK_MS)];
+      const o = outcomeOf(r);
+      if (!w || o === 'left') continue;
+      w.finished++;
+      w.coins += r.points;
+      if (!(ALONE as readonly string[]).includes(r.mode))
+        w[o === 'win' ? 'won' : o === 'draw' ? 'drawn' : 'lost']++;
+      const g = anyGameById(r.game);
+      const k = g && kinds.get(categoriesOf(g)[0]!);
+      if (!k) continue;
+      k.finished++;
+      if (o === 'win') k.won++;
+    }
+    return {
+      weeks,
+      kinds: [...kinds.values()].filter((k) => k.finished).sort((a, b) => b.finished - a.finished),
+    };
+  }
+
   // ─── somebody's, as others see it ──────────────────────────────────────────
 
   async mine(ctx: TenantContext): Promise<GamingProfile> {
@@ -353,7 +462,7 @@ export class GamingProfileService {
     const who = { ...ctx, userId } as TenantContext;
     // Only the sections the viewer has as well.
     const mine = await this.people.sections(ctx.tenantId, ctx.userId);
-    const seen = (g: string) => mine.includes(sectionOfGame(g));
+    const seen = (g: string) => gameOpenIn(mine, g);
     const [history, hidden, earned, cups, shownCard] = await Promise.all([
       this.match.history(who),
       this.fame.hiddenPeople(ctx.tenantId),

@@ -20,6 +20,8 @@ import {
   DIFFICULTY_LABELS,
   HUB_MODE_LABELS,
   PLAYER_BOARDS,
+  achievementsIn,
+  type BoardScope,
   anyGameById,
   hubGameTitle,
   sectionOfGame,
@@ -354,7 +356,7 @@ const Box = ({
 const Empty = ({ children }: { children: React.ReactNode }) => (
   <p className="rounded-xl bg-bg px-3 py-4 text-body text-text-muted">{children}</p>
 );
-function Tiles({ of }: { of: [label: string, value: React.ReactNode][] }) {
+export function Tiles({ of }: { of: [label: string, value: React.ReactNode][] }) {
   return (
     <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       {of.map(([label, value]) => (
@@ -548,7 +550,7 @@ function SectionTab({
     </>
   );
 }
-function GameTable({ s }: { s: SectionStats }) {
+export function GameTable({ s }: { s: SectionStats }) {
   const [all, setAll] = React.useState(false);
   if (!s.games.length) return <Empty>Finish a game and it shows here.</Empty>;
   const list = all ? s.games : s.games.slice(0, 8);
@@ -592,15 +594,17 @@ function GameTable({ s }: { s: SectionStats }) {
 
 // ─── Achievements, Streaks ───────────────────────────────────────────────────
 
-function Badges({ p }: { p: MyGamingProfile }) {
-  const earned = p.achievements.filter((a) => a.earnedAt).length;
+/** Achievements; `division`: those that count in one half of the Gaming Center. */
+export function Badges({ p, division }: { p: MyGamingProfile; division?: 'games' | 'brain' }) {
+  const items = division ? achievementsIn(division, p.achievements) : p.achievements;
+  const earned = items.filter((a) => a.earnedAt).length;
   return (
     <>
       <p className="text-body text-text-muted">
-        {earned} of {p.achievements.length} earned. Each pays its SampCoins once.
+        {earned} of {items.length} earned. The ones with SampCoins pay them once.
       </p>
       <Achievements
-        items={p.achievements}
+        items={items}
         share={
           embedded()
             ? undefined
@@ -645,58 +649,91 @@ function Streaks() {
 
 // ─── Leaderboards ────────────────────────────────────────────────────────────
 
-function Boards({ p }: { p: MyGamingProfile }) {
+/** What a board counts, and over which time. */
+type BoardWhat = 'overall' | 'games' | 'brain' | 'math' | 'iq' | 'game' | 'cups';
+type BoardWhen = 'rank' | 'week' | 'month' | 'ever';
+const WHENS: { id: BoardWhen; title: string }[] = [
+  { id: 'rank', title: 'By rank' },
+  { id: 'week', title: 'This week' },
+  { id: 'month', title: 'This month' },
+  { id: 'ever', title: 'All time' },
+];
+/** Leaderboards. `division`: those of one half of the Gaming Center; without it, all of them. */
+export function Boards({ p, division }: { p: MyGamingProfile; division?: 'games' | 'brain' }) {
   const api = useGamesApi();
   const finder = useFinder();
-  const rated = [...p.games.games, ...p.brain.games].filter((g) => g.rating !== null);
-  const choices = PLAYER_BOARDS.filter(
-    (b) =>
-      ((b.id !== 'games' && b.id !== 'brain') || p.sections.includes(b.id)) &&
-      (b.id !== 'game' || rated.length),
-  );
-  const [board, setBoard] = React.useState<PlayerBoardId>('overall');
+  const halves = division ? [division] : p.sections;
+  const rated = halves.flatMap((h) => p[h].games).filter((g) => g.rating !== null);
+  const whats: { id: BoardWhat; title: string }[] = [
+    ...(division ? [] : [{ id: 'overall' as const, title: 'Overall' }]),
+    ...(halves.includes('games') ? [{ id: 'games' as const, title: 'Your Games' }] : []),
+    ...(halves.includes('brain')
+      ? [
+          { id: 'brain' as const, title: 'Brain Arena' },
+          { id: 'math' as const, title: 'Maths' },
+          { id: 'iq' as const, title: 'IQ' },
+        ]
+      : []),
+    ...(rated.length ? [{ id: 'game' as const, title: 'One game' }] : []),
+    { id: 'cups', title: 'Tournaments' },
+    ...(division ? [{ id: 'overall' as const, title: 'Overall' }] : []),
+  ];
+  const [what, setWhat] = React.useState<BoardWhat>(division ?? 'overall');
+  const [when, setWhen] = React.useState<BoardWhen>('rank');
   const [game, setGame] = React.useState(rated[0]?.game ?? '');
   const [data, setData] = React.useState<PlayerBoard | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  // Maths and IQ have no rank of their own.
+  const whens = WHENS.filter((w) => w.id !== 'rank' || (what !== 'math' && what !== 'iq'));
+  const over = whens.some((w) => w.id === when) ? when : 'ever';
+  const byRank = what !== 'cups' && what !== 'math' && what !== 'iq' && over === 'rank';
+  const board: PlayerBoardId =
+    what === 'cups' ? 'cups' : byRank ? what : over === 'rank' ? 'ever' : over;
+  const scope: BoardScope =
+    what === 'cups' ? (division ?? 'all') : what === 'overall' ? 'all' : what;
   const load = React.useCallback(() => {
     let live = true;
     setData(null);
     setError(null);
-    api.match.board(board, board === 'game' ? game : undefined).then(
+    api.match.board(board, scope === 'game' ? game : undefined, scope).then(
       (x) => live && setData(x),
       (e) => live && setError((e as Error).message),
     );
     return () => {
       live = false;
     };
-  }, [api, board, game]);
+  }, [api, board, scope, game]);
   React.useEffect(load, [load]);
-  const info = PLAYER_BOARDS.find((b) => b.id === board)!;
+  const how =
+    board === 'week' || board === 'month' || board === 'ever'
+      ? 'What checked games were worth: harder and better play counts more.'
+      : PLAYER_BOARDS.find((b) => b.id === board)!.how;
   return (
     <Box title="Leaderboards">
       <div className="flex flex-wrap gap-2" role="group" aria-label="Leaderboard">
-        {choices.map((b) => (
+        {whats.map((b) => (
           <button
             key={b.id}
             type="button"
-            aria-pressed={board === b.id}
-            onClick={() => setBoard(b.id)}
+            aria-pressed={what === b.id}
+            onClick={() => setWhat(b.id)}
+            data-testid={`board-of-${b.id}`}
             className={cn(
-              'min-h-9 rounded-full px-3 text-label font-semibold',
-              board === b.id ? 'bg-accent text-accent-fg' : 'bg-surface-raised text-text',
+              'min-h-9 rounded-full px-3 text-label font-medium',
+              what === b.id ? 'bg-accent text-accent-fg' : 'bg-surface-raised text-text',
             )}
           >
             {b.title}
           </button>
         ))}
       </div>
-      {board === 'game' ? (
-        <label className="flex flex-wrap items-center gap-2 text-label font-semibold">
+      {what === 'game' ? (
+        <label className="flex flex-wrap items-center gap-2 text-label">
           Game
           <select
             value={game}
             onChange={(e) => setGame(e.target.value)}
-            className="h-10 max-w-full rounded-lg border border-border bg-surface px-2 font-normal"
+            className="h-10 max-w-full rounded-lg border border-border bg-surface px-2"
           >
             {rated.map((g) => (
               <option key={g.game} value={g.game}>
@@ -706,7 +743,28 @@ function Boards({ p }: { p: MyGamingProfile }) {
           </select>
         </label>
       ) : null}
-      <p className="text-meta text-text-muted">{info.how} SampCoins you hold never count.</p>
+      {what === 'cups' ? null : (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Time">
+          {whens.map((w) => (
+            <button
+              key={w.id}
+              type="button"
+              aria-pressed={over === w.id}
+              onClick={() => setWhen(w.id)}
+              data-testid={`board-when-${w.id}`}
+              className={cn(
+                'min-h-8 rounded-full border px-3 text-meta',
+                over === w.id
+                  ? 'border-accent bg-accent-soft'
+                  : 'border-border text-text-muted hover:border-accent',
+              )}
+            >
+              {w.title}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="text-meta text-text-muted">{how} SampCoins you hold never count.</p>
       {data?.hidden ? (
         <p className="rounded-xl bg-warning/15 px-3 py-2 text-body">
           You are not on the leaderboards. Switch “Show me on leaderboards” on in Overview to join.
@@ -793,7 +851,7 @@ function BoardRow({ r, onOpen }: { r: PlayerBoardRow; onOpen?: (key: string | nu
 
 // ─── Match History ───────────────────────────────────────────────────────────
 
-function Matches({
+export function Matches({
   sections,
   only,
   few,

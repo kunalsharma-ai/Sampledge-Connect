@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { Gamepad2, Headset, Settings } from 'lucide-react';
-import { HUB_GAMES, listedHubGames, type HubGame } from '@sampledge/contracts';
+import { GAMING_CENTER, HUB_GAMES, listedHubGames, type HubGame } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
 import { BrandLoader } from '@/components/brand';
 import { AccountScope, useAuth } from '@/lib/auth';
@@ -34,7 +34,7 @@ export function TeenConnect() {
   const panel = usePanelNews(me);
   const [tab, setTab] = React.useState<'games' | 'support' | 'settings' | null>(null);
   const [game, setGame] = React.useState<HubGame | null>(null);
-  const tabs = [{ id: 'games' as const, label: 'Games', icon: Gamepad2 }].filter((t) =>
+  const tabs = [{ id: 'games' as const, label: GAMING_CENTER, icon: Gamepad2 }].filter((t) =>
     connect.has(t.id),
   );
   const support = useSupportChats(true);

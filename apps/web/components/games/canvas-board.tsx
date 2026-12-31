@@ -89,7 +89,11 @@ export default function CanvasBoard({
   useBoardKeys(view);
   return (
     <div className="flex w-full flex-col gap-3" data-testid={`canvas-board-${rules.split('/')[0]}`}>
-      <div ref={host} className="w-full" />
+      {/* The picture and its buttons fit the window together; full screen has a size of its own. */}
+      <div
+        ref={host}
+        className="mx-auto w-full max-w-[max(30rem,calc((100dvh-17rem)*1.6))] in-data-play-full:max-w-none"
+      />
       {footer}
     </div>
   );

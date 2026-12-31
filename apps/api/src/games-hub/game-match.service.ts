@@ -12,6 +12,7 @@ import {
   AnswerOfferRequestSchema,
   BATTLE_GONE_MS,
   BRAIN_GAMES,
+  CONNECT_MS,
   DEFAULT_RATING,
   skillTierFor,
   FindOpponentRequestSchema,
@@ -39,8 +40,10 @@ import {
   isAccount,
   matchTextProblem,
   matchableGame,
+  RATED_PER_DAY,
   ratingWindow,
   roomGame,
+  gameOpenIn,
   sectionOfGame,
   teamGame,
   type ArenaTopRow,
@@ -86,7 +89,6 @@ const ASK_HERE_S = 60;
 const ASK_APP_S = 30 * 60;
 const DAY_MS = 86_400_000;
 /** Matches of the same two people that count for their rating, per day. */
-const RATED_PER_DAY = 3;
 const MATCHABLE = [...HUB_GAMES, ...BRAIN_GAMES].filter((g) => matchableGame(g as HubGame));
 const MATCHABLE_IDS = new Set(MATCHABLE.map((g) => g.id));
 /** What "any game" means for two people who never played: short and known by everybody. */
@@ -278,7 +280,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
       // MADP or a moderator may have closed the door since.
       const open = await this.people.sections(ctx.tenantId, ctx.userId);
       const still = me.sections.filter((s) => open.includes(s));
-      if (me.game ? !open.includes(sectionOfGame(me.game)) : !still.length) {
+      if (me.game ? !gameOpenIn(open, me.game) : !still.length) {
         await t.game_seekers.deleteMany({ userId: ctx.userId });
         return this.state(ctx);
       }
@@ -309,6 +311,15 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
     }
     if (me?.state === 'offered' && me.offerId)
       await this.close(ctx.tenantId, me.offerId, ctx.userId);
+    // Found in this very moment: the other one hears at once that it is off.
+    if (me?.state === 'matched' && me.roomId) {
+      const room = await t.game_rooms.findOne(
+        { _id: me.roomId, status: 'lobby', 'connect.until': { $gt: 0 } } as never,
+        { projection: { _id: 1 } },
+      );
+      if (room)
+        await this.games.apply(ctx.tenantId, room._id, ctx.userId, { action: 'leave' }, true);
+    }
     const out = await this.state(ctx);
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'game-match:updated', out);
     if (me) void this.lobbyChanged(ctx.tenantId).catch(() => undefined);
@@ -322,6 +333,8 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
 
   /** Where the search stands, the same on every device. */
   async state(ctx: TenantContext): Promise<MatchFinder> {
+    // From before anything is read, so a device can tell which of two answers is the newer one.
+    const readAt = Date.now();
     const t = this.db.for(ctx.tenantId);
     let me = await t.game_seekers.findOne({ userId: ctx.userId });
     let offer: GameOfferDoc | null = null;
@@ -346,10 +359,24 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
       roomId: null,
       note: me?.note ?? null,
       ...(me?.roulette ? { roulette: true } : {}),
-      serverNow: Date.now(),
+      serverNow: readAt,
     };
     if (!me) return { ...base, resume: await this.resume(ctx) };
-    if (me.state === 'matched') return { ...base, status: 'matched', roomId: me.roomId };
+    if (me.state === 'matched') {
+      // Only as long as there is a match to go into: an old one never opens again.
+      const room = await t.game_rooms.findOne(
+        { _id: me.roomId ?? '' },
+        { projection: { game: 1, status: 1, members: 1, deadlineAt: 1 } },
+      );
+      if (
+        room &&
+        this.inRoom(room as GameRoomDoc, ctx.userId) &&
+        (room.status === 'active' ||
+          (room.status === 'lobby' && (room.deadlineAt ?? Infinity) > base.serverNow))
+      )
+        return { ...base, status: 'matched', game: room.game, roomId: me.roomId };
+      return { ...base, game: null, since: null, resume: await this.resume(ctx) };
+    }
     if (me.state === 'offered' && offer) {
       const them = offer.users.find((u) => u !== ctx.userId)!;
       const cards = await this.people.cards(ctx.tenantId, offer.users, offer.game);
@@ -390,13 +417,13 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
         {
           sort: { activityAt: -1 },
           limit: 5,
-          projection: { game: 1, status: 1, members: 1, seats: 1, kind: 1, state: 1 },
+          projection: { game: 1, status: 1, members: 1, seats: 1, kind: 1, state: 1, connect: 1 },
         },
       )
       .toArray();
     const r = rows.find((x) => {
       const m = x.members.find((y) => y.userId === ctx.userId && y.status === 'joined');
-      if (!m) return false;
+      if (!m || (x.status === 'lobby' && x.connect && x.connect.until <= now)) return false;
       // Their own race is run: there is nothing to go back to but the wait for the others.
       const runs = RACE_KINDS.includes(x.kind)
         ? (x.state as { runs?: unknown[] } | null)?.runs
@@ -407,12 +434,16 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
     return r ? { roomId: r._id, game: r.game, status: r.status as 'lobby' | 'active' } : null;
   }
 
-  /** Out of every Battle Room that has not begun: they play something else now. */
+  /** Out of every room for players from anywhere that has not begun: they play something else now. */
   async leaveLobbies(tenantId: string, userId: string, except?: string): Promise<void> {
     const rows = await this.db
       .for(tenantId)
       .game_rooms.find(
-        { memberIds: userId, status: 'lobby', 'battle.until': { $gt: 0 } } as never,
+        {
+          memberIds: userId,
+          status: 'lobby',
+          $or: [{ 'battle.until': { $gt: 0 } }, { 'connect.until': { $gt: 0 } }],
+        } as never,
         { projection: { members: 1 }, limit: 10 },
       )
       .toArray();
@@ -470,9 +501,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
   /** The game for two people: what one of them named (who waits longer first), else one both know. */
   private pick(a: GameSeekerDoc, b: GameSeekerDoc): string | null {
     const both = (g: string) =>
-      MATCHABLE_IDS.has(g) &&
-      a.sections.includes(sectionOfGame(g)) &&
-      b.sections.includes(sectionOfGame(g));
+      MATCHABLE_IDS.has(g) && gameOpenIn(a.sections, g) && gameOpenIn(b.sections, g);
     const [first, second] = a.since <= b.since ? [a, b] : [b, a];
     if (a.game || b.game)
       return [first.game, second.game].find((g): g is string => !!g && both(g)) ?? null;
@@ -586,6 +615,9 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
       return order[1] === me.userId ? 'busy-me' : 'busy';
     }
     let offerId: string;
+    // Looking for this game, or for any, was their yes. Only who asked for another one is asked.
+    const accepted = [me, them].filter((s) => !s.game || s.game === game).map((s) => s.userId);
+    const both = accepted.length === 2;
     try {
       if (
         !(await this.people.mayPair(tenantId, me.userId, them.userId, game)) ||
@@ -603,7 +635,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
         difficulty: me.difficulty ?? them.difficulty,
         wants: { [me.userId]: me.game, [them.userId]: them.game },
         swaps: 0,
-        accepted: [],
+        accepted,
         status: 'open',
         roomId: null,
         expiresAt: new Date(Date.now() + OFFER_MS),
@@ -619,6 +651,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
         await this.close(tenantId, doc._id, null);
         return 'busy';
       }
+      if (both) await this.begin(tenantId, doc as GameOfferDoc);
     } catch (e) {
       await free(order).catch(() => undefined);
       throw e;
@@ -629,9 +662,11 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
     void this.notifications
       .pushToUsers(
         tenantId,
-        order,
+        both ? order : order.filter((u) => !accepted.includes(u)),
         '⚔️ Opponent found',
-        `${hubGameTitle(game)}: tap to accept`,
+        both
+          ? `${hubGameTitle(game)} is starting: tap to play`
+          : `${hubGameTitle(game)}: tap to answer`,
         {
           type: 'game',
           kind: 'game_waiting',
@@ -655,7 +690,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
       );
   }
 
-  /** Accept or "not this one". Both have to accept; the room is made once. */
+  /** Yes or "not this one" to another game than you asked for; the room is made once. */
   async answer(ctx: TenantContext, body: unknown): Promise<MatchFinder> {
     const req = parse(AnswerOfferRequestSchema, body);
     await this.rateLimit.consume('game_match', `${ctx.tenantId}:${ctx.userId}`);
@@ -750,15 +785,24 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
     settings: Record<string, unknown>,
   ): Promise<GameRoomDoc> {
     const [a, b] = users;
-    for (const u of users) await this.leaveLobbies(tenantId, u);
+    // Asked for twice (both votes in the same moment): the one that is there.
+    const there = await this.db
+      .for(tenantId)
+      .game_rooms.findOne({ clientId: uuidOf(once), hostId: a });
+    for (const u of users) await this.leaveLobbies(tenantId, u, there?._id);
     const made = await this.games.createMatchRoom(tenantId, a, {
       clientId: uuidOf(once),
       game,
       mode: 'two',
       settings: { ...(game.room === 'chess' ? { clock: '10+0' } : {}), ...settings },
       max: 2,
-      lobbyMs: 60_000,
-      match: await this.block(tenantId, users, 'random', null, false),
+      lobbyMs: CONNECT_MS,
+      connect: true,
+      match: {
+        ...(await this.block(tenantId, users, 'random', null, false)),
+        // Known before the first move, so the match screen is right from the start.
+        rated: await this.mayRate(tenantId, users),
+      },
     });
     if (made.status !== 'lobby') return made;
     const doc = await this.games.apply(tenantId, made._id, b, { action: 'join' }, false, {
@@ -1024,7 +1068,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
     // Only people who may be matched count, so the numbers are real opponents.
     const open = await this.people.sections(ctx.tenantId, ctx.userId);
     if (!open.length) return { ok: true };
-    await this.here(ctx, g && open.includes(sectionOfGame(g)) ? g : null);
+    await this.here(ctx, g && gameOpenIn(open, g) ? g : null);
     return { ok: true };
   }
 
@@ -1069,7 +1113,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
     const show = (g: string | null) =>
       g === null ||
       ((!section || sectionOfGame(g) === section) &&
-        mine.includes(sectionOfGame(g)) &&
+        gameOpenIn(mine, g) &&
         (!query.game || g === query.game));
     await this.here(ctx);
     const t = this.db.for(ctx.tenantId);
@@ -1334,6 +1378,12 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
     await this.rateLimit.consume('game_match_beat', `${ctx.tenantId}:${ctx.userId}`);
     let doc = await this.mine(ctx, roomId);
     if (this.inRoom(doc, ctx.userId)) await this.games.seen(ctx.tenantId, doc, ctx.userId, 5_000);
+    // Both screens are there: 3-2-1. Said twice, it still begins once.
+    if (doc.status === 'lobby' && doc.connect && !doc.connect.here.includes(ctx.userId))
+      doc =
+        (await this.games.apply(ctx.tenantId, roomId, ctx.userId, { action: 'tick' }, true, {
+          here: true,
+        })) ?? doc;
     if (doc.status === 'active' && doc.match!.source !== 'invite') {
       if (
         !(await this.people.sections(ctx.tenantId, ctx.userId)).includes(sectionOfGame(doc.game))
@@ -1550,17 +1600,22 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
 
   private pairOf = (users: string[]) => [...users].sort().join(':');
 
+  /** Have these two had fewer than RATED_PER_DAY rated matches in the last 24 hours? */
+  private async mayRate(tenantId: string, users: string[]): Promise<boolean> {
+    const had = await this.db.for(tenantId).game_meets.countDocuments({
+      pair: this.pairOf(users),
+      rated: true,
+      at: { $gt: new Date(Date.now() - DAY_MS) },
+    });
+    return had < RATED_PER_DAY;
+  }
+
   private async started(tenantId: string, doc: GameRoomDoc): Promise<void> {
     if (doc.match?.source === 'invite') return;
     const users = doc.seats;
     const t = this.db.for(tenantId);
     const pair = this.pairOf(users);
-    const today = await t.game_meets.countDocuments({
-      pair,
-      rated: true,
-      at: { $gt: new Date(Date.now() - DAY_MS) },
-    });
-    const rated = !!doc.match?.rated && users.length === 2 && today < RATED_PER_DAY;
+    const rated = !!doc.match?.rated && users.length === 2 && (await this.mayRate(tenantId, users));
     await t.game_meets
       .insertOne({
         roomId: doc._id,

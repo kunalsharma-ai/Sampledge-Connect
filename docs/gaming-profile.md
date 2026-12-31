@@ -1,5 +1,7 @@
 # My Gaming Profile
 
+> The card on top of Your Games and Brain Arena: [Gaming Center → The card](gaming-center.md#the-card).
+
 One page per person for everything about their games: who they are as a player, both ranks, SampCoins, streak,
 achievements, leaderboards, history and statistics. Opened from Games and from Brain Arena, the same in the full app, in
 SampConnect inside a panel and in the phone app.
@@ -44,6 +46,14 @@ others see, in SampConnect and on a shared card. "Save as picture" draws it on t
 
 A section that MADP switched off for a member has no tab. Leaderboards never use a SampCoin balance. Somebody's own place is
 shown below the list when it is further down. "Show me on leaderboards" off takes them out of all of them.
+
+## The header
+
+`GamingHeader` is the gaming card on top of both halves of the [Gaming Center](gaming-center.md), in the full app,
+the panels and the phone: face, name and Player ID, the
+rank with its way to placement, SampCoins, battles won and lost, matches played and win rate. It reads
+`GET me` (`people`: finished matches against people, never the computer) and again after a match or a reward.
+A press opens the profile. `section` (`games`, `brain`) picks the rank it shows.
 
 ## Routes and code
 

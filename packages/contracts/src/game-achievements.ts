@@ -5,13 +5,19 @@
 import { z } from 'zod';
 
 export const ACHIEVEMENT_GROUPS = [
-  { id: 'start', title: 'First steps' },
-  { id: 'games', title: 'Games' },
+  { id: 'games', title: 'Your Games' },
   { id: 'brain', title: 'Brain Arena' },
+  { id: 'start', title: 'First steps' },
+  { id: 'both', title: 'In both halves' },
   { id: 'people', title: 'With other players' },
   { id: 'daily', title: 'Every day' },
 ] as const;
 export type AchievementGroup = (typeof ACHIEVEMENT_GROUPS)[number]['id'];
+/** What one half of the Gaming Center shows: its own ones, and those that both halves count for. */
+export const achievementsIn = <T extends { group: AchievementGroup }>(
+  half: 'games' | 'brain',
+  list: readonly T[],
+): T[] => list.filter((a) => a.group !== (half === 'games' ? 'brain' : 'games'));
 
 /** What is counted, from the stored results of one person. */
 export interface AchievementFacts {
@@ -37,6 +43,12 @@ export interface AchievementFacts {
   /** Strategy games won against people, or the computer on Hard or above. */
   strategyWins: number;
   cups: number;
+  /** Won, and different games tried, in Your Games and in Brain Arena. */
+  gamesWins: number;
+  gamesTried: number;
+  brainWins: number;
+  brainTried: number;
+  mathWins: number;
   gamesRank: number;
   brainRank: number;
 }
@@ -57,6 +69,11 @@ export const NO_FACTS: AchievementFacts = {
   fastWins: 0,
   strategyWins: 0,
   cups: 0,
+  gamesWins: 0,
+  gamesTried: 0,
+  brainWins: 0,
+  brainTried: 0,
+  mathWins: 0,
   gamesRank: 1,
   brainRank: 1,
 };
@@ -105,8 +122,8 @@ export const ACHIEVEMENT_DEFS: readonly Def[] = [
     'Finish {n} games.',
   ),
   def('first-win', 'First Victory', '🥇', 'start', 'wins', 1, 10, 'Win a game.', 'Win {n} games.'),
-  def('ten-wins', 'On a roll', '🎯', 'games', 'wins', 10, 20, 'Win a game.', 'Win {n} games.'),
-  def('fifty-wins', 'Fifty up', '🏅', 'games', 'wins', 50, 75, 'Win a game.', 'Win {n} games.'),
+  def('ten-wins', 'On a roll', '🎯', 'both', 'wins', 10, 20, 'Win a game.', 'Win {n} games.'),
+  def('fifty-wins', 'Fifty up', '🏅', 'both', 'wins', 50, 75, 'Win a game.', 'Win {n} games.'),
   def(
     'win-run',
     'Winning Streak',
@@ -122,7 +139,7 @@ export const ACHIEVEMENT_DEFS: readonly Def[] = [
     'explorer',
     'Explorer',
     '🧭',
-    'games',
+    'both',
     'games',
     10,
     20,
@@ -133,7 +150,7 @@ export const ACHIEVEMENT_DEFS: readonly Def[] = [
     'puzzle-pro',
     'Puzzle pro',
     '🧩',
-    'games',
+    'brain',
     'puzzleWins',
     10,
     20,
@@ -144,7 +161,7 @@ export const ACHIEVEMENT_DEFS: readonly Def[] = [
     'beat-hard',
     'Machine tamer',
     '🤖',
-    'games',
+    'both',
     'hardComputerWins',
     1,
     20,
@@ -155,7 +172,7 @@ export const ACHIEVEMENT_DEFS: readonly Def[] = [
     'speed',
     'Speed Specialist',
     '⚡',
-    'games',
+    'both',
     'fastWins',
     10,
     75,
@@ -184,6 +201,62 @@ export const ACHIEVEMENT_DEFS: readonly Def[] = [
     'Reach the Games rank {n}.',
     undefined,
     10,
+  ),
+  // These five pay nothing until MADP gives them SampCoins.
+  def(
+    'games-wins',
+    'Arcade Hero',
+    '🚀',
+    'games',
+    'gamesWins',
+    25,
+    0,
+    'Win in Your Games.',
+    'Win {n} times in Your Games.',
+  ),
+  def(
+    'games-tried',
+    'All-rounder',
+    '🎲',
+    'games',
+    'gamesTried',
+    15,
+    0,
+    'Try one of Your Games.',
+    'Try {n} different games of Your Games.',
+  ),
+  def(
+    'brain-wins',
+    'Sharp Mind',
+    '💫',
+    'brain',
+    'brainWins',
+    25,
+    0,
+    'Win a round in Brain Arena.',
+    'Win {n} rounds in Brain Arena.',
+  ),
+  def(
+    'brain-tried',
+    'Curious Mind',
+    '🔭',
+    'brain',
+    'brainTried',
+    10,
+    0,
+    'Try a game of Brain Arena.',
+    'Try {n} different games of Brain Arena.',
+  ),
+  def(
+    'math-wins',
+    'Number Cruncher',
+    '🧮',
+    'brain',
+    'mathWins',
+    10,
+    0,
+    'Win a round of maths.',
+    'Win {n} rounds of maths.',
   ),
   def(
     'quiz-perfect',

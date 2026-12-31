@@ -3,8 +3,11 @@ import type { Redis } from 'ioredis';
 import {
   MATCH_GONE_MS,
   gamerNameKey,
+  ALONE_MODES,
+  BRAIN_SECTION,
   isAccount,
-  sectionOfGame,
+  winRateOfMatches,
+  gameOpenIn,
   type GamePrefs,
   type OnlinePlayer,
   type OnlinePlayers,
@@ -18,6 +21,8 @@ import { PresenceService } from '../presence/presence.service.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { GamesHubService } from './games-hub.service.js';
 import { MASK_TTL_S } from './match-mask.js';
+import { PlayerRanksService } from './player-ranks.service.js';
+import { EngagementService } from '../streaks/engagement.service.js';
 import { MatchPeople, type GameSection } from './match-people.js';
 
 /** People looked at for one list, and how many of them are sent. */
@@ -27,6 +32,9 @@ const FOUND = 20;
 const POOL_MS = 3_000;
 /** Checked this many at a time: each asks the database a few things. */
 const AT_ONCE = 25;
+/** Ranks and results on the list are at most this old. */
+const STANDING_MS = 60_000;
+type Standing = NonNullable<OnlinePlayer['standing']>;
 
 export interface OnlineOne {
   userId: string;
@@ -37,6 +45,8 @@ export interface OnlineOne {
   available: boolean;
   /** Belongs to an organization that may keep its people apart from others. */
   org: boolean;
+  /** Keeps out of the leaderboards. */
+  offBoards: boolean;
 }
 
 const keysOf = (tenantId: string, viewer: string) => `gm:keys:${tenantId}:${viewer}`;
@@ -49,6 +59,7 @@ const keysOf = (tenantId: string, viewer: string) => `gm:keys:${tenantId}:${view
 @Injectable()
 export class MatchOnline {
   private pools = new Map<string, { at: number; list: Promise<OnlineOne[]> }>();
+  private standings = new Map<string, { at: number; standing: Standing }>();
 
   constructor(
     private readonly db: TenantDb,
@@ -56,6 +67,8 @@ export class MatchOnline {
     private readonly people: MatchPeople,
     private readonly network: NetworkService,
     private readonly presence: PresenceService,
+    private readonly ranks: PlayerRanksService,
+    private readonly engagement: EngagementService,
     private readonly rateLimit: RateLimitService,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
@@ -93,7 +106,8 @@ export class MatchOnline {
         .find(
           {
             memberIds: { $in: ids },
-            status: 'active',
+            // Also a match both are just being brought into.
+            $or: [{ status: 'active' }, { status: 'lobby', 'connect.until': { $gt: now } }],
             activityAt: { $gt: new Date(now - 10 * 60_000).toISOString() },
           } as never,
           { projection: { game: 1, members: 1 }, limit: 1000 },
@@ -157,6 +171,7 @@ export class MatchOnline {
           invites: p?.invites ?? 'everyone',
           available,
           org: org.has(b.userId),
+          offBoards: p?.leaderboards === false,
         });
       });
     }
@@ -240,12 +255,17 @@ export class MatchOnline {
       show = show.slice(0, FOUND);
     } else show = show.slice(0, SHOWN);
     const ids = show.map((p) => p.userId);
-    const [likes, known] = await Promise.all([
+    const [likes, known, standing] = await Promise.all([
       this.likes(ctx.tenantId, ids),
       this.knownOf(ctx, ids),
+      this.standing(
+        ctx.tenantId,
+        show.filter((p) => !p.offBoards).map((p) => p.userId),
+        section ?? 'games',
+      ),
       this.keep(ctx, ids),
     ]);
-    const visible = (g: string | null) => (g && mine.includes(sectionOfGame(g)) ? g : null);
+    const visible = (g: string | null) => (g && gameOpenIn(mine, g) ? g : null);
     return {
       online: all.length,
       available: count('available'),
@@ -261,11 +281,92 @@ export class MatchOnline {
           state: p.state,
           game: visible(p.game),
           likes: (likes.get(p.userId) ?? []).filter((g) => visible(g)).slice(0, 3),
+          standing: standing.get(p.userId) ?? null,
           open: this.takes(p, known.has(p.userId)),
         };
       }),
       serverNow: Date.now(),
     };
+  }
+
+  /** Rank and results against people in one half, for the players on a list. */
+  private async standing(
+    tenantId: string,
+    ids: string[],
+    section: GameSection,
+  ): Promise<Map<string, Standing>> {
+    const key = (u: string) => `${tenantId}:${section}:${u}`;
+    const now = Date.now();
+    const out = new Map<string, Standing>();
+    const ask: string[] = [];
+    for (const u of ids) {
+      const hit = this.standings.get(key(u));
+      if (hit && now - hit.at < STANDING_MS && this.cfg.NODE_ENV !== 'test')
+        out.set(u, hit.standing);
+      else ask.push(u);
+    }
+    if (!ask.length) return out;
+    const [ranks, cfg, rows] = await Promise.all([
+      this.ranks.stored(tenantId, ask, section),
+      this.engagement.config(),
+      this.db
+        .for(tenantId)
+        .game_scores.aggregate<{ _id: string; played: number; wins: number; losses: number }>([
+          {
+            $match: {
+              userId: { $in: ask },
+              mode: { $nin: [...ALONE_MODES] },
+              game: section === 'brain' ? { $regex: BRAIN_SECTION } : { $not: BRAIN_SECTION },
+            },
+          },
+          // The same reading of a row as outcomeOf (contracts, game-stats.ts).
+          {
+            $project: {
+              userId: 1,
+              o: {
+                $ifNull: [
+                  '$outcome',
+                  {
+                    $switch: {
+                      branches: [
+                        { case: { $eq: ['$draw', true] }, then: 'draw' },
+                        { case: { $eq: ['$won', true] }, then: 'win' },
+                        { case: { $eq: ['$lost', false] }, then: 'left' },
+                      ],
+                      default: 'loss',
+                    },
+                  },
+                ],
+              },
+            },
+          },
+          {
+            $group: {
+              _id: '$userId',
+              played: { $sum: { $cond: [{ $eq: ['$o', 'left'] }, 0, 1] } },
+              wins: { $sum: { $cond: [{ $eq: ['$o', 'win'] }, 1, 0] } },
+              losses: { $sum: { $cond: [{ $eq: ['$o', 'loss'] }, 1, 0] } },
+            },
+          },
+        ])
+        .toArray(),
+    ]);
+    const met = new Map(rows.map((r) => [r._id, r]));
+    if (this.standings.size > 5_000) this.standings.clear();
+    for (const u of ask) {
+      const rank = ranks.get(u)?.rank ?? 1;
+      const step = cfg.players[section][rank - 1]!;
+      const r = met.get(u) ?? { played: 0, wins: 0, losses: 0 };
+      const standing: Standing = {
+        rank: { rank, title: step.title, art: step.art },
+        played: r.played,
+        wins: r.wins,
+        winRate: winRateOfMatches(r),
+      };
+      this.standings.set(key(u), { at: now, standing });
+      out.set(u, standing);
+    }
+    return out;
   }
 
   private async likes(tenantId: string, ids: string[]): Promise<Map<string, string[]>> {

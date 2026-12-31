@@ -134,8 +134,8 @@ test('opens signed in, with the sections in their groups and no other menus', as
   const menu = isMobile ? page.getByRole('dialog') : page.getByTestId('connect-nav');
   for (const label of [
     ...['My Space', 'My Calendar', 'My Journey', 'Streaks & Rewards'],
-    ...['Avatar Studio', 'Celebration', 'Insights', 'Games'],
-    ...['Brain Arena', 'Knowledge Hub', 'My Notes', 'Discovery Hub', 'Network', 'Messages', 'Jobs'],
+    ...['Avatar Studio', 'Celebration', 'Insights', 'Gaming Center'],
+    ...['Knowledge Hub', 'My Notes', 'Discovery Hub', 'Network', 'Messages', 'Jobs'],
     'Community Posts',
   ])
     await expect(menu.getByRole('button', { name: label }).first()).toBeAttached();
@@ -1134,14 +1134,15 @@ test('two members who don’t know each other: seen online, challenged, in a gam
     await p.addLocatorHandler(policy, () => policy.click(), { noWaitAfter: true });
   }
   await b.goto('/app?s=brain');
+  await b.getByTestId('open-arena').click();
   await b.getByTestId('online-players').waitFor();
   // Bo's own name in games, as others see it.
-  await b.getByTestId('open-arena').click();
   const name = await b
     .getByTestId('arena-prefs')
     .getByText(/^\w+ \w+ \d{4}$/)
     .innerText();
   await go(a, 'games');
+  await a.getByTestId('open-arena').click();
   await a.getByTestId('player-search').fill(name);
   const row = a.getByTestId('online-player').filter({ hasText: name });
   await expect(row).toHaveAttribute('data-state', 'available');
@@ -1162,6 +1163,7 @@ test('members meet in a battle room and begin when both are ready', async ({ bro
     const policy = p.getByTestId('rewards-policy-ok');
     await p.addLocatorHandler(policy, () => policy.click(), { noWaitAfter: true });
     await go(p, 'games');
+    await p.getByTestId('open-arena').click();
     await p.getByTestId('tile-battle').click();
     await p.getByTestId('battle-3').click();
     await p.getByTestId('battle-game').click();
@@ -1184,6 +1186,7 @@ test('members stay together in a gaming party, by player name only', async ({ br
     const policy = p.getByTestId('rewards-policy-ok');
     await p.addLocatorHandler(policy, () => policy.click(), { noWaitAfter: true });
     await go(p, 'games');
+    await p.getByTestId('open-arena').click();
     await p.getByTestId('tile-party').click();
   }
   await a.getByTestId('party-create').click();
@@ -1225,7 +1228,6 @@ for (const [game, clock] of [
       await p.getByTestId('find-opponent-game').click();
       await p.getByTestId(`pick-${game}`).click();
     }
-    await Promise.all([a, b].map((p) => p.getByTestId('match-accept').click()));
     for (const p of [a, b]) {
       // The clock runs: the server hears from both.
       await expect(p.getByTestId('live-board').locator('.t')).toHaveText(clock, {

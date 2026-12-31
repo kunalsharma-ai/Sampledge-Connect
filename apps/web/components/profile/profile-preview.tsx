@@ -27,7 +27,15 @@ import {
   type RichProfile,
   type StatusFeed,
 } from '@sampledge/contracts';
-import { Avatar, Button, Skeleton, cn, useToast, useZoneSurface } from '@sampledge/ui';
+import {
+  Avatar,
+  Button,
+  Skeleton,
+  cn,
+  liftOverDialogs,
+  useToast,
+  useZoneSurface,
+} from '@sampledge/ui';
 import { BlueTick } from './blue-tick';
 import { useRichProfile } from '@/lib/profile';
 import { useNet, useNetworkOptional, useStatusFeed } from '@/lib/network';
@@ -71,7 +79,7 @@ export function ProfilePreviewDialog({
       <AnimatePresence>
         {userId ? (
           <DialogPrimitive.Portal forceMount>
-            <DialogPrimitive.Overlay asChild forceMount>
+            <DialogPrimitive.Overlay asChild forceMount ref={liftOverDialogs}>
               <motion.div
                 className="fixed inset-0 z-[50] bg-black/55 backdrop-blur-sm"
                 initial={{ opacity: 0 }}
@@ -81,6 +89,7 @@ export function ProfilePreviewDialog({
             </DialogPrimitive.Overlay>
             <DialogPrimitive.Content
               {...zone}
+              ref={liftOverDialogs}
               forceMount
               aria-describedby={undefined}
               className="fixed inset-0 z-[51] flex items-end justify-center focus:outline-none sm:items-center sm:p-4"

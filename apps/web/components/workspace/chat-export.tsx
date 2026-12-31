@@ -8,6 +8,7 @@ import {
 } from '@sampledge/contracts';
 
 import { Button, Dialog, DialogContent, Input, cn, useToast } from '@sampledge/ui';
+import { isConnect } from '@/lib/connect-mode';
 import { minutesErrorText, useMinutesApi } from '@/lib/minutes';
 
 const FORMATS: { id: ChatExportFormat; label: string; hint: string }[] = [
@@ -123,17 +124,20 @@ export function ChatExportDialog({
                   onChange={(e) => setIncludeSystem(e.target.checked)}
                   className="size-4 accent-[var(--sc-accent)]"
                 />
-                Include calls, recordings and other events
+                {isConnect() ? 'Include events' : 'Include calls, recordings and other events'}
               </label>
-              <label className="flex items-center gap-2 text-meta text-text-muted">
-                <input
-                  type="checkbox"
-                  checked={includeTranscripts}
-                  onChange={(e) => setIncludeTranscripts(e.target.checked)}
-                  className="size-4 accent-[var(--sc-accent)]"
-                />
-                Add recording and voice message transcripts
-              </label>
+              {/* No recordings or voice messages in the panels. */}
+              {isConnect() ? null : (
+                <label className="flex items-center gap-2 text-meta text-text-muted">
+                  <input
+                    type="checkbox"
+                    checked={includeTranscripts}
+                    onChange={(e) => setIncludeTranscripts(e.target.checked)}
+                    className="size-4 accent-[var(--sc-accent)]"
+                  />
+                  Add recording and voice message transcripts
+                </label>
+              )}
             </div>
             {badRange ? (
               <p className="text-meta text-danger">The start date must be before the end date.</p>

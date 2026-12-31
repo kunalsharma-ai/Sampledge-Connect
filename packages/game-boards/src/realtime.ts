@@ -61,6 +61,10 @@ export interface Painter<S extends GameRun> {
   choose?(i: number): object | null;
   focus?(): number | null;
   swipe?: boolean;
+  /** Buttons that send one move each time, also with their keys (Space is ' '). No label: keys only. */
+  moves?: { label: string; name: string; keys: string[]; act(s: S): object; main?: boolean }[];
+  /** Look and sound sit beside the buttons, not over the picture (docs/gaming-center.md). */
+  tools?: boolean;
   /** Games with a shot: pull back and let go (aim.ts). */
   aim?: AimRules<S>;
 }
@@ -79,6 +83,8 @@ export function realtimeBoard<S extends GameRun>(
   let prev: S | null = null;
   let over = false;
   const held = new Map<string, number>();
+  /** Keys of `moves` that are down: a held key is one move. */
+  const pressed = new Set<string>();
   let finger = 0;
   let sent = 0;
   let at: { x: number; y: number } | null = null;
@@ -198,12 +204,22 @@ export function realtimeBoard<S extends GameRun>(
       .finally(() => wait.remove());
   }
   stage.el.append(sound.button());
-  if (paint.pad.length) {
+  const go = (m: NonNullable<Painter<S>['moves']>[number]) => {
+    if (!o.locked() && live && !live.over) o.act(m.act(live));
+  };
+  if (paint.pad.length || paint.moves || paint.tools) {
     const pad = document.createElement('div');
     pad.className = 'gb-pad';
     const sides = { left: document.createElement('div'), right: document.createElement('div') };
     for (const [label, name, bit, side, main] of paint.pad)
       sides[side].append(holdButton(label, name, (d) => press(name, bit, d), main ? 'main' : ''));
+    if (paint.tools) {
+      const tools = document.createElement('div');
+      tools.className = 'gb-tools';
+      sides.left.append(tools);
+    }
+    for (const m of paint.moves?.filter((x) => x.label) ?? [])
+      sides.right.append(holdButton(m.label, m.name, (d) => d && go(m), m.main ? 'main' : ''));
     pad.append(sides.left, sides.right);
     el.append(pad);
   }
@@ -261,6 +277,7 @@ export function realtimeBoard<S extends GameRun>(
   // Keys can't stay stuck down when the window loses focus.
   const blur = () => {
     held.clear();
+    pressed.clear();
     shots?.clear();
     at = null;
     finger = 0;
@@ -285,6 +302,13 @@ export function realtimeBoard<S extends GameRun>(
     },
     key(key, down) {
       if (shots) return shots.key(key, down);
+      const move = paint.moves?.find((m) => m.keys.includes(key.length === 1 ? key.toLowerCase() : key)); // prettier-ignore
+      if (move) {
+        if (down && !pressed.has(key)) go(move);
+        if (down) pressed.add(key);
+        else pressed.delete(key);
+        return true;
+      }
       const bit = paint.keys[key.length === 1 ? key.toLowerCase() : key];
       if (bit === undefined) return false;
       press(`key-${key.toLowerCase()}`, bit, down);

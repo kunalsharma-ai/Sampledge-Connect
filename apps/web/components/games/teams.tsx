@@ -46,7 +46,7 @@ import {
 import { useCompetitionLive } from '@/lib/game-competition';
 import { useTeamsApi, type TeamsAdminView } from '@/lib/game-teams';
 import { useTimeLeft } from './missions';
-import { PeoplePicker } from './games-hub-screen';
+import { PeoplePicker } from './game-detail';
 
 const PERIOD_LABELS: Record<TeamBoardPeriod, string> = {
   week: 'This week',

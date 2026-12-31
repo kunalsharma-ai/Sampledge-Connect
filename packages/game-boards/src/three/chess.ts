@@ -664,7 +664,7 @@ function paintBoard(g: CanvasRenderingContext2D, t: ChessTheme) {
   g.strokeRect(EDGE * u - 8, EDGE * u - 8, 8 * u + 16, 8 * u + 16);
   g.globalAlpha = 1;
   g.fillStyle = t.ink;
-  g.font = `800 ${u * 0.27}px system-ui, sans-serif`;
+  g.font = `500 ${u * 0.27}px system-ui, sans-serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   for (let k = 0; k < 8; k++)

@@ -126,6 +126,8 @@ When a feature changes what others can see or do, change the text with it. The s
 - **No files:** members write words, emoji, stickers, greeting cards and polls to each other, react, and play
   [games](games.md). A file, picture, voice note, recording, GIF or a forwarded file is refused by the server
   (`assertNoFiles`); only the chat with the support team takes files.
+- **Loop components:** members can't send one, but they work on one that somebody outside the panels sent them: edit, tick,
+  vote, answer and see its history ([Loop components](loop-components.md)), as long as the two may write to each other.
 - **Chat look:** members change their chats as in the full app ([chat themes](chat-themes.md)): one theme for all chats or
   for one, their own themes, favourites, and a theme "for both of you". An own photo is only for oneself, because "for both"
   would send a picture to the other member.

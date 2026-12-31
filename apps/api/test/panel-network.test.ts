@@ -557,6 +557,43 @@ describe('messages', () => {
     });
     expect(note.status, JSON.stringify(note.body)).toBeLessThan(300);
   });
+  it('can be downloaded by the two people in the chat, and by nobody else', async () => {
+    const conversationId = (await dm(a, c)).body.conversationId;
+    expect((await say(a, conversationId, 'Kept for both')).status).toBeLessThan(300);
+    const said = await say(a, conversationId, 'Gone for Cara');
+    const messageId = (said.body as unknown as { message: Message }).message.messageId;
+    const gone = await as(c, 'POST', '/v1/messages/delete', {
+      messageIds: [messageId],
+      scope: 'me',
+    });
+    expect(gone.status, JSON.stringify(gone.body)).toBeLessThan(300);
+    const path = `/v1/conversations/${conversationId}/export`;
+    const text = async (s: Session) => {
+      const r = await fetch(h.url + path, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${s.accessToken}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ format: 'txt' }),
+      });
+      return { status: r.status, body: await r.text() };
+    };
+    for (const s of [a, c])
+      expect((await as(s, 'GET', path)).body).toMatchObject({ allowed: true, policy: 'members' });
+    const [anna, cara, ben] = await Promise.all([text(a), text(c), text(b)]);
+    expect([anna.status, cara.status]).toEqual([200, 200]);
+    expect(anna.body).toContain('Demo anna: Kept for both');
+    expect(anna.body).toContain('Gone for Cara');
+    expect(cara.body).toContain('Demo anna: Kept for both');
+    expect(cara.body).not.toContain('Gone for Cara');
+    expect(ben.status).toBe(404);
+    expect((await as(b, 'GET', path)).status).toBe(404);
+    const tenantId = await h.app.get(NetworkTenant).id();
+    const log = await h.app
+      .get(TenantDb)
+      .for(tenantId)
+      .audit_logs.find({ action: 'conversation.export', 'target.id': conversationId } as never)
+      .toArray();
+    expect(log.map((l) => l.actorId).sort()).toEqual([a.user.userId, c.user.userId].sort());
+  });
   it('have no calls anywhere', async () => {
     const conversationId = (await dm(a, c)).body.conversationId;
     expect((await as(a, 'POST', `/v1/conversations/${conversationId}/calls`, {})).status).toBe(404);

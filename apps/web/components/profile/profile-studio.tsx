@@ -48,6 +48,7 @@ import {
   Input,
   Textarea,
   cn,
+  liftOverDialogs,
   useToast,
   useZoneSurface,
   LogoLoader,
@@ -344,9 +345,13 @@ export function ProfileStudio({
   return (
     <DialogPrimitive.Root open={!!target} onOpenChange={(o) => !o && leave.current()}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-[54] bg-black/50 backdrop-blur-sm data-[state=open]:animate-[sc-fade-in_var(--sc-duration-base)_var(--sc-ease-standard)]" />
+        <DialogPrimitive.Overlay
+          ref={liftOverDialogs}
+          className="fixed inset-0 z-[54] bg-black/50 backdrop-blur-sm data-[state=open]:animate-[sc-fade-in_var(--sc-duration-base)_var(--sc-ease-standard)]"
+        />
         <DialogPrimitive.Content
           {...zone}
+          ref={liftOverDialogs}
           aria-describedby={undefined}
           data-testid="profile-studio"
           onInteractOutside={(e) => e.preventDefault()}

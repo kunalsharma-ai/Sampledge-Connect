@@ -1,27 +1,27 @@
 'use client';
 import * as React from 'react';
-import { WalletButton } from '../coin/wallet';
-import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
-import { isConnect } from '@/lib/connect';
+import { RewardsPolicyCard, RewardsPolicyFirst } from '../rewards/policy';
 import {
   ArrowLeft,
+  BookOpen,
   Brain,
-  Flame,
-  Gamepad2,
   Medal,
   Play,
-  Sparkles,
-  Star,
   Target,
   Trophy,
-  CalendarDays,
   PenLine,
   Swords,
-  Settings2,
 } from 'lucide-react';
 import {
   anyGameById,
-  BRAIN_CATEGORIES,
+  BRAIN_GAMES,
+  GAMING_CENTER,
+  HUB_GAMES,
+  HUB_GAME_BY_ID,
+  PACK_BRAIN_GAMES,
+  gamesOfDivision,
+  isBrainPuzzle,
+  type GamesHub,
   BRAIN_CATEGORY_BY_ID,
   BRAIN_GAME_BY_ID,
   DIFFICULTIES,
@@ -49,8 +49,8 @@ import { CategoryBackdrop } from './patterns';
 import { boardFor } from './registry';
 import { LevelBadge, LineChart } from './run-frame';
 import { lean, upright } from '../games/game-art';
-import { GuideButton } from '../games/game-guide';
-import { ARENA_EXTRA_TILES } from './arena-tiles';
+import { GuideButton, GuideTab } from '../games/game-guide';
+import { BrainPerformanceCenter } from './performance/performance-center';
 import { TypingPractice, fmtSecs } from './typing/typing-board';
 import { usePackLoaded } from '@/lib/brain-packs';
 import {
@@ -63,18 +63,28 @@ import {
   packChoices,
   useIsArenaOwner,
 } from './stages';
-import { TournamentsTab, WeeklyCups } from '../games/tournaments';
-import { PlayerRankCard } from '../ranks/rank-card';
-import { GamingProfileScreen, ProfileButton } from '../gaming-profile/screen';
-import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from '../games/match/arena';
+import { TournamentsTab } from '../games/tournaments';
+import { GamingProfileScreen } from '../gaming-profile/screen';
+import { GamingArenaPage, WaysToPlay } from '../games/match/arena';
+import { GamingHeader } from '../games/match/gaming-header';
 import { useWhenFinder, useSoloPresence } from '../games/match/finder-context';
-import { OnlinePlayersCard } from '../games/match/online';
+import { useGamesHub } from '@/lib/games-hub';
+import { ContinuePlaying } from '../games/continue-playing';
+import { GameDetail } from '../games/game-detail';
+import { LocalRunner, SoloRunner, type SoloExtra } from '../games/play';
+import { Browse } from '../gaming-center/browse';
+import { FindBar } from '../gaming-center/find-bar';
+import { CenterHead, SubTabs, setCenterTab, useCenterTab } from '../gaming-center/head';
+import { AchievementsPage, BoardsPage, ProgressPage } from '../gaming-center/pages';
+import { useKeptScroll } from '../gaming-center/scroll';
 import './brain.css';
 import { avatarUrl } from '../workspace/helpers';
 import { RankCard } from '../rankings/rank-card';
 
 type View =
   | { kind: 'landing' }
+  /** One of the puzzles that run on the Games engine. */
+  | { kind: 'puzzle'; id: string; start?: PuzzleRun }
   | { kind: 'category'; id: BrainCategoryId }
   | { kind: 'game'; id: string; from: BrainCategoryId }
   | {
@@ -88,62 +98,127 @@ type View =
       computer?: boolean;
     }
   | { kind: 'practice'; from: BrainCategoryId; difficulty: Difficulty }
-  | { kind: 'extra'; id: string }
+  | { kind: 'guide' }
   | { kind: 'battle'; roomId: string }
   | { kind: 'content' }
-  | { kind: 'arena' }
-  | { kind: 'profile' }
-  | { kind: 'cups'; id: string | null };
+  | { kind: 'profile' };
+/** Pages inside one of the five (docs/gaming-center.md). */
+type Sub = {
+  multiplayer: 'arena' | 'battles';
+  achievements: 'badges' | 'performance' | 'progress';
+};
 
 const LEVEL_KEY = 'sc.brain.level';
 const VARIANT_KEY = 'sc.brain.variant.';
 
-/** Brain & Skills Arena: a Connect section of its own, next to Games (docs/brain-arena.md). */
+/**
+ * Brain Arena, one half of the Gaming Center (docs/gaming-center.md, docs/brain-arena.md). The other
+ * half is components/games/games-hub-screen.tsx.
+ */
 export function BrainArenaScreen({
   openRoomId,
   onRoomOpened,
   otherAccount = null,
+  onDivision,
 }: {
   /** A match or battle to open; `find:<game>` looks for an opponent. */
   openRoomId?: string | null;
   onRoomOpened?: () => void;
   /** Your other account (work ↔ SampConnect), to play with everyone there. */
   otherAccount?: { to: 'work' | 'network'; go: () => void } | null;
+  /** Goes over to Your Games; not given when this person does not have it. */
+  onDivision?: () => void;
 } = {}) {
   const [view, setView] = React.useState<View>({ kind: 'landing' });
-  const { data, error, reload } = useBrainOverview();
+  const tab = useCenterTab();
+  const [sub, setSub] = React.useState<Sub>({ multiplayer: 'arena', achievements: 'badges' });
+  const [cup, setCup] = React.useState<string | null>(null);
+  const owner = useIsArenaOwner();
+  // The puzzles, favourites and what is played most come with Your Games.
+  const { hub, reload: reloadHub } = useGamesHub();
+  const { data, error, reload: reloadOverview } = useBrainOverview();
+  const reload = () => {
+    reloadOverview();
+    void reloadHub();
+  };
   const whenFinder = useWhenFinder();
   React.useEffect(() => {
     if (!openRoomId) return;
     if (openRoomId.startsWith('find:')) {
       setView({ kind: 'landing' });
+      setCenterTab('play');
       const game = openRoomId.slice(5) || null;
       whenFinder((f) => void f.find({ game, section: 'brain' }));
-    } else if (openRoomId.startsWith('tournament:'))
-      setView({ kind: 'cups', id: openRoomId.split(':')[1]! });
-    else setView({ kind: 'battle', roomId: openRoomId });
+    } else if (openRoomId.startsWith('tournament:')) {
+      setView({ kind: 'landing' });
+      setCenterTab('tournaments');
+      setCup(openRoomId.split(':')[1]!);
+    } else setView({ kind: 'battle', roomId: openRoomId });
     onRoomOpened?.();
   }, [openRoomId, onRoomOpened, whenFinder]);
   // Somebody waiting for this game can be offered while you play it alone.
   useSoloPresence(view.kind === 'play' ? view.id : null);
-  const top = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    // Element.scrollTo can return a promise: never return it from the effect.
-    top.current?.scrollTo?.({ top: 0 });
-  }, [view.kind]);
+  const scroll = useKeptScroll<HTMLDivElement>(
+    view.kind === 'landing' ? `landing ${tab}` : view.kind,
+    'landing play',
+  );
 
   let body: React.ReactNode;
   const playDaily = (id: string, difficulty: Difficulty, variant: string | null) => {
     const g = BRAIN_GAME_BY_ID[id];
     if (g) setView({ kind: 'play', id, from: g.arena, difficulty, variant, round: 0 });
   };
-  const openCup = (id: string | null) => setView({ kind: 'cups', id });
+  const openCup = (id: string | null) => {
+    setCup(id);
+    setCenterTab('tournaments');
+    setView({ kind: 'landing' });
+  };
+  const openGame = React.useCallback((g: { id: string }) => {
+    const b = BRAIN_GAME_BY_ID[g.id];
+    setView(b ? { kind: 'game', id: b.id, from: b.arena } : { kind: 'puzzle', id: g.id });
+  }, []);
+  /** Starts at once, at the level played last. */
+  const playNow = React.useCallback((g: { id: string }) => {
+    const b = BRAIN_GAME_BY_ID[g.id];
+    if (!b)
+      setView({
+        kind: 'puzzle',
+        id: g.id,
+        start: { kind: 'solo', mode: 'solo', difficulty: savedLevel() },
+      });
+    // The workspace's own packs ask for a pack first.
+    else if (PACK_BRAIN_GAMES.some((x) => x.id === b.id))
+      setView({ kind: 'game', id: b.id, from: b.arena });
+    else
+      setView({
+        kind: 'play',
+        id: b.id,
+        from: b.arena,
+        difficulty: savedLevel(),
+        variant: savedVariant(b),
+        round: 0,
+      });
+  }, []);
   /** The game of a cup: its own page, to pick a level. */
   const playFor = (id: string) => {
-    const g = BRAIN_GAME_BY_ID[id];
-    if (g) setView({ kind: 'game', id, from: g.arena });
+    if (anyGameById(id)) openGame({ id });
   };
-  if (view.kind === 'play') {
+  const toRoom = (roomId: string) => setView({ kind: 'battle', roomId });
+  if (view.kind === 'puzzle')
+    body = (
+      <Puzzle
+        key={view.id}
+        id={view.id}
+        start={view.start}
+        hub={hub}
+        onExit={() => {
+          reload();
+          setView({ kind: 'landing' });
+        }}
+        onRoom={toRoom}
+      />
+    );
+  else if (view.kind === 'play') {
     const game = BRAIN_GAME_BY_ID[view.id]!;
     const Board = boardFor(view.id);
     body = (
@@ -171,7 +246,7 @@ export function BrainArenaScreen({
         roomId={view.roomId}
         onExit={() => {
           reload();
-          setView({ kind: 'category', id: 'battles' });
+          setView({ kind: 'landing' });
         }}
         onOpenRoom={(roomId) => setView({ kind: 'battle', roomId })}
       />
@@ -185,44 +260,10 @@ export function BrainArenaScreen({
         }}
       />
     );
-  else if (view.kind === 'arena')
-    body = (
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-10 sm:p-6">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="self-start"
-          onClick={() => setView({ kind: 'landing' })}
-        >
-          <ArrowLeft /> Brain Arena
-        </Button>
-        <GamingArenaPage
-          section="brain"
-          other={otherAccount}
-          onRoom={(roomId) => setView({ kind: 'battle', roomId })}
-          onCup={openCup}
-          onPlay={playFor}
-        />
-      </div>
-    );
   else if (view.kind === 'profile')
     body = (
       <div className="mx-auto flex w-full max-w-6xl flex-col p-4 pb-10 sm:p-6">
-        <GamingProfileScreen back="Brain Arena" onBack={() => setView({ kind: 'landing' })} />
-      </div>
-    );
-  else if (view.kind === 'cups')
-    body = (
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-10 sm:p-6">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="self-start"
-          onClick={() => setView({ kind: 'landing' })}
-        >
-          <ArrowLeft /> Brain Arena
-        </Button>
-        <TournamentsTab key={view.id ?? ''} focus={view.id} section="brain" onPlay={playFor} />
+        <GamingProfileScreen back={GAMING_CENTER} onBack={() => setView({ kind: 'landing' })} />
       </div>
     );
   else if (view.kind === 'practice')
@@ -232,25 +273,14 @@ export function BrainArenaScreen({
         onExit={() => setView({ kind: 'game', id: 'brain-typing', from: view.from })}
       />
     );
-  else if (view.kind === 'extra') {
-    const tile = ARENA_EXTRA_TILES.find((t) => t.id === view.id);
+  else if (view.kind === 'guide')
     body = (
-      <div className="flex flex-col">
-        <div className="px-4 pt-3">
-          <Button variant="ghost" size="sm" onClick={() => setView({ kind: 'landing' })}>
-            <ArrowLeft /> Brain & Skills Arena
-          </Button>
-        </div>
-        {tile?.open({
-          arena: (id) => setView({ kind: 'category', id }),
-          game: (id) => {
-            const g = BRAIN_GAME_BY_ID[id];
-            if (g) setView({ kind: 'game', id, from: g.arena });
-          },
-        })}
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 pb-10 sm:p-6">
+        <BackHome onClick={() => setView({ kind: 'landing' })} />
+        <GuideTab games={GUIDED} onPlay={openGame} />
       </div>
     );
-  } else if (error && !data)
+  else if (error && !data)
     body = (
       <StateView
         state="error"
@@ -262,35 +292,122 @@ export function BrainArenaScreen({
   else if (!data) body = <StateView state="loading" title="Opening the arena…" />;
   else if (view.kind === 'landing')
     body = (
-      <Landing
-        hero={
+      <div data-keep className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 pb-10 sm:p-6">
+        <CenterHead
+          division="brain"
+          onDivision={onDivision}
+          tab={tab}
+          onTab={setCenterTab}
+          onProfile={() => setView({ kind: 'profile' })}
+          onSettings={owner ? () => setView({ kind: 'content' }) : undefined}
+          card={<GamingHeader section="brain" onOpen={() => setView({ kind: 'profile' })} />}
+        />
+        {tab === 'play' ? (
           <>
-            <FindOpponentHero
-              section="brain"
-              onArena={() => setView({ kind: 'arena' })}
-              other={otherAccount}
-            />
-            <OnlinePlayersCard section="brain" />
-            <WeeklyCups section="brain" onOpen={openCup} onPlay={playFor} />
-            <FloatingFind section="brain" />
+            <FindBar division="brain" onMore={() => setCenterTab('multiplayer')} />
+            <Browse
+              division="brain"
+              games={gamesOfDivision('brain', hub?.games ?? [], {
+                brain: true,
+                brainOff: hiddenGames(data),
+              })}
+              discover={hub?.discover}
+              best={(id) => data.games[id]?.bestSummary ?? undefined}
+              onOpen={openGame}
+              onPlay={playNow}
+            >
+              <ContinuePlaying
+                section="brain"
+                onResume={(x) =>
+                  setView({
+                    kind: 'puzzle',
+                    id: x.game,
+                    start: {
+                      kind: 'solo',
+                      mode: x.mode,
+                      difficulty: x.difficulty,
+                      resumeId: x.sessionId,
+                    },
+                  })
+                }
+                onStarted={(x) =>
+                  setView({
+                    kind: 'puzzle',
+                    id: x.game,
+                    start: {
+                      kind: 'solo',
+                      mode: x.mode,
+                      difficulty: x.difficulty,
+                      resumeId: x.sessionId,
+                    },
+                  })
+                }
+              />
+              <DailyPanel onPlay={playDaily} />
+            </Browse>
+            <Button
+              variant="ghost"
+              className="self-center"
+              onClick={() => setView({ kind: 'guide' })}
+              data-testid="open-guides"
+            >
+              <BookOpen /> Game guide: rules, controls and tips of every game
+            </Button>
+            <RewardsPolicyCard about="games" />
           </>
-        }
-        data={data}
-        onProfile={() => setView({ kind: 'profile' })}
-        onCategory={(id) => setView({ kind: 'category', id })}
-        onGame={(id, from) => setView({ kind: 'game', id, from })}
-        onExtra={(id) => setView({ kind: 'extra', id })}
-        onDaily={playDaily}
-        onContent={() => setView({ kind: 'content' })}
-      />
-    );
-  else if (view.kind === 'category' && view.id === 'battles')
-    body = (
-      <BattlesPage
-        data={data}
-        onBack={() => setView({ kind: 'landing' })}
-        onRoom={(roomId) => setView({ kind: 'battle', roomId })}
-      />
+        ) : tab === 'multiplayer' ? (
+          <>
+            <SubTabs
+              label="Multiplayer"
+              value={sub.multiplayer}
+              onChange={(multiplayer) => setSub((x) => ({ ...x, multiplayer }))}
+              list={[
+                { id: 'arena', title: 'Players and rooms' },
+                { id: 'battles', title: 'Brain battles' },
+              ]}
+            />
+            {sub.multiplayer === 'arena' ? (
+              <GamingArenaPage
+                section="brain"
+                other={otherAccount}
+                onRoom={toRoom}
+                onCup={openCup}
+                onPlay={playFor}
+              />
+            ) : (
+              <BattlesPage data={data} onRoom={toRoom} />
+            )}
+          </>
+        ) : tab === 'tournaments' ? (
+          <TournamentsTab key={cup ?? ''} focus={cup} section="brain" onPlay={playFor} />
+        ) : tab === 'achievements' ? (
+          <>
+            <SubTabs
+              label="Achievements"
+              value={sub.achievements}
+              onChange={(achievements) => setSub((x) => ({ ...x, achievements }))}
+              list={[
+                { id: 'badges', title: 'Rank and achievements' },
+                { id: 'performance', title: 'Performance centre' },
+                { id: 'progress', title: 'Matches and weeks' },
+              ]}
+            />
+            {sub.achievements === 'badges' ? (
+              <AchievementsPage division="brain" />
+            ) : sub.achievements === 'progress' ? (
+              <ProgressPage division="brain" />
+            ) : (
+              <BrainPerformanceCenter
+                onPractise={(c) => setView({ kind: 'category', id: c as BrainCategoryId })}
+                onGame={playFor}
+              />
+            )}
+          </>
+        ) : (
+          <BoardsPage division="brain" />
+        )}
+        <RewardsPolicyFirst about="games" />
+      </div>
     );
   else if (view.kind === 'category')
     body = (
@@ -308,7 +425,7 @@ export function BrainArenaScreen({
         game={BRAIN_GAME_BY_ID[view.id]!}
         from={view.from}
         data={data}
-        onBack={() => setView({ kind: 'category', id: view.from })}
+        onBack={() => setView({ kind: 'landing' })}
         onPlay={(difficulty, variant) =>
           setView({ kind: 'play', id: view.id, from: view.from, difficulty, variant, round: 0 })
         }
@@ -329,7 +446,7 @@ export function BrainArenaScreen({
     );
   return (
     <div
-      ref={top}
+      {...scroll}
       className="h-full min-h-0 w-full flex-1 overflow-y-auto bg-bg"
       data-testid="brain-arena"
     >
@@ -338,195 +455,75 @@ export function BrainArenaScreen({
   );
 }
 
-// ---------------------------------------------------------------- landing
+const BackHome = ({ onClick }: { onClick: () => void }) => (
+  <Button variant="ghost" size="sm" className="self-start" onClick={onClick}>
+    <ArrowLeft /> {GAMING_CENTER}
+  </Button>
+);
+/** Every game with a guide: the workspace's own packs have none. */
+const GUIDED = [
+  ...BRAIN_GAMES.filter((g) => !PACK_BRAIN_GAMES.some((p) => p.id === g.id)),
+  ...HUB_GAMES.filter((g) => isBrainPuzzle(g.id)),
+];
+const read = (key: string) =>
+  typeof window === 'undefined' ? null : window.localStorage.getItem(key);
+function savedLevel(): Difficulty {
+  const l = read(LEVEL_KEY);
+  return (DIFFICULTIES as readonly string[]).includes(l ?? '') ? (l as Difficulty) : 'medium';
+}
+const savedVariant = (g: BrainGame): string | null =>
+  read(VARIANT_KEY + g.id) ?? g.defaultVariant ?? g.variants?.[0]?.id ?? null;
 
-function Landing({
-  hero,
-  data,
-  onProfile,
-  onCategory,
-  onGame,
-  onExtra,
-  onDaily,
-  onContent,
+type PuzzleRun =
+  | ({
+      kind: 'solo';
+      mode: 'solo' | 'computer';
+      difficulty: Difficulty;
+      resumeId?: string;
+    } & SoloExtra)
+  | { kind: 'local' };
+
+/** A puzzle's own screen and its games, on the Games engine. */
+function Puzzle({
+  id,
+  start,
+  hub,
+  onExit,
+  onRoom,
 }: {
-  /** Find an Opponent, above everything else. */
-  hero: React.ReactNode;
-  data: BrainOverview;
-  onProfile: () => void;
-  onCategory: (id: BrainCategoryId) => void;
-  onGame: (id: string, from: BrainCategoryId) => void;
-  onExtra: (id: string) => void;
-  onDaily: (id: string, d: Difficulty, variant: string | null) => void;
-  onContent: () => void;
+  id: string;
+  start?: PuzzleRun;
+  hub: GamesHub | null;
+  onExit: () => void;
+  onRoom: (roomId: string) => void;
 }) {
-  const owner = useIsArenaOwner();
-  const disabled = hiddenGames(data);
-  const recs = recommendations(data).filter((g) => !disabled.has(g.id));
+  const game = HUB_GAME_BY_ID[id]!;
+  const [run, setRun] = React.useState<PuzzleRun | null>(start ?? null);
+  // Started from a card: back to the cards. Started from here: back to here.
+  const leave = () => (run === start ? onExit() : setRun(null));
+  if (run?.kind === 'solo')
+    return (
+      <SoloRunner
+        key={`${run.mode}-${run.difficulty}-${run.variant ?? ''}-${run.resumeId ?? ''}`}
+        {...run}
+        game={game}
+        onExit={leave}
+      />
+    );
+  if (run) return <LocalRunner game={game} onExit={leave} />;
   return (
-    <div data-keep className="flex flex-col gap-6 pb-10">
-      <div className="flex flex-col gap-4 px-5 pt-5 empty:hidden sm:px-8">
-        {hero}
-        <PlayerRankCard system="brain" />
-        <RankCard board="brain" />
-      </div>
-      <section className="sc-brain-hero relative overflow-hidden px-5 pb-7 pt-8 text-white sm:px-8">
-        <div
-          className="pointer-events-none absolute -right-10 -top-10 text-[12rem] opacity-10"
-          aria-hidden
-        >
-          🧠
-        </div>
-        <div className="relative flex flex-col gap-2">
-          <div className="flex items-center gap-2 text-meta font-semibold uppercase tracking-[0.2em] text-cyan-200">
-            <Brain className="size-4" /> Practice · Intelligence · Skills
-          </div>
-          <h1 className="text-display font-black">
-            {isConnect() ? 'Brain Arena' : 'Brain & Skills Arena'}
-          </h1>
-          <p className="max-w-2xl text-body text-slate-200">
-            Typing, maths, geography, memory, logic and more. Practise a little every day, beat your
-            personal bests and challenge {isConnect() ? 'your connections' : 'your team'}. Every
-            score is checked by the server.
-          </p>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <ProfileButton onClick={onProfile} />
-            <WalletButton />
-            <PointsNote onColour />
-          </div>
-        </div>
-        <div className="relative mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <HeroStat icon={Flame} label="Days in a row" value={data.totals.streak} />
-          <HeroStat icon={Gamepad2} label="Rounds played" value={data.totals.played} />
-          <HeroStat icon={Star} label="SampCoins" value={data.totals.points} />
-          <HeroStat icon={CalendarDays} label="Days practised" value={data.totals.days} />
-        </div>
-        <div className="relative mt-4 flex flex-wrap gap-2">
-          <Button
-            className="bg-white text-slate-900 hover:bg-white/90"
-            onClick={() => onCategory('battles')}
-            data-testid="brain-open-battles"
-          >
-            <Swords /> Brain battles
-          </Button>
-          {owner ? (
-            <Button
-              variant="ghost"
-              className="text-white hover:bg-white/15 hover:text-white"
-              onClick={onContent}
-              data-testid="brain-open-content"
-            >
-              <Settings2 /> Manage arena content
-            </Button>
-          ) : null}
-        </div>
-      </section>
-
-      <RewardsPolicyFirst about="games" />
-      <div className="px-5 sm:px-8">
-        <RewardsPolicyCard about="games" className="mb-5" />
-        <DailyPanel onPlay={onDaily} />
-      </div>
-
-      {recs.length ? (
-        <section className="px-5 sm:px-8">
-          <h2 className="mb-1 flex items-center gap-2 text-h3 font-bold">
-            <Sparkles className="size-5 text-amber-500" /> Suggested for you
-          </h2>
-          <p className="mb-3 text-meta text-text-muted">
-            Picked by simple rules from your practice: areas you haven’t tried, and games you play
-            most. Not AI.
-          </p>
-          <div className="flex -mx-2 -mt-3 gap-3 overflow-x-auto px-2 pb-4 pt-3">
-            {recs.map((g) => (
-              <GameCard
-                key={g.id}
-                game={g}
-                stats={data.games[g.id]}
-                onOpen={() => onGame(g.id, g.arena)}
-                compact
-              />
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {ARENA_EXTRA_TILES.length ? (
-        <section className="grid gap-3 px-5 sm:grid-cols-2 sm:px-8">
-          {ARENA_EXTRA_TILES.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => onExtra(t.id)}
-              className="sc-brain-tile flex items-center gap-4 rounded-2xl p-4 text-left text-white"
-              style={{
-                backgroundImage: `linear-gradient(135deg, ${t.colors[0]}, ${t.colors[1]})`,
-                ['--brain-glow' as string]: t.colors[1],
-              }}
-            >
-              <span className="sc-brain-emoji text-4xl">{t.emoji}</span>
-              <span>
-                <span className="block text-h3 font-bold">{t.title}</span>
-                <span className="block text-meta opacity-90">{t.blurb}</span>
-              </span>
-            </button>
-          ))}
-        </section>
-      ) : null}
-
-      <section className="px-5 sm:px-8">
-        <h2 className="mb-3 text-h3 font-bold">Choose an arena</h2>
-        <div
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
-          data-testid="brain-categories"
-        >
-          {BRAIN_CATEGORIES.map((c, i) => {
-            const games = brainGamesIn(c.id).filter((g) => !disabled.has(g.id));
-            const mine = data.categories[c.id];
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => onCategory(c.id)}
-                className="sc-brain-tile sc-brain-rise group relative flex h-44 flex-col justify-end overflow-hidden rounded-3xl text-left text-white shadow-md"
-                style={{ ['--brain-glow' as string]: c.colors[1], animationDelay: `${i * 35}ms` }}
-                data-testid={`brain-cat-${c.id}`}
-              >
-                <CategoryBackdrop cat={c} className="absolute inset-0 size-full" />
-                <span
-                  className="sc-brain-emoji absolute right-4 top-3 text-5xl drop-shadow-lg"
-                  aria-hidden
-                >
-                  {c.emoji}
-                </span>
-                <span className="relative bg-gradient-to-t from-black/55 to-transparent p-4">
-                  <span className="block text-h3 font-bold leading-tight drop-shadow">
-                    {c.title}
-                  </span>
-                  <span className="block text-meta opacity-90">{c.tagline}</span>
-                  <span className="mt-1 flex gap-2 text-meta font-semibold">
-                    <span className="rounded-full bg-black/25 px-2 py-0.5">
-                      {c.id === 'daily'
-                        ? 'Today’s set'
-                        : c.id === 'battles'
-                          ? 'Challenge people'
-                          : games.length
-                            ? `${games.length} game${games.length === 1 ? '' : 's'}`
-                            : 'Games arriving'}
-                    </span>
-                    {mine ? (
-                      <span className="rounded-full bg-black/25 px-2 py-0.5">
-                        {mine.played} played
-                      </span>
-                    ) : null}
-                  </span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-    </div>
+    <GameDetail
+      game={game}
+      hub={hub}
+      back="All games"
+      onClose={onExit}
+      onResume={(x) =>
+        setRun({ kind: 'solo', mode: x.mode, difficulty: x.difficulty, resumeId: x.sessionId })
+      }
+      onSolo={(mode, difficulty, extra) => setRun({ kind: 'solo', mode, difficulty, ...extra })}
+      onLocal={() => setRun({ kind: 'local' })}
+      onRoom={onRoom}
+    />
   );
 }
 
@@ -534,52 +531,6 @@ function Landing({
 function PackGate({ variant, children }: { variant: string | null; children: React.ReactNode }) {
   const ready = usePackLoaded(variant);
   return ready ? <>{children}</> : <StateView state="loading" title="Loading the pack…" />;
-}
-
-function HeroStat({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof Flame;
-  label: string;
-  value: number;
-}) {
-  return (
-    <div className="rounded-2xl border border-white/15 bg-white/10 p-3 backdrop-blur">
-      <div className="flex items-center gap-2 text-h2 font-black tabular-nums">
-        <Icon className="size-5 text-amber-300" />
-        {value.toLocaleString('en-US')}
-      </div>
-      <div className="text-meta text-slate-300">{label}</div>
-    </div>
-  );
-}
-
-/**
- * Rule-based suggestions (shown as such): one game from each area with games you haven't
- * played yet, then your most played games.
- */
-function recommendations(data: BrainOverview): BrainGame[] {
-  const out: BrainGame[] = [];
-  const seen = new Set<string>();
-  for (const c of BRAIN_CATEGORIES) {
-    if (data.categories[c.id]) continue;
-    const g = brainGamesIn(c.id).find((x) => x.arena === c.id && !seen.has(x.id));
-    if (g) {
-      out.push(g);
-      seen.add(g.id);
-    }
-  }
-  const played = Object.values(data.games).sort((a, b) => b.played - a.played);
-  for (const p of played) {
-    const g = BRAIN_GAME_BY_ID[p.game];
-    if (g && !seen.has(g.id)) {
-      out.push(g);
-      seen.add(g.id);
-    }
-  }
-  return out.slice(0, 8);
 }
 
 // ---------------------------------------------------------------- category
@@ -797,7 +748,7 @@ function GamePage({
             className="self-start text-white hover:bg-white/15 hover:text-white"
             onClick={onBack}
           >
-            <ArrowLeft /> {cat.short}
+            <ArrowLeft /> All games
           </Button>
           <div className="flex flex-wrap items-center gap-5">
             <div className="flex size-24 items-center justify-center rounded-3xl bg-white/15 text-6xl font-black shadow-lg backdrop-blur">
