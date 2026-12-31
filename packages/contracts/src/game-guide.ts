@@ -53,6 +53,7 @@ import {
   tapNeed,
   timingGoal,
 } from './games-center.js';
+import { JUNGLE, PEAKS, isleMap, isleSecs, junglePath, peaksNeed } from './games-explore.js';
 import { bowlBumpers, bowlNeed, golfLimit, golfPar } from './games-table.js';
 import { RALLY, bagNeed, hoopNeed } from './games-throw.js';
 import { tilesTicks } from './games-tiles.js';
@@ -830,6 +831,61 @@ const GUIDE: Record<string, Entry> = {
       'Lives at the start': (s) => s.lives,
       'Hits you need': (s) => rangeNeed(s.difficulty),
     },
+  },
+  junglevine: {
+    goal: 'Get through the jungle to the temple.',
+    controls: [
+      'Tap the picture, or press Space, Enter or the up arrow: jump, and let go of a vine.',
+    ],
+    scoring: [
+      'Fruit 10. Catching a vine 30, letting go 10.',
+      'Reaching the temple adds 200 and 100 for each life left.',
+    ],
+    win: 'Reach the temple with a life left.',
+    time: `${JUNGLE.hang} seconds. A vine holds you for eight.`,
+    tips: [
+      'Let go near the far end of the swing.',
+      'A bird only touches you if you jump: keep running.',
+    ],
+    facts: { Lives: lives, 'Rivers to cross': (_s, d) => junglePath(7, d).land.length - 1 },
+  },
+  islandquest: {
+    goal: 'Find every relic on the island and get back to the boat before dark.',
+    controls: [
+      'Walk with the arrow keys or W A S D, the buttons, or by tapping the side you want to go to.',
+    ],
+    scoring: [
+      'Relic 100, shell 20.',
+      'Getting back adds 200, 50 for each life left and 5 for each second of daylight.',
+    ],
+    win: 'Stand at the boat with every relic.',
+    time: 'Daylight is the clock.',
+    tips: [
+      'If the compass goes up, you went the wrong way.',
+      'With a ⚠ beside you, go back a step and walk round. There is always a way without a pit.',
+    ],
+    facts: {
+      Lives: lives,
+      Relics: (_s, d) => isleMap(7, d).relics.length,
+      Daylight: (_s, d) => `${isleSecs(d)} s`,
+    },
+  },
+  cardpeaks: {
+    goal: 'Clear enough cards from the three peaks.',
+    controls: [
+      'Tap a card to play it, tap the pile to turn one. With keys: ← → choose, Space or Enter plays, ↓ turns a card.',
+    ],
+    scoring: [
+      'Each card 10, up to ×5 in a long run. The top of a peak 50 more.',
+      'Reaching the goal adds 150. Clearing everything adds 300 and 20 for each card left in the pile.',
+    ],
+    win: 'Clear the number of cards the level asks for. The round goes on until nothing fits.',
+    time: `${PEAKS.secs / 60} minutes.`,
+    tips: [
+      'Look one card ahead: play the one that leaves another to follow.',
+      'Wait a few seconds and the cards that fit light up.',
+    ],
+    facts: { 'Cards to clear': (_s, d) => peaksNeed(d) },
   },
   'brain-codebreaker': {
     goal: 'Find the hidden row of colours.',

@@ -29,6 +29,7 @@ export const CANVAS_RULES: Record<string, SoloRules> = {
 export * from './games-action.js';
 export * from './games-adventure.js';
 export * from './games-center.js';
+export * from './games-explore.js';
 export * from './games-racing.js';
 export * from './games-style.js';
 export * from './games-table.js';

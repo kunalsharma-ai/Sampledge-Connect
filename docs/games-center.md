@@ -1,20 +1,23 @@
 # The new games of the Gaming Center
 
-| Game              | What you do                                                            | Won when                     |
-| ----------------- | ---------------------------------------------------------------------- | ---------------------------- |
-| Brick Breaker     | Keep the ball in the air and break the wall                            | no brick is left             |
-| Bubble Shooter    | Three or more alike pop, what hangs below falls                        | the board is empty           |
-| Maze Chase        | Collect the lights; a big light turns the chase around for a while     | every light is collected     |
-| Space Defender    | Your ship shoots by itself: move, clear the waves, beat the mothership | the mothership is gone       |
-| Tap Flyer         | One tap, one flap, through the gaps                                    | the end of the course        |
-| Stack Tower       | Drop each floor on the last one; what hangs over is cut off            | the last floor               |
-| Quick Tap         | Tap the stars, leave the ✖                                             | enough hits in 45 seconds    |
-| Timing Challenge  | Stop the hand in the green                                             | enough hits with a life left |
-| Parking Challenge | Drive the car into the green bay and stop                              | every lot is done            |
-| Archery           | Nine arrows, a swaying sight and the wind                              | enough rings                 |
-| Target Range      | Throw at moving targets, spare the owls                                | enough hits in 50 seconds    |
+| Game               | What you do                                                                    | Won when                                          |
+| ------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------- |
+| Brick Breaker      | Keep the ball in the air and break the wall                                    | no brick is left                                  |
+| Bubble Shooter     | Three or more alike pop, what hangs below falls                                | the board is empty                                |
+| Maze Chase         | Collect the lights; a big light turns the chase around for a while             | every light is collected                          |
+| Space Defender     | Your ship shoots by itself: move, clear the waves, beat the mothership         | the mothership is gone                            |
+| Tap Flyer          | One tap, one flap, through the gaps                                            | the end of the course                             |
+| Stack Tower        | Drop each floor on the last one; what hangs over is cut off                    | the last floor                                    |
+| Quick Tap          | Tap the stars, leave the ✖                                                     | enough hits in 45 seconds                         |
+| Timing Challenge   | Stop the hand in the green                                                     | enough hits with a life left                      |
+| Parking Challenge  | Drive the car into the green bay and stop                                      | every lot is done                                 |
+| Archery            | Nine arrows, a swaying sight and the wind                                      | enough rings                                      |
+| Target Range       | Throw at moving targets, spare the owls                                        | enough hits in 50 seconds                         |
+| Jungle Adventure   | Run, jump the logs, swing from vine to vine over the rivers                    | the temple                                        |
+| Island Exploration | Uncover the map with a compass that counts steps; ⚠ counts the pits beside you | every relic is found and you are back at the boat |
+| Card Peaks         | Play cards one higher or one lower, clear three peaks                          | enough cards are cleared                          |
 
-Rules: `packages/contracts/src/games-center.ts`. They run like every canvas game
+Rules: `packages/contracts/src/games-center.ts`, and `games-explore.ts` for the last three. They run like every canvas game
 ([games-adventure.md](games-adventure.md)): the device plays, the server replays the log once, and
 nothing about the score is taken from the device. `games-center.test.ts` plays every game on every level
 to the end with a bot, replays it, and checks that doing nothing never wins.
@@ -27,13 +30,19 @@ not see the other player's ball. The live ones are in [games-live.md](games-live
 
 ## Picture and controls
 
-`packages/game-boards/src/center.ts`, drawn flat on one canvas, so there is no 3D switch: `CENTER_IDS` tells
+`packages/game-boards/src/center.ts` and `explore.ts`, drawn flat on one canvas, so there is no 3D switch: `CENTER_IDS` tells
 the board and the game's own screen. Everything is drawn with shapes by our own code. Colour is never the
 only sign: bubbles carry a mark each, traps a ✖, tough bricks lines.
 
 Every game works with a finger, a mouse and the keyboard alone. `Painter.moves` are buttons that send one
 move with their own keys (Space, Enter); without a label they are keys only. `Painter.tools` puts the look and sound button
 beside the buttons below, never over the picture.
+
+## Fair rounds
+
+A vine leans towards you and waits, so there is never a moment to be missed before you reach it. Every relic can
+be reached without stepping in a pit. Card Peaks looks through deals until a simple player, one card ahead, reaches
+the level's goal.
 
 ## Adding one
 

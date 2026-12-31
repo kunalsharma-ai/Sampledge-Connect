@@ -1,7 +1,7 @@
 /**
- * Eleven games of the Gaming Center (docs/games-center.md): Brick Breaker, Bubble Shooter, Maze
+ * Fourteen games of the Gaming Center (docs/games-center.md): Brick Breaker, Bubble Shooter, Maze
  * Chase, Space Defender, Tap Flyer, Stack Tower, Quick Tap, Timing Challenge, Parking Challenge,
- * Archery and Target Range. All art and names of characters are original.
+ * Archery and Target Range here, and three more in games-explore.ts. All art and names of characters are original.
  *
  * Same contract as the action games: the device plays and logs, the server replays the log once.
  * Fixed 20 ms steps and only + − × ÷ and square roots, so every device agrees. Places are in the
@@ -19,6 +19,21 @@ import {
   tickSecs,
   type GameRun,
 } from './games-adventure.js';
+import {
+  clamp,
+  towards,
+  dist,
+  hearts,
+  times,
+  startRoll,
+  roll,
+  pick,
+  win,
+  lose,
+  isPoint,
+  type Rolls,
+} from './games-center-kit.js';
+import { cardpeaks, islandquest, junglevine } from './games-explore.js';
 import { seededRandom } from './games-rules.js';
 import { byLevel, isInt, type Difficulty, type SoloRules } from './games-solo.js';
 
@@ -34,41 +49,14 @@ export const CENTER_IDS = [
   'parking',
   'archery',
   'targetrange',
+  'junglevine',
+  'islandquest',
+  'cardpeaks',
 ] as const;
 export type CenterGameId = (typeof CENTER_IDS)[number];
 
 const DT = 0.02;
 const S = TICKS_PER_SEC;
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-const towards = (a: number, b: number, step: number) =>
-  a < b ? Math.min(b, a + step) : Math.max(b, a - step);
-const dist = (ax: number, ay: number, bx: number, by: number) =>
-  Math.sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
-const hearts = (n: number) => '♥'.repeat(Math.max(0, n)) || '0';
-/** Good moments in a row are worth more, up to five times. */
-const times = (n: number) => Math.min(5, 1 + Math.floor(n / 5));
-
-/** Chance inside a run: part of the position, so a replay rolls the same. */
-interface Rolls {
-  roll: number;
-}
-const startRoll = (seed: number, salt: number) => (Math.imul(seed ^ salt, 2654435761) ^ salt) >>> 0;
-function roll(s: Rolls): number {
-  s.roll = (Math.imul(s.roll, 1103515245) + 12345) >>> 0;
-  return ((s.roll >>> 8) & 0xffff) / 65536;
-}
-const pick = (s: Rolls, n: number) => Math.min(n - 1, Math.floor(roll(s) * n));
-function win(s: GameRun, extra: number) {
-  s.over = 'won';
-  s.pts += extra;
-  happen(s, 'stage', 400, 250);
-}
-function lose(s: GameRun) {
-  s.over = 'lost';
-  happen(s, 'lost', 400, 250);
-}
-const isPoint = (a: Record<string, unknown>) => isInt(a.x, 0, 800) && isInt(a.y, 0, 500);
-
 // =============================================================== Brick Breaker
 
 export const BRICK = { cols: 12, w: 62, h: 22, left: 28, top: 72, r: 8, paddle: 462, time: 300 } as const; // prettier-ignore
@@ -1526,4 +1514,7 @@ export const CENTER_RULES: Record<CenterGameId, SoloRules> = {
   parking: parking as SoloRules,
   archery: archery as SoloRules,
   targetrange: targetrange as SoloRules,
+  junglevine: junglevine as SoloRules,
+  islandquest: islandquest as SoloRules,
+  cardpeaks: cardpeaks as SoloRules,
 };

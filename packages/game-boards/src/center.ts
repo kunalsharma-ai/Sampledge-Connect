@@ -1,4 +1,4 @@
-/** The flat pictures and controls of the eleven Gaming Center games (docs/games-center.md). */
+/** The flat pictures and controls of the Gaming Center games, eleven here and three in explore.ts (docs/games-center.md). */
 import {
   ARCHERY,
   BRICK,
@@ -55,6 +55,7 @@ import {
   type TimingState,
 } from '@sampledge/contracts';
 import { ARROWS, bar, chips, hint } from './action.js';
+import { explorePainters } from './explore.js';
 import {
   H,
   W,
@@ -548,7 +549,8 @@ const tower = (): Painter<StackState> => ({
   },
   hud({ c, s }) {
     chips(c, [[String(s.pts), 'points'], [lives(s.lives), 'lives']], [`${s.coins}/${stackGoal(s.difficulty)}`, 'floors']); // prettier-ignore
-    if (s.coins === 0 && s.tick < 300) hint(c, 'Tap to drop the block when it is over the tower.', 478);
+    if (s.coins === 0 && s.tick < 300)
+      hint(c, 'Tap to drop the block when it is over the tower.', 478);
   },
 });
 
@@ -932,4 +934,5 @@ export const centerPainters: Record<CenterGameId, () => Painter<never>> = {
   parking: park,
   archery: arrows,
   targetrange: range,
+  ...explorePainters,
 } as unknown as Record<CenterGameId, () => Painter<never>>;

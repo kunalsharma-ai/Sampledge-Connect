@@ -481,6 +481,42 @@ function motif(g: HubGame, seed: number): ArtShape[] {
       T(80, 60, '🦉', 22),
       C(112, 84, 5, '#FB7185'),
     ];
+  if (id === 'junglevine')
+    return [
+      R(0, 80, 52, 20, '#854D0E', 3),
+      R(108, 80, 52, 20, '#854D0E', 3),
+      R(0, 78, 52, 6, '#4ADE80', 3),
+      R(108, 78, 52, 6, '#4ADE80', 3),
+      R(52, 90, 56, 10, '#38BDF8', 1),
+      { k: 'path', d: 'M80,0 Q74,28 62,50', stroke: '#4ADE80', sw: 4 },
+      C(62, 51, 5, '#FDE047'),
+      T(62, 72, '🐒', 24),
+      T(128, 78, '🛕', 24),
+      C(96, 40, 4, '#F43F5E'),
+      C(108, 34, 4, '#F43F5E'),
+    ];
+  if (id === 'islandquest')
+    return [
+      { k: 'path', d: 'M22,66 Q30,28 78,26 Q132,24 140,58 Q142,86 88,88 Q28,90 22,66 Z', fill: '#FDE68A' }, // prettier-ignore
+      { k: 'path', d: 'M40,62 Q48,38 80,38 Q120,36 124,58 Q124,76 86,77 Q42,78 40,62 Z', fill: '#4ADE80' }, // prettier-ignore
+      T(62, 62, '🌴', 24),
+      T(106, 66, '🏺', 20),
+      { k: 'path', d: 'M34,74 L52,72 L70,74 L86,66', stroke: '#B45309', sw: 2.4 },
+      C(134, 20, 12, '#FFFFFF'),
+      { k: 'path', d: 'M134,11 L138,20 L134,29 L130,20 Z', fill: '#DC2626' },
+    ];
+  if (id === 'cardpeaks')
+    return [
+      ...[32, 80, 128].flatMap((x) => [
+        R(x - 9, 14, 18, 25, '#6366F1', 3),
+        R(x - 21, 28, 18, 25, '#818CF8', 3),
+        R(x + 3, 28, 18, 25, '#818CF8', 3),
+      ]),
+      ...['7', '8', '9', '10', 'J'].flatMap((n, i) => [
+        R(14 + i * 28, 46, 22, 30, '#FFFFFF', 3),
+        T(25 + i * 28, 66, n, 13, i % 2 ? '#DC2626' : '#0F172A'),
+      ]),
+    ];
   if (id === 'neonrush') {
     // A glowing runner on a three-lane track, orbs ahead and a wall to dodge.
     const lane = (x: number) => ({

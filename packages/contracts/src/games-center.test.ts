@@ -38,6 +38,20 @@ import {
   type TapState,
   type TimingState,
 } from './games-center.js';
+import {
+  isleCompass,
+  isleMap,
+  isleSteps,
+  junglePath,
+  peakHint,
+  peakPlays,
+  peaksDeck,
+  vineEnd,
+  JUNGLE,
+  type IsleState,
+  type JungleState,
+  type PeaksState,
+} from './games-explore.js';
 import { DIFFICULTIES, type Difficulty } from './games-solo.js';
 
 /** Held keys, one move, or nothing. */
@@ -159,6 +173,35 @@ const bots: Record<string, (s: never) => Move> = {
     if (s.fill || s.tick % 14) return null;
     const o = s.things.find((t) => t.k !== 'owl' && rangeX(t, s.tick) > 40 && rangeX(t, s.tick) < 760); // prettier-ignore
     return o ? { x: Math.round(rangeX(o, s.tick)), y: RANGE.rails[o.rail]!, fire: 1 } : null;
+  },
+  /** Jumps just before what lies there or the water, and lets go when the vine is far out. */
+  junglevine(s: JungleState) {
+    if (s.vine >= 0) return vineEnd(s, s.vine, s.tick).p > 0.75 && s.tick - s.since < 90 ? { go: 'jump' } : null; // prettier-ignore
+    if (!s.ground || s.tick < s.wait) return null;
+    const c = junglePath(s.seed, s.difficulty);
+    const me = s.d + JUNGLE.x;
+    const o = c.things.find((t) => t.x > me && t.k !== 'bird');
+    const l = c.land.find((q) => me <= q.to)!;
+    return (o && o.x - me < c.speed * 0.42) || (l.to < c.goal && l.to - me < 12)
+      ? { go: 'jump' }
+      : null;
+  },
+  /** Knows the map: to the nearest relic round the pits, then home. */
+  islandquest(s: IsleState) {
+    if (s.tick < s.wait || s.tick % 6) return null;
+    const m = isleMap(s.seed, s.difficulty);
+    const left = m.relics.filter((i) => !s.found.includes(i));
+    const here = isleSteps(m, s.me, m.pits);
+    const to = left.sort((p, q) => here[p]! - here[q]!)[0] ?? m.boat;
+    const far = isleSteps(m, to, m.pits);
+    for (const [go, by] of [['left', -1], ['right', 1], ['up', -16], ['down', 16]] as const)
+      if (far[s.me + by]! >= 0 && far[s.me + by]! < far[s.me]!) return { go };
+    return null;
+  }, // prettier-ignore
+  cardpeaks(s: PeaksState) {
+    if (s.tick % 40) return null;
+    const i = peakHint(s);
+    return i >= 0 ? { pick: i } : { go: 'deal' };
   },
 };
 
