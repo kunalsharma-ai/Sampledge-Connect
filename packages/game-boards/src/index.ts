@@ -66,7 +66,8 @@ export function mountBoard(rules: string, o: BoardOptions): BoardView {
   // These are drawn flat only, so they have no 3D switch.
   const flat = (CENTER_IDS as readonly string[]).includes(id!);
   const board = (): BoardView<never> => {
-    if (flat) return realtimeBoard(rules, o, { ...centerPainters[id as CenterGameId](), tools: true });
+    if (flat)
+      return realtimeBoard(rules, o, { ...centerPainters[id as CenterGameId](), tools: true });
     switch (id) {
       case 'coinquest':
         return realtimeBoard(rules, o, coinQuestPainter());
