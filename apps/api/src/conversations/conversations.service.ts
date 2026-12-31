@@ -154,34 +154,13 @@ export class ConversationsService {
     return hiddenInApp(ctx.viaApp, { kind: c.kind, app: c.app, sharedApps });
   }
 
-  /**
-   * The apps of a direct chat for the person reading it. In SampConnect itself: every app the other person can be
-   * written to in, and this chat's own app while they can be answered there. Inside an app: the apps both use, and the same.
-   */
-  private async appsFor(ctx: TenantContext, c: ConversationDoc, ids: string[]) {
-    const other = ids.find((id) => id !== ctx.userId);
-    if (ids.length !== 2 || !other) return [];
-    const apps = ctx.viaApp
-      ? await this.appLinks.shared(ctx.tenantId, ids)
-      : await this.appLinks.reachable(ctx.tenantId, ctx.userId, other);
-    if (c.app && !apps.includes(c.app)) {
-      // They wrote to you in an app that only you use: you can answer there.
-      if (await this.appLinks.answerable(ctx.tenantId, ctx.userId, other, c.app)) apps.push(c.app);
-    }
-    return apps;
-  }
-
-  /** A message for an app goes to someone who is in it now, or answers someone who wrote there from SampConnect. */
+  /** A message for an app needs both people to have an account in that app now. */
   private async assertStillInApp(ctx: TenantContext, c: ConversationDoc, app: PartnerProduct) {
     const [a, b] = (c.dmKey ?? '').split(':');
-    if (a && b) {
-      const other = a === ctx.userId ? b : a;
-      const used = await this.appLinks.usedNow(ctx.tenantId, ctx.userId, other);
-      if (used.open.includes(app) || used.answer.includes(app)) return;
-    }
+    if (a && b && (await this.appLinks.sharedNow(ctx.tenantId, a, b)).includes(app)) return;
     const name = partnerAppName(app);
     throw forbidden(
-      `This person no longer uses ${name}, so this ${name} chat is read-only. Use another app or SampConnect to write.`,
+      `You and this person are not both in ${name}, so this ${name} chat is read-only. Use another app or SampConnect to write.`,
     );
   }
 
@@ -308,7 +287,7 @@ export class ConversationsService {
   ): Promise<Conversation> {
     const ids = memberIds ?? (await this.memberIds(ctx.tenantId, c._id));
     const grouped = c.kind !== 'dm' && c.kind !== 'personal';
-    const sharedApps = c.kind === 'dm' ? await this.appsFor(ctx, c, ids) : [];
+    const sharedApps = c.kind === 'dm' ? await this.appLinks.shared(ctx.tenantId, ids) : [];
     const adminIds = grouped ? (adminIdsIn ?? (await this.adminIds(ctx.tenantId, c._id))) : [];
     const mine =
       me === undefined
@@ -611,11 +590,10 @@ export class ConversationsService {
   ): Promise<PartnerProduct | null> {
     const via = ctx.viaApp;
     if (picked === null && !via) return null;
-    const { mine, theirs, open } = await this.appLinks.usedNow(ctx.tenantId, ctx.userId, otherId);
-    const shared = mine.filter((a) => theirs.includes(a));
+    const shared = await this.appLinks.sharedNow(ctx.tenantId, ctx.userId, otherId);
     const refuse = (app: PartnerProduct) =>
       forbidden(
-        `This person isn't in ${partnerAppName(app)}, so a message can't reach them there. Message them in SampConnect.`,
+        `You and this person are not both in ${partnerAppName(app)}, so you can't message them there. Message them in SampConnect.`,
       );
     if (via) {
       if (picked && picked !== via) throw refuse(picked);
@@ -626,16 +604,15 @@ export class ConversationsService {
     }
     const t = this.db.for(ctx.tenantId);
     if (picked) {
-      if (open.includes(picked)) return picked;
+      if (shared.includes(picked)) return picked;
       // Someone left the app: the chat they had there still opens to read.
       if (await t.conversations.findOne({ dmKey: `${pair}:${picked}` })) return picked;
       throw refuse(picked);
     }
-    const apps = [...new Set([...mine, ...theirs])];
-    if (!apps.length) return null;
+    if (!shared.length) return null;
     const [last] = await t.conversations
       .find(
-        { dmKey: { $in: [pair, ...apps.map((a) => `${pair}:${a}`)] } },
+        { dmKey: { $in: [pair, ...shared.map((a) => `${pair}:${a}`)] } },
         { sort: { lastMessageAt: -1, createdAt: -1 }, limit: 1, projection: { app: 1 } },
       )
       .toArray();

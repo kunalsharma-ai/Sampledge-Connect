@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { MongoServerError } from 'mongodb';
 import {
+  sectionOfGame,
   DAILY_GAMES,
   GamePrefsSchema,
   LEAGUE_SIZE,
@@ -308,7 +309,7 @@ export class RankingsService {
     const q = parse(RankingQuerySchema, query);
     const l = await this.look(ctx);
     this.assertOn(l, q.board);
-    if (q.game && (q.board === 'brain') !== q.game.startsWith('brain-')) throw notFound('Game');
+    if (q.game && q.board !== sectionOfGame(q.game)) throw notFound('Game');
     const improved = q.improved && q.board === 'overall';
     const wanted = improved && q.period !== 'month' ? 'week' : q.period;
     const period = rankingPeriod(q.board, wanted);

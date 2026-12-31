@@ -203,7 +203,7 @@ export function useDockSwitch(
 }
 
 /**
- * The app switch under a direct chat's header (docs/app-chats.md): SampConnect, the Samp apps that person uses, then the
+ * The app switch under a direct chat's header (docs/app-chats.md): SampConnect, the Samp apps you both have an account in, then the
  * Social side. The chosen tab opens to its logo and name on the app's colour.
  */
 export function ChatDock({ dock, sw, name }: { dock: AppDock; sw: DockSwitch; name: string }) {

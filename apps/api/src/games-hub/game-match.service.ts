@@ -43,6 +43,7 @@ import {
   RATED_PER_DAY,
   ratingWindow,
   roomGame,
+  gameOpenIn,
   sectionOfGame,
   teamGame,
   type ArenaTopRow,
@@ -279,7 +280,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
       // MADP or a moderator may have closed the door since.
       const open = await this.people.sections(ctx.tenantId, ctx.userId);
       const still = me.sections.filter((s) => open.includes(s));
-      if (me.game ? !open.includes(sectionOfGame(me.game)) : !still.length) {
+      if (me.game ? !gameOpenIn(open, me.game) : !still.length) {
         await t.game_seekers.deleteMany({ userId: ctx.userId });
         return this.state(ctx);
       }
@@ -500,9 +501,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
   /** The game for two people: what one of them named (who waits longer first), else one both know. */
   private pick(a: GameSeekerDoc, b: GameSeekerDoc): string | null {
     const both = (g: string) =>
-      MATCHABLE_IDS.has(g) &&
-      a.sections.includes(sectionOfGame(g)) &&
-      b.sections.includes(sectionOfGame(g));
+      MATCHABLE_IDS.has(g) && gameOpenIn(a.sections, g) && gameOpenIn(b.sections, g);
     const [first, second] = a.since <= b.since ? [a, b] : [b, a];
     if (a.game || b.game)
       return [first.game, second.game].find((g): g is string => !!g && both(g)) ?? null;
@@ -1069,7 +1068,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
     // Only people who may be matched count, so the numbers are real opponents.
     const open = await this.people.sections(ctx.tenantId, ctx.userId);
     if (!open.length) return { ok: true };
-    await this.here(ctx, g && open.includes(sectionOfGame(g)) ? g : null);
+    await this.here(ctx, g && gameOpenIn(open, g) ? g : null);
     return { ok: true };
   }
 
@@ -1114,7 +1113,7 @@ export class GameMatchService implements OnModuleInit, OnApplicationShutdown {
     const show = (g: string | null) =>
       g === null ||
       ((!section || sectionOfGame(g) === section) &&
-        mine.includes(sectionOfGame(g)) &&
+        gameOpenIn(mine, g) &&
         (!query.game || g === query.game));
     await this.here(ctx);
     const t = this.db.for(ctx.tenantId);

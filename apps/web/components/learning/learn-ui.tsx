@@ -9,6 +9,7 @@ import {
   Calculator,
   Compass,
   Anchor,
+  MountainSnow,
   CalendarDays,
   Clock,
   Coins,
@@ -49,6 +50,9 @@ import {
   LEARN_FIELDS,
   LEARN_KINDS,
   LEARN_SUBJECTS,
+  MOUNTAIN_MAKINGS,
+  MOUNTAIN_PLACES,
+  MOUNTAIN_STOPS,
   OCEAN_LIFE,
   OCEAN_PLACES,
   SOLAR_BODIES,
@@ -87,6 +91,14 @@ const OCEAN_ROWS: SearchRow[] = [
   ...OCEAN_LIFE.map((l): SearchRow => [`life:${l.id}`, l.name, 'ocean', 'Life in the sea', l.text]),
 ];
 
+/** The same for Mountain Explorer. */
+const MOUNTAIN_ROWS: SearchRow[] = [
+  ['', 'Mountain Explorer', 'mountains', 'Real mountains in 3D and a climb', ''],
+  ...MOUNTAIN_PLACES.map((p): SearchRow => [`peak:${p.id}`, p.name, 'mountains', p.kind, p.text]),
+  ...MOUNTAIN_STOPS.map((s): SearchRow => [`stop:${s.id}`, s.name, 'mountains', 'On the climb', s.text]), // prettier-ignore
+  ...MOUNTAIN_MAKINGS.map((m): SearchRow => [`make:${m.id}`, m.name, 'mountains', 'How mountains are made', m.text]), // prettier-ignore
+];
+
 /** Each category's sign (docs/learning-hub.md → Design). */
 export const MODULE_ICON: Record<LearnModuleId, LucideIcon> = {
   'sub-science': Atom,
@@ -112,6 +124,7 @@ export const MODULE_ICON: Record<LearnModuleId, LucideIcon> = {
   globe: Globe,
   earth: Earth,
   ocean: Anchor,
+  mountains: MountainSnow,
   countries: BookOpen,
   flags: FlagIcon,
   atlas: Mountain,
@@ -216,6 +229,7 @@ export function LearnSearch({
   const { categories } = useKit();
   const solar = categories.some((c) => c.id === 'solar' && c.on);
   const ocean = categories.some((c) => c.id === 'ocean' && c.on);
+  const mountains = categories.some((c) => c.id === 'mountains' && c.on);
   const rows = React.useMemo(() => {
     const names = new Map(categories.filter((c) => c.on && c.group === 'subjects').map((c) => [c.id, c.label])); // prettier-ignore
     const lessons = [...(taught?.reads ?? []), ...(taught?.facts ?? [])];
@@ -224,9 +238,10 @@ export function LearnSearch({
       ...lessons.flatMap((x): SearchRow[] => names.has(x.subject) ? [[x.id, x.title, 'src' in x ? 'subfact' : 'read', names.get(x.subject)!, 'src' in x ? x.text : x.lead]] : []), // prettier-ignore
       ...(solar ? SOLAR_ROWS : []),
       ...(ocean ? OCEAN_ROWS : []),
+      ...(mountains ? MOUNTAIN_ROWS : []),
       ...(loaded ?? []),
     ];
-  }, [categories, solar, ocean, loaded, taught]);
+  }, [categories, solar, ocean, mountains, loaded, taught]);
   const hits = React.useMemo<Hit[]>(() => {
     const places = found?.hits ?? [];
     const things = onThing ? findThings(rows, slow) : [];
@@ -450,7 +465,10 @@ function HitRow({ hit }: { hit: Hit }) {
                 ? `Reading, ${kind}`
                 : shelf === 'subfact'
                   ? `Fact, ${kind}`
-                  : shelf === 'solar' || shelf === 'ocean' || shelf === 'subject'
+                  : shelf === 'solar' ||
+                      shelf === 'ocean' ||
+                      shelf === 'mountains' ||
+                      shelf === 'subject'
                     ? kind
                     : (LEARN_KINDS[shelf][kind]?.[0] ?? '')
           }

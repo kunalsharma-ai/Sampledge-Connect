@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { Clock, Play, RotateCcw, Trash2 } from 'lucide-react';
-import { HUB_GAME_BY_ID, type UnfinishedGame } from '@sampledge/contracts';
+import { HUB_GAME_BY_ID, sectionOfGame, type UnfinishedGame } from '@sampledge/contracts';
 import { Button, cn, useToast } from '@sampledge/ui';
 import { lastPlayed, useGamesApi, useUnfinishedGames } from '@/lib/games-hub';
 import { ConfirmDialog } from './confirm-dialog';
@@ -24,6 +24,7 @@ export function ContinuePlaying({
   onResume,
   onStarted,
   game,
+  section,
   title = 'Continue playing',
 }: {
   onResume: (x: UnfinishedGame) => void;
@@ -31,6 +32,8 @@ export function ContinuePlaying({
   onStarted: (x: UnfinishedGame) => void;
   /** Only this game's sessions (game detail). */
   game?: string;
+  /** Only games of this division of the Gaming Center. */
+  section?: 'games' | 'brain';
   title?: string;
 }) {
   const { list, error, reload, setList } = useUnfinishedGames();
@@ -38,7 +41,9 @@ export function ContinuePlaying({
   const { toast } = useToast();
   const [restart, setRestart] = React.useState<UnfinishedGame | null>(null);
   const [end, setEnd] = React.useState<UnfinishedGame | null>(null);
-  const rows = (list ?? []).filter((x) => !game || x.game === game);
+  const rows = (list ?? []).filter(
+    (x) => (!game || x.game === game) && (!section || sectionOfGame(x.game) === section),
+  );
   if (error && !list)
     return (
       <div className="rounded-2xl border border-danger/40 bg-danger/10 p-4 text-body text-danger">

@@ -1,5 +1,7 @@
 # Ranks, streak titles and achievements
 
+> The 16 puzzles count for the Brain Arena rank, not for Games ([Gaming Center](gaming-center.md)).
+
 Three separate things. None can be bought with SampCoins, and none is worked out from a SampCoin balance.
 
 | What             | Moves with                               | Goes down?            | SampCoins       |

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import {
+  BRAIN_SECTION,
   DEFAULT_STREAK_PREFS,
   OVERALL,
   SAM_TERMS_VERSION,
@@ -196,8 +197,8 @@ export class RankingScores {
           : inSkill
             ? { $in: inSkill }
             : q.board === 'brain'
-              ? { $regex: /^brain-/ }
-              : { $not: /^brain-/ };
+              ? { $regex: BRAIN_SECTION }
+              : { $not: BRAIN_SECTION };
         const best = q.board === 'brain' && q.game;
         const rows = await this.db
           .for(tenantId)

@@ -592,7 +592,7 @@ function GameTable({ s }: { s: SectionStats }) {
 
 // ─── Achievements, Streaks ───────────────────────────────────────────────────
 
-function Badges({ p }: { p: MyGamingProfile }) {
+export function Badges({ p }: { p: MyGamingProfile }) {
   const earned = p.achievements.filter((a) => a.earnedAt).length;
   return (
     <>
@@ -645,7 +645,14 @@ function Streaks() {
 
 // ─── Leaderboards ────────────────────────────────────────────────────────────
 
-function Boards({ p }: { p: MyGamingProfile }) {
+export function Boards({
+  p,
+  start = 'overall',
+}: {
+  p: MyGamingProfile;
+  /** The board to open with. */
+  start?: PlayerBoardId;
+}) {
   const api = useGamesApi();
   const finder = useFinder();
   const rated = [...p.games.games, ...p.brain.games].filter((g) => g.rating !== null);
@@ -654,7 +661,7 @@ function Boards({ p }: { p: MyGamingProfile }) {
       ((b.id !== 'games' && b.id !== 'brain') || p.sections.includes(b.id)) &&
       (b.id !== 'game' || rated.length),
   );
-  const [board, setBoard] = React.useState<PlayerBoardId>('overall');
+  const [board, setBoard] = React.useState<PlayerBoardId>(start);
   const [game, setGame] = React.useState(rated[0]?.game ?? '');
   const [data, setData] = React.useState<PlayerBoard | null>(null);
   const [error, setError] = React.useState<string | null>(null);

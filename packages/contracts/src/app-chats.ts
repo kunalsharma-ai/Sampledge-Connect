@@ -10,7 +10,7 @@ export interface AppChatRef {
   kind: string;
   /** The app this chat belongs to; absent = SampConnect only. */
   app?: PartnerProduct | null;
-  /** Direct chats: the apps both people use. */
+  /** Direct chats: the apps both people have an account in. */
   sharedApps?: readonly PartnerProduct[];
 }
 
@@ -67,18 +67,22 @@ export const chatSideSound = (side: ChatSide): string =>
 
 export interface SideChat {
   app?: PartnerProduct | null;
+  sharedApps?: readonly PartnerProduct[];
   unread: number;
   lastMessageAt: string | null;
 }
 
 /**
  * Which of a person's chats a tap on their row opens: one with something unread (the newest), else the side it was left
- * on, else the newest.
+ * on, else the newest. An empty chat of an app the two don't share is never opened: nobody can write there.
  */
 export function pickSideChat<T extends SideChat>(
-  chats: readonly T[],
+  all: readonly T[],
   left: AppChatSide | null,
 ): T | null {
+  const chats = all.filter(
+    (c) => !c.app || c.lastMessageAt || !c.sharedApps || c.sharedApps.includes(c.app),
+  );
   const newest = (xs: readonly T[]) =>
     xs.reduce<T | null>(
       (best, x) => (!best || (x.lastMessageAt ?? '') > (best.lastMessageAt ?? '') ? x : best),

@@ -95,6 +95,7 @@ async function challenge(a: Page, b: Page, game = 'tictactoe') {
   const name = `Comet ${randomUUID().slice(0, 6)}`;
   await call(b, 'PUT', '/v1/games/me/name', { name });
   await Promise.all([games(a), games(b)]);
+  await a.getByTestId('open-arena').click();
   await a.getByTestId('player-search').fill(name);
   await a
     .getByTestId('online-player')

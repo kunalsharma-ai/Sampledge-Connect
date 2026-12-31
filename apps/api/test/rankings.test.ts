@@ -250,13 +250,15 @@ describe('a board', () => {
   });
 
   it('Games and Brain Arena each have their own, also per game', async () => {
-    await score(net, ana.user.userId, 'sudoku', 30);
+    await score(net, ana.user.userId, 'snake', 30);
     await score(net, ana.user.userId, 'brain-typing', 10);
     await score(net, ben.user.userId, 'brain-typing', 40);
     await score(net, ben.user.userId, 'brain-typing', 25);
+    // The puzzles are Brain Arena's (docs/gaming-center.md).
+    await score(net, ana.user.userId, 'sudoku', 5);
     await fresh();
     expect((await board(ana, 'board=games')).rows.map((r) => r.score)).toEqual([30]);
-    expect((await board(ana, 'board=brain')).rows.map((r) => r.score)).toEqual([65, 10]);
+    expect((await board(ana, 'board=brain')).rows.map((r) => r.score)).toEqual([65, 15]);
     // One arena game: the best score.
     const one = await board(ana, 'board=brain&game=brain-typing');
     expect(one.rows.map((r) => r.score)).toEqual([40, 10]);

@@ -1,3 +1,9 @@
+# Progress: an app in the chat switch only when both have an account (branch claude/project-thread-os4e4x)
+
+Done: server, web and phone offer and take an app only when both people have an active account in it. Kunal 2026-12-31;
+replaces "every app the other person uses" of 2026-12-28. Docs: app-chats.md. Tests: api/test/app-chats.test.ts,
+mobile appChats.test.ts. Pending: deploy.
+
 # Progress: Daily News, more of it (branch claude/project-thread-m7pypi)
 
 Done, web (full app and panels): 7 days instead of 24 hours, the last day on top and "Earlier this week" below; stories in other

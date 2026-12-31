@@ -1,5 +1,7 @@
 # My Gaming Profile
 
+> The card on top of Your Games and Brain Arena: [Gaming Center → The card](gaming-center.md#the-card).
+
 One page per person for everything about their games: who they are as a player, both ranks, SampCoins, streak,
 achievements, leaderboards, history and statistics. Opened from Games and from Brain Arena, the same in the full app, in
 SampConnect inside a panel and in the phone app.

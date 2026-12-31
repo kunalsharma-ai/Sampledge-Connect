@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import type { AvatarSpec } from './avatar.js';
-import { brainGame } from './brain-registry.js';
+
 import { DEFAULT_RATING, skillTierFor, type SkillTier } from './game-competition.js';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { DIFFICULTIES, type Difficulty } from './games-solo.js';
@@ -521,9 +521,6 @@ export function moveTextProblem(move: unknown): string | null {
     }
   return null;
 }
-
-/** The section of the app a game belongs to. */
-export const sectionOfGame = (id: string): 'games' | 'brain' => (brainGame(id) ? 'brain' : 'games');
 
 // ---------------------------------------------------------------- rated or not
 

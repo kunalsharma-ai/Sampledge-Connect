@@ -13,8 +13,7 @@ import {
 } from 'lucide-react';
 import {
   BRAIN_CATEGORIES,
-  BRAIN_GAMES,
-  HUB_GAMES,
+  DIVISION_GAMES,
   LEAGUE_UP,
   RANKING_INFO,
   RANKING_LEAGUES,
@@ -253,8 +252,8 @@ function Pills<T extends string>({
 
 const byTitle = <T extends { title: string }>(l: readonly T[]) =>
   [...l].sort((a, b) => a.title.localeCompare(b.title));
-const GAME_LIST = byTitle(HUB_GAMES);
-const BRAIN_LIST = byTitle(BRAIN_GAMES);
+const GAME_LIST = byTitle(DIVISION_GAMES.games);
+const BRAIN_LIST = byTitle(DIVISION_GAMES.brain);
 const SKILLS = BRAIN_CATEGORIES.filter((c) => c.id !== 'battles');
 const select =
   'h-10 min-w-0 max-w-full flex-1 basis-40 rounded-xl border border-border bg-surface px-3 text-label text-text sm:flex-none';

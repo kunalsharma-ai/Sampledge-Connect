@@ -284,13 +284,3 @@ export function WatchedBy({ roomId }: { roomId: string }) {
     </div>
   );
 }
-
-export function WatchListDialog({ section, onClose }: { section: Section; onClose: () => void }) {
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title="Watch live" className="w-[min(620px,calc(100vw-2rem))]">
-        <WatchList section={section} />
-      </DialogContent>
-    </Dialog>
-  );
-}

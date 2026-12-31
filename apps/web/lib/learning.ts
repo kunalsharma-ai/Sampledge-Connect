@@ -115,7 +115,7 @@ export const loadFacts = once(() => get<LearnFact[]>('/learn/data/facts.json'));
 export type SearchRow = [
   string,
   string,
-  LearnShelf | 'topic' | 'solar' | 'ocean' | 'subject' | 'read' | 'subfact',
+  LearnShelf | 'topic' | 'solar' | 'ocean' | 'mountains' | 'subject' | 'read' | 'subfact',
   string,
   string,
 ];

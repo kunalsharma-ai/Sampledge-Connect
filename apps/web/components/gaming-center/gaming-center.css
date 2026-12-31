@@ -1,0 +1,29 @@
+/* The Gaming Center (docs/gaming-center.md). Only transform and opacity move; reduced motion is
+   handled globally. */
+.sc-division[data-on][data-division='games'] {
+  background: linear-gradient(120deg, #4338ca, #7c3aed 55%, #be185d);
+}
+.sc-division[data-on][data-division='brain'] {
+  background: linear-gradient(120deg, #0f766e, #0369a1 55%, #4338ca);
+}
+.sc-division[data-on]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.22), transparent);
+  transform: translateX(-120%);
+  animation: sc-division-sheen 900ms 120ms ease-out both;
+  pointer-events: none;
+}
+@keyframes sc-division-sheen {
+  to {
+    transform: translateX(320%);
+  }
+}
+
+/* A shelf of cards far down is only laid out when it comes near. */
+.sc-center-more {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 900px;
+}

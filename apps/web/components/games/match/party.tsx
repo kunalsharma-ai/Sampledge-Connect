@@ -606,16 +606,6 @@ function InviteDialog({
   );
 }
 
-export function PartyDialog({ section, onClose }: { section: Section; onClose: () => void }) {
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title="Gaming Party" className="w-[min(680px,calc(100vw-2rem))]">
-        <PartyPanel section={section} />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 // ---------------------------------------------------------------- wherever you are in the app
 
 const corner =

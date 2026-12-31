@@ -295,6 +295,7 @@ import {
   withNetworkSection,
   navEntryOf,
   tabsOf,
+  withGamingCenter,
   type ModuleDef,
   type ModuleId,
   applySections,
@@ -605,18 +606,20 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const threadsOn = featureUsable(myEntitlements, 'messaging.threads');
   const orgModules = React.useMemo(
     () =>
-      applySections(
-        MODULES.filter(
-          (m) =>
-            (!m.platformOnly || !!platformRole) &&
-            canSee(m) &&
-            !(workplace && (PERSONAL_MODULES.has(m.id) || sideOf(m.id) === 'social')) &&
-            (!communicationOnly || COMMUNICATION_MODULES.has(m.id)) &&
-            (!m.complianceOnly || !!complianceMe) &&
-            (!m.business || business.modules.includes(m.business)) &&
-            (m.id !== 'business-access' || business.enabled),
+      withGamingCenter(
+        applySections(
+          MODULES.filter(
+            (m) =>
+              (!m.platformOnly || !!platformRole) &&
+              canSee(m) &&
+              !(workplace && (PERSONAL_MODULES.has(m.id) || sideOf(m.id) === 'social')) &&
+              (!communicationOnly || COMMUNICATION_MODULES.has(m.id)) &&
+              (!m.complianceOnly || !!complianceMe) &&
+              (!m.business || business.modules.includes(m.business)) &&
+              (m.id !== 'business-access' || business.enabled),
+          ),
+          myEntitlements,
         ),
-        myEntitlements,
       ),
     [platformRole, canSee, complianceMe, business, myEntitlements, workplace, communicationOnly],
   );
@@ -624,9 +627,14 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const section = useNetworkSection();
   const networkModules = React.useMemo(
     () =>
-      connectSections
-        ? withNetworkSection(connectModules(connectSections), section)
-        : withNetworkSection(applySections(NETWORK_MODULES, myEntitlements), section),
+      withGamingCenter(
+        withNetworkSection(
+          connectSections
+            ? connectModules(connectSections)
+            : applySections(NETWORK_MODULES, myEntitlements),
+          section,
+        ),
+      ),
     [myEntitlements, connectSections, section],
   );
   const navModules = network ? networkModules : orgModules;
@@ -661,7 +669,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     };
   }, [network, view.dual, getAccessToken, linkNetwork]);
   /** The menu: the same in both accounts. The network account shows the work account's menu. */
-  const menuModules = React.useMemo<ModuleDef[]>(() => {
+  const plainMenu = React.useMemo<ModuleDef[]>(() => {
     if (network && !view.dual) return networkModules;
     if (!network) return withNetworkSection(unifiedMenu(orgModules, networkAllowed), section);
     const ids = workAccount?.menu;
@@ -692,6 +700,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     workAccount?.menu,
     myEntitlements,
   ]);
+  const menuModules = React.useMemo(() => withGamingCenter(plainMenu), [plainMenu]);
   // A link or event can still ask for an owner-only screen: send everyone else Home.
   const replaceNextPlace = React.useRef(false);
   const mountedAt = React.useRef(Date.now());
@@ -877,7 +886,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const foundSides = useChatSides(active, here, me, view.dual);
   const sides = connect ? null : foundSides;
   const t = useT();
-  // The app switch of a direct chat: a separate chat in each Samp app the other person uses (docs/app-chats.md).
+  // The app switch of a direct chat: a separate chat in each Samp app you both have an account in (docs/app-chats.md).
   const dock = useAppDock(active, sides, here, me, conversations, unread);
   // Opened inside a Samp app (SampForce's panel), every chat is that app's: it takes the app's colours, the same as its
   // side of the switch in the full SampConnect (docs/app-chats.md), so the two look like one chat.
@@ -2299,7 +2308,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const dmOther = active?.kind === 'dm' ? (active.memberIds.find((id) => id !== me) ?? null) : null;
   const blockedDm = !!dmOther && blockedIds.has(dmOther);
   const disabledDm = useAccountStatus(dmOther)?.status === 'disabled';
-  // An app chat stays to read once the other person left that app (the server refuses new messages too).
+  // An app chat stays to read once one of you is not in that app (the server refuses new messages too).
   const leftApp =
     active?.app && active.sharedApps && !active.sharedApps.includes(active.app) ? active.app : null;
   const readOnly = active
@@ -2540,6 +2549,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
     else setGameRoomId(roomId);
     setModule(brain ? 'brain' : 'games');
   };
+  /** From one half of the Gaming Center to the other (docs/gaming-center.md). */
+  const divisionTo = (to: 'games' | 'brain') =>
+    navModules.some((m) => m.id === to && !m.locked) ? () => selectModule(to) : undefined;
   /** Games and Brain Arena in your other account: more people to play with. */
   const gamesAccount = (at: 'games' | 'brain') =>
     network && !view.dual
@@ -2920,6 +2932,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             openRoomId={brainRoomId}
                             onRoomOpened={clearBrainRoom}
                             otherAccount={gamesAccount('brain')}
+                            onDivision={divisionTo('games')}
                           />
                         ) : module === 'games' ? (
                           <GamesHubScreen
@@ -2932,6 +2945,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             isOwner={isOwner}
                             onOpenChat={openConversation}
                             otherAccount={gamesAccount('games')}
+                            onDivision={divisionTo('brain')}
                           />
                         ) : module === 'communities' && network ? (
                           <CommunitiesScreen onOpenConversation={openConversation} />
@@ -3991,7 +4005,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                               ? 'This conversation is archived.'
                                               : leftApp
                                                 ? t(
-                                                    '{name} is not in {app} any more, so a message can’t reach them there. You can read this chat, and write in SampConnect.',
+                                                    'You and {name} are not both in {app}, so nobody can write here. You can read this chat, and write in SampConnect.',
                                                     {
                                                       name: personName.split(' ')[0] ?? '',
                                                       app: sideName(leftApp),
@@ -4991,7 +5005,7 @@ function DmSubtitle({
 }: {
   userId: string | undefined;
   directory: Map<string, DirectoryEntry>;
-  /** The Samp apps you can write to them in (docs/app-chats.md). */
+  /** The Samp apps you both have an account in (docs/app-chats.md). */
   apps?: readonly PartnerProduct[];
 }) {
   const t = useT();
@@ -5000,7 +5014,9 @@ function DmSubtitle({
   const custom = u?.userStatus?.text
     ? `${u.userStatus.emoji ?? ''} ${u.userStatus.text}`.trim()
     : null;
-  const works = apps?.length ? t('uses {apps}', { apps: apps.map(sideName).join(', ') }) : null;
+  const works = apps?.length
+    ? t('with you in {apps}', { apps: apps.map(sideName).join(', ') })
+    : null;
   const text =
     [custom, line || (works ? u?.title : null), works].filter(Boolean).join(' · ') ||
     u?.title ||

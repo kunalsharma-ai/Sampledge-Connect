@@ -3,7 +3,7 @@
  * Player ID that never changes, and the boards by verified results.
  */
 import { z } from 'zod';
-import type { GameOutcomeKind } from './game-stats.js';
+import { winRuns, type GameOutcomeKind } from './game-stats.js';
 import type { HubMode, MyGames } from './games-hub.js';
 import { GAMER_NAME_MAX, cleanGamerName, gamerNameKey, gamerNameProblem } from './games-hub.js';
 import type { PlayerAvatar, PlayerState } from './games-match.js';
@@ -149,7 +149,44 @@ export interface PlayerCardView {
 
 // ─── the profile ─────────────────────────────────────────────────────────────
 
+/** Finished matches against people. Rounds alone or against the computer are not in here. */
+export interface PeopleRecord {
+  played: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  /** In percent of those with a winner; null until there is one. */
+  winRate: number | null;
+  lossRate: number | null;
+  /** Matches won in a row, now and at best. */
+  run: number;
+  bestRun: number;
+  /** The last five, newest first. */
+  form: GameOutcomeKind[];
+}
+/** From match results, newest first. */
+export function peopleRecord(outcomes: readonly GameOutcomeKind[]): PeopleRecord {
+  const done = outcomes.filter((o) => o !== 'left');
+  const n = (k: GameOutcomeKind) => done.filter((o) => o === k).length;
+  const [wins, losses, draws] = [n('win'), n('loss'), n('draw')];
+  const runs = winRuns([...done].reverse());
+  const winRate = wins + losses ? Math.round((wins / (wins + losses)) * 100) : null;
+  return {
+    played: done.length,
+    wins,
+    losses,
+    draws,
+    winRate,
+    lossRate: winRate === null ? null : 100 - winRate,
+    run: runs.current,
+    bestRun: runs.best,
+    form: done.slice(0, 5),
+  };
+}
+
 export interface SectionStats {
+  /** Only matches against people: what the gaming card shows as wins, defeats and rates. */
+  people: PeopleRecord;
   /** Finished games. */
   played: number;
   wins: number;
@@ -175,6 +212,8 @@ export interface SectionStats {
   }[];
 }
 export interface MyGamingProfile {
+  /** Your own name and photo, for your eyes: others see only `card`. */
+  self: { name: string; photo: string | null };
   card: PlayerCardView;
   prefs: PlayerCardPrefs;
   name: GamingNameState;
@@ -182,6 +221,8 @@ export interface MyGamingProfile {
   ranks: MyRanks;
   games: SectionStats;
   brain: SectionStats;
+  /** Days with a Brain Arena round: in a row now, and in all. */
+  practice: { streak: number; days: number };
   /** Matches against other players. */
   people: { played: number; wins: number; losses: number; draws: number; winRate: number | null };
   cups: { gold: number; silver: number; bronze: number };
