@@ -389,3 +389,30 @@ test('achievements, performance and leaderboards belong to the half that is open
   await expect(a.getByTestId('achievement-games-wins')).toHaveCount(0);
   await close([a, b]);
 });
+
+test('a new game: two play the same round, and both end with one result', async ({
+  browser,
+  isMobile,
+}) => {
+  const [a, b] = await two(browser, isMobile);
+  await challenge(a, b, 'timing');
+  await b.getByTestId('challenge-accept').click();
+  await playing(a, b);
+  const out = async (p: Page) => {
+    const board = p.getByTestId('canvas-board-timing');
+    await board.waitFor();
+    // Look and sound sit below, so nothing lies over the picture.
+    await expect(board.locator('.gb-pad').getByLabel('Look and sound')).toBeVisible();
+    await expect(board.locator('.gb-stage button')).toHaveCount(0);
+    const stop = board.getByRole('button', { name: 'Stop the hand' });
+    for (let i = 0; i < 80 && !(await p.getByTestId('match-after').isVisible()); i++)
+      await stop.click({ timeout: 700 }).catch(() => undefined);
+    await p.getByTestId('match-after').waitFor({ timeout: 30_000 });
+  };
+  await Promise.all([out(a), out(b)]);
+  const won = async (p: Page) => p.getByText('You won!').isVisible();
+  const [x, y] = [await won(a), await won(b)];
+  expect(x && y).toBe(false);
+  if (!x && !y) for (const p of [a, b]) await expect(p.getByText(/draw/i).first()).toBeVisible();
+  await close([a, b]);
+});

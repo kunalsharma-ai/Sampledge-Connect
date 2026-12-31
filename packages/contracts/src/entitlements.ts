@@ -1774,6 +1774,14 @@ export interface PlanBlockDetails {
   upgradeBy: 'me' | 'owner' | null;
 }
 
+/**
+ * Looks (icons, themes, backgrounds, avatars, text designs) are for everybody: no plan locks or limits
+ * them (Kunal, 31 December 2026). The emergency switch, a rollout and a rule the console or a workspace
+ * sets for its own people still count.
+ */
+export const inEveryPlan = (f: Pick<FeatureDefinition, 'category' | 'builtIn'>): boolean =>
+  f.builtIn && f.category === 'personalisation';
+
 export function isPlanBlock(details: unknown): details is PlanBlockDetails {
   return (
     !!details && typeof details === 'object' && (details as { reason?: unknown }).reason === 'plan'

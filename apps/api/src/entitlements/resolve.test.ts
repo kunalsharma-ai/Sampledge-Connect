@@ -139,12 +139,20 @@ describe('entitlement rules', () => {
   });
 
   it('choice lists: plans set them, owners intersect', () => {
-    const r = resolveFeature(get('personalisation.app_icons'), {
+    const r = resolveFeature(get('games.library'), {
       ...none,
-      plan: { 'personalisation.app_icons': { allow: ['classic', 'colour'] } },
-      workspace: [{ 'personalisation.app_icons': { allow: ['classic', 'premium'] } }],
+      plan: { 'games.library': { allow: ['chess', 'ludo'] } },
+      workspace: [{ 'games.library': { allow: ['chess', 'carrom'] } }],
     });
-    expect(r.allow).toEqual(['classic']);
+    expect(r.allow).toEqual(['chess']);
+  });
+
+  it('looks are in every plan, but a rule for one workspace still counts', () => {
+    const icons = get('personalisation.app_icons');
+    const plan = { 'personalisation.app_icons': { access: 'locked', allow: ['classic'] } };
+    expect(resolveFeature(icons, { ...none, plan })).toMatchObject({ access: 'on', allow: null });
+    const off = { 'personalisation.app_icons': { access: 'off' } };
+    expect(resolveFeature(icons, { ...none, plan, platform: [off] }).access).toBe('off');
   });
 
   it('switching a feature off everywhere wins over any plan', () => {

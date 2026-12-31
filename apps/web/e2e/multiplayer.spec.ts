@@ -500,9 +500,12 @@ for (const section of ['games', 'brain'] as const)
     await expect(page.getByText(/\w+ \w+ \d{4}/).first()).toBeVisible();
     await expect(page.getByText('Bo Demo')).toHaveCount(0);
     await page.getByRole('button', { name: 'Play now' }).click();
-    await expect(
-      section === 'brain' ? a.getByTestId('brain-play') : a.getByTestId('game-detail'),
-    ).toBeVisible();
+    // Brain Arena's cup is one of its own games one week and a puzzle another.
+    const opened =
+      section === 'brain'
+        ? a.getByTestId('brain-play').or(a.getByTestId('game-detail'))
+        : a.getByTestId('game-detail');
+    await expect(opened).toBeVisible();
     await Promise.all([a, b].map((p) => p.context().close()));
   });
 
@@ -780,8 +783,11 @@ test('game cards lean towards the mouse, and stay still with calm movement', asy
   await a.goto('/app?s=games');
   const card = a.locator('[data-testid^="game-tile-"]').first();
   const lean = () => card.evaluate((x: HTMLElement) => x.style.getPropertyValue('--lx'));
-  await card.hover({ position: { x: 20, y: 60 } });
-  await expect.poll(lean).toMatch(/^-0\.[34]/);
+  // Again when the page above the card was still loading, or closing the policy took the mouse away.
+  await expect(async () => {
+    await card.hover({ position: { x: 20, y: 60 } });
+    expect(await lean()).toMatch(/^-0\.[34]/);
+  }).toPass({ timeout: 20_000 });
   await a.evaluate(() => (document.documentElement.dataset.motion = 'reduced'));
   await a.mouse.move(2, 2);
   await expect.poll(lean).toBe('');

@@ -119,7 +119,7 @@ function GameHeader({
 }) {
   return (
     <div
-      className="flex items-center gap-3 rounded-2xl px-4 py-3 text-white shadow-md"
+      className="flex items-center gap-3 rounded-2xl px-4 py-3 text-white shadow-md max-sm:gap-1.5 max-sm:px-2.5"
       style={{ background: `linear-gradient(120deg, ${game.colors[0]}, ${game.colors[1]})` }}
     >
       <Button
@@ -131,9 +131,9 @@ function GameHeader({
       >
         <ArrowLeft />
       </Button>
-      <div className="text-3xl">{game.emoji}</div>
+      <div className={cn('text-3xl', right && 'max-sm:hidden')}>{game.emoji}</div>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-title font-bold">{game.title}</div>
+        <div className="text-title font-medium max-sm:text-label sm:truncate">{game.title}</div>
         <div className="truncate text-meta opacity-90">{sub}</div>
       </div>
       {right}
@@ -605,7 +605,7 @@ export function SoloRunner({
         onBack={() => void quit()}
         right={
           !result ? (
-            <div className="flex gap-1">
+            <div className="flex gap-1 max-sm:gap-0">
               {keys.buttons}
               <Button
                 size="icon-sm"
@@ -629,10 +629,11 @@ export function SoloRunner({
                   <RotateCcw />
                 </Button>
               ) : null}
+              {/* On a phone the arrow on the left does this, so the name of the game has room. */}
               <Button
                 size="icon-sm"
                 variant="ghost"
-                className="text-white hover:bg-white/20 hover:text-white"
+                className="text-white hover:bg-white/20 hover:text-white max-sm:hidden"
                 aria-label="Exit"
                 onClick={() => void quit()}
               >

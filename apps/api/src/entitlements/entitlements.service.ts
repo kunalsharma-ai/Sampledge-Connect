@@ -167,10 +167,13 @@ export class EntitlementsService {
   }
 
   /** Every feature's effective rule for this person (cached 30 seconds). */
-  async rules(ctx: Pick<TenantContext, 'tenantId' | 'userId' | 'role'>) {
+  async rules(ctx: Pick<TenantContext, 'tenantId' | 'userId' | 'role' | 'context'>) {
     const ver = await this.version();
-    const key = rulesKey(ver, ctx.tenantId, ctx.userId);
-    const hit = await this.cachedRules(ctx.tenantId, ctx.userId, ver);
+    // Somebody's own account, opened inside a panel: the same person has other rules outside it.
+    const inPanel = ctx.context === 'panel';
+    const who = inPanel ? `${ctx.userId}:panel` : ctx.userId;
+    const key = rulesKey(ver, ctx.tenantId, who);
+    const hit = await this.cachedRules(ctx.tenantId, who, ver);
     if (hit) return hit;
     const src = await this.planFor(ctx.tenantId, ctx.userId);
     const t = this.db.for(ctx.tenantId);
@@ -219,17 +222,19 @@ export class EntitlementsService {
           r.access = 'locked';
           r.reason = 'plan';
         }
-    // Members of MADP's panels have a fixed set of features and no plans: the rest, calls first of
-    // all, is hidden in the app and refused on the server (docs/panel-network.md).
+    // Members of MADP's panels, and everybody inside a panel, have a fixed set of features and no
+    // plans: the rest, calls first of all, is hidden in the app and refused on the server
+    // (docs/panel-network.md).
     if (await this.network.isNetwork(ctx.tenantId)) {
-      const panel = (
-        await t.network_profiles.findOne({ userId: ctx.userId }, { projection: { panel: 1 } })
-      )?.panel;
+      const panel =
+        inPanel ||
+        !!(await t.network_profiles.findOne({ userId: ctx.userId }, { projection: { panel: 1 } }))
+          ?.panel;
       for (const [k, r] of Object.entries(panel ? rules : {}))
         Object.assign(
           r,
           PANEL_FEATURES.has(k)
-            ? { access: 'on', hidden: false, limits: [] }
+            ? { access: 'on', reason: null, hidden: false, limits: [], allow: null }
             : { access: 'off', hidden: true },
         );
     }

@@ -1,5 +1,6 @@
 import {
   FeatureRuleSchema,
+  inEveryPlan,
   type FeatureAccess,
   type FeatureDefinition,
   type FeatureLimit,
@@ -99,7 +100,7 @@ const sameLimit = (a: FeatureLimit, b: FeatureLimit) =>
   (a.days ?? null) === (b.days ?? null);
 
 export function resolveFeature(f: CatalogueEntry, layers: RuleLayers): EffectiveRule {
-  const planRule = layers.plan ? readRule(layers.plan[f.key]) : null;
+  const planRule = layers.plan && !inEveryPlan(f) ? readRule(layers.plan[f.key]) : null;
   // A feature no plan rule mentions gets its default: Business is off (docs/business.md), and
   // the console can change any feature's default (docs/feature-control.md).
   let access: FeatureAccess = planRule?.access ?? f.defaultAccess ?? 'on';

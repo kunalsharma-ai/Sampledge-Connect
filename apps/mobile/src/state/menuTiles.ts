@@ -8,6 +8,7 @@ import {
   sectionState,
   type BusinessModuleKey,
   type IconEntry,
+  GAMING_CENTER,
 } from '@sampledge/contracts';
 import type { SectionId } from '@sampledge/design-tokens';
 import type { Href } from 'expo-router';
@@ -346,18 +347,12 @@ export function useMenuTiles(side: MenuSide): { tiles: MenuTile[]; canArrange: b
         ]
       : []),
     {
+      // Your Games and Brain Arena, one entry as in the web's menu (docs/gaming-center.md).
       key: 'games',
-      title: 'Games',
+      title: GAMING_CENTER,
       icon: 'game-controller',
       section: 'communities',
       href: '/games' as Href,
-    },
-    {
-      key: 'brain',
-      title: 'Brain Arena',
-      icon: 'bulb',
-      section: 'communities',
-      href: '/brain' as Href,
     },
     // My Library (docs/learning-hub.md → Two hubs).
     {

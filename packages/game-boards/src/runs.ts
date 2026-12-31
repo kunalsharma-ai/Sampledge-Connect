@@ -20,7 +20,7 @@ import type { GameView, GameViewOptions } from './three/index.js';
 const CSS = `
 .gb-run{aspect-ratio:auto!important;height:clamp(340px,96vw,520px);background:#05070f}
 .gb-run>div:first-child{position:absolute;inset:0}
-.gb-hud{position:absolute;left:0;right:0;top:0;padding:8px;display:flex;flex-direction:column;gap:6px;color:#fff;font-weight:700;font-size:13px;pointer-events:none}
+.gb-hud{position:absolute;left:0;right:0;top:0;padding:8px;display:flex;flex-direction:column;gap:6px;color:#fff;font-weight:500;font-size:13px;pointer-events:none}
 .gb-hud>div{display:flex;justify-content:space-between;gap:6px}
 .gb-hud span{padding:4px 10px;border-radius:11px;background:rgba(0,0,0,.5);font-variant-numeric:tabular-nums}
 .gb-hud .ask{align-self:center;text-align:center;font-size:16px;padding:7px 14px}

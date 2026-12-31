@@ -295,7 +295,8 @@ export type MinutesChangedEvent = z.infer<typeof MinutesChangedEventSchema>;
 // ---------- chat export ----------
 
 /**
- * Who may export a conversation (Administration › Minutes and export). Guests never can.
+ * Who may export a conversation (Administration › Minutes and export). Guests of an organization
+ * never can; in the SampConnect Network everybody is a member of their own chats (`network`).
  * `members`: anyone who can read it; `moderators`: conversation owners and moderators plus
  * organization admins; `admins`: organization owners and admins; `off`: nobody.
  */
@@ -315,8 +316,11 @@ export function canExportChat(
   policy: ChatExportPolicy,
   tenantRole: TenantRole,
   conversationRole: ConversationRole | null,
+  /** The chat is in the SampConnect Network, where every account carries the role `guest`. */
+  network = false,
 ): boolean {
-  if (tenantRole === 'guest' || policy === 'off') return false;
+  if (policy === 'off') return false;
+  if (network ? !conversationRole : tenantRole === 'guest') return false;
   const admin = tenantRole === 'owner' || tenantRole === 'admin';
   if (policy === 'admins') return admin;
   if (policy === 'moderators')

@@ -196,7 +196,7 @@ export function ludoBoard(o: {
     die(c, dx + (shake ? Math.sin(time / 24) * 5 : 0), H / 2 - 8 - (shake ? Math.abs(Math.sin(time / 90)) * 30 : 0), shake ? 1 + (Math.floor(time / 60) % 6) : face, shake ? time / 60 : 0); // prettier-ignore
     if (v.last) {
       const words = `${s.names[v.last.seat] ?? ''} ${v.last.text}`.match(/.{1,17}(\s|$)/g) ?? [];
-      words.slice(0, 3).forEach((l, i) => text(c, l.trim(), dx, H / 2 + 46 + i * 17, 13, '#e2e8f0', 'center', 600)); // prettier-ignore
+      words.slice(0, 3).forEach((l, i) => text(c, l.trim(), dx, H / 2 + 46 + i * 17, 13, '#e2e8f0')); // prettier-ignore
     }
     const movable = s.myTurn && v.dice !== null && s.seat !== null && !shake ? ludoMoves(v as LudoState, s.seat, v.dice) : []; // prettier-ignore
     const together = new Map<string, number>();

@@ -88,7 +88,7 @@ const CSS = `
 .gb-live-stage{position:relative;overflow:hidden;border-radius:18px;box-shadow:0 14px 34px rgba(15,23,42,.35);touch-action:none;background:#0f172a;max-width:100%}
 .gb-live-stage canvas{display:block;width:100%;height:100%}
 .gb-live-stage[data-game=puckclash]{cursor:none}
-.gb-live-bar{display:flex;align-items:center;gap:8px;width:100%;font-weight:800;font-size:14px;color:#0f172a;background:#fff;border-radius:14px;padding:7px 12px;box-shadow:0 2px 10px rgba(15,23,42,.12)}
+.gb-live-bar{display:flex;align-items:center;gap:8px;width:100%;font-weight:500;font-size:14px;color:#0f172a;background:#fff;border-radius:14px;padding:7px 12px;box-shadow:0 2px 10px rgba(15,23,42,.12)}
 .gb-live-bar .who{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:7px}
 .gb-live-bar .who span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gb-live-bar .who.r{flex-direction:row-reverse}
@@ -96,25 +96,25 @@ const CSS = `
 .gb-live-bar b{font-size:22px;line-height:1;font-variant-numeric:tabular-nums}
 .gb-live-bar .t{flex:none;font-variant-numeric:tabular-nums;font-size:13px;color:#fff;background:#0f172a;border-radius:9px;padding:5px 9px;min-width:48px;text-align:center}
 .gb-live-bar .t.hot{background:#dc2626}
-.gb-live-say{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;color:#fff;font-weight:800;pointer-events:none;padding:12px;text-shadow:0 2px 10px rgba(2,6,23,.85)}
+.gb-live-say{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;color:#fff;font-weight:500;pointer-events:none;padding:12px;text-shadow:0 2px 10px rgba(2,6,23,.85)}
 .gb-live-say.up{justify-content:flex-start}
 .gb-live-say.dim{background:rgba(2,6,23,.55)}
 .gb-live-say>div{display:flex;flex-direction:column;align-items:center;gap:6px}
 .gb-live-say:not(.dim)>div{background:rgba(2,6,23,.62);border-radius:18px;padding:12px 22px}
 .gb-live-say strong{font-size:clamp(24px,8cqw,46px);line-height:1.1}
-.gb-live-say span{font-size:14px;font-weight:700}
+.gb-live-say span{font-size:14px;font-weight:500}
 .gb-live-say button{pointer-events:auto;margin-top:6px}
 .gb-live-stage{container-type:inline-size}
-.gb-live-hint{font-size:12.5px;font-weight:600;color:#fff;background:rgba(15,23,42,.78);border-radius:999px;padding:5px 14px;text-align:center}
+.gb-live-hint{font-size:12.5px;font-weight:500;color:#fff;background:rgba(15,23,42,.78);border-radius:999px;padding:5px 14px;text-align:center}
 .gb-live-pad{display:none;width:100%;justify-content:space-between;gap:10px}
 .gb-live-pad>div{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
-.gb-live-pad button{min-width:62px;height:54px;border-radius:16px!important;font-size:14px!important;font-weight:800;background:#e2e8f0;color:#0f172a;box-shadow:0 4px 0 #94a3b8;touch-action:none;-webkit-user-select:none;user-select:none}
+.gb-live-pad button{min-width:62px;height:54px;border-radius:16px!important;font-size:14px!important;font-weight:500;background:#e2e8f0;color:#0f172a;box-shadow:0 4px 0 #94a3b8;touch-action:none;-webkit-user-select:none;user-select:none}
 .gb-live-pad .go{height:104px;font-size:24px!important}
 .gb-live-pad .txt{font-size:15px!important}
 .gb-live-pad button.on{transform:translateY(3px);box-shadow:0 1px 0 #94a3b8}
 .gb-live-pad .main{background:#4f46e5;color:#fff;box-shadow:0 4px 0 #312e81}
 .gb-live-pad .hot{background:#ea580c;color:#fff;box-shadow:0 4px 0 #7c2d12}
-.gb-live-list{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 10px;width:100%;background:#fff;color:#0f172a;border-radius:14px;padding:7px 10px;box-shadow:0 2px 10px rgba(15,23,42,.12);font-weight:800;font-size:13px}
+.gb-live-list{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 10px;width:100%;background:#fff;color:#0f172a;border-radius:14px;padding:7px 10px;box-shadow:0 2px 10px rgba(15,23,42,.12);font-weight:500;font-size:13px}
 .gb-live-list ol{display:flex;flex-wrap:wrap;gap:5px;margin:0;padding:0;list-style:none;min-width:0}
 .gb-live-list li{display:flex;align-items:center;gap:5px;max-width:150px;border-radius:999px;background:#eef2f7;padding:3px 9px 3px 5px}
 .gb-live-list li.me{background:#0f172a;color:#fff}
