@@ -95,6 +95,7 @@ describe('section identities', () => {
       'webchat',
       'catalog',
       'orders',
+      'bookings',
       'crm',
       'campaigns',
       'broadcasts',

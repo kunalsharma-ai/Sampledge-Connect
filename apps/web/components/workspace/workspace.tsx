@@ -45,6 +45,7 @@ import {
   ChatbotScreen,
   WebchatScreen,
   CatalogScreen,
+  BookingsScreen,
   OrdersScreen,
   CampaignsScreen,
   TeamStatusScreen,
@@ -596,7 +597,9 @@ function WorkspaceInner({ network }: { network: boolean }) {
   const [inboxFocus, setInboxFocus] = React.useState<string | null>(null);
   const [crmFocus, setCrmFocus] = React.useState<string | null>(null);
   const [orderFocus, setOrderFocus] = React.useState<string | null>(null);
+  const [bookingFocus, setBookingFocus] = React.useState<string | null>(null);
   const clearOrderFocus = React.useCallback(() => setOrderFocus(null), []);
+  const clearBookingFocus = React.useCallback(() => setBookingFocus(null), []);
   // Business → Campaigns opens a broadcast or workflow in its own screen.
   const [broadcastFocus, setBroadcastFocus] = React.useState<string | null>(null);
   const [workflowFocus, setWorkflowFocus] = React.useState<string | null>(null);
@@ -1420,6 +1423,10 @@ function WorkspaceInner({ network }: { network: boolean }) {
         setOrderFocus(n.shopOrderId);
         return setModule('orders');
       }
+      if (n.serviceBookingId) {
+        setBookingFocus(n.serviceBookingId);
+        return setModule('bookings');
+      }
       if (n.crmContactId) setCrmFocus(n.crmContactId);
       return setModule('crm');
     }
@@ -1684,6 +1691,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
         statusId: str('statusId'),
         crmContactId: str('crmContactId'),
         shopOrderId: str('shopOrderId'),
+        serviceBookingId: str('serviceBookingId'),
         inboxConversationId: str('inboxConversationId'),
         calendarEventId: str('calendarEventId'),
         calendarDate: str('calendarDate'),
@@ -3097,6 +3105,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                             focusId={inboxFocus}
                             onFocusHandled={() => setInboxFocus(null)}
                             canShareProducts={business.modules.includes('catalog')}
+                            canShareBookings={business.modules.includes('bookings')}
                             onOpenCrmContact={
                               business.modules.includes('crm')
                                 ? (id) => {
@@ -3116,6 +3125,32 @@ function WorkspaceInner({ network }: { network: boolean }) {
                               setOrderFocus(id);
                               setModule('orders');
                             }}
+                            showBookings={business.modules.includes('bookings')}
+                            onOpenBooking={(id) => {
+                              setBookingFocus(id);
+                              setModule('bookings');
+                            }}
+                          />
+                        ) : module === 'bookings' && navModules.some((m) => m.id === module) ? (
+                          <BookingsScreen
+                            focusId={bookingFocus}
+                            onFocusHandled={clearBookingFocus}
+                            onOpenOrder={
+                              business.modules.includes('orders')
+                                ? (id) => {
+                                    setOrderFocus(id);
+                                    setModule('orders');
+                                  }
+                                : undefined
+                            }
+                            onOpenCrmContact={
+                              business.modules.includes('crm')
+                                ? (id) => {
+                                    setCrmFocus(id);
+                                    setModule('crm');
+                                  }
+                                : undefined
+                            }
                           />
                         ) : module === 'catalog' && navModules.some((m) => m.id === module) ? (
                           <CatalogScreen

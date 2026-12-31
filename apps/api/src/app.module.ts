@@ -9,6 +9,15 @@ import {
   ShopPaymentsController,
 } from './business/shop/shop.controller.js';
 import { OrdersService } from './business/shop/orders.service.js';
+import { CustomersService } from './business/customers.service.js';
+import {
+  BookingsController,
+  MyBookingsController,
+  PublicBookingsController,
+  PublicVisitController,
+} from './business/bookings/bookings.controller.js';
+import { BookingDeskService } from './business/bookings/booking-desk.service.js';
+import { ServiceBookingsService } from './business/bookings/service-bookings.service.js';
 import { ShopService } from './business/shop/shop.service.js';
 import { WebchatService } from './business/support/webchat.service.js';
 import {
@@ -823,6 +832,10 @@ export class AppModule {
         PublicOrderController,
         ShopPaymentsController,
         MyShopController,
+        BookingsController,
+        PublicBookingsController,
+        PublicVisitController,
+        MyBookingsController,
         ChatbotsController,
         LiveSupportController,
         WebchatAdminController,
@@ -1112,6 +1125,9 @@ export class AppModule {
         WebchatService,
         ShopService,
         OrdersService,
+        CustomersService,
+        BookingDeskService,
+        ServiceBookingsService,
         MarketingService,
         MarketingSender,
         AutomationBus,

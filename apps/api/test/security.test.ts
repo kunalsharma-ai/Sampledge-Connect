@@ -47,6 +47,14 @@ const PUBLIC = new Set([
   'POST /v1/shop-orders/:token/pay',
   'POST /v1/shop-orders/:token/check',
   'POST /v1/shop-payments/:gateway/:shopId',
+  // A business's booking page (docs/bookings.md): the same rules as its shop. `:token` is the signed link of one booking.
+  'GET /v1/bookings/:slug',
+  'GET /v1/bookings/:slug/slots',
+  'POST /v1/bookings/:slug',
+  'GET /v1/booking-visits/:token',
+  'GET /v1/booking-visits/:token/slots',
+  'POST /v1/booking-visits/:token/move',
+  'POST /v1/booking-visits/:token/cancel',
   'GET /health/live',
   'GET /health/ready',
   'GET /health/metrics', // METRICS_TOKEN bearer; 404 when unset

@@ -31,7 +31,6 @@ import {
 import { z } from 'zod';
 import { AttachmentsService } from '../../attachments/attachments.service.js';
 import { AuditService } from '../../audit/audit.service.js';
-import { BrandingService } from '../../branding/branding.service.js';
 import { AppError, forbidden, notFound, parse } from '../../common/errors.js';
 import type { TenantContext } from '../../common/tenant-context.js';
 import { APP_CONFIG, type AppConfig } from '../../config/config.js';
@@ -42,6 +41,7 @@ import { RealtimePublisher } from '../../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../../redis/redis.module.js';
 import { withLock } from '../../redis/lock.js';
 import { BusinessAccessService } from '../business-access.service.js';
+import { CustomersService } from '../customers.service.js';
 import { SHOP_PROVIDERS, gatewayClient, type GatewayClient } from './shop-gateways.js';
 
 const pictureScope = (tenantId: string) => `shop:${tenantId}`;
@@ -68,6 +68,7 @@ export class ShopService implements OnModuleInit {
     private readonly db: TenantDb,
     private readonly access: BusinessAccessService,
     private readonly attachments: AttachmentsService,
+    private readonly customers: CustomersService,
     private readonly settings: IntegrationSettingsService,
     private readonly limits: RateLimitService,
     private readonly audit: AuditService,
@@ -476,23 +477,8 @@ export class ShopService implements OnModuleInit {
     return s;
   }
 
-  /** The business as customers see it, on the shop, on orders and on invoices. */
-  async face(tenantId: string) {
-    const t = this.db.for(tenantId);
-    const [profile, tenant, widgets, inbox] = await Promise.all([
-      t.business_profiles.findOne({}),
-      this.db.tenants.findOne({ _id: tenantId }, { projection: { name: 1, branding: 1 } }),
-      t.web_widgets.find({ 'settings.enabled': true }, { sort: { createdAt: 1 }, limit: 1 }).toArray(), // prettier-ignore
-      this.access.allows(tenantId, 'webchat'),
-    ]);
-    return {
-      name: profile?.name || tenant?.name || 'Shop',
-      logo: BrandingService.logoPath(tenant),
-      address: profile?.address ?? null,
-      phone: profile?.phone ?? null,
-      email: profile?.email ?? null,
-      chatUrl: inbox && widgets[0] ? `/w/${widgets[0].key}` : null,
-    };
+  face(tenantId: string) {
+    return this.customers.face(tenantId);
   }
 
   /** Orders can be placed: the shop takes them and the workspace has Orders. */

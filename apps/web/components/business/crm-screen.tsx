@@ -58,6 +58,7 @@ import {
   PersonLink,
 } from '@sampledge/ui';
 import { money, totals, useBusinessApi, useBusinessChange, type BusinessApi } from '@/lib/business';
+import { ContactBookings } from './booking-parts';
 import { ContactOrders } from './shop-parts';
 import { CrmReports, DuplicatesDialog, LostDialog } from './crm-reports';
 import { avatarUrl } from '@/components/workspace/helpers';
@@ -100,14 +101,18 @@ export function CrmScreen({
   me,
   focusContactId,
   showOrders,
+  showBookings,
   onOpenOrder,
+  onOpenBooking,
   onFocusHandled,
 }: {
   me: string;
   /** Open this contact (e.g. from Business Inbox). */
   focusContactId?: string | null;
   showOrders?: boolean;
+  showBookings?: boolean;
   onOpenOrder?: (orderId: string) => void;
+  onOpenBooking?: (bookingId: string) => void;
   onFocusHandled?: () => void;
 }) {
   const api = useBusinessApi();
@@ -270,6 +275,7 @@ export function CrmScreen({
           onOpenContact={setContactId}
           onNewDeal={(cid) => setNewDeal({ contactId: cid })}
           onOpenOrder={showOrders ? onOpenOrder : undefined}
+          onOpenBooking={showBookings ? onOpenBooking : undefined}
           onChanged={refresh}
         />
       ) : null}
@@ -1086,6 +1092,7 @@ function ContactDrawer({
   onOpenContact,
   onNewDeal,
   onOpenOrder,
+  onOpenBooking,
   onChanged,
 }: {
   api: BusinessApi;
@@ -1097,6 +1104,7 @@ function ContactDrawer({
   onOpenContact: (id: string) => void;
   onNewDeal: (contactId: string) => void;
   onOpenOrder?: (orderId: string) => void;
+  onOpenBooking?: (bookingId: string) => void;
   onChanged: () => void;
 }) {
   const { toast } = useToast();
@@ -1284,6 +1292,7 @@ function ContactDrawer({
               <p className="text-meta text-text-subtle">No deals yet.</p>
             )}
           </section>
+          {onOpenBooking ? <ContactBookings contactId={c.id} onOpen={onOpenBooking} /> : null}
           {onOpenOrder ? <ContactOrders contactId={c.id} onOpen={onOpenOrder} /> : null}
           <Timeline
             api={api}

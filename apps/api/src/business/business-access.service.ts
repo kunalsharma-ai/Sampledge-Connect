@@ -37,6 +37,8 @@ export const DEFAULT_SUPPORT_LIMITS = {
   maxWorkflows: 50,
   /** Products and services in the catalogue (docs/shop.md). */
   maxProducts: 500,
+  /** Services that can be booked (docs/bookings.md). */
+  maxServices: 100,
 };
 export type SupportLimits = Record<keyof typeof DEFAULT_SUPPORT_LIMITS, number | null> & {
   webhooks: boolean;
@@ -401,6 +403,7 @@ export class BusinessAccessService {
       maxWorkflows,
       webhooks,
       maxProducts,
+      maxServices,
       onlinePayments,
     } = input;
     if (
@@ -411,6 +414,7 @@ export class BusinessAccessService {
         maxWorkflows,
         webhooks,
         maxProducts,
+        maxServices,
         onlinePayments,
       ].some((v) => v !== undefined)
     ) {
@@ -426,6 +430,7 @@ export class BusinessAccessService {
               maxWorkflows: maxWorkflows === undefined ? now.maxWorkflows : maxWorkflows,
               webhooks: webhooks ?? now.webhooks,
               maxProducts: maxProducts === undefined ? now.maxProducts : maxProducts,
+              maxServices: maxServices === undefined ? now.maxServices : maxServices,
               onlinePayments: onlinePayments ?? now.onlinePayments,
             },
           },
@@ -453,6 +458,7 @@ export class BusinessAccessService {
         maxWorkflows,
         webhooks,
         maxProducts,
+        maxServices,
         onlinePayments,
       },
       ip,

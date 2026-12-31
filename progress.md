@@ -1,3 +1,13 @@
+# Progress: Business Stage 2, bookings (branch claude/project-thread-k1zg7d)
+
+Done, server, web and phone: services with length, places, price, people and own times; opening times and days off; public booking page
+and the customer's own page (move, cancel, calendar file, order to pay); week, list, numbers, export; reminders; yes of the team if
+wanted; order from a booking; two Automation triggers; Console limit; link in the Business Inbox; bookings in the CRM. Migration 236,
+which also rebuilds two CRM indexes of 234 (stability test on main). Docs: bookings.md.
+Decisions: free times only from the server, one lock per workspace; the team may book outside opening times, never twice; "did not
+come" is never told to the customer; no payment while booking, an order is made from it; booking is not a yes to offers.
+Tests: api/test/service-bookings. Pending: real phones, a real email provider. This completes stage 2; next: stage 3.
+
 # Progress: Business Stage 2, catalogue, shop page, orders and payments (branch claude/project-thread-k1zg7d)
 
 Done, server, web and phone: products and services with choices, stock, pictures, collections, coupons; public shop page with cart and

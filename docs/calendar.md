@@ -17,7 +17,8 @@ meetings too.
 - **Search and filters**: client, company, title, type (category), status, source.
 - **Colour-coded status**: Confirmed green, Pending yellow, Completed blue, Cancelled red,
   Rescheduled orange, Missed grey. A warning icon marks a meeting whose SampForce sync failed.
-- **Busy time**: your own blocks, company-wide blocks (admins), blocks made in SampForce, breaks
+- **Busy time**: your own blocks, company-wide blocks (admins), blocks made in SampForce, customers' bookings
+  (docs/bookings.md; changed there, not here), breaks
   and days off. A colleague's calendar shows busy times only.
 - **Details panel** (web) / **Calendar card** on the meeting screen (phone): Join, Open chat, Copy
   guest link (for people outside the organization, see [guests.md](guests.md#guest-link-anyone-with-the-link)), People & RSVP, Reschedule, Cancel; client card; source, SampForce reference, sync

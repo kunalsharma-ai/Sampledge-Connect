@@ -67,6 +67,10 @@ const POLICIES = {
   shop_open: { points: 240, duration: 60 },
   shop_order: { points: 15, duration: 3600 },
   shop_order_do: { points: 30, duration: 60 },
+  /** Booking pages (docs/bookings.md): looking, booking, and what a customer does with a booking. */
+  visit_open: { points: 240, duration: 60 },
+  visit_book: { points: 15, duration: 3600 },
+  visit_do: { points: 60, duration: 60 },
   /** Public booking: confirmed bookings per IP. */
   booking_create: { points: 10, duration: 3600 },
   /** Public booking form: files attached per IP. */

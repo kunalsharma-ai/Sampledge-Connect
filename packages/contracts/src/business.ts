@@ -24,6 +24,7 @@ export const BUSINESS_MODULE_KEYS = [
   'automation',
   'catalog',
   'orders',
+  'bookings',
   'support',
   'analytics',
   'profile',
@@ -142,6 +143,16 @@ export const BUSINESS_MODULES: readonly BusinessModuleInfo[] = [
     phase: 2,
   },
   {
+    key: 'bookings',
+    label: 'Bookings',
+    feature: 'business.bookings',
+    group: 'operations',
+    description:
+      'Appointments and reservations: services, free times, a booking page, reminders to customers',
+    built: true,
+    phase: 2,
+  },
+  {
     key: 'support',
     label: 'Customer Support',
     feature: 'business.support',
@@ -225,6 +236,8 @@ export const ConsoleBusinessSchema = z.object({
   webhooks: z.boolean().optional(),
   /** Products and services in the catalogue. null = no limit. */
   maxProducts: z.number().int().min(0).max(100_000).nullable().optional(),
+  /** Services that can be booked. null = no limit. */
+  maxServices: z.number().int().min(0).max(10_000).nullable().optional(),
   /** The shop may take payments online, through the business's own Razorpay or Stripe. */
   onlinePayments: z.boolean().optional(),
 });
@@ -390,6 +403,7 @@ export const LEAD_SOURCES = [
   'email',
   'partner',
   'shop',
+  'bookings',
   'manual',
   'other',
 ] as const;
@@ -405,6 +419,7 @@ export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
   email: 'Email',
   partner: 'Partner',
   shop: 'Shop',
+  bookings: 'Bookings',
   manual: 'Added by hand',
   other: 'Other',
 };
@@ -931,6 +946,7 @@ export interface BusinessChangedEvent {
     | 'chatbots'
     | 'webchat'
     | 'shop'
-    | 'orders';
+    | 'orders'
+    | 'bookings';
   id?: string;
 }

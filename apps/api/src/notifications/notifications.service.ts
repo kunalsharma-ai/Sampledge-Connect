@@ -90,6 +90,7 @@ export const toNotification = (n: NotificationDoc): Notification => ({
   ...(n.callRecordId ? { callRecordId: n.callRecordId } : {}),
   ...(n.crmContactId ? { crmContactId: n.crmContactId } : {}),
   ...(n.shopOrderId ? { shopOrderId: n.shopOrderId } : {}),
+  ...(n.serviceBookingId ? { serviceBookingId: n.serviceBookingId } : {}),
   ...(n.inboxConversationId ? { inboxConversationId: n.inboxConversationId } : {}),
   ...(n.knowledgeId ? { knowledgeId: n.knowledgeId } : {}),
   ...(n.projectId ? { projectId: n.projectId } : {}),
@@ -1369,6 +1370,7 @@ export class NotificationsService {
       contactId?: string;
       inboxConversationId?: string;
       orderId?: string;
+      bookingId?: string;
       title: string;
       preview: string;
     },
@@ -1379,6 +1381,7 @@ export class NotificationsService {
     const about = {
       ...(input.contactId ? { crmContactId: input.contactId } : {}),
       ...(input.orderId ? { shopOrderId: input.orderId } : {}),
+      ...(input.bookingId ? { serviceBookingId: input.bookingId } : {}),
       ...(input.inboxConversationId ? { inboxConversationId: input.inboxConversationId } : {}),
     };
     for (const userId of [...new Set(input.userIds)]) {

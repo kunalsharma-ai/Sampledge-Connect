@@ -44,15 +44,13 @@ import type { TenantContext } from '../../common/tenant-context.js';
 import { APP_CONFIG, type AppConfig } from '../../config/config.js';
 import type { ShopDoc, ShopOrderDoc } from '../../database/documents.js';
 import { TenantDb, newId } from '../../database/tenant-db.js';
-import { AccountMailService } from '../../mail/account-mail.service.js';
-import { renderMail } from '../../mail/layout.js';
-import { MailerService } from '../../mail/mailer.service.js';
 import { runJob } from '../../health/jobs.js';
 import { NotificationsService } from '../../notifications/notifications.service.js';
 import { RealtimePublisher } from '../../realtime/realtime.publisher.js';
 import { REDIS, RateLimitService } from '../../redis/redis.module.js';
 import { withLock } from '../../redis/lock.js';
 import { BusinessAccessService } from '../business-access.service.js';
+import { CustomersService } from '../customers.service.js';
 import { AutomationBus } from '../marketing/automation.bus.js';
 import { networkContactId } from '@sampledge/contracts';
 import { BusinessReachService } from '../reach/business-reach.service.js';
@@ -96,8 +94,7 @@ export class OrdersService implements OnModuleInit, OnApplicationShutdown {
     private readonly access: BusinessAccessService,
     private readonly reach: BusinessReachService,
     private readonly bus: AutomationBus,
-    private readonly mailer: MailerService,
-    private readonly accountMail: AccountMailService,
+    private readonly customers: CustomersService,
     private readonly notifications: NotificationsService,
     private readonly limits: RateLimitService,
     private readonly audit: AuditService,
@@ -179,8 +176,22 @@ export class OrdersService implements OnModuleInit, OnApplicationShutdown {
     return { token: `${o._id}.${this.sign(o._id)}`, link: this.link(o) };
   }
 
-  /** Written down by the team. */
-  async placeForTeam(ctx: TenantContext, body: unknown): Promise<Order> {
+  async canPayOnline(tenantId: string) {
+    return !!(await this.shops.paysWith(tenantId));
+  }
+  async linkOf(tenantId: string, id: string): Promise<string | null> {
+    const o = (await this.access.allows(tenantId, 'orders'))
+      ? await this.db.for(tenantId).shop_orders.findOne({ _id: id }, { projection: { _id: 1 } })
+      : null;
+    return o ? this.link(o) : null;
+  }
+
+  /** Written down by the team. `personId`: the account it is for, when that is known for sure. */
+  async placeForTeam(
+    ctx: TenantContext,
+    body: unknown,
+    personId: string | null = null,
+  ): Promise<Order> {
     const input = parse(TeamOrderSchema, body);
     const s = await this.shops.shop(ctx.tenantId);
     if (!s) throw new AppError('CONFLICT', 'Set up the catalogue first.');
@@ -200,7 +211,7 @@ export class OrdersService implements OnModuleInit, OnApplicationShutdown {
         ...input,
         quote,
         source: 'team',
-        personId: null,
+        personId,
         createdBy: ctx.userId,
       });
     });
@@ -295,7 +306,7 @@ export class OrdersService implements OnModuleInit, OnApplicationShutdown {
       };
       const contact = p.contactId
         ? { id: p.contactId, guess: false }
-        : await this.contactFor(tenantId, p.personId, customer, p.createdBy);
+        : await this.customers.contactFor(tenantId, p.personId, customer, p.createdBy, 'shop');
       const { orderSeq } = (await t.shops.findOneAndUpdate(
         { _id: s._id },
         { $inc: { orderSeq: 1 } },
@@ -388,110 +399,12 @@ export class OrdersService implements OnModuleInit, OnApplicationShutdown {
     );
   }
 
-  // ─── who ordered ────────────────────────────────────────────────────────
-
-  /**
-   * The CRM contact of a customer. A signed-in person is known for sure; a typed email or phone is
-   * only a guess and is shown as one. Somebody new becomes a lead; nobody is added twice.
-   */
-  private async contactFor(
-    tenantId: string,
-    personId: string | null,
-    c: { name: string; email: string; phone: string },
-    by: string | null,
-  ): Promise<{ id: string; guess: boolean } | null> {
-    if (!(await this.access.allows(tenantId, 'crm'))) return null;
-    const t = this.db.for(tenantId);
-    const account = personId
-      ? await t.external_accounts.findOne({ provider: 'sampconnect', externalUserId: personId })
-      : null;
-    if (account) {
-      const known = await t.crm_contacts.findOne({ inboxClientId: account.clientId });
-      if (known) return { id: known._id, guess: false };
-    }
-    return withLock(this.redis, `lock:shop:contact:${tenantId}:${c.email || c.phone}`, async () => {
-      const same = [
-        ...(c.email ? [{ emails: c.email }] : []),
-        ...(c.phone ? [{ phones: c.phone }] : []),
-      ];
-      const twin = same.length ? await t.crm_contacts.findOne({ $or: same }) : null;
-      if (twin) return { id: twin._id, guess: true };
-      const now = new Date();
-      const doc = await t.crm_contacts.insertOne({
-        kind: 'person',
-        name: c.name,
-        nameLower: c.name.toLowerCase(),
-        title: null,
-        companyId: null,
-        emails: c.email ? [c.email] : [],
-        phones: c.phone ? [c.phone] : [],
-        website: null,
-        city: null,
-        country: null,
-        timezone: null,
-        source: 'shop',
-        sourceDetail: null,
-        lifecycle: 'lead',
-        ownerId: null,
-        tags: [],
-        customFields: {},
-        // Ordering is not a yes to offers.
-        consent: {},
-        consentAt: null,
-        notes: null,
-        inboxClientId: account?.clientId ?? null,
-        lastActivityAt: now,
-        nextFollowUpAt: null,
-        createdBy: by ?? '',
-        createdAt: now,
-        updatedAt: now,
-      });
-      await this.tellCrm(tenantId, 'contacts', doc._id);
-      this.bus.emit({ tenantId, type: 'contact_added', contactId: doc._id, source: 'shop' });
-      return { id: doc._id, guess: false };
-    });
-  }
-
-  private async tellCrm(tenantId: string, area: 'contacts' | 'activities', id: string) {
-    const people = await this.access.holders(tenantId, 'crm');
-    this.realtime.toUsers(tenantId, people, 'business:changed', { area, id });
-  }
-  private async crmNote(o: ShopOrderDoc, text: string) {
-    if (!o.contactId) return;
-    const now = new Date();
-    const t = this.db.for(o.tenantId);
-    await t.crm_activities.insertOne({
-      kind: 'conversation',
-      text,
-      contactId: o.contactId,
-      dealId: null,
-      dueAt: null,
-      done: true,
-      doneAt: null,
-      assigneeId: null,
-      actorId: null,
-      at: now,
-    });
-    await t.crm_contacts.updateOne({ _id: o.contactId }, { $set: { lastActivityAt: now } });
-    await this.tellCrm(o.tenantId, 'activities', o.contactId);
-  }
   /** They paid or got what they ordered: a customer from now on. */
-  private async nowCustomer(o: ShopOrderDoc) {
-    if (!o.contactId) return;
-    const r = await this.db
-      .for(o.tenantId)
-      .crm_contacts.updateOne(
-        { _id: o.contactId, lifecycle: { $ne: 'customer' } },
-        { $set: { lifecycle: 'customer', updatedAt: new Date() } },
-      );
-    if (!r.modifiedCount) return;
-    await this.tellCrm(o.tenantId, 'contacts', o.contactId);
-    this.bus.emit({
-      tenantId: o.tenantId,
-      type: 'lifecycle_changed',
-      contactId: o.contactId,
-      lifecycle: 'customer',
-    });
+  private nowCustomer(o: ShopOrderDoc) {
+    return this.customers.nowCustomer(o.tenantId, o.contactId);
+  }
+  private crmNote(o: ShopOrderDoc, text: string) {
+    return this.customers.note(o.tenantId, o.contactId, text);
   }
 
   private nameOf(o: Pick<ShopOrderDoc, 'number' | 'total' | 'currency'>) {
@@ -514,61 +427,19 @@ export class OrdersService implements OnModuleInit, OnApplicationShutdown {
     this.realtime.toUsers(o.tenantId, people, 'business:changed', { area: 'orders', id: o._id });
   }
 
-  // ─── telling the customer ───────────────────────────────────────────────
-
-  /**
-   * About their own order: in their chat with the business on SampConnect when they ordered signed
-   * in, else by email. When neither works the order says so, for the team to tell them.
-   */
+  /** About their own order; when nothing reaches them the order says so, for the team to tell them. */
   private async tell(o: ShopOrderDoc, key: string, title: string, text: string) {
-    let why = 'no email address';
-    if (o.personId)
-      try {
-        await this.reach.reply(
-          o.tenantId,
-          o.personId,
-          `order:${o._id}:${key}`,
-          `${title}\n\n${text}`,
-          { links: [{ label: 'See the order', url: this.link(o) }], options: [] },
-        );
-        return;
-      } catch (e) {
-        why = (e as Error).message;
-      }
-    if (o.customer.email)
-      try {
-        if (await this.mailer.enabled(o.tenantId)) {
-          const [tenant, face] = await Promise.all([
-            this.db.tenants.findOne({ _id: o.tenantId }),
-            this.shops.face(o.tenantId),
-          ]);
-          const brand = { ...(await this.accountMail.brand(tenant)), organizationName: face.name };
-          const d = await this.mailer.deliver(
-            o.tenantId,
-            renderMail(
-              { name: o.customer.name, email: o.customer.email },
-              `${title} (${face.name})`,
-              brand,
-              {
-                art: 'confirm-email',
-                eyebrow: 'Your order',
-                preview: text.slice(0, 140),
-                title,
-                paragraphs: [`Hello ${o.customer.name},`, ...text.split('\n\n')],
-                button: { label: 'See the order', url: this.link(o) },
-                note: 'Anybody with this link can see the order. Please keep it to yourself.',
-                why: `You get this email because an order was placed at ${face.name} with this address.`,
-              },
-            ),
-            { retry: true, validUntil: new Date(Date.now() + 2 * DAY) },
-          );
-          if (d.status !== 'failed') return;
-          why = d.failureReason ?? 'the email was refused';
-        } else why = 'email is not set up';
-      } catch (e) {
-        why = (e as Error).message;
-      }
-    await this.note(o, `Could not tell the customer “${title}”: ${why}. Send them the link of the order.`); // prettier-ignore
+    const why = await this.customers.tell(o.tenantId, o, {
+      key: `order:${o._id}:${key}`,
+      title,
+      text,
+      link: this.link(o),
+      button: 'See the order',
+      eyebrow: 'Your order',
+      about: 'an order was placed',
+    });
+    if (why)
+      await this.note(o, `Could not tell the customer “${title}”: ${why}. Send them the link of the order.`); // prettier-ignore
   }
 
   /** A line in the history that only the team sees. */

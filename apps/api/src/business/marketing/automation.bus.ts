@@ -30,6 +30,9 @@ export interface AutomationEvent {
   /** The words on the button they pressed. */
   answer?: string;
   orderStatus?: string;
+  bookingStatus?: string;
+  /** "Booking 7, Haircut", said in the log. */
+  booking?: string;
   /** "Order 12 (₹1,200)", said in the log. */
   order?: string;
 }

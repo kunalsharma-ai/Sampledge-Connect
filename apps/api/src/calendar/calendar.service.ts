@@ -416,6 +416,11 @@ export class CalendarService implements OnModuleInit, OnApplicationShutdown {
     if (!b) throw notFound('Block');
     if (b.source === 'sampforce')
       throw new AppError('CONFLICT', 'This time was blocked in SampForce. Change it there.');
+    if (b.source === 'business')
+      throw new AppError(
+        'CONFLICT',
+        'This is a customer’s booking. Change it in Business → Bookings.',
+      );
     if (b.userId ? b.userId !== ctx.userId : !tenantCan(ctx, 'tenant.manage')) throw forbidden();
     return b;
   }

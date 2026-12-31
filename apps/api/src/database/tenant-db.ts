@@ -178,6 +178,9 @@ export class TenantDb {
         this.db.collection<TenantCollections['chatbot_sessions']>('chatbot_sessions'),
       shops: this.db.collection<TenantCollections['shops']>('shops'),
       shop_orders: this.db.collection<TenantCollections['shop_orders']>('shop_orders'),
+      booking_desks: this.db.collection<TenantCollections['booking_desks']>('booking_desks'),
+      service_bookings:
+        this.db.collection<TenantCollections['service_bookings']>('service_bookings'),
       web_widgets: this.db.collection<TenantCollections['web_widgets']>('web_widgets'),
       web_visitors: this.db.collection<TenantCollections['web_visitors']>('web_visitors'),
       external_conversations:
@@ -789,6 +792,9 @@ export class TenantDb {
       shop_products: c('shop_products'),
       shop_coupons: c('shop_coupons'),
       shop_orders: c('shop_orders'),
+      booking_desks: c('booking_desks'),
+      bookable_services: c('bookable_services'),
+      service_bookings: c('service_bookings'),
       web_visitors: c('web_visitors'),
       inbox_agents: c('inbox_agents'),
       marketing_audiences: c('marketing_audiences'),

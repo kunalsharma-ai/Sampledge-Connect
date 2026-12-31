@@ -170,6 +170,10 @@ export const OrdersScreen = dynamic(
   () => import('@/components/business/orders-screen').then((m) => m.OrdersScreen),
   { loading },
 );
+export const BookingsScreen = dynamic(
+  () => import('@/components/business/bookings-screen').then((m) => m.BookingsScreen),
+  { loading },
+);
 export const CampaignsScreen = dynamic(
   () => import('@/components/business/campaigns-screen').then((m) => m.CampaignsScreen),
   { loading },
