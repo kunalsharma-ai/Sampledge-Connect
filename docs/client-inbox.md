@@ -27,6 +27,9 @@ Everything is configured in the web app under **Client Inbox → Channels**. No 
 
 Webhook verification (provider signature, token or JWT), inbound parsing, identity mapping to a client profile, outbound send with delivery states, rate limits, retries with backoff (up to 8 attempts), a circuit breaker (opens after 5 failures for 60 s), auth-error detection (the channel turns to Error), credential rotation with a grace window for old webhook signatures, and audit logs that record field names but never secret values.
 
+SampConnect itself is a built-in channel (`builtIn` in the catalogue): it exists when the workspace switches SampConnect on in
+Broadcasts, cannot be added by hand, and carries text only (docs/broadcasts.md → SampConnect).
+
 ## The inbox
 
 - **Conversations**: views for Mine, Unassigned, All open, Overdue and Resolved, filtered by channel and searchable.

@@ -21,6 +21,7 @@ import { MarketingSender, stillNeeded } from '../src/business/marketing/marketin
 import type { Redis } from 'ioredis';
 import { REDIS } from '../src/redis/redis.module.js';
 import { TenantDb } from '../src/database/tenant-db.js';
+import { NetworkTenant } from '../src/network/network-tenant.js';
 import {
   api,
   device,
@@ -204,6 +205,7 @@ describe('SampConnect broadcasts', () => {
     survey = await template({
       name: 'Survey',
       category: 'utility',
+      subject: 'Two minutes, {{first_name}}?',
       body: 'Hi {{first_name}}, please take our {{campaign_name}}.',
       buttons: [
         { kind: 'url', label: 'Open survey', value: 'https://survey.example.test/s/1' },
@@ -222,8 +224,15 @@ describe('SampConnect broadcasts', () => {
     const { c, messages } = await chat(people.Asha!);
     expect(c!.business).toMatchObject({ name: 'Northwind', offers: null, stopped: false });
     expect(messages).toHaveLength(1);
+    // The notice names the business: its account is in nobody's directory.
+    const notice = await h.app
+      .get(TenantDb)
+      .for(await h.app.get(NetworkTenant).id())
+      .notifications.findOne({ messageId: messages[0]!.messageId });
+    expect(notice?.actorName).toBe('Northwind');
     expect(messages[0]!.content.text).toBe('Hi Asha, please take our Tea survey.');
     const m = businessMessageOf(messages[0]!)!;
+    expect(m.title).toBe('Two minutes, Asha?');
     expect(m.buttons.map((x) => x.kind)).toEqual(['url', 'reply', 'done']);
 
     // Reading it, for real.
@@ -321,6 +330,12 @@ describe('SampConnect broadcasts', () => {
     const after = await launch(a.id, survey);
     expect((await get(after)).stats).toMatchObject({ sent: 2, skipped: 1 });
     expect((await get(after)).stats.skippedBy).toEqual({ suppressed: 1 });
+
+    // The same choices are there from a work account (the owner has no business chats).
+    const work = await as<BusinessMessagePreferences>(owner, 'GET', `${N}/preferences`);
+    expect(work.body).toEqual({ allow: true, businesses: [] });
+    // A work account without a SampConnect account has none.
+    expect((await as(mate, 'GET', `${N}/preferences`)).status).toBe(404);
 
     // The switch for all businesses, and allowing one again.
     const prefs = await as<BusinessMessagePreferences>(people.Chitra!, 'GET', `${N}/preferences`);

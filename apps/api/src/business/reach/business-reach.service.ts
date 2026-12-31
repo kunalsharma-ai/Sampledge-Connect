@@ -554,6 +554,7 @@ export class BusinessReachService implements OnModuleInit {
     personId: string,
     m: {
       key: string;
+      title: string | null;
       text: string;
       footer: string | null;
       buttons: BusinessButton[];
@@ -564,7 +565,7 @@ export class BusinessReachService implements OnModuleInit {
     await this.subscriber(tenantId, personId, {});
     const doc = await this.post(tenantId, personId, m.key, m.text, {
       purpose: m.purpose,
-      title: null,
+      title: m.title,
       footer: m.footer,
       buttons: m.buttons,
       picked: null,
@@ -662,6 +663,14 @@ export class BusinessReachService implements OnModuleInit {
     if (!(await this.network.isNetwork(ctx.tenantId))) throw notFound('Message');
   }
 
+  /** The person's SampConnect account: signed in with it, or the one linked to a work account. */
+  private async personOf(ctx: TenantContext): Promise<string> {
+    if (await this.network.isNetwork(ctx.tenantId)) return ctx.userId;
+    const id = await this.networkId(ctx.tenantId, ctx.userId);
+    if (!id) throw notFound('SampConnect account');
+    return id;
+  }
+
   /** A button under a business message. Links and phone numbers open on the device instead. */
   async press(ctx: TenantContext, body: unknown) {
     await this.assertNetwork(ctx);
@@ -713,13 +722,13 @@ export class BusinessReachService implements OnModuleInit {
   }
 
   async preferences(ctx: TenantContext): Promise<BusinessMessagePreferences> {
-    await this.assertNetwork(ctx);
+    const me = await this.personOf(ctx);
     const net = await this.network.scoped();
-    const [me, subs, chats] = await Promise.all([
-      net.users.findOne({ _id: ctx.userId }, { projection: { businessMessages: 1 } }),
-      net.business_subscribers.find({ userId: ctx.userId }, { limit: 500 }).toArray(),
+    const [user, subs, chats] = await Promise.all([
+      net.users.findOne({ _id: me }, { projection: { businessMessages: 1 } }),
+      net.business_subscribers.find({ userId: me }, { limit: 500 }).toArray(),
       net.conversation_members
-        .find({ userId: ctx.userId }, { projection: { conversationId: 1 } })
+        .find({ userId: me }, { projection: { conversationId: 1 } })
         .toArray()
         .then((rows) =>
           net.conversations
@@ -735,7 +744,7 @@ export class BusinessReachService implements OnModuleInit {
     ]);
     const chat = new Map(chats.map((c) => [c.business!.businessId, c]));
     return {
-      allow: me?.businessMessages !== false,
+      allow: user?.businessMessages !== false,
       businesses: subs
         .flatMap((s) => {
           const c = chat.get(s.businessId);
@@ -756,20 +765,20 @@ export class BusinessReachService implements OnModuleInit {
   }
 
   async setAllow(ctx: TenantContext, body: unknown) {
-    await this.assertNetwork(ctx);
+    const me = await this.personOf(ctx);
     const { allow } = parse(SetBusinessAllowSchema, body);
     const net = await this.network.scoped();
-    await net.users.updateOne({ _id: ctx.userId }, { $set: { businessMessages: allow } });
+    await net.users.updateOne({ _id: me }, { $set: { businessMessages: allow } });
     return this.preferences(ctx);
   }
 
   async setSubscription(ctx: TenantContext, businessId: string, body: unknown) {
-    await this.assertNetwork(ctx);
+    const me = await this.personOf(ctx);
     const input = parse(SetBusinessSubscriptionSchema, body);
     const net = await this.network.scoped();
-    if (!(await net.business_subscribers.findOne({ businessId, userId: ctx.userId })))
+    if (!(await net.business_subscribers.findOne({ businessId, userId: me })))
       throw notFound('Business');
-    await this.setState(businessId, ctx.userId, input);
+    await this.setState(businessId, me, input);
     return this.preferences(ctx);
   }
 

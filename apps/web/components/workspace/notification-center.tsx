@@ -558,7 +558,7 @@ export function NotificationCenter({
         // Looking at that chat right now: nothing to tell.
         if (visible() && L.messagesOpen && L.activeConversationId === m.conversationId) return;
         // The title names the app the chat belongs to: "Meera Shah · SampForce" (docs/app-chats.md).
-        const sender = withApp(nameOf(m.senderId, L.directory), conv.app);
+        const sender = withApp(conv.business?.name ?? nameOf(m.senderId, L.directory), conv.app);
         void handle(
           [m.messageId],
           {

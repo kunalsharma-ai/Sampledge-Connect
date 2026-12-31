@@ -26,6 +26,7 @@ import {
   Trash2,
   Workflow as WorkflowIcon,
   X,
+  MessagesSquare,
 } from 'lucide-react';
 import {
   BROADCAST_STATUS_LABELS,
@@ -86,11 +87,13 @@ const PHASE_TONE: Record<CampaignPhase, Tone> = {
   ended: 'neutral',
 };
 const CH_ICON: Record<BroadcastChannel, React.ComponentType<{ className?: string }>> = {
+  sampconnect: MessagesSquare,
   whatsapp: MessageCircle,
   email: Mail,
   sms: MessageSquareText,
 };
 const CH_LABEL: Record<BroadcastChannel, string> = {
+  sampconnect: 'SampConnect',
   whatsapp: 'WhatsApp',
   email: 'Email',
   sms: 'SMS',

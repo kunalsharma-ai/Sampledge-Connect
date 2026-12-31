@@ -760,6 +760,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
       }));
       const sent = await this.reach.send(tenantId, to, {
         key: row ? `send:${row._id}` : `test:${randomBytes(12).toString('hex')}`,
+        title: tpl.subject ? fill(tpl.subject) : null,
         text: `${row ? '' : '[Test] '}${fill(tpl.body)}`,
         footer: tpl.footer ? fill(tpl.footer) : null,
         buttons,

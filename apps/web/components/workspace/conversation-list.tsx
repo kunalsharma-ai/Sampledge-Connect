@@ -1378,11 +1378,11 @@ function Row({
             <span
               role="button"
               tabIndex={-1}
-              aria-label={`${title}, open profile`}
+              aria-label={c.business ? title : `${title}, open profile`}
               data-testid="row-avatar"
               className="block rounded-full transition hover:scale-105 hover:ring-2 hover:ring-accent/60"
               onClick={(e) => {
-                if (selecting || !other || !own) return;
+                if (selecting || !other || !own || c.business) return;
                 e.stopPropagation();
                 previewProfile(other);
               }}
@@ -1477,7 +1477,9 @@ function Row({
                     : c.archivedAt
                       ? 'Archived by your organization'
                       : c.kind === 'dm'
-                        ? whoIs || (other && directory.get(other)?.title) || ''
+                        ? c.business
+                          ? 'Business account'
+                          : whoIs || (other && directory.get(other)?.title) || ''
                         : (c.topic ?? `${c.memberIds.length} members`)}
                 </span>
               )}

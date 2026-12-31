@@ -481,7 +481,7 @@ function CatalogDialog({
   onPick: (p: ConnectorProvider) => void;
 }) {
   const [detail, setDetail] = React.useState<ConnectorDescriptor | null>(null);
-  const all = Object.values(CONNECTOR_CATALOG);
+  const all = Object.values(CONNECTOR_CATALOG).filter((c) => !c.builtIn);
   return (
     <Dialog open={open} onOpenChange={(o) => !o && (setDetail(null), onClose())}>
       <DialogContent

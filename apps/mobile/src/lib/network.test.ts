@@ -168,6 +168,7 @@ describe('SampConnect Network on the phone', () => {
     expect(networkAllows('PUT', '/v1/rankings/prefs')).toBe(true);
     expect(networkAllows('POST', '/v1/benefits/agree')).toBe(true);
     expect(networkAllows('GET', '/v1/brain/overview')).toBe(true);
+    expect(networkAllows('GET', '/v1/safety/mine')).toBe(true);
     expect(networkAllows('PATCH', '/v1/users/u1')).toBe(false);
     expect(networkAllows('GET', '/v1/tasks?scope=mine')).toBe(false);
     expect(networkAllows('GET', '/v1/meetings')).toBe(false);

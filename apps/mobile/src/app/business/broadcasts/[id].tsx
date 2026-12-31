@@ -1,6 +1,7 @@
 import {
   BROADCAST_STATUS_LABELS,
   CHANNEL_GUIDES,
+  REMINDER_WHO_LABELS,
   SKIP_LABELS,
   type Broadcast,
   type BroadcastEstimate,
@@ -72,13 +73,18 @@ export default function BroadcastScreen() {
               x.content.map((c) => CHANNEL_GUIDES[c.channel].label).join(' → '),
               x.createdBy ? `by ${x.createdBy.displayName}` : null,
               x.approvedBy ? `approved by ${x.approvedBy.displayName}` : null,
-              x.nextRunAt ? `sends ${shortWhen(x.nextRunAt)}` : null,
+              x.nextRunAt && x.status === 'scheduled' ? `sends ${shortWhen(x.nextRunAt)}` : null,
             ]
               .filter(Boolean)
               .join(' · ')}
           </Text>
           {x.rejectedNote ? <Text tone="danger">Sent back: {x.rejectedNote}</Text> : null}
-          {x.problem ? <Text tone="danger">Paused: {x.problem}</Text> : null}
+          {x.problem ? (
+            <Text tone="danger">
+              {x.status === 'paused' ? 'Paused: ' : ''}
+              {x.problem}
+            </Text>
+          ) : null}
         </View>
         {est.data ? (
           <Card title="Who it reaches">
@@ -96,6 +102,11 @@ export default function BroadcastScreen() {
                   .join(', ')}
               </Text>
             ) : null}
+            {est.data.ask ? (
+              <Text variant="meta" tone="muted">
+                {est.data.ask} asked first whether they want offers
+              </Text>
+            ) : null}
             {est.data.blockers.map((m) => (
               <Text key={m} variant="meta" tone="danger">
                 {m}
@@ -103,11 +114,34 @@ export default function BroadcastScreen() {
             ))}
           </Card>
         ) : null}
+        {x.batch || x.reminders.length ? (
+          <Card title="Batches and reminders">
+            {x.batch ? (
+              <Text>
+                {x.batch.size} people every {x.batch.everyMinutes} minutes
+                {s.batches.total ? ` · ${s.batches.started} of ${s.batches.total} started` : ''}
+              </Text>
+            ) : null}
+            {x.reminders.map((r, i) => (
+              <Text key={i}>
+                Reminder {i + 1} after{' '}
+                {r.afterHours % 24 ? `${r.afterHours} hours` : `${r.afterHours / 24} days`}:{' '}
+                {REMINDER_WHO_LABELS[r.who].toLowerCase()}
+              </Text>
+            ))}
+            {x.reminders.length && s.recipients ? (
+              <Text variant="meta" tone="subtle">
+                {s.reminders.sent} reminders sent · {s.reminders.waiting} waiting ·{' '}
+                {s.reminders.notNeeded} no longer needed
+              </Text>
+            ) : null}
+          </Card>
+        ) : null}
         {s.recipients ? (
           <Card title="Results">
             <Text>
-              {s.sent} sent
-              {x.content.some((c) => c.channel === 'whatsapp')
+              {s.recipients} targeted · {s.sent} sent
+              {x.content.some((c) => c.channel === 'whatsapp' || c.channel === 'sampconnect')
                 ? ` · ${s.delivered} delivered${pct(s.delivered, s.sent)} · ${s.read} read${pct(s.read, s.sent)}`
                 : ''}
             </Text>
@@ -115,8 +149,22 @@ export default function BroadcastScreen() {
               {s.clicked} clicked · {s.replied} replied · {s.unsubscribed} opted out
             </Text>
             <Text variant="meta" tone="subtle">
-              {s.queued} waiting · {s.failed} failed · {s.skipped} skipped
+              {s.engaged} engaged{pct(s.engaged, s.sent)}
+              {s.done ? ` · ${s.done} finished` : ''}
+              {s.asked ? ` · ${s.asked} asked first` : ''} · {s.queued} waiting · {s.failed} failed
+              · {s.skipped} skipped
             </Text>
+            {Object.entries(s.answers)
+              .sort((a, b) => b[1] - a[1])
+              .map(([label, n]) => (
+                <View
+                  key={label}
+                  style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.sm }}
+                >
+                  <Text style={{ flex: 1 }}>{label}</Text>
+                  <Text variant="label">{n}</Text>
+                </View>
+              ))}
           </Card>
         ) : null}
         <View style={{ gap: space.sm }}>
@@ -191,6 +239,7 @@ export default function BroadcastScreen() {
             <PillRow label="Show">
               {[
                 ['', 'All'],
+                ['waiting', 'Waiting'],
                 ['sent', 'Sent'],
                 ['clicked', 'Clicked'],
                 ['replied', 'Replied'],
@@ -210,6 +259,9 @@ export default function BroadcastScreen() {
                     : r.status.charAt(0).toUpperCase() + r.status.slice(1)}
                   {r.clickedAt ? ' · clicked' : ''}
                   {r.repliedAt ? ' · replied' : ''}
+                  {r.answer ? ` · “${r.answer}”` : ''}
+                  {r.doneAt ? ' · finished' : ''}
+                  {r.reminder ? ` · reminder ${r.reminder}` : ''}
                 </Text>
                 {r.error ? (
                   <Text variant="meta" tone="danger">
