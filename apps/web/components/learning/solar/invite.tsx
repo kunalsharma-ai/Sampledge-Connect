@@ -31,7 +31,7 @@ export function SolarInvite({
       <div className="grid items-center gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:gap-8">
         <div className="space-y-3">
           <h2 id="solar-invite" className="text-h1 text-white">
-            <Words text="Solar Explorer" />
+            <Words text="Solar System Explorer" />
           </h2>
           <p className="max-w-md text-body text-slate-200">
             The Solar System in 3D, full screen. See where every planet is today, visit moons and
