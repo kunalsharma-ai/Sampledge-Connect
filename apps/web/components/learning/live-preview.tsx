@@ -33,7 +33,9 @@ export type PreviewKind =
   | 'peaks'
   | 'climb'
   | 'island'
-  | 'hole';
+  | 'hole'
+  | 'warming'
+  | 'flood';
 /** Where the lights of `spots` stand on the ball, in hundredths. */
 const SPOTS = [[30, 34], [52, 24], [66, 46], [42, 58], [24, 56], [58, 70]] as const; // prettier-ignore
 
@@ -67,6 +69,13 @@ export function LivePreview({
       <span aria-hidden data-turn={turn || undefined} className={cn('live absolute inset-0 -z-20 overflow-hidden bg-[#05060f]', className)}>
         {/* Pictures of Galaxy Explorer itself (docs/galaxy-explorer.md → Cards). */}
         <span className="live-peak" style={{ backgroundImage: `url(${learnFile(`/learn/galaxy/card-${kind}.webp`)})` }} />
+      </span>
+    ); // prettier-ignore
+  if (kind === 'warming' || kind === 'flood')
+    return (
+      <span aria-hidden data-turn={turn || undefined} className={cn('live absolute inset-0 -z-20 overflow-hidden bg-[#07131a]', className)}>
+        {/* Pictures of Climate Explorer itself (docs/climate-explorer.md → Cards). */}
+        <span className="live-peak" style={{ backgroundImage: `url(${learnFile(`/learn/climate/card-${kind}.webp`)})` }} />
       </span>
     ); // prettier-ignore
   if (kind === 'peaks' || kind === 'climb')

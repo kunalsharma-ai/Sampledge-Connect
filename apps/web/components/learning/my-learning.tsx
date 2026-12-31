@@ -45,6 +45,7 @@ const WHAT: Record<LearnItem['kind'], string> = {
   ocean: 'Ocean Explorer',
   mountain: 'Mountain Explorer',
   galaxy: 'Galaxy Explorer',
+  climate: 'Climate Explorer',
   subject: 'Subjects',
   read: 'Readings',
 };

@@ -122,6 +122,7 @@ export type SearchRow = [
     | 'ocean'
     | 'mountains'
     | 'galaxy'
+    | 'climate'
     | 'subject'
     | 'read'
     | 'subfact'

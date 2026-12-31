@@ -524,6 +524,7 @@ export const LEARN_MODULES = [
   { id: 'ocean', label: 'Ocean Explorer', text: 'The real sea floor in 3D, and a dive to the deepest point on Earth', group: 'explore' },
   { id: 'mountains', label: 'Mountain Explorer', text: 'Real mountains in 3D, a climb to the highest point and how mountains are made', group: 'explore' },
   { id: 'galaxy', label: 'Galaxy Explorer', text: 'Galaxies, nebulae, stars and black holes in 3D, from real pictures', group: 'explore' },
+  { id: 'climate', label: 'Climate Explorer', text: 'A warming Earth, melting ice, rising seas and storms in 3D, from NASA data', group: 'explore' },
   { id: 'countries', label: 'Countries', text: 'Every country and territory, with sources', group: 'explore' },
   { id: 'flags', label: 'Flags of the World', text: 'All flags, by continent', group: 'explore' },
   { id: 'atlas', label: 'World Atlas', text: 'Relief, terrain, rivers and mountain ranges', group: 'explore' },

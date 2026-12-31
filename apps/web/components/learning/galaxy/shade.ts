@@ -25,11 +25,19 @@ export interface Model {
   /** How far it may be turned to each side. Relief made from one picture has no back. */
   side?: number;
   turns: boolean;
+  /** Brings its own sky instead of the stars. */
+  day?: boolean;
+  /** The lowest the eye may go, so that it stays above the ground. */
+  low?: number;
+  /** The nearest the eye may come to the pivot. */
+  closest?: number;
   frame(t: number, aspect: number): Frame;
   /** Where on its slider it stands, 0 to 1. */
   set?(t: number): void;
   tick(time: number, camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer): void;
   marks(): Mark[];
+  /** A number or a few words about where it stands on its slider. */
+  say?(): string;
   dispose?(): void;
 }
 export type Dice = () => number;
