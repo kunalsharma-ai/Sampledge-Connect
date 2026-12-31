@@ -150,3 +150,105 @@ test('a browser without 3D says so, and the globe comes when it is back', async 
   await calm(map(page)).toHaveAttribute('data-ready', 'true');
   await expect(world.getByTestId('learn-no3d')).toHaveCount(0);
 });
+
+test('Earth Explorer shows reports, a satellite’s day and the sun of another season', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // The services are made up here: no test asks the USGS or NASA for anything.
+  const at = new Date().toISOString();
+  let down = false;
+  await page.route('**/v1/learning/earth', (r) =>
+    down
+      ? r.fulfill({ status: 503, json: { code: 'UNAVAILABLE', message: 'down' } })
+      : r.fulfill({
+          json: {
+            events: [
+              { id: 'usgs:1', kind: 'quake', name: 'Made-up place', at: [10, 20], when: at, mag: 6.1, depth: 12, url: 'https://earthquake.usgs.gov/', from: 'usgs' }, // prettier-ignore
+              { id: 'eonet:1', kind: 'storm', name: 'Made-up storm', at: [15, 130], when: at, path: [[10, 140], [15, 130]], url: 'https://eonet.gsfc.nasa.gov/', from: 'eonet' }, // prettier-ignore
+            ],
+            feeds: { usgs: { at, ok: true }, eonet: { at, ok: true } },
+          },
+        }),
+  );
+  await page.route(
+    '**/v1/learning/earth/pictures/**',
+    (r) =>
+    r.request().url().includes('/rain')
+      ? r.fulfill({ status: 404, json: { code: 'NOT_FOUND', message: 'none' } })
+      : r.fulfill({ path: 'public/learn/img/relief-2048.webp', contentType: 'image/webp', headers: { 'x-picture-day': '2026-12-29' } }), // prettier-ignore
+  );
+  await openHub(page);
+  await page.getByTestId('explorers-search').fill('earthquake');
+  await page.getByTestId('door-now').click();
+  await calm(page.getByTestId('learn-finds')).toContainText('U.S. Geological Survey: live');
+  expect(await overlaps(page)).toEqual([]);
+
+  // From the list to the place, with its figures and where they come from.
+  await page.getByTestId('learn-find-list').click();
+  await page
+    .locator('.xp-panel')
+    .getByRole('button', { name: /Made-up place/ })
+    .click();
+  const card = page.getByTestId('learn-card');
+  await calm(card).toContainText('12 km');
+  await expect(card).toContainText('Source: U.S. Geological Survey');
+  expect(await overlaps(page)).toEqual([]);
+  await card.getByRole('button', { name: 'Close' }).click();
+
+  // A satellite's day carries its date; one that can't be had says so.
+  await page.getByTestId('learn-satellite-open').click();
+  await page.getByRole('radio', { name: 'Satellite photo' }).click();
+  await calm(page.getByTestId('learn-satellite')).toContainText('29 December 2026, not live');
+  await page.getByRole('radio', { name: 'Rain and snowfall' }).click();
+  await calm(page.getByTestId('learn-satellite')).toContainText('can’t be reached');
+  await page.getByRole('radio', { name: 'None: the map as it is' }).click();
+
+  await page.getByTestId('learn-sun-open').click();
+  const sun = page.getByTestId('learn-sun');
+  await sun.getByRole('radio', { name: 'June' }).click();
+  await expect(sun).toContainText('Calculated for 21 June');
+  await sun.getByRole('button', { name: 'Back to now' }).click();
+  await expect(sun).toContainText('at this moment');
+  await page.getByTestId('learn-sun-open').click();
+
+  // Mountains come from the library, and can be kept.
+  await page.getByTestId('learn-find-mountains').click();
+  await page.getByTestId('learn-find-list').click();
+  await page.locator('.xp-panel').getByRole('searchbox').fill('Everest');
+  await page
+    .locator('.xp-panel')
+    .getByRole('button', { name: /Mount Everest/ })
+    .click();
+  await calm(card).toContainText('8,850 m');
+  await card.getByTestId('learn-save').click();
+  await expect(card.getByTestId('learn-save')).toHaveText('Saved');
+  await page.getByRole('button', { name: 'Back to the Discovery Hub' }).click();
+  await calm(page.getByTestId('explorers-saved')).toContainText('Mount Everest');
+
+  // No answer is said plainly.
+  down = true;
+  await page.getByTestId('explorers-search').fill('earthquake');
+  await page.getByTestId('door-now').click();
+  await calm(page.getByTestId('learn-finds')).toContainText('can’t be reached');
+  expect(errors).toEqual([]);
+});
+
+test('two countries side by side', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openHub(page);
+  await page.getByTestId('learn-explore').click();
+  // For a moment while the page changes, the hub's own search is still there.
+  await page.getByTestId('learn-explorer').getByTestId('learn-search').fill('India');
+  await calm(page.getByRole('option').first()).toContainText('India');
+  await page.keyboard.press('Enter');
+  await page.getByTestId('learn-compare-open').click();
+  const box = page.getByTestId('learn-compare');
+  await box.getByRole('combobox').selectOption({ label: 'Nepal' });
+  await calm(box).toContainText('times as large as Nepal');
+  await expect(box.getByRole('img', { name: 'Shape of Nepal' })).toBeVisible();
+  await expect(box).toContainText('Kathmandu');
+  expect(await overlaps(page)).toEqual([]);
+});

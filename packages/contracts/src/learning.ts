@@ -520,6 +520,7 @@ export const LEARN_MODULES = [
   { id: 'news', label: 'Daily Global News', text: 'New headlines every day, in your language', group: 'reading' },
   { id: 'books', label: 'Free E-Book Library', text: 'Classics to read here and open textbooks', group: 'reading' },
   { id: 'globe', label: 'World Explorer', text: 'Turn the whole world in 3D and open any country', group: 'explore' },
+  { id: 'earth', label: 'Earth Explorer', text: 'The living planet in 3D: day and night, earthquakes, storms and satellite photos', group: 'explore' },
   { id: 'countries', label: 'Countries', text: 'Every country and territory, with sources', group: 'explore' },
   { id: 'flags', label: 'Flags of the World', text: 'All flags, by continent', group: 'explore' },
   { id: 'atlas', label: 'World Atlas', text: 'Relief, terrain, rivers and mountain ranges', group: 'explore' },

@@ -321,7 +321,7 @@ html[data-section-colors='off'] .sc-ambient-art {
 }
 .sc-nav-item[data-active] .sc-nav-label {
   color: var(--sec-ink);
-  font-weight: 600;
+  font-weight: 500;
 }
 .sc-nav-bar {
   background: linear-gradient(180deg, var(--sec-from), var(--sec-to));

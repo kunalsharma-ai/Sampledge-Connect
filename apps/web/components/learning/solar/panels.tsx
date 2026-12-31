@@ -302,10 +302,10 @@ function Lean({ b }: { b: SolarBody }) {
         <circle cx="150" cy="65" r="33" fill="var(--sol-d)" stroke="var(--sol-c)" strokeWidth="2" />
         <ellipse cx="150" cy="65" rx="33" ry="8" fill="none" stroke="var(--sol-c)" strokeWidth="1.5" opacity=".8" />
         <line x1="150" x2="150" y1="14" y2="116" stroke="#ffc857" strokeWidth="2.5" strokeLinecap="round" />
-        <text x="150" y="11" textAnchor="middle" fontSize="11" fontWeight="700" fill="#ffc857">N</text>
+        <text x="150" y="11" textAnchor="middle" fontSize="11" fontWeight="500" fill="#ffc857">N</text>
       </g>
       <text x="282" y="82" textAnchor="end" fontSize="11" fill="#b9c4e8">Plane of its path</text>
-      <text x="18" y="24" fontSize="13" fontWeight="700" fill="#f5f7ff">{num(b.lean!, 1)}°</text>
+      <text x="18" y="24" fontSize="13" fontWeight="500" fill="#f5f7ff">{num(b.lean!, 1)}°</text>
       <text x="18" y="40" fontSize="11" fill="#b9c4e8">{back ? 'Turns backwards' : 'Lean of the axis'}</text>
     </svg>
   );

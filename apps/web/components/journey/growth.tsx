@@ -317,7 +317,7 @@ function Wheel({
               y={y + 18}
               textAnchor="middle"
               fontSize="11"
-              fontWeight="600"
+              fontWeight="500"
               fill="var(--sc-color-text)"
             >
               {scores[a.id]}

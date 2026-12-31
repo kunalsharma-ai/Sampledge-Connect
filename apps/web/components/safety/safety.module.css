@@ -99,7 +99,7 @@
   height: 46px;
   border-radius: 50%;
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 500;
   color: #cbb0b4;
   background: rgb(255 255 255 / 0.08);
   box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.18);
@@ -142,7 +142,7 @@
 }
 .label {
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 500;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: rgb(var(--hue));
@@ -151,7 +151,7 @@
   margin: 6px 0 8px;
   font-size: 23px;
   line-height: 1.2;
-  font-weight: 800;
+  font-weight: 500;
   text-wrap: balance;
 }
 .loud {
@@ -190,7 +190,7 @@
   color: #cfaab1;
 }
 .fact dd {
-  font-weight: 700;
+  font-weight: 500;
   text-align: right;
   overflow-wrap: anywhere;
 }
@@ -198,7 +198,7 @@
   font-size: 14px;
   line-height: 1.45;
   color: #ffd9dd;
-  font-weight: 600;
+  font-weight: 500;
 }
 .button {
   display: inline-flex;
@@ -209,7 +209,7 @@
   padding: 0 22px;
   border-radius: 14px;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 500;
   color: #fff;
   background: linear-gradient(180deg, #ff5268, #d41e3f);
   box-shadow:
@@ -337,7 +337,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-weight: 800;
+  font-weight: 500;
   font-size: 17px;
 }
 .brand img {
@@ -366,7 +366,7 @@
 .lead h1 {
   font-size: clamp(28px, 4.4vw, 44px);
   line-height: 1.08;
-  font-weight: 850;
+  font-weight: 500;
   letter-spacing: -0.02em;
   margin: 8px 0 12px;
   text-wrap: balance;
@@ -394,7 +394,7 @@
 .unit b {
   display: block;
   font-size: 26px;
-  font-weight: 800;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .unit span {
@@ -408,7 +408,7 @@
   padding: 7px 13px;
   border-radius: 99px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
   background: rgb(var(--hue) / 0.2);
   box-shadow: inset 0 0 0 1px rgb(var(--hue) / 0.5);
 }
@@ -431,7 +431,7 @@
 }
 .panel h2 {
   font-size: 19px;
-  font-weight: 800;
+  font-weight: 500;
 }
 .panel p {
   color: #e6cfd4;
@@ -457,7 +457,7 @@
   display: block;
   margin-top: 14px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 500;
 }
 .drop {
   position: relative;
@@ -520,7 +520,7 @@
   position: relative;
   padding-top: 24px;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
   color: #b7969c;
   text-align: center;
 }
@@ -595,7 +595,7 @@
 }
 .link {
   color: #fff;
-  font-weight: 700;
+  font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 3px;
   border-radius: 4px;

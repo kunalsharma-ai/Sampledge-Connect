@@ -265,7 +265,7 @@ function Layers() {
             <circle cx="170" r="8" fill="#0f172a" stroke="#fff" strokeWidth="3" />
           </g>
           {EARTH.slice(1).map(([n], i) => (
-            <text key={n} x="162" y={[60, 116, 152][i]} textAnchor="end" fontSize="11" fontWeight="700" fill="#0f172a">
+            <text key={n} x="162" y={[60, 116, 152][i]} textAnchor="end" fontSize="11" fontWeight="500" fill="#0f172a">
               {n}
             </text>
           ))}
@@ -716,7 +716,7 @@ function Even() {
             <>
               <path d={`M160 ${y(price * need)}V170`} stroke="#fff" strokeDasharray="4 4" />
               <circle cx="160" cy={y(price * need)} r="8" fill="#0f172a" stroke="#fff" strokeWidth="3" />
-              <text x="160" y="188" textAnchor="middle" fontSize="13" fontWeight="700" fill="#fff">{money(need)} sales</text>
+              <text x="160" y="188" textAnchor="middle" fontSize="13" fontWeight="500" fill="#fff">{money(need)} sales</text>
             </>
           ) : null}
         </svg>
@@ -1126,8 +1126,8 @@ function Qubit() {
           <svg viewBox="-80 -92 160 184" className="h-56" role="img" aria-label={`A mix with ${part}% of 1`}>
             <circle r="64" fill="#fff" fillOpacity=".08" stroke="#fff" strokeWidth="2.5" />
             <ellipse rx="64" ry="18" fill="none" stroke="#fff" strokeOpacity=".45" strokeDasharray="4 5" />
-            <text y="-72" textAnchor="middle" fontSize="16" fontWeight="700" fill="#fff">0</text>
-            <text y="86" textAnchor="middle" fontSize="16" fontWeight="700" fill="#fff">1</text>
+            <text y="-72" textAnchor="middle" fontSize="16" fontWeight="500" fill="#fff">0</text>
+            <text y="86" textAnchor="middle" fontSize="16" fontWeight="500" fill="#fff">1</text>
             <path d={`M0 0L${Math.sin(tip) * 62} ${-Math.cos(tip) * 62}`} stroke="var(--lh-bright)" strokeWidth="6" strokeLinecap="round" />
             <circle cx={Math.sin(tip) * 62} cy={-Math.cos(tip) * 62} r="8" fill="var(--lh-bright)" />
           </svg>

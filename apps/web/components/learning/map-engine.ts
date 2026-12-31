@@ -3,6 +3,19 @@ import type { SkyThemeId } from './globe-fx-themes';
 import type { Inset } from './view-inset';
 import type { LabelData, MapLayers, MapPaths, MapStyle, Pictures } from './map-paint';
 
+/** Something to find on the map: an earthquake, a mountain, a famous building. */
+export interface MapDot {
+  id: string;
+  at: [number, number];
+  name: string;
+  colour: string;
+  /** Across, in pixels. */
+  size: number;
+  /** Rings spread from it: it happened just now. */
+  beat?: boolean;
+  /** Where it has been, oldest first. */
+  path?: [number, number][];
+}
 /** What the globe and the flat map have in common, so the screen drives either the same way. */
 export interface EngineOptions {
   style: MapStyle;
@@ -18,6 +31,11 @@ export interface EngineOptions {
   colours: [string, string];
   regionColours: [string, string];
   sky: SkyThemeId;
+  /** Best known first: where they crowd, the first ones stay. */
+  dots: MapDot[];
+  dot: string | null;
+  /** The moment the sun is drawn for; null = now. */
+  when: number | null;
   /** Drifting clouds, on the maps that show the Earth itself. */
   clouds: boolean;
 }
@@ -30,7 +48,14 @@ export interface EngineInput {
   /** Read on every frame: cities and natural features arrive later. */
   data: () => LabelData;
   options: EngineOptions;
-  onHover: (spot: LearnSpot | null, x: number, y: number, at?: [number, number]) => void;
+  onHover: (
+    spot: LearnSpot | null,
+    x: number,
+    y: number,
+    at?: [number, number],
+    dot?: MapDot | null,
+  ) => void;
+  onDot?: (id: string) => void;
   onPick: (spot: LearnSpot, at: [number, number]) => void;
   onLost?: () => void;
   /** The small globe on the first page: turns slowly, leaves scrolling to the page. */

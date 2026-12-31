@@ -101,7 +101,7 @@ export const SECTION_HINT: Partial<Record<ModuleId, string>> = {
   people: 'Discover & connect',
   'live-now': 'Who is online right now',
   'community-posts': 'News from our team',
-  rankings: 'Your place and everybody’s growth',
+  rankings: 'See who is growing',
   benefits: 'Use your SampCoins',
   jobs: 'Find work or people',
   messages: 'Chat with your connections',

@@ -3,6 +3,7 @@ import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
   Accessibility,
+  CaseSensitive,
   Brush,
   Columns3,
   Droplet,
@@ -101,6 +102,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
       { section: 'app', tab: 'presets', label: 'Theme gallery', Icon: Shapes },
       { section: 'app', tab: 'schemes', label: 'Colour schemes', Icon: Palette },
       { section: 'app', tab: 'custom', label: 'Your own colours', Icon: Brush },
+      { section: 'app', tab: 'font', label: 'Font', Icon: CaseSensitive },
       { section: 'app', tab: 'interface', label: 'Text, density & bubbles', Icon: Type },
       { section: 'app', tab: 'motion', label: 'Animations & effects', Icon: Gauge },
       { section: 'app', tab: 'access', label: 'Contrast, dates & numbers', Icon: Accessibility },
