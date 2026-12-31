@@ -81,7 +81,15 @@ export function WorkspaceStorageCard({
   usePlatformChange(['storage'], (t) => (!t || t === tenantId ? load() : undefined));
   if (!cap)
     return error ? (
-      <StateView state="error" description={error} />
+      <StateView
+        state="error"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
     ) : (
       <StateView state="loading" title="Loading storage" />
     );
@@ -183,7 +191,15 @@ export function StorageDefaultsTab({ canEdit }: { canEdit: boolean }) {
   usePlatformChange(['storage'], (t) => (!t ? load() : undefined));
   if (!draft || !saved)
     return error ? (
-      <StateView state="error" description={error} />
+      <StateView
+        state="error"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
     ) : (
       <StateView state="loading" title="Loading" />
     );

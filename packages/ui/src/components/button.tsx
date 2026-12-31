@@ -3,6 +3,7 @@ import { Slot } from '@radix-ui/react-slot';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { LoaderCircle } from 'lucide-react';
 import { cn } from '../cn.js';
+import { LogoMark } from './logo.js';
 
 export const buttonVariants = cva(
   [
@@ -57,7 +58,12 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
           children
         ) : (
           <>
-            {loading ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
+            {loading ? (
+              <>
+                <LogoMark className="sc-sign sc-wait" />
+                <LoaderCircle className="sc-unsign animate-spin" aria-hidden />
+              </>
+            ) : null}
             {children}
           </>
         )}

@@ -23,7 +23,16 @@ import {
   DIFFICULTY_LABELS,
   type RewardDifficulty,
 } from '@sampledge/contracts';
-import { Avatar, Dialog, DialogContent, StateView, cn, PersonLink } from '@sampledge/ui';
+import {
+  Button,
+  Avatar,
+  Dialog,
+  DialogContent,
+  StateView,
+  cn,
+  PersonLink,
+  LogoLoader,
+} from '@sampledge/ui';
 import { useEngineChange } from '@/lib/engine';
 import { useGamesApi, usePlayerName } from '@/lib/games-hub';
 import { avatarUrl } from '../workspace/helpers';
@@ -247,9 +256,18 @@ export function CompanyBoard({
       <p className="-mt-2 text-meta text-text-muted">{RANK_SORT_INFO[sort].blurb}</p>
 
       {error ? (
-        <StateView state="error" title="Couldn’t load the leaderboard" description={error} />
+        <StateView
+          state="error"
+          title="Couldn’t load the leaderboard"
+          description={error}
+          action={
+            <Button size="sm" variant="secondary" onClick={() => void load()}>
+              Try again
+            </Button>
+          }
+        />
       ) : null}
-      {!board && !error ? <div className="p-10 text-center text-text-muted">Loading…</div> : null}
+      {!board && !error ? <LogoLoader label="Loading…" /> : null}
       {board && !board.rows.length ? (
         <StateView
           state="empty"
@@ -432,9 +450,18 @@ export function PlayerProfileDialog({ userId, onClose }: { userId: string; onClo
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent title="Gaming profile" className="max-w-2xl">
         {error ? (
-          <StateView state="error" title="Couldn’t load this profile" description={error} />
+          <StateView
+            state="error"
+            title="Couldn’t load this profile"
+            description={error}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => void load()}>
+                Try again
+              </Button>
+            }
+          />
         ) : null}
-        {!p && !error ? <div className="p-8 text-center text-text-muted">Loading…</div> : null}
+        {!p && !error ? <LogoLoader label="Loading…" /> : null}
         {p ? (
           <div className="flex flex-col gap-4" data-testid="player-profile">
             <div className="flex items-center gap-3">

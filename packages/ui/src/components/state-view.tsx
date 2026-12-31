@@ -51,6 +51,7 @@ export function StateView({
       data-state={state}
       className={cn(
         'flex flex-col items-center justify-center gap-3 px-6 py-12 text-center',
+        state === 'loading' ? 'sc-wait-in' : 'sc-arrive',
         className,
       )}
     >

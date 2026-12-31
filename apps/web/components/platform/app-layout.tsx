@@ -8,7 +8,16 @@ import {
   type AppLayout,
   type AppLayoutView,
 } from '@sampledge/contracts';
-import { Button, Dialog, DialogContent, StateView, Switch, cn, useToast } from '@sampledge/ui';
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  StateView,
+  Switch,
+  cn,
+  useToast,
+  LogoLoader,
+} from '@sampledge/ui';
 import { errorText, usePlatformApi, usePlatformChange } from './api';
 
 /**
@@ -100,8 +109,19 @@ function Editor({
       setSaving(false);
     }
   };
-  if (error) return <StateView state="error" description={error} />;
-  if (!view) return <p className="text-meta text-text-muted">Loading…</p>;
+  if (error)
+    return (
+      <StateView
+        state="error"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
+    );
+  if (!view) return <LogoLoader label="Loading…" size="sm" row />;
 
   const { layout } = view;
   const off = !canEdit || saving;

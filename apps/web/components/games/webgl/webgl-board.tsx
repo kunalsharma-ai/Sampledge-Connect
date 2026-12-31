@@ -19,7 +19,7 @@ import {
   type CcObj,
   type WebglGameId,
 } from '@sampledge/contracts';
-import { Button, cn } from '@sampledge/ui';
+import { Button, cn, LogoSpinner } from '@sampledge/ui';
 import { useShortcutClaim } from '@/lib/shortcuts';
 import { LookSwitch, useGameLook } from '../look-picker';
 import type { GameView, GameViewOptions } from '@sampledge/game-boards/three';
@@ -185,7 +185,7 @@ function Board({
         {!ready ? (
           <div className="absolute inset-0 grid place-items-center text-white/80">
             <div className="flex flex-col items-center gap-2">
-              <div className="size-10 animate-spin rounded-full border-4 border-white/20 border-t-cyan-300" />
+              <LogoSpinner className="size-10" />
               <span className="text-meta">
                 {deep ? 'Building the 3D world…' : 'Getting ready…'}
               </span>

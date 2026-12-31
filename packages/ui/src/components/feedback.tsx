@@ -6,7 +6,7 @@ export function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivEl
     <div
       aria-hidden
       className={cn(
-        'relative overflow-hidden rounded-md bg-surface-raised',
+        'relative overflow-hidden rounded-md bg-text/[0.07]',
         'after:absolute after:inset-0 after:-translate-x-full after:animate-[sc-shimmer_1.4s_infinite] after:bg-gradient-to-r after:from-transparent after:via-text/5 after:to-transparent motion-reduce:after:hidden',
         className,
       )}

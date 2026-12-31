@@ -46,7 +46,7 @@ import {
   type KhTree,
   type KhView,
 } from '@sampledge/contracts';
-import { Avatar, Button, Input, cn, useToast, ZonePanel } from '@sampledge/ui';
+import { Avatar, Button, Input, cn, useToast, ZonePanel, LogoLoader } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useEngine } from '@/lib/engine';
 import { canAny, useWorkspaceAccess } from '@/lib/workspace-access';
@@ -1080,7 +1080,7 @@ function OverviewView({
         )}
 
         {!data ? (
-          <p className="text-label text-text-muted">Loading your notes…</p>
+          <LogoLoader label="Loading your notes…" size="sm" row />
         ) : (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <Panel

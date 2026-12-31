@@ -2,14 +2,14 @@
 import { AnimatedLogo } from '../brand';
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
-import { AppWindow, CircleAlert, Loader2 } from 'lucide-react';
+import { AppWindow, CircleAlert } from 'lucide-react';
 import {
   sampAppKey,
   usesOfficialLogo,
   type OidcRequestInfo,
   type SignedLaunchForm,
 } from '@sampledge/contracts';
-import { Button } from '@sampledge/ui';
+import { Button, LogoSpinner } from '@sampledge/ui';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { rememberReturnTo } from '@/lib/section-url';
@@ -132,7 +132,7 @@ export function OidcContinue() {
         {info ? `Signing you in to ${info.appName}` : 'Signing you in'}
       </h1>
       <p className="mt-2 flex items-center justify-center gap-2 text-label font-normal text-text-muted">
-        <Loader2 className="size-4 animate-spin" aria-hidden />
+        <LogoSpinner className="size-4" />
         with your SampConnect account{info?.workspaceName ? ` (${info.workspaceName})` : ''}
       </p>
     </Shell>

@@ -53,6 +53,26 @@ const POSE: any = {
   ninja: [-88, -84, 52, 116, -50, 6, 28, 40, 6, -4],
   zen: [-34, -70, 34, 70, -76, 70, 76, -70, 0, 0, 34, 96],
 };
+/** Joints at one moment of a walk to the right. `L` is the length of a thigh. */
+export function gait(step: number, L: number): number[] {
+  const leg = (at: number) => {
+      const a = at * 2 * Math.PI,
+        up = 2 + 25 * Math.sin(a);
+      // The knee bends while the leg swings forward and is nearly straight on the ground.
+      return [up, up - 5 - 44 * Math.max(0, Math.cos(a)) ** 1.5];
+    },
+    // The body faces us, so each arm hangs a little to its own side and the hands never meet.
+    arm = (at: number, side: number) => {
+      const up = side * 13 - 20 * Math.sin(at * 2 * Math.PI);
+      return [up, up + 12 + side * 4];
+    },
+    l = leg(step),
+    r = leg(step + 0.5),
+    drop = (u: number, k: number) => (Math.cos(u * R) + 0.96 * Math.cos(k * R)) * L;
+  // One foot is always on the ground: the body comes down when the legs are apart.
+  const down = drop(5, 3) - Math.max(drop(l[0]!, l[1]!), drop(r[0]!, r[1]!));
+  return [...arm(step, -1), ...arm(step + 0.5, 1), ...l, ...r, 2, 0, 0, down] as number[];
+}
 function person(o: any = {}) {
   const id = 'b' + N++,
     c: any = {
@@ -89,7 +109,9 @@ function person(o: any = {}) {
       legs: 50,
       ...o,
     };
-  const P: any = POSE[c.pose] || POSE.stand,
+  const walks = o.step !== undefined;
+  if (walks) c.pose = 'walk';
+  const P: any = walks ? gait(o.step, 66 + c.legs * 0.36) : POSE[c.pose] || POSE.stand,
     ln = '#1a1436',
     sd = mix(c.skin, '#a2304c', 0.28),
     w = 0.8 + c.build / 250,
@@ -164,9 +186,11 @@ function person(o: any = {}) {
     const pc = c.pose == 'peace' && a == AR && c.hold == 'none';
     return `<g transform="translate(${f(a[2][0])} ${f(a[2][1])}) rotate(${f(d)})"><path d="${pc ? 'M-6-2Q-7 8-5 10L-7 24Q-4 27-2 23L0 12L4 24Q8 26 8 22L5 8Q7 2 5-2Z' : 'M-6-3Q-8 6-7 11Q-6 19 0 19Q6 18 6.5 11Q7 4 5-3Z'}" fill="${glove ?? c.skin}" stroke="${ln}" stroke-width="2.4" stroke-linejoin="round"/><path d="${a == AL ? 'M5 3Q11 6 9 13' : 'M-5 3Q-11 6-9 13'}" fill="none" stroke="${ln}" stroke-width="2.2" stroke-linecap="round"/></g>`;
   };
-  const shoe = (g: any, m: any) => {
+  const shoe = (g: any, side: any) => {
     const a = g[2],
-      d = P[m < 0 ? 5 : 7] * 0.7,
+      // Somebody who walks has both feet pointing the same way.
+      m = walks ? 1 : side,
+      d = P[side < 0 ? 5 : 7] * 0.7,
       k = c.sc,
       kd = mix(k, '#160a35', 0.3),
       s = c.shoe,

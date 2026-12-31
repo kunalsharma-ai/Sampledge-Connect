@@ -6,7 +6,6 @@ import {
   FolderKanban,
   ImagePlus,
   Link2,
-  Loader2,
   Pin,
   Plus,
   Sparkles,
@@ -44,7 +43,7 @@ import {
   type ProfileSections,
   type SkillCategory,
 } from '@sampledge/contracts';
-import { Button, Field, Input, Textarea, cn, useToast } from '@sampledge/ui';
+import { Button, Field, Input, Textarea, cn, useToast, LogoSpinner } from '@sampledge/ui';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { isConnect } from '@/lib/connect-mode';
@@ -577,7 +576,7 @@ export function ProjectsEditor({
                   {x.media.length < 10 ? (
                     <label className="flex h-16 w-24 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-border text-meta text-text-muted hover:border-accent hover:text-accent">
                       {uploading === x.id ? (
-                        <Loader2 className="size-4 animate-spin" />
+                        <LogoSpinner className="size-4" />
                       ) : (
                         <ImagePlus className="size-4" />
                       )}

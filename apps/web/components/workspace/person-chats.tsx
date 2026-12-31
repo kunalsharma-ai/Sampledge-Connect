@@ -2,7 +2,16 @@
 import * as React from 'react';
 import { ShieldAlert } from 'lucide-react';
 import type { DeletePersonChatsResult, PersonChatList } from '@sampledge/contracts';
-import { Badge, Button, Dialog, DialogContent, Field, Input, StateView } from '@sampledge/ui';
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogContent,
+  Field,
+  Input,
+  StateView,
+  LogoLoader,
+} from '@sampledge/ui';
 import { DeleteConfirm } from './delete-confirm';
 import { relativeShort } from './helpers';
 
@@ -106,7 +115,7 @@ export function PersonChatsDialog({
                 {error}
               </p>
             ) : null}
-            {!data && !error ? <p className="text-meta text-text-subtle">Loading chats…</p> : null}
+            {!data && !error ? <LogoLoader label="Loading chats…" size="sm" row /> : null}
             {data && chats.length === 0 ? (
               <StateView
                 state="empty"

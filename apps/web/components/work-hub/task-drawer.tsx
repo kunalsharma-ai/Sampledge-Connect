@@ -38,7 +38,7 @@ import {
   type WorkActivity,
   type WorkComment,
 } from '@sampledge/contracts';
-import { Avatar, Button, cn, useToast, PersonLink } from '@sampledge/ui';
+import { Avatar, Button, cn, useToast, PersonLink, LogoLoader } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import { isActiveTask, useWorkApi, useWorkThread } from '@/lib/work';
 import { avatarOf, nameOf, relativeShort } from '../workspace/helpers';
@@ -309,9 +309,7 @@ export function TaskDrawer({
   if (!task)
     return (
       <Sheet open onClose={onClose} label="Task">
-        <div className="flex flex-1 items-center justify-center text-label text-text-muted">
-          Loading…
-        </div>
+        <LogoLoader label="Loading…" size="sm" row />
       </Sheet>
     );
 
@@ -1249,7 +1247,7 @@ export function Comments({
   return (
     <div>
       {list === null ? (
-        <p className="py-4 text-center text-meta text-text-subtle">Loading…</p>
+        <LogoLoader label="Loading…" size="sm" row />
       ) : list.length === 0 ? (
         <p className="rounded-lg bg-surface-raised/60 px-3 py-4 text-center text-meta text-text-subtle">
           No comments yet. Ask a question, share an update, or @mention someone.
@@ -1478,8 +1476,7 @@ export function ActivityList({
   me: string;
   directory: Map<string, DirectoryEntry>;
 }) {
-  if (items === null)
-    return <p className="py-4 text-center text-meta text-text-subtle">Loading…</p>;
+  if (items === null) return <LogoLoader label="Loading…" size="sm" row />;
   if (!items.length)
     return <p className="py-4 text-center text-meta text-text-subtle">Nothing yet.</p>;
   return (

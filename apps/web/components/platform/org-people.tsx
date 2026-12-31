@@ -107,7 +107,15 @@ export function OrgPeopleCard({
 
   if (!data)
     return error ? (
-      <StateView state="error" description={error} />
+      <StateView
+        state="error"
+        description={error}
+        action={
+          <Button size="sm" variant="secondary" onClick={() => void load()}>
+            Try again
+          </Button>
+        }
+      />
     ) : (
       <StateView state="loading" title="Loading accounts" />
     );
@@ -560,7 +568,17 @@ function SessionsDialog({
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
       <DialogContent title={`Where ${who.displayName} is signed in`}>
-        {error ? <StateView state="error" description={error} /> : null}
+        {error ? (
+          <StateView
+            state="error"
+            description={error}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => void load()}>
+                Try again
+              </Button>
+            }
+          />
+        ) : null}
         {!rows && !error ? <StateView state="loading" title="Loading sessions" /> : null}
         {rows && !rows.length ? (
           <p className="text-meta text-text-subtle">They are not signed in anywhere.</p>

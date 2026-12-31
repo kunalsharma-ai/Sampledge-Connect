@@ -40,8 +40,11 @@ comes from is in [avatar-3d-assets.md](avatar-3d-assets.md).
   live stage, `snapshot.ts` pictures for lists, chats and stickers, `stage.ts` places. Pictures
   are drawn on the viewer's device and kept there (Cache Storage `avatar3d-<version>`, emptied at
   sign-out). `AVATAR_3D_VERSION` goes up whenever a file or the drawing changes.
-- **Slow devices.** The stage lowers its own resolution, draws only while it is on the screen and
-  stands still with reduced motion. Without WebGL 2 people see the drawn version.
+- **Slow devices.** The stage lowers its own resolution and draws only while it is on the screen.
+- **Never frozen without a word.** `useReducedMotion` (`lib/use-reduced-motion.ts`) follows Settings → Appearance →
+  Animations first, then the device. While it says no, the stage stands still, says why and shows **Play the animation**;
+  the small play/pause button is always there. Without WebGL 2 the start page says so (`components/avatar/no-3d.tsx`), with
+  what to switch on, **Try 3D again** and the way to the 2D character, which walks without 3D. People see the drawn version.
 - **Greetings.** Studio → Greetings, or the avatar button in a chat. `avatarSticker.words` (28
   characters) replaces the caption; the server makes it the text of the message as well, so the
   safety check, search and notifications read it. The stage also saves a photo or a 5 second clip.
@@ -62,8 +65,9 @@ comes from is in [avatar-3d-assets.md](avatar-3d-assets.md).
 - **Powers** (`GEAR_3D`): wings, things on the head, in the hand and around the person. The device shapes them
   (`lib/avatar3d/gear.ts`), so there are no files to download. They hang on bones and follow every pose; the fingers close
   round what is held. `gear` is left out of avatars that wear none, so nothing saved earlier changed.
-- **Moves** (`MOVES_3D`, `lib/avatar3d/moves.ts`): 21 whole-body moves that play round and round in the studio and hold
-  still in photos and for reduced motion. `movesFor` leaves out those that need wide legs in a saree or gown. Small
+- **Moves** (`MOVES_3D`, `lib/avatar3d/moves.ts`): 21 whole-body moves that play round and round in the studio wherever
+  the whole person is in view (not in close-ups), in the gallery, on profiles and shared pages, and hold still in photos
+  and for reduced motion. `movesFor` leaves out those that need wide legs in a saree or gown. Small
   pictures (lists, chats) use the move's plain pose.
 - **Photos** (`components/avatar/photo-3d.tsx`): shape, camera angle, distance, place in the picture, pose, background
   (a place, an own picture that stays on the device, blurred, or none) and colour effects. An effect is one colour matrix

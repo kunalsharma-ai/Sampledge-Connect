@@ -9,7 +9,6 @@ import {
   FileText,
   Laptop,
   LayoutDashboard,
-  Loader2,
   MonitorUp,
   Pause,
   Play,
@@ -26,7 +25,7 @@ import {
   type CallRecordState,
   type RecordingMode,
 } from '@sampledge/contracts';
-import { cn } from '@sampledge/ui';
+import { cn, LogoSpinner } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { callRecordsApi, useCallRecordChange } from '@/lib/call-records';
 import {
@@ -408,7 +407,7 @@ export function RecordOptions({
   if (!state)
     return (
       <p className="flex items-center gap-2 px-1 py-2 text-meta text-white/60">
-        <Loader2 className="size-4 animate-spin" /> Checking recording…
+        <LogoSpinner className="size-4" /> Checking recording…
       </p>
     );
   if (s)
@@ -672,7 +671,7 @@ export function RecordOptions({
         data-testid="record-start"
       >
         {busy ? (
-          <Loader2 className="size-4 animate-spin" />
+          <LogoSpinner className="size-4" />
         ) : (
           <span className="size-2.5 rounded-full bg-white" />
         )}
@@ -847,7 +846,7 @@ export function RecordingConsentBanner({
             onClick={() => void a?.consent(false)}
             data-testid="consent-decline"
           >
-            {answering === 'refuse' ? <Loader2 className="size-4 animate-spin" /> : null}
+            {answering === 'refuse' ? <LogoSpinner className="size-4" /> : null}
             Don’t allow
           </button>
           <button
@@ -857,7 +856,7 @@ export function RecordingConsentBanner({
             onClick={() => void a?.consent(true)}
             data-testid="consent-allow"
           >
-            {answering === 'allow' ? <Loader2 className="size-4 animate-spin" /> : null}
+            {answering === 'allow' ? <LogoSpinner className="size-4" /> : null}
             Allow
           </button>
         </div>
@@ -870,7 +869,7 @@ export function RecordingConsentBanner({
         className={cn(card, plain, 'flex flex-wrap items-center gap-3')}
         data-testid="consent-waiting"
       >
-        <Loader2 className="size-4 animate-spin" />
+        <LogoSpinner className="size-4" />
         <span className="min-w-0 flex-1">
           {s.waitingForConsent
             ? 'Recording is paused. '
@@ -900,7 +899,7 @@ export function RecordingConsentBanner({
         className={cn(card, plain, 'flex items-center gap-3')}
         data-testid="recording-starting"
       >
-        <Loader2 className="size-4 animate-spin" />
+        <LogoSpinner className="size-4" />
         {s.tookOver
           ? `The server recorder didn’t answer, so ${s.startedBy === me ? 'this browser' : `${s.startedByName}’s browser`} is recording instead…`
           : 'Recording was approved. Starting the recorder…'}

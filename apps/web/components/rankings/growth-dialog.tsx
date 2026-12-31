@@ -75,7 +75,18 @@ export function GrowthDialog({
             </div>
             <PointsNote onColour about="all" />
           </div>
-          {error ? <StateView state="error" title="This didn’t load" description={error} /> : null}
+          {error ? (
+            <StateView
+              state="error"
+              title="This didn’t load"
+              description={error}
+              action={
+                <Button size="sm" variant="secondary" onClick={() => void reload()}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : null}
           {!data && !error ? (
             <div aria-busy="true" className="h-52 animate-pulse rounded-2xl bg-surface-raised" />
           ) : null}

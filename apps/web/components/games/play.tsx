@@ -41,7 +41,7 @@ import {
   type RoomKind,
   type WebglGameId,
 } from '@sampledge/contracts';
-import { Avatar, Button, cn, useToast, PersonLink } from '@sampledge/ui';
+import { Avatar, Button, cn, useToast, PersonLink, LogoLoader } from '@sampledge/ui';
 import { RoomCompetitionPanel } from './challenges';
 import { useAuth } from '@/lib/auth';
 import { useEngine, useEngineChange, type DirectoryEntry } from '@/lib/engine';
@@ -85,9 +85,7 @@ import { BrainBattlePanel } from '../brain/battle-panel';
 const WebglBoard = React.lazy(() => import('./webgl/webgl-board'));
 /** The animated adventure and style games (docs/games-adventure.md). */
 const CanvasBoard = React.lazy(() => import('./canvas-board'));
-const webglFallback = (
-  <div className="grid h-72 w-full place-items-center text-text-muted">Loading the game…</div>
-);
+const webglFallback = <LogoLoader label="Loading the game…" className="h-72" />;
 /** Real-time boards: they count down on resume too, so a run never restarts mid-obstacle. */
 const realtime = (g: HubGame) => g.board === 'webgl' || g.board === 'canvas';
 

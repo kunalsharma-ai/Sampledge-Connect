@@ -33,7 +33,7 @@ import {
   type Conversation,
   type Meeting,
 } from '@sampledge/contracts';
-import { Avatar, Button, Textarea, cn, PersonLink } from '@sampledge/ui';
+import { Avatar, Button, Textarea, cn, PersonLink, LogoLoader } from '@sampledge/ui';
 import { ApiFailure } from '@/lib/api';
 import { useCalls } from '@/lib/calls';
 import type { DirectoryEntry } from '@/lib/engine';
@@ -500,7 +500,7 @@ export function EventPanel({
             <History className="size-3.5" /> Previous meetings
           </p>
           {history === null ? (
-            <p className="text-meta text-text-subtle">Loading…</p>
+            <LogoLoader label="Loading…" size="sm" row />
           ) : history.length === 0 ? (
             <p className="text-meta text-text-subtle">
               {clientEmail ? 'First meeting with this client.' : 'No client set.'}

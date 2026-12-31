@@ -446,7 +446,16 @@ export function PublicBooking({ slug }: { slug: string }) {
     return (
       <Shell>
         {error ? (
-          <StateView state="error" title="Couldn’t load this page" description={error} />
+          <StateView
+            state="error"
+            title="Couldn’t load this page"
+            description={error}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => void reload()}>
+                Try again
+              </Button>
+            }
+          />
         ) : (
           <StateView state="loading" title="Loading…" />
         )}
@@ -1049,7 +1058,16 @@ export function ManageBooking({ token }: { token: string }) {
     return (
       <Shell>
         {error ? (
-          <StateView state="error" title="Couldn’t load your booking" description={error} />
+          <StateView
+            state="error"
+            title="Couldn’t load your booking"
+            description={error}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => void reload()}>
+                Try again
+              </Button>
+            }
+          />
         ) : (
           <StateView state="loading" title="Loading…" />
         )}
