@@ -1,6 +1,5 @@
 'use client';
 import * as React from 'react';
-import { motion } from 'motion/react';
 import {
   Award,
   Brain,
@@ -20,7 +19,6 @@ import {
   type CenterTab,
   type Division,
 } from '@sampledge/contracts';
-import { motion as tokens } from '@sampledge/design-tokens';
 import { cn } from '@sampledge/ui';
 import { WalletButton } from '../coin/wallet';
 import { PointsNote } from '../rewards/policy';
@@ -184,19 +182,12 @@ export function CenterHead({
               }}
               data-testid={`center-${t.id}`}
               className={cn(
-                'relative flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0 text-[10px] tracking-tight sm:tracking-normal transition-colors sm:flex-row sm:gap-2 sm:text-label',
-                on ? 'text-accent-fg' : 'text-text-muted hover:text-text',
+                'flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0 text-[10px] tracking-tight sm:tracking-normal transition-colors sm:flex-row sm:gap-2 sm:text-label',
+                on ? 'bg-accent text-accent-fg' : 'text-text-muted hover:text-text',
               )}
             >
-              {on ? (
-                <motion.span
-                  layoutId="center-tab"
-                  transition={tokens.spring.gentle}
-                  className="absolute inset-0 rounded-xl bg-accent"
-                />
-              ) : null}
-              <Icon className="relative size-[18px] shrink-0" aria-hidden />
-              <span className="relative max-w-full truncate">{t.title}</span>
+              <Icon className="size-[18px] shrink-0" aria-hidden />
+              <span className="max-w-full truncate">{t.title}</span>
             </button>
           );
         })}

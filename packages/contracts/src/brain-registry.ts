@@ -11,6 +11,7 @@ import { LOGO_BRAIN_GAMES, LOGO_BRAIN_RULES } from './brain-logos.js';
 import { MATH_BRAIN_GAMES, mathRules } from './brain-math.js';
 import { TYPING_BRAIN_GAMES, typingRules } from './brain-typing.js';
 import { BRAIN_ASML_GAMES, BRAIN_ASML_RULES } from './brain-asml.js';
+import { CENTER_BRAIN_GAMES, CENTER_BRAIN_RULES } from './brain-center.js';
 import { PACK_BRAIN_GAMES, packRules } from './brain-packs.js';
 
 const ARENA_GAMES: BrainGame[] = [
@@ -19,6 +20,7 @@ const ARENA_GAMES: BrainGame[] = [
   ...GEO_BRAIN_GAMES,
   ...LOGO_BRAIN_GAMES,
   ...BRAIN_ASML_GAMES,
+  ...CENTER_BRAIN_GAMES,
   ...PACK_BRAIN_GAMES,
   // Other arena areas add their games here (one line each).
 ];
@@ -43,6 +45,7 @@ const BRAIN_RULE_TABLES: Record<string, BrainRules>[] = [
   GEO_BRAIN_RULES,
   LOGO_BRAIN_RULES,
   BRAIN_ASML_RULES,
+  CENTER_BRAIN_RULES,
   // Other arena areas add their rules records here (one line each).
 ];
 const BRAIN_RULE_RESOLVERS: ((game: string, variant: string | null) => BrainRules | null)[] = [

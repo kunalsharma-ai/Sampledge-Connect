@@ -70,7 +70,7 @@ function relief(): HTMLCanvasElement {
     f.stroke();
   }
   f.fillStyle = '#fff';
-  f.font = '800 74px system-ui, Arial, sans-serif';
+  f.font = '500 74px system-ui, Arial, sans-serif';
   f.textAlign = 'center';
   f.textBaseline = 'middle';
   const ring = (text: string, middle: number, under: boolean) =>

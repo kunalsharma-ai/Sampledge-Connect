@@ -37,6 +37,8 @@ export interface SceneGrid {
   bg?: string;
   /** Text size relative to the cell (default 0.5). */
   fontScale?: number;
+  /** Larger cells where there is room: whole words, people to tap. */
+  big?: boolean;
   /** Caption above the grid ("Your fleet", "Their waters"). */
   label?: string;
   /** Every other row and column is a thin one: posts and lines (Dots and boxes in 3D). */

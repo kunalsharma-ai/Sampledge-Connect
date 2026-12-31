@@ -1,6 +1,7 @@
-import { RACE_IDS } from '@sampledge/contracts';
+import { CENTER_IDS, RACE_IDS, type CenterGameId } from '@sampledge/contracts';
 import { bouncePainter, stormPainter, templePainter, voyagePainter } from './action.js';
 import { bagPainter, bowlPainter, cuePainter, golfPainter, hoopPainter, rallyPainter } from './sports.js'; // prettier-ignore
+import { centerPainters } from './center.js';
 import { tilesPainter } from './tiles.js';
 import { racingPainter } from './racing.js';
 import { PAINTS } from './road-view.js';
@@ -62,7 +63,11 @@ export function mountChess(o: ChessBoardOptions): BoardView<ChessBoardState> {
 /** Puts a game's board in `host` (docs/games-adventure.md). `rules` is the solo rules id. */
 export function mountBoard(rules: string, o: BoardOptions): BoardView {
   const id = rules.split('/')[0];
+  // These are drawn flat only, so they have no 3D switch.
+  const flat = (CENTER_IDS as readonly string[]).includes(id!);
   const board = (): BoardView<never> => {
+    if (flat)
+      return realtimeBoard(rules, o, { ...centerPainters[id as CenterGameId](), tools: true });
     switch (id) {
       case 'coinquest':
         return realtimeBoard(rules, o, coinQuestPainter());
@@ -120,7 +125,7 @@ export function mountBoard(rules: string, o: BoardOptions): BoardView {
   };
   return withLook(
     o,
-    !!o.load3d,
+    !!o.load3d && !flat,
     board as () => BoardView,
     id === 'chesspuzzles',
     (RACE_IDS as readonly string[]).includes(id!),

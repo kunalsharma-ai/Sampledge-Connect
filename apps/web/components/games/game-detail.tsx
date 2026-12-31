@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   CATEGORY_LOOKS,
+  CENTER_IDS,
   GAME_GENRES,
   HUB_MODE_LABELS,
   INVITE_REASON_LABEL,
@@ -414,7 +415,7 @@ export function GameDetail({
                 </div>
               </div>
             ) : null}
-            <LookPicker />
+            <LookPicker flat={(CENTER_IDS as readonly string[]).includes(g.id)} />
             {!isRoom && g.board === 'jigdi' ? (
               <JigdiPicturePicker
                 custom={variant === 'custom'}

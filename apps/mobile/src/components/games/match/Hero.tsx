@@ -13,7 +13,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGamesApi } from '../../../lib/gamesHub';
 import {
   MATCH_GAMES,
@@ -50,9 +49,12 @@ function useStart(section: MatchSection, fallback?: string | null) {
 export function FindOpponentHero({
   section,
   arenaLink = true,
+  slim = false,
 }: {
   section: MatchSection;
   arenaLink?: boolean;
+  /** Only the button and the game, above the list of games. */
+  slim?: boolean;
 }) {
   const { arena, refused } = useGamingArena(section);
   const { f, last, start } = useStart(section, arena?.me.lastGame);
@@ -73,9 +75,11 @@ export function FindOpponentHero({
         <Text style={styles.swords} accessibilityElementsHidden>
           ⚔️
         </Text>
-        <Text variant="heading" style={[styles.white, styles.center]}>
-          Find someone online, challenge them, and see who wins!
-        </Text>
+        {slim ? null : (
+          <Text variant="heading" style={[styles.white, styles.center]}>
+            Find someone online, challenge them, and see who wins!
+          </Text>
+        )}
         <View style={styles.ctaWrap}>
           <Animated.View
             pointerEvents="none"
@@ -117,11 +121,15 @@ export function FindOpponentHero({
         {arena ? (
           <View style={styles.row} testID="arena-numbers">
             <Num dot text={`${arena.online} other player${arena.online === 1 ? '' : 's'} online`} />
-            <Num text={`${arena.searching} looking for a match`} />
-            <Num text={`${arena.playing} playing now`} />
+            {slim ? null : (
+              <>
+                <Num text={`${arena.searching} looking for a match`} />
+                <Num text={`${arena.playing} playing now`} />
+              </>
+            )}
           </View>
         ) : null}
-        {popular.length ? (
+        {popular.length && !slim ? (
           <View style={styles.row}>
             {popular.map((x) => (
               <Pressable
@@ -137,7 +145,7 @@ export function FindOpponentHero({
             ))}
           </View>
         ) : null}
-        {arenaLink ? (
+        {slim ? null : arenaLink ? (
           <Pressable
             onPress={() => router.push({ pathname: '/games/arena', params: { section } })}
             accessibilityRole="button"
@@ -154,12 +162,14 @@ export function FindOpponentHero({
           <PointsNote onColour style={{ alignSelf: 'center' }} />
         )}
       </LinearGradient>
-      <PlayTiles
-        section={section}
-        rooms={arena?.rooms ?? []}
-        serverNow={arena?.serverNow}
-        arenaLink={arenaLink}
-      />
+      {slim ? null : (
+        <PlayTiles
+          section={section}
+          rooms={arena?.rooms ?? []}
+          serverNow={arena?.serverNow}
+          arenaLink={arenaLink}
+        />
+      )}
     </View>
   );
 }
@@ -171,31 +181,6 @@ function Num({ text, dot }: { text: string; dot?: boolean }) {
         {text}
       </Text>
     </View>
-  );
-}
-
-/** The small button that stays while you scroll through a section. */
-export function FloatingFind({ section, show }: { section: MatchSection; show: boolean }) {
-  const { f, start } = useStart(section);
-  const insets = useSafeAreaInsets();
-  if (!f || f.looking || !show) return null;
-  return (
-    <Pressable
-      onPress={start}
-      accessibilityRole="button"
-      accessibilityLabel="Find an opponent"
-      style={[styles.float, { bottom: insets.bottom + 16 }]}
-      testID="find-opponent-float"
-    >
-      <LinearGradient
-        colors={[STAGE[0], STAGE[2]]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 0 }}
-        style={styles.floatIn}
-      >
-        <Text style={{ fontSize: 20, lineHeight: 26 }}>⚔️</Text>
-      </LinearGradient>
-    </Pressable>
   );
 }
 
@@ -388,14 +373,6 @@ const styles = StyleSheet.create({
   },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#34D399' },
   link: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  float: { position: 'absolute', right: 16, borderRadius: 999, elevation: 8 },
-  floatIn: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 999,
-    width: 52,
-    height: 52,
-  },
   main: {
     flexDirection: 'row',
     alignItems: 'center',

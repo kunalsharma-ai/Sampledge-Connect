@@ -18,7 +18,7 @@ import {
   type ProfileSection,
   type SectionStats,
 } from '@sampledge/contracts';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   Alert,
@@ -78,7 +78,9 @@ export default function MyGamingProfileScreen() {
   const { engine } = useWorkspace();
   const [p, setP] = useState<MyGamingProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<TabId>('overview');
+  // The Gaming Center opens one of the tabs directly.
+  const { tab: first } = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<TabId>(TABS.find(([id]) => id === first)?.[0] ?? 'overview');
   const [open, setOpen] = useState<'name' | 'look' | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const load = useCallback(

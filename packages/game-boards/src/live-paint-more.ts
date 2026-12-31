@@ -14,7 +14,7 @@ import { Glitter, SEATS, ball, round, type LivePaint, type PaintOptions } from '
 
 /** A name over a car or a bot, readable on any ground. */
 const say = (c: Ctx, text: string, x: number, y: number, size: number, color: string) => {
-  c.font = `800 ${size}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  c.font = `500 ${size}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
   c.textAlign = 'center';
   c.lineJoin = 'round';
   c.lineWidth = size * 0.34;

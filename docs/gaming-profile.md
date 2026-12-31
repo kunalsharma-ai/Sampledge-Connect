@@ -49,7 +49,8 @@ shown below the list when it is further down. "Show me on leaderboards" off take
 
 ## The header
 
-`GamingHeader` is on top of Games in the full app, the panels and the phone: face, name and Player ID, the
+`GamingHeader` is the gaming card on top of both halves of the [Gaming Center](gaming-center.md), in the full app,
+the panels and the phone: face, name and Player ID, the
 rank with its way to placement, SampCoins, battles won and lost, matches played and win rate. It reads
 `GET me` (`people`: finished matches against people, never the computer) and again after a match or a reward.
 A press opens the profile. `section` (`games`, `brain`) picks the rank it shows.
