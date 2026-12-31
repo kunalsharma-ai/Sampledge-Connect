@@ -1361,8 +1361,10 @@ export class NotificationsService {
     tenantId: string,
     input: {
       userIds: string[];
-      /** null = nobody of the team did it (a client asks for a person). */
-      actorId: string | null;
+      /** The person of the team, or the client (`client`) who did it. */
+      actorId: string;
+      /** Said as "<name> <does>" everywhere. */
+      client?: { name: string; does: string };
       contactId?: string;
       inboxConversationId?: string;
       title: string;
@@ -1382,8 +1384,12 @@ export class NotificationsService {
         kind: 'business_alert',
         conversationId: null,
         messageId: newId(),
-        actorId: input.actorId ?? userId,
-        ...(input.actorId ? {} : { headline: input.title }),
+        actorId: input.actorId,
+        ...(input.client
+          ? { actorName: input.client.name, headline: input.client.does }
+          : input.inboxConversationId
+            ? { headline: 'gave you a conversation' }
+            : {}),
         ...about,
         preview,
         createdAt: now,
@@ -1395,7 +1401,7 @@ export class NotificationsService {
         kind: 'business_alert',
         notificationId: d._id,
         messageId: d.messageId,
-        actorId: input.actorId ?? userId,
+        actorId: input.actorId,
         ...about,
       }).catch((e) => this.log.warn(`business push failed: ${String(e)}`));
     }

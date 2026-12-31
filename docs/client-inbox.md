@@ -32,7 +32,8 @@ Broadcasts, cannot be added by hand, and carries text only (docs/broadcasts.md â
 
 ## The inbox
 
-- **Conversations**: views for Mine, Unassigned, All open, Overdue and Resolved, filtered by channel and searchable.
+- **Conversations**: views for Mine, Unassigned, All open, Overdue, With the chatbot, Resolved and Closed, filtered by channel and searchable.
+- **Live support**: stages, Taking chats, take over and hand back (docs/chatbot.md â†’ Live support).
 - **Timeline**: client messages, replies with delivery state, internal notes (amber, never sent to the provider) and activity.
 - **Client panel**: profile, identities across channels, assignee, team, status, priority, SLA, escalation, tags, and linked SampForce opportunities and Samptrek projects.
 - **Templates**: type `/` and the shortcut in the composer. Variables: `{{client.firstName}}`, `{{client.name}}`, `{{client.company}}`, `{{agent.name}}`.
@@ -51,6 +52,5 @@ Agents see conversations with no team, those of their own teams, and those assig
 - WeChat encrypted (safe) mode; plain mode only verifies the query signature.
 - LINE profile names (clients appear as "LINE user").
 - Apple Messages for Business.
-- The inbox on mobile.
 - A dedicated worker process (the outbound queue runs inside the API with a Redis lock).
 - Linked records are stored as unverified until the SampForce and Samptrek module adapters are connected.

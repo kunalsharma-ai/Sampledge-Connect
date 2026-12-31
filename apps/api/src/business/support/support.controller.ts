@@ -150,13 +150,17 @@ export class WebchatPublicController {
   }
 
   @Get(':key')
-  config(@Param('key') key: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+  config(
+    @Param('key') key: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     res.setHeader('Cache-Control', 'no-store');
     return this.webchat.config(key, this.ip(req));
   }
   @Get(':key/frame')
-  frame(@Param('key') key: string, @Req() req: Request) {
-    return this.webchat.frame(key, this.ip(req));
+  frame(@Param('key') key: string) {
+    return this.webchat.frame(key);
   }
   @Get(':key/messages')
   poll(
@@ -199,10 +203,7 @@ export class WebchatPublicController {
   }
   @Post(':key/leave')
   @HttpCode(200)
-  leave(
-    @Param('key') key: string,
-    @Headers(WEBCHAT_VISITOR_HEADER) visitor: string | undefined,
-  ) {
+  leave(@Param('key') key: string, @Headers(WEBCHAT_VISITOR_HEADER) visitor: string | undefined) {
     return this.webchat.leave(key, visitor);
   }
 }

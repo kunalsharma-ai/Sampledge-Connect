@@ -3,8 +3,11 @@ import * as React from 'react';
 import { Inbox, LayoutDashboard, Plug, Plus, Search, Settings2 } from 'lucide-react';
 import {
   CONNECTOR_CATALOG,
+  SUPPORT_STAGE_LABELS,
+  supportStage,
   tenantCan,
   type Connector,
+  type InboxAgents,
   type InboxConversation,
   type InboxConversationDetail,
   type InboxSettings,
@@ -20,12 +23,14 @@ import {
   Field,
   Input,
   StateView,
+  Switch,
   cn,
   useToast,
   ZonePanel,
 } from '@sampledge/ui';
 import { useTenantChange, type DirectoryEntry } from '@/lib/engine';
 import { useInboxData, useInboxDetail } from '@/lib/inbox';
+import { supportError, useSupportApi } from '@/lib/support';
 import { nameOf } from '../helpers';
 import { ChannelsPanel } from './channels';
 import { ClientPanel } from './client-panel';
@@ -46,14 +51,16 @@ import { FeatureHelp } from '../../feature-help';
 import { SectionIcon } from '../../section/section-identity';
 
 type Tab = 'inbox' | 'dashboard' | 'channels' | 'settings';
-type View = 'mine' | 'unassigned' | 'active' | 'breached' | 'resolved';
+type View = 'mine' | 'unassigned' | 'active' | 'breached' | 'bot' | 'resolved' | 'closed';
 
 const VIEW_QUERY: Record<View, ListInboxQuery> = {
   mine: { assignee: 'me', status: 'active' },
   unassigned: { assignee: 'unassigned', status: 'active' },
   active: { status: 'active' },
   breached: { sla: 'breached', status: 'active' },
+  bot: { status: 'active', bot: 'only' },
   resolved: { status: 'resolved' },
+  closed: { status: 'closed' },
 };
 
 /**
@@ -65,12 +72,17 @@ export function ClientInboxScreen({
   directory,
   role,
   onOpenCrmContact,
+  focusId,
+  onFocusHandled,
 }: {
   me: string;
   directory: Map<string, DirectoryEntry>;
   role: string;
   /** Business side with the CRM module: link customers to CRM contacts. */
   onOpenCrmContact?: (contactId: string) => void;
+  /** Opened from a notification. */
+  focusId?: string | null;
+  onFocusHandled?: () => void;
 }) {
   const supervisor = role === 'owner' || role === 'admin';
   // Connecting a channel is owner-only on the server (connectors.manage), so nobody else is
@@ -91,6 +103,19 @@ export function ClientInboxScreen({
   const data = useInboxData(query);
   const { api, online } = data;
   const [activeId, setActiveId] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (!focusId) return;
+    setTab('inbox');
+    setActiveId(focusId);
+    onFocusHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusId]);
+  const support = useSupportApi();
+  const { toast } = useToast();
+  const [team, setTeam] = React.useState<InboxAgents | null>(null);
+  React.useEffect(() => {
+    if (online) void support.agents().then(setTeam, () => undefined);
+  }, [support, online, data.tick]);
   const loaded = useInboxDetail(api, activeId, online, data.tick);
   const { setDetail, reload } = loaded;
   // Queued (not yet confirmed) changes from this device show at once.
@@ -188,6 +213,30 @@ export function ClientInboxScreen({
             ))}
         </nav>
         <div className="flex-1" />
+        {team ? (
+          <label
+            className="flex shrink-0 items-center gap-2 text-label text-text-muted"
+            title="When it is on, you are told about people waiting for an executive"
+          >
+            <span className="hidden md:inline">
+              {team.me.available ? 'Taking chats' : 'Not taking chats'}
+            </span>
+            <Switch
+              size="sm"
+              label="Taking chats"
+              checked={team.me.available}
+              disabled={!online}
+              onChange={(v) =>
+                void support
+                  .setAvailable(v)
+                  .then(setTeam)
+                  .catch((e) =>
+                    toast({ title: 'Not changed', description: supportError(e), tone: 'danger' }),
+                  )
+              }
+            />
+          </label>
+        ) : null}
         {tab === 'inbox' && handoffConnectors.length ? (
           <Button
             size="sm"
@@ -260,7 +309,9 @@ export function ClientInboxScreen({
                   { id: 'unassigned', label: 'Unassigned', count: counts?.unassigned },
                   { id: 'active', label: 'All open', count: counts?.active },
                   { id: 'breached', label: 'Overdue', count: counts?.breached, tone: 'danger' },
+                  { id: 'bot', label: 'With the chatbot', count: counts?.bot },
                   { id: 'resolved', label: 'Resolved' },
+                  { id: 'closed', label: 'Closed' },
                 ]}
               />
               <select
@@ -351,6 +402,9 @@ export function ClientInboxScreen({
                   void data.refresh()
                 )}
                 onBack={() => setActiveId(null)}
+                onAssignToMe={() =>
+                  void data.queueUpdate(detail.conversation.conversationId, { assigneeId: me })
+                }
               />
               <ClientPanel
                 detail={detail}
@@ -358,6 +412,7 @@ export function ClientInboxScreen({
                 directory={directory}
                 api={api}
                 settings={settings}
+                agents={team?.agents ?? null}
                 online={online}
                 onChanged={(d) => (setDetail(d), void data.refresh())}
                 onQueueUpdate={data.queueUpdate}
@@ -451,12 +506,19 @@ function ConversationRow({
               c.unread ? 'text-text' : 'text-text-subtle',
             )}
           >
-            {c.lastMessage?.direction === 'outbound' ? 'You: ' : ''}
+            {c.lastMessage?.direction === 'outbound'
+              ? c.bot === 'bot'
+                ? 'Chatbot: '
+                : 'Team: '
+              : ''}
             {c.lastMessage?.preview ?? ''}
           </p>
           <div className="mt-1.5 flex items-center gap-1.5">
             <PriorityDot priority={c.priority} />
             <SlaPill sla={c.sla} compact />
+            <span className="truncate rounded-full bg-surface-raised px-1.5 text-meta text-text-muted">
+              {SUPPORT_STAGE_LABELS[supportStage(c)]}
+            </span>
             {c.escalation ? (
               <span className="rounded-full bg-danger/12 px-1.5 text-meta text-danger">
                 L{c.escalation.level}

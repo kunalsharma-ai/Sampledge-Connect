@@ -45,7 +45,36 @@ async function ancestors(maxAge = TTL_MS): Promise<string> {
 }
 
 const NEVER_FRAMED =
-  /^\/(console|oidc|login|forgot-password|reset-password|activate|register|signup)(\/|$)/;
+  /^\/(console|oidc|login|forgot-password|reset-password|activate|register|signup|w\/[^/]+\/connect)(\/|$)/;
+
+/** Website chat (docs/website-chat.md): each chat may be shown by the websites its business named. */
+const WEBCHAT = /^\/w\/([A-Za-z0-9_-]{10,80})\/?$/;
+const CHAT_ORIGIN = /^https?:\/\/(\*\.)?[A-Za-z0-9.-]+(:\d+)?$/;
+const chats = new Map<string, { at: number; value: string }>();
+async function chatAncestors(key: string): Promise<string> {
+  const hit = chats.get(key);
+  if (hit && Date.now() - hit.at < 15_000) return hit.value;
+  let value = "'none'";
+  try {
+    const res = await fetch(`${INTERNAL_API}/v1/webchat/${key}/frame`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(1500),
+    });
+    if (res.ok) {
+      const { origins } = (await res.json()) as { origins?: unknown };
+      const ok = (Array.isArray(origins) ? origins : []).filter(
+        (o): o is string => typeof o === 'string' && CHAT_ORIGIN.test(o),
+      );
+      value = `'self' ${ok.join(' ')}`.trim();
+    } else if (res.status !== 404 && hit) value = hit.value;
+  } catch {
+    // Keep the last good answer; with none yet, stay closed.
+    value = hit?.value ?? value;
+  }
+  if (chats.size > 500) chats.clear();
+  chats.set(key, { at: Date.now(), value });
+  return value;
+}
 
 /** The address of the page that is loading this one in a frame, when the browser tells it. */
 function framedBy(request: NextRequest): string | null {
@@ -88,6 +117,16 @@ ${help}
 }
 
 export async function proxy(request: NextRequest) {
+  const chat = WEBCHAT.exec(request.nextUrl.pathname);
+  if (chat) {
+    const res = NextResponse.next();
+    res.headers.set(
+      'Content-Security-Policy',
+      csp.replace("frame-ancestors 'none'", `frame-ancestors ${await chatAncestors(chat[1]!)}`),
+    );
+    res.headers.set('Cache-Control', 'private, no-cache');
+    return res;
+  }
   const never = NEVER_FRAMED.test(request.nextUrl.pathname);
   let value = never ? "'none'" : await ancestors();
   const parent = never ? null : framedBy(request);

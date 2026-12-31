@@ -15,6 +15,7 @@ import {
   CakeSlice,
   Bookmark,
   Bot,
+  Globe,
   CalendarClock,
   CalendarHeart,
   ChartNoAxesCombined,
@@ -155,6 +156,8 @@ export type ModuleId =
   | 'broadcasts'
   | 'automation'
   | 'campaigns'
+  | 'chatbot'
+  | 'webchat'
   | 'business-profile'
   | 'business-access'
   | 'call-records'
@@ -514,6 +517,8 @@ export const MODULES: ModuleDef[] = [
   { id: 'broadcasts', label: 'Broadcasts', icon: Megaphone, built: true, business: 'broadcasts' },
   { id: 'automation', label: 'Automation', icon: Workflow, built: true, business: 'automation' },
   { id: 'campaigns', label: 'Campaigns', icon: Target, built: true, business: 'campaigns' },
+  { id: 'chatbot', label: 'Chatbot', icon: Bot, built: true, business: 'chatbot' },
+  { id: 'webchat', label: 'Website Chat', icon: Globe, built: true, business: 'webchat' },
   {
     id: 'business-profile',
     label: 'Business profile',
@@ -900,6 +905,8 @@ export const BUSINESS_ENTRIES: ModuleId[] = [
   'campaigns',
   'broadcasts',
   'automation',
+  'chatbot',
+  'webchat',
   'business-profile',
 ];
 export const SIDE_HOME: Record<MenuSide, ModuleId> = {

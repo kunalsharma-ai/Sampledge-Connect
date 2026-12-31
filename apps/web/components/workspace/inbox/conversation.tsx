@@ -2,6 +2,8 @@
 import * as React from 'react';
 import {
   ArrowLeft,
+  Bot,
+  Headset,
   Lock,
   MessageSquareReply,
   NotebookPen,
@@ -13,6 +15,8 @@ import {
 } from 'lucide-react';
 import {
   CONNECTOR_CATALOG,
+  SUPPORT_STAGE_LABELS,
+  supportStage,
   renderTemplate,
   type InboxConversationDetail,
   type InboxTemplate,
@@ -22,6 +26,7 @@ import { Avatar, Button, Textarea, cn, useToast } from '@sampledge/ui';
 import type { DirectoryEntry } from '@/lib/engine';
 import type { InboxApi, PendingInboxItem } from '@/lib/inbox';
 import { formatDay, formatTime, nameOf } from '../helpers';
+import { supportError, useSupportApi } from '@/lib/support';
 import { DeliveryState, PROVIDER_META, ProviderMark, SlaPill, TestModeBadge } from './shared';
 
 type Mode = 'reply' | 'note';
@@ -44,6 +49,7 @@ export function InboxConversationView({
   onRetryPending,
   onChanged,
   onBack,
+  onAssignToMe,
 }: {
   detail: InboxConversationDetail;
   me: string;
@@ -57,6 +63,7 @@ export function InboxConversationView({
   onRetryPending: (id: string) => void;
   onChanged: (d?: InboxConversationDetail) => void;
   onBack: () => void;
+  onAssignToMe: () => void;
 }) {
   const { conversation: c, client } = detail;
   const { toast } = useToast();
@@ -68,6 +75,20 @@ export function InboxConversationView({
   const scroller = React.useRef<HTMLDivElement>(null);
   const descriptor = CONNECTOR_CATALOG[c.provider];
   const handoff = descriptor.mode === 'handoff';
+  const support = useSupportApi();
+  const [moving, setMoving] = React.useState(false);
+  const move = async (fn: () => Promise<InboxConversationDetail>, done: string) => {
+    setMoving(true);
+    try {
+      onChanged(await fn());
+      toast({ title: done, tone: 'success' });
+    } catch (e) {
+      toast({ title: 'That did not work', description: supportError(e), tone: 'danger' });
+    } finally {
+      setMoving(false);
+    }
+  };
+  const over = c.status === 'resolved' || c.status === 'closed';
   const agentName = directory.get(me)?.displayName ?? 'Agent';
 
   React.useEffect(() => {
@@ -150,8 +171,47 @@ export function InboxConversationView({
         <div className="hidden items-center gap-2 md:flex">
           {c.testMode ? <TestModeBadge /> : null}
           <SlaPill sla={c.sla} />
+          <span className="whitespace-nowrap rounded-full bg-surface-raised px-2.5 py-1 text-meta text-text-muted">
+            {SUPPORT_STAGE_LABELS[supportStage(c)]}
+          </span>
         </div>
+        {!c.assigneeId && !over && c.bot !== 'bot' ? (
+          <Button size="sm" variant="secondary" onClick={onAssignToMe}>
+            Assign to me
+          </Button>
+        ) : null}
+        {c.bot && c.bot !== 'bot' && !over ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={!online || moving}
+            title="The chatbot answers again"
+            onClick={() =>
+              void move(() => support.handBack(c.conversationId), 'The chatbot answers again')
+            }
+          >
+            <Bot /> <span className="hidden xl:inline">Hand back to chatbot</span>
+          </Button>
+        ) : null}
       </header>
+
+      {c.bot === 'bot' && !over ? (
+        <div className="flex flex-wrap items-center gap-3 border-b border-border bg-accent-soft/50 px-5 py-2 text-label text-text">
+          <Bot className="size-4 shrink-0 text-accent" />
+          <span className="min-w-0 flex-1">
+            The chatbot is answering. Take over to answer yourself.
+          </span>
+          <Button
+            size="sm"
+            disabled={!online || moving}
+            onClick={() =>
+              void move(() => support.takeOver(c.conversationId), 'The conversation is yours')
+            }
+          >
+            <Headset /> Take over
+          </Button>
+        </div>
+      ) : null}
 
       {descriptor.mode !== 'two_way' ? (
         <div className="flex items-start gap-2 border-b border-border bg-warning/8 px-5 py-2 text-meta text-text-muted">
@@ -565,12 +625,35 @@ function TimelineRow({
     <li className="flex justify-end" data-direction="outbound">
       <div className="max-w-[78%]">
         <div className="mb-0.5 text-right text-meta text-text-subtle">
-          {m.authorId === me ? 'You' : m.authorId ? nameOf(m.authorId, directory) : 'Agent'} ·{' '}
-          {formatTime(m.createdAt)}
+          {m.bot
+            ? 'Chatbot'
+            : m.authorId === me
+              ? 'You'
+              : m.authorId
+                ? nameOf(m.authorId, directory)
+                : 'Agent'}{' '}
+          · {formatTime(m.createdAt)}
         </div>
-        <div className="rounded-2xl rounded-br-md bg-accent px-3.5 py-2 text-body text-accent-fg shadow-sm">
+        <div
+          className={cn(
+            'rounded-2xl rounded-br-md px-3.5 py-2 text-body shadow-sm',
+            m.bot ? 'border border-accent/40 bg-accent-soft text-text' : 'bg-accent text-accent-fg',
+          )}
+        >
           <p className="whitespace-pre-wrap">{m.text}</p>
         </div>
+        {m.options.length ? (
+          <ul className="mt-1 flex flex-wrap justify-end gap-1" aria-label="Choices offered">
+            {m.options.map((o) => (
+              <li
+                key={o}
+                className="rounded-full border border-border px-2 py-0.5 text-meta text-text-muted"
+              >
+                {o}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <div className="mt-1 flex items-center justify-end gap-2">
           <DeliveryState
             state={m.deliveryState}

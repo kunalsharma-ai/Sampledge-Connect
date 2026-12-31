@@ -1,3 +1,12 @@
+# Progress: Business Stage 2, chatbot, website chat and live support (branch claude/project-thread-k1zg7d)
+
+Done, server, web and phone: chatbot builder (canvas and list, try it, versions), the same chatbot on SampConnect and on websites,
+website chat for guests and for people with an account, allowed websites, live support in the Business Inbox (stages, Taking chats,
+take over, hand back, assignment notices), Console limits. Migration 233. Docs: chatbot.md, website-chat.md.
+Decisions: no AI, only published texts; guests are never matched by a typed email, only by signing in; text and links, no files yet.
+Tests: api/test/business-support, contracts chatbot.
+Pending: real websites and phones; next PRs: Automation Studio and CRM additions, then catalogue, orders and bookings.
+
 # Progress: Business Stage 1, broadcasts inside SampConnect (branch claude/project-thread-24npt2)
 
 Done, server, web and phone: SampConnect as a broadcast channel, audiences from your own network (numbers only), offers only after
@@ -6,7 +15,7 @@ Offers in the chat and in My Safety & Privacy, replies in the Business Inbox, da
 Docs: broadcasts.md → SampConnect, Batches, Reminders, Finished.
 Decisions: a business never sees who is in an audience; group members are no source; text only on the Connect side.
 Tests: api/test/business-network, broadcasts, client-inbox.
-Pending: Stage 2 (chatbot builder, website chat, live support), Stage 3 (reports, integrations).
+Pending: Stage 3 (reports, integrations).
 
 # Progress: an app in the chat switch only when both have an account (branch claude/project-thread-os4e4x)
 

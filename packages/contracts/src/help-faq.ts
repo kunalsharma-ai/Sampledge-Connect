@@ -252,6 +252,22 @@ export const HELP_FAQS: readonly HelpFaq[] = [
     featureId: 'client-inbox',
   },
   {
+    id: 'inbox-chatbot',
+    category: 'clients',
+    question: 'How does the chatbot hand a chat to a person?',
+    answer:
+      'People press “Connect with an Executive”, or the chatbot hands over when it does not understand. Everyone who is taking chats in the Business Inbox is told, and you can take over a chat yourself at any time.',
+    featureId: 'client-inbox',
+  },
+  {
+    id: 'inbox-website',
+    category: 'clients',
+    question: 'How do I put a chat on my website?',
+    answer:
+      'Open Business > Website Chat, add your website and paste the line you get into its pages. Visitors need no account, and their messages arrive in the Business Inbox.',
+    featureId: 'client-inbox',
+  },
+  {
     id: 'inbox-notes',
     category: 'clients',
     question: 'Can clients see internal notes?',

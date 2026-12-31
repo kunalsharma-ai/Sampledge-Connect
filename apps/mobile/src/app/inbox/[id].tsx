@@ -1,5 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { renderTemplate, type InboxTemplate } from '@sampledge/contracts';
+import {
+  renderTemplate,
+  SUPPORT_STAGE_LABELS,
+  supportStage,
+  type InboxTemplate,
+} from '@sampledge/contracts';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -29,7 +34,6 @@ import {
   isHandoff,
   itemAt,
   PROVIDER_META,
-  STATUS_LABEL,
   templateQuery,
   type LocalTimelineItem,
 } from '../../lib/inbox';
@@ -149,7 +153,17 @@ function InboxConversationScreen() {
 
   const handoff = conv.channelMode === 'handoff';
   const assignedToMe = conv.assigneeId === selfId;
-  const resolved = conv.status === 'resolved';
+  const resolved = conv.status === 'resolved' || conv.status === 'closed';
+  const withBot = conv.bot === 'bot' && !resolved;
+  const support = (what: 'take-over' | 'hand-back') =>
+    void serverDo(() =>
+      engine.inboxServer(
+        'POST',
+        `/v1/inbox/conversations/${conv.conversationId}/${what}`,
+        undefined,
+        conv.conversationId,
+      ),
+    );
 
   return (
     <Screen edges={['bottom']}>
@@ -183,7 +197,10 @@ function InboxConversationScreen() {
           </Text>
           <View style={styles.pills}>
             <PriorityDot priority={conv.priority} />
-            <Pill text={STATUS_LABEL[conv.status]} tone={resolved ? 'success' : 'muted'} />
+            <Pill
+              text={SUPPORT_STAGE_LABELS[supportStage(conv)]}
+              tone={resolved ? 'success' : 'muted'}
+            />
             <SlaPill sla={conv.sla} now={now} />
             {conv.escalation ? <Pill text="Escalated" tone="danger" icon="flag-outline" /> : null}
             {conv.testMode ? <TestModeBadge /> : null}
@@ -199,7 +216,21 @@ function InboxConversationScreen() {
         <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
       </Pressable>
       <View style={[styles.quick, { borderBottomColor: c.border }]}>
-        {!assignedToMe ? (
+        {withBot ? (
+          <QuickAction
+            icon="headset-outline"
+            label="Take over from the chatbot"
+            onPress={() => support('take-over')}
+          />
+        ) : null}
+        {conv.bot && !withBot && !resolved ? (
+          <QuickAction
+            icon="hardware-chip-outline"
+            label="Hand back to chatbot"
+            onPress={() => support('hand-back')}
+          />
+        ) : null}
+        {!assignedToMe && !withBot ? (
           <QuickAction
             icon="person-add-outline"
             label="Assign to me"
@@ -499,7 +530,8 @@ function TimelineItem({
   return (
     <View style={{ alignItems: out ? 'flex-end' : 'flex-start' }}>
       <Text variant="meta" tone="subtle" style={{ marginBottom: 2, marginHorizontal: 4 }}>
-        {out ? (m.authorId ? nameOf(m.authorId) : 'Agent') : clientName} · {clock(m.createdAt)}
+        {out ? (m.bot ? 'Chatbot' : m.authorId ? nameOf(m.authorId) : 'Agent') : clientName} ·{' '}
+        {clock(m.createdAt)}
       </Text>
       <View
         style={[
@@ -516,6 +548,11 @@ function TimelineItem({
           </Text>
         ) : null}
       </View>
+      {m.options?.length ? (
+        <Text variant="meta" tone="subtle" style={{ maxWidth: '82%', textAlign: 'right' }}>
+          Choices: {m.options.join(' · ')}
+        </Text>
+      ) : null}
       {out ? (
         <View style={[styles.delivery]}>
           {m.deliveryState === 'handoff' && m.handoffUrl ? (

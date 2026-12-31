@@ -12,7 +12,12 @@ import {
   type BotInput,
   type BotRun,
 } from './chatbot.js';
-import { webchatAllows, webchatOrigins, WebchatPatchSchema, WebchatSettingsSchema } from './webchat.js';
+import {
+  webchatAllows,
+  webchatOrigins,
+  WebchatPatchSchema,
+  WebchatSettingsSchema,
+} from './webchat.js';
 import { isOpenNow } from './business.js';
 
 const facts: BotFacts = {
@@ -37,8 +42,14 @@ const pick = (optionId: string): BotInput => ({ type: 'option', optionId });
 const type = (text: string): BotInput => ({ type: 'text', text });
 
 describe('chatbot flows', () => {
-  it('ships ready-made flows that can go live as they are', () => {
-    for (const t of BOT_TEMPLATES) expect(botProblems(flow(t.id)), t.id).toEqual([]);
+  it('ships ready-made flows that only ask for the texts a business has to write', () => {
+    for (const t of BOT_TEMPLATES) {
+      const f = flow(t.id);
+      for (const p of botProblems(f)) expect(p.text, t.id).toContain('replace the example');
+      for (const s of f.steps)
+        if (s.kind !== 'check' && s.text.startsWith('[')) s.text = 'Our own words';
+      expect(botProblems(f), t.id).toEqual([]);
+    }
   });
 
   it('greets with clickable choices and walks to an application and back', () => {
@@ -61,7 +72,9 @@ describe('chatbot flows', () => {
   it('takes numbers, labels and keywords typed by hand', () => {
     const f = flow('welcome');
     expect(play(f, [{ type: 'start' }, type('2')]).visited).toEqual(['apps']);
-    expect(play(f, [{ type: 'start' }, type('explore our applications')]).visited).toEqual(['apps']);
+    expect(play(f, [{ type: 'start' }, type('explore our applications')]).visited).toEqual([
+      'apps',
+    ]);
     expect(play(f, [{ type: 'start' }, type('Tell me about SampCrew please')]).visited).toEqual([
       'crew',
     ]);
@@ -104,7 +117,15 @@ describe('chatbot flows', () => {
       start: 'a',
       steps: [
         { id: 'a', kind: 'ask', text: 'City?', saveAs: 'city', next: 'b' },
-        { id: 'b', kind: 'check', check: 'answer', saveAs: 'city', value: 'delhi', yes: 'c', no: '@human' },
+        {
+          id: 'b',
+          kind: 'check',
+          check: 'answer',
+          saveAs: 'city',
+          value: 'delhi',
+          yes: 'c',
+          no: '@human',
+        },
         { id: 'c', kind: 'end', text: 'We are in {{answer.city}} too, {{first_name}}.' },
       ],
     });
@@ -138,12 +159,19 @@ describe('website chat addresses', () => {
     expect(webchatAllows(d, 'https://example.com')).toBe(true);
     expect(webchatAllows(d, 'https://a.shop.test')).toBe(true);
     expect(webchatAllows(d, 'http://localhost:3000')).toBe(true);
-    for (const no of ['http://example.com', 'https://evil-example.com', 'https://example.com.evil.test', 'https://shop.test.evil.com', 'null'])
+    for (const no of [
+      'http://example.com',
+      'https://evil-example.com',
+      'https://example.com.evil.test',
+      'https://shop.test.evil.com',
+      'null',
+    ])
       expect(webchatAllows(d, no), no).toBe(false);
   });
   it('cleans what is typed and changes only what a patch names', () => {
     expect(
-      WebchatSettingsSchema.parse({ name: 'Site', domains: ['https://Example.com/contact'] }).domains,
+      WebchatSettingsSchema.parse({ name: 'Site', domains: ['https://Example.com/contact'] })
+        .domains,
     ).toEqual(['example.com']);
     expect(WebchatSettingsSchema.safeParse({ name: 'Site', domains: ['*'] }).success).toBe(false);
     expect(WebchatPatchSchema.parse({ enabled: false })).toEqual({ enabled: false });

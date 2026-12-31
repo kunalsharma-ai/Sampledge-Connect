@@ -223,21 +223,39 @@ export class InboxService {
   }
 
   /** A client waits: its executive is told, or everybody who is taking chats while it has none. */
-  private async tellWaiting(tenantId: string, c: ExternalConversationDoc, title: string) {
+  private async tellWaiting(tenantId: string, c: ExternalConversationDoc, does: string) {
     const free = await this.free(tenantId, c);
     const userIds = c.assigneeId ? [c.assigneeId] : free;
     if (!userIds.length) return;
     const holders = c.assigneeId ? await this.business.holders(tenantId, 'inbox') : userIds;
+    const t = this.db.for(tenantId);
+    const [client, said] = await Promise.all([
+      t.client_profiles.findOne({ _id: c.clientId }, { projection: { name: 1 } }),
+      t.external_messages
+        .find(
+          { conversationId: c._id, direction: 'inbound' },
+          { sort: { createdAt: -1 }, limit: 2, projection: { text: 1 } },
+        )
+        .toArray(),
+    ]);
+    const name = client?.name ?? 'A visitor';
     await this.notifications.notifyBusiness(tenantId, {
       userIds: userIds.filter((id) => holders.includes(id)),
-      actorId: null,
+      actorId: c.clientId,
+      client: { name, does },
       inboxConversationId: c._id,
-      title,
-      preview: c.lastMessage?.preview ?? c.subject,
+      title: `${name} ${does}`,
+      // What they said themselves, not the chatbot's last words.
+      preview:
+        said
+          .reverse()
+          .map((m) => m.text)
+          .filter(Boolean)
+          .join(' · ') || c.subject,
     });
   }
-  private waiting(tenantId: string, c: ExternalConversationDoc, title: string) {
-    void this.tellWaiting(tenantId, c, title).catch((e: Error) =>
+  private waiting(tenantId: string, c: ExternalConversationDoc, does: string) {
+    void this.tellWaiting(tenantId, c, does).catch((e: Error) =>
       this.log.warn(`inbox notification failed: ${e.message}`),
     );
   }
@@ -310,7 +328,8 @@ export class InboxService {
     const now = new Date();
     const teamId = settings.teams.some((x) => x.teamId === h.teamId) ? h.teamId : c.teamId;
     const priority = rank(h.priority) > rank(c.priority) ? h.priority : c.priority;
-    const assigneeId = h.by ?? c.assigneeId ?? (await this.pickAssignee(tenantId, settings, teamId));
+    const assigneeId =
+      h.by ?? c.assigneeId ?? (await this.pickAssignee(tenantId, settings, teamId));
     const updated = (await t.external_conversations.findOneAndUpdate(
       { _id: id },
       {
@@ -348,7 +367,7 @@ export class InboxService {
         `Auto-assigned to ${await this.nameOf(tenantId, assigneeId)}`,
       );
     await this.access.emit(tenantId, updated, 'updated');
-    if (!h.by && !h.quiet) this.waiting(tenantId, updated, 'Someone wants to talk to an executive');
+    if (!h.by && !h.quiet) this.waiting(tenantId, updated, 'wants to talk to an executive');
   }
 
   /** The chatbot solved it, or nobody answered it any more. */
@@ -611,7 +630,7 @@ export class InboxService {
     await this.access.emit(tenantId, updated!, 'message');
     // Once per wait: further messages before somebody answers don't ring again.
     if (!o.byBot && updated!.awaitingReply === 1)
-      this.waiting(tenantId, updated!, `${m.from.displayName} wrote to you`);
+      this.waiting(tenantId, updated!, 'wrote to your business');
     return c._id;
   }
 

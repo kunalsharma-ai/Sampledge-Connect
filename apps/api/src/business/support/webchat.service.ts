@@ -17,6 +17,7 @@ import {
   type WebchatPoll,
   type WebchatThread,
   type WebchatWidget,
+  type BotReply,
 } from '@sampledge/contracts';
 import { AuditService } from '../../audit/audit.service.js';
 import { BrandingService } from '../../branding/branding.service.js';
@@ -111,18 +112,16 @@ export class WebchatService {
     ]);
     const stats = new Map(recent.map((r) => [r._id, r]));
     return {
-      widgets: widgets.map(
-        (w): WebchatWidget => ({
-          ...w.settings,
-          id: w._id,
-          key: w.key,
-          snippet: `<script src="${this.web}/webchat.js" data-chat="${w.key}" async></script>`,
-          pageUrl: `${this.web}/w/${w.key}`,
-          chats30: stats.get(w._id)?.n ?? 0,
-          lastChatAt: stats.get(w._id)?.last.toISOString() ?? null,
-          updatedAt: w.updatedAt.toISOString(),
-        }),
-      ),
+      widgets: widgets.map((w): WebchatWidget => ({
+        ...w.settings,
+        id: w._id,
+        key: w.key,
+        snippet: `<script src="${this.web}/webchat.js" data-chat="${w.key}" async></script>`,
+        pageUrl: `${this.web}/w/${w.key}`,
+        chats30: stats.get(w._id)?.n ?? 0,
+        lastChatAt: stats.get(w._id)?.last.toISOString() ?? null,
+        updatedAt: w.updatedAt.toISOString(),
+      })),
       max: limits.maxWebsites,
       dailyChats: limits.webChatsPerDay,
       chatsToday,
@@ -234,8 +233,8 @@ export class WebchatService {
   }
 
   /** The websites that may show this chat in a frame; the web app puts them in its headers. */
-  async frame(key: string, ip: string): Promise<{ origins: string[] }> {
-    await this.limits.consume('webchat_open', ip);
+  async frame(key: string): Promise<{ origins: string[] }> {
+    // Asked by the web server for everybody (it keeps the answer a moment), so not limited by IP.
     const w = await this.widget(key);
     return { origins: webchatOrigins(w.settings.domains) };
   }
@@ -391,16 +390,16 @@ export class WebchatService {
     const said = c
       ? await this.db
           .for(w.tenantId)
-          .external_messages.findOne(
-            { conversationId: c._id, 'options.id': optionId } as never,
-            { sort: { createdAt: -1 } },
-          )
+          .external_messages.findOne({ conversationId: c._id, 'options.id': optionId } as never, {
+            sort: { createdAt: -1 },
+          })
       : null;
     const first = said ? null : await this.desk.welcome(w.tenantId, w.settings.botId);
     const o = [...(said?.options ?? []), ...(first ?? []).flatMap((r) => r.options)].find(
       (x) => x.id === optionId,
     );
-    if (!o) throw new AppError('CONFLICT', 'This choice is not there any more. Please write to us.');
+    if (!o)
+      throw new AppError('CONFLICT', 'This choice is not there any more. Please write to us.');
     return o.label;
   }
 
@@ -505,18 +504,16 @@ export class WebchatService {
       state,
       needDetails:
         w.settings.details !== 'never' && !v.userId && !v.email && !over && c.bot !== 'bot',
-      messages: rows.map(
-        (m): WebchatMessage => ({
-          id: m._id,
-          from: m.direction === 'inbound' ? 'visitor' : m.bot ? 'bot' : 'team',
-          name: m.authorId ? (name.get(m.authorId) ?? null) : null,
-          text: m.text,
-          links: m.buttonLinks ?? [],
-          options: m.options ?? [],
-          state: m.deliveryState,
-          at: m.createdAt.toISOString(),
-        }),
-      ),
+      messages: rows.map((m): WebchatMessage => ({
+        id: m._id,
+        from: m.direction === 'inbound' ? 'visitor' : m.bot ? 'bot' : 'team',
+        name: m.authorId ? (name.get(m.authorId) ?? null) : null,
+        text: m.text,
+        links: m.buttonLinks ?? [],
+        options: m.options ?? [],
+        state: m.deliveryState,
+        at: m.createdAt.toISOString(),
+      })),
     };
   }
 
@@ -595,6 +592,7 @@ export class WebchatService {
       this.reach.connector(tenantId),
       this.reach.person(personId),
     ]);
+    let choices: BotReply['options'] = [];
     const lines = await this.desk.locked(v.connectorId, v.threadId, () =>
       this.desk.locked(sc._id, personId, async () => {
         const [guest, theirs] = await Promise.all([
@@ -710,9 +708,13 @@ export class WebchatService {
           await this.inboxAccess.emit(tenantId, c!, 'updated');
           if (theirs) await this.inboxAccess.emit(tenantId, guest, 'updated');
           await this.keepVisitor(v, sc._id, personId);
+          // Still with the chatbot: the same choices go along, so they can press on there.
+          if (guest.bot === 'bot' && said[0]?.bot) choices = said[0].options ?? [];
           return said
             .reverse()
-            .map((m) => `${m.direction === 'inbound' ? 'You' : m.bot ? 'Chatbot' : 'Team'}: ${m.text}`);
+            .map(
+              (m) => `${m.direction === 'inbound' ? 'You' : m.bot ? 'Chatbot' : 'Team'}: ${m.text}`,
+            );
         }
         await this.keepVisitor(v, sc._id, personId);
         return [];
@@ -728,6 +730,7 @@ export class WebchatService {
         personId,
         `visit:${v._id}`,
         `Your chat on our website, to go on with here:\n\n${text}`,
+        choices.length ? { links: [], options: choices } : undefined,
       );
     }
     return { ...v, connectorId: sc._id, threadId: personId, userId: personId, name: person.name };

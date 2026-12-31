@@ -17,14 +17,17 @@ import {
  * (apps/web/components/workspace/inbox), kept pure so they can be tested without a device.
  */
 
-export type InboxView = 'mine' | 'unassigned' | 'active' | 'breached' | 'resolved';
+export type InboxView =
+  'mine' | 'unassigned' | 'active' | 'breached' | 'bot' | 'resolved' | 'closed';
 
 export const INBOX_VIEWS: { key: InboxView; label: string }[] = [
   { key: 'mine', label: 'Mine' },
   { key: 'unassigned', label: 'Unassigned' },
   { key: 'active', label: 'All open' },
   { key: 'breached', label: 'Overdue' },
+  { key: 'bot', label: 'With the chatbot' },
   { key: 'resolved', label: 'Resolved' },
+  { key: 'closed', label: 'Closed' },
 ];
 
 export const VIEW_QUERY: Record<InboxView, ListInboxQuery> = {
@@ -32,7 +35,9 @@ export const VIEW_QUERY: Record<InboxView, ListInboxQuery> = {
   unassigned: { assignee: 'unassigned', status: 'active' },
   active: { status: 'active' },
   breached: { sla: 'breached', status: 'active' },
+  bot: { status: 'active', bot: 'only' },
   resolved: { status: 'resolved' },
+  closed: { status: 'closed' },
 };
 
 export interface InboxListFilter {
@@ -78,8 +83,11 @@ export function inViewAfterChange(c: InboxConversation, view: InboxView, self: s
       return ACTIVE.has(c.status);
     case 'breached':
       return ACTIVE.has(c.status) && c.sla.state === 'breached';
+    case 'bot':
+      return ACTIVE.has(c.status) && c.bot === 'bot';
     case 'resolved':
-      return c.status === 'resolved';
+    case 'closed':
+      return c.status === view;
   }
 }
 
@@ -188,6 +196,8 @@ export function timelineWithPending(
               sandboxRequest: null,
               createdAt: x.createdAt,
               sentAt: null,
+              bot: false,
+              options: [],
               pendingLocal: true as const,
               syncError: x.error,
             },
@@ -257,6 +267,7 @@ export const PROVIDER_META: Record<ConnectorProvider, { name: string; mark: stri
     qq: { name: 'QQ Bot', mark: 'QQ', hue: '#2C9CE0' },
     signal: { name: 'Signal', mark: 'SG', hue: '#4A73E8' },
     sampconnect: { name: 'SampConnect', mark: 'SC', hue: '#0F9D78' },
+    website: { name: 'Website', mark: 'WB', hue: '#6D5AE6' },
     imessage: { name: 'iMessage', mark: 'iM', hue: '#3DBA5C' },
   };
 
@@ -264,9 +275,10 @@ export const isHandoff = (p: ConnectorProvider): boolean => CONNECTOR_CATALOG[p]
 
 export const STATUS_LABEL: Record<InboxStatus, string> = {
   open: 'Open',
-  pending: 'Waiting on client',
+  pending: 'Waiting for User',
   snoozed: 'Snoozed',
   resolved: 'Resolved',
+  closed: 'Closed',
 };
 
 export const PRIORITY_LABEL: Record<InboxPriority, string> = {

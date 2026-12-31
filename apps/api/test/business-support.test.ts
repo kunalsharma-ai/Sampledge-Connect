@@ -118,14 +118,19 @@ describe('building a chatbot', () => {
     const made = await as<ChatbotDetail>(owner, 'POST', BOTS, { name: 'Welcome' });
     expect(made.status, JSON.stringify(made.body)).toBe(201);
     bot = made.body.bot.id;
-    expect(made.body.bot).toMatchObject({ status: 'draft', version: 0, problems: [] });
+    expect(made.body.bot).toMatchObject({ status: 'draft', version: 0 });
+    // The examples have to become the business's own words before people get them.
+    expect(made.body.bot.problems).toHaveLength(5);
+    expect((await as(owner, 'POST', `${BOTS}/${bot}/publish`)).status).toBe(400);
+    for (const s of made.body.bot.flow.steps)
+      if (s.kind === 'say' && s.text.startsWith('[')) s.text = `About ${s.title}`;
 
     const flow = structuredClone(made.body.bot.flow);
     const hello = flow.steps.find((s) => s.id === 'hello')!;
     if (hello.kind !== 'say') throw new Error('hello');
     hello.options[0]!.next = null;
     const broken = await as<ChatbotDetail>(agent, 'PATCH', `${BOTS}/${bot}`, { flow });
-    expect(broken.body.bot.problems.length).toBeGreaterThan(0);
+    expect(broken.body.bot.problems.length).toBe(1);
     expect((await as(owner, 'POST', `${BOTS}/${bot}/publish`)).status).toBe(400);
 
     // Somebody who still has the old copy can't overwrite the change.
@@ -423,7 +428,9 @@ describe('on a website', () => {
     });
     expect((await b.call('GET', '/messages?seen=1')).body.messages.at(-1)!.text).toBe('Found it.');
     expect(
-      await eventually(async () => (await chat(asha)).messages.at(-1)!.content.text === 'Found it.'),
+      await eventually(
+        async () => (await chat(asha)).messages.at(-1)!.content.text === 'Found it.',
+      ),
     ).toBe(true);
   });
 });
@@ -441,8 +448,7 @@ describe('the team', () => {
     expect(cfg.body.online).toBe(false);
     const b = new Browser(widget.key);
     expect((await b.press('o_person')).body.messages.at(-1)!.text).toContain('not available');
-    for (const s of [owner, agent])
-      await as(s, 'PUT', '/v1/inbox/agents/me', { available: true });
+    for (const s of [owner, agent]) await as(s, 'PUT', '/v1/inbox/agents/me', { available: true });
   });
 
   it('reminds a silent visitor once, then closes the chat', async () => {
@@ -466,7 +472,10 @@ describe('the team', () => {
   it('answers without the chatbot when it is paused', async () => {
     await as(owner, 'PUT', `${BOTS}/${bot}/live`, { on: false });
     const cfg = await api<WebchatConfig>(h, 'GET', `/v1/webchat/${widget.key}`);
-    expect(cfg.body).toMatchObject({ bot: false, welcome: [{ text: 'Hello! How can we help you?' }] });
+    expect(cfg.body).toMatchObject({
+      bot: false,
+      welcome: [{ text: 'Hello! How can we help you?' }],
+    });
     const b = new Browser(widget.key);
     const r = await b.say('Anybody there?');
     expect(r.body).toMatchObject({ state: 'waiting', needDetails: true });

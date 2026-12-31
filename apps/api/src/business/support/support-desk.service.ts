@@ -196,7 +196,10 @@ export class SupportDesk implements OnModuleInit, OnApplicationShutdown {
     return this.locked(connector._id, threadId, async () => {
       const t = this.db.for(tenantId);
       const [c, open] = await Promise.all([
-        t.external_conversations.findOne({ connectorId: connector._id, externalThreadId: threadId }),
+        t.external_conversations.findOne({
+          connectorId: connector._id,
+          externalThreadId: threadId,
+        }),
         t.chatbot_sessions.findOne({ connectorId: connector._id, threadId, open: true }),
       ]);
       const visitor = o.visitor ? { visitor: o.visitor } : {};
@@ -238,7 +241,9 @@ export class SupportDesk implements OnModuleInit, OnApplicationShutdown {
         await t.external_conversations.updateOne(
           { _id: id },
           {
-            $set: { lastMessage: { direction: 'inbound', preview: preview(m.text), at: new Date() } },
+            $set: {
+              lastMessage: { direction: 'inbound', preview: preview(m.text), at: new Date() },
+            },
           },
         );
       }
@@ -286,7 +291,8 @@ export class SupportDesk implements OnModuleInit, OnApplicationShutdown {
     await this.say(connector, conversationId, s.threadId, run.replies, key);
     if (run.outcome === 'human')
       await this.inbox.handover(tenantId, conversationId, { ...run.handover!, by: null });
-    else if (run.outcome === 'done') await this.inbox.botFinished(tenantId, conversationId, 'solved');
+    else if (run.outcome === 'done')
+      await this.inbox.botFinished(tenantId, conversationId, 'solved');
   }
 
   private async say(
@@ -381,7 +387,10 @@ export class SupportDesk implements OnModuleInit, OnApplicationShutdown {
     await this.locked(connector._id, personId, async () => {
       const t = this.db.for(tenantId);
       const [c, open, r] = await Promise.all([
-        t.external_conversations.findOne({ connectorId: connector._id, externalThreadId: personId }),
+        t.external_conversations.findOne({
+          connectorId: connector._id,
+          externalThreadId: personId,
+        }),
         t.chatbot_sessions.findOne({ connectorId: connector._id, threadId: personId, open: true }),
         this.ready(tenantId),
       ]);

@@ -221,6 +221,10 @@ export function botProblems(f: BotFlow): BotProblem[] {
   const steps = new Map(f.steps.map((s) => [s.id, s]));
   const name = (s: BotStep) => s.title || BOT_STEP_LABELS[s.kind].label;
   if (!steps.has(f.start)) out.push({ stepId: null, text: 'Choose the first message' });
+  // Ready-made flows leave texts only the business can write in [brackets]: people never get them.
+  for (const s of f.steps)
+    if (s.kind !== 'check' && /^\[[^\]]*\]$/.test(s.text.trim()))
+      out.push({ stepId: s.id, text: `“${name(s)}”: replace the example with your own text` });
   for (const s of f.steps)
     for (const e of botExits(s)) {
       if (!e.to)
@@ -250,7 +254,10 @@ export function botProblems(f: BotFlow): BotProblem[] {
       let at: BotStep | undefined = s;
       while (at && at.kind === 'say' && !at.options.length) {
         if (path.has(at.id)) {
-          out.push({ stepId: s.id, text: `“${name(s)}” goes round in a circle without a question` });
+          out.push({
+            stepId: s.id,
+            text: `“${name(s)}” goes round in a circle without a question`,
+          });
           break;
         }
         path.add(at.id);
@@ -401,8 +408,7 @@ export function runBot(f: BotFlow, before: BotState, input: BotInput, facts: Bot
               ? facts.openNow !== false
               : s.check === 'agent_free'
                 ? facts.agentFree
-                : !!s.value &&
-                  plain(state.answers[s.saveAs] ?? '').includes(plain(s.value));
+                : !!s.value && plain(state.answers[s.saveAs] ?? '').includes(plain(s.value));
         at = yes ? s.yes : s.no;
         continue;
       }
@@ -670,7 +676,7 @@ export const BOT_TEMPLATES: readonly BotTemplate[] = [
             900,
             20 + i * 230,
             name,
-            `Write here what ${name} does, its main features and who it is for.`,
+            `[Write here what ${name} does, its main features and who it is for]`,
             [
               [`${sid}_more`, 'Other applications', 'apps'],
               [`${sid}_done`, 'That answers my question', BOT_END],
@@ -774,7 +780,7 @@ export const BOT_TEMPLATES: readonly BotTemplate[] = [
           460,
           40,
           'Opening hours',
-          'Write your opening hours here.',
+          '[Write your opening hours here]',
           [['h_done', 'Thank you', BOT_END]],
           { keywords: ['open', 'hours', 'closed'] },
         ),
@@ -783,7 +789,7 @@ export const BOT_TEMPLATES: readonly BotTemplate[] = [
           460,
           260,
           'Address',
-          'Write your address here.',
+          '[Write your address here]',
           [['w_done', 'Thank you', BOT_END]],
           { keywords: ['address', 'where', 'location'] },
         ),
@@ -792,7 +798,7 @@ export const BOT_TEMPLATES: readonly BotTemplate[] = [
           460,
           480,
           'Prices',
-          'Write your prices here, or add a link to them.',
+          '[Write your prices here, or add a link to them]',
           [['p_done', 'Thank you', BOT_END]],
           { keywords: ['price', 'cost', 'fees'] },
         ),

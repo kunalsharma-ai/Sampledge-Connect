@@ -2674,6 +2674,7 @@ const TARGET_KEYS = [
   'headline',
   'callRecordId',
   'crmContactId',
+  'inboxConversationId',
   'callId',
   'meetingId',
   'calendarEventId',
