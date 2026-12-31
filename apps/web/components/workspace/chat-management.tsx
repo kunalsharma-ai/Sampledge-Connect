@@ -35,7 +35,7 @@ import { useAccountView } from '@/lib/auth';
 import { chatActionsFor, useArchive, useChatPrefs } from '@/lib/chat-spaces';
 import { useEngine, type DirectoryEntry } from '@/lib/engine';
 import { openLifecycle, useRecentlyDeletedApi } from '@/lib/message-lifecycle';
-import { openAppearanceStudio } from './appearance-studio';
+import { openAppearanceStudio } from '@/lib/appearance-studio';
 import { avatarOf, chatLabel } from './helpers';
 import { NotifyLevelMenu } from './notify-level-menu';
 

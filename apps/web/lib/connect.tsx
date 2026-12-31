@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { useAgain } from './again';
 import { SAM_TERMS_VERSION, type ConnectSection, type MyConnect } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
 import { useAuth } from './auth';
@@ -233,10 +234,11 @@ export function useConnectData<T>(path: string) {
       setError((e as Error).message);
     }
   }, [api, path]);
+  const again = useAgain();
   React.useEffect(() => {
-    setData(null);
+    if (!again(load)) setData(null);
     void load();
-  }, [load]);
+  }, [load, again]);
   return { data, setData, error, reload: load };
 }
 
@@ -273,11 +275,19 @@ export function useConnectPages<T, P extends { items: T[]; next: string | null }
     },
     [api, path],
   );
+  const again = useAgain();
+  const long = React.useRef(false);
+  long.current = !!items && !!first && items.length > first.items.length;
   React.useEffect(() => {
+    if (again(load)) {
+      // Back on a list read far down: it stays as long as it was.
+      if (!long.current) void load(null);
+      return;
+    }
     setItems(null);
     setNext(null);
     void load(null);
-  }, [load]);
+  }, [load, again]);
   return {
     items,
     setItems,

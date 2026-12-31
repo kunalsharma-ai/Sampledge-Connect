@@ -12,7 +12,7 @@ import type { DirectoryEntry } from '@/lib/engine';
 import { avatarOf, conversationTitle, nameOf } from './helpers';
 import { WorkContextSection } from './work-context';
 import { ChatBackgroundControl } from './chat-background';
-import { openAppearanceStudio } from './appearance-studio';
+import { openAppearanceStudio } from '@/lib/appearance-studio';
 import { SharedThemeCard } from './appearance/share-theme';
 import { ProfileButton } from '../profile/profile-viewer';
 import { usePresence, usePresenceLine } from '@/lib/presence';

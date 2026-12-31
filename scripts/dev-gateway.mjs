@@ -5,6 +5,7 @@
 //   node scripts/dev-gateway.mjs
 // Env: GATEWAY_PORT (8080), API_TARGET (http://127.0.0.1:4000), WEB_TARGET (http://127.0.0.1:3000)
 import http from 'node:http';
+import zlib from 'node:zlib';
 
 const port = Number(process.env.GATEWAY_PORT ?? 8080);
 const api = new URL(process.env.API_TARGET ?? 'http://127.0.0.1:4000');
@@ -28,8 +29,23 @@ const forward = (req, t) => ({
 
 const server = http.createServer((req, res) => {
   const up = http.request(forward(req, targetFor(req.url ?? '/')), (r) => {
-    res.writeHead(r.statusCode ?? 502, r.headers);
-    r.pipe(res);
+    // Compressed like the real gateway does it (gzip in nginx.conf).
+    const squeeze =
+      req.method !== 'HEAD' &&
+      r.statusCode === 200 &&
+      !r.headers['content-encoding'] &&
+      /\bgzip\b/.test(req.headers['accept-encoding'] ?? '') &&
+      /json|javascript|text\/(css|plain|xml)|svg/.test(r.headers['content-type'] ?? '') &&
+      !(Number(r.headers['content-length']) < 1024);
+    if (!squeeze) {
+      res.writeHead(r.statusCode ?? 502, r.headers);
+      r.pipe(res);
+      return;
+    }
+    const { 'content-length': _, etag, ...headers } = r.headers;
+    if (etag) headers.etag = etag.startsWith('W/') ? etag : `W/${etag}`;
+    res.writeHead(200, { ...headers, 'content-encoding': 'gzip', vary: 'Accept-Encoding' });
+    r.pipe(zlib.createGzip({ level: 5 })).pipe(res);
   });
   up.on('error', () => {
     if (!res.headersSent) res.writeHead(502);

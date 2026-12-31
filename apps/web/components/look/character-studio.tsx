@@ -11,6 +11,7 @@ import {
   Footprints,
   Image as ImageIcon,
   Palette,
+  Pause,
   Pencil,
   Redo2,
   RotateCcw,
@@ -73,7 +74,9 @@ import {
 } from '@/lib/look/character-sets';
 import { svgUrl } from '@/lib/look/render';
 import { useProfileViewer } from '../profile/profile-viewer';
+import { useReducedMotion } from '@/lib/use-reduced-motion';
 import { Chip, Label, Swatches, focus } from './parts';
+import { WalkingFigure } from './walking-figure';
 
 /**
  * The 2D character studio (docs/avatar-cover-studio.md → Characters): a whole body from head to
@@ -422,7 +425,7 @@ function Backdrop({
     >
       {url ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt="" className="size-full object-cover" />
+        <img src={url} alt="" draggable={false} className="size-full object-cover" />
       ) : null}
     </span>
   );
@@ -454,7 +457,7 @@ function Start({
     setSure(null);
   };
   const card =
-    'relative block aspect-[3/4] w-full overflow-hidden rounded-2xl border border-border text-start transition-shadow hover:shadow-lg';
+    'relative block aspect-[3/4] w-full overflow-hidden rounded-2xl border border-border text-start transition hover:border-accent hover:shadow-lg hover:ring-2 hover:ring-accent active:scale-[.98] motion-reduce:active:scale-100';
   const grid = 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5';
   const heading = 'mb-3 mt-6 font-display text-h3 font-extrabold text-text first:mt-0';
   return (
@@ -540,7 +543,7 @@ function Start({
       ) : null}
       <h3 className={heading}>Choose somebody to start with</h3>
       <p className="-mt-2 mb-3 text-label font-normal text-text-muted">
-        You can change everything: face, hair, clothes, pose and scene.
+        Tap one to open it. Then change everything: face, hair, clothes, pose and scene.
       </p>
       <div className={grid}>
         {READY.map((r) => (
@@ -555,8 +558,9 @@ function Start({
             <span className="absolute inset-2 bottom-7">
               <Figure look={r.look} />
             </span>
-            <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-3 py-1.5 text-label font-semibold text-white">
-              {r.name}
+            <span className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-black/55 px-3 py-1.5 text-label font-semibold text-white">
+              <span className="min-w-0 flex-1 truncate">{r.name}</span>
+              <Pencil className="size-4 shrink-0" aria-hidden />
             </span>
           </button>
         ))}
@@ -587,6 +591,12 @@ function Editor({
   const [next, setNext] = React.useState<Character[]>([]);
   const [tab, setTab] = React.useState('ready');
   const [view, setView] = React.useState<CharacterCrop>('full');
+  const calm = useReducedMotion();
+  /** What the Walk button was last set to. Untouched, the walking pose walks by itself. */
+  const [walk, setWalk] = React.useState<boolean | null>(null);
+  const walks = walk ?? (look.pose === 'walk' && !calm);
+  const [walking, setWalking] = React.useState(false);
+  React.useEffect(() => (walks ? undefined : setWalking(false)), [walks]);
   const [panel, setPanel] = React.useState<'save' | 'use' | null>(null);
   const [busy, setBusy] = React.useState(false);
   /** One step back for a whole drag of a slider, not one for each pixel. */
@@ -599,6 +609,8 @@ function Editor({
       setNext([]);
     }
     last.current = { part, at: now };
+    // Another pose is there to be looked at, and Walking to be seen walking.
+    if (set.pose) setWalk(null);
     go({ ...look, ...set });
   };
   const undo = () => {
@@ -646,8 +658,22 @@ function Editor({
             className="absolute inset-0 grid place-items-center p-2 md:p-4"
             data-testid="character-preview"
             data-pose={look.pose}
+            data-walking={walks}
           >
-            <Figure look={look} crop={view} className="sc-idle absolute inset-0 p-2 md:p-4" />
+            <Figure
+              look={look}
+              crop={view}
+              className={cn('sc-idle absolute inset-0 p-2 md:p-4', walks && walking && 'opacity-0')}
+            />
+            {walks ? (
+              <WalkingFigure
+                look={look}
+                crop={view}
+                width={540}
+                onReady={() => setWalking(true)}
+                className="absolute inset-0 p-2 md:p-4"
+              />
+            ) : null}
           </div>
           <div className="absolute inset-x-2 top-2 flex justify-between md:inset-x-3 md:top-3">
             <button
@@ -685,6 +711,16 @@ function Editor({
             </span>
           </div>
           <div className="absolute bottom-2 end-2 flex flex-col gap-1.5 md:bottom-3 md:end-3">
+            <button
+              type="button"
+              className={cn(tool, focus)}
+              aria-label={walks ? 'Stop walking' : 'Walk'}
+              title={walks ? 'Stop walking' : 'Walk'}
+              onClick={() => setWalk(!walks)}
+              data-testid="character-walk"
+            >
+              {walks ? <Pause /> : <Footprints />}
+            </button>
             <button
               type="button"
               className={cn(tool, focus)}

@@ -128,6 +128,8 @@ const SCOPE_PATHS: Record<Scope, RegExp> = {
   config: /^\/v1\/(network\/(config|people|suggestions|active|me$)|connect\/people\/)/,
 };
 
+const JUST_NOW_MS = 5000;
+
 export function NetworkProvider({ children }: { children: React.ReactNode }) {
   const { session, getAccessToken } = useAuth();
   const { engine, state } = useEngine();
@@ -141,7 +143,7 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
   const load = React.useCallback(
     async (path: string) => {
       const token = await getAccessToken().catch(() => null);
-      if (!token) return;
+      if (!token) return false;
       try {
         const sentAt = Date.now();
         const value = await apiRequest('GET', path, { token });
@@ -149,9 +151,11 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
         const serverTime = (value as { serverTime?: unknown } | null)?.serverTime;
         if (typeof serverTime === 'string') noteServerTime(serverTime, sentAt, Date.now());
         await db.cache.put({ key: path, value, at: Date.now() });
+        return true;
       } catch (e) {
         if (e instanceof ApiFailure && e.status === 404) await db.cache.delete(path);
         // offline or refused: keep what we have
+        return false;
       }
     },
     [db, getAccessToken],
@@ -159,12 +163,21 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
   // Many places can want the same answer at once (every card needs the settings): one request and
   // one write for all, and one more when somebody asked while it was on its way.
   const loads = React.useRef(new Map<string, { run: Promise<void>; next?: Promise<void> }>());
+  // When each address was last asked for, and whether what was just asked for will do.
+  const askedAt = React.useRef(new Map<string, number>());
+  const justNowWillDo = React.useRef(false);
   const refresh = React.useCallback(
     (path: string): Promise<void> => {
       const at = `${dbName} ${path}`;
       const now = loads.current.get(at);
+      if (justNowWillDo.current && Date.now() - (askedAt.current.get(at) ?? 0) < JUST_NOW_MS)
+        return now?.run ?? Promise.resolve();
       if (now) return (now.next ??= now.run.then(() => refresh(path)));
-      const run = load(path).finally(() => loads.current.delete(at));
+      askedAt.current.set(at, Date.now());
+      const run = load(path)
+        // Nothing came: it still has to be asked for.
+        .then((came) => void (came || askedAt.current.delete(at)))
+        .finally(() => loads.current.delete(at));
       loads.current.set(at, { run });
       return run;
     },
@@ -249,6 +262,15 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
     })();
     return flushing.current;
   }, [db, emit, getAccessToken]);
+  /**
+   * Opening the app: the screens have just asked for what they show. Only what is older is asked
+   * for again, and what no screen shows waits until one does (useNet asks when it appears).
+   */
+  const refreshShown = React.useCallback(() => {
+    justNowWillDo.current = true;
+    for (const l of [...listeners.current]) l.fn();
+    justNowWillDo.current = false;
+  }, []);
   const flushRef = React.useRef(flush);
   flushRef.current = flush;
   React.useEffect(() => {
@@ -261,8 +283,8 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
   // Back online: replay the outbox, then refresh everything cached.
   React.useEffect(() => {
     if (!online) return;
-    void flush().then(() => emit(Object.keys(SCOPE_PATHS) as Scope[]));
-  }, [online, flush, emit]);
+    void flush().then(refreshShown);
+  }, [online, flush, refreshShown]);
   // Socket reconnected (live events may have been missed): replay and refetch the same way.
   React.useEffect(
     () =>

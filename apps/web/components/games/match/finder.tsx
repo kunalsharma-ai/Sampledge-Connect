@@ -32,70 +32,40 @@ import { Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
 import { rankStep } from '@/lib/player-ranks';
 import { useEngineChange } from '@/lib/engine';
 import { useGamesApi } from '@/lib/games-hub';
-import { takeRoomCode } from '@/lib/room-link';
+import { cleanCode } from '@/lib/room-link';
 import { useClock } from './clock';
-import { AskedCard, ChallengeCard, FreePlayers } from './online';
-import { PartyCallCard, PartyInviteCard } from './party';
 import { useMatchRing } from './ring';
 import { PlayerFace, recordLine } from './player-face';
-import { GamingProfileDialog } from './profile';
-import { WatchDialog } from './watch';
 import './match.css';
+import dynamic from 'next/dynamic';
+import {
+  FinderContext,
+  openMatchRoom,
+  type Finder,
+  type MatchProps,
+  type Section,
+} from './finder-context';
 
-export type Section = 'games' | 'brain';
+export { openMatchRoom, useFinder, useSoloPresence, type Section } from './finder-context';
+
+const GamingProfileDialog = dynamic(() => import('./profile').then((m) => m.GamingProfileDialog), {
+  ssr: false,
+});
+const WatchDialog = dynamic(() => import('./watch').then((m) => m.WatchDialog), { ssr: false });
+const AskedCard = dynamic(() => import('./online').then((m) => m.AskedCard), { ssr: false });
+const ChallengeCard = dynamic(() => import('./online').then((m) => m.ChallengeCard), {
+  ssr: false,
+});
+const FreePlayers = dynamic(() => import('./online').then((m) => m.FreePlayers), { ssr: false });
+const PartyCallCard = dynamic(() => import('./party').then((m) => m.PartyCallCard), { ssr: false });
+const PartyInviteCard = dynamic(() => import('./party').then((m) => m.PartyInviteCard), {
+  ssr: false,
+});
+
 /** How often a screen of Games or Brain Arena says somebody is here. */
 const PING_MS = 30_000;
 const MINE = 'sc.match.mine';
-const ROOM = 'sc.match.room';
 const lastKey = (s: Section) => `sc.match.game.${s}`;
-
-interface Finder {
-  state: MatchFinder | null;
-  /** This device is looking. */
-  looking: boolean;
-  find: (r: FindOpponentRequest) => Promise<void>;
-  cancel: () => Promise<void>;
-  /** Your last choice in this section: a game, null for any game, undefined for none yet. */
-  lastGame: (s: Section) => string | null | undefined;
-  /** Pick a game, then look for an opponent in it. */
-  choose: (s: Section) => void;
-  /** The game being played alone now, so somebody waiting for it can be offered. */
-  setSolo: (game: string | null) => void;
-  openRoom: (roomId: string, game: string) => void;
-  /** Asks this player for a game; the game is picked first. */
-  challenge: (p: OnlinePlayer, s: Section) => void;
-  /** The player you asked and who hasn't answered yet. */
-  asked: { key: string } | null;
-  /** Asks this player for this game at once. */
-  ask: (p: OnlinePlayer, game: string) => Promise<void>;
-  /** Into a Battle Room others are waiting in, or a new one. True when you are in it. */
-  battle: (r: Omit<QuickBattleRequest, 'clientId'>) => Promise<boolean>;
-  join: (r: JoinRoomRequest) => Promise<boolean>;
-  /** Asks the server again where you are: a game you are still in. */
-  reload: () => Promise<void>;
-  /** Your Gaming Party and invitations; null: not known yet, or not open for you. */
-  party: MyParty | null;
-  setParty: (p: MyParty) => void;
-  /** Opens a room for the party, and the way into the one it plays in. */
-  partyPlay: (r: Omit<PartyPlayRequest, 'clientId'>) => Promise<boolean>;
-  partyEnter: () => Promise<boolean>;
-  /** A player from one of your lists; null: your own gaming profile. */
-  openProfile: (key: string | null) => void;
-  openWatch: (roomId: string) => void;
-}
-const FinderContext = React.createContext<Finder | null>(null);
-/** null where nobody can be matched (a guest's page, a preview). */
-export const useFinder = () => React.useContext(FinderContext);
-
-/** Tells the finder which game you play alone here, while the screen is open. */
-export function useSoloPresence(game: string | null) {
-  const setSolo = useFinder()?.setSolo;
-  React.useEffect(() => {
-    if (!setSolo || !game) return;
-    setSolo(game);
-    return () => setSolo(null);
-  }, [setSolo, game]);
-}
 
 const read = (k: string) => {
   try {
@@ -122,44 +92,18 @@ const session = {
   },
 };
 
-/** The match on this tab's screen, so that a reload opens it again. */
-export const openMatchRoom = {
-  get: (): { roomId: string; game: string } | null => {
-    try {
-      const v = JSON.parse(window.sessionStorage.getItem(ROOM) ?? 'null') as {
-        roomId?: unknown;
-        game?: unknown;
-      } | null;
-      return typeof v?.roomId === 'string' && typeof v.game === 'string'
-        ? { roomId: v.roomId, game: v.game }
-        : null;
-    } catch {
-      return null;
-    }
-  },
-  set: (v: { roomId: string; game: string } | null) => {
-    try {
-      if (v) window.sessionStorage.setItem(ROOM, JSON.stringify(v));
-      else window.sessionStorage.removeItem(ROOM);
-    } catch {
-      // private window: the match is still under My games
-    }
-  },
-};
-
-export function MatchProvider({
+/**
+ * The search itself, its cards and windows. `MatchProvider` (match-provider.tsx) loads it and
+ * hands what it can do (`publish`) to the screens.
+ */
+export function MatchEngine({
   section,
-  onRoom,
+  onRoom: openRoom,
   visible = true,
-  children,
-}: {
-  /** The section on the screen; null anywhere else in the app. */
-  section: Section | null;
-  onRoom: (roomId: string, game: string) => void;
-  /** This account is on the screen (a person can have two). */
-  visible?: boolean;
-  children: React.ReactNode;
-}) {
+  link = null,
+  publish,
+}: MatchProps & { link?: string | null; publish: (f: Finder | null) => void }) {
+  const onRoom = (roomId: string, game: string) => openRoom(roomId, game, sectionOfGame(game));
   const api = useGamesApi();
   const { toast } = useToast();
   const [state, setState] = React.useState<MatchFinder | null>(null);
@@ -210,16 +154,18 @@ export function MatchProvider({
     const was = openMatchRoom.get();
     if (was) roomRef.current(was.roomId, was.game);
   }, []);
+  const joined = React.useRef<string | null>(null);
   React.useEffect(() => {
-    if (!visible) return;
+    if (!visible || joined.current === link) return;
+    joined.current = link;
     // Came with a link to a private room.
-    const code = takeRoomCode();
+    const code = cleanCode(link);
     if (code)
       void api.match
         .join({ code })
         .then((r) => roomRef.current(r.roomId, r.game))
         .catch((e) => toast({ title: (e as Error).message, tone: 'danger' }));
-  }, [visible, api, toast]);
+  }, [visible, link, api, toast]);
   /** Challenges this tab asked or accepted: only here their game opens by itself. */
   const duel = React.useRef(new Set<string>());
   const said = React.useRef(new Set<string>());
@@ -468,6 +414,8 @@ export function MatchProvider({
       openProfile,
     ],
   );
+  React.useEffect(() => publish(value), [publish, value]);
+  React.useEffect(() => () => publish(null), [publish]);
   const invited = (party?.invites ?? []).filter((i) => !later.includes(i.id)).slice(0, 1);
   const call = party?.party?.room;
   const called =
@@ -482,7 +430,6 @@ export function MatchProvider({
   const big = looking && !small && !!state && state.status !== 'matched';
   return (
     <FinderContext.Provider value={value}>
-      {children}
       {big && state ? (
         <FinderOverlay
           state={state}

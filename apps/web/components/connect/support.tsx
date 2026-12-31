@@ -45,7 +45,7 @@ import { useChatLook } from '@/lib/chat-theme';
 import { useConnectApi } from '@/lib/connect';
 import { AvatarStickerView, StickerDialog, StickerView } from '../avatar/stickers';
 import { TextWithSigns } from '../security/link-safety';
-import { openAppearanceStudio } from '../workspace/appearance-studio';
+import { openAppearanceStudio } from '@/lib/appearance-studio';
 import { ChatBackdrop } from '../workspace/chat-background';
 import { withReadyLine } from '@sampledge/contracts';
 import { ReadyButton, ReadyStrip } from '../ready-lines/ready-lines';

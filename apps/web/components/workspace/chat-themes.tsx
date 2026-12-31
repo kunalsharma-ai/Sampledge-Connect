@@ -13,7 +13,7 @@ import {
 import { Badge, Button, Card, cn, useTheme, useToast } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { chatThemeCss, useChatTheme } from '@/lib/chat-theme';
-import { openAppearanceStudio } from './appearance-studio';
+import { openAppearanceStudio } from '@/lib/appearance-studio';
 import { zoneSetAt, type FullZoneSet } from '@sampledge/contracts';
 import { ZONE_LIBRARY, zonesOfTheme } from '@sampledge/design-tokens';
 import { useEffectiveTrinity, useZoneLooks } from '@/lib/zone-themes';

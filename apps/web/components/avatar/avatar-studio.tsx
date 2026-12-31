@@ -92,7 +92,9 @@ import {
   avatarStatusUntil,
   type AvatarStatusDuration,
 } from '@sampledge/contracts';
+import { No3dNotice } from './no-3d';
 import { SendGreetingDialog } from './send-greeting';
+import { ShownPicture } from './shown-avatar';
 import { useMyEntitlements } from '@/components/plans/usage';
 import {
   Switch,
@@ -339,6 +341,7 @@ export function AvatarStudio({
         ) : null}
         <Hero
           small={tab === 'studio' && (in3d || (!saved && !d.draft))}
+          with3d={with3d === true}
           spec={shown}
           moodExpression={mood?.moodExpression ?? null}
           usedAsPhoto={!!data?.usedAsPhoto}
@@ -368,6 +371,9 @@ export function AvatarStudio({
               : undefined
           }
         />
+        {data && tab === 'studio' && with3d === false ? (
+          <No3dNotice mine={!!shown?.body3d} onBack={() => setWith3d(true)} />
+        ) : null}
         {!data ? (
           <div className="h-96 animate-pulse rounded-2xl bg-surface-raised" aria-busy="true" />
         ) : !saved && !d.draft && !creating ? (
@@ -439,16 +445,6 @@ export function AvatarStudio({
               >
                 <Sparkles aria-hidden /> {t('Turn my avatar into 3D')}
               </Button>
-            ) : null}
-            {tab === 'studio' && d.draft?.body3d && with3d === false ? (
-              <p
-                role="status"
-                className="rounded-xl border border-border bg-surface px-4 py-3 text-small"
-              >
-                {t(
-                  'This device can’t show 3D, so you see the drawn version of your avatar here. Your 3D avatar is safe and shows on other devices.',
-                )}
-              </p>
             ) : null}
             {tab === 'studio' && d.draft && in3d ? (
               <Editor3d
@@ -636,6 +632,7 @@ export function Actions3d({
 
 function Hero({
   small,
+  with3d,
   spec,
   moodExpression,
   usedAsPhoto,
@@ -646,6 +643,7 @@ function Hero({
 }: {
   /** One slim line: the live avatar below is the hero. */
   small: boolean;
+  with3d: boolean;
   spec: AvatarSpec | null;
   moodExpression: AvatarSpec['expression'] | null;
   usedAsPhoto: boolean;
@@ -705,7 +703,15 @@ function Hero({
         />
         <div className="relative flex flex-col items-center gap-6 sm:flex-row">
           <div className="shrink-0 rounded-[2rem] bg-white/15 p-2 shadow-xl ring-1 ring-white/25 backdrop-blur">
-            {spec ? (
+            {spec?.body3d && with3d ? (
+              <span role="img" aria-label={describeAvatar(spec)} className="block w-[220px]">
+                <ShownPicture
+                  parts={{ kind: '3d', spec }}
+                  auto={motion}
+                  className="rounded-[1.6rem]"
+                />
+              </span>
+            ) : spec ? (
               <AvatarImage
                 spec={spec}
                 size={220}

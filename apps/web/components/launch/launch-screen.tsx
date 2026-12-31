@@ -22,6 +22,9 @@ export function LaunchScreen() {
   const [error, setError] = React.useState<string | null>(null);
   const started = React.useRef(false);
 
+  // The app's code comes while the person is being signed in, not after it.
+  React.useEffect(() => router.prefetch('/app'), [router]);
+
   React.useEffect(() => {
     if (started.current || auth.status === 'loading') return;
     started.current = true;

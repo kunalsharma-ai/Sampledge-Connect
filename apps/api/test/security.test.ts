@@ -34,6 +34,9 @@ const PUBLIC = new Set([
   // Free pictures of news and books (docs/learning-hub.md): an <img> sends no session, ids can't be guessed.
   'GET /v1/learning/news/pictures/:id',
   'GET /v1/learning/books/pictures/:id',
+  // Approved recordings of words and sentences (docs/language-universe.md): an <audio> sends no session, and
+  // there is nothing of a member in them; a recording nobody approved answers 404.
+  'GET /v1/learning/universe/audio/:id',
   // A greeting card somebody shared with a link (docs/creative-studio.md); rate limited per IP.
   'GET /v1/creative/open/:code',
   // SampForce launch (docs/sampforce-partner.md): a one-use code swapped for a session, rate
