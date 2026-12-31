@@ -201,7 +201,7 @@ html[data-motion='reduced'] :is(.cy-orb, .cy-star, .cy-today::after, .cy-special
   height: 90px;
   perspective: 320px;
   font-size: 3.4rem;
-  font-weight: 800;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .ck-half {

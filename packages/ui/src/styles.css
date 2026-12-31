@@ -217,7 +217,7 @@
   inset: auto 0 calc(16cqmin - 0.2em);
   font-family: var(--sc-font-display);
   font-size: 34cqmin;
-  font-weight: 700;
+  font-weight: 500;
   letter-spacing: -0.03em;
   line-height: 1;
   text-align: center;
@@ -298,7 +298,7 @@
   background: rgb(11 16 48 / 0.24);
   color: #fff;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 18px;
 }
 .sc-cover-sign i {

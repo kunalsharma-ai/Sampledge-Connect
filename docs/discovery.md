@@ -113,10 +113,9 @@ the same in all of them.
 - What moves by itself (Orbit, World) has a button that stops it, rests while somebody points at it or it is out of sight,
   and stands still for who asked for less motion.
 - While people load, the shape of the look stands there; where nobody is, `NobodyHere`.
-- The Network has **letters of its own**: Outfit, one size larger than elsewhere (`.net-type` in `app/network.css`, files
-  with their licence in `public/fonts/network`). It is the only section with a font that is not the device's; scripts
-  that Outfit lacks (Hindi, Arabic...) still use the device's. A dialog of the Network needs the class too: it opens
-  outside the page.
+- The Network's letters are **one size larger** than elsewhere (`.net-type` in `app/network.css`), in the app's font like
+  everything else ([the font](appearance.md#the-font)). A dialog of the Network needs the class too: it opens outside the
+  page.
 - **Next** (`NextPerson`) shows the face and the name of who comes next, in Spotlight, Deck and Carousel.
 - `grid`, `list` and `cards` from before are still accepted and read as Spotlight, Quick List and Side by Side.
 - **World** counts countries with `GET /v1/connect/people/options?field=countries`, so only people who show their place to

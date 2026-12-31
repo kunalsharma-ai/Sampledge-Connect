@@ -310,15 +310,16 @@ export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xx
 export const radius = { sm: 8, md: 12, lg: 18, xl: 24, pill: 999 } as const;
 
 /**
- * Text uses the phone's own font (San Francisco on iPhone, Roboto on Android), so styles set a
- * weight and never a family. SVG text needs a family name: see theme/systemFont.ts.
+ * Styles set a weight and never a family: ui/reactNative.js draws all text in the app's font
+ * (Poppins, or the one somebody picked). Nothing is bold: 500 is the heaviest (Kunal, 31 December
+ * 2026), also where a style asks for more. SVG text needs a family name: see theme/systemFont.ts.
  */
 export const weights = {
   regular: '400',
   medium: '500',
-  semibold: '600',
-  bold: '700',
-  extrabold: '800',
+  semibold: '500',
+  bold: '500',
+  extrabold: '500',
 } as const;
 
 /** Typography scale: headings, labels, message body and metadata are visually distinct. */

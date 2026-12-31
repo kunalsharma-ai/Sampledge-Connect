@@ -101,7 +101,7 @@ const PATTERNS: Record<string, () => React.ReactNode> = {
           fontSize="34"
           fill="#fff"
           stroke="none"
-          fontWeight="800"
+          fontWeight="500"
         >
           {['+', '−', '×', '÷', '=', '%', '√', 'π', '∑'][i]}
         </text>

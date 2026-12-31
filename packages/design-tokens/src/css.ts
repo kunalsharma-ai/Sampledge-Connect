@@ -28,6 +28,7 @@ export function buildThemesCss(): string {
   const shared: Record<string, string> = {
     '--sc-font-sans': fonts.sans,
     '--sc-font-display': fonts.display,
+    '--sc-font-device': fonts.device,
     '--sc-font-mono': fonts.mono,
   };
   for (const [k, v] of Object.entries(radii)) shared[`--sc-radius-${k}`] = v;

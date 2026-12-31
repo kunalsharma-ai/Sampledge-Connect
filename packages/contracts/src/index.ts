@@ -102,6 +102,7 @@ export * from './iconverse-registry.js';
 export * from './iconverse.js';
 export * from './iconverse-svg.js';
 export * from './iconverse-edit.js';
+export * from './app-fonts.js';
 export * from './appearance.js';
 export * from './notification-prefs.js';
 export * from './notification-rules.js';

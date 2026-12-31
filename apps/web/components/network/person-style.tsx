@@ -52,7 +52,8 @@ export function stageStyle(base: string): React.CSSProperties {
     '--sc-color-text-muted': over(86),
     '--sc-color-text-subtle': over(80),
     '--sc-color-surface': over(12),
-    '--sc-color-surface-raised': over(18),
+    // White words stay readable (4.5:1) on every colour somebody can have.
+    '--sc-color-surface-raised': over(16),
     '--sc-color-surface-sunken': over(8),
     '--sc-color-border': over(32),
     '--sc-color-border-strong': over(50),
