@@ -3,7 +3,12 @@ import dynamic from 'next/dynamic';
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
-import { ProfileOpenerProvider, useZoneSurface } from '@sampledge/ui';
+import {
+  ProfileOpenerProvider,
+  closeDialogs,
+  liftOverDialogs,
+  useZoneSurface,
+} from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useMyProfile, useRichProfile } from '@/lib/profile';
 import {
@@ -137,20 +142,32 @@ const HandlersCtx = React.createContext<ProfileHandlers>({});
 const stepOf = (t: ProfileEditTab | ProfileStep): ProfileStep =>
   t in STEP_OF_TAB ? STEP_OF_TAB[t as ProfileEditTab] : (t as ProfileStep);
 
+/**
+ * Going from a profile to a chat, a call, a status or another screen also closes the window the
+ * profile was opened from (Group info, message info...), which would cover where you went.
+ */
+const leaving = <A extends unknown[]>(go: ((...args: A) => void) | undefined) =>
+  go &&
+  ((...args: A) => {
+    closeDialogs();
+    go(...args);
+  });
+
 export function ProfileViewerProvider({
   children,
-  onMessage,
-  onCall,
-  onOpenStatus,
-  onShareProfile,
-  onOpenMine,
-  onOpenAvatar,
   directChat,
-  onOpenSettings,
   selfId,
+  ...go
 }: {
   children: React.ReactNode;
 } & ProfileHandlers) {
+  const onMessage = leaving(go.onMessage);
+  const onCall = leaving(go.onCall);
+  const onOpenStatus = leaving(go.onOpenStatus);
+  const onShareProfile = leaving(go.onShareProfile);
+  const onOpenMine = leaving(go.onOpenMine);
+  const onOpenAvatar = leaving(go.onOpenAvatar);
+  const onOpenSettings = leaving(go.onOpenSettings);
   const [userId, setUserId] = React.useState<string | null>(null);
   const [previewId, setPreviewId] = React.useState<string | null>(null);
   const { session } = useAuth();
@@ -351,9 +368,13 @@ function ProfileSheet({
   return (
     <DialogPrimitive.Root open={!!userId} onOpenChange={(o) => !o && onClose()}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-[50] bg-black/55 backdrop-blur-sm data-[state=open]:animate-[sc-fade-in_var(--sc-duration-base)_var(--sc-ease-standard)]" />
+        <DialogPrimitive.Overlay
+          ref={liftOverDialogs}
+          className="fixed inset-0 z-[50] bg-black/55 backdrop-blur-sm data-[state=open]:animate-[sc-fade-in_var(--sc-duration-base)_var(--sc-ease-standard)]"
+        />
         <DialogPrimitive.Content
           {...zone}
+          ref={liftOverDialogs}
           className="fixed inset-x-0 bottom-0 top-[4vh] z-[51] mx-auto w-[min(1100px,100vw)] overflow-y-auto rounded-t-3xl bg-bg pt-14 shadow-lg focus:outline-none sm:top-[5vh] sm:bottom-[5vh] sm:rounded-3xl"
           aria-describedby={undefined}
         >

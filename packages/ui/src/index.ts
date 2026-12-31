@@ -1,6 +1,7 @@
 export { cn } from './cn.js';
 export * from './theme.js';
 export * from './zone.js';
+export { closeDialogs, liftOverDialogs } from './layers.js';
 export * from './components/button.js';
 export * from './components/input.js';
 export * from './components/badge.js';
