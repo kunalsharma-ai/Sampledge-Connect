@@ -18,6 +18,7 @@ The rating is the best rating among somebody's games with at least `placement` (
 Rookie, Challenger (1,050), Contender (1,100), Fighter (1,160), Elite Player (1,230), Champion (1,310), Master (1,400),
 Grand Champion (1,500), Legend (1,620) and Apex Legend (1,750). The rank is also held at 2 + the number of different
 people played with, so two friends can't lift each other to the top.
+The Games rank card shows "1 of 3" for the nearest game (`towards`), what counts, and a button for a rated match.
 
 ## Brain Arena rank
 

@@ -3,6 +3,7 @@ import { WalletButton } from '../../components/coin/Wallet';
 import { PointsNote, RewardsPolicyCard, RewardsPolicyFirst } from '../../components/rewards/Policy';
 import { OnlinePlayersCard } from '../../components/games/match/Online';
 import { WeeklyCups } from '../../components/games/WeeklyCups';
+import { GamingHeader } from '../../components/games/match/GamingHeader';
 import { FindOpponentHero, FloatingFind } from '../../components/games/match/Hero';
 import {
   CATEGORY_LOOKS,
@@ -87,6 +88,7 @@ function GamesHome() {
       >
         {tab === 'play' && hub?.settings.enabled ? (
           <>
+            <GamingHeader onOpen={() => router.push('/games/profile')} />
             <FindOpponentHero section="games" />
             <OnlinePlayersCard section="games" />
             <WeeklyCups section="games" />

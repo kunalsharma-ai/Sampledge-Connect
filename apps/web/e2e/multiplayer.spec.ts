@@ -58,7 +58,7 @@ async function person(browser: Browser, name: string, isMobile: boolean): Promis
   return page;
 }
 
-/** Both press the button for this game, and both accept. */
+/** Both press the button for this game: that was their yes, the match starts by itself. */
 async function meet(pages: Page[], section: 'games' | 'brain', game: string) {
   await Promise.all(pages.map((p) => p.goto(`/app?s=${section}`)));
   for (const p of pages) {
@@ -66,7 +66,6 @@ async function meet(pages: Page[], section: 'games' | 'brain', game: string) {
     await p.getByTestId('find-opponent-game').click();
     await p.getByTestId(`pick-${game}`).click();
   }
-  await Promise.all(pages.map((p) => p.getByTestId('match-accept').click()));
 }
 
 /** Answers the sums as long as the run is on the screen. */
@@ -107,6 +106,9 @@ test('Games: strangers meet, play to the result and play again', async ({ browse
   // Strangers never see each other's real names.
   await expect(a.getByText('Bo Demo')).toHaveCount(0);
   await expect(b.getByText('Ana Demo')).toHaveCount(0);
+  // Both read at once that this one counts.
+  for (const p of [a, b])
+    await expect(p.getByTestId('match-rated')).toHaveText(/^Rated.*counts for your Games rank$/);
   await a.getByTestId('match-countdown').waitFor({ state: 'detached' });
 
   // Who begins is drawn by the server.
@@ -134,6 +136,15 @@ test('Games: strangers meet, play to the result and play again', async ({ browse
   await x.getByTestId('match-again').click();
   await y.getByTestId('match-again').click();
   await Promise.all([a, b].map((p) => p.getByTestId('match-countdown').waitFor()));
+
+  // The rank card counts the match and finds the next one.
+  await x.evaluate(() => sessionStorage.removeItem('sc.match.room'));
+  await x.goto('/app?s=games');
+  const card = x.getByTestId('my-rank-games');
+  await expect(card.getByTestId('rated-count')).toHaveText('1 of 3');
+  await expect(card.getByTestId('rated-how')).toBeVisible();
+  await card.getByTestId('play-rated').click();
+  await x.getByTestId('match-searching').or(x.getByTestId('match-offer')).first().waitFor();
   await Promise.all([a, b].map((p) => p.context().close()));
 });
 
@@ -180,13 +191,17 @@ for (const [section, one, two] of [
         await p.getByTestId(`pick-${i ? two : one}`).click();
       }),
     );
-    await Promise.all([a, b].map((p) => p.getByTestId('match-offer').waitFor({ timeout: 25_000 })));
-    // One of them sees that the other game is on the table and asks for their own.
-    const swap = (p: Page) => p.getByTestId('match-swap');
-    const x = (await swap(a).count()) ? a : b;
+    // Only the one whose game would change is asked, and may ask for their own instead.
+    const x = await Promise.any(
+      [a, b].map((p) =>
+        p
+          .getByTestId('match-swap')
+          .waitFor({ timeout: 40_000 })
+          .then(() => p),
+      ),
+    );
     const y = x === a ? b : a;
-    await swap(x).click();
-    await expect(y.getByTestId('match-swap')).toBeVisible();
+    await x.getByTestId('match-swap').click();
     await y.getByTestId('match-accept').click();
     await Promise.all(
       [a, b].map((p) =>
@@ -280,6 +295,8 @@ test('a link opens a private room', async ({ browser, isMobile }) => {
   const code = (await a.getByTestId('room-code-text').innerText()).trim();
   await b.goto(`/app?s=games&room=${code}`);
   await Promise.all([a, b].map((p) => p.getByTestId('match-countdown').waitFor()));
+  for (const p of [a, b])
+    await expect(p.getByTestId('match-rated')).toHaveText(/^Not rated.*a room match$/);
   await Promise.all([a, b].map((p) => p.context().close()));
 });
 

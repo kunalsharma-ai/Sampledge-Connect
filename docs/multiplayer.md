@@ -41,10 +41,24 @@ see [games-live.md](games-live.md).
    other one can answer "play mine" (`swap`, twice at most), which asks the first one again.
 4. Both records are taken with conditional writes, always the smaller id first. Nobody is in two
    matches, on any number of servers.
-5. Both see the match card and have 30 seconds. If one declines, both searches go on and those two
-   are not offered to each other for a minute (`PASS_MS`). If one does not answer, the other one's
-   search goes on by itself, and the late one is found again as soon as they look again.
-6. Both accepted: the room is made once, 3-2-1, and the game begins (`COUNTDOWN_MS`).
+5. Pressing the button was the yes. Whoever asked for this game, or for any game, is not asked again
+   (`accepted`). Only somebody whose game would change sees the match card and has 30 seconds. If they
+   decline, both searches go on and those two are not offered to each other for a minute (`PASS_MS`).
+   If they do not answer, the other one's search goes on by itself.
+6. Everybody said yes: the room is made once and connects the two (below).
+
+### From yes to the first move
+
+A yes on one device says nothing about the other: it may be reloading, asleep or without a connection.
+So a match for two starts as a room that connects (`room.connect`, status `lobby`):
+
+- Each screen that opens the room says so (`POST /v1/games/match/rooms/:id/here`, every 1.5 seconds).
+  Both there: 3-2-1 for both, once (`COUNTDOWN_MS`).
+- Not both within 20 seconds (`CONNECT_MS`): the room expires. Nobody loses, nothing is paid, and the
+  screen offers Try again and Back to games. Cancel in this time ends it for both.
+- `GET /v1/games/match` is the one truth about a search or match. Its answers carry `serverNow`; the
+  app drops an answer older than the last one, so a slow one never brings an old question back.
+- Two yes at once, or one sent twice, give the same room (`once`).
 
 A search survives a page change and a reload; it then sits in the corner. A reload during a match
 goes back into the match.
@@ -106,7 +120,8 @@ they are online. The list carries a `key` per person that means them to this vie
 
 `POST /v1/games/match/challenges {key, game}` asks one player from the list (`game_challenges`). No
 connection is needed. They answer with accept, decline or block; the one who asked can cancel. A yes
-starts the room at once for both and ends every other search and challenge of the two.
+opens the same room for both, connects them (From yes to the first move) and ends every other search and
+challenge of the two. Nobody accepts a second time.
 
 - Time to answer: `challengeSeconds` in the workspace's game settings, 45 seconds unless changed
   (15 to 300). Somebody who is away gets a notification and 10 minutes.
@@ -115,7 +130,12 @@ starts the room at once for both and ends every other search and challenge of th
 - One open question per player; five at most in front of anybody; after three without a yes, that
   player can't be asked again within the hour.
 - The card shows above every screen of the app, for the one who asked with the time that is left.
-- Both asked each other for the same game: it starts. The one who asked has left: it doesn't.
+- Both asked each other for the same game: it starts. The one who asked is
+  reloading: the yes waits 4 seconds for them. Has left: it doesn't start.
+- A yes stays on the list of the one who asked for 10 minutes (`JOIN_MS`), with `live`: can the match
+  still be gone into. Back from a lost connection they go in, or read that it did not start.
+- An accepted challenge or invitation between connections opens the room for the one who asked as
+  well; elsewhere in the app a card with Play now asks first.
 
 ## Available to play
 
@@ -217,6 +237,23 @@ leaderboards" off hides all but name and avatar. Your own is [My Gaming Profile]
 
 A viewer asks every 2.5 seconds; who stops is not counted any more. Players see how many watch and
 now and then a cheer beside it, never who. Blocked people don't see each other's matches.
+
+## Rated or not
+
+Every match says **Rated** or **Not rated** and why, under the players (`matchRating` in
+`games-match.ts`, the same words on web, panels and phone).
+
+| Match                                                            | Rated |
+| ---------------------------------------------------------------- | ----- |
+| Two people: Find an opponent, a challenge to a player, a rematch | Yes   |
+| A Ranked challenge between connections                           | Yes   |
+| The fourth match of the same two in 24 hours (`RATED_PER_DAY`)   | No    |
+| A room by code or from the list, an invitation, a Friendly       | No    |
+| Three or more players, teams, the computer                       | No    |
+
+Somebody leaves before the first two moves: the match counts for nobody. After that it is a loss for
+them in the rating; SampCoins need a longer match (Points). The Games rank card counts the rated matches in the nearest
+game (`towards`) and its button looks for an opponent in that game.
 
 ## Points
 

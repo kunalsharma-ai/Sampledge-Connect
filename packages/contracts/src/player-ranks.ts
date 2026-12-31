@@ -218,6 +218,8 @@ export interface MyRanks {
     rivals: number;
     /** The game it comes from; null until one has enough rated matches. */
     game: string | null;
+    /** Until then: the game that is nearest, and its rated matches so far. */
+    towards?: { game: string; done: number } | null;
   };
   brain: MyRank & { runs: number; different: number };
   rules: RankRules;

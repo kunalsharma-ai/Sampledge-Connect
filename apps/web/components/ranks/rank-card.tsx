@@ -1,9 +1,12 @@
 'use client';
 import * as React from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Swords } from 'lucide-react';
 import {
   RANK_SYSTEM_TITLE,
+  RATED_HOW,
+  anyGameById,
   hubGameTitle,
+  matchableGame,
   rankColors,
   type MyRank,
   type MyRanks,
@@ -12,6 +15,7 @@ import {
 } from '@sampledge/contracts';
 import { Dialog, DialogContent, cn } from '@sampledge/ui';
 import { useMyRanks } from '@/lib/player-ranks';
+import { useFinder } from '../games/match/finder';
 import { Emblem } from './emblem';
 
 const num = (v: number) => v.toLocaleString('en');
@@ -44,12 +48,19 @@ export function PlayerRankCard({
   const own = useMyRanks();
   const data = given ?? own;
   const [open, setOpen] = React.useState(false);
+  const finder = useFinder();
   if (!data) return null;
   const me: MyRank = data[system];
   const ladder = data.rules[system];
   const step = ladder[me.rank - 1]!;
   const next = me.next ? ladder[me.next - 1]! : null;
-  const unrated = system === 'games' && !data.games.game;
+  const games = system === 'games';
+  const unrated = games && !data.games.game;
+  const placement = data.rules.placement;
+  // Three in ONE game: the button goes on with the game that is nearest.
+  const near = unrated ? (data.games.towards ?? null) : null;
+  const progress = unrated ? Math.min(1, (near?.done ?? 0) / placement) : me.progress;
+  const on = near && matchableGame(anyGameById(near.game)) ? near.game : null;
   return (
     <section
       className={cn('sc-rank-card rounded-3xl p-4 sm:p-5', className)}
@@ -74,12 +85,20 @@ export function PlayerRankCard({
             aria-label={next ? `Progress to ${next.title}` : 'Highest rank'}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={Math.round((unrated ? 0 : me.progress) * 100)}
+            aria-valuenow={Math.round(progress * 100)}
           >
-            <i style={{ width: `${Math.max(2, (unrated ? 0 : me.progress) * 100)}%` }} />
+            <i style={{ width: `${Math.max(2, progress * 100)}%` }} />
           </div>
           <p className="mt-2 text-label text-white/90">
-            {unrated ? (
+            {near ? (
+              <>
+                <b className="tabular-nums" data-testid="rated-count">
+                  {near.done} of {placement}
+                </b>{' '}
+                rated matches in {hubGameTitle(near.game)}. {placement - near.done} more in this
+                game and you get your rating.
+              </>
+            ) : unrated ? (
               me.need
             ) : (
               <>
@@ -90,7 +109,24 @@ export function PlayerRankCard({
               </>
             )}
           </p>
+          {games ? (
+            <p className="mt-1 text-meta text-white/80" data-testid="rated-how">
+              {RATED_HOW}
+            </p>
+          ) : null}
         </div>
+        {games && finder ? (
+          <button
+            type="button"
+            disabled={finder.looking}
+            onClick={() => (on ? void finder.find({ game: on }) : finder.choose('games'))}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-amber-300 px-4 text-label font-bold text-slate-900 hover:bg-amber-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-70"
+            data-testid="play-rated"
+          >
+            <Swords className="size-4" aria-hidden />{' '}
+            {finder.looking ? 'Looking…' : 'Play rated match'}
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={() => setOpen(true)}

@@ -1403,7 +1403,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
       else if (n.kind === 'game_waiting') {
         // Players are waiting: look for one in that game (docs/multiplayer.md).
         // A challenge shows by itself wherever you are; here it stands with the online players.
-        if (/^(match|challenge|party):/.test(n.messageId)) return setModule('games');
+        // A match that is on by now opens.
+        if (/^(match|challenge|party):/.test(n.messageId)) {
+          setGameRoomId('back:');
+          return setModule('games');
+        }
         const id = n.messageId.replace(/^find:/, '');
         if (id && sectionOfGame(id) === 'brain') {
           setBrainRoomId(`find:${id}`);
@@ -1529,8 +1533,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
     // Games hub (a chat game has its chat instead): the room, or the hub (daily challenges).
     if (t.type === 'game' && (str('roomId') || !str('conversationId'))) {
       // A match, a challenge or a party shows its own card wherever you are.
-      if (str('roomId') && !/^(match|challenge|party):/.test(str('roomId')!))
-        setGameRoomId(str('roomId'));
+      if (str('roomId'))
+        setGameRoomId(/^(match|challenge|party):/.test(str('roomId')!) ? 'back:' : str('roomId'));
       return setModule('games');
     }
     // A People tab of the personal space (work Home's connections/followers/requests cards).

@@ -2474,6 +2474,17 @@ export interface RoomRecord {
   turnAt?: number | null;
   match?: RoomMatch | null;
   battle?: RoomBattle | null;
+  connect?: RoomConnect | null;
+}
+/**
+ * Two players were put together (docs/multiplayer.md → From yes to the first move): the game
+ * begins when both have the room on their screen, and not at all when one never comes.
+ */
+export interface RoomConnect {
+  /** Whose screen is there. */
+  here: string[];
+  /** Not both by then: no game, nobody loses anything. */
+  until: number;
 }
 /**
  * The waiting part of a Battle Room (docs/multiplayer.md): a room for three or more, or two teams,
@@ -2543,6 +2554,8 @@ export interface RoomView {
   /** Players who may not know each other (docs/multiplayer.md). */
   match?: RoomMatchView | null;
   battle?: RoomBattle | null;
+  /** Both are being brought into the room: whose screen is there already. */
+  connect?: { me: boolean; them: boolean; until: number } | null;
 }
 
 /** What a finished match gave the person who asks, and why. */
@@ -2851,6 +2864,8 @@ export function applyRoomAction(
     gone?: string[];
     /** With `tick`: how a live game stands, from the server that runs it (games-live.ts). */
     live?: LiveSimReport;
+    /** With `tick`: this player has the room on the screen. */
+    here?: boolean;
   } = {},
 ): { room: RoomRecord; events: RoomEvent[]; touched: string[] } {
   const rules = ROOM_RULES[r.kind]!;
@@ -2903,6 +2918,7 @@ export function applyRoomAction(
   };
   const start = () => {
     if (n.battle) n.battle = { ...n.battle, startAt: null };
+    n.connect = null;
     const joined = joinedOf(n);
     if (joined.length < n.min) err(`At least ${n.min} players are needed`);
     const t = teamsOk(n);
@@ -3049,7 +3065,7 @@ export function applyRoomAction(
       events.push('joined');
       touched.push(actorId);
       // Everyone invited is in (two-player games start right away).
-      if (n.mode === 'two' && joinedOf(n).length === 2) start();
+      if (n.mode === 'two' && joinedOf(n).length === 2 && !n.connect) start();
       else if (n.battle) {
         if (extra.ready) n.battle.ready.push(actorId);
         armBattle(n, ms);
@@ -3080,7 +3096,7 @@ export function applyRoomAction(
       if (!me || me.status !== 'joined') err('You’re not in this room');
       if (n.status === 'lobby') {
         if (n.battle) leaveLobby(actorId);
-        else if (host) {
+        else if (host || n.connect) {
           n.status = 'cancelled';
           n.endedAt = at;
           n.deadlineAt = null;
@@ -3246,6 +3262,19 @@ export function applyRoomAction(
         }
       }
       if (
+        extra.here &&
+        n.status === 'lobby' &&
+        n.connect &&
+        n.connect.until > ms &&
+        me?.status === 'joined' &&
+        !n.connect.here.includes(actorId)
+      ) {
+        n.connect.here.push(actorId);
+        const joined = joinedOf(n);
+        if (joined.length === 2 && joined.every((m) => n.connect!.here.includes(m.userId))) start();
+        break;
+      }
+      if (
         n.status === 'lobby' &&
         n.deadlineAt !== null &&
         (n.battle?.until ?? n.deadlineAt) <= ms
@@ -3390,6 +3419,15 @@ export function roomView(roomId: string, r: RoomRecord, viewer: string, now: Dat
         : r.deadlineAt,
     serverNow: ms,
     ...(r.battle ? { battle: r.battle } : {}),
+    ...(r.connect && r.status !== 'active' && r.status !== 'finished'
+      ? {
+          connect: {
+            me: r.connect.here.includes(viewer),
+            them: r.connect.here.some((u) => u !== viewer),
+            until: r.connect.until,
+          },
+        }
+      : {}),
   };
 }
 

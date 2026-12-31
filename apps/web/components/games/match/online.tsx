@@ -339,11 +339,11 @@ export function AskedCard({
       <div className="flex items-center gap-3">
         <PlayerFace avatar={c.them.avatar} name={c.them.name} size={44} />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-label font-bold">Waiting for {c.them.name}</div>
+          <div className="truncate text-label font-bold">Challenge sent to {c.them.name}</div>
           <div className="flex items-center gap-1.5 text-meta opacity-90">
             <Hourglass className="size-3.5 shrink-0" />
             <span className="truncate">
-              {anyGameById(c.game)?.emoji} {hubGameTitle(c.game)} ·{' '}
+              {hubGameTitle(c.game)} · waiting for their yes ·{' '}
               {left > 90 ? `${Math.ceil(left / 60)} min` : `${left}s`}
             </span>
           </div>

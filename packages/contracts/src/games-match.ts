@@ -9,7 +9,7 @@ import { brainGame } from './brain-registry.js';
 import { DEFAULT_RATING, skillTierFor, type SkillTier } from './game-competition.js';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
 import { DIFFICULTIES, type Difficulty } from './games-solo.js';
-import { gamerNameKey, isRudeKey, isRudeWord, type HubGame } from './games-hub.js';
+import { gamerNameKey, isRudeKey, isRudeWord, type HubGame, type RoomView } from './games-hub.js';
 
 // ---------------------------------------------------------------- which games
 
@@ -52,7 +52,9 @@ export const SEEK_BEAT_MS = 3_000;
 export const SEEK_GONE_MS = 12_000;
 /** A tab in the background may only speak once a minute: with an open connection it stays this long. */
 export const SEEK_HIDDEN_MS = 75_000;
-/** Nobody for the same game after this long: somebody who waits for another game will do. */
+/** Both screens have this long to open the room they were put into. */
+export const CONNECT_MS = 20_000;
+/** Nobody for the same game after this: somebody who waits for another one will do. */
 export const WIDEN_MS = 5_000;
 /** After "someone else" the two are not offered to each other for this long. */
 export const PASS_MS = 60_000;
@@ -345,6 +347,8 @@ export interface GameChallenge {
   createdAt: number;
   expiresAt: number;
   roomId: string | null;
+  /** The match of an accepted one is still there to go into. */
+  live?: boolean;
 }
 export interface MyChallenges {
   challenges: GameChallenge[];
@@ -502,3 +506,38 @@ export function moveTextProblem(move: unknown): string | null {
 
 /** The section of the app a game belongs to. */
 export const sectionOfGame = (id: string): 'games' | 'brain' => (brainGame(id) ? 'brain' : 'games');
+
+// ---------------------------------------------------------------- rated or not
+
+/** The same two people have this many rated matches in 24 hours; more are for fun. */
+export const RATED_PER_DAY = 3;
+
+export interface MatchRating {
+  rated: boolean;
+  /** In a few plain words, for the player. */
+  why: string;
+}
+const counts: MatchRating = { rated: true, why: 'counts for your Games rank' };
+/**
+ * Does this room count for the players' rating (docs/multiplayer.md → Rated or not)? Every match
+ * screen says it, so nobody has to guess. Null while the room still waits for players.
+ */
+export function matchRating(
+  room: Pick<RoomView, 'status' | 'seats' | 'match' | 'competition' | 'result'>,
+): MatchRating | null {
+  if (room.status !== 'active' && room.status !== 'finished') return null;
+  const not = (why: string): MatchRating => ({ rated: false, why });
+  if (room.result?.unfinished) return not('not played to the end');
+  if (room.seats.length !== 2) return not('only matches of two people count');
+  const c = room.competition;
+  if (c) return c.type === 'friendly' ? not('a friendly match') : counts;
+  const m = room.match;
+  if (m?.rated) return counts;
+  if (m?.source === 'random') return not(`you two had ${RATED_PER_DAY} rated matches in 24 hours`);
+  return not(
+    m?.source === 'open' || m?.source === 'code' ? 'a room match' : 'played by invitation',
+  );
+}
+/** What counts and what doesn't, for the rank card. */
+export const RATED_HOW =
+  'Rated: two people, found with Find an opponent, or a Ranked challenge. Not rated: the computer, rooms, invitations and three or more players.';

@@ -274,9 +274,16 @@ export class PlayerRanksService {
 
   async mine(tenantId: string, userId: string): Promise<MyRanks> {
     await this.engagement.config();
-    const [games, brain] = await Promise.all([
+    const [games, brain, [nearest]] = await Promise.all([
       this.games(tenantId, userId),
       this.brain(tenantId, userId),
+      this.db
+        .for(tenantId)
+        .game_ratings.find(
+          { userId, games: { $gte: 1 } },
+          { sort: { games: -1, updatedAt: -1 }, limit: 1 },
+        )
+        .toArray(),
     ]);
     const rules = this.rules();
     const base = (d: PlayerRankDoc | null) => ({
@@ -296,6 +303,7 @@ export class PlayerRanksService {
         matches: games?.runs ?? 0,
         rivals,
         game: games?.game ?? null,
+        towards: !games?.game && nearest ? { game: nearest.game, done: nearest.games } : null,
         need: !games?.game
           ? `Finish ${rules.placement} rated matches in one game to get your rating.`
           : g.next && rankForRivals(rivals) < g.next

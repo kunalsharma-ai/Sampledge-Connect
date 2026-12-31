@@ -87,6 +87,7 @@ import { DiscoverTab } from './discover';
 import { PlayerRankCard } from '../ranks/rank-card';
 import { GamingProfileScreen, ProfileButton } from '../gaming-profile/screen';
 import { FindOpponentHero, FloatingFind, GamingArenaPage, WaysToPlay } from './match/arena';
+import { GamingHeader } from './match/gaming-header';
 import { useFinder } from './match/finder';
 import { OnlinePlayersCard } from './match/online';
 import { PlayerNamesAdmin } from './player-name';
@@ -170,6 +171,8 @@ export function GamesHubScreen({
       setTab('play');
       const game = openRoomId.slice(5) || null;
       void findRef.current?.find({ game, section: 'games' });
+    } else if (openRoomId === 'back:') {
+      void findRef.current?.back();
     } else if (openRoomId === 'leaderboard') {
       setView({ kind: 'hub' });
       setTab('leaderboard');
@@ -301,6 +304,7 @@ export function GamesHubScreen({
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 sm:p-6">
             {tab === 'play' && hub?.settings.enabled ? (
               <>
+                <GamingHeader onOpen={() => setTab('me')} />
                 <FindOpponentHero
                   section="games"
                   onArena={() => setTab('arena')}

@@ -70,6 +70,9 @@ export interface MatchFinderValue {
     action: 'accept' | 'decline' | 'cancel' | 'block',
   ) => Promise<void>;
   dismissWaiting: () => void;
+  /** A friend said yes while you were doing something else: their game has begun. */
+  begun: RoomView | null;
+  setBegun: (r: RoomView | null) => void;
   /** Into a Battle Room others are waiting in, or a new one. True when you are in it. */
   battle: (r: Omit<QuickBattleRequest, 'clientId'>) => Promise<boolean>;
   join: (r: JoinRoomRequest) => Promise<boolean>;
@@ -107,6 +110,8 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 const current = () => shared;
+/** An invited friend's yes is news for this long. */
+const JUST_STARTED_MS = 60_000;
 /** null while no account is open. */
 export const useMatchFinder = () => useSyncExternalStore(subscribe, current, current);
 
@@ -165,36 +170,60 @@ export function MatchFinderHost() {
     return () => clearTimeout(t);
   }, [error]);
 
+  const [begun, setBegun] = useState<RoomView | null>(null);
+  /** When the server read the newest answer we have: an older one that was slow is not taken. */
+  const newest = useRef(0);
+  const newestDuels = useRef(0);
+  const search = useRef(0);
+  /** Into a match: whatever else was asked on the way is over, and never comes back over it. */
+  const enter = useCallback((roomId: string) => {
+    setWaitingFor(null);
+    setAsking(null);
+    choose(null);
+    setBegun(null);
+    openMatchRoom(roomId);
+  }, []);
   const take = useCallback(
     (s: MatchFinder) => {
+      if (s.serverNow < newest.current) return;
+      newest.current = s.serverNow;
       setState(s);
+      // Someone wants another game than you: it is asked although the app was closed in between.
+      if (!mine.current && s.status === 'offered' && !s.offer?.accepted) setLooking(true);
       if (!mine.current) return;
       if (s.status === 'matched' && s.roomId) {
         if (opened.current === s.roomId) return;
         opened.current = s.roomId;
         setLooking(false);
-        openMatchRoom(s.roomId);
+        enter(s.roomId);
       } else if (s.status === 'offered') setSmall(false);
       else if (s.status === 'idle') setLooking(false);
     },
-    [setLooking],
+    [setLooking, enter],
   );
   const takeDuels = useCallback(
     (m: MyChallenges) => {
+      if (m.serverNow < newestDuels.current) return;
+      newestDuels.current = m.serverNow;
       setChallenges(m);
       for (const c of m.challenges) {
         if (c.status === 'open' || said.current.has(c.id) || !duel.current.has(c.id)) continue;
         said.current.add(c.id);
         setAsked((a) => (a?.id === c.id ? null : a));
-        if (c.status === 'accepted' && c.roomId) {
+        duel.current.delete(c.id);
+        if (c.status === 'accepted' && c.roomId && c.live !== false) {
           setLooking(false);
-          openMatchRoom(c.roomId);
-        } else if (c.mine && c.status === 'declined')
+          enter(c.roomId);
+        } else if (c.status === 'accepted')
+          setError(
+            `The match with ${c.them.name} didn’t start: the connection was away. Challenge them again`,
+          );
+        else if (c.mine && c.status === 'declined')
           setError(`${c.them.name} can’t play now. Ask somebody else`);
         else if (c.mine && c.status === 'expired') setError(`${c.them.name} didn’t answer in time`);
       }
     },
-    [setLooking],
+    [setLooking, enter],
   );
   const loadDuels = useCallback(
     () =>
@@ -202,7 +231,14 @@ export function MatchFinderHost() {
         .challenges()
         .then((m) => {
           // The app was closed while you waited: your own question still belongs here.
-          for (const c of m.challenges) if (c.mine && c.status === 'open') duel.current.add(c.id);
+          for (const c of m.challenges)
+            if (
+              c.mine &&
+              !said.current.has(c.id) &&
+              // Answered while the app was away: the match is waiting.
+              (c.status === 'open' || (c.status === 'accepted' && c.live && !opened.current))
+            )
+              duel.current.add(c.id);
           takeDuels(m);
         })
         .catch(() => undefined),
@@ -242,7 +278,7 @@ export function MatchFinderHost() {
   // The news normally comes by itself; this is for a connection that was away for a moment.
   useEffect(() => {
     if (!waitingForAnswer) return;
-    const id = setInterval(loadDuels, 5_000);
+    const id = setInterval(loadDuels, 3_000);
     return () => clearInterval(id);
   }, [waitingForAnswer, loadDuels]);
   const ask = useCallback(
@@ -277,6 +313,9 @@ export function MatchFinderHost() {
   );
   // Another account on this phone starts without a search.
   useEffect(() => {
+    newest.current = 0;
+    newestDuels.current = 0;
+    setBegun(null);
     setLooking(false);
     setState(null);
   }, [selfId, setLooking]);
@@ -289,9 +328,20 @@ export function MatchFinderHost() {
       }),
       engine.events.on('gameChallenges', (e) => takeDuels(e)),
       engine.events.on('gameParty', (e) => setParty(e)),
+      // Connected again: an answer can have come in between.
+      engine.events.on('games', (e) => {
+        if (e.scope !== null) return;
+        if (duel.current.size) loadDuels();
+        if (mine.current)
+          void api.match
+            .state()
+            .then(take)
+            .catch(() => undefined);
+      }),
+      engine.events.on('gameRoom', (r) => friendsRoom.current(r)),
     ];
     return () => offs.forEach((off) => off());
-  }, [engine, take, takeDuels]);
+  }, [engine, api, take, takeDuels, loadDuels]);
   // "Still looking": the server takes us off the list when this stops.
   useEffect(() => {
     if (!looking) return;
@@ -332,7 +382,10 @@ export function MatchFinderHost() {
       if (s.status !== 'matched' || !s.roomId) return;
       const room = await api.room(s.roomId);
       const free = ['/', '/games', '/brain'].includes(start.current);
-      if (gone || mine.current || !free || room.status !== 'active' || room.mySeat === null) return;
+      const inside =
+        (room.status === 'active' && room.mySeat !== null) ||
+        (room.status === 'lobby' && !!room.connect);
+      if (gone || mine.current || !free || !inside) return;
       opened.current = room.roomId;
       openMatchRoom(room.roomId);
     })().catch(() => undefined);
@@ -352,6 +405,28 @@ export function MatchFinderHost() {
     return () => clearInterval(id);
   }, [here, solo, api]);
 
+  /** A friend you invited or challenged said yes: their game has begun, and it is yours as well. */
+  const friendsRoom = useRef<(r: RoomView) => void>(() => undefined);
+  friendsRoom.current = (r) => {
+    if (
+      r.status !== 'active' ||
+      r.hostId !== selfId ||
+      r.mode !== 'two' ||
+      (r.match && r.match.source !== 'invite') ||
+      r.moves > 0 ||
+      !r.startedAt ||
+      r.serverNow - Date.parse(r.startedAt) > JUST_STARTED_MS ||
+      said.current.has(r.roomId)
+    )
+      return;
+    said.current.add(r.roomId);
+    if (path === `/games/room/${r.roomId}` || AppState.currentState !== 'active') return;
+    if (here && !solo && !path.startsWith('/games/room/')) {
+      setLooking(false);
+      enter(r.roomId);
+    } else setBegun(r);
+  };
+
   const find = useCallback(
     async (r: FindOpponentRequest) => {
       const s: MatchSection = r.game ? sectionOfGame(r.game) : (r.section ?? 'games');
@@ -360,10 +435,32 @@ export function MatchFinderHost() {
       opened.current = null;
       setSmall(false);
       setWaitingFor(null);
+      // Nothing of the last search is on the new card, also not for a moment.
+      setState((was) => {
+        const now = Math.max(Date.now(), was?.serverNow ?? 0);
+        return {
+          status: 'searching',
+          game: r.game ?? null,
+          difficulty: r.difficulty ?? null,
+          since: now,
+          waiting: 0,
+          others: 0,
+          offer: null,
+          roomId: null,
+          note: null,
+          ...(r.roulette ? { roulette: true } : {}),
+          serverNow: now,
+        };
+      });
       setLooking(true);
+      const turn = ++search.current;
       try {
-        take(await api.match.find(r));
+        const s = await api.match.find(r);
+        if (turn !== search.current) return; // cancelled, or another search since
+        setLooking(true);
+        take(s);
       } catch (e) {
+        if (turn !== search.current) return;
         setLooking(false);
         setError((e as Error).message);
       }
@@ -371,6 +468,7 @@ export function MatchFinderHost() {
     [api, take, setLooking],
   );
   const cancel = useCallback(async () => {
+    search.current++;
     setLooking(false);
     try {
       setState(await api.match.cancel());
@@ -383,15 +481,14 @@ export function MatchFinderHost() {
       try {
         const r = await get();
         setLooking(false);
-        setWaitingFor(null);
-        openMatchRoom(r.roomId);
+        enter(r.roomId);
         return true;
       } catch (e) {
         setError((e as Error).message);
         return false;
       }
     },
-    [setLooking],
+    [setLooking, enter],
   );
   const battle = useCallback<MatchFinderValue['battle']>(
     (r) => into(() => api.match.battle(r)),
@@ -448,6 +545,8 @@ export function MatchFinderHost() {
       setSolo,
       waitingFor,
       dismissWaiting: () => setWaitingFor(null),
+      begun,
+      setBegun,
       battle,
       join,
       reload,
@@ -481,6 +580,7 @@ export function MatchFinderHost() {
       picking,
       solo,
       waitingFor,
+      begun,
       error,
       challenges,
       openDuels,

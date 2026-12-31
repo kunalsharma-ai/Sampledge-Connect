@@ -93,7 +93,8 @@ export class MatchOnline {
         .find(
           {
             memberIds: { $in: ids },
-            status: 'active',
+            // Also a match both are just being brought into.
+            $or: [{ status: 'active' }, { status: 'lobby', 'connect.until': { $gt: now } }],
             activityAt: { $gt: new Date(now - 10 * 60_000).toISOString() },
           } as never,
           { projection: { game: 1, members: 1 }, limit: 1000 },

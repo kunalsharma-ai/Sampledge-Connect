@@ -9,6 +9,10 @@ import {
   isRaceRoom,
   useMatchHere,
   useMatchStart,
+  RatedTag,
+  MatchConnect,
+  connectFailed,
+  connecting,
 } from '../../../components/games/match/MatchRoom';
 import { WatchedBy } from '../../../components/games/match/Watch';
 import { BattleLobby } from '../../../components/games/match/Battle';
@@ -43,6 +47,7 @@ import {
 } from 'react-native';
 import Svg, { Polyline, Rect } from 'react-native-svg';
 import { PersonAvatar } from '../../../components/Avatar';
+import { LogoLoader } from '../../../components/AnimatedLogo';
 import { Button } from '../../../components/Button';
 import { Board } from '../../../components/games/GameCard';
 import { TurningCoin } from '../../../components/coin/SampCoin';
@@ -82,7 +87,7 @@ function RoomScreen() {
   const peopleName = useGamePeople();
   const { theme } = useTheme();
   const c = theme.colors;
-  const { room, setRoom, error } = useRoom(id);
+  const { room, setRoom, error, reload } = useRoom(id);
   // Guests and computers carry their names in the room.
   const extra = (u: string) => room?.members.find((m) => m.userId === u)?.name;
   const nameOf = (u: string) => extra(u) ?? peopleName(u);
@@ -158,17 +163,19 @@ function RoomScreen() {
     return () => clearTimeout(t);
   }, [room, act, now]);
 
-  if (error)
+  if (error && !room)
     return (
-      <Text tone="danger" style={{ padding: space.lg }}>
-        {error}
-      </Text>
+      <View style={{ padding: space.lg, gap: space.md, alignItems: 'flex-start' }}>
+        <Text tone="danger">{error}</Text>
+        <Button title="Try again" icon="refresh" onPress={() => void reload()} />
+      </View>
     );
   if (!room)
     return (
-      <Text tone="muted" style={{ padding: space.lg }}>
-        Opening the room…
-      </Text>
+      <View style={{ padding: space.lg, gap: space.md, alignItems: 'center' }}>
+        <LogoLoader size={56} />
+        <Text tone="muted">Opening the game…</Text>
+      </View>
     );
   const g = anyGameById(room.game)!;
   // Players who may not know each other: their own chat, clock and result (docs/multiplayer.md).
@@ -189,7 +196,18 @@ function RoomScreen() {
   };
 
   let body: React.ReactNode;
-  if (room.status === 'lobby' && room.battle) {
+  if (match && (connecting(room) || connectFailed(room))) {
+    body = (
+      <MatchConnect
+        room={room}
+        me={selfId}
+        game={g}
+        now={now}
+        onExit={exit}
+        onCancel={() => void act({ action: 'leave' }).then(exit)}
+      />
+    );
+  } else if (room.status === 'lobby' && room.battle) {
     body = (
       <>
         <BattleLobby room={room} me={selfId} busy={busy} act={act} now={now} onExit={exit} />
@@ -444,6 +462,7 @@ function RoomScreen() {
             ))}
           </ScrollView>
         )}
+        <RatedTag room={room} />
         {room.competition ? (
           <RoomCompetitionPanel
             roomId={room.roomId}
@@ -551,13 +570,19 @@ function RoomScreen() {
               {g.title}
             </Text>
             <Text variant="meta" style={{ color: '#fff', opacity: 0.9 }}>
-              {room.status === 'lobby'
-                ? 'Waiting room'
-                : room.status === 'active'
-                  ? myTurn && !isRaceRoom(room)
-                    ? 'Your turn'
-                    : 'Playing'
-                  : 'Game over'}
+              {strangers && connecting(room)
+                ? 'Connecting players'
+                : strangers && connectFailed(room)
+                  ? 'Not started'
+                  : strangers && room.status === 'active' && starting
+                    ? 'Match starting'
+                    : room.status === 'lobby'
+                      ? 'Waiting room'
+                      : room.status === 'active'
+                        ? myTurn && !isRaceRoom(room)
+                          ? 'Your turn'
+                          : 'Playing'
+                        : 'Game over'}
             </Text>
           </View>
           {room.status === 'lobby' || room.status === 'active' ? (

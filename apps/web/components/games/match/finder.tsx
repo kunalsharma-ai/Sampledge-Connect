@@ -30,7 +30,8 @@ import {
 } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, cn, useToast } from '@sampledge/ui';
 import { rankStep } from '@/lib/player-ranks';
-import { useEngineChange } from '@/lib/engine';
+import { useEngine, useEngineChange } from '@/lib/engine';
+import { useAuth } from '@/lib/auth';
 import { useGamesApi } from '@/lib/games-hub';
 import { takeRoomCode } from '@/lib/room-link';
 import { useClock } from './clock';
@@ -73,6 +74,8 @@ interface Finder {
   join: (r: JoinRoomRequest) => Promise<boolean>;
   /** Asks the server again where you are: a game you are still in. */
   reload: () => Promise<void>;
+  /** From a notification: into the match that is on, or what waits for an answer. */
+  back: () => Promise<void>;
   /** Your Gaming Party and invitations; null: not known yet, or not open for you. */
   party: MyParty | null;
   setParty: (p: MyParty) => void;
@@ -121,6 +124,28 @@ const session = {
     }
   },
 };
+
+/** Challenges this tab asked or accepted, also after a reload. */
+const DUELS = 'sc.match.duels';
+const duelIds = {
+  get: (): string[] => {
+    try {
+      const v = JSON.parse(window.sessionStorage.getItem(DUELS) ?? '[]') as unknown;
+      return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  },
+  set: (ids: Iterable<string>) => {
+    try {
+      window.sessionStorage.setItem(DUELS, JSON.stringify([...ids].slice(-20)));
+    } catch {
+      // private window: it just doesn't survive a reload
+    }
+  },
+};
+/** An invited friend's yes is news for this long. */
+const JUST_STARTED_MS = 60_000;
 
 /** The match on this tab's screen, so that a reload opens it again. */
 export const openMatchRoom = {
@@ -184,17 +209,39 @@ export function MatchProvider({
   }, [api]);
   const opened = React.useRef<string | null>(null);
   const mine = React.useRef(false);
+  const me = useAuth().session?.user.userId;
+  const [begun, setBegun] = React.useState<RoomView | null>(null);
   const roomRef = React.useRef(onRoom);
-  roomRef.current = onRoom;
+  // Into a match: whatever else was asked on the way is over, and never comes back over it.
+  roomRef.current = (roomId, game) => {
+    setOffer(null);
+    setAsking(null);
+    setPicking(null);
+    setBegun(null);
+    onRoom(roomId, game);
+  };
   const setLooking = React.useCallback((on: boolean) => {
     mine.current = on;
     session.set(on);
     setLookingState(on);
   }, []);
 
+  /** When the server read the newest answer we have: an older one that was slow is not taken. */
+  const newest = React.useRef(0);
+  const newestDuels = React.useRef(0);
   const take = React.useCallback(
     (s: MatchFinder) => {
+      if (s.serverNow < newest.current) return;
+      newest.current = s.serverNow;
       setState(s);
+      // Someone wants another game than you: it is asked on any tab you look at.
+      if (
+        !mine.current &&
+        s.status === 'offered' &&
+        !s.offer?.accepted &&
+        document.visibilityState === 'visible'
+      )
+        setLooking(true);
       if (!mine.current) return;
       if (s.status === 'matched' && s.roomId) {
         if (opened.current === s.roomId) return;
@@ -222,24 +269,38 @@ export function MatchProvider({
   }, [visible, api, toast]);
   /** Challenges this tab asked or accepted: only here their game opens by itself. */
   const duel = React.useRef(new Set<string>());
+  React.useEffect(() => duelIds.get().forEach((id) => duel.current.add(id)), []);
+  const keepDuel = React.useCallback((id: string, on: boolean) => {
+    if (on) duel.current.add(id);
+    else duel.current.delete(id);
+    duelIds.set(duel.current);
+  }, []);
   const said = React.useRef(new Set<string>());
   const takeDuels = React.useCallback(
     (m: MyChallenges) => {
+      if (m.serverNow < newestDuels.current) return;
+      newestDuels.current = m.serverNow;
       setDuels(m);
       for (const c of m.challenges) {
         if (c.status === 'open' || said.current.has(c.id) || !duel.current.has(c.id)) continue;
         said.current.add(c.id);
+        keepDuel(c.id, false);
         setAsked((a) => (a?.id === c.id ? null : a));
-        if (c.status === 'accepted' && c.roomId) {
+        if (c.status === 'accepted' && c.roomId && c.live !== false) {
           setLooking(false);
           roomRef.current(c.roomId, c.game);
-        } else if (c.mine && c.status === 'declined')
+        } else if (c.status === 'accepted')
+          toast({
+            title: `The match with ${c.them.name} didn’t start: the connection was away. Challenge them again`,
+            tone: 'info',
+          });
+        else if (c.mine && c.status === 'declined')
           toast({ title: `${c.them.name} can’t play now. Ask somebody else`, tone: 'info' });
         else if (c.mine && c.status === 'expired')
           toast({ title: `${c.them.name} didn’t answer in time`, tone: 'info' });
       }
     },
-    [setLooking, toast],
+    [setLooking, toast, keepDuel],
   );
   const loadDuels = React.useCallback(
     () =>
@@ -249,19 +310,30 @@ export function MatchProvider({
           // After a reload your own open question still belongs to this tab.
           for (const c of m.challenges)
             if (c.mine && c.status === 'open' && document.visibilityState === 'visible')
-              duel.current.add(c.id);
+              keepDuel(c.id, true);
           takeDuels(m);
         })
         .catch(() => {}),
-    [api, takeDuels],
+    [api, takeDuels, keepDuel],
   );
   React.useEffect(loadDuels, [loadDuels]);
+  // Back on this tab, maybe after a while without a connection: was there an answer?
+  React.useEffect(() => {
+    const back = () =>
+      document.visibilityState === 'visible' && duel.current.size > 0 && loadDuels();
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('online', back);
+    return () => {
+      document.removeEventListener('visibilitychange', back);
+      window.removeEventListener('online', back);
+    };
+  }, [loadDuels]);
   const openDuels = (duels?.challenges ?? []).filter((c) => c.status === 'open');
   const busyAsking = openDuels.some((c) => c.mine);
   // The news normally comes by itself; this is for a connection that was away for a moment.
   React.useEffect(() => {
     if (!busyAsking) return;
-    const id = setInterval(loadDuels, 5_000);
+    const id = setInterval(loadDuels, 3_000);
     return () => clearInterval(id);
   }, [busyAsking, loadDuels]);
   const askRef = React.useRef<(p: OnlinePlayer, game: string) => Promise<void>>(async () => {});
@@ -271,7 +343,7 @@ export function MatchProvider({
       const m = await api.match.challenge({ key: p.key, game });
       const c = m.challenges.find((x) => x.game === game && (x.mine || x.status === 'accepted'));
       if (c) {
-        duel.current.add(c.id);
+        keepDuel(c.id, true);
         if (c.status === 'open') setAsked({ key: p.key, id: c.id });
       }
       takeDuels(m);
@@ -284,7 +356,7 @@ export function MatchProvider({
     c: GameChallenge,
     action: 'accept' | 'decline' | 'cancel' | 'block',
   ) => {
-    if (action === 'accept') duel.current.add(c.id);
+    if (action === 'accept') keepDuel(c.id, true);
     if (c.mine) setAsked(null);
     try {
       takeDuels(await api.match.answerChallenge(c.id, action));
@@ -304,14 +376,38 @@ export function MatchProvider({
       .then(take)
       .catch(() => setLooking(false));
   }, [api, take, setLooking]);
-  useEngineChange(['gameMatch', 'gameWaiting', 'gameChallenges', 'gameParty'], (e) => {
+  const friendsRoom = (r: RoomView) => {
+    // A friend you invited or challenged said yes: their game has begun, and it is yours as well.
+    if (
+      r.status !== 'active' ||
+      r.hostId !== me ||
+      r.mode !== 'two' ||
+      (r.match && r.match.source !== 'invite') ||
+      r.moves > 0 ||
+      !r.startedAt ||
+      r.serverNow - Date.parse(r.startedAt) > JUST_STARTED_MS ||
+      said.current.has(r.roomId) ||
+      !visible
+    )
+      return;
+    said.current.add(r.roomId);
+    const on = document.body.dataset.gameRoom;
+    if (on === r.roomId || document.visibilityState !== 'visible') return;
+    if (section && !on && !solo) {
+      setLooking(false);
+      roomRef.current(r.roomId, r.game);
+    } else setBegun(r);
+  };
+  useEngineChange(['gameMatch', 'gameWaiting', 'gameChallenges', 'gameParty', 'gameRoom'], (e) => {
     if (e.type === 'gameMatch') take(e.finder);
     else if (e.type === 'gameWaiting') {
-      if (!mine.current && !openMatchRoom.get())
+      if (!mine.current && !openMatchRoom.get() && !duel.current.size)
         setOffer({ game: e.game, name: e.name, key: e.key, roomId: e.roomId });
     } else if (e.type === 'gameChallenges') takeDuels(e.mine);
     else if (e.type === 'gameParty') setParty(e.mine);
-    else if (mine.current)
+    else if (e.type === 'gameRoom') friendsRoom(e.room);
+    else if (duel.current.size) loadDuels();
+    if (e.type === 'reconnected' && mine.current)
       void api.match
         .state()
         .then(take)
@@ -348,6 +444,7 @@ export function MatchProvider({
     return () => clearInterval(id);
   }, [section, solo, api]);
 
+  const search = React.useRef(0);
   const find = React.useCallback(
     async (r: FindOpponentRequest) => {
       const s: Section = r.game ? sectionOfGame(r.game) : (r.section ?? 'games');
@@ -359,10 +456,32 @@ export function MatchProvider({
       opened.current = null;
       setSmall(false);
       setOffer(null);
+      // Nothing of the last search is on the new card, also not for a moment.
+      setState((was) => {
+        const now = Math.max(Date.now(), was?.serverNow ?? 0);
+        return {
+          status: 'searching',
+          game: r.game ?? null,
+          difficulty: r.difficulty ?? null,
+          since: now,
+          waiting: 0,
+          others: 0,
+          offer: null,
+          roomId: null,
+          note: null,
+          ...(r.roulette ? { roulette: true } : {}),
+          serverNow: now,
+        };
+      });
       setLooking(true);
+      const turn = ++search.current;
       try {
-        take(await api.match.find(r));
+        const s = await api.match.find(r);
+        if (turn !== search.current) return; // cancelled, or another search since
+        setLooking(true);
+        take(s);
       } catch (e) {
+        if (turn !== search.current) return;
         setLooking(false);
         toast({ title: (e as Error).message, tone: 'danger' });
       }
@@ -370,6 +489,7 @@ export function MatchProvider({
     [api, take, setLooking, toast],
   );
   const cancel = React.useCallback(async () => {
+    search.current++;
     setLooking(false);
     try {
       setState(await api.match.cancel());
@@ -427,6 +547,15 @@ export function MatchProvider({
         .catch(() => {}),
     [api, take],
   );
+  const back = React.useCallback(async () => {
+    loadDuels();
+    const s = await api.match.state().catch(() => null);
+    if (!s) return;
+    const at =
+      s.status === 'matched' && s.roomId ? { roomId: s.roomId, game: s.game ?? '' } : s.resume;
+    if (at) roomRef.current(at.roomId, at.game);
+    else take(s);
+  }, [api, take, loadDuels]);
   const value = React.useMemo<Finder>(
     () => ({
       state,
@@ -446,6 +575,7 @@ export function MatchProvider({
       battle,
       join,
       reload,
+      back,
       party,
       setParty,
       partyPlay,
@@ -462,6 +592,7 @@ export function MatchProvider({
       battle,
       join,
       reload,
+      back,
       party,
       partyPlay,
       partyEnter,
@@ -502,7 +633,7 @@ export function MatchProvider({
         />
       ) : null}
       {/* One column at the top: these never lie on each other. */}
-      {openDuels.length || (offer && !looking) || invited.length || called
+      {openDuels.length || begun || (offer && !looking) || invited.length || called
         ? createPortal(
             <div className="pointer-events-none fixed inset-x-3 top-16 z-[70] mx-auto flex max-w-md flex-col gap-2">
               {duels
@@ -531,6 +662,14 @@ export function MatchProvider({
                       />
                     ))
                 : null}
+              {begun ? (
+                <BegunCard
+                  room={begun}
+                  me={me ?? ''}
+                  onPlay={() => roomRef.current(begun.roomId, begun.game)}
+                  onClose={() => setBegun(null)}
+                />
+              ) : null}
               {invited.map((i) => (
                 <PartyInviteCard key={i.id} invite={i} onLater={() => putAway(i.id)} />
               ))}
@@ -592,7 +731,7 @@ const waited = (ms: number) => {
 /** Somebody real who waits for an opponent. */
 type Waiting = { game: string | null; name?: string; key?: string; roomId?: string };
 
-const STEPS = ['Searching', 'Opponent found', 'Accepted', 'Starting'];
+const STEPS = ['Searching', 'Opponent found', 'Connecting', 'Starting'];
 /** Where you are on the way into the game. */
 function Steps({ at }: { at: number }) {
   return (
@@ -917,6 +1056,55 @@ function SearchingPill({
       >
         <X className="size-4" />
       </button>
+    </div>
+  );
+}
+
+/** A friend said yes while you were doing something else. */
+function BegunCard({
+  room,
+  me,
+  onPlay,
+  onClose,
+}: {
+  room: RoomView;
+  me: string;
+  onPlay: () => void;
+  onClose: () => void;
+}) {
+  const { directory } = useEngine();
+  const them = room.members.find((m) => m.userId !== me);
+  const name = them?.name ?? (them && directory.get(them.userId)?.displayName) ?? 'Your friend';
+  return (
+    <div
+      className="sc-match-stage pointer-events-auto flex flex-wrap items-center gap-3 rounded-2xl p-4 text-white shadow-2xl"
+      role="alertdialog"
+      aria-label="Challenge accepted"
+      data-testid="match-begun"
+    >
+      <span className="text-3xl">{anyGameById(room.game)?.emoji}</span>
+      <div className="min-w-0 flex-1">
+        <div className="text-label font-bold">{name} accepted!</div>
+        <div className="text-meta opacity-90">{hubGameTitle(room.game)} has started</div>
+      </div>
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          className="bg-white text-[#4F46E5] hover:bg-white/90"
+          onClick={onPlay}
+          data-testid="match-begun-play"
+        >
+          <Swords /> Play now
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-white hover:bg-white/15 hover:text-white"
+          onClick={onClose}
+        >
+          Later
+        </Button>
+      </div>
     </div>
   );
 }

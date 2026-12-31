@@ -974,6 +974,8 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
       lobbyMs: number;
       /** Three or more, or two teams: the room begins by itself (docs/multiplayer.md). */
       battle?: { fill: boolean; ready: boolean };
+      /** Two who found each other: it begins when both have it on the screen. */
+      connect?: boolean;
       id?: string;
     },
   ): Promise<GameRoomDoc> {
@@ -1005,6 +1007,7 @@ export class GamesHubService implements OnModuleInit, OnApplicationShutdown {
     record.match = o.match;
     record.turnMs = matchTurnMs(record.kind);
     record.deadlineAt = now.getTime() + o.lobbyMs;
+    if (o.connect) record.connect = { here: [], until: record.deadlineAt };
     if (o.battle)
       record.battle = {
         fill: o.battle.fill,

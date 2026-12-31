@@ -287,12 +287,22 @@ export function useRoom(roomId: string) {
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
-      setRoom(await api.room(roomId));
+      const r = await api.room(roomId);
+      // An answer that was long on its way never puts back an older state.
+      setRoom((cur) => (!cur || cur.roomId !== r.roomId || r.version >= cur.version ? r : cur));
       setError(null);
     } catch (e) {
       setError((e as Error).message);
     }
   }, [api, roomId]);
+  // A weak connection at the start: the room still opens by itself.
+  const missing = !!error && !room;
+  useEffect(() => {
+    if (!missing) return;
+    let n = 0;
+    const id = setInterval(() => (++n > 10 ? clearInterval(id) : void load()), 2_000);
+    return () => clearInterval(id);
+  }, [missing, load]);
   useEffect(() => {
     void load();
     const offs = [
