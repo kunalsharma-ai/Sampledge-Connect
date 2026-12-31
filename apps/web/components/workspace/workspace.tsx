@@ -171,7 +171,8 @@ import {
   SideTile,
   useDockSwitch,
 } from './chat-dock';
-import { pickSideChat, type PartnerProduct, reportableOf } from '@sampledge/contracts';
+import { isConnect } from '@/lib/connect-mode';
+import { isPlanBlock, pickSideChat, type PartnerProduct, reportableOf } from '@sampledge/contracts';
 import { forgetSocialStatuses, useChatSides } from '@/lib/social-side';
 import {
   ChatModeToggle,
@@ -1100,7 +1101,12 @@ function WorkspaceInner({ network }: { network: boolean }) {
     if (e.type === 'action' && !e.ok && e.error)
       toast({
         title: 'A change wasn’t saved',
-        description: `${e.error.message} Open the Sync Center to retry or discard it.`,
+        // A panel has no plans and no Sync Center to point at.
+        description: !isConnect()
+          ? `${e.error.message} Open the Sync Center to retry or discard it.`
+          : isPlanBlock(e.error.details)
+            ? 'This isn’t available here.'
+            : e.error.message,
         tone: 'danger',
       });
   });

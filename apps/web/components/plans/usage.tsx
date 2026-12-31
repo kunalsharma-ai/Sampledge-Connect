@@ -13,6 +13,7 @@ import {
 } from '@sampledge/contracts';
 import { Badge, Button, Dialog, DialogContent, cn } from '@sampledge/ui';
 import { PLAN_BLOCK_EVENT } from '@/lib/api';
+import { isConnect } from '@/lib/connect-mode';
 import { useAppLayout } from '@/lib/app-layout';
 import { useEngineChange } from '@/lib/engine';
 import { useEntitlementsApi } from './api';
@@ -191,6 +192,8 @@ export function UpgradePrompt() {
   const e = useMyEntitlements();
   useOnScreenEvent<ApiError & { details: PlanBlockDetails }>(PLAN_BLOCK_EVENT, setBlock);
   const d = block?.details;
+  // Members of a panel have no plans.
+  if (isConnect()) return null;
   return (
     <Dialog open={!!block} onOpenChange={(o) => (o ? null : setBlock(null))}>
       <DialogContent

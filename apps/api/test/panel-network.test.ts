@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   SAM_TERMS_VERSION,
   uuidv7,
+  type SendMessageAck,
   type Connection,
   type ConnectionRequest,
   type Conversation,
@@ -532,6 +533,29 @@ describe('messages', () => {
     expect((await as(a, 'PUT', `/v1/conversations/${conversationId}/background`, {})).status).toBe(
       404,
     );
+  });
+  it('have every look and their own reminders, and no plan', async () => {
+    const look = { palette: 'royal', mode: 'dark', appIcon: 'gold' };
+    const put = await as(a, 'PUT', '/v1/me/appearance', look);
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    const conversationId = (await dm(a, c)).body.conversationId;
+    const said = await as<SendMessageAck>(
+      a,
+      'POST',
+      `/v1/conversations/${conversationId}/messages`,
+      {
+        clientMessageId: uuidv7(),
+        conversationId,
+        content: { text: 'Call me tomorrow' },
+        attachmentIds: [],
+      },
+    );
+    const note = await as(a, 'POST', '/v1/reminders', {
+      clientReminderId: uuidv7(),
+      messageId: said.body.message.messageId,
+      remindAt: new Date(Date.now() + 3_600_000).toISOString(),
+    });
+    expect(note.status, JSON.stringify(note.body)).toBeLessThan(300);
   });
   it('have no calls anywhere', async () => {
     const conversationId = (await dm(a, c)).body.conversationId;

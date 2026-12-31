@@ -48,6 +48,7 @@ import {
   type LimitScope,
   type LimitUnit,
   type PlanAudience,
+  inEveryPlan,
 } from '@sampledge/contracts';
 import { PALETTES } from '@sampledge/design-tokens';
 import { Badge, cn } from '@sampledge/ui';
@@ -154,7 +155,11 @@ export function RulesBoard({
   const [cat, setCat] = React.useState<FeatureCategory | 'all'>('all');
   const [q, setQ] = React.useState('');
   const [onlySet, setOnlySet] = React.useState(false);
-  const usable = features.filter((f) => !audience || f.audiences.includes(audience));
+  // A plan can't take the looks away, so it doesn't offer them.
+  const byPlan = mode === 'plan' || mode === 'addon';
+  const usable = features.filter(
+    (f) => (!audience || f.audiences.includes(audience)) && !(byPlan && inEveryPlan(f)),
+  );
   const shown = usable.filter(
     (f) =>
       (cat === 'all' || f.category === cat) &&
@@ -228,6 +233,11 @@ export function RulesBoard({
             {mode === 'plan' ? 'Only customised' : 'Only set here'}
           </button>
         </div>
+        {byPlan ? (
+          <p className="mb-3 text-meta text-text-muted">
+            Looks (app icons, themes, backgrounds, avatars, text designs) are in every plan.
+          </p>
+        ) : null}
         <ul className="flex flex-col gap-2">
           {shown.map((f) => (
             <FeatureRow
