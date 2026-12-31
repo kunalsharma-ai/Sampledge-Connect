@@ -137,7 +137,7 @@ function SectionFrameBody({
       data-section-motion={def.motion}
       {...zone}
       style={{ ...style, ...zone.style }}
-      className={cn('relative isolate', className)}
+      className={cn('relative isolate has-[[data-play-full]]:z-[48]', className)}
     >
       <ZoneMotion zone="main" />
       {ambient ? <SectionAmbient section={key} /> : null}
