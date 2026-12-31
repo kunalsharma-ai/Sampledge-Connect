@@ -46,6 +46,19 @@ Picture quality: automatic, simple (fewer points, no moving clouds) or best. Wit
 `deep.ts` draws the Milky Way (arms where they were measured, the rest a model), the universe in steps of ten
 and the models: black hole, comet, meteor, neutron star, exoplanets and others.
 
+## Eclipses
+
+`lib/eclipses.ts` finds the coming solar and lunar eclipses with Astronomy Engine, on the device, and works out both
+shadows from the real places and sizes of the Sun, the Earth and the Moon. `eclipse.ts` draws one: every point of the
+Earth and the Moon asks how much of the Sun's disc it still sees (`sunLeft` in `shaders.ts`), so full shadow, part shadow
+and the path over the ground are where they really are. Only the empty way between Earth and Moon is drawn shorter, along
+the shadow; the glass cones are drawn, and clouds are thinned so that the shadow is seen. The page says so.
+
+Its clock runs from the first to the last minute; it can be stopped and moved. Beside it stands the Sun as it is seen
+where it is covered most, or the Moon in the shadow, at their real sizes. The page lists the next twelve and says what the
+capital of a chosen country sees. The country comes from the browser's language at first and is kept only on the device.
+`eclipses.test.ts` compares with eclipses known elsewhere: 2027, 2028 and Dallas on 8 April 2024.
+
 ## Ways in
 
 The hub's first page offers it at the top: a button beside "Explore the globe" and a banner under the globe
@@ -114,4 +127,4 @@ log. Everything else is in the contracts files; change `SOLAR_CHECKED` together 
 
 contracts `learning-solar.test.ts` (gravity, escape speed and years follow from mass, size and distance), web
 `solar-sky.test.ts`, API `learning.test.ts`, and `e2e/learning-solar.spec.ts` (all pages, tabs, overlaps, full
-screen, tour, a phone on its side, quiz points, without 3D).
+screen, tour, a phone on its side, eclipses, quiz points, without 3D).
