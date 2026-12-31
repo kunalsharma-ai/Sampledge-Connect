@@ -470,7 +470,7 @@ export function roboPaint(o: PaintOptions): LivePaint {
     hue: (i * 47) % 360,
   }));
   const say = (c: Ctx, text: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'center') => {
-    c.font = `800 ${size}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+    c.font = `500 ${size}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
     c.textAlign = align;
     c.fillStyle = color;
     c.fillText(text, x, y);

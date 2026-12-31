@@ -35,6 +35,24 @@ import {
   tdCourse,
 } from './games-adventure.js';
 import { bounceCourse, dashCourse, stormNeed, stormTicks, voyageNeed } from './games-action.js';
+import {
+  ARCHERY,
+  BRICK,
+  BUBBLE,
+  MAZE,
+  RANGE,
+  TAP as TAP_GAME,
+  archeryNeed,
+  bubbleMisses,
+  flyCourse,
+  parkLots,
+  parkSecs,
+  rangeNeed,
+  spaceWaves,
+  stackGoal,
+  tapNeed,
+  timingGoal,
+} from './games-center.js';
 import { bowlBumpers, bowlNeed, golfLimit, golfPar } from './games-table.js';
 import { RALLY, bagNeed, hoopNeed } from './games-throw.js';
 import { tilesTicks } from './games-tiles.js';
@@ -644,6 +662,175 @@ const GUIDE: Record<string, Entry> = {
     },
   },
   // ------------------------------------------------------------ 3D
+  brickbreak: {
+    goal: 'Clear the whole wall of bricks.',
+    controls: ['Move: ← → or A D, or slide your finger.'],
+    scoring: [
+      'Brick 10, up to five times more for a long run without the paddle.',
+      'Something caught 25. Clearing the wall adds 200, 100 for each life left and 2 for each second left.',
+    ],
+    win: 'Break every brick with a life left.',
+    time: `At most ${BRICK.time / 60} minutes.`,
+    tips: [
+      'Hit the ball with the edge of the paddle to send it sideways.',
+      'Open a hole at the side: a ball above the wall does the work for you.',
+    ],
+    facts: { 'Lives at the start': (s) => s.lives, Bricks: (s) => s.bricks.filter(Boolean).length },
+  },
+  bubbleshoot: {
+    goal: 'Pop every bubble before they reach the line.',
+    controls: ['Aim: slide your finger and let go, or ← →. Shoot: Space or ↑. Swap: S or ↓.'],
+    scoring: [
+      'Popped bubble 10, fallen bubble 20, up to ×5 for pops in a row.',
+      'Clearing the board adds 300 and 2 for each second left.',
+    ],
+    win: 'Clear the board, with no more rows to come.',
+    time: `At most ${BUBBLE.time / 60} minutes.`,
+    tips: [
+      'Aim for bubbles that hold others up: everything below falls.',
+      'Use the walls to reach behind a colour.',
+    ],
+    facts: {
+      'Shots until a new row': (s) => bubbleMisses(s.difficulty),
+      'Extra rows': (s) => s.rows,
+    },
+  },
+  mazechase: {
+    goal: 'Collect every light in the maze.',
+    controls: ['Go: the arrow keys or W A S D, or swipe.'],
+    scoring: [
+      'Light 10, big light 50.',
+      'Scared wisps 100, 200, 300… for each one caught in a row.',
+      'Clearing the maze adds 300, 100 for each life left and 2 for each second left.',
+    ],
+    win: 'Collect all the lights with a life left.',
+    time: `At most ${MAZE.time / 60} minutes.`,
+    tips: [
+      'Keep the big lights for when the wisps are close.',
+      'Turn early: a turn you ask for waits for the next corner.',
+    ],
+    facts: { 'Lives at the start': (s) => s.lives, Wisps: (s) => s.wisps.length },
+  },
+  spacedefend: {
+    goal: 'Stop every wave, then the mothership.',
+    controls: ['Move: ← → or A D, or slide your finger. You shoot by yourself.'],
+    scoring: [
+      'Drone 20, up to ×5 in a row. The mothership 500.',
+      'Each wave 100. Winning adds 300 and 100 for each life left.',
+    ],
+    win: 'Beat the mothership with a life left.',
+    time: 'As long as the waves last.',
+    tips: ['Clear one side first: the drones turn later.', 'Look at the bolts, not at the drones.'],
+    facts: { 'Lives at the start': (s) => s.lives, Waves: (s) => spaceWaves(s.difficulty) },
+  },
+  tapflyer: {
+    goal: 'Fly through every gate to the end.',
+    controls: ['Flap: tap the picture, Space, Enter or ↑.'],
+    scoring: ['Gate 15 and star 20.', 'Reaching the end adds 200 and 100 for each life left.'],
+    win: 'Reach the end of the course with a life left.',
+    time: 'The course moves at its own pace.',
+    tips: [
+      'Many small flaps are safer than one late one.',
+      'Look at the next gap as soon as you are through this one.',
+    ],
+    facts: {
+      'Lives at the start': (s) => s.lives,
+      Gates: (s) => flyCourse(s.seed, s.difficulty).gates.length,
+    },
+  },
+  stacktower: {
+    goal: 'Build the tower to the last floor.',
+    controls: ['Drop: tap the picture, Space, Enter or ↓.'],
+    scoring: [
+      'Floor 10. A perfect one 30, up to ×5 in a row.',
+      'Finishing adds 200, 100 for each life left and the width that is left.',
+    ],
+    win: 'Reach the last floor before the lives or the tower run out.',
+    time: 'No clock. The block gets quicker with every floor.',
+    tips: [
+      'Watch the edge of the tower, not the block.',
+      'Wait one more swing instead of a rushed drop.',
+    ],
+    facts: { 'Lives at the start': (s) => s.lives, Floors: (s) => stackGoal(s.difficulty) },
+  },
+  quicktap: {
+    goal: 'Tap enough stars before the time is up.',
+    controls: ['Tap a star. With keys: the arrows move the marker, Space or Enter taps.'],
+    scoring: [
+      'Star 15, gold star 40, less when you are slow, and up to ×5 in a row.',
+      'Winning adds 200 and 50 for each life left.',
+    ],
+    win: 'Reach the hits you need, with a life left at the end.',
+    time: `${TAP_GAME.secs} seconds.`,
+    tips: [
+      'Keep your eyes on the middle and see the rest from there.',
+      'Better one star less than a trap.',
+    ],
+    facts: { 'Lives at the start': (s) => s.lives, 'Hits you need': (s) => tapNeed(s.difficulty) },
+  },
+  timing: {
+    goal: 'Stop the hand in the green often enough.',
+    controls: ['Stop: tap the picture, Space or Enter.'],
+    scoring: [
+      'Green 20, the yellow middle 40, up to ×5 in a row.',
+      'Finishing adds 200 and 100 for each life left.',
+    ],
+    win: 'Make all the hits with a life left.',
+    time: 'No clock, but the hand gets faster.',
+    tips: ['Press a moment before the green.', 'Let it go round once more if you are not sure.'],
+    facts: {
+      'Lives at the start': (s) => s.lives,
+      'Hits you need': (s) => timingGoal(s.difficulty),
+    },
+  },
+  parking: {
+    goal: 'Park the yellow car in the green bay, lot after lot.',
+    controls: ['Drive: ↑ or W. Brake and reverse: ↓ or S. Steer: ← → or A D.'],
+    scoring: [
+      'Each lot 100, and 5 for each second left.',
+      'Finishing adds 200 and 100 for each life left.',
+    ],
+    win: 'Park in every lot with a life left.',
+    time: 'Every lot has its own clock.',
+    tips: [
+      'Swing out wide before you turn in.',
+      'Go slowly: straightening up takes less time than a bump.',
+    ],
+    facts: {
+      'Lives at the start': (s) => s.lives,
+      Lots: (s) => parkLots(s.difficulty),
+      'Seconds for each lot': (s) => parkSecs(s.difficulty),
+    },
+  },
+  archery: {
+    goal: 'Score enough rings with nine arrows.',
+    controls: ['Aim: slide your finger and let go, or the arrow keys. Shoot: Space or Enter.'],
+    scoring: ['Ring × 10, and 50 more for a 10.', 'Reaching the rings you need adds 200.'],
+    win: 'Reach the rings you need with nine arrows.',
+    time: `${ARCHERY.secs} seconds for each arrow.`,
+    tips: [
+      'Read the flag before every arrow: the wind changes.',
+      'Wait until the sight comes back over the middle.',
+    ],
+    facts: { 'Rings you need': (s) => archeryNeed(s.difficulty) },
+  },
+  targetrange: {
+    goal: 'Hit enough targets before the stall closes.',
+    controls: [
+      'Throw: tap a target. With keys: the arrows aim, Space or Enter throws, R fills the basket.',
+    ],
+    scoring: [
+      'Target 20, gold 50, up to ×5 in a row.',
+      'Winning adds 200 and 50 for each life left.',
+    ],
+    win: 'Reach the hits you need, with a life left at the end.',
+    time: `${RANGE.secs} seconds.`,
+    tips: ['Fill the basket when no target is near.', 'Wait for the target to come to you.'],
+    facts: {
+      'Lives at the start': (s) => s.lives,
+      'Hits you need': (s) => rangeNeed(s.difficulty),
+    },
+  },
   neonrush: {
     goal: 'Race through all seven zones without crashing.',
     controls: ['Steer: ← → or A D, or swipe. Jump: ↑, W or Space, or tap.'],

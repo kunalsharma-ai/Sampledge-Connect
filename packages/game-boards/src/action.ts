@@ -25,7 +25,7 @@ export const ARROWS = { ArrowLeft: KEY.left, a: KEY.left, ArrowRight: KEY.right,
 export function chips(c: Ctx, list: [string, string][], last?: [string, string, boolean?]) {
   const box = (x: number, w: number, big: string, small: string, fill = 'rgba(15,23,42,.66)') => {
     rr(c, x, 12, w, 46, 14, fill);
-    text(c, small, x + w / 2, 24, 11, 'rgba(255,255,255,.78)', 'center', 700);
+    text(c, small, x + w / 2, 24, 11, 'rgba(255,255,255,.78)', 'center');
     text(c, big, x + w / 2, 42, 20);
   };
   let x = 12;
@@ -95,11 +95,12 @@ export const templePainter: Painter<DashState> = {
     if (s.tick < 130) hint(c, '◀ ▶ change lane   ▲ jump   ▼ slide');
   },
 };
-export const hint = (c: Ctx, words: string) => {
+/** One line of help; `y` is its middle, for a game where the bottom is where you play. */
+export const hint = (c: Ctx, words: string, y = H - 45) => {
   text(c, words, W / 2, -50, 16);
   const w = c.measureText(words).width + 36;
-  rr(c, W / 2 - w / 2, H - 62, w, 34, 14, 'rgba(15,23,42,.78)');
-  text(c, words, W / 2, H - 45, 16);
+  rr(c, W / 2 - w / 2, y - 17, w, 34, 14, 'rgba(15,23,42,.78)');
+  text(c, words, W / 2, y, 16);
 };
 
 export const voyagePainter: Painter<VoyageState> = {

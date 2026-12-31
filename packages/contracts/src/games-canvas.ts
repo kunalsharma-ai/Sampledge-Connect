@@ -4,6 +4,7 @@
  */
 import { ACTION_RULES } from './games-action.js';
 import { ADVENTURE_RULES } from './games-adventure.js';
+import { CENTER_RULES } from './games-center.js';
 import { chessPuzzles } from './games-chess-puzzles.js';
 import type { SoloRules } from './games-solo.js';
 import { RACING_RULES } from './games-racing.js';
@@ -20,12 +21,14 @@ export const CANVAS_RULES: Record<string, SoloRules> = {
   ...TABLE_RULES,
   ...THROW_RULES,
   ...TILES_RULES,
+  ...CENTER_RULES,
   chesspuzzles: chessPuzzles,
 };
 
 // What the boards read besides the rules (the phone bundle resolves contracts to games-boards.ts).
 export * from './games-action.js';
 export * from './games-adventure.js';
+export * from './games-center.js';
 export * from './games-racing.js';
 export * from './games-style.js';
 export * from './games-table.js';
