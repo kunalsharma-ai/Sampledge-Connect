@@ -29,6 +29,7 @@ import {
   partnerApps,
   type LaunchTicket,
   type PartnerMe,
+  type PartnerOpenIdentity,
   type PartnerProduct,
   type PartnerSafetyStatus,
   type WorkplaceActivity,
@@ -113,6 +114,26 @@ export class PartnerApiController {
   async origins(@PartnerCaller() p: PartnerPrincipal, @Body() body: unknown) {
     await this.limit(p);
     return { origins: await this.partners.addOwnOrigins(p, body) };
+  }
+
+  /** One-click opening from My Applications (docs/applications.md): where this app takes the code. */
+  @Put('me/open')
+  async open(@PartnerCaller() p: PartnerPrincipal, @Body() body: unknown) {
+    await this.limit(p);
+    return this.partners.setOpenUrl(p, body);
+  }
+
+  @Post('open/exchange')
+  @HttpCode(200)
+  async exchangeOpen(
+    @PartnerCaller() p: PartnerPrincipal,
+    @Body() body: unknown,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<PartnerOpenIdentity> {
+    await this.limit(p);
+    res.setHeader('Cache-Control', 'no-store');
+    return this.partners.exchangeOpen(p, body, ip(req));
   }
 
   @Put('orgs/:externalOrgId')

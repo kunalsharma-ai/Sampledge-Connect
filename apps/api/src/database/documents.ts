@@ -868,6 +868,8 @@ export interface AppPrefsDoc extends TenantOwned {
 /** Workspace-level hub state (seeded once, so deleted starter entries never come back). */
 export interface AppHubStateDoc extends TenantOwned {
   seededAt: Date;
+  /** Connected apps that got their card by themselves (docs/applications.md → One-click opening). */
+  connected?: string[];
 }
 
 /** Application access history and security events (kept one year). */

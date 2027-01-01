@@ -46,6 +46,7 @@ export const APP_STATUSES = [
   'not_connected',
   'config_required',
   'pending',
+  'no_account',
   'auth_required',
   'error',
   'disabled',
@@ -58,6 +59,7 @@ export const APP_STATUS_LABELS: Record<AppStatus, string> = {
   not_connected: 'Not connected',
   config_required: 'Configuration required',
   pending: 'Pending verification',
+  no_account: 'No account yet',
   auth_required: 'Own sign-in page',
   error: 'Connection failed',
   disabled: 'Disabled',
@@ -170,6 +172,8 @@ export interface AppCategory {
   order: number;
 }
 
+export type OneClickState = 'ready' | 'no_account';
+
 /** What a person sees on a card. */
 export interface ApplicationCard {
   id: string;
@@ -193,6 +197,11 @@ export interface ApplicationCard {
   lastOpenedAt: string | null;
   /** Who provides or looks after the app ("Sampledge", "Zoho", "Finance team"); may be empty. */
   provider: string;
+  /**
+   * One-click opening over the app's connection (docs/applications.md → One-click opening): `ready`, or
+   * `no_account` when the company uses the app but this person has no account there. Null = not offered.
+   */
+  oneClick?: OneClickState | null;
   /** Can Open be pressed right now (enabled, not in maintenance, has an address). */
   openable: boolean;
 }
@@ -263,9 +272,11 @@ export interface AppHealthPoint {
 /** POST /oidc/launch: what the launch page POSTs to the app (never put in an address). */
 export interface SignedLaunchForm {
   action: string;
-  /** Field name the app reads. */
-  field: 'sampconnect_token';
+  /** Field name the app reads: a signed token (signed launch) or a one-time code (one-click opening). */
+  field: 'sampconnect_token' | 'code';
   token: string;
+  /** One-click opening: whose account opens, so a browser signed in as someone else asks first. */
+  person?: { id: string; name: string; appName: string } | null;
 }
 
 /** GET /v1/apps */
@@ -291,7 +302,7 @@ export interface ApplicationsAdmin {
 export interface AppLaunch {
   /** Where to go. For single sign-on it starts the app's own sign-in, which comes back here. */
   url: string;
-  mode: 'sso' | 'signed' | 'login_page' | 'self';
+  mode: 'one_click' | 'sso' | 'signed' | 'login_page' | 'self';
   /** For `login_page`: why it isn't single sign-on. */
   note: string | null;
   /** First single sign-on into this app: which account the app needs, and who to ask. */
@@ -506,6 +517,9 @@ export interface AppStatusInput {
   lastTestOk: boolean | null;
   lastTestDetail: string | null;
   lastSignInAt: string | null;
+  /** One-click opening over the app's connection; it needs none of the sign-in settings above. */
+  oneClick?: OneClickState | null;
+  name?: string;
 }
 
 /** The card status, from facts only (docs/applications.md → Statuses). */
@@ -513,6 +527,14 @@ export function appStatus(a: AppStatusInput): { status: AppStatus; text: string 
   if (!a.enabled) return { status: 'disabled', text: 'Switched off by an admin.' };
   if (a.maintenance) return { status: 'maintenance', text: 'Under maintenance. Try again later.' };
   if (a.authType === 'self') return { status: 'connected', text: 'You are signed in.' };
+  if (a.oneClick === 'ready') return { status: 'connected', text: 'Opens with one click.' };
+  if (a.oneClick === 'no_account') {
+    const app = a.name ?? 'this app';
+    return {
+      status: 'no_account',
+      text: `You don’t have an account in ${app} yet. Ask your ${a.name ?? 'app'} admin to add you.`,
+    };
+  }
   if (a.authType === 'login_page') {
     if (!a.loginUrl && !a.websiteUrl)
       return { status: 'not_connected', text: 'No address saved yet.' };

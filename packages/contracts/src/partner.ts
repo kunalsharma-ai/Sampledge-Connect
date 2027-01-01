@@ -54,6 +54,11 @@ export const CreatePartnerSchema = z.object({
   /** Which product this key belongs to; decides the module its organizations talk through. */
   product: PartnerAppKeySchema.default('sampforce'),
   name: z.string().trim().min(2).max(80).optional(),
+  /**
+   * A client that runs its own copy of the app, on its own server: that copy gets its own code. Its word about an
+   * email is not proof (docs/connecting-apps.md → A client with its own copy).
+   */
+  copyFor: z.string().trim().min(2).max(80).optional(),
   /** The partner's web addresses: they may show SampConnect inside their pages. */
   origins: z.array(Origin).max(10).default([]),
 });
@@ -145,6 +150,40 @@ export const PartnerSafetyNoticeSchema = z.object({
     .nullable(),
 });
 
+/**
+ * `PUT /v1/partner/me/open`: the app says where SampConnect opens it already signed in
+ * (docs/applications.md → One-click opening). `null` turns it off. No query or fragment: the code is POSTed.
+ */
+export const PartnerOpenSchema = z.object({
+  openUrl: z
+    .string()
+    .trim()
+    .max(2048)
+    .refine((u) => {
+      try {
+        const x = new URL(u);
+        if (x.username || x.password || x.search || x.hash) return false;
+        return x.protocol === 'https:' || (x.protocol === 'http:' && privateHost(x.hostname));
+      } catch {
+        return false;
+      }
+    }, 'must be an https address without a query')
+    .nullable(),
+});
+export const PartnerOpenExchangeSchema = z.object({
+  code: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'is not a code from SampConnect'),
+});
+/** `POST /v1/partner/open/exchange`: the app's own ids of the company and person to sign in. Answered once. */
+export interface PartnerOpenIdentity {
+  externalOrgId: string;
+  externalUserId: string;
+  sampconnectUserId: string;
+  /** For display and the log only, never to find the account. */
+  email: string;
+  /** They passed two-step verification when they signed in to SampConnect. */
+  twoStep: boolean;
+}
+
 /** What a Samp app is told. Never the message, the reason or who reported it. */
 export interface PartnerSafetyStatus {
   externalUserId: string;
@@ -181,6 +220,10 @@ export interface PartnerView {
   partnerId: string;
   product: PartnerProduct;
   name: string;
+  /** The client whose own copy of the app this is; null for the app's shared installation. */
+  copyFor: string | null;
+  /** It opens with one click from My Applications. */
+  opensSignedIn: boolean;
   keyPrefix: string;
   origins: string[];
   createdAt: string;

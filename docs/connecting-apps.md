@@ -2,6 +2,8 @@
 
 Connect each app once to SampConnect. After that people sign in to SampConnect one time and open every connected app from **My Applications** without another password.
 
+**Samp apps with one-click opening need only connection B.** Once an app's team has added one-click opening, its card in My Applications opens the person's own account with no setup in any company ([applications.md](applications.md) → One-click opening). Connection A stays for outside apps and for Samp apps that don't have it yet.
+
 There are two separate connections. Most companies want both.
 
 | Connection                                         | What people get                                                                          | Where it is set up                                           | Works with                  |
@@ -151,6 +153,8 @@ From then on the app creates each client's SampConnect organization and accounts
 **Giving apps while creating a client.** In **New client**, the first step asks for the Super Admin _and_ which Samp apps the company gets. Tick them there. Each ticked app waits until that app adds the company with the same Super Admin email, then it links by itself. There is no second place to visit.
 
 **Older keys.** A key made before connection codes still works. Pasting a code is the new way; the old address + key fields stay under **Advanced** in SampForce.
+
+**A client with its own copy of a Samp app**, on its own server and web address: **Connected apps → the app → More → Client with its own copy**. Type the client's name, press **Make a code**, and the client pastes it once in its copy. The app's shared connection and every other client stay as they are. Clients on your own installation need nothing. Because that server is not ours, what it says about an email is not taken as proof: it never joins an existing organization by itself, a Console Admin answers **Same company?** once.
 
 **A client's own app or website (not a Samp app):** connect it while creating the client, under **New client → Connect app**, or later on the client's page. You send the client one line ([client-apps.md](client-apps.md)).
 

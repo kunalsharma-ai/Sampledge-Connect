@@ -60,7 +60,8 @@ const config: NextConfig = {
         source: '/oidc/launch',
         headers: [
           { key: 'Content-Security-Policy', value: launchCsp },
-          { key: 'Referrer-Policy', value: 'no-referrer' },
+          // Apps accept a one-time code only from SampConnect's own address. no-referrer would send Origin: null.
+          { key: 'Referrer-Policy', value: 'strict-origin' },
           { key: 'Cache-Control', value: 'no-store' },
         ],
       },

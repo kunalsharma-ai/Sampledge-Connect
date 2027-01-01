@@ -319,15 +319,17 @@ function AppTable({
               </div>
               <p className="truncate text-meta text-text-subtle">
                 {a.domain ?? 'No address yet'} ·{' '}
-                {a.authType === 'oidc'
-                  ? a.oidc
-                    ? 'Single sign-on'
-                    : 'Single sign-on not set up'
-                  : a.authType === 'signed_launch'
-                    ? 'Signed launch'
-                    : a.authType === 'self'
-                      ? 'SampConnect'
-                      : 'Opens sign-in page'}{' '}
+                {a.oneClick
+                  ? 'One-click sign-in'
+                  : a.authType === 'oidc'
+                    ? a.oidc
+                      ? 'Single sign-on'
+                      : 'Single sign-on not set up'
+                    : a.authType === 'signed_launch'
+                      ? 'Signed launch'
+                      : a.authType === 'self'
+                        ? 'SampConnect'
+                        : 'Opens sign-in page'}{' '}
                 · {accessSummary(a)} · {a.statusText}
               </p>
             </div>
@@ -561,12 +563,22 @@ function AppEditor({
             <span className="text-meta text-text-subtle">{app.statusText}</span>
           </div>
         </div>
-        {!self ? (
+        {!self && !app.oneClick ? (
           <Button variant="secondary" size="sm" onClick={onSetup}>
             Setup steps
           </Button>
         ) : null}
       </div>
+      {app.oneClick ? (
+        <p
+          className="rounded-xl border border-success/30 bg-success/10 p-3 text-meta text-text"
+          data-testid="one-click-note"
+        >
+          {app.name} opens with one click, over its SampConnect connection. Everyone lands in their
+          own {app.name} account. There is nothing to set up here; the sign-in settings below are
+          not used for it.
+        </p>
+      ) : null}
 
       <Section title="Basics">
         <div className="grid gap-4 sm:grid-cols-2">

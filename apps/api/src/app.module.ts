@@ -219,6 +219,7 @@ import {
   OidcRequestsController,
 } from './applications/applications.controller.js';
 import { ApplicationsService } from './applications/applications.service.js';
+import { OneClickService } from './applications/one-click.service.js';
 import { OidcService } from './applications/oidc.service.js';
 import { NextcloudIntegration } from './attachments/nextcloud-integration.js';
 import { RoutingStorage } from './attachments/routing-storage.js';
@@ -1092,6 +1093,7 @@ export class AppModule {
         WorkspaceLimitsService,
         WorkspaceAdminsService,
         IntegrationAccessService,
+        OneClickService,
         ApplicationsService,
         OidcService,
         IntegrationHubService,

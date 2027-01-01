@@ -88,6 +88,7 @@ function ApplicationsScreen() {
     not_connected: c.textSubtle,
     config_required: c.warning,
     pending: c.warning,
+    no_account: c.textSubtle,
     auth_required: c.textMuted,
     error: c.danger,
     disabled: c.textSubtle,
@@ -253,8 +254,9 @@ function ApplicationsScreen() {
                     {app.name}
                   </Text>
                   <Text variant="meta" tone="muted" numberOfLines={1}>
-                    {app.domain ?? 'No address yet'} · {APP_AUTH_LABELS[app.authType].label}
-                    {app.provider ? ` · ${app.provider}` : ''}
+                    {app.domain ?? 'No address yet'} ·{' '}
+                    {app.oneClick ? 'One-click sign-in' : APP_AUTH_LABELS[app.authType].label}
+                    {app.provider && !app.oneClick ? ` · ${app.provider}` : ''}
                   </Text>
                 </View>
                 <Pressable
