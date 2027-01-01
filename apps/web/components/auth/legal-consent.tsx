@@ -11,6 +11,7 @@ function links(
   texts: LegalLive['texts']['en'],
   lang: string,
   urls: Partial<Record<string, string>>,
+  className = '',
 ) {
   return Object.fromEntries(
     DOCS.map((d) => [
@@ -20,7 +21,7 @@ function links(
         href={urls[d] ?? `/terms?lang=${lang}#${d}`}
         target="_blank"
         rel="noreferrer"
-        className="font-semibold text-accent hover:underline"
+        className={`font-semibold text-accent hover:underline ${className}`}
       >
         {texts[d].title}
       </a>,
@@ -75,7 +76,8 @@ export function LegalLoginNote() {
   const lang = useLegalLang();
   if (!legal) return <div className="mt-4 h-10" aria-hidden />;
   const texts = legal.texts[lang];
-  const to = links(texts, lang, {});
+  // On their own line, not inside a sentence: each needs a full-size touch target (24px).
+  const to = links(texts, lang, {}, 'inline-flex min-h-6 items-center');
   return (
     <div data-testid="legal-login" className="mt-4 text-center text-meta text-text-muted">
       <p>{texts.consent.login}</p>
