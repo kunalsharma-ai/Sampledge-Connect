@@ -870,6 +870,8 @@ export interface AppHubStateDoc extends TenantOwned {
   seededAt: Date;
   /** Connected apps that got their card by themselves (docs/applications.md → One-click opening). */
   connected?: string[];
+  /** Starter entries that came later and were offered to this workspace once. */
+  later?: string[];
 }
 
 /** Application access history and security events (kept one year). */

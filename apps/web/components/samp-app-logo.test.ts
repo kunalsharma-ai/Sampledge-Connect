@@ -45,6 +45,23 @@ describe('SampAppLogo', () => {
     expect(custom).not.toContain('/apps/sampcrew/icon.svg');
   });
 
+  it('writes the name beside an app that only has a mark', () => {
+    const out = html(h(SampAppLogo, { app: 'madp', variant: 'logo', size: 40 }));
+    expect(out).toContain('src="/apps/madp/icon.svg"');
+    expect(out).toContain('aria-label="MADP by Sampledge"');
+    expect(out).toContain('>MADP</span>');
+    expect(html(h(AppLogo, { name: 'Samp360 DIY', logo: '/apps/samp360diy/icon.svg' }))).toContain(
+      'srcSet="/apps/samp360diy/icon.png"',
+    );
+  });
+
+  it('uses the simpler SampBuzz mark at small sizes', () => {
+    expect(html(h(SampAppLogo, { app: 'sampbuzz', size: 18 }))).toContain('icon-small.svg');
+    const big = html(h(SampAppLogo, { app: 'sampbuzz', size: 40 }));
+    expect(big).toContain('src="/apps/sampbuzz/icon.svg"');
+    expect(big).not.toContain('icon-small');
+  });
+
   it('labels the connect banner', () => {
     expect(html(h(SampConnectLink, { app: 'sampcode', connected: true }))).toContain(
       'aria-label="SampConnect connected to SampCode"',

@@ -30,6 +30,7 @@ import {
   type ApplicationsAdmin,
   type MyApplications,
   type PartnerOpenIdentity,
+  sampAppKey,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -148,10 +149,16 @@ export class ApplicationsService {
   /** Writes the starter categories and entries once per workspace (deleted ones stay deleted). */
   async ensureSeeded(tenantId: string) {
     const t = this.db.for(tenantId);
-    if (await t.app_hub_state.findOne({})) return;
+    const state = await t.app_hub_state.findOne({});
+    if (state) return this.ensureLater(tenantId, state.later ?? []);
     const claim = await t.app_hub_state.updateOne(
       {},
-      { $setOnInsert: { seededAt: new Date() } },
+      {
+        $setOnInsert: {
+          seededAt: new Date(),
+          later: SEEDED_APPLICATIONS.filter((s) => s.later).map((s) => s.seedKey),
+        },
+      },
       { upsert: true },
     );
     if (!claim.upsertedCount) return;
@@ -166,40 +173,78 @@ export class ApplicationsService {
     }));
     await t.app_categories.insertMany(cats);
     const catId = (key: string) => cats.find((c) => c.key === key)?._id ?? null;
-    const web = this.webBase();
     await t.applications.insertMany(
-      SEEDED_APPLICATIONS.map((s) => ({
-        _id: newId(),
-        name: s.name,
-        identifier: s.seedKey,
-        description: s.description,
-        logo: s.logo,
-        categoryId: catId(s.category),
-        authType: s.authType,
-        environment: 'production' as const,
-        environments:
-          s.authType === 'self'
-            ? { production: { websiteUrl: web, loginUrl: '', apiEndpoint: '' } }
-            : {},
-        oidc: null,
-        enabled: true,
-        maintenance: false,
-        isDefault: s.authType === 'self',
-        access: { ...EMPTY_ACCESS },
-        connection: {
-          lastTestAt: null,
-          lastTestOk: null,
-          lastTestDetail: null,
-          lastSignInAt: null,
-          lastError: null,
-        },
-        seedKey: s.seedKey,
-        createdBy: null,
-        updatedBy: null,
-        createdAt: now,
-        updatedAt: now,
-      })),
+      SEEDED_APPLICATIONS.map((s) => this.starter(s, s.seedKey, catId(s.category), now)),
     );
+  }
+
+  /**
+   * Starter entries that came after this workspace was set up: added once, so a deleted one stays deleted. An entry an
+   * admin already made for the same app is kept instead.
+   */
+  private async ensureLater(tenantId: string, had: string[]) {
+    const missing = SEEDED_APPLICATIONS.filter((s) => s.later && !had.includes(s.seedKey));
+    if (!missing.length) return;
+    const t = this.db.for(tenantId);
+    for (const s of missing) {
+      // Claimed first, so two people opening the page together make one card.
+      const claim = await t.app_hub_state.updateOne(
+        { later: { $ne: s.seedKey } },
+        { $addToSet: { later: s.seedKey } },
+      );
+      if (!claim.modifiedCount) continue;
+      const apps = await t.applications.find({}).toArray();
+      if (apps.some((a) => productOfApp(a) === s.seedKey || sampAppKey(a.name) === s.seedKey))
+        continue;
+      const cat = await t.app_categories.findOne({ key: s.category });
+      await t.applications.insertOne(
+        this.starter(
+          s,
+          await this.uniqueIdentifier(tenantId, s.seedKey),
+          cat?._id ?? null,
+          new Date(),
+        ),
+      );
+    }
+  }
+
+  private starter(
+    s: (typeof SEEDED_APPLICATIONS)[number],
+    identifier: string,
+    categoryId: string | null,
+    now: Date,
+  ) {
+    return {
+      _id: newId(),
+      name: s.name,
+      identifier,
+      description: s.description,
+      logo: s.logo,
+      categoryId,
+      authType: s.authType,
+      environment: 'production' as const,
+      environments:
+        s.authType === 'self'
+          ? { production: { websiteUrl: this.webBase(), loginUrl: '', apiEndpoint: '' } }
+          : {},
+      oidc: null,
+      enabled: true,
+      maintenance: false,
+      isDefault: s.authType === 'self',
+      access: { ...EMPTY_ACCESS, mode: s.access ?? EMPTY_ACCESS.mode },
+      connection: {
+        lastTestAt: null,
+        lastTestOk: null,
+        lastTestDetail: null,
+        lastSignInAt: null,
+        lastError: null,
+      },
+      seedKey: s.seedKey,
+      createdBy: null,
+      updatedBy: null,
+      createdAt: now,
+      updatedAt: now,
+    };
   }
 
   // ─── access ───────────────────────────────────────────────────────────────

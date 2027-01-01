@@ -1,7 +1,7 @@
 # Sampledge app logos
 
 Every place SampConnect names one of the Sampledge apps (SampForce, SampCrew, SampCode,
-SampBidx, SampTrek, Talk2Tax) shows that app's **official logo**, animated. The artwork is
+SampBidx, SampTrek, Talk2Tax, Samp360 DIY, MADP, SampBuzz) shows that app's **official logo**, animated. The artwork is
 Kunal's own files, unchanged. Use nothing else for these apps.
 
 Apps added later get their logo in the SampConnect Console, and a logo uploaded there wins over the official icon
@@ -15,9 +15,25 @@ Apps added later get their logo in the SampConnect Console, and a logo uploaded 
 | Web `apps/web/public/apps/<key>.svg`   | Same as `<key>/icon.svg`, so apps already saved with the old placeholder path show the official icon                                                           |
 | Phone `apps/mobile/assets/apps/<key>/` | `icon.png` (256), `logo-dark.png`, `logo-light.png` (3x)                                                                                                       |
 
-`<key>` is `sampforce`, `sampcrew`, `sampcode`, `sampbidx`, `samptrek` or `talk2tax`.
+`<key>` is `sampforce`, `sampcrew`, `sampcode`, `sampbidx`, `samptrek`, `talk2tax`, `samp360diy`, `madp` or `sampbuzz` (the last three
+have no `<key>.svg` beside the folder; their cards point at `<key>/icon.svg`).
 `logo-dark` is made for **dark** backgrounds, `logo-light` for light ones. The full logos are
 the mark, the name, the tagline and "by Sampledge".
+
+## Samp360 DIY, MADP and SampBuzz
+
+Supplied by Kunal on 1 January 2027.
+
+- **Samp360 DIY** came as a web page whose script turns the globe. A picture can't run scripts, so the same shapes, colours,
+  timings and easing are written into the SVG files as keyframes. The name comes out of the globe, the globe turns once and
+  then again every few seconds. The DIY pill is drawn as outlines, so it looks the same without any font.
+- **MADP** is the supplied SVG, byte for byte. Only a mark was supplied (`logoAspect: null`), so the full logo is that mark
+  with the name written beside it. MADP has no `logo-*` files.
+- **Phone:** `icon-motion.webp` is the supplied animation as a moving picture (`moving` in `SampAppLogo.tsx`). Below 28 points
+  and with reduced motion the still `icon.png` is shown.
+- **SampBuzz** is the "royal" (default) theme of its logo kit, files unchanged. The kit has a simpler mark for small sizes:
+  `icon-small` is used under 24 px on web and phone (`small` in the registry). Its other colour themes are not used.
+- They are not in the public site's app strip: those are the apps offered to visitors.
 
 ## One component each
 

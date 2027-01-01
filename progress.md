@@ -1,3 +1,10 @@
+# Progress: Samp360 DIY, MADP and SampBuzz in My Applications (branch claude/project-thread-vo1l42)
+
+Done: official animated logos (web SVG, phone WebP, stills), starter entries for new and existing workspaces, Add application guides,
+Console connections (Samp360 DIY, MADP team). Stacked on one-click opening (claude/project-thread-8kobsy). Docs: app-logos.md.
+Decisions: MADP starts for admins only; its team connection is separate from the panel members' one; neither is on the public site.
+Tests: api applications, samp-apps; contracts app-brands; web samp-app-logo. Pending: both apps' teams build their side; real phones.
+
 # Progress: terms, offers, privacy and consent words (branch claude/project-thread-4wqvvj)
 
 Done: texts in English and Hinglish (contracts legal-texts.ts), GET /v1/legal, draft and publish for MADP, migration 241; the box at

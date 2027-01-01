@@ -36,7 +36,7 @@ integrations):
    the switch, in the list's chips, in notifications and in calls.
 
 - The **short id** (`sampdesk`) is in chats, keys and links, so it never changes. The name, logo, colour and sound can
-  change at any time, for the four apps that come with SampConnect too ("Use the official logo" goes back).
+  change at any time, for the seven apps that come with SampConnect too ("Use the official logo" goes back).
 - Changes reach open web and phone apps at once, and the rest when they next connect. The last list is kept on the
   device for offline use. An app without a logo shows its first letter on its colour.
 - The colour is darkened when white text would not be readable on it. Logos are turned into a square PNG in the

@@ -9,7 +9,16 @@
  */
 
 export type AppGuideKey =
-  'sampforce' | 'sampcrew' | 'sampbidx' | 'sampcode' | 'samptrek' | 'talk2tax' | 'other';
+  | 'sampforce'
+  | 'sampcrew'
+  | 'sampbidx'
+  | 'sampcode'
+  | 'samptrek'
+  | 'talk2tax'
+  | 'samp360diy'
+  | 'madp'
+  | 'sampbuzz'
+  | 'other';
 
 /**
  * - `ready`: fill in the details and Open signs people straight in. No development needed.
@@ -120,6 +129,10 @@ const accounts = (name: string): AppDetail => ({
 });
 const startLinkRequest = (name: string, what: string) =>
   `A sign-in start link (GET) in ${name}: ${what} It must begin ${name}’s existing single sign-on for that workspace and redirect the browser to SampConnect. Today the sign-in can only be started from ${name}’s own page.`;
+
+/** What a Samp app's team builds for one-click opening (docs/applications.md → One-click opening). */
+const ONE_CLICK_REQUEST =
+  'One-click opening: the address /sampconnect/open, which takes SampConnect’s one-time code and starts the person’s normal session. SampConnect’s docs/applications.md describes it.';
 
 const COMMON_TROUBLE = [
   {
@@ -483,6 +496,162 @@ export const APP_GUIDES: AppGuide[] = [
       ...COMMON_TROUBLE.slice(0, 1),
     ],
     checkedOn: CHECKED,
+  },
+  {
+    key: 'samp360diy',
+    name: 'Samp360 DIY',
+    support: 'needs_team',
+    summary:
+      'Samp360 DIY has its own sign-in with a two-step code. Until its team adds one-click opening, Open goes to that sign-in page.',
+    authType: 'login_page',
+    addressExample: 'https://samp360.mycompany.com',
+    workspace: null,
+    callbackPath: null,
+    startPath: null,
+    loginPath: '/login',
+    steps: [
+      'Enter Samp360 DIY’s web address here. Open then goes to its sign-in page.',
+      'Once its team has added one-click opening: SampConnect Console → Connected apps → Samp360 DIY → Connect, and paste the code once in Samp360 DIY. The card then opens signed in by itself, for every company.',
+    ],
+    details: [
+      address('Samp360 DIY', 'https://samp360.mycompany.com'),
+      accounts('Samp360 DIY'),
+      {
+        detail: 'Role in Samp360 DIY',
+        purpose: 'What each person sees after signing in.',
+        from: 'app_admin',
+        where: 'Stays in Samp360 DIY, under Users. SampConnect does not change it.',
+        required: true,
+      },
+      {
+        detail: 'SampConnect connection and one-click opening',
+        purpose: 'Makes Open go straight in, without the sign-in page.',
+        from: 'app_team',
+        where: 'Samp360 DIY doesn’t have these yet; see “What the team must build”.',
+        required: false,
+      },
+    ],
+    teamMustBuild: [
+      'The SampConnect connection: a place to paste the connection code, and sending its companies and people to SampConnect.',
+      ONE_CLICK_REQUEST,
+    ],
+    account:
+      'With one-click opening: the account Samp360 DIY itself sent to SampConnect for that person, never a guess from an email. A click never creates an account.',
+    troubleshooting: [
+      {
+        problem: 'Open shows a sign-in page',
+        fix: 'That is expected until Samp360 DIY has one-click opening and is connected in the Console.',
+      },
+    ],
+    checkedOn: '2027-01-01',
+  },
+  {
+    key: 'madp',
+    name: 'MADP',
+    support: 'needs_team',
+    summary:
+      'MADP has its own sign-in with a two-step code, for the people who run the panels. Until its team adds one-click opening, Open goes to that sign-in page.',
+    authType: 'login_page',
+    addressExample: 'https://madp.mycompany.com',
+    workspace: null,
+    callbackPath: null,
+    startPath: null,
+    loginPath: '/login',
+    steps: [
+      'Enter MADP’s web address here. Open then goes to its sign-in page.',
+      'Only admins see this card at the start. Use Access to choose exactly who works in MADP.',
+      'Once its team has added one-click opening: SampConnect Console → Connected apps → MADP team → Connect, and paste the code once in MADP. This is separate from the connection that opens SampConnect to the panels’ members.',
+    ],
+    details: [
+      address('MADP', 'https://madp.mycompany.com'),
+      accounts('MADP'),
+      {
+        detail: 'Role and sections in MADP',
+        purpose: 'What each person sees after signing in.',
+        from: 'app_admin',
+        where: 'Stays in MADP, under Users. SampConnect does not change it.',
+        required: true,
+      },
+      {
+        detail: 'Team connection and one-click opening',
+        purpose: 'Makes Open go straight in, without the sign-in page.',
+        from: 'app_team',
+        where: 'MADP doesn’t have these yet; see “What the team must build”.',
+        required: false,
+      },
+    ],
+    teamMustBuild: [
+      'A second SampConnect connection, for MADP’s own team: a place to paste its code, and sending the team’s accounts to SampConnect. The members’ connection stays as it is.',
+      ONE_CLICK_REQUEST,
+    ],
+    account:
+      'With one-click opening: the account MADP itself sent to SampConnect for that person, never a guess from an email. A click never creates an account.',
+    troubleshooting: [
+      {
+        problem: 'Open shows a sign-in page',
+        fix: 'That is expected until MADP has one-click opening and its team is connected in the Console.',
+      },
+      {
+        problem: 'Someone doesn’t see the MADP card',
+        fix: 'It starts for admins only. Add the person under Access.',
+      },
+    ],
+    checkedOn: '2027-01-01',
+  },
+  {
+    key: 'sampbuzz',
+    name: 'SampBuzz',
+    support: 'needs_team',
+    summary:
+      'SampBuzz has no password sign-in of its own; it relies on a separate sign-in server. Until its team adds one-click opening, Open goes to its start page.',
+    authType: 'login_page',
+    addressExample: 'https://buzz.mycompany.com',
+    workspace: null,
+    callbackPath: null,
+    startPath: null,
+    loginPath: '/',
+    steps: [
+      'Enter SampBuzz’s web address here. Open then goes to its start page.',
+      'Once its team has added one-click opening: SampConnect Console → Connected apps → SampBuzz → Connect, and paste the code once in SampBuzz. The card then opens signed in by itself, for every company.',
+    ],
+    details: [
+      address('SampBuzz', 'https://buzz.mycompany.com'),
+      {
+        detail: 'A membership in SampBuzz',
+        purpose: 'Only members of a SampBuzz workspace can open it.',
+        from: 'app_admin',
+        where: 'In SampBuzz, under Members. Use each person’s work email.',
+        required: true,
+      },
+      {
+        detail: 'Level and permissions in SampBuzz',
+        purpose: 'What each person may publish, approve and manage.',
+        from: 'app_admin',
+        where: 'Stays in SampBuzz, under Members. SampConnect does not change it.',
+        required: true,
+      },
+      {
+        detail: 'SampConnect connection and one-click opening',
+        purpose: 'Makes Open go straight in.',
+        from: 'app_team',
+        where: 'SampBuzz doesn’t have these yet; see “What the team must build”.',
+        required: false,
+      },
+    ],
+    teamMustBuild: [
+      'The SampConnect connection: a place to paste the connection code, and sending its workspaces and members to SampConnect.',
+      'A normal session of its own, kept on its server. Today it only accepts tokens from a separate sign-in server.',
+      ONE_CLICK_REQUEST,
+    ],
+    account:
+      'With one-click opening: the account SampBuzz itself sent to SampConnect for that person, never a guess from an email. A click never creates an account.',
+    troubleshooting: [
+      {
+        problem: 'Open shows “Sign in” or “sign-in is not configured”',
+        fix: 'That is expected until SampBuzz has one-click opening and is connected in the Console.',
+      },
+    ],
+    checkedOn: '2027-01-01',
   },
   {
     key: 'other',
