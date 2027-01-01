@@ -2,7 +2,6 @@
 @import '@sampledge/design-tokens/themes.css';
 @import '@sampledge/design-tokens/tailwind.css';
 @import '@sampledge/ui/styles.css';
-@import './fonts.css';
 @import './sections.css';
 @import './jobs.css';
 @import './iconverse.css';

@@ -72,7 +72,7 @@ export default function FontScreen() {
               >
                 <Ionicons name="refresh" size={18} color={c.accent} />
                 <Text variant="label" tone="accent">
-                  Back to Poppins
+                  Back to the device font
                 </Text>
               </Pressable>
             ) : null}

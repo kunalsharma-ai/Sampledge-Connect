@@ -113,7 +113,7 @@ function safeSet(key: string, value: string | null) {
  * Kept tiny and dependency-free on purpose.
  */
 const PAIRS = PALETTE_IDS.map((p) => [PALETTES[p].dark, PALETTES[p].light]);
-export const themeInitScript = `(function(){try{var t=localStorage.getItem('${THEME_STORAGE_KEY}');var ok=${JSON.stringify(THEME_IDS)};if(ok.indexOf(t)<0)t='${DEFAULT_THEME}';if(localStorage.getItem('${MODE_STORAGE_KEY}')==='system'){var d=matchMedia('(prefers-color-scheme: dark)').matches;var P=${JSON.stringify(PAIRS)};for(var i=0;i<P.length;i++)if(P[i].indexOf(t)>=0)t=P[i][d?0:1];}document.documentElement.setAttribute('data-theme',t);var p=JSON.parse(localStorage.getItem('${PREFS_STORAGE_KEY}')||'{}');var r=document.documentElement;var F=${JSON.stringify(FONT_SCALE)};if(p.fontSize&&F[p.fontSize])r.style.fontSize=(F[p.fontSize]*100)+'%';if(/^[a-z0-9-]+$/.test(p.font||'')&&p.font!=='${DEFAULT_APP_FONT}'){var f=p.font;if(f==='${DEVICE_APP_FONT}')r.style.setProperty('--sc-app-font','var(--sc-font-device)');else{r.style.setProperty('--sc-app-font','sc-'+f);var l=document.createElement('link');l.id='sc-font-'+f;l.rel='stylesheet';l.href='/fonts/app/'+f+'.css';document.head.appendChild(l);}}['density','bubbleStyle','corners','motion','sidebar'].forEach(function(k){if(p[k])r.setAttribute('data-'+k.toLowerCase(),p[k]);});if(p.effects===false)r.setAttribute('data-effects','off');if(p.sectionColors===false)r.setAttribute('data-section-colors','off');}catch(e){}})();`;
+export const themeInitScript = `(function(){try{var t=localStorage.getItem('${THEME_STORAGE_KEY}');var ok=${JSON.stringify(THEME_IDS)};if(ok.indexOf(t)<0)t='${DEFAULT_THEME}';if(localStorage.getItem('${MODE_STORAGE_KEY}')==='system'){var d=matchMedia('(prefers-color-scheme: dark)').matches;var P=${JSON.stringify(PAIRS)};for(var i=0;i<P.length;i++)if(P[i].indexOf(t)>=0)t=P[i][d?0:1];}document.documentElement.setAttribute('data-theme',t);var p=JSON.parse(localStorage.getItem('${PREFS_STORAGE_KEY}')||'{}');var r=document.documentElement;var F=${JSON.stringify(FONT_SCALE)};if(p.fontSize&&F[p.fontSize])r.style.fontSize=(F[p.fontSize]*100)+'%';if(/^[a-z0-9-]+$/.test(p.font||'')&&p.font!=='${DEFAULT_APP_FONT}'){var f=p.font;r.style.setProperty('--sc-app-font','sc-'+f);var l=document.createElement('link');l.id='sc-font-'+f;l.rel='stylesheet';l.href='/fonts/app/'+f+'.css';document.head.appendChild(l);}['density','bubbleStyle','corners','motion','sidebar'].forEach(function(k){if(p[k])r.setAttribute('data-'+k.toLowerCase(),p[k]);});if(p.effects===false)r.setAttribute('data-effects','off');if(p.sectionColors===false)r.setAttribute('data-section-colors','off');}catch(e){}})();`;
 
 function prefersDark(): boolean {
   try {
@@ -142,7 +142,7 @@ function wantsContrast(p: AppearancePrefs): boolean {
 
 /** Loads the stylesheet of an app font (its letters come only when something is written in them). */
 export function loadAppFont(id: string) {
-  if (id === DEFAULT_APP_FONT || id === DEVICE_APP_FONT) return;
+  if (id === DEVICE_APP_FONT) return;
   if (document.getElementById(`sc-font-${id}`)) return;
   const l = document.createElement('link');
   l.id = `sc-font-${id}`;
@@ -153,11 +153,7 @@ export function loadAppFont(id: string) {
 
 /** The family of an app font, for `font-family`. */
 export const appFontFamily = (id: string) =>
-  id === DEFAULT_APP_FONT
-    ? 'Poppins'
-    : id === DEVICE_APP_FONT
-      ? 'var(--sc-font-device)'
-      : `sc-${id}`;
+  id === DEVICE_APP_FONT ? 'var(--sc-font-device)' : `sc-${id}`;
 
 /** Puts the interface settings on <html>, where globals.css reads them. */
 export function applyPrefsToDocument(p: AppearancePrefs) {

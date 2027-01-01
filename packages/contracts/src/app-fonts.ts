@@ -1,8 +1,8 @@
 import { FONT_FILES } from './app-fonts-data.js';
 
 /**
- * The app's letters (docs/appearance.md → The font). Everybody starts with Poppins and can pick
- * another in Settings → Appearance; only the picked one is downloaded. The files and the list are
+ * The app's letters (docs/appearance.md → The font). Everybody starts with the device's own
+ * font and can pick another in Settings → Appearance; only the picked one is downloaded. The files and the list are
  * made by scripts/app-fonts.py.
  */
 export const APP_FONT_GROUPS = [
@@ -30,12 +30,11 @@ export interface AppFont {
   hindi: boolean;
 }
 
-export const DEFAULT_APP_FONT = 'poppins';
 /** The device's own font: nothing is downloaded. */
 export const DEVICE_APP_FONT = 'device';
+export const DEFAULT_APP_FONT = DEVICE_APP_FONT;
 
 export const APP_FONTS: readonly AppFont[] = [
-  ...FONT_FILES,
   {
     id: DEVICE_APP_FONT,
     name: 'Device font',
@@ -44,6 +43,7 @@ export const APP_FONTS: readonly AppFont[] = [
     medium: true,
     hindi: true,
   },
+  ...FONT_FILES,
 ];
 
 /** The font of an id; an unknown one (from a newer app) is the default. */

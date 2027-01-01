@@ -4,18 +4,15 @@
  */
 
 /**
- * The device's own font: San Francisco (Apple), Segoe UI (Windows), Roboto (Android). For scripts
- * the app's font lacks (Arabic, Tamil, CJK...), and for our name in the logo. `system-ui` is left
+ * The device's own font: San Francisco (Apple), Segoe UI (Windows), Roboto (Android). Also for
+ * letters a picked font lacks (Arabic, Tamil, CJK...), and for our name in the logo. `system-ui` is left
  * out: on Chinese, Japanese and Korean Windows it picks a font that draws Latin text badly.
  */
 const DEVICE_SANS =
   '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif';
 
-/**
- * The font somebody picked (`--sc-app-font`, set by the theme), else Poppins from our own server
- * (apps/web/app/fonts.css; the phone app carries it). Letters a picked font lacks are Poppins too.
- */
-const APP_SANS = `var(--sc-app-font, Poppins), Poppins, "Poppins Wait", ${DEVICE_SANS}`;
+/** The font somebody picked (`--sc-app-font`, set by the theme), else the device's own. */
+const APP_SANS = `var(--sc-app-font, -apple-system), ${DEVICE_SANS}`;
 
 export const fonts = {
   sans: APP_SANS,

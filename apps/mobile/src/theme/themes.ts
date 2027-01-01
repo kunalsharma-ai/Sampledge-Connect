@@ -311,7 +311,7 @@ export const radius = { sm: 8, md: 12, lg: 18, xl: 24, pill: 999 } as const;
 
 /**
  * Styles set a weight and never a family: ui/reactNative.js draws all text in the app's font
- * (Poppins, or the one somebody picked). Nothing is bold: 500 is the heaviest (Kunal, 31 December
+ * (the phone's own, or the one somebody picked). Nothing is bold: 500 is the heaviest (Kunal, 31 December
  * 2026), also where a style asks for more. SVG text needs a family name: see theme/systemFont.ts.
  */
 export const weights = {

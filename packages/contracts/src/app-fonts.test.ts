@@ -6,11 +6,11 @@ import { AppearancePatchSchema } from './appearance.js';
 const DIR = new URL('../../../apps/web/public/fonts/app/', import.meta.url);
 
 describe('the fonts to choose from', () => {
-  it('has 65, each once, and starts with Poppins', () => {
+  it("has 65, each once, and starts with the device's own", () => {
     expect(APP_FONTS).toHaveLength(65);
     expect(new Set(APP_FONTS.map((f) => f.id)).size).toBe(65);
-    expect(appFont(undefined).id).toBe('poppins');
-    expect(appFont('gone').id).toBe('poppins');
+    expect(appFont(undefined).id).toBe(DEVICE_APP_FONT);
+    expect(appFont('gone').id).toBe(DEVICE_APP_FONT);
   });
 
   it.each(APP_FONTS.filter((f) => f.id !== DEVICE_APP_FONT))(

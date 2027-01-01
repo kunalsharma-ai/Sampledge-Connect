@@ -51,7 +51,7 @@ const box = (c: Ctx, x: number, y: number, w: number, h: number, r: number, colo
 const star = (c: Ctx, x: number, y: number, r: number, color: string, line = r * 0.16) =>
   shape(c, Array.from({ length: 10 }, (_, n): P2 => [x + Math.sin((n * TAU) / 10) * (n % 2 ? r * 0.45 : r), y - Math.cos((n * TAU) / 10) * (n % 2 ? r * 0.45 : r)]), color, line); // prettier-ignore
 const plate = (c: Ctx, t: string, x: number, y: number, size: number, color = '#fff') => {
-  c.font = `500 ${size}px Poppins, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  c.font = `500 ${size}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
   const w = c.measureText(t).width + size * 1.1;
   box(c, x - w / 2, y - size * 0.98, w, size * 1.42, size * 0.6, 'rgba(15,23,42,.85)', 0);
   text(c, t, x, y + size * 0.1, size, color, 'center', false);
