@@ -32,6 +32,21 @@ console override turns them on. Turning Business off hides it at once on every d
 `business:changed` and `entitlements:changed`); nothing is deleted, and turning it on again
 brings the data back.
 
+### A section is missing
+
+New sections are never switched on by themselves. Checked in this order:
+
+1. **Console** → Organizations → the workspace → Features & limits → Business: the section has a tick **and
+   Save Business was pressed**. Choices not saved show a "Not saved yet" bar. A workspace set up before a
+   section was built has it off until somebody chooses it.
+2. **Settings → Business access**: the owner has every section that is on. Everybody else, other Super Admins
+   too, keeps the sections they were given; "Give all sections" adds the new ones. The role _Business
+   administrator_ also gets later sections by itself.
+3. **Console → Sections & menus** can hide a section for everyone.
+
+`GET /v1/business/me` says what is missing (`more.notGiven`, `more.notOn`), and the Business menu shows it
+as **More sections** with who can add each. Members only hear of sections the workspace has.
+
 ## Modules
 
 | Module (feature key)                  | Phase | Status                                |

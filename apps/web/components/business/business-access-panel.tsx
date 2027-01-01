@@ -7,6 +7,8 @@ import {
   BUSINESS_LEVEL_LABELS,
   BUSINESS_MODULES,
   BusinessRoleInputSchema,
+  businessModule,
+  sectionsNotGiven,
   type BusinessAccessView,
   type BusinessLevel,
   type BusinessLevels,
@@ -131,6 +133,7 @@ function Body({
 }) {
   const allowed = BUSINESS_MODULES.filter((m) => view.allowed.includes(m.key));
   const full = view.maxSeats !== null && view.seatsUsed >= view.maxSeats;
+  const lacking = view.people.filter((p) => sectionsNotGiven(p, view.allowed).length > 0);
   const needle = q.trim().toLowerCase();
   const people = view.people
     .filter(
@@ -154,6 +157,16 @@ function Body({
       {full ? (
         <p className="mt-2 rounded-lg border border-border bg-surface-sunken px-3 py-2 text-meta text-text-muted">
           All Business seats are in use. Remove someone, or ask SampConnect for more.
+        </p>
+      ) : null}
+      {lacking.length ? (
+        <p
+          className="mt-2 rounded-lg border border-border bg-surface-sunken px-3 py-2 text-meta text-text-muted"
+          data-testid="business-lacking"
+        >
+          {lacking.length === 1 ? '1 person doesn’t' : `${lacking.length} people don’t`} have every
+          section that is on. When SampConnect turns on a new section, only the owner and people
+          with a role that includes it get it at once. Give it to the others below.
         </p>
       ) : null}
       <div className="relative mt-4">
@@ -221,6 +234,25 @@ function Body({
               />
               Business
             </label>
+            {sectionsNotGiven(p, view.allowed).length ? (
+              <div className="flex w-full flex-wrap items-center gap-2 rounded-lg bg-surface-sunken px-3 py-2">
+                <p className="min-w-0 flex-1 text-meta text-text-muted">
+                  Not in their menu:{' '}
+                  {sectionsNotGiven(p, view.allowed)
+                    .map((k) => businessModule(k).label)
+                    .join(', ')}
+                </p>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy === p.userId}
+                  aria-label={`Give ${p.displayName} all sections`}
+                  onClick={() => onSet(p, giveAll(p, view.allowed))}
+                >
+                  Give all sections
+                </Button>
+              </div>
+            ) : null}
             {p.seat && !p.owner ? (
               <LevelGrid
                 allowed={allowed}
@@ -242,6 +274,13 @@ function Body({
     </>
   );
 }
+
+/** Every section that is on; what they have keeps its level, the rest is "work". */
+const giveAll = (p: BusinessPerson, allowed: BusinessModuleKey[]): SetBusinessPersonRequest => ({
+  seat: true,
+  modules: allowed,
+  levels: Object.fromEntries(allowed.map((m) => [m, p.levels[m] ?? 'work'])),
+});
 
 /** One choice for each section. A role is shown the same way, but changed at the role. */
 function LevelGrid({

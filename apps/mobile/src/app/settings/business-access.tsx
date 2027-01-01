@@ -2,6 +2,8 @@ import {
   BUSINESS_LEVELS,
   BUSINESS_LEVEL_LABELS,
   BUSINESS_MODULES,
+  businessModule,
+  sectionsNotGiven,
   type BusinessAccessView,
   type BusinessLevel,
   type BusinessModuleKey,
@@ -60,6 +62,7 @@ export default function BusinessAccessScreen() {
               .sort((a, b) => Number(b.owner) - Number(a.owner) || Number(b.seat) - Number(a.seat))
               .map((p) => {
                 const full = view.maxSeats !== null && view.seatsUsed >= view.maxSeats;
+                const lacks = sectionsNotGiven(p, view.allowed);
                 const allowed = BUSINESS_MODULES.filter((m) => view.allowed.includes(m.key));
                 return (
                   <Card key={p.userId}>
@@ -104,6 +107,27 @@ export default function BusinessAccessScreen() {
                             />
                           ))}
                         </PillRow>
+                        {lacks.length ? (
+                          <View style={{ gap: space.xs, alignItems: 'flex-start' }}>
+                            <Text variant="meta" tone="muted">
+                              Not in their menu:{' '}
+                              {lacks.map((k) => businessModule(k).label).join(', ')}
+                            </Text>
+                            <SmallButton
+                              title="Give all sections"
+                              onPress={() =>
+                                busy !== p.userId &&
+                                set(p, {
+                                  seat: true,
+                                  modules: view.allowed,
+                                  levels: Object.fromEntries(
+                                    view.allowed.map((k) => [k, p.levels[k] ?? 'work']),
+                                  ),
+                                })
+                              }
+                            />
+                          </View>
+                        ) : null}
                         {allowed.map((m) => (
                           <View
                             key={m.key}

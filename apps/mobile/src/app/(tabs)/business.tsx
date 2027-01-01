@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   CRM_FILTER_LABELS,
   CRM_LIST_FILTERS,
+  businessModule,
   LIFECYCLE_LABELS,
   dealMoney,
   dealTotals,
@@ -60,6 +61,10 @@ function BusinessHome() {
   const me = useBusinessMe();
   const crm = me.modules.includes('crm');
   const [tab, setTab] = useState<Tab>('pipeline');
+  const [why, setWhy] = useState(false);
+  const notGiven = me.more?.notGiven ?? [];
+  const notOn = me.more?.notOn ?? [];
+  const missing = notGiven.length + notOn.length;
   const links = SECTIONS.filter((x) => me.modules.includes(x.module));
 
   return (
@@ -83,7 +88,7 @@ function BusinessHome() {
         ) : null}
       </View>
       <ConnectivityBanner />
-      {links.length ? (
+      {links.length || missing ? (
         <PillRow label="Business sections" links>
           {links.map((l) => (
             <Pill
@@ -94,7 +99,51 @@ function BusinessHome() {
               onPress={() => router.push(l.path)}
             />
           ))}
+          {missing ? (
+            <Pressable
+              onPress={() => setWhy(!why)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: why }}
+              accessibilityLabel={`${missing} more Business sections, not in your menu`}
+              style={{ justifyContent: 'center', paddingHorizontal: space.sm, minHeight: 36 }}
+            >
+              <Text variant="label" tone="accent">
+                {why ? 'Hide' : `${missing} more`}
+              </Text>
+            </Pressable>
+          ) : null}
         </PillRow>
+      ) : null}
+      {why && missing ? (
+        <View style={{ paddingHorizontal: space.lg, paddingBottom: space.sm }}>
+          <Card title="Not in your menu">
+            {notGiven.length ? (
+              <Text variant="meta" tone="muted">
+                {notGiven.map((k) => businessModule(k).label).join(', ')}.{' '}
+                {me.canManage
+                  ? 'Your workspace has them. Add them to yourself in Business access.'
+                  : 'Your workspace has them. Ask your workspace owner to give them to you.'}
+              </Text>
+            ) : null}
+            {notOn.length ? (
+              <Text variant="meta" tone="muted" style={{ marginTop: space.sm }}>
+                {notOn.map((k) => businessModule(k).label).join(', ')}. Not on for this workspace. A
+                SampConnect Console Admin turns them on in the workspace’s Features & limits →
+                Business.
+              </Text>
+            ) : null}
+            {me.canManage && notGiven.length ? (
+              <View style={{ marginTop: space.sm, alignSelf: 'flex-start' }}>
+                <Pill
+                  label="Open Business access"
+                  link
+                  on
+                  onPress={() => router.push('/settings/business-access')}
+                />
+              </View>
+            ) : null}
+          </Card>
+        </View>
       ) : null}
       {!me.loaded ? null : !crm ? (
         <View style={bs.empty}>

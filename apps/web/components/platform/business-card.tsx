@@ -1,6 +1,6 @@
 'use client';
 import * as React from 'react';
-import { Save, Store } from 'lucide-react';
+import { Check, Plus, Save, Store } from 'lucide-react';
 import {
   BUSINESS_MODULES,
   type BusinessModuleKey,
@@ -53,6 +53,15 @@ const draftOf = (v: ConsoleBusinessView): Draft => ({
   onlinePayments: v.onlinePayments,
 });
 
+/** The server's new answer, with what was changed here and not saved yet kept on top. */
+const keepChanges = (draft: Draft, from: Draft, next: Draft): Draft =>
+  Object.fromEntries(
+    Object.entries(next).map(([k, v]) => {
+      const mine = draft[k as keyof Draft];
+      return [k, JSON.stringify(mine) === JSON.stringify(from[k as keyof Draft]) ? v : mine];
+    }),
+  ) as Draft;
+
 /**
  * Console → organization → Features & limits → Business (docs/business.md → Console).
  * Only SampConnect decides whether a super workspace gets Business, which modules and how many
@@ -72,17 +81,26 @@ export function WorkspaceBusinessCard({
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
 
+  // What the draft started from: a live reload must not throw away choices not saved yet.
+  const base = React.useRef<Draft | null>(null);
   const load = React.useCallback(() => {
     api
       .consoleGet(tenantId)
       .then((r) => {
+        const from = base.current;
+        const next = draftOf(r);
+        base.current = next;
         setView(r);
-        setDraft(draftOf(r));
+        setDraft((d) => (d && from ? keepChanges(d, from, next) : next));
         setError(null);
       })
       .catch((e) => setError(errorText(e)));
   }, [api, tenantId]);
-  React.useEffect(load, [load]);
+  React.useEffect(() => {
+    base.current = null;
+    setDraft(null);
+    load();
+  }, [load]);
   usePlatformChange(['orgs'], (t) => (!t || t === tenantId ? load() : undefined));
 
   if (!view || !draft)
@@ -111,16 +129,24 @@ export function WorkspaceBusinessCard({
   const built = BUSINESS_MODULES.filter((m) => m.built);
   const coming = BUSINESS_MODULES.filter((m) => !m.built);
 
+  const shown = built.filter((m) => draft.modules.includes(m.key));
+  const was = new Set(view.enabled ? view.modules : []);
+  const adding = draft.enabled ? shown.filter((m) => !was.has(m.key)) : [];
+  const removing = built.filter(
+    (m) => was.has(m.key) && !(draft.enabled && draft.modules.includes(m.key)),
+  );
+
   const save = async () => {
     setBusy(true);
     try {
       const r = await api.consoleSet(tenantId, draft);
+      base.current = draftOf(r);
       setView(r);
       setDraft(draftOf(r));
       toast({
         title: r.enabled ? 'Business saved' : 'Business turned off',
         description: r.enabled
-          ? 'The owner can now give Business to people, within these limits.'
+          ? 'The owner sees these sections now. Other people get them in Settings → Business access.'
           : 'Nobody in this workspace sees Business now. Their data is kept.',
         tone: 'success',
       });
@@ -342,7 +368,24 @@ export function WorkspaceBusinessCard({
         </label>
 
         <div>
-          <p className="text-label text-text">Modules this workspace can use</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-label text-text">Modules this workspace can use</p>
+            <Badge tone={draft.enabled && shown.length === built.length ? 'success' : 'neutral'}>
+              {draft.enabled ? shown.length : 0} of {built.length} chosen
+            </Badge>
+            {canEdit && draft.enabled && shown.length < built.length ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setDraft({ ...draft, modules: built.map((m) => m.key) })}
+              >
+                Choose all
+              </Button>
+            ) : null}
+          </div>
+          <p className="mt-1 text-meta text-text-subtle">
+            A tick means chosen. The owner sees a section in the Business menu after you save.
+          </p>
           <div className="mt-2 flex flex-wrap gap-2">
             {built.map((m) => {
               const on = draft.modules.includes(m.key);
@@ -355,12 +398,17 @@ export function WorkspaceBusinessCard({
                   title={m.description}
                   onClick={() => toggle(m.key)}
                   className={cn(
-                    'h-8 rounded-full border px-3 text-meta transition-colors',
+                    'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-meta transition-colors',
                     on
-                      ? 'border-accent bg-accent-soft text-accent'
-                      : 'border-border text-text-muted line-through',
+                      ? 'border-accent bg-accent text-accent-fg'
+                      : 'border-dashed border-border text-text-muted',
                   )}
                 >
+                  {on ? (
+                    <Check className="size-3.5" aria-hidden />
+                  ) : (
+                    <Plus className="size-3.5" aria-hidden />
+                  )}
                   {m.label}
                 </button>
               );
@@ -372,8 +420,43 @@ export function WorkspaceBusinessCard({
               .
             </p>
           ) : null}
+          {view.peopleMissing > 0 && !dirty ? (
+            <p
+              className="mt-3 rounded-lg border border-border bg-surface-sunken px-3 py-2 text-meta text-text-muted"
+              data-testid="business-people-missing"
+            >
+              {view.peopleMissing === 1 ? '1 person has' : `${view.peopleMissing} people have`}{' '}
+              Business without all of these sections. The workspace owner gives them in Settings →
+              Business access.
+            </p>
+          ) : null}
         </div>
       </div>
+      {canEdit && dirty ? (
+        <div
+          role="status"
+          data-testid="business-unsaved"
+          className="sticky bottom-3 z-10 mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-warning bg-surface-raised p-3 shadow-lg"
+        >
+          <div className="min-w-0 flex-1">
+            <p className="text-label text-text">Not saved yet</p>
+            <p className="text-meta text-text-muted">
+              {[
+                adding.length ? `Will turn on: ${adding.map((m) => m.label).join(', ')}.` : '',
+                removing.length ? `Will turn off: ${removing.map((m) => m.label).join(', ')}.` : '',
+              ]
+                .filter(Boolean)
+                .join(' ') || 'The workspace keeps its old settings until you save.'}
+            </p>
+          </div>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDraft(draftOf(view))}>
+            Undo
+          </Button>
+          <Button size="sm" disabled={busy} onClick={() => void save()}>
+            <Save /> {busy ? 'Saving…' : 'Save Business'}
+          </Button>
+        </div>
+      ) : null}
     </section>
   );
 }

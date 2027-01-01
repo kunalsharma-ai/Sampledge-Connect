@@ -4,6 +4,7 @@ import type {
   BusinessAccessView,
   BusinessChangedEvent,
   BusinessMe,
+  BusinessModuleKey,
   BusinessProfile,
   BusinessProfileInput,
   ConsoleBusinessInput,
@@ -158,6 +159,26 @@ export function useLoadBusinessMe(enabled: boolean): LoadedBusinessMe {
     if (e.type === 'business' && e.area === 'access') load();
   });
   return me;
+}
+
+export interface MissingSections {
+  /** Not given to this person. */
+  notGiven: BusinessModuleKey[];
+  /** Not on for the workspace (managers only). */
+  notOn: BusinessModuleKey[];
+  /** Given, but the console hid them in Sections & menus (managers only). */
+  hidden: BusinessModuleKey[];
+  count: number;
+}
+/** Business sections this person's menu leaves out, by who can change it. */
+export function missingSections(
+  me: BusinessMe,
+  inMenu: (key: BusinessModuleKey) => boolean,
+): MissingSections {
+  const notGiven = me.more?.notGiven ?? [];
+  const notOn = me.more?.notOn ?? [];
+  const hidden = me.canManage ? me.modules.filter((k) => !inMenu(k)) : [];
+  return { notGiven, notOn, hidden, count: notGiven.length + notOn.length + hidden.length };
 }
 
 /** Calls `fn` when Business data in these areas changes on any device (or after reconnecting). */
