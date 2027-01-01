@@ -4,6 +4,7 @@ import { PhotoLookSchema } from './profile-look.js';
 import { nameWithoutInternalRole, titleWithoutInternalRole } from './internal-roles.js';
 import { DndScheduleSchema, UserStatusSchema } from './status.js';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
+import { LegalVersionSchema } from './legal-version.js';
 import { TENANT_PERMISSIONS, TenantRoleSchema } from './permissions.js';
 import { CountryCodeSchema, PhoneE164Schema } from './phone.js';
 
@@ -35,6 +36,7 @@ export const RegisterTenantRequestSchema = z.object({
   ownerPhone: PhoneE164Schema.optional(),
   /** ISO 3166-1 alpha-2 country, e.g. "IN". */
   ownerCountry: CountryCodeSchema.optional(),
+  legalVersion: LegalVersionSchema.optional(),
   device: DeviceInfoSchema,
 });
 export type RegisterTenantRequest = z.input<typeof RegisterTenantRequestSchema>;

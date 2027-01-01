@@ -69,6 +69,7 @@ import type {
   ShopSettings,
 } from '@sampledge/contracts';
 import type { CreativeMessage } from '@sampledge/contracts';
+import type { LegalTexts } from '@sampledge/contracts';
 import type { ReadyGroupId } from '@sampledge/contracts';
 import type { AvatarStickerMessage } from '@sampledge/contracts';
 import type { RecordingEndReason, RecordingRequestStatus } from '@sampledge/contracts';
@@ -524,6 +525,8 @@ export interface UserDoc extends TenantOwned {
    * the person sets a password (forgot password). Guards unlinking the last sign-in method.
    */
   passwordUnset?: boolean;
+  /** The terms, offers and privacy texts this person agreed to at sign-up (docs/legal-texts.md). */
+  legal?: { version: number; at: Date };
   /** Invited by email and not activated yet: nobody knows a password for the account. */
   pendingInvite?: boolean;
   /** Opened a link we emailed to this address. */
@@ -4051,6 +4054,19 @@ export interface LearnFeedDoc {
   lastTryAt: Date;
   fails: number;
   error: string;
+}
+/**
+ * The terms, offers and privacy texts MADP wrote (docs/legal-texts.md). `draft` is the one being
+ * worked on, `v<number>` is a published one and never changes.
+ */
+export interface LegalTextDoc {
+  _id: string;
+  version: number | null;
+  texts: LegalTexts;
+  rev: number;
+  note: string;
+  at: Date;
+  by: string;
 }
 /** A ready-made message MADP added, changed or switched off (docs/ready-messages.md). */
 export interface ReadyLineDoc {

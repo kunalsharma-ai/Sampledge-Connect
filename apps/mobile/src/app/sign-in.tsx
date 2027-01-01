@@ -34,6 +34,8 @@ import {
   phoneE164,
   type PhoneValue,
 } from '../components/auth/CountryPicker';
+import { LegalConsent, LegalLoginNote } from '../components/auth/LegalConsent';
+import { useLegal } from '../lib/legal';
 import { Glass } from '../components/Glass';
 import { requestWelcome } from '../lib/welcome';
 import { Screen } from '../components/Screen';
@@ -145,6 +147,7 @@ export default function SignIn() {
   const [country, setCountry] = useState(localCountry);
   const [phone, setPhone] = useState<PhoneValue>(() => ({ country: localCountry(), national: '' }));
   const [terms, setTerms] = useState(false);
+  const legal = useLegal(serverUrl);
   /** "Remember me": off gives a session the server ends a day after sign-in. */
   const [remember, setRemember] = useState(true);
   const [tried, setTried] = useState(false);
@@ -232,6 +235,7 @@ export default function SignIn() {
           password,
           phone: phoneE164(phone)!,
           country,
+          legalVersion: legal?.version,
           ...(handle.trim() ? { handle: handle.trim().replace(/^@/, '').toLowerCase() } : {}),
         },
         { name: Constants.deviceName ?? `${Platform.OS} device`, platform: devicePlatform },
@@ -770,11 +774,13 @@ export default function SignIn() {
                               error="The two passwords don’t match."
                               success="Passwords match"
                             />
-                            <CheckRow checked={terms} onChange={setTerms} invalid={tried && !terms}>
-                              <Text variant="label" tone="muted">
-                                I agree to the SampConnect Terms of Service and Privacy Policy.
-                              </Text>
-                            </CheckRow>
+                            <LegalConsent
+                              legal={legal}
+                              serverUrl={serverUrl}
+                              checked={terms}
+                              onChange={setTerms}
+                              invalid={tried && !terms}
+                            />
                           </>
                         ) : reauth ? null : (
                           <CheckRow checked={remember} onChange={setRemember}>
@@ -879,6 +885,9 @@ export default function SignIn() {
               </Glass>
             )}
 
+            {!mfa && !(personal && signup) ? (
+              <LegalLoginNote legal={legal} serverUrl={serverUrl} />
+            ) : null}
             {!reauth && !mfa ? (
               <Pressable
                 onPress={() => void sessions.enterDemo().then(() => setSignedIn(true))}

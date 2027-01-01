@@ -23,6 +23,7 @@ sign-in pages (`/login`, `/register`, `/signup`, `/forgot-password`, `/reset-pas
 
 ## Rules
 
+- `/terms` and the words under the sign-up box come from `GET /v1/legal` ([legal texts](legal-texts.md)); never write them into a page.
 - Only the official logo (`components/brand.tsx`). All artwork is SVG/CSS drawn here; no
   images or video to download.
 - Copy must match what the product does. Plans, prices, trials and seat limits come only

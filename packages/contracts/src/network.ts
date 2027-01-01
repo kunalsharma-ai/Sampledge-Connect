@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { nameWithoutInternalRole, withoutInternalRole } from './internal-roles.js';
 import { ClientIdSchema, ServerIdSchema } from './ids.js';
+import { LegalVersionSchema } from './legal-version.js';
 import { DeviceInfoSchema } from './auth.js';
 import { CountryCodeSchema, PhoneE164Schema } from './phone.js';
 import { ProfileAudienceSchema } from './profile.js';
@@ -303,6 +304,7 @@ export const NetworkSignupRequestSchema = z.object({
   phone: PhoneE164Schema.optional(),
   /** ISO 3166-1 alpha-2 country, e.g. "IN". */
   country: CountryCodeSchema.optional(),
+  legalVersion: LegalVersionSchema.optional(),
   device: DeviceInfoSchema,
 });
 export type NetworkSignupRequest = z.input<typeof NetworkSignupRequestSchema>;

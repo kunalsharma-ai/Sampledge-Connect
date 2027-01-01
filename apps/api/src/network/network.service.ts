@@ -732,6 +732,7 @@ export class NetworkService {
       displayName: req.displayName,
       phone: req.phone ?? null,
       country: req.country ?? null,
+      legalVersion: req.legalVersion,
       handle: req.handle ?? null,
       device: req.device,
       audit: { invited: !!invite },
@@ -755,6 +756,7 @@ export class NetworkService {
     displayName: string;
     phone: string | null;
     country: string | null;
+    legalVersion?: number;
     handle: string | null;
     device: { deviceId: string; name: string; platform: string };
     audit: Record<string, unknown>;
@@ -774,6 +776,7 @@ export class NetworkService {
         createdAt: now,
         phone: a.phone,
         country: a.country,
+        ...(a.legalVersion ? { legal: { version: a.legalVersion, at: now } } : {}),
       });
     } catch (e) {
       if (e instanceof MongoServerError && e.code === 11000)

@@ -18,7 +18,9 @@ import { runSocial } from '../../auth/socialFlow';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { Text } from '../Text';
-import { AuthField, CheckRow, isEmail } from './AuthField';
+import { useLegal } from '../../lib/legal';
+import { AuthField, isEmail } from './AuthField';
+import { LegalConsent } from './LegalConsent';
 
 /** A provider's brand mark, or the logo its server sent, or a generic key. */
 export function SignInGlyph({
@@ -347,6 +349,10 @@ function SignupStep({
   const [code, setCode] = useState('');
   const [sent, setSent] = useState(false);
   const [agree, setAgree] = useState(false);
+  const legal = useLegal(serverUrl);
+  // The server answers with its own /terms when the Console set no other page.
+  const own = (u?: string) =>
+    u && !u.startsWith(`${serverUrl.trim().replace(/\/+$/, '')}/terms`) ? u : undefined;
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -377,6 +383,7 @@ function SignupStep({
         ticket: step.ticket,
         displayName: name.trim(),
         acceptTerms: true,
+        legalVersion: legal?.version,
         ...(step.emailNeedsCode ? { email: email.trim(), emailCode: code } : {}),
         device: await device(),
       });
@@ -437,27 +444,16 @@ function SignupStep({
               hint={`We sent it to ${email.trim()}.`}
             />
           ) : null}
-          <CheckRow checked={agree} onChange={setAgree} invalid={tried && !agree}>
-            <Text variant="label" tone="muted">
-              I agree to the{' '}
-              <Text
-                variant="label"
-                tone="accent"
-                onPress={() => void Linking.openURL(list?.termsUrl ?? `${serverUrl}/terms`)}
-              >
-                Terms
-              </Text>{' '}
-              and{' '}
-              <Text
-                variant="label"
-                tone="accent"
-                onPress={() => void Linking.openURL(list?.privacyUrl ?? `${serverUrl}/terms`)}
-              >
-                Privacy Policy
-              </Text>
-              . SampConnect gets only your name, email and photo from {step.providerName}.
-            </Text>
-          </CheckRow>
+          <LegalConsent
+            legal={legal}
+            serverUrl={serverUrl}
+            checked={agree}
+            onChange={setAgree}
+            invalid={tried && !agree}
+            urls={{ terms: own(list?.termsUrl), privacy: own(list?.privacyUrl) }}
+          >
+            SampConnect gets only your name, email and photo from {step.providerName}.
+          </LegalConsent>
         </>
       ) : (
         <Text variant="label" tone="muted">

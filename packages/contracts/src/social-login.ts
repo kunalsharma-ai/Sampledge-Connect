@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { nameWithoutInternalRole } from './internal-roles.js';
+import { LegalVersionSchema } from './legal-version.js';
 import { DeviceInfoSchema, type MfaChallenge, type Session } from './auth.js';
 import type { LoginWorkspaceChoice } from './login.js';
 
@@ -127,6 +128,7 @@ export const SocialRegisterRequestSchema = z.object({
     .string()
     .regex(/^\d{6}$/)
     .optional(),
+  legalVersion: LegalVersionSchema.optional(),
   acceptTerms: z.literal(true, { message: 'Accept the Terms and Privacy Policy to continue' }),
   device: DeviceInfoSchema,
 });

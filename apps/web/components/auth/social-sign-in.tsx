@@ -1,5 +1,7 @@
 'use client';
 import * as React from 'react';
+import { useLegal } from '@/lib/legal';
+import { LegalConsent } from './legal-consent';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, Mail, MoreHorizontal, UserRound } from 'lucide-react';
 import { cn, LogoSpinner } from '@sampledge/ui';
@@ -268,6 +270,7 @@ function SocialSignupStep({
   const [code, setCode] = React.useState('');
   const [sent, setSent] = React.useState(false);
   const [agree, setAgree] = React.useState(false);
+  const legal = useLegal();
   const [tried, setTried] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [done, setDone] = React.useState(false);
@@ -307,6 +310,7 @@ function SocialSignupStep({
           ticket: step.ticket,
           displayName: name.trim(),
           acceptTerms: true,
+          legalVersion: legal?.version,
           ...(needsCode ? { email: email.trim(), emailCode: code } : {}),
           device: deviceInfo(),
         },
@@ -410,28 +414,17 @@ function SocialSignupStep({
               ) : null}
             </>
           ) : null}
-          <CheckRow id="social-terms" checked={agree} onChange={setAgree} invalid={tried && !agree}>
-            I agree to the{' '}
-            <a
-              href={terms?.termsUrl ?? '/terms'}
-              target="_blank"
-              rel="noreferrer"
-              className="font-semibold text-accent hover:underline"
-            >
-              Terms of Service
-            </a>{' '}
-            and{' '}
-            <a
-              href={terms?.privacyUrl ?? '/terms#privacy'}
-              target="_blank"
-              rel="noreferrer"
-              className="font-semibold text-accent hover:underline"
-            >
-              Privacy Policy
-            </a>
-            . SampConnect gets only your name, email and photo from {step.providerName}, never your
+          <LegalConsent
+            id="social-terms"
+            checked={agree}
+            onChange={setAgree}
+            invalid={tried && !agree}
+            termsUrl={terms?.termsUrl}
+            privacyUrl={terms?.privacyUrl}
+          >
+            SampConnect gets only your name, email and photo from {step.providerName}, never your
             password or posts.
-          </CheckRow>
+          </LegalConsent>
           <FormError message={error} testId="social-signup-error" notice={exists} />
           <SubmitButton pending={pending} done={done}>
             {needsCode && !sent ? 'Send code' : 'Create my account'}

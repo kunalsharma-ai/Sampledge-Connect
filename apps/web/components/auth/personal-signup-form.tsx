@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useT } from '@sampledge/i18n/react';
 import { ApiFailure } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useLegal } from '@/lib/legal';
 import { requestGreeting, setRememberChoice } from '@/lib/remember-me';
 import { FormError, SubmitButton } from './fields';
 import { phoneE164 } from './country';
@@ -24,6 +25,7 @@ export function PersonalSignupForm({
 }) {
   const t = useT();
   const auth = useAuth();
+  const legal = useLegal();
   const router = useRouter();
   const [d, set] = usePersonDraft();
   const [tried, setTried] = React.useState(false);
@@ -47,6 +49,7 @@ export function PersonalSignupForm({
         password: d.password,
         phone: phoneE164(d.phone)!,
         country: d.country,
+        legalVersion: legal?.version,
         ...(inviteToken ? { inviteToken } : {}),
         ...(follow ? { follow } : {}),
       });
