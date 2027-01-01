@@ -15,6 +15,7 @@ import {
   SaveApplicationSchema,
   appStatus,
   hostOf,
+  partnerApps,
   sortApps,
   tenantCan,
   type AppAccessRule,
@@ -28,6 +29,7 @@ import {
   type ApplicationCard,
   type ApplicationsAdmin,
   type MyApplications,
+  type PartnerOpenIdentity,
 } from '@sampledge/contracts';
 import { AppError, forbidden, notFound, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -38,11 +40,13 @@ import { AuditService } from '../audit/audit.service.js';
 import { WorkCardsService } from '../work/work-cards.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
+import { activeHold } from '../auth/session.service.js';
 import { runJob } from '../health/jobs.js';
 import { BrandingService } from '../branding/branding.service.js';
 import { logoFromDataUrl } from '../documents/model.js';
 import { renderPdf } from '../documents/pdf.js';
 import { appChecklistModel } from './checklist.js';
+import { OneClickService, productOfApp, type OneClickMap } from './one-click.service.js';
 import { checkAddress, checkSignInStart, fetchLogo } from './address-check.js';
 
 export const HANDOFF_TTL_S = 60;
@@ -111,6 +115,7 @@ export class ApplicationsService {
     private readonly workCards: WorkCardsService,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly oneClick: OneClickService,
   ) {}
 
   webBase() {
@@ -255,8 +260,18 @@ export class ApplicationsService {
   private card(
     a: ApplicationDoc,
     prefs: { favourites: string[]; lastOpened: Record<string, Date> },
+    oc?: OneClickMap,
   ): ApplicationCard {
-    const env = envOf(a);
+    const own = envOf(a);
+    const open = oc?.get(productOfApp(a) ?? '');
+    // Someone without an account over the connection keeps the sign-in an admin set up by hand.
+    const oneClick =
+      !open || (!open.person && a.authType !== 'self' && oidcReady(a))
+        ? null
+        : open.person
+          ? 'ready'
+          : 'no_account';
+    const env = oneClick ? { ...own, websiteUrl: own.websiteUrl ?? open!.origin } : own;
     const s = appStatus({
       authType: a.authType,
       enabled: a.enabled,
@@ -268,6 +283,8 @@ export class ApplicationsService {
       lastTestOk: a.connection.lastTestOk,
       lastTestDetail: a.connection.lastTestDetail,
       lastSignInAt: a.connection.lastSignInAt?.toISOString() ?? null,
+      oneClick,
+      name: a.name,
     });
     const last = prefs.lastOpened[a._id];
     return {
@@ -282,7 +299,9 @@ export class ApplicationsService {
       authType: a.authType,
       status: s.status,
       statusText: s.text,
+      oneClick,
       loginConfigured:
+        oneClick === 'ready' ||
         a.authType === 'self' ||
         (a.authType === 'oidc' || a.authType === 'signed_launch'
           ? oidcReady(a)
@@ -294,6 +313,7 @@ export class ApplicationsService {
       openable:
         a.enabled &&
         !a.maintenance &&
+        oneClick !== 'no_account' &&
         (a.authType === 'self' || !!(env.websiteUrl || env.loginUrl)),
     };
   }
@@ -316,6 +336,8 @@ export class ApplicationsService {
 
   async mine(ctx: TenantContext): Promise<MyApplications> {
     await this.ensureSeeded(ctx.tenantId);
+    const oc = await this.oneClick.forPerson(ctx.tenantId, ctx.userId);
+    await this.ensureConnected(ctx.tenantId, oc);
     const t = this.db.for(ctx.tenantId);
     const [apps, cats, prefs] = await Promise.all([
       t.applications.find({}).toArray(),
@@ -325,13 +347,125 @@ export class ApplicationsService {
     const visible: ApplicationCard[] = [];
     for (const a of apps) {
       // Switched-off apps stay visible to the people who may open them, marked Disabled.
-      if (await this.allowed(ctx.tenantId, ctx.userId, a)) visible.push(this.card(a, prefs));
+      if (await this.allowed(ctx.tenantId, ctx.userId, a)) visible.push(this.card(a, prefs, oc));
     }
     return {
       apps: sortApps(visible, prefs.order),
       categories: cats.map(this.categoryDto),
       order: prefs.order,
       canManage: tenantCan(ctx, 'integrations.manage'),
+    };
+  }
+
+  /**
+   * A card for every connected app that opens with one click, without Add application: an app added in the Console
+   * after the starter entries were written. Made once; an admin who deletes it is not overruled.
+   */
+  private async ensureConnected(tenantId: string, oc: OneClickMap) {
+    const products = [...oc.keys()].filter(
+      (k) => !SEEDED_APPLICATIONS.some((s) => s.seedKey === k),
+    );
+    if (!products.length) return;
+    const t = this.db.for(tenantId);
+    const state = await t.app_hub_state.findOne({});
+    for (const product of products) {
+      if (state?.connected?.includes(product)) continue;
+      // Claimed first, so two people opening the page together make one card.
+      const claim = await t.app_hub_state.updateOne(
+        { connected: { $ne: product } },
+        { $addToSet: { connected: product } },
+      );
+      if (!claim.modifiedCount) continue;
+      if ((await t.applications.find({}).toArray()).some((a) => productOfApp(a) === product))
+        continue;
+      const info = partnerApps().find((a) => a.key === product);
+      const name = info?.name ?? product;
+      const now = new Date();
+      await t.applications.insertOne({
+        _id: newId(),
+        name,
+        identifier: await this.uniqueIdentifier(tenantId, product),
+        description: '',
+        logo: info?.logo ?? '',
+        categoryId: null,
+        authType: 'oidc',
+        environment: 'production',
+        environments: {},
+        oidc: null,
+        enabled: true,
+        maintenance: false,
+        isDefault: false,
+        access: { ...EMPTY_ACCESS },
+        connection: {
+          lastTestAt: null,
+          lastTestOk: null,
+          lastTestDetail: null,
+          lastSignInAt: null,
+          lastError: null,
+        },
+        seedKey: product,
+        createdBy: null,
+        updatedBy: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+  }
+
+  /** `POST /v1/partner/open/exchange`: the app learns, once, which of its own accounts to sign in. */
+  async exchangeOpen(
+    partnerId: string,
+    code: string,
+    ip: string | null,
+  ): Promise<PartnerOpenIdentity> {
+    const expired = () =>
+      new AppError('NOT_FOUND', 'This link has expired or was already used. Open the app again.');
+    const g = await this.oneClick.takeCode(code);
+    if (!g || g.partnerId !== partnerId) throw expired();
+    const app = await this.db.for(g.tenantId).applications.findOne({ _id: g.appId });
+    // Asked again now: access, the account link and the connection may have changed since the click.
+    const now = app
+      ? (await this.oneClick.forPerson(g.tenantId, g.userId)).get(productOfApp(app) ?? '')
+      : undefined;
+    const user = await this.db.for(g.tenantId).users.findOne({ _id: g.userId });
+    if (
+      !app?.enabled ||
+      app.maintenance ||
+      !user ||
+      activeHold(user.hold) ||
+      now?.partnerId !== partnerId ||
+      now.person?.externalUserId !== g.externalUserId ||
+      now.person.externalOrgId !== g.externalOrgId ||
+      !(await this.allowed(g.tenantId, g.userId, app))
+    ) {
+      await this.log(g.tenantId, {
+        app,
+        userId: g.userId,
+        kind: 'launch_rejected',
+        ip,
+        detail: 'One-click opening',
+      });
+      throw expired();
+    }
+    await this.db
+      .for(g.tenantId)
+      .applications.updateOne(
+        { _id: app._id },
+        { $set: { 'connection.lastSignInAt': new Date(), 'connection.lastError': null } },
+      );
+    await this.log(g.tenantId, {
+      app,
+      userId: g.userId,
+      kind: 'signed_in',
+      ip,
+      detail: 'One-click opening',
+    });
+    return {
+      externalOrgId: g.externalOrgId,
+      externalUserId: g.externalUserId,
+      sampconnectUserId: g.userId,
+      email: user.email,
+      twoStep: g.twoStep,
     };
   }
 
@@ -381,8 +515,26 @@ export class ApplicationsService {
     if (a.maintenance)
       throw new AppError('UNAVAILABLE', `${a.name} is under maintenance. Try again later.`);
     const env = envOf(a);
+    const product = productOfApp(a);
+    const open = product
+      ? (await this.oneClick.forPerson(ctx.tenantId, ctx.userId)).get(product)
+      : undefined;
     let out: AppLaunch;
-    if (a.authType === 'self')
+    if (open?.person) {
+      // Over the app's own connection: nothing to set up, and the saved account link says who it is.
+      const ticket = await this.oneClick.ticket(ctx, a._id, open);
+      out = {
+        url: `${this.webBase()}/oidc/launch#t=${ticket}`,
+        mode: 'one_click',
+        note: null,
+        hint: null,
+      };
+    } else if (open && !oidcReady(a))
+      throw new AppError(
+        'CONFLICT',
+        `You don’t have an account in ${a.name} yet. Ask your ${a.name} admin to add you.`,
+      );
+    else if (a.authType === 'self')
       out = { url: `${this.webBase()}/app`, mode: 'self', note: null, hint: null };
     else if (a.authType === 'oidc' && oidcReady(a) && env.websiteUrl) {
       let target: string;
@@ -450,13 +602,15 @@ export class ApplicationsService {
       kind: 'opened',
       ip,
       detail:
-        out.mode === 'sso'
-          ? 'Single sign-on'
-          : out.mode === 'signed'
-            ? 'Signed launch'
-            : out.mode === 'login_page'
-              ? 'Sign-in page'
-              : null,
+        out.mode === 'one_click'
+          ? 'One click'
+          : out.mode === 'sso'
+            ? 'Single sign-on'
+            : out.mode === 'signed'
+              ? 'Signed launch'
+              : out.mode === 'login_page'
+                ? 'Sign-in page'
+                : null,
     });
     this.realtime.toUser(ctx.tenantId, ctx.userId, 'tenant:updated', { area: 'apps' });
     return out;
@@ -527,9 +681,10 @@ export class ApplicationsService {
 
   // ─── administration ───────────────────────────────────────────────────────
 
-  private async adminView(a: ApplicationDoc): Promise<ApplicationAdmin> {
+  private async adminView(a: ApplicationDoc, known?: OneClickMap): Promise<ApplicationAdmin> {
+    const oc = known ?? (await this.oneClick.forCompany(a.tenantId));
     return {
-      ...this.card(a, { favourites: [], lastOpened: {} }),
+      ...this.card(a, { favourites: [], lastOpened: {} }, oc),
       identifier: a.identifier,
       enabled: a.enabled,
       maintenance: a.maintenance,
@@ -568,13 +723,15 @@ export class ApplicationsService {
   async adminList(ctx: TenantContext): Promise<ApplicationsAdmin> {
     this.guard(ctx);
     await this.ensureSeeded(ctx.tenantId);
+    const oc = await this.oneClick.forCompany(ctx.tenantId);
+    await this.ensureConnected(ctx.tenantId, oc);
     const t = this.db.for(ctx.tenantId);
     const [apps, cats] = await Promise.all([
       t.applications.find({}, { sort: { name: 1 } }).toArray(),
       t.app_categories.find({}, { sort: { order: 1 } }).toArray(),
     ]);
     return {
-      apps: await Promise.all(apps.map((a) => this.adminView(a))),
+      apps: await Promise.all(apps.map((a) => this.adminView(a, oc))),
       categories: cats.map(this.categoryDto),
       issuer: this.issuer(),
       discoveryUrl: `${this.issuer()}/.well-known/openid-configuration`,

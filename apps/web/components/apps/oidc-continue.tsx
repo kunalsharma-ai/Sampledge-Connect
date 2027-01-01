@@ -179,6 +179,8 @@ export function OidcHandoff() {
  * the app's launch address (a form POST, so the token never appears in any address or log).
  */
 export function OidcLaunch() {
+  const auth = useAuth();
+  const [agreed, setAgreed] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const started = React.useRef(false);
   const formRef = React.useRef<HTMLFormElement>(null);
@@ -194,9 +196,18 @@ export function OidcLaunch() {
         setError(e instanceof ApiFailure ? e.error.message : 'Couldn’t reach SampConnect.'),
       );
   }, []);
+  // One-click opening: the link belongs to one person. A browser signed in as somebody else asks first, so another
+  // person's link never opens their account here unnoticed. Nobody signed in here = opened from the phone app.
+  const person = form?.person ?? null;
+  const here = [auth.session, auth.primary, auth.linked].flatMap((s) => (s ? [s.user] : []));
+  const other =
+    person && auth.status === 'signed-in' && !here.some((u) => u.userId === person.id)
+      ? (here[0] ?? null)
+      : null;
+  const go = !!form && !(person && auth.status === 'loading') && (!other || agreed);
   React.useEffect(() => {
-    if (form) formRef.current?.submit();
-  }, [form]);
+    if (go) formRef.current?.submit();
+  }, [go]);
   return (
     <Shell>
       {error ? (
@@ -206,10 +217,26 @@ export function OidcLaunch() {
             {error}
           </p>
         </>
+      ) : person && other && !agreed ? (
+        <div data-testid="open-as">
+          <AnimatedLogo className="mx-auto size-16" />
+          <h1 className="mt-4 font-display text-h3 text-text">
+            Open {person.appName} as {person.name}?
+          </h1>
+          <p className="mt-2 text-label font-normal text-text-muted">
+            You are signed in to SampConnect as {other.displayName}. This link is for {person.name}.
+          </p>
+          <Button className="mt-6 w-full" onClick={() => window.location.replace('/app?s=apps')}>
+            No, go to my apps
+          </Button>
+          <Button className="mt-2 w-full" variant="secondary" onClick={() => setAgreed(true)}>
+            Open as {person.name}
+          </Button>
+        </div>
       ) : (
         <>
           <AnimatedLogo className="mx-auto size-16" />
-          <p className="mt-4 text-label text-text">Opening your app…</p>
+          <p className="mt-4 text-label text-text">Opening {person?.appName ?? 'your app'}…</p>
         </>
       )}
       {form ? (

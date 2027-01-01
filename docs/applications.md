@@ -10,6 +10,44 @@ Step-by-step guide for owners and admins, app by app: [connecting-apps.md](conne
 Admin side: **Settings → Workspace → My Applications** (owner, or a Super Admin given
 `integrations.manage`). Plan feature: `apps.hub`.
 
+**Our own Samp apps need none of the setup below**: see One-click opening. Single sign-on and signed launch are for
+outside apps, and for a Samp app that isn't ready for one-click opening yet.
+
+## One-click opening
+
+Kunal, 2027-01-01: one click in My Applications opens the app in the account the person already has there. No second
+sign-in product, no setup per company or per person.
+
+It runs over the connection the app's chat already uses (**Console → Connected apps**, one connection code):
+
+1. The app says it is ready and where: `PUT /v1/partner/me/open` `{ "openUrl": "https://<app>/sampconnect/open" }` with
+   its partner key (`null` turns it off). https only, no query.
+2. **Open** checks the access rule, the plan and the person's saved account link, and makes a 60-second ticket.
+3. SampConnect's `/oidc/launch` page swaps the ticket for a one-time code and form-POSTs it (field `code`) to the app. A
+   browser signed in to SampConnect as somebody else is asked first.
+4. The app's server sends the code to `POST /v1/partner/open/exchange` with its key and gets
+   `{ externalOrgId, externalUserId, sampconnectUserId, email, twoStep }`: its own ids of the company and person. It
+   starts its normal session. Access, account link and connection are checked again at this moment.
+
+Rules:
+
+- Who somebody is comes from the saved link (`identity_links`), never from an email at the moment of the click.
+- A code works once, for 60 seconds, with that one connection's key. Only its hash is kept. A wrong key spends it.
+- No account in the app: the card says **No account yet** and who to ask. A click never makes an account. If an admin set
+  up single sign-on by hand, that keeps working for such a person.
+- The app's own Console accounts (`operator:` ids) and guests are never opened.
+- Cards come by themselves: the starter entry of a Samp app turns ready, and an app added in the Console gets a card once.
+  An admin can still hide, restrict or delete it.
+- **Every client company is covered.** One installation of an app serves many companies over one connection
+  (`externalOrgId` tells them apart). A client with its own copy of the app gets its own code
+  ([connecting-apps.md](connecting-apps.md)); codes of one connection are worthless to another.
+- Signing out of SampConnect doesn't sign people out of apps opened this way.
+- `/oidc/launch` sends `Referrer-Policy: strict-origin`: with `no-referrer` the browser would post `Origin: null`, which
+  the apps refuse.
+
+Code: `apps/api/src/applications/one-click.service.ts`; tests `apps/api/test/one-click-open.test.ts` and
+`apps/web/e2e/one-click-open.spec.ts`.
+
 ## What people see
 
 - One card per app they are allowed to open: logo (official animated logos for the Sampledge apps, see [app-logos.md](app-logos.md)), name, description, status, address, how it
@@ -22,16 +60,17 @@ Admin side: **Settings → Workspace → My Applications** (owner, or a Super Ad
 
 ## Statuses are facts, never guesses
 
-| Status                 | When                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------------------ |
-| Connected              | Someone really signed in through SampConnect with the current setup                  |
-| Not connected          | Sign-in not set up yet (every pre-filled Samp app starts here), or disconnected      |
-| Configuration required | Started, but a detail is missing (address, redirect address or secret)               |
-| Pending verification   | Set up, waiting for the first real sign-in. A passed test alone never says Connected |
-| Own sign-in page       | The app has no single sign-on: Open goes to its own sign-in page                     |
-| Connection failed      | The last Test connection failed (plain reason shown)                                 |
-| Disabled               | Switched off by an admin                                                             |
-| Maintenance            | Admin marked it under maintenance                                                    |
+| Status                 | When                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| Connected              | Opens with one click, or someone really signed in through SampConnect with this setup |
+| Not connected          | Sign-in not set up yet (every pre-filled Samp app starts here), or disconnected       |
+| Configuration required | Started, but a detail is missing (address, redirect address or secret)                |
+| Pending verification   | Set up, waiting for the first real sign-in. A passed test alone never says Connected  |
+| No account yet         | One-click app, but this person has no account in it. The card says who to ask         |
+| Own sign-in page       | The app has no single sign-on: Open goes to its own sign-in page                      |
+| Connection failed      | The last Test connection failed (plain reason shown)                                  |
+| Disabled               | Switched off by an admin                                                              |
+| Maintenance            | Admin marked it under maintenance                                                     |
 
 **Test connection** really calls the app's website, sign-in page, start-sign-in address and API
 endpoint (8 s timeout; private cloud metadata addresses refused) and checks the sign-in setup. The start address is tried exactly as Open does

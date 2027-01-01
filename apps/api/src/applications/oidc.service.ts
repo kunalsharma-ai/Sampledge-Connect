@@ -37,6 +37,7 @@ import {
   oidcReady,
   sha256,
 } from './applications.service.js';
+import { OneClickService, type OpenGrant } from './one-click.service.js';
 
 export const ACCESS_TOKEN_TTL_S = 600;
 export const ID_TOKEN_TTL_S = 600;
@@ -117,6 +118,7 @@ export class OidcService {
     private readonly engine: EntitlementsService,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly oneClick: OneClickService,
   ) {
     this.apps.onSignedOut = (tenantId, userId, apps, ip) =>
       this.backchannelLogout(tenantId, userId, apps, ip);
@@ -804,9 +806,15 @@ export class OidcService {
     if (!/^[A-Za-z0-9_-]{43}$/.test(ticket)) throw expired();
     const raw = await this.redis.getdel(launchKey(ticket));
     if (!raw) throw expired();
-    const t = JSON.parse(raw) as { tenantId: string; userId: string; appId: string };
+    const t = JSON.parse(raw) as {
+      tenantId: string;
+      userId: string;
+      appId: string;
+      open?: OpenGrant;
+    };
     const app = await this.db.for(t.tenantId).applications.findOne({ _id: t.appId });
-    if (!app || app.authType !== 'signed_launch' || !oidcReady(app))
+    const open = t.open ?? null;
+    if (!app || (!open && (app.authType !== 'signed_launch' || !oidcReady(app))))
       throw new AppError('CONFLICT', 'This app’s signed launch settings changed. Try again.');
     const who = await this.stillAllowed(app, t.userId);
     if (!who) {
@@ -833,6 +841,23 @@ export class OidcService {
       );
     } catch {
       throw new AppError('FORBIDDEN', 'My Applications isn’t included in this workspace’s plan.');
+    }
+    if (open) {
+      // One-click opening: the app swaps this code with its own key (`/v1/partner/open/exchange`).
+      const code = await this.oneClick.code(open);
+      await this.apps.log(t.tenantId, {
+        app,
+        userId: t.userId,
+        kind: 'approved',
+        ip,
+        detail: 'One-click opening',
+      });
+      return {
+        action: open.openUrl,
+        field: 'code',
+        token: code,
+        person: { id: t.userId, name: who.u.displayName, appName: app.name },
+      };
     }
     const jti = newId();
     await this.redis.set(

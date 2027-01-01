@@ -11,6 +11,8 @@ import {
   CreatePartnerSchema,
   PARTNER_KEY_PREFIX,
   makeConnectionCode,
+  PartnerOpenExchangeSchema,
+  PartnerOpenSchema,
   PartnerOriginsSchema,
   readConnectionCode,
   partnerAppName,
@@ -88,6 +90,10 @@ export interface PartnerDoc {
   keyPrefix: string;
   keyHash: string;
   origins: string[];
+  /** The client whose own copy of the app this is (docs/connecting-apps.md → A client with its own copy). */
+  copyFor?: string | null;
+  /** Where My Applications opens the app signed in (docs/applications.md → One-click opening). */
+  openUrl?: string | null;
   createdAt: Date;
   createdBy: string;
   lastUsedAt: Date | null;
@@ -232,6 +238,8 @@ export class PartnerService {
       partnerId: p._id,
       product: productOf(p),
       name: p.name,
+      copyFor: p.copyFor ?? null,
+      opensSignedIn: !!p.openUrl,
       keyPrefix: p.keyPrefix,
       origins: p.origins,
       createdAt: p.createdAt.toISOString(),
@@ -267,7 +275,12 @@ export class PartnerService {
     const doc: PartnerDoc = {
       _id: randomUUID(),
       product: req.product,
-      name: req.name ?? partnerAppName(req.product),
+      name:
+        req.name ??
+        (req.copyFor
+          ? `${partnerAppName(req.product)} (${req.copyFor})`.slice(0, 80)
+          : partnerAppName(req.product)),
+      ...(req.copyFor ? { copyFor: req.copyFor } : {}),
       keyPrefix: k.prefix,
       keyHash: k.hash,
       origins: [...new Set(req.origins)],
@@ -448,6 +461,31 @@ export class PartnerService {
     return this.cfg.PUBLIC_API_URL ? makeConnectionCode(this.cfg.PUBLIC_API_URL, key) : null;
   }
 
+  /** `PUT /v1/partner/me/open`: the app is ready for one-click opening, and where. */
+  async setOpenUrl(p: PartnerPrincipal, body: unknown): Promise<{ openUrl: string | null }> {
+    const { openUrl } = parse(PartnerOpenSchema, body);
+    const before = await this.partners.findOneAndUpdate(
+      { _id: p.partnerId },
+      { $set: { openUrl } },
+      { returnDocument: 'before' },
+    );
+    if (!before) throw notFound('Partner');
+    if ((before.openUrl ?? null) !== openUrl)
+      await this.platformAudit.record({
+        ctx: null,
+        action: 'platform.partner_updated',
+        target: { type: 'partner', id: p.partnerId, label: before.name },
+        metadata: { openUrl, by: 'app' },
+        ip: null,
+      });
+    return { openUrl };
+  }
+
+  /** `POST /v1/partner/open/exchange`: whose one-time code this is. Works once. */
+  exchangeOpen(p: PartnerPrincipal, body: unknown, ip: string | null) {
+    return this.apps.exchangeOpen(p.partnerId, parse(PartnerOpenExchangeSchema, body).code, ip);
+  }
+
   /**
    * `PUT /v1/partner/me/origins`: the app names the web addresses it opens SampConnect in, so the Console never asks
    * for them. Only adds; the Console can still remove one. A key holder can already open SampConnect for its people,
@@ -547,13 +585,17 @@ export class PartnerService {
     const req = parse(PartnerOrgUpsertSchema, body);
     const partner = (await this.partners.findOne({ _id: p.partnerId }))!;
     const product = productOf(partner);
+    // A client's own server is not ours: what it says about an email proves nothing, so it never joins another
+    // organization by itself. A Console Admin answers "Same company?" instead.
+    const own = !!partner.copyFor;
+    if (own) req.owner.emailProved = undefined;
     let link = await this.orgs.findOne({ partnerId: p.partnerId, externalOrgId });
     let created = false;
     let joined = false;
     let ownerUserId: string;
     if (!link) {
       // A client that was made in the Console with "In a Samp app" (docs/client-apps.md) waits for this call.
-      const waiting = await this.clientApps.expected(product, req.owner.email);
+      const waiting = own ? null : await this.clientApps.expected(product, req.owner.email);
       if (waiting) {
         await this.joinWaiting(partner, externalOrgId, waiting);
         link = await this.orgs.findOne({ partnerId: p.partnerId, externalOrgId });
@@ -1017,6 +1059,9 @@ export class PartnerService {
   ): Promise<PartnerPeopleResult> {
     const tenantId = await this.tenantOf(p, externalOrgId);
     const req = parse(PartnerPeopleUpsertSchema, body);
+    // A client's own copy cannot vouch for an email (upsertOrg).
+    if ((await this.partners.findOne({ _id: p.partnerId }))?.copyFor)
+      for (const person of req.people) person.emailProved = undefined;
     const results: PartnerPersonResult[] = [];
     const changed: string[] = [];
     for (const person of req.people) {

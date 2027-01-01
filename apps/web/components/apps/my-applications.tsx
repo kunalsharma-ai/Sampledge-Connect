@@ -44,6 +44,7 @@ export const STATUS_TONE: Record<
   not_connected: 'neutral',
   config_required: 'warning',
   pending: 'warning',
+  no_account: 'neutral',
   auth_required: 'accent2',
   error: 'danger',
   disabled: 'neutral',
@@ -54,6 +55,7 @@ const DOT: Record<AppStatus, string> = {
   not_connected: 'bg-text-subtle',
   config_required: 'bg-warning',
   pending: 'bg-warning',
+  no_account: 'bg-text-subtle',
   auth_required: 'bg-accent-2',
   error: 'bg-danger',
   disabled: 'bg-text-subtle',
@@ -461,10 +463,12 @@ export function MyApplicationsScreen({
                     <div className="flex min-w-0 items-center gap-2 text-text-muted">
                       <ShieldCheck className="size-3.5 shrink-0" aria-hidden />
                       <span className="min-w-0 truncate">
-                        {a.authType === 'oidc' && !a.loginConfigured
-                          ? 'Single sign-on not set up yet'
-                          : APP_AUTH_LABELS[a.authType].label}
-                        {a.provider ? ` · ${a.provider}` : ''}
+                        {a.oneClick
+                          ? 'One-click sign-in'
+                          : a.authType === 'oidc' && !a.loginConfigured
+                            ? 'Single sign-on not set up yet'
+                            : APP_AUTH_LABELS[a.authType].label}
+                        {a.provider && !a.oneClick ? ` · ${a.provider}` : ''}
                       </span>
                     </div>
                     <div className="flex min-w-0 items-center justify-between gap-2 text-text-subtle">

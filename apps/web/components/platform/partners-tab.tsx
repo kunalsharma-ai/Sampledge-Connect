@@ -142,7 +142,8 @@ export function PartnersTab({ online }: { online: boolean }) {
             <AppCard
               key={a.key}
               app={a}
-              rows={rows.filter((p) => p.product === a.key)}
+              rows={rows.filter((p) => p.product === a.key && !p.copyFor)}
+              copies={rows.filter((p) => p.product === a.key && p.copyFor && !p.revokedAt)}
               online={online}
               req={req}
               reload={load}
@@ -194,12 +195,14 @@ function ConnectStep({
 function AppCard({
   app,
   rows,
+  copies,
   online,
   req,
   reload,
 }: {
   app: PartnerAppView;
   rows: PartnerView[];
+  copies: PartnerView[];
   online: boolean;
   req: Req;
   reload: () => void;
@@ -334,10 +337,156 @@ function AppCard({
       </div>
       <details className="border-t border-border px-4 py-3">
         <summary className="cursor-pointer text-sm font-medium">More for {app.name}</summary>
-        <div className="pt-3">
+        <div className="flex flex-col gap-4 pt-3">
+          <ClientCopies app={app} copies={copies} online={online} req={req} reload={reload} />
           <PartnerSection product={app.key} rows={rows} online={online} req={req} reload={reload} />
         </div>
       </details>
+    </Card>
+  );
+}
+
+/**
+ * A client that runs its own copy of the app (docs/connecting-apps.md): one code for that copy, pasted there once.
+ * The app's own connection, used by every other client, is not touched.
+ */
+function ClientCopies({
+  app,
+  copies,
+  online,
+  req,
+  reload,
+}: {
+  app: PartnerAppView;
+  copies: PartnerView[];
+  online: boolean;
+  req: Req;
+  reload: () => void;
+}) {
+  const { toast } = useToast();
+  const [client, setClient] = React.useState('');
+  const [made, setMade] = React.useState<{ client: string; code: string } | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await fn();
+      reload();
+    } catch (e) {
+      toast({ title: errorText(e), tone: 'danger' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const make = () =>
+    run(async () => {
+      const copyFor = client.trim();
+      const r = await req<PartnerCredentials>('POST', '/v1/platform/partners', {
+        product: app.key,
+        copyFor,
+      });
+      setMade({ client: copyFor, code: codeOf(r) });
+      setClient('');
+    });
+  const renew = (c: PartnerView) =>
+    run(async () => {
+      const r = await req<PartnerCredentials>('POST', `/v1/platform/partners/${c.partnerId}/key`);
+      setMade({ client: c.copyFor!, code: codeOf(r) });
+    });
+  const off = (c: PartnerView) =>
+    run(async () => {
+      await req('DELETE', `/v1/platform/partners/${c.partnerId}/key`);
+      setMade(null);
+      toast({ title: `${c.copyFor}'s ${app.name} disconnected. Its people's accounts stay.` });
+    });
+  return (
+    <Card className="flex flex-col gap-3 p-4" data-testid={`client-copies-${app.key}`}>
+      <h3 className="flex items-center gap-2 font-semibold">
+        <Building2 className="size-4" aria-hidden /> Client with its own copy
+      </h3>
+      <p className="text-meta text-text-muted">
+        Only for a client that runs its own {app.name} at its own web address. Clients on your{' '}
+        {app.name} need nothing: they are connected already.
+      </p>
+      {copies.length ? (
+        <ul className="flex flex-col gap-2">
+          {copies.map((c) => (
+            <li
+              key={c.partnerId}
+              className="flex flex-wrap items-center gap-2 rounded-lg border border-border p-3 text-sm"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{c.copyFor}</span>
+                <span className="text-meta text-text-muted">
+                  {c.lastUsedAt
+                    ? `Connected · ${c.peopleCount} people`
+                    : 'Waiting for the code to be pasted'}
+                </span>
+              </span>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={!online || busy}
+                onClick={() => void renew(c)}
+              >
+                New code
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={!online || busy}
+                onClick={() => void off(c)}
+              >
+                Disconnect
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {made ? (
+        <div
+          className="flex flex-col gap-2 rounded-lg border border-accent/40 bg-accent-soft/40 p-3"
+          role="status"
+        >
+          <p className="text-sm font-medium">
+            Copy this code now. Paste it once in {made.client}&apos;s {app.name}.
+          </p>
+          <code className="break-all rounded bg-surface p-2 text-xs">{made.code}</code>
+          <div>
+            <Button
+              size="sm"
+              onClick={() =>
+                void navigator.clipboard.writeText(made.code).then(() => toast({ title: 'Copied' }))
+              }
+            >
+              <Copy /> Copy code
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void make();
+        }}
+      >
+        <div className="min-w-48 flex-1">
+          <Field label="Client name" htmlFor={`copy-client-${app.key}`}>
+            <Input
+              id={`copy-client-${app.key}`}
+              value={client}
+              maxLength={80}
+              placeholder="e.g. Acme Ltd"
+              onChange={(e) => setClient(e.target.value)}
+              disabled={!online || busy}
+            />
+          </Field>
+        </div>
+        <Button type="submit" disabled={!online || busy || client.trim().length < 2}>
+          <Plug /> Make a code
+        </Button>
+      </form>
     </Card>
   );
 }
