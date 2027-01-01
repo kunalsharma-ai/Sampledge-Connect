@@ -215,6 +215,28 @@ for (const theme of THEMES) {
       await audit(page, 'forgot password');
     });
 
+    test('pages about the app', async ({ page }) => {
+      test.setTimeout(180_000);
+      for (const slug of [
+        'discover',
+        'features',
+        'communication',
+        'networking',
+        'communities',
+        'gaming',
+        'digital-notebook',
+        'e-books',
+        'learning',
+        'why-sampconnect',
+        'ecosystem',
+      ]) {
+        // prettier-ignore
+        await page.goto(`/${slug}`);
+        await revealAll(page);
+        await audit(page, slug);
+      }
+    });
+
     test('workspace screens', async ({ page }) => {
       // Phone size opens every module through the More sheet and audits it too.
       test.setTimeout(480_000);

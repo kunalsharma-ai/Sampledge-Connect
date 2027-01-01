@@ -2,21 +2,24 @@
 import { useT } from '@sampledge/i18n/react';
 import Link from 'next/link';
 import { Wordmark } from '@/components/brand';
+import { FEATURE_PAGES, MAIN_PAGES } from '@/components/site/pages';
 import { PaletteStrip } from './palette-strip';
 
+const link = (p: { slug: string; name: string }) => ({ href: `/${p.slug}`, label: p.name });
 const COLS = [
+  { title: 'Explore', links: FEATURE_PAGES.map(link) },
   {
-    title: 'Product',
+    title: 'SampConnect',
     links: [
-      { href: '/#features', label: 'Features' },
+      ...MAIN_PAGES.map(link),
       { href: '/#security', label: 'Security' },
       { href: '/pricing', label: 'Pricing' },
-      { href: '/design', label: 'Design system' },
     ],
   },
   {
     title: 'Account',
     links: [
+      { href: '/signup', label: 'Join SampConnect' },
       { href: '/login', label: 'Sign in' },
       { href: '/register', label: 'Create workspace' },
       { href: '/forgot-password', label: 'Forgot password' },
@@ -36,8 +39,8 @@ export function PublicFooter() {
   const t = useT();
   return (
     <footer className="relative border-t border-border bg-surface/40 backdrop-blur">
-      <div className="mx-auto grid max-w-7xl gap-10 px-5 py-14 sm:px-8 md:grid-cols-[1.4fr_repeat(3,1fr)]">
-        <div>
+      <div className="mx-auto grid max-w-7xl grid-cols-2 gap-10 px-5 py-14 sm:px-8 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
+        <div className="col-span-2 lg:col-span-1">
           <Wordmark animated />
           <p className="mt-4 max-w-xs text-label font-normal text-text-muted">
             {t('One Workspace. Every Conversation. Connected.')}

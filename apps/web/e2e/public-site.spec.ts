@@ -28,15 +28,15 @@ test('the film plays through the day and nothing covers the words', async ({ pag
     await expect(page.locator('.sc-film__hero')).toBeHidden();
     const covered = await page.evaluate((n) => {
       const a = document.querySelectorAll('.sc-film__parts > li')[n]!.getBoundingClientRect();
-      const b = document.querySelector('.sc-film__phone')!.getBoundingClientRect();
+      const b = document.querySelector('.sc-film__set')!.getBoundingClientRect();
       return a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
     }, i - 1);
-    expect(covered, `part ${i}: the phone covers the words`).toBe(false);
+    expect(covered, `part ${i}: the screens cover the words`).toBe(false);
     await page.waitForTimeout(700);
     await shot(page, `film-${i}`);
   }
   expect(await sideways(page)).toBe(0);
-  // The people on the hill take you to their part of the day.
+  // The people of the logo take you to their part of the day.
   await page.getByRole('navigation', { name: 'Parts of the day' }).getByRole('button', { name: 'Noon', exact: true }).click(); // prettier-ignore
   await expect(stage).toHaveAttribute('data-act', '3');
   await page.getByRole('link', { name: 'Skip the film' }).click();
@@ -52,9 +52,9 @@ test('with reduced motion the whole day stands still and can be read', async ({ 
   for (const li of await page.locator('.sc-film__parts > li').all()) {
     await li.scrollIntoViewIfNeeded();
     await expect(li.getByRole('heading')).toBeVisible();
-    await expect(li.getByRole('img')).toBeVisible();
+    await expect(li.getByRole('img').first()).toBeVisible();
   }
-  await expect(page.locator('.sc-film__phone')).toBeHidden();
+  await expect(page.locator('.sc-film__set')).toBeHidden();
   expect(await sideways(page)).toBe(0);
   await page.getByRole('main').getByRole('link', { name: 'Create your free account' }).click();
   await expect(page).toHaveURL(/\/signup$/);
@@ -78,6 +78,49 @@ test('the film between pages opens the page and leaves', async ({ page }) => {
   await expect(page.locator('.sc-pagefilm')).toHaveCount(0);
 });
 
+const PAGES = [
+  'discover',
+  'features',
+  'communication',
+  'networking',
+  'communities',
+  'gaming',
+  'digital-notebook',
+  'e-books',
+  'learning',
+  'why-sampconnect',
+  'ecosystem',
+];
+
+test('every page has one title of its own, whole pictures and no sideways scroll', async ({
+  page,
+}) => {
+  const broken: string[] = [];
+  page.on('pageerror', (e) => broken.push(e.message));
+  page.on('response', (r) => r.status() === 404 && broken.push(r.url()));
+  const titles = new Set<string>();
+  for (const slug of PAGES) {
+    await page.goto(`/${slug}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    titles.add(await page.title());
+    expect(await sideways(page), slug).toBe(0);
+    await shot(page, slug);
+  }
+  expect(titles.size).toBe(PAGES.length);
+  expect(broken).toEqual([]);
+});
+
+test('a product without an address is never a link', async ({ page }) => {
+  await page.goto('/ecosystem');
+  const main = page.getByRole('main');
+  await expect(main.getByText('SampMail', { exact: true })).toBeVisible();
+  await expect(main.getByRole('link', { name: /SampMail/ })).toHaveCount(0);
+  await expect(main.getByRole('link', { name: /SampForce/ })).toHaveAttribute(
+    'href',
+    /^https:\/\/sampforce\./,
+  );
+});
+
 test('five worlds open by press and by keyboard', async ({ page }) => {
   await page.goto('/');
   const tab = (name: string) => page.getByRole('tab', { name });
@@ -90,5 +133,5 @@ test('five worlds open by press and by keyboard', async ({ page }) => {
   const shots = page.getByRole('group', { name: 'Screens' }).getByRole('button');
   await shots.nth(1).click();
   await expect(shots.nth(1)).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('tabpanel').getByRole('img')).toHaveAccessibleName(/My Notebooks/);
+  await expect(page.getByRole('tabpanel').getByRole('img', { name: /[Tt]asks/ })).toHaveCount(2);
 });

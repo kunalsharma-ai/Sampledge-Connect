@@ -2,24 +2,38 @@
 import { msg } from '@sampledge/i18n';
 import { useT } from '@sampledge/i18n/react';
 import * as React from 'react';
-import { Check, Gamepad2, Globe2, MessageCircle, NotebookPen, Users } from 'lucide-react';
-import { Phone, Screen } from './phone';
-import { SCREENS, type ScreenKey } from './screens';
+import {
+  ArrowRight,
+  Check,
+  Gamepad2,
+  Globe2,
+  MessageCircle,
+  NotebookPen,
+  Users,
+} from 'lucide-react';
+import { SiteLink } from './page-film';
+import { Laptop, Phone, Screen } from './phone';
+import { SCREENS, type DeskKey, type ScreenKey } from './screens';
 
 interface World {
   id: string;
+  /** Its own page (pages.ts). */
+  page: string;
   icon: typeof Users;
   name: string;
   title: string;
   body: string;
   points: readonly string[];
   screens: readonly ScreenKey[];
+  /** The same world on a computer, one for each screen. */
+  desks: readonly DeskKey[];
 }
 
 /** Everything named here is in the app today; docs/public-site.md says where to check it. */
 export const WORLDS: readonly World[] = [
   {
     id: 'communication',
+    page: 'communication',
     icon: MessageCircle,
     name: msg('Communication'),
     title: msg('Say it, show it, or just call'),
@@ -33,9 +47,11 @@ export const WORLDS: readonly World[] = [
       msg('3D avatar and backgrounds for video'),
     ],
     screens: ['chat', 'call', 'messages'],
+    desks: ['chat', 'call', 'trip'],
   },
   {
     id: 'networking',
+    page: 'networking',
     icon: Users,
     name: msg('Networking'),
     title: msg('Meet people you would have missed'),
@@ -48,10 +64,12 @@ export const WORLDS: readonly World[] = [
       msg('Communities and channels'),
       msg('Block and report on every profile'),
     ],
-    screens: ['people', 'feed', 'group'],
+    screens: ['people', 'feed', 'communities'],
+    desks: ['people', 'feed', 'communities'],
   },
   {
     id: 'gaming',
+    page: 'gaming',
     icon: Gamepad2,
     name: msg('Gaming'),
     title: msg('Your move'),
@@ -64,10 +82,12 @@ export const WORLDS: readonly World[] = [
       msg('Daily challenges and leaderboards'),
       msg('Invite a friend from any chat'),
     ],
-    screens: ['games', 'chess', 'neon', 'race'],
+    screens: ['games', 'chess'],
+    desks: ['games', 'chess'],
   },
   {
     id: 'notebook',
+    page: 'digital-notebook',
     icon: NotebookPen,
     name: msg('Digital notebook'),
     title: msg('Think on paper that keeps up'),
@@ -80,10 +100,12 @@ export const WORLDS: readonly World[] = [
       msg('Private until you share it'),
       msg('Found again with one search'),
     ],
-    screens: ['note', 'notebooks', 'mynotes'],
+    screens: ['note', 'tasks'],
+    desks: ['note', 'tasks'],
   },
   {
     id: 'learning',
+    page: 'learning',
     icon: Globe2,
     name: msg('Learning'),
     title: msg('Stay curious'),
@@ -97,6 +119,7 @@ export const WORLDS: readonly World[] = [
       msg('Learning subjects with quizzes'),
     ],
     screens: ['globe', 'ebooks', 'languages', 'solar'],
+    desks: ['globe', 'ebooks', 'languages', 'solar'],
   },
 ];
 
@@ -175,22 +198,26 @@ export function Worlds() {
               </li>
             ))}
           </ul>
+          <div className="sc-world__shots" role="group" aria-label={t('Screens')}>
+            {w.screens.map((s, i) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={i === shown}
+                aria-label={t(SCREENS[s])}
+                onClick={() => setShown(i)}
+              >
+                <Screen screen={s} decorative />
+              </button>
+            ))}
+          </div>
+          <SiteLink href={`/${w.page}`} film={t(w.name)} className="sc-cta mt-8">
+            {t('Step inside')} <ArrowRight className="size-5 rtl:rotate-180" aria-hidden />
+          </SiteLink>
         </div>
         <div key={`${w.id}-phone`} className="sc-world__phone">
+          <Laptop screens={w.desks} active={shown} />
           <Phone screens={w.screens} active={shown} />
-        </div>
-        <div className="sc-world__shots" role="group" aria-label={t('Screens')}>
-          {w.screens.map((s, i) => (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={i === shown}
-              aria-label={t(SCREENS[s])}
-              onClick={() => setShown(i)}
-            >
-              <Screen screen={s} decorative />
-            </button>
-          ))}
         </div>
       </div>
     </section>

@@ -1,0 +1,37 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { HUB_GAMES } from '@sampledge/contracts';
+import { ALL_PAGES, featurePage } from '@/components/site/pages';
+import { FeaturePage } from '@/components/site/feature-page';
+import { DiscoverPage } from '@/components/site/discover-page';
+import { EcosystemPage } from '@/components/site/ecosystem-page';
+import { FeaturesPage } from '@/components/site/features-page';
+import { WhyPage } from '@/components/site/why-page';
+import '../../site.css';
+import '../../site-pages.css';
+
+/** Every public page in components/site/pages.ts, and nothing else: other addresses are a 404. */
+export const dynamicParams = false;
+export const generateStaticParams = () => ALL_PAGES.map((p) => ({ page: p.slug }));
+
+type Props = { params: Promise<{ page: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { page } = await params;
+  return ALL_PAGES.find((p) => p.slug === page)?.seo ?? {};
+}
+
+const MAIN = {
+  discover: DiscoverPage,
+  features: FeaturesPage,
+  'why-sampconnect': WhyPage,
+  ecosystem: EcosystemPage,
+};
+
+export default async function Page({ params }: Props) {
+  const { page } = await params;
+  const Main = MAIN[page as keyof typeof MAIN];
+  if (Main) return <Main />;
+  if (!featurePage(page)) notFound();
+  return <FeaturePage slug={page} games={HUB_GAMES.length} />;
+}

@@ -45,6 +45,7 @@ import {
 } from 'lucide-react';
 import { Button, cn } from '@sampledge/ui';
 import { AnimatedLogo } from '@/components/brand';
+import { SiteLink } from '@/components/site/page-film';
 import { SignInThemePicker } from '@/components/workspace/appearance/sign-in-theme-picker';
 import { Face, Reveal, SpotCard, useLoopStep } from './motion-bits';
 import { ModeToggle } from './mode-toggle';
@@ -274,6 +275,11 @@ export function SuiteStrip() {
           ))}
         </div>
       </div>
+      <p className="mt-6 text-center">
+        <SiteLink href="/ecosystem" film={t('Our ecosystem')} className="sc-cta">
+          {t('Explore the ecosystem')} <ArrowRight className="size-5 rtl:rotate-180" aria-hidden />
+        </SiteLink>
+      </p>
     </section>
   );
 }

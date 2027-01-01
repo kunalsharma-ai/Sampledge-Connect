@@ -4,16 +4,16 @@ import { useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import { ArrowDown, ArrowRight, Moon, Sun, Sunrise, Sunset } from 'lucide-react';
 import { LOGO_GEOMETRY } from '@sampledge/design-tokens';
-import { cn } from '@sampledge/ui';
 import { useStill } from './motion';
 import { SiteLink } from './page-film';
-import { Phone } from './phone';
-import type { ScreenKey } from './screens';
+import { Laptop, Phone, Photo } from './phone';
+import type { DeskKey, PhotoKey, ScreenKey } from './screens';
 
 /**
- * The opening film: one unbroken shot of a day. The two dots are the two people of the logo.
- * They wait on the horizon, the gold one becomes the sun and the green one the moon, and the
- * phone that rises between them shows the real app at each hour. Scrolling moves the time.
+ * The opening film: one day on SampConnect, with real people. It starts on eight friends by the
+ * water, arm in arm like the two people of the logo. Scrolling pulls the camera back until the
+ * photo is a post in the feed on a laptop, with the phone beside it; then the day goes on and
+ * both devices show the same moment.
  *
  * With reduced motion, or in a very low window, the same parts stand under each other and
  * nothing is pinned (site.css → Film).
@@ -23,16 +23,20 @@ const DAY: readonly {
   icon: typeof Sun;
   title: string;
   body: string;
+  desk: DeskKey;
   screen: ScreenKey;
+  photo: PhotoKey;
 }[] = [
   {
     part: msg('Early'),
     icon: Sunrise,
     title: msg('Wake up to your people'),
     body: msg(
-      'Stories from friends, a good morning from your team and the news you follow. MySpace puts your day on one screen.',
+      'Stories from friends, photos from last night and a good morning from your team. Your day starts on one screen.',
     ),
+    desk: 'feed',
     screen: 'home',
+    photo: 'phone',
   },
   {
     part: msg('Morning'),
@@ -41,16 +45,20 @@ const DAY: readonly {
     body: msg(
       'Private chats, groups and channels share one inbox. Send files, react, and turn a message into a task before it is forgotten.',
     ),
-    screen: 'chat',
+    desk: 'chat',
+    screen: 'group',
+    photo: 'office',
   },
   {
     part: msg('Noon'),
     icon: Sun,
     title: msg('Look each other in the eye'),
     body: msg(
-      'Turn any chat into a voice or video call. Share your screen, take notes together, or show up as your own 3D avatar.',
+      'Turn any chat into a voice or video call. Share your screen, take notes, and join from whichever device is near.',
     ),
+    desk: 'call',
     screen: 'call',
+    photo: 'laptop',
   },
   {
     part: msg('Afternoon'),
@@ -59,7 +67,9 @@ const DAY: readonly {
     body: msg(
       'Find people by name, skill or city. Follow them, connect, and meet in communities built around what you both love.',
     ),
-    screen: 'people',
+    desk: 'people',
+    screen: 'communities',
+    photo: 'hikers',
   },
   {
     part: msg('Evening'),
@@ -68,7 +78,9 @@ const DAY: readonly {
     body: msg(
       'Chess in 3D, races, puzzles and quizzes. Play alone, against the computer, or invite a friend from the chat you are already in.',
     ),
-    screen: 'chess',
+    desk: 'chess',
+    screen: 'chess-invite',
+    photo: 'campfire',
   },
   {
     part: msg('Night'),
@@ -77,105 +89,25 @@ const DAY: readonly {
     body: msg(
       'Open a free e-book, write a page in your notebook, or turn the globe and read about a country you have never seen.',
     ),
-    screen: 'globe',
+    desk: 'globe',
+    screen: 'bookshelf',
+    photo: 'reading',
   },
 ];
 
-const SCREENS_IN_ORDER: ScreenKey[] = DAY.map((d) => d.screen);
+const DESKS = DAY.map((d) => d.desk);
+const PHONES = DAY.map((d) => d.screen);
 /** How much scrolling one part of the day takes, in window heights. */
 const STEP = 0.9;
+/** The photo of the opening: 16 to 9, the heads of the friends at this part of its height. */
+const SHOT = { ratio: 16 / 9, heads: 0.45 };
+/** Where the same photo stands in the feed on the laptop (desk/feed, 1440 x 900). */
+const POST = { x: 273 / 1440, y: 448.8 / 900, w: 666 / 1440, h: 374.7 / 900 };
+/** From here the first part of the day is on and the camera stands still. */
+const ARRIVED = 0.8;
 
-/* Where the two dots stand at each part (0 is the opening), in % of the stage. On a wide window
-   they travel between the words and the phone, on a phone along the edges: never behind text. */
-type Path = readonly (readonly [number, number])[];
-const SUN: Record<'wide' | 'small', Path> = {
-  wide: [
-    [33, 74],
-    [51, 46],
-    [53, 27],
-    [64, 13],
-    [89, 24],
-    [92, 58],
-    [93, 112],
-  ],
-  small: [
-    [13, 71],
-    [9, 58],
-    [9, 46],
-    [50, 68],
-    [91, 46],
-    [91, 62],
-    [91, 110],
-  ],
-};
-const MOON: Record<'wide' | 'small', Path> = {
-  wide: [
-    [67, 74],
-    [70, 104],
-    [70, 112],
-    [51, 112],
-    [51, 108],
-    [51, 62],
-    [52, 24],
-  ],
-  small: [
-    [87, 71],
-    [91, 104],
-    [50, 112],
-    [9, 112],
-    [9, 108],
-    [9, 72],
-    [9, 48],
-  ],
-};
-const along = (path: Path, u: number): [number, number] => {
-  const i = Math.min(Math.floor(u), path.length - 2);
-  const f = u - i;
-  const k = f * f * (3 - 2 * f);
-  const [a, b] = [path[i]!, path[i + 1]!];
-  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
-};
 const clamp = (n: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, n));
-
-/** The line of a hill as a path in a 1200 x 200 box, from a few waves. */
-const hill = (base: number, waves: readonly (readonly [number, number, number])[]) => {
-  const pts = Array.from({ length: 49 }, (_, i) => {
-    const x = i / 48;
-    const y = waves.reduce((s, [amp, freq, at]) => s + amp * Math.sin(x * freq + at), base);
-    return `${x * 1200} ${y.toFixed(1)}`;
-  });
-  return `M0 200 L${pts.join(' L')} L1200 200Z`;
-};
-const HILLS = [
-  hill(70, [
-    [34, 7, 0.4],
-    [12, 17, 1],
-  ]),
-  hill(84, [
-    [40, 5, 2.4],
-    [9, 14, 0],
-  ]),
-  hill(96, [[46, 3.1, 1.2]]),
-];
-
-export function Hills({ only, className }: { only?: 'far' | 'near'; className?: string }) {
-  return (
-    <div className={cn('sc-hills', className)} aria-hidden>
-      {HILLS.map((d, i) =>
-        only && (only === 'near') !== (i === 2) ? null : (
-          <svg
-            key={i}
-            viewBox="0 0 1200 200"
-            preserveAspectRatio="none"
-            className={`sc-hill sc-hill--${i}`}
-          >
-            <path d={d} />
-          </svg>
-        ),
-      )}
-    </div>
-  );
-}
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** One person of the logo, used for each part of the day: together they link arms. */
 function Person({ gold }: { gold: boolean }) {
@@ -192,63 +124,77 @@ export function OpeningFilm() {
   const t = useT();
   const still = useStill();
   const film = React.useRef<HTMLElement>(null);
-  const phone = React.useRef<HTMLDivElement>(null);
+  const stage = React.useRef<HTMLDivElement>(null);
   const hero = React.useRef<HTMLDivElement>(null);
-  const sun = React.useRef<HTMLSpanElement>(null);
-  const moon = React.useRef<HTMLSpanElement>(null);
+  const shot = React.useRef<HTMLDivElement>(null);
+  const set = React.useRef<HTMLDivElement>(null);
   const words = React.useRef<HTMLOListElement>(null);
   const [act, setAct] = React.useState(0);
 
   React.useEffect(() => {
+    const [el, st, h, sh, dv, ol] = [film, stage, hero, shot, set, words].map((r) => r.current);
+    if (!el || !st || !h || !sh || !dv || !ol) return;
+    const image = sh.firstElementChild as HTMLElement;
     if (still) {
-      for (const r of [phone, hero, sun, moon]) r.current?.removeAttribute('style');
+      for (const x of [h, sh, dv, image]) x.removeAttribute('style');
       setAct(0);
       return;
     }
     let raf = 0;
-    /* Where the opening words end, and the tallest words of the day: the phone keeps below them,
-       in every language and letter size. */
-    let start = 0;
+    /* The photo at the start: as wide as the window, its people under the opening words. */
+    let from = { x: 0, y: 0, w: 1, h: 1 };
+    let to = { x: 0, y: 0, w: 1, h: 1 };
+    let [W, H] = [1, 1];
     const measure = () => {
-      const stage = film.current?.firstElementChild as HTMLElement | null;
-      if (!stage || !hero.current || !words.current) return;
+      [W, H] = [st.clientWidth, st.clientHeight];
       const tallest = Math.max(
-        ...Array.from(words.current.children, (li) => (li as HTMLElement).offsetHeight),
+        ...Array.from(ol.children, (li) => (li.firstElementChild as HTMLElement).offsetHeight),
       );
-      start = Math.max(
-        window.innerHeight * 0.66,
-        hero.current.offsetTop + hero.current.offsetHeight + 28,
-      );
-      stage.style.setProperty('--start', `${start}px`);
-      stage.style.setProperty('--words', `${tallest}px`);
+      st.style.setProperty('--words', `${tallest}px`);
+      const end = h.offsetTop + h.offsetHeight + 18;
+      // Tall enough to reach the floor of the window from under the words.
+      const tall = Math.max(W / SHOT.ratio, (window.innerHeight - end) / (1 - SHOT.heads));
+      from = {
+        w: tall * SHOT.ratio,
+        h: tall,
+        x: (W - tall * SHOT.ratio) / 2,
+        y: Math.max(H - tall, end - SHOT.heads * tall),
+      };
+      sh.style.setProperty('--iw', `${from.w}px`);
+      sh.style.setProperty('--ih', `${from.h}px`);
+      dv.style.transform = 'none';
+      const glass = dv.querySelector('.sc-laptop__glass')!.getBoundingClientRect();
+      const base = st.getBoundingClientRect();
+      to = {
+        x: glass.left - base.left + glass.width * POST.x,
+        y: glass.top - base.top + glass.height * POST.y,
+        w: glass.width * POST.w,
+        h: glass.height * POST.h,
+      };
+      dv.style.transform = '';
     };
     const draw = () => {
       raf = 0;
-      const el = film.current;
-      if (!el) return;
-      const vh = el.firstElementChild!.clientHeight;
       const top = el.getBoundingClientRect().top;
       // Past the end there is nothing left to move.
-      if (-top > el.offsetHeight + vh) return;
-      const u = clamp(-top / (vh * STEP), 0, DAY.length);
-      const small = window.innerWidth < 1024 ? 'small' : 'wide';
-      phone.current?.style.setProperty('--rise', clamp((u - 0.25) / 0.55).toFixed(4));
-      if (hero.current) {
-        const o = clamp(1 - u / 0.28);
-        hero.current.style.opacity = String(o);
-        hero.current.style.visibility = o ? 'visible' : 'hidden';
-      }
-      for (const [ref, path] of [
-        [sun, SUN[small]],
-        [moon, MOON[small]],
-      ] as const) {
-        // They start beside the top of the phone, wherever that is.
-        const low = (start / vh) * 100 + 6;
-        const [x, y] = along([[path[0]![0], low], ...path.slice(1)], u);
-        if (ref.current)
-          ref.current.style.transform = `translate3d(${(x * window.innerWidth) / 100}px, ${(y * vh) / 100}px, 0)`;
-      }
-      setAct(u < 0.62 ? 0 : Math.max(1, Math.round(u)));
+      if (-top > el.offsetHeight + H) return;
+      const u = clamp(-top / (H * STEP), 0, DAY.length);
+      const o = clamp(1 - u / 0.22);
+      h.style.opacity = String(o);
+      h.style.visibility = o ? 'visible' : 'hidden';
+      const raw = clamp(u / ARRIVED);
+      const k = raw * raw * (3 - 2 * raw);
+      const I = {
+        x: mix(from.x, to.x, k),
+        y: mix(from.y, to.y, k),
+        w: mix(from.w, to.w, k),
+        h: mix(from.h, to.h, k),
+      };
+      image.style.transform = `translate3d(${I.x}px, ${I.y}px, 0) scale(${I.w / from.w}, ${I.h / from.h})`;
+      sh.style.visibility = k < 1 ? 'visible' : 'hidden';
+      // The room around the photo appears while the camera moves back.
+      st.style.setProperty('--room', clamp((raw - 0.35) / 0.5).toFixed(3));
+      setAct(u < ARRIVED ? 0 : Math.max(1, Math.round(u)));
     };
     const ask = () => {
       raf ||= requestAnimationFrame(draw);
@@ -257,29 +203,31 @@ export function OpeningFilm() {
       measure();
       ask();
     });
-    sized.observe(hero.current!);
-    for (const li of words.current!.children) sized.observe(li);
+    sized.observe(st);
+    sized.observe(h);
+    for (const li of ol.children) sized.observe(li.firstElementChild!);
     measure();
     draw();
     window.addEventListener('scroll', ask, { passive: true });
-    window.addEventListener('resize', ask);
     return () => {
       sized.disconnect();
       cancelAnimationFrame(raf);
       window.removeEventListener('scroll', ask);
-      window.removeEventListener('resize', ask);
     };
   }, [still]);
 
   const goTo = (i: number) => {
     const el = film.current;
     if (!el) return;
-    const vh = el.firstElementChild!.clientHeight;
     window.scrollTo({
-      top: window.scrollY + el.getBoundingClientRect().top + vh * STEP * i,
+      top:
+        window.scrollY +
+        el.getBoundingClientRect().top +
+        el.firstElementChild!.clientHeight * STEP * i,
       behavior: 'smooth',
     });
   };
+  const now = Math.max(0, act - 1);
 
   return (
     <section
@@ -289,21 +237,37 @@ export function OpeningFilm() {
       className="sc-film"
       style={{ '--parts': DAY.length, '--step': STEP } as React.CSSProperties}
     >
-      <div className="sc-film__stage" data-act={act}>
-        <div className="sc-sky" aria-hidden>
+      <div ref={stage} className="sc-film__stage" data-act={act}>
+        {/* The light of each moment: two dark colours that go with its photo. */}
+        <div className="sc-film__light" aria-hidden>
           {DAY.map((d, i) => (
-            <span key={d.part} className={`sc-sky__${i + 1}`} data-on={act > i || undefined} />
+            <span key={d.part} data-on={i === now || undefined} data-light={d.photo} />
           ))}
-          <span className="sc-sky__stars" />
         </div>
-        <span ref={sun} className="sc-dot sc-dot--sun" aria-hidden>
-          <i />
-        </span>
-        <span ref={moon} className="sc-dot sc-dot--moon" aria-hidden>
-          <i />
-        </span>
-        <Hills only="far" />
-        <Hills only="near" className="sc-hills--near" />
+
+        <div ref={set} className="sc-film__set">
+          <Laptop screens={DESKS} active={now} eager />
+          <Phone screens={PHONES} active={now} eager />
+        </div>
+
+        <div ref={shot} className="sc-film__shot" aria-hidden>
+          <picture>
+            <source
+              media="(max-width: 767px)"
+              srcSet="/site/photos/friends-small.avif?v=1"
+              type="image/avif"
+            />
+            <source srcSet="/site/photos/friends.avif?v=1" type="image/avif" />
+            <img
+              src="/site/photos/friends.webp?v=1"
+              width={1920}
+              height={1080}
+              alt=""
+              fetchPriority="high"
+              draggable={false}
+            />
+          </picture>
+        </div>
 
         <div ref={hero} className="sc-film__hero">
           <p className="sc-film__eyebrow">{t('Welcome to SampConnect')}</p>
@@ -321,10 +285,10 @@ export function OpeningFilm() {
           </h1>
           <p className="sc-film__lead">
             {t(
-              'Messages, calls, people, games, notebooks, books and learning live together in one app. Make one free account and the whole day is yours.',
+              'Messages, calls, people, games, notebooks, books and learning live together in one app, on your computer and your phone.',
             )}
           </p>
-          <div className="mt-7 flex flex-wrap justify-center gap-3">
+          <div className="sc-film__go">
             <SiteLink
               href="/signup"
               film={t('Create your free account')}
@@ -339,12 +303,6 @@ export function OpeningFilm() {
           </div>
         </div>
 
-        <div ref={phone} className="sc-film__phone">
-          <div className="sc-film__rise">
-            <Phone screens={SCREENS_IN_ORDER} active={Math.max(0, act - 1)} eager />
-          </div>
-        </div>
-
         <ol ref={words} className="sc-film__parts">
           {DAY.map((d, i) => (
             <li
@@ -352,12 +310,16 @@ export function OpeningFilm() {
               data-on={act === i + 1 || undefined}
               data-past={act > i + 1 || undefined}
             >
-              <p className="sc-film__part">
-                <d.icon className="size-4" aria-hidden /> {t(d.part)}
-              </p>
-              <h2 className="sc-film__h2">{t(d.title)}</h2>
-              <p className="sc-film__body">{t(d.body)}</p>
+              <div>
+                <p className="sc-film__part">
+                  <d.icon className="size-4" aria-hidden /> {t(d.part)}
+                </p>
+                <h2 className="sc-film__h2">{t(d.title)}</h2>
+                <p className="sc-film__body">{t(d.body)}</p>
+              </div>
+              <Photo name={d.photo} className="sc-film__photo" />
               <div className="sc-film__own">
+                <Laptop screens={[d.desk]} />
                 <Phone screens={[d.screen]} />
               </div>
             </li>

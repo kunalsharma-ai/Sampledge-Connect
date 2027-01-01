@@ -4,17 +4,15 @@ import * as React from 'react';
 import { useInView } from 'motion/react';
 import { ArrowRight } from 'lucide-react';
 import { AnimatedLogo } from '@/components/brand';
-import { Hills } from './film';
 import { SiteLink } from './page-film';
 
-/** The last scene: night, and the two people of the logo find each other again. */
+/** The last scene: friends at sunset, and the two people of the logo find each other again. */
 export function Closing() {
   const t = useT();
   const ref = React.useRef<HTMLDivElement>(null);
   const near = useInView(ref, { once: true, amount: 0.4 });
   return (
     <section ref={ref} className="sc-closing" aria-labelledby="closing-title">
-      <span className="sc-sky__stars" data-on="" aria-hidden />
       <div className="sc-closing__words">
         <div className="mx-auto size-24 sm:size-28">
           {near ? <AnimatedLogo mode="intro" tile={false} className="size-full" /> : null}
@@ -34,7 +32,17 @@ export function Closing() {
           </SiteLink>
         </div>
       </div>
-      <Hills />
+      <picture>
+        <source srcSet="/site/photos/dock.avif?v=1" type="image/avif" />
+        <img
+          src="/site/photos/dock.webp?v=1"
+          width={1920}
+          height={1080}
+          alt=""
+          loading="lazy"
+          decoding="async"
+        />
+      </picture>
     </section>
   );
 }

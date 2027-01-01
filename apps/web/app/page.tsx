@@ -2,7 +2,6 @@ import { preload } from 'react-dom';
 import { CHAT_THEMES, HUB_GAMES, LANGUAGES } from '@sampledge/contracts';
 import { PALETTES } from '@sampledge/design-tokens';
 import { HomePage } from '@/components/site/home-page';
-import { screenSrc } from '@/components/site/screens';
 import './site.css';
 
 export default function Page() {
@@ -11,9 +10,16 @@ export default function Page() {
     type: 'font/woff2',
     crossOrigin: 'anonymous',
   });
-  preload(screenSrc('home', 'avif'), {
+  preload('/site/photos/friends.avif?v=1', {
     as: 'image',
     type: 'image/avif',
+    media: '(min-width: 768px)',
+    fetchPriority: 'high',
+  });
+  preload('/site/photos/friends-small.avif?v=1', {
+    as: 'image',
+    type: 'image/avif',
+    media: '(max-width: 767px)',
     fetchPriority: 'high',
   });
   return (
