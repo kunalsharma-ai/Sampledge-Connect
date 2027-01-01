@@ -237,6 +237,7 @@ const PUBLIC = new Set([
   'GET /v1/game-share/:code', // a result card its owner shared: random 96-bit code, removable (rate limited)
   'GET /v1/avatar-share/:code', // an avatar its owner shared: random 96-bit code, can be closed (rate limited)
   'GET /v1/legal', // the published terms and privacy texts, read before signing up; drafts are MADP's only
+  'GET /v1/site', // what the public website shows anyway: contact details, chat key, words for search
   'GET /v1/guest-link/:token', // meeting guest link token (signed, can be switched off)
   'POST /v1/guest-link/:token/code',
   'POST /v1/guest-link/:token/join',
