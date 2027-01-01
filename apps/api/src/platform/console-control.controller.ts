@@ -15,8 +15,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { PasswordPolicySchema } from '@sampledge/contracts';
+import {
+  CopyProtectionSchema,
+  PasswordPolicySchema,
+  type CopyProtection,
+} from '@sampledge/contracts';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
+import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { copyProtection } from '../system/copy-protection.js';
 import { passwordPolicy } from '../auth/password-policy.js';
 import { parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
@@ -52,6 +58,7 @@ export class ConsoleControlController {
     private readonly operators: PlatformAdmins,
     private readonly audit: PlatformAudit,
     private readonly db: TenantDb,
+    private readonly realtime: RealtimePublisher,
   ) {}
 
   @Post('orgs/:tenantId/terminate')
@@ -295,6 +302,34 @@ export class ConsoleControlController {
       metadata: { before, after: next },
       ip: ip(req),
     });
+    return next;
+  }
+
+  /** Copying limited to messages (docs/copy-protection.md). */
+  @Get('copy-protection')
+  async copyProtection(@Ctx() ctx: TenantContext): Promise<CopyProtection> {
+    await this.operators.assert(ctx, 'orgs.view');
+    return { on: await copyProtection(this.db) };
+  }
+
+  /** Every open app follows at once. */
+  @Put('copy-protection')
+  async setCopyProtection(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    await this.operators.assert(ctx, 'system.manage');
+    const next = parse(CopyProtectionSchema, body);
+    const before = { on: await copyProtection(this.db) };
+    await this.db.platformSettings.updateOne(
+      { _id: 'copy-protection' },
+      { $set: { copyProtection: next.on, updatedAt: new Date(), updatedBy: ctx.userId } },
+      { upsert: true },
+    );
+    await this.audit.record({
+      ctx,
+      action: 'platform.system_copy_protection_changed',
+      metadata: { before, after: next },
+      ip: ip(req),
+    });
+    this.realtime.toEveryone('system:changed', { copyProtection: next.on });
     return next;
   }
 }

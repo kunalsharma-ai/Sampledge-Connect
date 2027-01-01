@@ -17,6 +17,7 @@ import {
   type OrgRules,
   type OrgSecurity,
   type OrgStructure,
+  type CopyProtection,
   type PasswordPolicy,
   type PersonActivity,
   type PreviewStarted,
@@ -259,6 +260,9 @@ export function usePlatformApi() {
       exportAudit: (q: PlatformAuditQuery) =>
         download(`/v1/platform/audit/export?${qs(q)}`, 'console-audit.csv'),
       verifyAudit: () => req<AuditVerification>('GET', '/v1/platform/audit/verify'),
+      copyProtection: () => req<CopyProtection>('GET', '/v1/platform/copy-protection'),
+      setCopyProtection: (c: CopyProtection) =>
+        req<CopyProtection>('PUT', '/v1/platform/copy-protection', c),
       passwordPolicy: () => req<PasswordPolicy>('GET', '/v1/platform/password-policy'),
       setPasswordPolicy: (p: PasswordPolicy) =>
         req<PasswordPolicy>('PUT', '/v1/platform/password-policy', p),

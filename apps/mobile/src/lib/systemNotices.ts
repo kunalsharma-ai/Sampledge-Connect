@@ -36,6 +36,12 @@ export const onMaintenanceRefused = (fn: () => void) => events.on('refused', fn)
 
 const subscribe = (l: () => void) => events.on('change', l);
 export const useNotices = () => useSyncExternalStore(subscribe, getNotices, getNotices);
+/**
+ * Whether page text may be selected and copied (docs/copy-protection.md). Messages and values shown
+ * to be copied (links, keys, codes) always may. Protected until the server says otherwise.
+ */
+const copyOpen = () => notices?.copyProtection === false;
+export const useCopyOpen = () => useSyncExternalStore(subscribe, copyOpen, copyOpen);
 export const useHiddenNotices = () =>
   useSyncExternalStore(
     subscribe,

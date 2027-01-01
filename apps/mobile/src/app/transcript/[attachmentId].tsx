@@ -14,7 +14,7 @@ import { Button } from '../../components/Button';
 import { Chips } from '../../components/Chips';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
-import { Text } from '../../components/Text';
+import { PageText, Text } from '../../components/Text';
 import { changedLines, transcriptBusy, translationOffers } from '../../lib/transcript';
 import { useWorkspace } from '../../state/AppProvider';
 import { useTranscript, useTranscription } from '../../state/useTranscript';
@@ -275,14 +275,12 @@ export default function TranscriptScreen() {
                 <Text variant="meta" tone="subtle" style={styles.time}>
                   {formatClipDuration(s.startMs)}
                 </Text>
-                <Text style={{ flex: 1, minWidth: 0 }} selectable>
-                  {s.text}
-                </Text>
+                <PageText style={{ flex: 1, minWidth: 0 }}>{s.text}</PageText>
               </View>
             ))}
           </View>
         ) : (
-          <Text selectable>{text}</Text>
+          <PageText>{text}</PageText>
         )}
 
         {tr?.outdated && viewDone && !editing ? (

@@ -49,6 +49,7 @@ import { alpha, weights, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { EmptyState } from '../ui/EmptyState';
 import { PressableScale } from '../ui/PressableScale';
+import { useCopyOpen } from '../lib/systemNotices';
 import { useCallChoices } from '../lib/features';
 import { LogoLoader } from '../components/AnimatedLogo';
 
@@ -650,6 +651,7 @@ function Row({
   onCall: (media: 'audio' | 'video') => void;
   onStar?: () => void;
 }) {
+  const copyOpen = useCopyOpen();
   const choices = useCallChoices();
   const { theme } = useTheme();
   const c = theme.colors;
@@ -691,7 +693,7 @@ function Row({
         {x.phone ? (
           <Pressable
             onPress={() => void Linking.openURL(telHref(x.phone!))}
-            onLongPress={() => void Clipboard.setStringAsync(x.phone!)}
+            onLongPress={copyOpen ? () => void Clipboard.setStringAsync(x.phone!) : undefined}
             hitSlop={4}
             accessibilityLabel={`Dial ${contactPhoneText(x.phone)}`}
           >

@@ -429,6 +429,7 @@ export interface PlatformSettingDoc {
     | 'health-alerts'
     | 'engagement'
     | 'maintenance'
+    | 'copy-protection'
     | 'password_policy'
     | 'audit_chain'
     | 'plan-expiry';
@@ -440,6 +441,8 @@ export interface PlatformSettingDoc {
   planExpiry?: Partial<import('@sampledge/contracts').PlanExpiryRules> | null;
   /** maintenance: merged over the defaults on read (docs/maintenance.md). */
   maintenance?: Partial<import('@sampledge/contracts').MaintenanceSettings> | null;
+  /** copy-protection: false once the console switched it off (docs/copy-protection.md). */
+  copyProtection?: boolean;
   /** health-alerts: merged over the defaults on read (docs/monitoring.md → Health alerts). */
   healthAlerts?: Partial<import('@sampledge/contracts').HealthAlertSettings> | null;
   /** engagement: every version of the streak and reward rules (docs/streaks.md → Console). */

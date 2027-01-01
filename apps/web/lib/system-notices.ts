@@ -11,6 +11,7 @@ import {
   type SystemStatus,
 } from '@sampledge/contracts';
 import { MAINTENANCE_EVENT, apiRequest } from './api';
+import { setCopyProtection } from './copy-protection';
 import { useAuth } from './auth';
 import { useEngine, useEngineChange } from './engine';
 
@@ -57,7 +58,10 @@ export function useSystemNotices() {
   const load = React.useCallback(async () => {
     try {
       const token = await getAccessToken();
-      if (token) setData(await apiRequest<SystemNotices>('GET', '/v1/system/notices', { token }));
+      if (!token) return;
+      const n = await apiRequest<SystemNotices>('GET', '/v1/system/notices', { token });
+      setData(n);
+      setCopyProtection(n.copyProtection !== false);
     } catch {
       /* offline: asked again on reconnecting */
     }
@@ -80,6 +84,7 @@ export function useSystemNotices() {
       const { maintenance } = e;
       setData((d) => ({ exempt: false, announcements: [], ...d, maintenance }));
     }
+    if (e.type === 'system' && e.copyProtection !== undefined) setCopyProtection(e.copyProtection);
     soon(() => void load());
   });
 

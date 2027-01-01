@@ -14,7 +14,7 @@ import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { Glass } from '../../components/Glass';
 import { Screen } from '../../components/Screen';
-import { Text } from '../../components/Text';
+import { PageText, Text } from '../../components/Text';
 import { useWorkspace } from '../../state/AppProvider';
 import { useKh, useKhDraft } from '../../state/useKnowledge';
 import { radius, space } from '../../theme/themes';
@@ -91,9 +91,7 @@ function KnowledgeComments() {
                         “{x.quote}”
                       </Text>
                     ) : null}
-                    <Text variant="body" selectable>
-                      {x.text}
-                    </Text>
+                    <PageText variant="body">{x.text}</PageText>
                     <Text variant="meta" tone="subtle">
                       {new Date(x.createdAt).toLocaleString(undefined, {
                         dateStyle: 'medium',

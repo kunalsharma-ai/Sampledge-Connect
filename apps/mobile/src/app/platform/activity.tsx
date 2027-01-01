@@ -13,7 +13,7 @@ import { Glass } from '../../components/Glass';
 import { Empty, netErrorText } from '../../components/NetworkBits';
 import { Pill, shortTime, usePlatformApi, usePlatformLive } from '../../components/PlatformBits';
 import { Screen } from '../../components/Screen';
-import { Text } from '../../components/Text';
+import { PageText, Text } from '../../components/Text';
 import { ACTIVITY_CATEGORY_TEXT } from '../../lib/platform';
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -159,12 +159,12 @@ export default function PlatformActivity() {
                   </Text>
                   {open === e.id ? (
                     <View style={[styles.detail, { backgroundColor: c.surfaceSunken }]}>
-                      <Text variant="meta" tone="muted" selectable>
+                      <PageText variant="meta" tone="muted">
                         Device: {e.userAgent ?? '—'}
-                      </Text>
-                      <Text variant="meta" tone="muted" selectable>
+                      </PageText>
+                      <PageText variant="meta" tone="muted">
                         {JSON.stringify(e.metadata)}
-                      </Text>
+                      </PageText>
                     </View>
                   ) : null}
                 </Glass>

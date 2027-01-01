@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { printPage } from '@/lib/copy-protection';
 import {
   Check,
   Download,
@@ -594,7 +595,7 @@ export function SafetyReportsTab() {
           <Button size="sm" variant="secondary" onClick={() => void get('violations')}>
             <Download className="size-4" /> Violations (CSV)
           </Button>
-          <Button size="sm" variant="secondary" onClick={() => window.print()}>
+          <Button size="sm" variant="secondary" onClick={() => printPage()}>
             <Printer className="size-4" /> Print or PDF
           </Button>
         </span>

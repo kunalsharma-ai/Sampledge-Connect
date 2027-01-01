@@ -48,7 +48,7 @@ import { PeoplePicker } from '../../components/PeoplePicker';
 import { PersonLink } from '../../components/PersonLink';
 import { useMyEntitlements } from '../../components/PlanBits';
 import { Screen } from '../../components/Screen';
-import { Text } from '../../components/Text';
+import { PageText, Text } from '../../components/Text';
 import { exportEvents } from '../../lib/calendarFiles';
 import { shareLink } from '../../lib/shareLink';
 import { useWorkspace } from '../../state/AppProvider';
@@ -437,7 +437,7 @@ function Body({
             </View>
           ) : null}
 
-          {e.description ? <Text selectable>{e.description}</Text> : null}
+          {e.description ? <PageText>{e.description}</PageText> : null}
           <View style={{ gap: space.sm }}>
             {e.location || e.city ? (
               <Fact icon="location-outline">{[e.location, e.city].filter(Boolean).join(', ')}</Fact>
@@ -843,7 +843,7 @@ function Comments({
                 minute: '2-digit',
               })}
             </Text>
-            <Text selectable>{x.text}</Text>
+            <PageText>{x.text}</PageText>
           </View>
           {x.canDelete ? (
             <Pressable

@@ -6,6 +6,7 @@ import { isWorkplace } from '@/lib/workplace';
 import { AppUpdate } from './app-update';
 import { AutoTooltips } from './auto-tooltips';
 import { BrokenImages } from './broken-images';
+import { CopyGuard } from './copy-guard';
 import { ClientErrorReporter } from './error-boundary';
 import { Preferences } from './preferences';
 import { SecurityLayer } from './security/security-layer';
@@ -36,6 +37,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
               </AuthProvider>
               <AutoTooltips />
               <SelectAllManager />
+              <CopyGuard />
               <MotionRest />
               <BrokenImages />
             </ToastProvider>

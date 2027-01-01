@@ -1,5 +1,6 @@
 import { Text as RNText, type TextProps } from 'react-native';
 import { type as typeScale } from '../theme/themes';
+import { useCopyOpen } from '../lib/systemNotices';
 import { useTheme } from '../theme/ThemeProvider';
 
 type Variant = keyof typeof typeScale;
@@ -36,4 +37,12 @@ export function Text({
       style={[typeScale[variant], scaled, { color }, style]}
     />
   );
+}
+
+/**
+ * Text of a page (a note, a transcript, a comment): selectable only while copy protection is off
+ * (docs/copy-protection.md). Values shown to be copied, such as links and keys, use Text selectable.
+ */
+export function PageText(props: Omit<Parameters<typeof Text>[0], 'selectable'>) {
+  return <Text {...props} selectable={useCopyOpen()} />;
 }

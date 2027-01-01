@@ -9,9 +9,11 @@
  *   decorative parts and non-selectable chrome are left out and empty lines are squeezed.
  */
 
+import { MESSAGES, copyProtected, inMessages, mayCopy } from './copy-protection';
+
 /** Where Ctrl+A stops, nearest first. `data-select-scope` marks app panes such as a section. */
 export const SCOPE_SELECTOR =
-  '[role="dialog"], [role="alertdialog"], [role="log"], pre, [data-select-scope]';
+  '[role="dialog"], [role="alertdialog"], [role="log"], [data-messages], pre, [data-select-scope]';
 
 /** Text fields keep the browser's own Select all and copy. */
 export function isEditable(el: Element | null): boolean {
@@ -55,7 +57,7 @@ function visible(el: Element): boolean {
 
 /**
  * The pane Ctrl+A should select. `anchor` is the last thing the person clicked or focused.
- * An open dialog always wins over the page behind it.
+ * An open dialog always wins over the page behind it. With copy protection on, only messages.
  */
 export function findSelectScope(anchor: Element | null, doc: Document = document): Element | null {
   const dialogs = Array.from(doc.querySelectorAll('[role="dialog"], [role="alertdialog"]')).filter(
@@ -63,7 +65,9 @@ export function findSelectScope(anchor: Element | null, doc: Document = document
   );
   const top = dialogs[dialogs.length - 1] ?? null;
   const near = anchor && anchor.isConnected ? anchor.closest(SCOPE_SELECTOR) : null;
-  if (near && visible(near) && (!top || top.contains(near))) return near;
+  const reachable = !!near && visible(near) && (!top || top.contains(near));
+  if (copyProtected()) return reachable && inMessages(near) ? near : null;
+  if (reachable) return near;
   if (top) return top;
   const panes = Array.from(doc.querySelectorAll('[data-select-scope]')).filter(visible);
   if (panes.length) return panes[0]!;
@@ -106,7 +110,8 @@ const INLINE = new Set([
 ]);
 
 /**
- * The text a person can actually see selected in `range`, as tidy plain text. Leaves out
+ * The text a person can actually see selected in `range`, as tidy plain text. Leaves out what
+ * copy protection keeps on the page, and
  * anything not selectable (user-select: none), hidden (display/visibility, sr-only,
  * aria-hidden) or marked data-no-copy. Blocks become lines; table cells are tab-separated.
  */
@@ -132,13 +137,21 @@ export function extractSelectedText(range: Range): string {
       out = true;
     else if (el instanceof win.HTMLElement || el instanceof win.SVGElement) {
       const cs = win.getComputedStyle(el);
-      const us = cs.userSelect || (cs as unknown as { webkitUserSelect?: string }).webkitUserSelect;
-      if (us === 'none' || cs.display === 'none' || cs.visibility === 'hidden') out = true;
+      if (cs.display === 'none' || cs.visibility === 'hidden') out = true;
       else if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'svg'].includes(el.tagName)) out = true;
     }
     if (!out) out = excluded(el.parentElement);
     skip.set(el, out);
     return out;
+  };
+  // The nearest answer wins: messages are selectable inside a page that isn't.
+  const selectable = (el: Element | null): boolean => {
+    for (let cur = el; cur; cur = cur.parentElement) {
+      const cs = win.getComputedStyle(cur);
+      const us = cs.userSelect || (cs as unknown as { webkitUserSelect?: string }).webkitUserSelect;
+      if (us && us !== 'auto') return us !== 'none';
+    }
+    return true;
   };
   const block = (el: Element): Element => {
     const known = blockOf.get(el);
@@ -159,7 +172,7 @@ export function extractSelectedText(range: Range): string {
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     if (!range.intersectsNode(n)) continue;
     const parent = n.parentElement;
-    if (!parent || excluded(parent)) continue;
+    if (!parent || excluded(parent) || !selectable(parent) || !mayCopy(parent)) continue;
     let text = n.nodeValue ?? '';
     if (n === range.endContainer) text = text.slice(0, range.endOffset);
     if (n === range.startContainer) text = text.slice(range.startOffset);

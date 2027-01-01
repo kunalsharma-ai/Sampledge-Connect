@@ -151,6 +151,29 @@ body {
   -webkit-user-select: text;
   user-select: text;
 }
+/* Copy protection (docs/copy-protection.md), on unless <html data-copy-open>: only messages and
+   text fields can be selected, and values shown to be copied (keys, codes, addresses). Book text
+   stays selectable for highlights and notes; copying it is stopped in copy-guard.tsx. */
+html:not([data-copy-open]) body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+html:not([data-copy-open]) :is([role='log'], [data-messages], .lh-book-text) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+html:not([data-copy-open]) :is(pre, pre code, .ProseMirror code, [data-selectable]) {
+  -webkit-user-select: inherit;
+  user-select: inherit;
+}
+/* Ctrl+P and the browser's own Print: an empty sheet. The app's Print buttons set data-printing. */
+@media print {
+  html:not([data-copy-open], [data-printing]) body {
+    display: none !important;
+  }
+}
 /* Ctrl+A on a pane (components/select-all.tsx) leaves its text fields out. Only while that
    selection lasts, and only when no field is being typed in, so editing is never affected. */
 html[data-selecting-all] :is(input, textarea, select) {

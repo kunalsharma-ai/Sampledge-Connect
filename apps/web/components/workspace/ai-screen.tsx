@@ -243,7 +243,11 @@ export function AiScreen({
               pane === 'ask' ? 'flex' : 'hidden',
             )}
           >
-            <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8">
+            <div
+              ref={scroller}
+              className="min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-8"
+              data-messages
+            >
               {turns.length === 0 ? (
                 <div className="mx-auto max-w-xl pt-6 text-center">
                   <motion.span

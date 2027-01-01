@@ -9,7 +9,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { Button } from './Button';
 import { Glass } from './Glass';
 import { Field, SmallButton, Tag } from './NetworkBits';
-import { Text } from './Text';
+import { PageText, Text } from './Text';
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
@@ -63,13 +63,12 @@ export function ReportCard({
             { borderLeftColor: alpha(c.danger, 0.6), backgroundColor: alpha(c.text, 0.05) },
           ]}
         >
-          <Text
+          <PageText
             tone={r.targetState === 'removed' ? 'muted' : undefined}
             style={r.targetState === 'removed' ? { textDecorationLine: 'line-through' } : undefined}
-            selectable
           >
             {r.snapshot}
-          </Text>
+          </PageText>
         </View>
       ) : null}
       {r.subject ? (

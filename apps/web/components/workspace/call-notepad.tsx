@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { useCopyProtected } from '@/lib/copy-protection';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   CircleAlert,
@@ -838,6 +839,7 @@ function LiveTranscriptPanel({
   const live = s?.options.transcript && s.state === 'live';
   const paused = s?.options.transcript && s.state === 'paused';
   const state = live ? 'Live' : paused ? 'Paused' : s?.state === 'consent' ? 'Asking' : 'Off';
+  const copyProtected = useCopyProtected();
   const copy = () =>
     void navigator.clipboard
       ?.writeText(lines.map((l) => `[${formatTimestamp(l.atMs)}] ${l.name}: ${l.text}`).join('\n'))
@@ -898,15 +900,17 @@ function LiveTranscriptPanel({
             </button>
           </>
         ) : null}
-        <button
-          onClick={copy}
-          disabled={!lines.length}
-          className="rounded-md p-1.5 text-white/70 hover:bg-white/10 disabled:opacity-30"
-          aria-label="Copy transcript"
-          title="Copy transcript"
-        >
-          <Copy className="size-3.5" />
-        </button>
+        {copyProtected ? null : (
+          <button
+            onClick={copy}
+            disabled={!lines.length}
+            className="rounded-md p-1.5 text-white/70 hover:bg-white/10 disabled:opacity-30"
+            aria-label="Copy transcript"
+            title="Copy transcript"
+          >
+            <Copy className="size-3.5" />
+          </button>
+        )}
       </div>
       <div className="flex items-center gap-2 px-3 py-1.5">
         <Search className="size-3.5 text-white/40" aria-hidden />
