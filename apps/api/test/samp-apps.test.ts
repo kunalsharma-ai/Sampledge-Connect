@@ -118,7 +118,15 @@ afterAll(async () => {
 describe('Samp apps in the Console', () => {
   it('lists the apps that come with SampConnect, for operators only', async () => {
     const r = await consoleApps('GET');
-    expect(r.body.map((a) => a.key)).toEqual(['sampforce', 'sampcrew', 'sampbidx', 'samptrek']);
+    expect(r.body.map((a) => a.key)).toEqual([
+      'sampforce',
+      'sampcrew',
+      'sampbidx',
+      'samptrek',
+      'samp360diy',
+      'madp',
+      'sampbuzz',
+    ]);
     expect(r.body.every((a) => a.builtIn && !a.removable)).toBe(true);
     const asha = await signIn('sampforce', 'asha', true);
     const body = { key: 'sampdesk', name: 'SampDesk', color: '#0ea5e9' };

@@ -25,6 +25,9 @@ Checked in each app's code on 23 December 2026. None of this has been tried on y
 | Talk2Tax                    | Almost                          | The same, and your email domain must be verified in DNS                                                    |
 | SampCode                    | Almost                          | Its team must add a start link for one click                                                               |
 | SampTrek (SampTrek-E)       | No                              | Open shows SampTrek's own sign-in page until its team adds OpenID Connect sign-in                          |
+| Samp360 DIY                 | No                              | Open shows its own sign-in page until its team adds the SampConnect connection and one-click opening       |
+| MADP                        | No                              | The same. Its card starts for admins only                                                                  |
+| SampBuzz                    | No                              | Open shows its start page until its team adds the connection, its own session and one-click opening        |
 | Any other app               | Depends                         | One click if it supports OpenID Connect (OIDC) and has a start link. SAML is not supported                 |
 
 Start with SampForce and SampBidx, then SampCrew, Talk2Tax and SampCode. Do SampTrek last.
@@ -160,7 +163,7 @@ From then on the app creates each client's SampConnect organization and accounts
 
 **What the full SampConnect shows when an app opens it:** choose it per app with **Features** ([app-layout.md](app-layout.md)).
 
-**MADP** has a card of its own in the same place, with the same kind of code. It opens SampConnect to the members of its panels,
+**MADP team** is for the people who work in MADP, so they open it from My Applications. **MADP** has a second card in the same place, with the same kind of code. It opens SampConnect to the members of its panels,
 not to companies: [panel-network.md](panel-network.md) → Setting it up.
 
 **An app that is not in the list yet:** add it under **Connected apps → Samp apps → Add an app**, with its name, logo, colour and sound ([app-chats.md](app-chats.md) → Adding an app).

@@ -1,6 +1,6 @@
 /**
  * The official logos of the Sampledge apps SampConnect works with (SampForce, SampCrew,
- * SampCode, SampBidx, SampTrek, Talk2Tax). The files are Kunal's official artwork, unchanged:
+ * SampCode, SampBidx, SampTrek, Talk2Tax, Samp360 DIY, MADP, SampBuzz). The files are Kunal's official artwork, unchanged:
  * - web: `/apps/<key>/icon.svg`, `logo-dark.svg`, `logo-light.svg` (animated with CSS inside the
  *   file, still when the device asks for less motion) plus `icon.png`, `logo-dark.png`,
  *   `logo-light.png` for still pictures;
@@ -15,6 +15,9 @@ export const SAMP_APP_KEYS = [
   'sampbidx',
   'samptrek',
   'talk2tax',
+  'samp360diy',
+  'madp',
+  'sampbuzz',
 ] as const;
 export type SampAppKey = (typeof SAMP_APP_KEYS)[number];
 
@@ -24,8 +27,10 @@ export interface SampAppBrand {
   name: string;
   /** The line under the name in the full logo. */
   tagline: string;
-  /** Full logo width ÷ height (both variants are the same size). */
-  logoAspect: number;
+  /** Full logo width ÷ height (both variants are the same size). Null: only a mark was supplied, so its name is written beside it. */
+  logoAspect: number | null;
+  /** A simpler mark was supplied for sizes under 24 px (`icon-small`). */
+  small?: true;
   /** Main colour of the artwork, for glows and accents. */
   glow: string;
 }
@@ -73,17 +78,41 @@ export const SAMP_APP_BRANDS: Record<SampAppKey, SampAppBrand> = {
     logoAspect: 1404 / 384,
     glow: '#0EA5E9',
   },
+  samp360diy: {
+    key: 'samp360diy',
+    name: 'Samp360 DIY',
+    tagline: 'Sample and fieldwork, on autopilot.',
+    logoAspect: 6561 / 1640,
+    glow: '#8B2BEA',
+  },
+  madp: {
+    key: 'madp',
+    name: 'MADP',
+    tagline: 'Master Audience Data Platform.',
+    logoAspect: null,
+    glow: '#7C3AED',
+  },
+  sampbuzz: {
+    key: 'sampbuzz',
+    name: 'SampBuzz',
+    tagline: 'Marketing OS.',
+    logoAspect: 394 / 86,
+    small: true,
+    glow: '#2563EB',
+  },
 };
 
 /**
  * Which Sampledge app a name, id or logo path means, or null. Accepts the many spellings used
  * around the code: `SampForce`, `Samptrek`, `SampTrek-E`, `SampBidX`, `sampledge.sampcode`,
- * `sampforce.calendar`, `/apps/sampcrew.svg`...
+ * `sampforce.calendar`, `/apps/sampcrew.svg`... MADP is four letters that other words can hold, so it must stand alone.
  */
 export function sampAppKey(value: string | null | undefined): SampAppKey | null {
   if (!value) return null;
   const v = value.toLowerCase().replace(/[^a-z0-9]/g, '');
-  for (const k of SAMP_APP_KEYS) if (v.includes(k)) return k;
+  for (const k of SAMP_APP_KEYS) if (k !== 'madp' && v.includes(k)) return k;
+  if (v.startsWith('samp360')) return 'samp360diy';
+  if (/(^|[^a-z0-9])madp([^a-z0-9]|$)/i.test(value)) return 'madp';
   return null;
 }
 
@@ -94,6 +123,8 @@ export function sampAppAssets(key: SampAppKey) {
     icon: `${base}/icon.svg`,
     iconStill: `${base}/icon.png`,
     logo: { dark: `${base}/logo-dark.svg`, light: `${base}/logo-light.svg` },
+    /** The mark for sizes under 24 px, still. Null: the normal one is used. */
+    small: SAMP_APP_BRANDS[key].small ? `${base}/icon-small.svg` : null,
     logoStill: { dark: `${base}/logo-dark.png`, light: `${base}/logo-light.png` },
   };
 }

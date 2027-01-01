@@ -19,6 +19,13 @@ describe('Sampledge app brands', () => {
     expect(sampAppKey('sampledge.sampcode')).toBe('sampcode');
     expect(sampAppKey('/apps/sampcrew.svg')).toBe('sampcrew');
     expect(sampAppKey('Talk2Tax')).toBe('talk2tax');
+    expect(sampAppKey('Samp360 DIY')).toBe('samp360diy');
+    expect(sampAppKey('samp360')).toBe('samp360diy');
+    expect(sampAppKey('/apps/samp360diy/icon.svg')).toBe('samp360diy');
+    expect(sampAppKey('MADP')).toBe('madp');
+    expect(sampAppKey('/apps/madp/icon.svg')).toBe('madp');
+    expect(sampAppKey('SampBuzz')).toBe('sampbuzz');
+    expect(sampAppKey('Nomad Planner')).toBeNull();
     expect(sampAppKey('SampConnect')).toBeNull();
     expect(sampAppKey('Slack')).toBeNull();
     expect(sampAppKey(null)).toBeNull();

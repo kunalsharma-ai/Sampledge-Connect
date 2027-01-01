@@ -52,6 +52,9 @@ const PASTE_AT: Record<string, string> = {
   sampcrew: 'SampCrew Console Admin → Integrations → SampConnect',
   sampbidx: 'SampBidx Console → Feature & Integration Permissions → SampConnect',
   samptrek: 'SampTrek Console → Integrations → SampConnect',
+  samp360diy: 'Samp360 DIY → Integrations → SampConnect',
+  madp: 'MADP → SampConnect → Settings → Team connection',
+  sampbuzz: 'SampBuzz → Console Admin → SampConnect',
 };
 
 /** The code to paste in the app; made here from this page's own API address when the server has none set. */
@@ -209,6 +212,10 @@ function AppCard({
 }) {
   const { toast } = useToast();
   const live = rows.find((p) => !p.revokedAt) ?? null;
+  // MADP has two connections: this one for its own team, and MadpCard for the members of its panels.
+  const team = app.key === 'madp';
+  const title = team ? `${app.name} team` : app.name;
+  const testId = team ? 'madp-team' : app.key;
   const [code, setCode] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const used = !!live?.lastUsedAt;
@@ -248,7 +255,7 @@ function AppCard({
   return (
     <Card
       className="flex flex-col gap-4 overflow-hidden p-0"
-      data-testid={`connected-app-${app.key}`}
+      data-testid={`connected-app-${testId}`}
       data-state={!live ? 'none' : used ? 'connected' : 'waiting'}
     >
       <div
@@ -259,7 +266,7 @@ function AppCard({
           <SampAppLogo app={app.key} size={36} decorative initial />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-lg font-semibold">{app.name}</h2>
+          <h2 className="truncate text-lg font-semibold">{title}</h2>
           <p className="text-meta text-white/85">
             {live
               ? `${live.orgCount} ${live.orgCount === 1 ? 'company' : 'companies'} · ${live.peopleCount} people`
@@ -309,7 +316,9 @@ function AppCard({
         ) : (
           <p className="text-sm text-text-muted">
             {!live
-              ? `Connect ${app.name} once. Its companies and people come here by themselves.`
+              ? team
+                ? 'Connect MADP’s own team once, so they open MADP from My applications. Members of the panels use the other MADP card.'
+                : `Connect ${app.name} once. Its companies and people come here by themselves.`
               : used
                 ? `${app.name} is connected. Last heard from ${when(live.lastUsedAt)}.`
                 : `A code was made. Paste it in ${PASTE_AT[app.key] ?? `${app.name}'s Console`}.`}
@@ -319,7 +328,7 @@ function AppCard({
           <Button
             disabled={!online || busy}
             onClick={() => void make()}
-            data-testid={`connect-${app.key}`}
+            data-testid={`connect-${testId}`}
           >
             <Plug /> {live ? 'New connection code' : 'Connect'}
           </Button>
@@ -336,7 +345,7 @@ function AppCard({
         )}
       </div>
       <details className="border-t border-border px-4 py-3">
-        <summary className="cursor-pointer text-sm font-medium">More for {app.name}</summary>
+        <summary className="cursor-pointer text-sm font-medium">More for {title}</summary>
         <div className="flex flex-col gap-4 pt-3">
           <ClientCopies app={app} copies={copies} online={online} req={req} reload={reload} />
           <PartnerSection product={app.key} rows={rows} online={online} req={req} reload={reload} />
