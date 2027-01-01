@@ -1,6 +1,6 @@
 /**
  * The official logos of the Sampledge apps SampConnect works with (SampForce, SampCrew,
- * SampCode, SampBidx, SampTrek, Talk2Tax, Samp360 DIY, MADP). The files are Kunal's official artwork, unchanged:
+ * SampCode, SampBidx, SampTrek, Talk2Tax, Samp360 DIY, MADP, SampBuzz). The files are Kunal's official artwork, unchanged:
  * - web: `/apps/<key>/icon.svg`, `logo-dark.svg`, `logo-light.svg` (animated with CSS inside the
  *   file, still when the device asks for less motion) plus `icon.png`, `logo-dark.png`,
  *   `logo-light.png` for still pictures;
@@ -17,6 +17,7 @@ export const SAMP_APP_KEYS = [
   'talk2tax',
   'samp360diy',
   'madp',
+  'sampbuzz',
 ] as const;
 export type SampAppKey = (typeof SAMP_APP_KEYS)[number];
 
@@ -28,6 +29,8 @@ export interface SampAppBrand {
   tagline: string;
   /** Full logo width ÷ height (both variants are the same size). Null: only a mark was supplied, so its name is written beside it. */
   logoAspect: number | null;
+  /** A simpler mark was supplied for sizes under 24 px (`icon-small`). */
+  small?: true;
   /** Main colour of the artwork, for glows and accents. */
   glow: string;
 }
@@ -89,6 +92,14 @@ export const SAMP_APP_BRANDS: Record<SampAppKey, SampAppBrand> = {
     logoAspect: null,
     glow: '#7C3AED',
   },
+  sampbuzz: {
+    key: 'sampbuzz',
+    name: 'SampBuzz',
+    tagline: 'Marketing OS.',
+    logoAspect: 394 / 86,
+    small: true,
+    glow: '#2563EB',
+  },
 };
 
 /**
@@ -112,6 +123,8 @@ export function sampAppAssets(key: SampAppKey) {
     icon: `${base}/icon.svg`,
     iconStill: `${base}/icon.png`,
     logo: { dark: `${base}/logo-dark.svg`, light: `${base}/logo-light.svg` },
+    /** The mark for sizes under 24 px, still. Null: the normal one is used. */
+    small: SAMP_APP_BRANDS[key].small ? `${base}/icon-small.svg` : null,
     logoStill: { dark: `${base}/logo-dark.png`, light: `${base}/logo-light.png` },
   };
 }

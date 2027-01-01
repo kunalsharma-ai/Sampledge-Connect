@@ -17,6 +17,7 @@ export type AppGuideKey =
   | 'talk2tax'
   | 'samp360diy'
   | 'madp'
+  | 'sampbuzz'
   | 'other';
 
 /**
@@ -593,6 +594,61 @@ export const APP_GUIDES: AppGuide[] = [
       {
         problem: 'Someone doesn’t see the MADP card',
         fix: 'It starts for admins only. Add the person under Access.',
+      },
+    ],
+    checkedOn: '2027-01-01',
+  },
+  {
+    key: 'sampbuzz',
+    name: 'SampBuzz',
+    support: 'needs_team',
+    summary:
+      'SampBuzz has no password sign-in of its own; it relies on a separate sign-in server. Until its team adds one-click opening, Open goes to its start page.',
+    authType: 'login_page',
+    addressExample: 'https://buzz.mycompany.com',
+    workspace: null,
+    callbackPath: null,
+    startPath: null,
+    loginPath: '/',
+    steps: [
+      'Enter SampBuzz’s web address here. Open then goes to its start page.',
+      'Once its team has added one-click opening: SampConnect Console → Connected apps → SampBuzz → Connect, and paste the code once in SampBuzz. The card then opens signed in by itself, for every company.',
+    ],
+    details: [
+      address('SampBuzz', 'https://buzz.mycompany.com'),
+      {
+        detail: 'A membership in SampBuzz',
+        purpose: 'Only members of a SampBuzz workspace can open it.',
+        from: 'app_admin',
+        where: 'In SampBuzz, under Members. Use each person’s work email.',
+        required: true,
+      },
+      {
+        detail: 'Level and permissions in SampBuzz',
+        purpose: 'What each person may publish, approve and manage.',
+        from: 'app_admin',
+        where: 'Stays in SampBuzz, under Members. SampConnect does not change it.',
+        required: true,
+      },
+      {
+        detail: 'SampConnect connection and one-click opening',
+        purpose: 'Makes Open go straight in.',
+        from: 'app_team',
+        where: 'SampBuzz doesn’t have these yet; see “What the team must build”.',
+        required: false,
+      },
+    ],
+    teamMustBuild: [
+      'The SampConnect connection: a place to paste the connection code, and sending its workspaces and members to SampConnect.',
+      'A normal session of its own, kept on its server. Today it only accepts tokens from a separate sign-in server.',
+      ONE_CLICK_REQUEST,
+    ],
+    account:
+      'With one-click opening: the account SampBuzz itself sent to SampConnect for that person, never a guess from an email. A click never creates an account.',
+    troubleshooting: [
+      {
+        problem: 'Open shows “Sign in” or “sign-in is not configured”',
+        fix: 'That is expected until SampBuzz has one-click opening and is connected in the Console.',
       },
     ],
     checkedOn: '2027-01-01',

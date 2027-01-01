@@ -54,6 +54,7 @@ const PASTE_AT: Record<string, string> = {
   samptrek: 'SampTrek Console → Integrations → SampConnect',
   samp360diy: 'Samp360 DIY → Integrations → SampConnect',
   madp: 'MADP → SampConnect → Settings → Team connection',
+  sampbuzz: 'SampBuzz → Console Admin → SampConnect',
 };
 
 /** The code to paste in the app; made here from this page's own API address when the server has none set. */

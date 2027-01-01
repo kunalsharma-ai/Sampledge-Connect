@@ -174,6 +174,15 @@ export const SEEDED_APPLICATIONS: {
     later: true,
   },
   {
+    seedKey: 'sampbuzz',
+    name: 'SampBuzz',
+    description: 'Marketing, social media & campaigns',
+    category: 'business',
+    logo: '/apps/sampbuzz/icon.svg',
+    authType: 'login_page',
+    later: true,
+  },
+  {
     seedKey: 'sampconnect',
     name: 'SampConnect',
     description: 'Communication & collaboration platform',

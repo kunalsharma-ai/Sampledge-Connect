@@ -286,8 +286,8 @@ function AiArt() {
   );
 }
 
-/** The apps shown to visitors. Samp360 DIY and MADP are for the teams that use them, so they are not advertised here. */
-const SUITE = SAMP_APP_KEYS.filter((k) => k !== 'samp360diy' && k !== 'madp');
+/** The apps shown to visitors. Samp360 DIY, MADP and SampBuzz are for the teams that use them, so they are not advertised here. */
+const SUITE = SAMP_APP_KEYS.filter((k) => !['samp360diy', 'madp', 'sampbuzz'].includes(k));
 
 function SuiteArt() {
   // The six Sampledge apps (official animated logos) orbit SampConnect.

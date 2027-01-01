@@ -24,6 +24,7 @@ describe('Sampledge app brands', () => {
     expect(sampAppKey('/apps/samp360diy/icon.svg')).toBe('samp360diy');
     expect(sampAppKey('MADP')).toBe('madp');
     expect(sampAppKey('/apps/madp/icon.svg')).toBe('madp');
+    expect(sampAppKey('SampBuzz')).toBe('sampbuzz');
     expect(sampAppKey('Nomad Planner')).toBeNull();
     expect(sampAppKey('SampConnect')).toBeNull();
     expect(sampAppKey('Slack')).toBeNull();

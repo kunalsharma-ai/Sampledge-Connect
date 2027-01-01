@@ -1,4 +1,4 @@
-# Progress: Samp360 DIY and MADP in My Applications (branch claude/project-thread-vo1l42)
+# Progress: Samp360 DIY, MADP and SampBuzz in My Applications (branch claude/project-thread-vo1l42)
 
 Done: official animated logos (web SVG, phone WebP, stills), starter entries for new and existing workspaces, Add application guides,
 Console connections (Samp360 DIY, MADP team). Stacked on one-click opening (claude/project-thread-8kobsy). Docs: app-logos.md.

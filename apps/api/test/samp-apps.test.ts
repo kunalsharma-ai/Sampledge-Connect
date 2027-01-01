@@ -125,6 +125,7 @@ describe('Samp apps in the Console', () => {
       'samptrek',
       'samp360diy',
       'madp',
+      'sampbuzz',
     ]);
     expect(r.body.every((a) => a.builtIn && !a.removable)).toBe(true);
     const asha = await signIn('sampforce', 'asha', true);

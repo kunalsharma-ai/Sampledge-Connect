@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 /**
- * The Samp apps people can chat in (docs/app-chats.md → Adding an app). SampForce, SampCrew, SampBidx, SampTrek, Samp360 DIY and MADP come
- * with SampConnect; every other app is added in the SampConnect Console with a name, a logo and a colour, and needs no
+ * The Samp apps people can chat in (docs/app-chats.md → Adding an app). SampForce, SampCrew, SampBidx, SampTrek, Samp360 DIY, MADP and
+ * SampBuzz come with SampConnect; every other app is added in the SampConnect Console with a name, a logo and a colour, and needs no
  * new version of SampConnect. The server, web and phone keep the current list here, so any code can name an app.
  */
 /**
@@ -76,6 +76,13 @@ export const BUILT_IN_PARTNER_APPS: readonly PartnerAppInfo[] = [
     sound: 'app-crystal',
     name: 'MADP',
     colors: ['#1f5fe0', '#6d3fd6'],
+    logo: null,
+  },
+  {
+    key: 'sampbuzz',
+    sound: 'app-spring',
+    name: 'SampBuzz',
+    colors: ['#4f46e5', '#2563eb'],
     logo: null,
   },
 ];

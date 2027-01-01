@@ -35,7 +35,7 @@ Rules:
 - A code works once, for 60 seconds, with that one connection's key. Only its hash is kept. A wrong key spends it.
 - No account in the app: the card says **No account yet** and who to ask. A click never makes an account. If an admin set
   up single sign-on by hand, that keeps working for such a person.
-- Samp360 DIY and MADP are starter entries too. Workspaces from before they came get them once (`later` in
+- Samp360 DIY, MADP and SampBuzz are starter entries too. Workspaces from before they came get them once (`later` in
   `SEEDED_APPLICATIONS`, `ensureLater`); a deleted one stays deleted. MADP starts for admins only. It has two connections: the
   **MADP team** card in the Console for this, and the MADP card for the panels' members
   ([panel-network.md](panel-network.md)).

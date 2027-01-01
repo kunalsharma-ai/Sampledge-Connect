@@ -21,9 +21,12 @@ import { Text } from './Text';
 /**
  * The official Sampledge app logos (Kunal's files, as crisp PNGs: phones can't run the CSS
  * animation inside the SVGs, so the app animates them). `dark` = made for dark backgrounds. `moving` = the supplied
- * animation itself as a picture, shown unless the person asked for less motion.
+ * animation itself as a picture, shown unless the person asked for less motion. `small` = the supplied mark for under 24.
  */
-const FILES: Record<SampAppKey, { icon: number; dark: number; light: number; moving?: number }> = {
+const FILES: Record<
+  SampAppKey,
+  { icon: number; dark: number; light: number; moving?: number; small?: number }
+> = {
   sampforce: {
     icon: require('../../assets/apps/sampforce/icon.png'),
     dark: require('../../assets/apps/sampforce/logo-dark.png'),
@@ -67,11 +70,18 @@ const FILES: Record<SampAppKey, { icon: number; dark: number; light: number; mov
     light: require('../../assets/apps/madp/icon.png'),
     moving: require('../../assets/apps/madp/icon-motion.webp'),
   },
+  sampbuzz: {
+    icon: require('../../assets/apps/sampbuzz/icon.png'),
+    dark: require('../../assets/apps/sampbuzz/logo-dark.png'),
+    light: require('../../assets/apps/sampbuzz/logo-light.png'),
+    moving: require('../../assets/apps/sampbuzz/icon-motion.webp'),
+    small: require('../../assets/apps/sampbuzz/icon-small.png'),
+  },
 };
 
 /**
  * The official, animated logo of a Sampledge app (SampForce, SampCrew, SampCode, SampBidx,
- * SampTrek, Talk2Tax, Samp360 DIY, MADP): pops in when shown, then floats gently with a soft glow in the app's own
+ * SampTrek, Talk2Tax, Samp360 DIY, MADP, SampBuzz): pops in when shown, then floats gently with a soft glow in the app's own
  * colour. Still when the phone or Appearance asks for less motion. Fixed size, so nothing shifts
  * while it loads. Unknown apps render nothing: check with `sampAppKey` when a fallback is needed.
  */
@@ -251,7 +261,9 @@ export function SampAppLogo({
             />
           ) : (
             <Image
-              source={logo ? (dark ? files.dark : files.light) : files.icon}
+              source={
+                logo ? (dark ? files.dark : files.light) : (size < 24 && files.small) || files.icon
+              }
               style={{ width: logo ? width : inner, height: logo ? size : inner }}
               resizeMode="contain"
               fadeDuration={0}

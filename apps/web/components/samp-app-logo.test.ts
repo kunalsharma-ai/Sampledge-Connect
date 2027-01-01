@@ -55,6 +55,13 @@ describe('SampAppLogo', () => {
     );
   });
 
+  it('uses the simpler SampBuzz mark at small sizes', () => {
+    expect(html(h(SampAppLogo, { app: 'sampbuzz', size: 18 }))).toContain('icon-small.svg');
+    const big = html(h(SampAppLogo, { app: 'sampbuzz', size: 40 }));
+    expect(big).toContain('src="/apps/sampbuzz/icon.svg"');
+    expect(big).not.toContain('icon-small');
+  });
+
   it('labels the connect banner', () => {
     expect(html(h(SampConnectLink, { app: 'sampcode', connected: true }))).toContain(
       'aria-label="SampConnect connected to SampCode"',

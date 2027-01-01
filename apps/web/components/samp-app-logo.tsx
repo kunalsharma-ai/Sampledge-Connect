@@ -64,7 +64,7 @@ export interface SampAppLogoProps {
 
 /**
  * The official, animated logo of a Sampledge app (SampForce, SampCrew, SampCode, SampBidx,
- * SampTrek, Talk2Tax, Samp360 DIY, MADP). The SVGs animate themselves and go still when the device asks for less
+ * SampTrek, Talk2Tax, Samp360 DIY, MADP, SampBuzz). The SVGs animate themselves and go still when the device asks for less
  * motion; when the person turned motion off in Appearance the still PNG is shown instead. Its
  * box has a fixed size, so nothing moves around it while it loads. Unknown apps render nothing:
  * check with `sampAppKey` first when a fallback is needed.
@@ -126,10 +126,11 @@ export function SampAppLogo({
     );
   const files = sampAppAssets(key);
   const tone = on ?? (look.dark ? 'dark' : 'light');
-  const isStill = still || look.reduced;
   const logo = variant === 'logo';
+  const small = !logo && size < 24 ? files.small : null;
+  const isStill = still || look.reduced || !!small;
   const animated = logo ? files.logo[tone] : files.icon;
-  const pic = logo ? files.logoStill[tone] : files.iconStill;
+  const pic = small ?? (logo ? files.logoStill[tone] : files.iconStill);
   const width = logo ? Math.round(size * b.logoAspect!) : size;
   const inner = tile ? Math.round(size * 0.9) : size;
   const innerW = logo ? width : inner;
@@ -180,18 +181,20 @@ interface MarkProps {
 /** An app of the list with whatever it has: its uploaded logo, the official one, or its first letter. */
 export function PartnerAppMark({ app, size }: { app: PartnerAppInfo; size: number }) {
   if (app.logo) return <UploadedLogo key={app.logo} app={app} size={size} decorative />;
-  if (sampAppKey(app.key) === app.key)
+  if (sampAppKey(app.key) === app.key) {
+    const files = sampAppAssets(app.key as SampAppKey);
     return (
       <picture className="block" style={{ width: size, height: size }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={sampAppAssets(app.key as SampAppKey).iconStill}
+          src={(size < 24 && files.small) || files.iconStill}
           alt=""
           width={size}
           height={size}
         />
       </picture>
     );
+  }
   return <InitialMark app={app} size={size} decorative />;
 }
 

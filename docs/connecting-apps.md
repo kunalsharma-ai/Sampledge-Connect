@@ -27,6 +27,7 @@ Checked in each app's code on 23 December 2026. None of this has been tried on y
 | SampTrek (SampTrek-E)       | No                              | Open shows SampTrek's own sign-in page until its team adds OpenID Connect sign-in                          |
 | Samp360 DIY                 | No                              | Open shows its own sign-in page until its team adds the SampConnect connection and one-click opening       |
 | MADP                        | No                              | The same. Its card starts for admins only                                                                  |
+| SampBuzz                    | No                              | Open shows its start page until its team adds the connection, its own session and one-click opening        |
 | Any other app               | Depends                         | One click if it supports OpenID Connect (OIDC) and has a start link. SAML is not supported                 |
 
 Start with SampForce and SampBidx, then SampCrew, Talk2Tax and SampCode. Do SampTrek last.
