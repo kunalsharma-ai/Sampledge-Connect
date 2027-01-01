@@ -2,6 +2,7 @@
 import { AvatarNameBadge } from '@/components/avatar/status';
 import { CompanyAppBadges } from '@/components/company-app-badges';
 import * as React from 'react';
+import { useCopyProtected } from '@/lib/copy-protection';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BookUser,
@@ -89,6 +90,7 @@ export function ContactsScreen({
   const calls = useCalls();
   const callsOn = calls.config?.enabled !== false;
   const { openProfile } = useProfileViewer();
+  const copyProtected = useCopyProtected();
   const { toast } = useToast();
   const [filter, setFilter] = React.useState<ContactFilter>('all');
   const [query, setQuery] = React.useState('');
@@ -454,14 +456,18 @@ export function ContactsScreen({
                                 ? undefined
                                 : () => void c.setFavourite(x.userId, !x.favourite)
                             }
-                            onCopy={() => {
-                              if (!x.phone) return;
-                              void navigator.clipboard?.writeText(x.phone);
-                              toast({
-                                title: 'Number copied',
-                                description: contactPhoneText(x.phone),
-                              });
-                            }}
+                            onCopy={
+                              copyProtected
+                                ? undefined
+                                : () => {
+                                    if (!x.phone) return;
+                                    void navigator.clipboard?.writeText(x.phone);
+                                    toast({
+                                      title: 'Number copied',
+                                      description: contactPhoneText(x.phone),
+                                    });
+                                  }
+                            }
                           />
                         </motion.li>
                       ))}

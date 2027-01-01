@@ -13,9 +13,10 @@ import {
   type PlatformMe,
   type SecurityAlert,
 } from '@sampledge/contracts';
-import { Badge, Button, Field, Input, StateView, useToast } from '@sampledge/ui';
+import { Badge, Button, Field, Input, StateView, Switch, useToast } from '@sampledge/ui';
 import { errorText, usePlatformApi, usePlatformChange } from './api';
 import { day, gb, when } from './console';
+import { Row as SettingRow } from './health-alerts';
 import { AlertList } from './org-control';
 
 /**
@@ -272,11 +273,68 @@ export function SignInSecurityTab({
         )}
       </section>
       <PasswordPolicyCard canEdit={online && platformCan(me.role, 'permissions.manage')} />
+      <CopyProtectionCard canEdit={online && platformCan(me.role, 'system.manage')} />
       <p className="text-meta text-text-subtle">
         Sessions, two-step verification and sign-in rules of one organization are under
         Organizations, then its Security &amp; rules tab.
       </p>
     </div>
+  );
+}
+
+/** Copying limited to messages, for everyone (docs/copy-protection.md). */
+function CopyProtectionCard({ canEdit }: { canEdit: boolean }) {
+  const api = usePlatformApi();
+  const { toast } = useToast();
+  const [on, setOn] = React.useState<boolean | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const load = React.useCallback(() => {
+    api.copyProtection().then(
+      (c) => setOn(c.on),
+      (e) => setError(errorText(e)),
+    );
+  }, [api]);
+  React.useEffect(load, [load]);
+  const change = async (next: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setOn((await api.setCopyProtection({ on: next })).on);
+      toast({ title: next ? 'Copy protection is on' : 'Copy protection is off', tone: 'success' });
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section
+      className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-5"
+      data-testid="copy-protection"
+    >
+      <SettingRow
+        label="Copy protection"
+        hint="Only messages can be selected and copied, in every workspace, on web, desktop and phone. Typing and pasting in text fields, and the Copy buttons for links, keys and codes, keep working. It applies at once."
+        control={
+          <Switch
+            checked={!!on}
+            disabled={!canEdit || busy || on === null}
+            label="Copy protection"
+            onChange={(v) => void change(v)}
+          />
+        }
+      />
+      <p className="text-meta text-text-subtle">
+        This discourages copying. It can’t stop screenshots, photos of the screen, or someone who
+        uses a browser’s developer tools.
+      </p>
+      {error ? (
+        <p role="alert" className="text-meta text-danger">
+          {error}
+        </p>
+      ) : null}
+    </section>
   );
 }
 

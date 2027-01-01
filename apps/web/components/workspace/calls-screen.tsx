@@ -570,7 +570,7 @@ function CallRow({
         e.outcome === 'ongoing' && 'bg-success/10',
       )}
     >
-      {/* The name, outcome and time are text: Ctrl+A and copy include them (docs/select-all.md). */}
+      {/* Text to copy only while copy protection is off (docs/copy-protection.md). */}
       <button
         onClick={onOpen}
         data-selectable

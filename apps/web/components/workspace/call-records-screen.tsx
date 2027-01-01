@@ -1,6 +1,7 @@
 'use client';
 import { AnimatedLogo } from '../brand';
 import * as React from 'react';
+import { useCopyProtected } from '@/lib/copy-protection';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -1408,6 +1409,7 @@ function TranscriptPanel({
   onSeek: (ms: number) => void;
   onChanged: (t: CallTranscript) => void;
 }) {
+  const copyProtected = useCopyProtected();
   const api = useCallRecordsApi();
   const { toast } = useToast();
   const [find, setFind] = React.useState('');
@@ -1489,17 +1491,19 @@ function TranscriptPanel({
               />
               Follow
             </label>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                void navigator.clipboard.writeText(transcriptAs(segs, 'txt', r.title));
-                toast({ title: 'Transcript copied' });
-              }}
-              aria-label="Copy transcript"
-            >
-              <Copy />
-            </Button>
+            {copyProtected ? null : (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  void navigator.clipboard.writeText(transcriptAs(segs, 'txt', r.title));
+                  toast({ title: 'Transcript copied' });
+                }}
+                aria-label="Copy transcript"
+              >
+                <Copy />
+              </Button>
+            )}
           </>
         ) : null}
       </div>

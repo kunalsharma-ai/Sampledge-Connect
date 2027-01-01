@@ -18,6 +18,7 @@ import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
+import { copyProtection } from './copy-protection.js';
 import { MaintenanceService } from './maintenance.service.js';
 
 /** Apps hear about an announcement this long before it starts, so it appears on time. */
@@ -46,16 +47,21 @@ export class SystemNoticesService {
   // ── everyone ──────────────────────────────────────────────────────────────
 
   async status(): Promise<SystemStatus> {
-    return { maintenance: await this.maintenance.notice() };
+    const [maintenance, protect] = await Promise.all([
+      this.maintenance.notice(),
+      copyProtection(this.db),
+    ]);
+    return { maintenance, copyProtection: protect };
   }
 
   async mine(ctx: TenantContext): Promise<SystemNotices> {
-    const [maintenance, exempt, announcements] = await Promise.all([
+    const [maintenance, exempt, announcements, protect] = await Promise.all([
       this.maintenance.notice(),
       this.maintenance.exempt(ctx.tenantId),
       this.announcementsFor(ctx),
+      copyProtection(this.db),
     ]);
-    return { maintenance, exempt, announcements };
+    return { maintenance, exempt, announcements, copyProtection: protect };
   }
 
   private async announcementsFor(ctx: TenantContext): Promise<Announcement[]> {

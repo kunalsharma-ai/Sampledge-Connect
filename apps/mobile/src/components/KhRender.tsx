@@ -21,7 +21,7 @@ import {
 import { alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { formatBytes } from './Attachments';
-import { Text } from './Text';
+import { PageText, Text } from './Text';
 import { openAddress } from '../lib/openAddress';
 
 const open = (href: string) => {
@@ -138,21 +138,20 @@ export function KhRender({
     switch (n.type) {
       case 'paragraph':
         return (
-          <Text key={key} variant="body" style={[styles.p, blockStyle(n)]} selectable>
+          <PageText key={key} variant="body" style={[styles.p, blockStyle(n)]}>
             {kids.length ? inline(kids) : ' '}
-          </Text>
+          </PageText>
         );
       case 'heading': {
         const level = Number(n.attrs?.['level'] ?? 2);
         return (
-          <Text
+          <PageText
             key={key}
             style={[styles.h, HEADING[level] ?? HEADING[2], { color: c.text }, blockStyle(n)]}
             accessibilityRole="header"
-            selectable
           >
             {inline(kids)}
-          </Text>
+          </PageText>
         );
       }
       case 'bulletList':
@@ -215,9 +214,9 @@ export function KhRender({
             horizontal
             style={[styles.code, { backgroundColor: c.surfaceSunken, borderColor: c.border }]}
           >
-            <Text style={{ fontFamily: 'monospace', fontSize: 13, color: c.text }} selectable>
+            <PageText style={{ fontFamily: 'monospace', fontSize: 13, color: c.text }}>
               {kids.map((t) => t.text ?? '').join('')}
-            </Text>
+            </PageText>
           </ScrollView>
         );
       case 'horizontalRule':

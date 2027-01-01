@@ -165,7 +165,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'notices', label: 'Maintenance & announcements', needs: 'overview.view' },
   { id: 'config', label: 'Drafts & versions', needs: 'overview.view' },
   { id: 'users', label: 'Users & identity', needs: 'support.view' },
-  { id: 'sign-in-security', label: 'Sign-in security', needs: 'orgs.view' },
+  { id: 'sign-in-security', label: 'Sign-in & copy protection', needs: 'orgs.view' },
   { id: 'activity', label: 'Activity', needs: 'activity.view' },
   { id: 'billing', label: 'Plans & billing', needs: 'billing.manage' },
   { id: 'plan-expiry', label: 'Plan expiry', needs: 'billing.manage' },

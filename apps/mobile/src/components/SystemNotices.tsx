@@ -60,6 +60,14 @@ export function SystemNoticesSync() {
             ...getNotices(),
             maintenance: e.maintenance,
           });
+        if (e.copyProtection !== undefined)
+          setNotices({
+            maintenance: null,
+            exempt: false,
+            announcements: [],
+            ...getNotices(),
+            copyProtection: e.copyProtection,
+          });
         // Not every phone in the same second.
         if (timer) clearTimeout(timer);
         timer = setTimeout(load, Math.random() * SYSTEM_REFETCH_SPREAD_MS);

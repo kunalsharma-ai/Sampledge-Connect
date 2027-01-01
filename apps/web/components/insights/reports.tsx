@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { printPage } from '@/lib/copy-protection';
 import { createPortal } from 'react-dom';
 import {
   Eye,
@@ -292,7 +293,7 @@ export function ReportsSection({
                     if (!preview) await show();
                     // The sheet has to be on the page before the print window opens.
                     await new Promise((r) => setTimeout(r, 120));
-                    window.print();
+                    printPage();
                   })
                 }
               >

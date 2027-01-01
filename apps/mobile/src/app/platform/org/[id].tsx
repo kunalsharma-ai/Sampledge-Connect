@@ -33,7 +33,7 @@ import {
   usePlatformMe,
 } from '../../../components/PlatformBits';
 import { Screen } from '../../../components/Screen';
-import { Text } from '../../../components/Text';
+import { PageText, Text } from '../../../components/Text';
 import { formatBytesShort, orgStateText } from '../../../lib/platform';
 import { space } from '../../../theme/themes';
 import { useTheme } from '../../../theme/ThemeProvider';
@@ -290,10 +290,10 @@ export default function PlatformOrgScreen() {
                 </Text>
                 <Pill text={p.primary ? 'Primary Super Admin' : ORG_ROLE_INFO[p.role].label} />
               </View>
-              <Text variant="meta" tone="muted" selectable>
+              <PageText variant="meta" tone="muted">
                 {p.email}
                 {p.twoStep ? ' · two-step on' : ''}
-              </Text>
+              </PageText>
             </View>
           ))}
         </Section>

@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { printPage } from '@/lib/copy-protection';
 import { Check, CreditCard, MessageCircle, Printer, Undo2 } from 'lucide-react';
 import {
   ORDER_STATUS_LABELS,
@@ -139,7 +140,7 @@ export function OrderPage({ token }: { token: string }) {
             size="sm"
             variant="secondary"
             className="print:hidden"
-            onClick={() => window.print()}
+            onClick={() => printPage()}
           >
             <Printer /> {o.invoiceNumber ? 'Print the invoice' : 'Print'}
           </Button>

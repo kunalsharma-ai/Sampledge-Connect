@@ -3,6 +3,10 @@
 Ctrl+A (⌘A on a Mac) and copying work like WhatsApp and Teams: only real text is highlighted
 and copied, never the app's menus, tabs and buttons.
 
+**While [copy protection](copy-protection.md) is on (the default), Ctrl+A and copying work in
+messages and text fields only.** What is said below about other panes (Calls, Tasks, Settings)
+applies when a Console Admin has switched it off.
+
 ## What a person sees
 
 - **Ctrl+A selects the pane you are in**, not the whole page: an open dialog, the chat
@@ -35,4 +39,5 @@ and copied, never the app's menus, tabs and buttons.
   with `data-selectable` (e.g. a button that holds information worth copying). `data-no-copy`
   leaves an element out of copies while keeping it selectable.
 - The workspace section body is the default pane (`data-select-scope="section"`).
-- e2e: `apps/web/e2e/select-all.spec.ts`. The phone app is not affected.
+- e2e: `apps/web/e2e/select-all.spec.ts`. On the phone only messages can be copied
+  (copy-protection.md).

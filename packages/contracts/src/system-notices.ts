@@ -143,6 +143,8 @@ export function announcementPhase(
 /** GET /v1/system/status, also without signing in. */
 export interface SystemStatus {
   maintenance: MaintenanceNotice | null;
+  /** Copying is limited to messages (docs/copy-protection.md); missing = an older server. */
+  copyProtection?: boolean;
 }
 
 /** GET /v1/system/notices: what this person should see (planned ones up to a day ahead). */
@@ -158,10 +160,18 @@ export interface SystemChangedEvent {
   maintenance?: MaintenanceNotice | null;
   /** Refetch the announcements. */
   announcements?: boolean;
+  /** Set when the console switched copy protection: apply it straight away. */
+  copyProtection?: boolean;
 }
 
 /** Refetch after a random wait of up to this long, so not every device asks at once. */
 export const SYSTEM_REFETCH_SPREAD_MS = 5000;
+
+// ─── copy protection ────────────────────────────────────────────────────────
+
+/** GET and PUT /v1/platform/copy-protection (docs/copy-protection.md). On unless switched off. */
+export const CopyProtectionSchema = z.object({ on: z.boolean() });
+export type CopyProtection = z.infer<typeof CopyProtectionSchema>;
 
 // ─── console ────────────────────────────────────────────────────────────────
 

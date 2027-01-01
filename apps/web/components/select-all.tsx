@@ -11,6 +11,7 @@ import {
   scopeLabel,
   selectionText,
 } from '@/lib/select-all';
+import { copyProtected } from '@/lib/copy-protection';
 
 type Pill =
   | { kind: 'selected'; label: string; words: number; id: number }
@@ -23,6 +24,7 @@ const COPIED_MS = 1800;
  * - Ctrl+A / ⌘A outside a text field selects just the pane you are in, then shows a small
  *   "Selected" pill with Copy and Clear.
  * - Copying outside a text field puts clean text on the clipboard and the pill says "Copied".
+ * With copy protection on (docs/copy-protection.md) both work in messages only.
  * Text fields, the composer and code editors keep the browser's own behaviour.
  */
 export function SelectAllManager() {
@@ -80,8 +82,10 @@ export function SelectAllManager() {
       const target = e.target instanceof Element ? e.target : null;
       if (isEditable(target) || isEditable(document.activeElement)) return;
       const scope = findSelectScope(anchor.current ?? target);
-      if (!scope) return;
+      // Copy protection: outside the messages nothing is selected, not even by the browser.
+      if (!scope && !copyProtected()) return;
       e.preventDefault();
+      if (!scope) return;
       const sel = window.getSelection();
       if (!sel) return;
       sel.removeAllRanges();

@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { printPage } from '@/lib/copy-protection';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Ban,
@@ -267,7 +268,7 @@ export function CalendarScreen({
               <button
                 onClick={() => {
                   setExportOpen(false);
-                  window.print();
+                  printPage();
                 }}
                 className="block w-full rounded-md px-3 py-2 text-left text-label hover:bg-surface-raised"
               >

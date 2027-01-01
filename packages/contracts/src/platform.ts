@@ -491,6 +491,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.admin_primary_transferred': 'Named a new primary Super Admin',
   'platform.system_health_alerts_changed': 'Changed the health alerts',
   'platform.system_maintenance_changed': 'Changed maintenance mode',
+  'platform.system_copy_protection_changed': 'Switched copy protection',
   'platform.system_announcement_created': 'Added an announcement',
   'platform.system_announcement_changed': 'Changed an announcement',
   'platform.system_announcement_deleted': 'Deleted an announcement',

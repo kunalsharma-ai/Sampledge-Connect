@@ -46,7 +46,7 @@ everyone choose a new password next time. A billing problem never blocks it.
 ## Security
 
 Organization, **Security & rules**: alerts, who is signed in where (end one session or all),
-sign-in rules and two-step verification. **Security & compliance, Sign-in security**: alerts of every
+sign-in rules and two-step verification. **Security & compliance, Sign-in & copy protection**: alerts of every
 organization and the password rules for everyone. New rules apply when a password is chosen; nobody
 is signed out. Nobody ever sees a password: a reset ends the sessions and asks for a new one.
 

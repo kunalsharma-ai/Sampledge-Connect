@@ -478,7 +478,7 @@ function TicketView({
           </div>
           <Badge tone={STATUS_TONE[t.status]}>{TICKET_STATUS_LABELS[t.status]}</Badge>
         </div>
-        <ol className="min-h-0 flex-1 space-y-3 overflow-auto p-4">
+        <ol className="min-h-0 flex-1 space-y-3 overflow-auto p-4" data-messages>
           {t.messages.map((m) =>
             m.kind === 'event' ? (
               <li key={m.id} className="text-center text-meta text-text-subtle">

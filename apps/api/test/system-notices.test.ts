@@ -176,6 +176,38 @@ describe('maintenance mode', () => {
   });
 });
 
+describe('copy protection', () => {
+  it('is on by default, switched by system admins only, told at once and recorded', async () => {
+    const on = async () =>
+      (await as<SystemStatus>(null, 'GET', 'system/status')).body.copyProtection;
+    expect(await on()).toBe(true);
+    const put = (who: Session, body: unknown) => as(who, 'PUT', 'platform/copy-protection', body);
+    expect((await put(acme, { on: false })).status).toBe(403);
+    expect((await put(support, { on: false })).status).toBe(403);
+    expect((await put(owner, {})).status).toBe(400);
+    expect(await on()).toBe(true);
+
+    const a = await connect(h, acme.accessToken);
+    try {
+      const heard = new Promise<SystemChangedEvent>((r) => a.once('system:changed', r));
+      expect((await put(owner, { on: false })).body).toEqual({ on: false });
+      expect(await heard).toEqual({ copyProtection: false });
+    } finally {
+      a.close();
+    }
+    expect(await on()).toBe(false);
+    const mine = (await as<SystemNotices>(acme, 'GET', 'system/notices')).body;
+    expect(mine.copyProtection).toBe(false);
+    const log = (await as<PlatformAuditPage>(owner, 'GET', 'platform/audit?area=system')).body;
+    expect(log.items[0]).toMatchObject({
+      action: 'platform.system_copy_protection_changed',
+      metadata: { before: { on: true }, after: { on: false } },
+    });
+    expect((await put(owner, { on: true })).status).toBe(200);
+    expect(await on()).toBe(true);
+  });
+});
+
 describe('announcements', () => {
   it('reach only the people they are for, in their time', async () => {
     await announce({ title: 'All' });
