@@ -545,6 +545,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.permissions_org_changed': 'Changed what people may do in an organization',
   'platform.org_password_reset_forced': 'Forced a password reset',
   'platform.activity_retention_changed': 'Changed how long activity is kept',
+  'platform.site_settings_changed': 'Changed the public website',
   'platform.activity_exported': 'Exported activity',
   'platform.moderation_content_policy': 'Changed the Content Studio rules',
   'platform.moderation_occasion_themes': 'Changed the occasion theme rules',

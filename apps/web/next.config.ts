@@ -13,6 +13,30 @@ const config: NextConfig = {
       }
     : {}),
   poweredByHeader: false,
+  /** Addresses people guess or used before. The Console → Website adds more (proxy.ts). */
+  async redirects() {
+    return Object.entries({
+      '/home': '/',
+      '/index.html': '/',
+      '/faq': '/faqs',
+      '/support': '/help',
+      '/help-center': '/help',
+      '/help-centre': '/help',
+      '/contact-us': '/contact',
+      '/why': '/why-sampconnect',
+      '/games': '/gaming',
+      '/notebook': '/digital-notebook',
+      '/ebooks': '/e-books',
+      '/articles': '/e-books',
+      '/community': '/communities',
+      '/privacy': '/terms#privacy',
+      '/privacy-policy': '/terms#privacy',
+      '/sign-in': '/login',
+      '/signin': '/login',
+      '/sign-up': '/signup',
+      '/create-account': '/signup',
+    }).map(([source, destination]) => ({ source, destination, statusCode: 301 as const }));
+  },
   async headers() {
     return [
       {
@@ -35,6 +59,28 @@ const config: NextConfig = {
         // needs CORS on the images.
         source: '/backgrounds/:path*',
         headers: [{ key: 'Access-Control-Allow-Origin', value: '*' }],
+      },
+      // The app and its personal links are no search results.
+      ...[
+        'app',
+        'console',
+        'activate',
+        'appeal',
+        'oidc',
+        'preview',
+        'embed',
+        'design',
+        'bookings',
+        'connect-app',
+        'open-full',
+      ].map((p) => ({
+        source: `/${p}/:path*`,
+        headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
+      })),
+      {
+        // Pictures of the public pages: asked for with ?v=, which changes with the picture.
+        source: '/site/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=2592000' }],
       },
       {
         // Scan Profile cards: shared on purpose, but not for search engines.

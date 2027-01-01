@@ -10,6 +10,7 @@ import { StorageDefaultsTab } from './storage-console';
 import { GameRewardsTab } from './game-rewards';
 import { EngagementTab } from './engagement';
 import { CalendarTab } from './calendar-tab';
+import { WebsiteTab } from './website-tab';
 import { JourneyTab } from './journey-tab';
 import { CreativeLibraryTab } from './creative-library-tab';
 import { SeasonsTab } from './seasons-tab';
@@ -117,6 +118,7 @@ type Tab =
   | 'calendar'
   | 'journey'
   | 'network'
+  | 'website'
   | 'email'
   | 'integrations'
   | 'partners'
@@ -194,6 +196,7 @@ const TABS: { id: Tab; label: string; needs: PlatformPermission }[] = [
   { id: 'seasons', label: 'Occasion themes', needs: 'content.manage' },
   { id: 'creative', label: 'Creative library', needs: 'content.manage' },
   { id: 'calendar', label: 'Global calendar', needs: 'content.manage' },
+  { id: 'website', label: 'Website', needs: 'integrations.manage' },
   { id: 'email', label: 'Email (SMTP)', needs: 'integrations.manage' },
   { id: 'integrations', label: 'Integrations', needs: 'integrations.manage' },
   { id: 'partners', label: 'Connected apps', needs: 'integrations.manage' },
@@ -303,6 +306,7 @@ const GROUPS: {
     icon: Settings2,
     color: '#0ea5e9',
     tabs: [
+      'website',
       'email',
       'integrations',
       'partners',
@@ -733,6 +737,8 @@ export function PlatformConsole({
               <JourneyTab online={online} />
             ) : current === 'network' ? (
               <NetworkTab online={online} />
+            ) : current === 'website' ? (
+              <WebsiteTab online={online} />
             ) : current === 'calendar' ? (
               <CalendarTab online={online} />
             ) : current === 'integrations' ? (

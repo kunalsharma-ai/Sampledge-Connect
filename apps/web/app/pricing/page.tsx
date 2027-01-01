@@ -1,8 +1,14 @@
-import type { Metadata } from 'next';
 import { PricingPage } from '@/components/public/pricing-page';
+import { SiteExtras } from '@/components/site/site-extras';
+import { pageMetadata } from '@/lib/site/seo';
 
-export const metadata: Metadata = { title: 'Pricing' };
+export const generateMetadata = pageMetadata('/pricing');
 
 export default function Page() {
-  return <PricingPage />;
+  return (
+    <>
+      <PricingPage />
+      <SiteExtras path="/pricing" />
+    </>
+  );
 }

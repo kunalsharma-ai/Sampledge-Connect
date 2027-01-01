@@ -1,0 +1,65 @@
+/* Film between public pages (components/site/page-film.tsx). Transform only. */
+.sc-pagefilm {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sc-pagefilm > i {
+  position: absolute;
+  left: -130vmax;
+  top: -130vmax;
+  width: 260vmax;
+  height: 260vmax;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffd873, #f5b83d 32%, #f5a23d 50%);
+  transform: translate3d(var(--x), var(--y), 0) scale(0);
+  animation: sc-pagefilm-in 0.38s cubic-bezier(0.5, 0, 0.2, 1) forwards;
+}
+@keyframes sc-pagefilm-in {
+  to {
+    transform: translate3d(var(--x), var(--y), 0) scale(1);
+  }
+}
+.sc-pagefilm[data-leaving] > i {
+  animation: sc-pagefilm-out 0.56s cubic-bezier(0.7, 0, 0.25, 1) forwards;
+}
+@keyframes sc-pagefilm-out {
+  from {
+    transform: translate3d(var(--x), var(--y), 0) scale(1);
+  }
+  to {
+    transform: translate3d(var(--lx), var(--ly), 0) scale(0);
+  }
+}
+.sc-pagefilm > p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  font-size: clamp(30px, 6vw, 68px);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: #06281d;
+  opacity: 0;
+  animation: sc-pagefilm-title 0.3s 0.16s ease-out forwards;
+}
+@keyframes sc-pagefilm-title {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sc-pagefilm[data-leaving] > p {
+  animation: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+}

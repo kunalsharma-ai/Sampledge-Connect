@@ -44,8 +44,8 @@ import {
   Workflow,
 } from 'lucide-react';
 import { Button, cn } from '@sampledge/ui';
-import { CountUp } from '@/components/home/dashboard';
 import { AnimatedLogo } from '@/components/brand';
+import { SiteLink } from '@/components/site/page-film';
 import { SignInThemePicker } from '@/components/workspace/appearance/sign-in-theme-picker';
 import { Face, Reveal, SpotCard, useLoopStep } from './motion-bits';
 import { ModeToggle } from './mode-toggle';
@@ -66,90 +66,10 @@ export function SectionHead({
 }) {
   return (
     <Reveal className={cn('max-w-2xl', center && 'mx-auto text-center')}>
-      <p
-        className={cn(
-          'inline-flex items-center gap-2 rounded-full border border-accent/30 bg-accent-soft px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-text',
-        )}
-      >
-        <Sparkles className="size-3.5 text-accent" aria-hidden />
-        {kicker}
-      </p>
-      <h2 className="mt-4 font-display text-[34px] font-extrabold leading-[1.1] tracking-tight text-text sm:text-[44px]">
-        {title}
-      </h2>
+      <p className="text-label font-normal text-accent">{kicker}</p>
+      <h2 className="sc-h2 mt-3">{title}</h2>
       {body ? <p className="mt-4 text-body text-text-muted">{body}</p> : null}
     </Reveal>
-  );
-}
-
-/* ─── Feature ribbon ──────────────────────────────────────────────────────── */
-
-const RIBBON_A = [
-  { icon: MessageCircle, label: 'Chat', c: '#12825C' },
-  { icon: Phone, label: 'Voice calls', c: '#0EA5E9' },
-  { icon: Video, label: 'Video meetings', c: '#8B5CF6' },
-  { icon: MonitorUp, label: 'Screen share with sound', c: '#EC4899' },
-  { icon: FileText, label: 'Recordings and transcripts', c: '#F59E0B' },
-  { icon: CalendarDays, label: 'Calendar and booking links', c: '#14B8A6' },
-  { icon: ListChecks, label: 'Tasks and approvals', c: '#6366F1' },
-  { icon: FolderOpen, label: 'Files', c: '#F97316' },
-  { icon: Bot, label: 'Private AI assistant', c: '#A855F7' },
-  { icon: Bell, label: 'Notifications with sound', c: '#EF4444' },
-  { icon: Languages, label: '37 languages', c: '#22C55E' },
-];
-const RIBBON_B = [
-  { icon: Sparkles, label: 'Status updates', c: '#EC4899' },
-  { icon: Send, label: 'Posts', c: '#0EA5E9' },
-  { icon: Users, label: 'Communities', c: '#12825C' },
-  { icon: Search, label: 'People search', c: '#6366F1' },
-  { icon: Contact, label: 'Contacts', c: '#14B8A6' },
-  { icon: Gamepad2, label: 'Games', c: '#F43F5E' },
-  { icon: Flame, label: 'Streaks and badges', c: '#F97316' },
-  { icon: Gift, label: 'Greeting cards', c: '#F5B83D' },
-  { icon: Cake, label: 'Birthdays', c: '#EC4899' },
-  { icon: QrCode, label: 'Scan Profile QR', c: '#0F6B4F' },
-  { icon: Palette, label: '113 chat themes', c: '#8B5CF6' },
-  { icon: KeyRound, label: 'Single sign-on', c: '#64748B' },
-];
-
-function Ribbon({ items, rev }: { items: typeof RIBBON_A; rev?: boolean }) {
-  const t = useT();
-  const row = (hidden: boolean) =>
-    items.map((it) => (
-      <li
-        key={`${it.label}${hidden ? '-2' : ''}`}
-        aria-hidden={hidden || undefined}
-        className={cn(
-          'me-3 flex shrink-0 items-center gap-2 rounded-full border border-border bg-surface/80 py-1.5 pe-4 ps-1.5 text-label text-text shadow-sm backdrop-blur',
-          hidden && 'sc-marquee-copy',
-        )}
-      >
-        <span
-          className="sc-l-tile3d flex size-7 items-center justify-center rounded-full"
-          style={{ '--tile-a': it.c, '--tile-b': `${it.c}AA` } as React.CSSProperties}
-        >
-          <it.icon className="size-3.5" aria-hidden />
-        </span>
-        {t(it.label)}
-      </li>
-    ));
-  return (
-    <div className={cn('sc-marquee overflow-hidden py-1.5', rev && 'sc-marquee--rev')}>
-      <ul className="sc-marquee__track">
-        {row(false)}
-        {row(true)}
-      </ul>
-    </div>
-  );
-}
-
-export function FeatureRibbon() {
-  const t = useT();
-  return (
-    <section aria-label={t('Everything included')} className="relative py-10">
-      <Ribbon items={RIBBON_A} />
-      <Ribbon items={RIBBON_B} rev />
-    </section>
   );
 }
 
@@ -355,6 +275,11 @@ export function SuiteStrip() {
           ))}
         </div>
       </div>
+      <p className="mt-6 text-center">
+        <SiteLink href="/ecosystem" film={t('Our ecosystem')} className="sc-cta">
+          {t('Explore the ecosystem')} <ArrowRight className="size-5 rtl:rotate-180" aria-hidden />
+        </SiteLink>
+      </p>
     </section>
   );
 }
@@ -506,12 +431,10 @@ const BENTO = [
 export function FeaturesBento() {
   const t = useT();
   return (
-    <section id="features" className="relative mx-auto max-w-7xl scroll-mt-24 px-5 py-24 sm:px-8">
+    <section id="teams" className="relative mx-auto max-w-7xl scroll-mt-24 px-5 py-24 sm:px-8">
       <SectionHead
-        kicker={t('Everything in one place')}
-        title={rich(t('One app for every {conversation}'), {
-          conversation: <span className="sc-l-gradient-text">{t('conversation')}</span>,
-        })}
+        kicker={t('For teams and companies')}
+        title={t('A workspace your company controls')}
         body={t(
           'Chat, calls, meetings, tasks and the Sampledge modules together, for your team and your clients, on servers you control.',
         )}
@@ -643,61 +566,44 @@ export function MakeItYours() {
 
 /* ─── Stats ───────────────────────────────────────────────────────────────── */
 
-const STATS = [
-  {
-    value: 37,
-    label: 'languages, including right-to-left',
-    icon: Languages,
-    a: '#22C55E',
-    b: '#0F6B4F',
-  },
-  {
-    value: 22,
-    label: 'colour palettes, light and dark',
-    icon: Palette,
-    a: '#8B5CF6',
-    b: '#EC4899',
-  },
-  { value: 113, label: 'chat themes', icon: MessageCircle, a: '#0EA5E9', b: '#6366F1' },
-  {
-    value: 43,
-    label: 'original games to play together',
-    icon: Gamepad2,
-    a: '#F43F5E',
-    b: '#F59E0B',
-  },
+/** Counted from the product on the server (app/page.tsx), never typed in by hand. */
+export interface SiteNumbers {
+  games: number;
+  languages: number;
+  themes: number;
+  palettes: number;
+}
+
+const STATS: { key: keyof SiteNumbers; label: string }[] = [
+  { key: 'games', label: 'games to play alone or together' },
+  { key: 'languages', label: 'languages, including right-to-left' },
+  { key: 'themes', label: 'chat themes' },
+  { key: 'palettes', label: 'colour palettes, light and dark' },
 ];
 
-export function StatsBand() {
+export function StatsBand({ numbers }: { numbers: SiteNumbers }) {
   const t = useT();
   return (
-    <section className="relative mx-auto max-w-7xl px-5 py-10 sm:px-8">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <section
+      aria-label={t('SampConnect in numbers')}
+      className="relative mx-auto max-w-7xl px-5 py-6 sm:px-8"
+    >
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-4">
         {STATS.map((s, i) => (
-          <Reveal key={s.label} delay={i * 0.08}>
-            <SpotCard className="flex items-center gap-4 p-5">
-              <span
-                className="sc-l-tile3d sc-l-float flex size-14 shrink-0 items-center justify-center rounded-2xl"
-                style={
-                  {
-                    '--tile-a': s.a,
-                    '--tile-b': s.b,
-                    animationDelay: `${-i}s`,
-                  } as React.CSSProperties
-                }
-              >
-                <s.icon className="size-7" aria-hidden />
-              </span>
-              <div>
-                <p className="font-display text-[34px] font-extrabold leading-none text-text">
-                  <CountUp value={s.value} />
-                </p>
-                <p className="mt-1 text-meta text-text-muted">{t(s.label)}</p>
-              </div>
-            </SpotCard>
-          </Reveal>
+          <div key={s.key} className="flex flex-col-reverse justify-end">
+            <dt className="mt-2 max-w-[22ch] text-label font-normal text-text-muted">
+              {t(s.label)}
+            </dt>
+            <dd>
+              <Reveal delay={i * 0.08}>
+                <span className="block font-display text-[clamp(52px,8vw,104px)] leading-none tracking-tight text-text">
+                  {numbers[s.key]}
+                </span>
+              </Reveal>
+            </dd>
+          </div>
         ))}
-      </div>
+      </dl>
     </section>
   );
 }
@@ -824,53 +730,6 @@ export function SecuritySection() {
           </ul>
         </div>
       </div>
-    </section>
-  );
-}
-
-/* ─── Closing call to action ──────────────────────────────────────────────── */
-
-export function CtaBand() {
-  const t = useT();
-  return (
-    <section className="relative mx-auto max-w-7xl px-5 py-20 sm:px-8">
-      <Reveal>
-        <div className="sc-l-border rounded-[32px] p-[2px]">
-          <div className="relative overflow-hidden rounded-[30px] bg-bg px-6 py-14 text-center sm:px-12">
-            <div className="sc-l-aurora -left-20 -top-20 size-72 bg-accent" aria-hidden />
-            <div
-              className="sc-l-aurora -bottom-24 -right-10 size-80 bg-[#F5B83D]"
-              style={{ animationDelay: '-8s' }}
-              aria-hidden
-            />
-            <div className="relative">
-              <AnimatedLogo mode="celebrate" className="mx-auto size-20" />
-              <h2 className="mx-auto mt-6 max-w-2xl font-display text-[32px] font-extrabold leading-tight tracking-tight text-text sm:text-[44px]">
-                {rich(t('Bring every conversation into {one}'), {
-                  one: <span className="sc-l-gradient-text">{t('one workspace')}</span>,
-                })}
-              </h2>
-              <p className="mx-auto mt-4 max-w-xl text-body text-text-muted">
-                {t(
-                  'Set up your workspace, invite your team and keep talking, even when the network drops.',
-                )}
-              </p>
-              <div className="mt-8 flex flex-wrap justify-center gap-3">
-                <Button asChild size="lg" className="sc-cta-glow">
-                  <Link href="/register">
-                    {t('Create your workspace')} <ArrowRight className="rtl:rotate-180" />
-                  </Link>
-                </Button>
-                <Button asChild size="lg" variant="secondary">
-                  <Link href="/pricing">
-                    <BarChart3 /> {t('See pricing')}
-                  </Link>
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </Reveal>
     </section>
   );
 }

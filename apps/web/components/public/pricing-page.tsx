@@ -4,7 +4,9 @@ import * as React from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { BadgePercent, ChevronDown, Coins, CreditCard, HandCoins, Plus, Users } from 'lucide-react';
 import { cn } from '@sampledge/ui';
-import { CtaBand, SectionHead } from './landing-sections';
+import { Closing } from '@/components/site/closing';
+import '@/app/site.css';
+import { SectionHead } from './landing-sections';
 import { Reveal } from './motion-bits';
 import { PricingSection } from './pricing';
 import { PublicBackdrop } from './public-backdrop';
@@ -114,7 +116,7 @@ export function PricingPage() {
   const t = useT();
   const reduce = useReducedMotion();
   return (
-    <div className="relative min-h-dvh overflow-x-clip bg-bg">
+    <div className="sc-site relative min-h-dvh overflow-x-clip bg-bg">
       <PublicBackdrop />
       <PublicHeader />
       <main className="relative">
@@ -162,7 +164,7 @@ export function PricingPage() {
         </section>
         <PricingSection standalone />
         <Faq />
-        <CtaBand />
+        <Closing />
       </main>
       <PublicFooter />
     </div>

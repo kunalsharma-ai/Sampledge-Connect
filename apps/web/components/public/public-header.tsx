@@ -1,28 +1,35 @@
 'use client';
+import { msg } from '@sampledge/i18n';
 import { useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { ArrowRight, Menu, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, Menu, X } from 'lucide-react';
 import { Button, cn } from '@sampledge/ui';
+import { SiteLink } from '@/components/site/page-film';
+import { FEATURE_PAGES, MAIN_PAGES } from '@/components/site/pages';
 import { Wordmark } from '@/components/brand';
 import { LanguagePicker } from '@/components/language-picker';
 import { SignInThemePicker } from '@/components/workspace/appearance/sign-in-theme-picker';
 import { ModeToggle } from './mode-toggle';
+import '@/app/site-pages.css';
 
 const LINKS = [
-  { href: '/#features', label: 'Features' },
-  { href: '/#make-it-yours', label: 'Themes' },
-  { href: '/#security', label: 'Security' },
-  { href: '/pricing', label: 'Pricing' },
+  { href: '/why-sampconnect', label: msg('Why SampConnect') },
+  { href: '/ecosystem', label: msg('Ecosystem') },
+  { href: '/pricing', label: msg('Pricing') },
+  { href: '/help', label: msg('Help') },
 ];
+/** The panel under "Explore": the parts of the app, then the pages that show all of it. */
+const EXPLORE = [...FEATURE_PAGES, ...MAIN_PAGES.slice(0, 2)];
 
 /**
  * Glass header for the public pages: animated logo, page links, language, light/dark switch,
- * colour theme picker, Sign in and Create workspace. Turns solid once the page scrolls.
+ * colour theme picker, Sign in and Join. Turns solid once the page scrolls, or at once with
+ * `solid` (over a scene with a sky of its own).
  */
-export function PublicHeader() {
+export function PublicHeader({ solid }: { solid?: boolean }) {
   const t = useT();
   const path = usePathname();
   const reduce = useReducedMotion();
@@ -38,9 +45,11 @@ export function PublicHeader() {
     <header
       className={cn(
         'sticky top-0 z-40 transition-[background-color,box-shadow,border-color] duration-300',
-        scrolled
-          ? 'border-b border-border bg-bg/75 shadow-[0_10px_40px_-20px_rgba(0,0,0,.45)] backdrop-blur-xl'
-          : 'border-b border-transparent',
+        solid
+          ? 'border-b border-border bg-bg/95 backdrop-blur-xl'
+          : scrolled
+            ? 'border-b border-border bg-bg/75 shadow-[0_10px_40px_-20px_rgba(0,0,0,.45)] backdrop-blur-xl'
+            : 'border-b border-transparent',
       )}
     >
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-5 py-3.5 sm:px-8">
@@ -51,13 +60,15 @@ export function PublicHeader() {
         >
           <Wordmark animated />
         </Link>
-        <nav aria-label={t('Main')} className="hidden items-center gap-1 lg:flex">
+        <nav aria-label={t('Main')} className="hidden items-center gap-1 xl:flex">
+          <Explore />
           {LINKS.map((l) => {
             const on = l.href === path;
             return (
-              <Link
+              <SiteLink
                 key={l.href}
                 href={l.href}
+                film={t(l.label)}
                 aria-current={on ? 'page' : undefined}
                 className={cn(
                   'sc-navlink relative rounded-full px-3.5 py-2 text-label transition-colors hover:text-text',
@@ -65,7 +76,7 @@ export function PublicHeader() {
                 )}
               >
                 {t(l.label)}
-              </Link>
+              </SiteLink>
             );
           })}
         </nav>
@@ -74,16 +85,18 @@ export function PublicHeader() {
           <ModeToggle />
           <SignInThemePicker className="hidden md:inline-flex" />
           <Button asChild variant="ghost" className="hidden sm:inline-flex">
-            <Link href="/login">{t('Sign in')}</Link>
+            <SiteLink href="/login" film={t('Sign in')}>
+              {t('Sign in')}
+            </SiteLink>
           </Button>
           <Button asChild className="sc-cta-glow hidden sm:inline-flex">
-            <Link href="/register">
-              {t('Create workspace')} <ArrowRight className="rtl:rotate-180" />
-            </Link>
+            <SiteLink href="/signup" film={t('Join SampConnect')}>
+              {t('Join SampConnect')} <ArrowRight className="rtl:rotate-180" />
+            </SiteLink>
           </Button>
           <button
             type="button"
-            className="inline-flex size-9 items-center justify-center rounded-full border border-border bg-surface/80 text-text lg:hidden"
+            className="inline-flex size-9 items-center justify-center rounded-full border border-border bg-surface/80 text-text xl:hidden"
             aria-label={open ? t('Close menu') : t('Open menu')}
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}
@@ -100,18 +113,35 @@ export function PublicHeader() {
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: reduce ? 0 : 0.25 }}
-            className="overflow-hidden border-t border-border bg-bg/95 backdrop-blur-xl lg:hidden"
+            className="max-h-[calc(100dvh-67px)] overflow-y-auto border-t border-border bg-bg xl:hidden"
           >
             <div className="mx-auto grid max-w-7xl gap-1 px-5 py-4">
+              <ul className="grid grid-cols-2 gap-1 border-b border-border pb-3 sm:grid-cols-3">
+                {EXPLORE.map((p) => (
+                  <li key={p.slug}>
+                    <SiteLink
+                      href={`/${p.slug}`}
+                      film={t(p.name)}
+                      aria-current={path === `/${p.slug}` ? 'page' : undefined}
+                      onClick={() => setOpen(false)}
+                      className="flex min-h-11 items-center rounded-lg px-3 py-2 text-label text-text hover:bg-surface-raised"
+                    >
+                      {t(p.name)}
+                    </SiteLink>
+                  </li>
+                ))}
+              </ul>
               {LINKS.map((l) => (
-                <Link
+                <SiteLink
                   key={l.href}
                   href={l.href}
+                  film={t(l.label)}
+                  aria-current={path === l.href ? 'page' : undefined}
                   onClick={() => setOpen(false)}
                   className="rounded-lg px-3 py-2.5 text-body text-text hover:bg-surface-raised"
                 >
                   {t(l.label)}
-                </Link>
+                </SiteLink>
               ))}
               <div className="mt-2 flex flex-wrap items-center gap-2 px-1">
                 <LanguagePicker variant="pill" align="start" />
@@ -119,10 +149,14 @@ export function PublicHeader() {
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <Button asChild variant="secondary">
-                  <Link href="/login">{t('Sign in')}</Link>
+                  <SiteLink href="/login" film={t('Sign in')}>
+                    {t('Sign in')}
+                  </SiteLink>
                 </Button>
                 <Button asChild>
-                  <Link href="/register">{t('Create workspace')}</Link>
+                  <SiteLink href="/signup" film={t('Join SampConnect')}>
+                    {t('Join SampConnect')}
+                  </SiteLink>
                 </Button>
               </div>
             </div>
@@ -130,5 +164,88 @@ export function PublicHeader() {
         ) : null}
       </AnimatePresence>
     </header>
+  );
+}
+
+/** "Explore": a button and the panel it opens. Escape, a press outside or leaving it closes it. */
+function Explore() {
+  const t = useT();
+  const path = usePathname();
+  const [open, setOpen] = React.useState(false);
+  const box = React.useRef<HTMLDivElement>(null);
+  const button = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', key);
+    };
+  }, [open]);
+  return (
+    <div
+      ref={box}
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
+      <button
+        ref={button}
+        type="button"
+        aria-expanded={open}
+        aria-controls="explore-panel"
+        onClick={() => setOpen((o) => !o)}
+        className={cn(
+          'flex items-center gap-1 rounded-full px-3.5 py-2 text-label transition-colors hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          open || EXPLORE.some((p) => path === `/${p.slug}`) ? 'text-text' : 'text-text-muted',
+        )}
+      >
+        {t('Explore')}
+        <ChevronDown
+          className={cn('size-4 transition-transform', open && 'rotate-180')}
+          aria-hidden
+        />
+      </button>
+      <div
+        id="explore-panel"
+        hidden={!open}
+        className="absolute inset-x-0 top-full border-b border-border bg-bg shadow-[0_40px_60px_-40px_rgba(0,0,0,.6)]"
+      >
+        <ul className="mx-auto grid max-w-7xl grid-cols-3 gap-2 px-8 py-6">
+          {EXPLORE.map((p) => (
+            <li key={p.slug}>
+              <SiteLink
+                href={`/${p.slug}`}
+                film={t(p.name)}
+                aria-current={path === `/${p.slug}` ? 'page' : undefined}
+                onClick={() => setOpen(false)}
+                data-page={p.slug}
+                className="flex items-center gap-4 rounded-2xl p-3 hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span
+                  aria-hidden
+                  className="grid size-12 shrink-0 place-items-center rounded-xl bg-[linear-gradient(160deg,var(--p-bg),var(--p-to))] font-display text-h3 text-[var(--p-ink)]"
+                >
+                  {t(p.name)[0]}
+                </span>
+                <span>
+                  <span className="block text-body text-text">{t(p.name)}</span>
+                  <span className="block text-label font-normal text-text-muted">{t(p.line)}</span>
+                </span>
+              </SiteLink>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
   );
 }

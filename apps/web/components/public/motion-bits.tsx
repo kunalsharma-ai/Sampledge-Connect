@@ -31,13 +31,14 @@ export function Reveal({
 
 /**
  * A step counter 0..n-1 that advances every `ms` while `ref` is on screen and loops.
- * With reduced motion it rests on the last step, so every part of the scene is shown.
+ * It starts at 0 as on the server; with reduced motion it then rests on the last step, so every
+ * part of the scene is shown.
  */
 export function useLoopStep(n: number, ms: number, hold = 2) {
   const ref = React.useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { margin: '-40px' });
   const reduce = useReducedMotion();
-  const [step, setStep] = React.useState(reduce ? n - 1 : 0);
+  const [step, setStep] = React.useState(0);
   React.useEffect(() => {
     if (reduce) {
       setStep(n - 1);

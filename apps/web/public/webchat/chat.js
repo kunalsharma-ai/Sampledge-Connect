@@ -200,7 +200,12 @@
         embed
           ? el(
               'button',
-              { type: 'button', 'aria-label': 'Close the chat', onclick: () => show(false) },
+              {
+                type: 'button',
+                class: 'shut',
+                'aria-label': 'Close the chat',
+                onclick: () => show(false),
+              },
               icon(CLOSE),
             )
           : null,
@@ -283,6 +288,8 @@
       : 0;
     ui.count.hidden = open || !fresh;
     ui.count.textContent = fresh > 9 ? '9+' : String(fresh);
+    // Only SampConnect's own website hears how many, for the dot on its support button.
+    if (embed) window.parent.postMessage({ type: 'webchat:fresh', fresh: open ? 0 : fresh }, location.origin); // prettier-ignore
     ui.launch.setAttribute(
       'aria-label',
       `Open the chat with ${cfg.businessName}${fresh ? `, ${fresh} new` : ''}`,
@@ -575,7 +582,10 @@
     }
     if (!embed || e.source !== window.parent) return;
     if (m.type === 'webchat:page' && typeof m.page === 'string') page = m.page.slice(0, 500);
-    if (m.type === 'webchat:full') document.body.classList.toggle('full', !!m.full);
+    if (m.type === 'webchat:full') {
+      document.body.classList.toggle('full', !!m.full);
+      document.body.classList.toggle('bare', !!m.bare); // the page around has its own close button
+    }
     if (m.type === 'webchat:open' && ui) show(!!m.open);
   });
 

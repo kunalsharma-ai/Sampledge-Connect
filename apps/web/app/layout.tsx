@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { themeInitScript } from '@sampledge/ui';
 import { Providers } from '@/components/providers';
+import { PageFilm } from '@/components/site/page-film';
 import { languageInitScript } from '@/lib/language-init';
 import './globals.css';
 
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="antialiased">
         <Providers>{children}</Providers>
+        <PageFilm />
       </body>
     </html>
   );

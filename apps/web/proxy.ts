@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import type { SiteLive } from '@sampledge/contracts';
 import { csp, launchCsp } from './csp';
 
 /**
@@ -43,6 +44,54 @@ async function ancestors(maxAge = TTL_MS): Promise<string> {
   pending ??= load().finally(() => (pending = null));
   return pending;
 }
+
+/**
+ * The public website's own settings (docs/public-site.md → Settings): old addresses that lead to new
+ * ones, and whether Google may count visitors. Kept a minute, with the last good answer.
+ */
+interface SiteRules {
+  redirects: Map<string, string>;
+  measured: boolean;
+}
+let site: { at: number; value: SiteRules } = {
+  at: 0,
+  value: { redirects: new Map(), measured: false },
+};
+let asking: Promise<SiteRules> | null = null;
+async function loadSite(): Promise<SiteRules> {
+  let value = site.value;
+  try {
+    const res = await fetch(`${INTERNAL_API}/v1/site`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(1500),
+    });
+    if (res.ok) {
+      const { settings } = (await res.json()) as SiteLive;
+      value = {
+        redirects: new Map(settings.seo.redirects.map((r) => [r.from, r.to])),
+        measured: !!(settings.seo.ga4 || settings.seo.gtm),
+      };
+    }
+  } catch {
+    // Keep the last good answer.
+  }
+  site = { at: Date.now(), value };
+  return value;
+}
+async function siteRules(): Promise<SiteRules> {
+  if (Date.now() - site.at < TTL_MS) return site.value;
+  asking ??= loadSite().finally(() => (asking = null));
+  // With an answer in hand nobody waits for the next one.
+  return site.at ? site.value : asking;
+}
+/** Addresses of the app itself. Everything else is the public website. */
+const IN_APP = /^\/(app|console|oidc|w|join|g|p|b|c|n|e|share|embed|preview|play)(\/|$)/;
+/** Only what Google Analytics and Tag Manager need, and only once the Console has an id for them. */
+const measuredCsp = (policy: string) =>
+  policy
+    .replace("script-src 'self'", "script-src 'self' https://www.googletagmanager.com")
+    .replace("img-src 'self'", "img-src 'self' https://www.googletagmanager.com https://*.google-analytics.com") // prettier-ignore
+    .replace("connect-src 'self'", "connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com"); // prettier-ignore
 
 const NEVER_FRAMED =
   /^\/(console|oidc|login|forgot-password|reset-password|activate|register|signup|w\/[^/]+\/connect)(\/|$)/;
@@ -136,6 +185,13 @@ export async function proxy(request: NextRequest) {
     res.headers.set('Cache-Control', 'private, no-cache');
     return res;
   }
+  const rules = IN_APP.test(pathname) ? null : await siteRules();
+  const moved = rules?.redirects.get(pathname.replace(/(.)\/+$/, '$1'));
+  if (moved) {
+    // Relative on purpose: behind the gateway this server does not know its public address.
+    const q = moved.includes('?') ? '' : request.nextUrl.search;
+    return new NextResponse(null, { status: 301, headers: { Location: moved + q } });
+  }
   const never = NEVER_FRAMED.test(request.nextUrl.pathname);
   let value = never ? "'none'" : await ancestors();
   const parent = never ? null : framedBy(request);
@@ -145,7 +201,8 @@ export async function proxy(request: NextRequest) {
   }
   const res = NextResponse.next();
   // This header replaces next.config's, so it carries the whole policy.
-  const base = request.nextUrl.pathname === '/oidc/launch' ? launchCsp : csp;
+  const plain = request.nextUrl.pathname === '/oidc/launch' ? launchCsp : csp;
+  const base = rules?.measured ? measuredCsp(plain) : plain;
   res.headers.set(
     'Content-Security-Policy',
     base.replace("frame-ancestors 'none'", `frame-ancestors ${value}`),

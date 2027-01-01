@@ -215,6 +215,35 @@ for (const theme of THEMES) {
       await audit(page, 'forgot password');
     });
 
+    test('pages about the app', async ({ page }) => {
+      test.setTimeout(240_000);
+      for (const slug of [
+        'discover',
+        'features',
+        'communication',
+        'networking',
+        'communities',
+        'gaming',
+        'digital-notebook',
+        'e-books',
+        'learning',
+        'why-sampconnect',
+        'ecosystem',
+        'help',
+        'faqs',
+        'contact',
+        'safety',
+      ]) {
+        // prettier-ignore
+        await page.goto(`/${slug}`);
+        await revealAll(page);
+        await audit(page, slug);
+      }
+      await page.getByRole('button', { name: 'Support', exact: true }).click();
+      await expect(page.getByTestId('support-panel')).toBeVisible();
+      await audit(page, 'support panel');
+    });
+
     test('workspace screens', async ({ page }) => {
       // Phone size opens every module through the More sheet and audits it too.
       test.setTimeout(480_000);
