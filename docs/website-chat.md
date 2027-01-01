@@ -48,3 +48,9 @@ hour, plus the workspace's daily number of new chats from the Console.
 - API: `/v1/webchat/:key…` (public), `/v1/business/webchat` (settings),
   `apps/api/src/business/support/webchat.service.ts`. Inbox channel `website`.
 - Web: `components/business/webchat-screen.tsx`. Phone: `app/business/webchat.tsx` (on, off, sharing).
+
+## On our own website
+
+The public SampConnect website shows a Website Chat inside its own support panel, with the same frame
+([public site](public-site.md#support)). On our own address the chat also says how many answers are
+new (`webchat:fresh`), and `webchat:full` with `bare` hides its close button.

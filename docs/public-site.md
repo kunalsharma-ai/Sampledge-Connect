@@ -2,7 +2,8 @@
 
 The pages people see before signing in: `/` (landing), the pages about the app (`/discover`,
 `/features`, `/communication`, `/networking`, `/communities`, `/gaming`, `/digital-notebook`,
-`/e-books`, `/learning`, `/why-sampconnect`, `/ecosystem`), `/pricing`, `/terms`, and the sign-in
+`/e-books`, `/learning`, `/why-sampconnect`, `/ecosystem`), the help pages (`/help`, `/faqs`,
+`/contact`, `/safety`), `/pricing`, `/terms`, and the sign-in
 pages (`/login`, `/register`, `/signup`, `/forgot-password`, `/reset-password`).
 
 ## Where things live
@@ -53,9 +54,9 @@ pages (`/login`, `/register`, `/signup`, `/forgot-password`, `/reset-password`).
   never give a person in a photo a name, a quote or a review.
 - A feature is named on the site only when a person can use it today. Say "in beta" where the app
   does. Numbers are counted from the code, never typed.
-- SEO is part of building, not a job for later: every new page, section or text follows the same
-  standards at once (one H1, headings in order, a title and description of its own, a clean
-  address, links that say where they go, a description for every picture).
+- Treat SEO as a core part of website development, not a post-development activity. Every new page,
+  section, service, product, blog, landing page or content update must follow the established SEO
+  standards automatically. The standards are under [Search engines](#search-engines).
 - Copy must match what the product does. Plans, prices, trials and seat limits come only
   from the published plans; the middle card is highlighted visually with no "most popular"
   claim.
@@ -66,6 +67,78 @@ pages (`/login`, `/register`, `/signup`, `/forgot-password`, `/reset-password`).
 - All text goes through `t()`. Labels kept in tables are listed in
   `packages/i18n/dynamic-keys.json`; translations follow in the i18n batches.
 - Sign-in, sign-up and closed sign-up logic is unchanged; only presentation lives here.
+
+## Website settings
+
+Console → Platform configuration → Website (`components/platform/website-tab.tsx`,
+`GET/PUT /v1/platform/site`, permission `integrations.manage`, in the audit log). The public pages
+read `GET /v1/site` through `lib/site/settings.ts` and are made again at most a minute after a
+change. Nothing invented stands in for an empty field: no email, no link, no chat.
+
+| Part                    | What it changes                                                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Support                 | the chat, the support page for requests, when you answer                                                                                          |
+| Contact details         | `/contact` and the company in the structured data                                                                                                 |
+| Product links           | `/ecosystem`; a product without an address is shown without a link                                                                                |
+| Search engines: pages   | title, description, keywords, shared title, text and picture description, original address (canonical), hidden from search, extra structured data |
+| Search engines: website | the official address, Search Console, Bing, Analytics, Tag Manager                                                                                |
+| Redirects               | 301 from an old address to a new one; app addresses can't be taken                                                                                |
+
+## Support
+
+The button in the corner (`components/site/support.tsx`, panel in `support-panel.tsx`) is on every
+public page. `openSupport('chat')` opens it from anywhere. It offers the answers of the app's own
+help (`HELP_FAQS`, [Help Centre](help-center.md)), then people:
+
+- **Chat** is the [Website Chat](website-chat.md) of the support team's own workspace. The team
+  answers in its Business Inbox (assign, notes, hand on, close). Conversations are kept, an
+  answer shows a number on the button. "Somebody is here now" is the real presence of the team.
+- **Requests** and problem reports become tickets on the team's support page
+  ([Tickets](support-tickets.md)), and the visitor gets a page to follow them.
+
+To set it up once: make a workspace for the support team and turn Business on; Business → Website
+Chat → add this website, leave the chatbot empty and write a subtitle that is true (the first one
+promises an answer within minutes); Business → Tickets & Help → turn the support page on and add
+categories; then put the chat key and the page's address in Console → Website → Support. Until
+then the panel shows answers and the contact page only.
+
+## Search engines
+
+`lib/site/seo-pages.ts` lists every public page with its title, description, kind, share picture and
+parent. `lib/site/seo.ts` makes the head (`pageMetadata`), the structured data (`graphOf`) and uses
+what the Console says instead where it is set. `<SiteExtras path>` adds the data, the support button
+and measuring. `app/sitemap.ts` and `app/robots.ts` follow the same list.
+
+A new public page:
+
+1. Add it to `components/site/pages.ts` (pages about the app, help pages) or to `seo-pages.ts`, with
+   a title of its own (up to 65 letters with the name) and a description (90 to 165).
+2. Use `SitePageFrame`, or call `pageMetadata('/path')` and put `<SiteExtras path="/path" />`.
+3. One H1, headings in order, links that say where they go, a description for every picture that
+   tells something.
+4. Take its picture: `node scripts/site-share-pictures.mjs <page>`.
+5. Link to it from the menu, the footer or a page that is near in meaning.
+
+`lib/site/seo-pages.test.ts` fails when a page is missing, two pages share a title or description, a
+length is wrong, a picture is missing, or the data claims something the page does not show.
+
+- Structured data: Organization, WebSite, WebPage (FAQPage on `/faqs`, ContactPage on `/contact`),
+  SoftwareApplication on `/` and `/discover`, BreadcrumbList. The Console refuses ratings and
+  reviews in extra data. Google shows no FAQ box for a site like this one; the data only helps to
+  understand the page.
+- Languages change on the same address, so there is no hreflang. It needs an address per language.
+- Personal links and the app itself say `noindex` (`next.config.ts`). `robots.txt` leaves them open,
+  because a crawler has to read the page to see that.
+- Old names (`/faq`, `/about`, …) go to the new page with 301 (`next.config.ts`); the Console adds
+  more (`proxy.ts`). Unknown addresses answer 404 with a page that helps on.
+- The image is built where nobody knows the Console. `instrumentation.ts` asks for every page once
+  after a start, so that visitors and crawlers get the real address, chat and words.
+
+## Measuring
+
+Analytics or Tag Manager load only when an id is in the Console and the visitor said yes
+(`components/site/measure.tsx`). Until then nothing from Google is asked for, and the security
+header does not allow it. Inside the app it is never allowed.
 
 ## Motion
 
