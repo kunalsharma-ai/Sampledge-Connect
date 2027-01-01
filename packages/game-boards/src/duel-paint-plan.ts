@@ -39,7 +39,7 @@ const coin = (c: Ctx, x: number, y: number, r: number) => {
 };
 /** A small dark plate with words on it. */
 const plate = (c: Ctx, t: string, x: number, y: number, size: number, color = '#fff') => {
-  c.font = `500 ${size}px Poppins, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  c.font = `500 ${size}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
   const w = c.measureText(t).width + size * 1.1;
   c.fillStyle = 'rgba(15,23,42,.82)';
   round(c, x - w / 2, y - size * 0.98, w, size * 1.42, size * 0.6);

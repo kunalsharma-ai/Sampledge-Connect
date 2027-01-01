@@ -37,7 +37,7 @@ export function FontTab({
           onClick={() => pick(DEFAULT_APP_FONT)}
           data-testid="font-reset"
         >
-          <RotateCcw className="size-4" aria-hidden /> Back to Poppins
+          <RotateCcw className="size-4" aria-hidden /> Back to the device font
         </Button>
       }
     >

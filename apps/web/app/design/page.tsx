@@ -76,7 +76,7 @@ export default function DesignPage() {
 
       <Section title="Typography">
         <Card className="space-y-3 p-6">
-          <p className="font-display text-display text-text">Display · Poppins</p>
+          <p className="font-display text-display text-text">Display · the device's own font</p>
           <p className="font-display text-h1 text-text">Heading one</p>
           <p className="text-h2 text-text">Heading two</p>
           <p className="text-body text-text-muted">

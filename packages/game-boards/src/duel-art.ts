@@ -253,7 +253,7 @@ export const face = (c: Ctx, skin: string, sore = false) => {
 // ---------------------------------------------------------------- over the picture
 
 export const text = (c: Ctx, t: string, x: number, y: number, size: number, color = '#fff', align: CanvasTextAlign = 'center', line = true) => {
-  c.font = `500 ${size}px Poppins, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  c.font = `500 ${size}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
   c.textAlign = align;
   c.lineJoin = 'round';
   if (line) {

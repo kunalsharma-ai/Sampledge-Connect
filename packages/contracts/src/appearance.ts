@@ -159,7 +159,7 @@ export const DEFAULT_APPEARANCE: Appearance = { palette: 'sapphire', mode: 'dark
 export const APPEARANCE_DEFAULTS = {
   density: 'comfortable',
   fontSize: 'medium',
-  font: 'poppins',
+  font: 'device',
   bubbleStyle: 'classic',
   corners: 'standard',
   motion: 'system',

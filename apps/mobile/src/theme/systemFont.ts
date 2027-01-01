@@ -1,7 +1,8 @@
 import { Platform } from 'react-native';
 
-/** The app's font by name, for SVG text (other text only sets a weight, see ui/reactNative.js). */
+/** The phone's own font by name, for SVG text (other text only sets a weight). */
 export const SYSTEM_FONT = Platform.select({
-  web: 'Poppins-Medium, system-ui, -apple-system, Roboto, sans-serif',
-  default: 'Poppins-Medium',
+  ios: 'System',
+  web: 'system-ui, -apple-system, Roboto, sans-serif',
+  default: 'sans-serif',
 });

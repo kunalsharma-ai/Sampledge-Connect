@@ -31,16 +31,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <script dangerouslySetInnerHTML={{ __html: languageInitScript }} />
-        {['latin-400', 'latin-500'].map((f) => (
-          <link
-            key={f}
-            rel="preload"
-            as="font"
-            type="font/woff2"
-            crossOrigin="anonymous"
-            href={`/fonts/app/poppins/${f}.woff2`}
-          />
-        ))}
         {/* With your cookie, so the installed desktop app gets your icon (lib/app-icon.ts). */}
         <link rel="manifest" href="/manifest.webmanifest" crossOrigin="use-credentials" />
       </head>

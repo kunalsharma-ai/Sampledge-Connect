@@ -60,17 +60,19 @@ The web applies these without a reload as attributes on `<html>` (`data-density`
 
 ## The font
 
-Everything is in **Poppins**, and nothing looks bold: 500 is the heaviest weight, also where a style asks for more. Settings
-→ Appearance → Font offers 65 fonts (`appearance.font`; empty is Poppins, `device` is the device's own), in the full app, in
-the panels and on the phone. Only the picked font is downloaded, from our own server, never from another site.
+Everything is in the **device's own font** (San Francisco on Apple, Segoe UI on Windows, Roboto on Android; Kunal,
+1 January 2027), and nothing looks bold: 500 is the heaviest weight, also where a style asks for more. Segoe UI has no
+500, so on Windows headings differ by size alone. Settings → Appearance → Font offers 65 fonts (`appearance.font`; empty
+or `device` is the device's own), in the full app, in the panels and on the phone. Only the picked font is downloaded,
+from our own server, never from another site.
 
 - **The list** is `APP_FONTS` in contracts. To add a font, add its name to `scripts/app-fonts.py` and run it: it makes the
   files in `apps/web/public/fonts/app` and the list. Fonts with small letters get a `scale`, so that every font looks
   equally large. All have the SIL Open Font License.
-- **Web:** `--sc-app-font` on `<html>` goes in front of Poppins (`applyPrefsToDocument`, and before the first paint
-  `themeInitScript`). Poppins itself is in `app/fonts.css`; its 500 file also answers for every heavier weight, so a browser
-  never thickens the letters itself. Tailwind's `font-semibold` to `font-black` are all 500.
-- **Phone:** Poppins is inside the app (`assets/fonts`, a new native build). `ui/reactNative.js` stands in for
+- **Web:** `--sc-app-font` on `<html>` goes in front of the device's font (`applyPrefsToDocument`, and before the first
+  paint `themeInitScript`). A picked font's 500 file also answers for every heavier weight, so a browser never thickens
+  the letters itself. Tailwind's `font-semibold` to `font-black` are all 500.
+- **Phone:** Poppins is also inside the app (`assets/fonts`), for who picks it. `ui/reactNative.js` stands in for
   `react-native` everywhere (metro.config.js) and gives every `Text` and `TextInput` the family for its weight, so screens
   only set a weight and never a family. Another font comes from the workspace's site, and the app stays in what it has until
   the font is there.

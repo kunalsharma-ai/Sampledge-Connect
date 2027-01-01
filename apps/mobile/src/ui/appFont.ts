@@ -3,8 +3,8 @@ import * as Font from 'expo-font';
 import { Platform } from 'react-native';
 
 /**
- * The font of the app on this phone (docs/appearance.md → The font). Poppins comes with the app;
- * another one is downloaded from the workspace's own site the first time and kept by the phone.
+ * The font of the app on this phone (docs/appearance.md → The font). It starts
+ * with the phone's own. Poppins comes with the app; another one is downloaded from the workspace's own site the first time and kept by the phone.
  * ui/reactNative.js draws every text with it.
  */
 export interface Letters {
@@ -16,7 +16,7 @@ export interface Letters {
 export const POPPINS: Letters = { regular: 'Poppins-Regular', medium: 'Poppins-Medium', scale: 1 };
 const DEVICE: Letters = { regular: null, medium: null, scale: 1 };
 
-let now = POPPINS;
+let now = DEVICE;
 let wanted = DEFAULT_APP_FONT;
 const listeners = new Set<() => void>();
 const show = (l: Letters) => {
@@ -30,19 +30,13 @@ export function onLetters(f: () => void) {
   return () => void listeners.delete(f);
 }
 
-// A phone has Poppins in the app itself; the web preview fetches it.
-if (Platform.OS === 'web' && typeof document !== 'undefined')
-  void Font.loadAsync({
-    'Poppins-Regular': require('../../assets/fonts/Poppins-Regular.ttf') as number,
-    'Poppins-Medium': require('../../assets/fonts/Poppins-Medium.ttf') as number,
-  }).catch(() => undefined);
-
 const loaded = new Map<string, Promise<Letters>>();
 /** A font ready to draw with, downloaded when it is not here yet. */
 export function loadLetters(id: string, site: string | null): Promise<Letters> {
   const f = appFont(id);
-  if (f.id === DEFAULT_APP_FONT) return Promise.resolve(POPPINS);
   if (f.id === DEVICE_APP_FONT) return Promise.resolve(DEVICE);
+  // A phone has Poppins in the app itself; the web preview fetches it like any other.
+  if (f.id === 'poppins' && Platform.OS !== 'web') return Promise.resolve(POPPINS);
   const known = loaded.get(f.id);
   if (known) return known;
   if (!site) return Promise.reject(new Error('no site'));

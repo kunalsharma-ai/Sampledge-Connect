@@ -1,5 +1,5 @@
 /**
- * The font (docs/appearance.md → The font): Poppins for everybody, nothing bold, another font from
+ * The font (docs/appearance.md → The font): the device's own for everybody, nothing bold, another font from
  * Settings that comes along to a new browser, and the way back.
  */
 import { randomUUID } from 'node:crypto';
@@ -20,7 +20,7 @@ const heaviest = (page: Page) =>
     ),
   );
 
-test('is Poppins, never bold, and can be changed and put back', async ({ page }) => {
+test("is the device's own, never bold, and can be changed and put back", async ({ page }) => {
   const slug = `font-${randomUUID().slice(0, 8)}`;
   const email = `asha@${slug}.test`;
   const res = await fetch(`${API}/v1/auth/register`, {
@@ -46,7 +46,7 @@ test('is Poppins, never bold, and can be changed and put back', async ({ page })
   };
   await signIn(page);
   await expect.poll(() => heaviest(page)).toBeLessThanOrEqual(500);
-  expect(await family(page)).toBe('Poppins');
+  expect(await family(page)).toBe('-apple-system');
 
   const pick = async (words: string, id: string) => {
     await page.getByTestId('font-search').fill(words);
@@ -76,5 +76,5 @@ test('is Poppins, never bold, and can be changed and put back', async ({ page })
   await other.close();
 
   await page.getByTestId('font-reset').click();
-  await expect.poll(() => family(page)).toBe('Poppins');
+  await expect.poll(() => family(page)).toBe('-apple-system');
 });
