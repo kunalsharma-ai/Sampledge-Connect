@@ -417,6 +417,8 @@ import {
   LegalTextsAdminController,
   LegalTextsController,
 } from './legal-texts/legal-texts.controller.js';
+import { SiteAdminController, SiteController } from './site/site.controller.js';
+import { SiteService } from './site/site.service.js';
 import { LegalTextsService } from './legal-texts/legal-texts.service.js';
 import { ReadyLinesService } from './ready-lines/ready-lines.service.js';
 import { RequestGreetingsService } from './ready-lines/request-greetings.service.js';
@@ -920,6 +922,8 @@ export class AppModule {
         LanguagesController,
         LanguageDeskController,
         LegalTextsController,
+        SiteController,
+        SiteAdminController,
         LegalTextsAdminController,
         ReadyLinesController,
         ReadyLinesAdminController,
@@ -1226,6 +1230,7 @@ export class AppModule {
         LanguageDeskService,
         LanguageLearnService,
         LegalTextsService,
+        SiteService,
         ReadyLinesService,
         RequestGreetingsService,
         LearnReadService,

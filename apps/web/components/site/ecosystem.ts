@@ -1,4 +1,4 @@
-import type { SampAppKey } from '@sampledge/contracts';
+import type { SampAppKey, SiteProduct } from '@sampledge/contracts';
 import { msg } from '@sampledge/i18n';
 
 /**
@@ -7,7 +7,7 @@ import { msg } from '@sampledge/i18n';
  * in the project; the others are written as their name.
  */
 export interface Product {
-  name: string;
+  name: SiteProduct;
   line?: string;
   url?: string;
   logo?: SampAppKey;

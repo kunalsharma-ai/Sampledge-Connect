@@ -304,6 +304,7 @@ export * from './panel-support.js';
 export * from './sam-terms.js';
 export * from './legal-texts.js';
 export * from './legal-version.js';
+export * from './site.js';
 export * from './plan-expiry.js';
 export * from './trinity.js';
 export * from './learning-news.js';

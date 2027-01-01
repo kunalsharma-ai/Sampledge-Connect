@@ -432,7 +432,10 @@ export interface PlatformSettingDoc {
     | 'copy-protection'
     | 'password_policy'
     | 'audit_chain'
-    | 'plan-expiry';
+    | 'plan-expiry'
+    | 'site';
+  /** site: the public website (docs/public-site.md → Settings). */
+  site?: { rev: number; settings: unknown };
   /** password_policy: merged over the defaults on read (docs/console-control.md → Security). */
   passwordPolicy?: Partial<import('@sampledge/contracts').PasswordPolicy> | null;
   /** audit_chain: how far the console's audit log got, so removed last entries show. */

@@ -90,6 +90,10 @@ const PAGES = [
   'learning',
   'why-sampconnect',
   'ecosystem',
+  'help',
+  'faqs',
+  'contact',
+  'safety',
 ];
 
 test('every page has one title of its own, whole pictures and no sideways scroll', async ({
@@ -134,4 +138,66 @@ test('five worlds open by press and by keyboard', async ({ page }) => {
   await shots.nth(1).click();
   await expect(shots.nth(1)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('tabpanel').getByRole('img', { name: /[Tt]asks/ })).toHaveCount(2);
+});
+
+test('the support button finds answers and leads to people', async ({ page }) => {
+  await page.goto('/discover');
+  const button = page.getByRole('button', { name: 'Support', exact: true });
+  await button.click();
+  const panel = page.getByTestId('support-panel');
+  await expect(panel.getByRole('heading', { name: 'How can we help?' })).toBeVisible();
+  // Without a chat in the Console nothing pretends to be one.
+  await expect(panel.getByRole('button', { name: /Chat with our team/ })).toHaveCount(0);
+  await expect(panel.getByText('Contact us')).toBeVisible();
+  await panel.getByRole('searchbox').fill('password');
+  const answer = panel.locator('details', { hasText: 'I forgot my password' });
+  await answer.locator('summary').click();
+  await expect(answer.locator('p')).toBeVisible();
+  await panel.getByRole('searchbox').fill('zzqqxx');
+  await expect(panel.getByRole('status')).toContainText('Ask our team');
+  await shot(page, 'support');
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(button).toBeFocused();
+  expect(await sideways(page)).toBe(0);
+});
+
+test('the Help Centre searches and opens its topics', async ({ page }) => {
+  await page.goto('/help');
+  await page.getByRole('button', { name: /^Calls and meetings/ }).click();
+  await expect(page.getByRole('heading', { name: 'Calls and meetings', level: 2 })).toBeVisible();
+  await page.getByRole('main').getByRole('searchbox').fill('password');
+  await expect(page.getByRole('main').locator('summary', { hasText: 'password' }).first()).toBeVisible(); // prettier-ignore
+});
+
+test('search engines find titles, one address, structured data and a map', async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  for (const path of ['/', '/communication', '/faqs', '/pricing']) {
+    // Right after a build a page does not know its address yet. It is made again within a minute.
+    await expect(async () => {
+      await page.goto(path);
+      await expect(page.locator('link[rel="canonical"]')).toHaveCount(1, { timeout: 500 });
+    }).toPass({ timeout: 90_000, intervals: [3_000] });
+    const data = await page.locator('script[type="application/ld+json"]').first().textContent();
+    expect(JSON.parse(data!)['@graph'].length, path).toBeGreaterThan(1);
+    await expect(page).toHaveTitle(/SampConnect/);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /.{90,}/);
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/site\/share\/[a-z-]+\.jpg$/); // prettier-ignore
+    await expect(page.locator('meta[name="robots"][content*="noindex"]')).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+  }
+  const map = await (await request.get('/sitemap.xml')).text();
+  for (const slug of ['discover', 'help', 'faqs', 'contact', 'safety'])
+    expect(map).toContain(`/${slug}</loc>`);
+  expect(map).not.toContain('/forgot-password<');
+  const robots = await (await request.get('/robots.txt')).text();
+  expect(robots).toMatch(/Disallow: \/console[\s\S]*Sitemap: http/);
+  const moved = await request.get('/faq', { maxRedirects: 0 });
+  expect([moved.status(), moved.headers()['location']]).toEqual([301, '/faqs']);
+  const gone = await page.goto('/no-such-page');
+  expect(gone?.status()).toBe(404);
+  await expect(page.getByRole('main').locator('a[href="/"]').first()).toBeVisible();
 });

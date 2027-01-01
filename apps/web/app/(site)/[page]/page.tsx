@@ -7,6 +7,13 @@ import { DiscoverPage } from '@/components/site/discover-page';
 import { EcosystemPage } from '@/components/site/ecosystem-page';
 import { FeaturesPage } from '@/components/site/features-page';
 import { WhyPage } from '@/components/site/why-page';
+import { ContactPage } from '@/components/site/contact-page';
+import { FaqsPage } from '@/components/site/faqs-page';
+import { HelpPage } from '@/components/site/help-page';
+import { SafetyPage } from '@/components/site/safety-page';
+import { SiteExtras } from '@/components/site/site-extras';
+import { metadataOf } from '@/lib/site/seo';
+import { siteLive } from '@/lib/site/settings';
 import '../../site.css';
 import '../../site-pages.css';
 
@@ -18,20 +25,35 @@ type Props = { params: Promise<{ page: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { page } = await params;
-  return ALL_PAGES.find((p) => p.slug === page)?.seo ?? {};
+  return ALL_PAGES.some((p) => p.slug === page) ? metadataOf(`/${page}`) : {};
 }
 
 const MAIN = {
   discover: DiscoverPage,
   features: FeaturesPage,
   'why-sampconnect': WhyPage,
-  ecosystem: EcosystemPage,
+  help: HelpPage,
+  faqs: FaqsPage,
+  safety: SafetyPage,
 };
+
+async function content(page: string) {
+  const Main = MAIN[page as keyof typeof MAIN];
+  if (Main) return <Main />;
+  if (featurePage(page)) return <FeaturePage slug={page} games={HUB_GAMES.length} />;
+  const { settings } = await siteLive();
+  if (page === 'ecosystem') return <EcosystemPage addresses={settings.products} />;
+  if (page === 'contact')
+    return <ContactPage contact={settings.contact} support={settings.support} />;
+  return notFound();
+}
 
 export default async function Page({ params }: Props) {
   const { page } = await params;
-  const Main = MAIN[page as keyof typeof MAIN];
-  if (Main) return <Main />;
-  if (!featurePage(page)) notFound();
-  return <FeaturePage slug={page} games={HUB_GAMES.length} />;
+  return (
+    <>
+      {await content(page)}
+      <SiteExtras path={`/${page}`} />
+    </>
+  );
 }

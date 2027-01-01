@@ -579,4 +579,52 @@ export const MAIN_PAGES = [
   },
 ] as const;
 
-export const ALL_PAGES = [...MAIN_PAGES, ...FEATURE_PAGES];
+/** Help, in the order of the menu. */
+export const HELP_PAGES = [
+  {
+    slug: 'help',
+    name: msg('Help Centre'),
+    line: msg('Find an answer by topic'),
+    seo: {
+      title: msg('Help Centre: guides and support'),
+      description: msg(
+        'Help with your account, signing in, messages, calls, notes and privacy on SampConnect. Search the guides, read step by step answers or ask our team.',
+      ),
+    },
+  },
+  {
+    slug: 'faqs',
+    name: msg('FAQs'),
+    line: msg('Short questions, short answers'),
+    seo: {
+      title: msg('Frequently asked questions'),
+      description: msg(
+        'Short answers to common questions about SampConnect: accounts, passwords, messages, calls, privacy, communities, notes and workspaces for companies.',
+      ),
+    },
+  },
+  {
+    slug: 'contact',
+    name: msg('Contact us'),
+    line: msg('Write to our team'),
+    seo: {
+      title: msg('Contact us and get support'),
+      description: msg(
+        'Ask the SampConnect team a question, report a problem or get help with your account and sign-in. Chat with a person or send a request.',
+      ),
+    },
+  },
+  {
+    slug: 'safety',
+    name: msg('Trust and safety'),
+    line: msg('Privacy, rules and reporting'),
+    seo: {
+      title: msg('Privacy, safety and community rules'),
+      description: msg(
+        'How SampConnect protects people: privacy choices, blocking and reporting, two-step sign-in, community rules, safety checks and what we don’t promise.',
+      ),
+    },
+  },
+] as const;
+
+export const ALL_PAGES = [...MAIN_PAGES, ...FEATURE_PAGES, ...HELP_PAGES];

@@ -394,6 +394,8 @@
   position: absolute;
   z-index: 4;
   inset-inline: max(5vw, calc((100vw - 1280px) / 2 + 40px));
+  /* Room for the support button in the corner. */
+  inset-inline-end: max(94px, calc((100vw - 1280px) / 2 + 40px));
   bottom: calc(var(--gap) + 14px);
   display: flex;
   align-items: center;

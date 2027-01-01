@@ -1,13 +1,14 @@
 import Link from 'next/link';
-import type { Metadata } from 'next';
 import { SAM_TERMS_TITLE, SAM_TERMS_VERSION } from '@sampledge/contracts';
 import { TermsText } from '@/components/connect/terms';
 import { LegalTextsView } from '@/components/public/legal-page';
 import { PublicBackdrop } from '@/components/public/public-backdrop';
 import { PublicFooter } from '@/components/public/public-footer';
 import { PublicHeader } from '@/components/public/public-header';
+import { SiteExtras } from '@/components/site/site-extras';
+import { pageMetadata } from '@/lib/site/seo';
 
-export const metadata: Metadata = { title: 'Terms and privacy' };
+export const generateMetadata = pageMetadata('/terms');
 
 /**
  * The published terms, Network offers and privacy policy (docs/legal-texts.md), then the terms of
@@ -40,6 +41,7 @@ export default function TermsPage() {
         </Link>
       </main>
       <PublicFooter />
+      <SiteExtras path="/terms" />
     </div>
   );
 }

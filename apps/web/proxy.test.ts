@@ -91,3 +91,34 @@ describe('who may show SampConnect in a frame', () => {
     expect((await open('/play', 'https://connect.example.com')).status).toBe(200);
   });
 });
+
+describe('the public website', () => {
+  const settings = (seo: object) =>
+    vi.stubGlobal('fetch', async (url: string) =>
+      Response.json(
+        url.endsWith('/v1/site')
+          ? { origin: '', settings: { seo: { redirects: [], ga4: '', gtm: '', ...seo } } }
+          : { origins },
+      ),
+    );
+
+  it('sends old addresses on for good, with what was asked behind the question mark', async () => {
+    settings({ redirects: [{ from: '/old', to: '/features' }] });
+    const r = await open('/old/?ref=mail');
+    expect([r.status, r.headers.get('location')]).toEqual([301, '/features?ref=mail']);
+    expect((await open('/other')).status).toBe(200);
+  });
+
+  it('lets Google in only with an id from the Console, and never inside the app', async () => {
+    const policy = async (path: string) =>
+      (await open(path)).headers.get('content-security-policy') ?? '';
+    expect(await policy('/features')).not.toContain('google-analytics');
+    settings({ ga4: 'G-ABCDEF1234' });
+    vi.setSystemTime(Date.now() + 61_000);
+    await open('/features');
+    await vi.waitFor(async () =>
+      expect(await policy('/features')).toContain('https://www.googletagmanager.com'),
+    );
+    expect(await policy('/app')).not.toContain('googletagmanager');
+  });
+});

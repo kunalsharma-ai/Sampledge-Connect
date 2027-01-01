@@ -25,6 +25,42 @@ export const HELP_FAQS: readonly HelpFaq[] = [
       REWARDS_POLICY_TEXT +
       ' If a reward cannot be delivered, the SampCoins come back to your wallet.',
   },
+  // Before and around signing in (also on the public website)
+  {
+    id: 'sign-up',
+    category: 'basics',
+    question: 'How do I create an account?',
+    answer:
+      'For yourself: press Join SampConnect and create a free personal account. For a company: create a workspace, or ask the SampConnect team for one. If your company already uses SampConnect, its admin sends you an invitation by email.',
+  },
+  {
+    id: 'cannot-sign-in',
+    category: 'basics',
+    question: 'I can’t sign in. What can I try?',
+    answer:
+      'First choose the right kind of account on the sign-in page: Organization for a work account, Personal account for your own. Leave the workspace name empty if you are not sure, and we find it. Check the spelling of your email address. If the password does not work, press Forgot password.',
+  },
+  {
+    id: 'forgot-password',
+    category: 'basics',
+    question: 'I forgot my password. How do I get back in?',
+    answer:
+      'Press Forgot password on the sign-in page and enter your email address. If there is an account with it, we send a link to choose a new password. Nothing there? Look in the spam folder and check that you picked the right kind of account.',
+  },
+  {
+    id: 'end-to-end',
+    category: 'basics',
+    question: 'Are my messages end-to-end encrypted?',
+    answer:
+      'No. Messages travel over an encrypted connection, but our servers can process them, because search, safety checks and using several devices need that. Please never send passwords or one-time codes in a chat.',
+  },
+  {
+    id: 'delete-account',
+    category: 'basics',
+    question: 'How do I get a copy of my data, or delete my account?',
+    answer:
+      'For a personal account, write to the address in our privacy policy from the email address of the account. For a work account, ask your company’s admin, because the workspace belongs to the company.',
+  },
   // Getting around
   {
     id: 'what-is',

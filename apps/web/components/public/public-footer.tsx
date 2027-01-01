@@ -2,7 +2,7 @@
 import { useT } from '@sampledge/i18n/react';
 import Link from 'next/link';
 import { Wordmark } from '@/components/brand';
-import { FEATURE_PAGES, MAIN_PAGES } from '@/components/site/pages';
+import { FEATURE_PAGES, HELP_PAGES, MAIN_PAGES } from '@/components/site/pages';
 import { PaletteStrip } from './palette-strip';
 
 const link = (p: { slug: string; name: string }) => ({ href: `/${p.slug}`, label: p.name });
@@ -16,6 +16,7 @@ const COLS = [
       { href: '/pricing', label: 'Pricing' },
     ],
   },
+  { title: 'Help', links: HELP_PAGES.map(link) },
   {
     title: 'Account',
     links: [
@@ -39,7 +40,7 @@ export function PublicFooter() {
   const t = useT();
   return (
     <footer className="relative border-t border-border bg-surface/40 backdrop-blur">
-      <div className="mx-auto grid max-w-7xl grid-cols-2 gap-10 px-5 py-14 sm:px-8 lg:grid-cols-[1.4fr_repeat(4,1fr)]">
+      <div className="mx-auto grid max-w-7xl grid-cols-2 gap-10 px-5 py-14 sm:px-8 lg:grid-cols-[1.4fr_repeat(5,1fr)]">
         <div className="col-span-2 lg:col-span-1">
           <Wordmark animated />
           <p className="mt-4 max-w-xs text-label font-normal text-text-muted">

@@ -19,6 +19,7 @@ const LINKS = [
   { href: '/why-sampconnect', label: msg('Why SampConnect') },
   { href: '/ecosystem', label: msg('Ecosystem') },
   { href: '/pricing', label: msg('Pricing') },
+  { href: '/help', label: msg('Help') },
 ];
 /** The panel under "Explore": the parts of the app, then the pages that show all of it. */
 const EXPLORE = [...FEATURE_PAGES, ...MAIN_PAGES.slice(0, 2)];

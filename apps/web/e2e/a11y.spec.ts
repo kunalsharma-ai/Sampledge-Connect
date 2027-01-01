@@ -216,7 +216,7 @@ for (const theme of THEMES) {
     });
 
     test('pages about the app', async ({ page }) => {
-      test.setTimeout(180_000);
+      test.setTimeout(240_000);
       for (const slug of [
         'discover',
         'features',
@@ -229,12 +229,19 @@ for (const theme of THEMES) {
         'learning',
         'why-sampconnect',
         'ecosystem',
+        'help',
+        'faqs',
+        'contact',
+        'safety',
       ]) {
         // prettier-ignore
         await page.goto(`/${slug}`);
         await revealAll(page);
         await audit(page, slug);
       }
+      await page.getByRole('button', { name: 'Support', exact: true }).click();
+      await expect(page.getByTestId('support-panel')).toBeVisible();
+      await audit(page, 'support panel');
     });
 
     test('workspace screens', async ({ page }) => {

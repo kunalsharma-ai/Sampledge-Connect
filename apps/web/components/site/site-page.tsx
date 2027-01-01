@@ -1,4 +1,5 @@
 'use client';
+import { msg } from '@sampledge/i18n';
 import { useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import { ArrowRight } from 'lucide-react';
@@ -7,6 +8,7 @@ import { PublicHeader } from '@/components/public/public-header';
 import { Closing } from './closing';
 import { SiteLink } from './page-film';
 import { ALL_PAGES } from './pages';
+import { openSupport } from './support-events';
 
 /**
  * The frame of every page behind the home page: menu, an opening scene in the page's own colours
@@ -17,6 +19,7 @@ export function SitePageFrame({
   title,
   lead,
   cta,
+  go = msg('Take a look'),
   art,
   next,
   children,
@@ -24,8 +27,10 @@ export function SitePageFrame({
   slug: string;
   title: string;
   lead: string;
-  /** The words on the sign-up button. */
-  cta: string;
+  /** The words on the sign-up button. Help pages have none: there, a person wants an answer first. */
+  cta?: string;
+  /** The words on the button to the page's own content. */
+  go?: string;
   art?: React.ReactNode;
   next: string;
   children: React.ReactNode;
@@ -52,16 +57,23 @@ export function SitePageFrame({
               <h1>{t(title)}</h1>
               <p>{t(lead)}</p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <SiteLink
-                  href="/signup"
-                  film={t('Join SampConnect')}
-                  className="sc-cta sc-cta--main"
-                >
-                  {t(cta)} <ArrowRight className="size-5 rtl:rotate-180" aria-hidden />
-                </SiteLink>
-                <a href="#story" className="sc-cta">
-                  {t('Take a look')}
+                {cta ? (
+                  <SiteLink
+                    href="/signup"
+                    film={t('Join SampConnect')}
+                    className="sc-cta sc-cta--main"
+                  >
+                    {t(cta)} <ArrowRight className="size-5 rtl:rotate-180" aria-hidden />
+                  </SiteLink>
+                ) : null}
+                <a href="#story" className={cta ? 'sc-cta' : 'sc-cta sc-cta--main'}>
+                  {t(go)}
                 </a>
+                {cta ? null : (
+                  <button type="button" className="sc-cta" onClick={() => openSupport()}>
+                    {t('Open support')}
+                  </button>
+                )}
               </div>
             </div>
             {art ? <div className="sc-open__art">{art}</div> : null}

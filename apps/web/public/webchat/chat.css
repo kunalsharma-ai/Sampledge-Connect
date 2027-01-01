@@ -379,3 +379,7 @@ footer {
     font-size: 16px;
   }
 }
+/* Inside the support panel of the public website, which has a close button of its own. */
+.bare .shut {
+  display: none;
+}

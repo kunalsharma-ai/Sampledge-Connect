@@ -1,4 +1,5 @@
 'use client';
+import type { SiteSettings } from '@sampledge/contracts';
 import { msg } from '@sampledge/i18n';
 import { useT } from '@sampledge/i18n/react';
 import { ArrowUpRight } from 'lucide-react';
@@ -63,7 +64,8 @@ function Card({ p }: { p: Product }) {
   );
 }
 
-export function EcosystemPage() {
+/** `addresses` are those of the Console → Website; they win over the ones in ecosystem.ts. */
+export function EcosystemPage({ addresses }: { addresses: SiteSettings['products'] }) {
   const t = useT();
   return (
     <SitePageFrame
@@ -83,7 +85,7 @@ export function EcosystemPage() {
           <ul>
             {g.items.map((p) => (
               <li key={p.name}>
-                <Card p={p} />
+                <Card p={{ ...p, url: addresses[p.name] || p.url }} />
               </li>
             ))}
           </ul>
