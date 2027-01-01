@@ -98,6 +98,10 @@ rules (`/v1/m/d/<ref>`) at the end; they count as finished and get no more remin
   can receive; never more than one), when: on approval, at a time, at a time in each contact's own
   time zone (contact time zone, else the business profile's), or repeating. An estimate shows who it
   reaches and why others are left out; blockers (channel not set up, template not approved) stop it.
+- **Channel choice** in a new broadcast: each channel picks one of its templates. With none yet, "Write
+  message" makes one right there and picks it (on the phone for SampConnect, the others on the web). A
+  channel that is off or not set up says what is missing, with Turn on (managers) or Set up; Set up saves
+  the draft first. The list is never only "Don't use".
 - **Approval**: with "Broadcasts need a manager's approval" on (default), broadcasts by people who
   are not the owner or a Business manager wait for one to approve or send back with a note.
 - Pause, resume, cancel, duplicate; drafts only are edited or deleted; everything is audited.

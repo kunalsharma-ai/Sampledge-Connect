@@ -242,7 +242,7 @@ export class MarketingService {
           channel: ch,
           connected: on,
           sender: on ? await this.reach.businessName(tenantId) : null,
-          problem: on ? null : 'Switch it on in Broadcasts → Channels',
+          problem: on ? null : 'Switch it on in Broadcasts → Channels & rules',
         });
         continue;
       }
