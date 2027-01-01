@@ -64,8 +64,13 @@ test('with reduced motion the whole day stands still and can be read', async ({ 
 
 test('the film between pages opens the page and leaves', async ({ page }) => {
   await page.goto('/');
+  // The film measures its words once the page is alive; a press before that is a plain link.
+  await page.waitForFunction(() =>
+    document.querySelector<HTMLElement>('.sc-film__stage')?.style.getPropertyValue('--words'),
+  );
+  const played = page.waitForSelector('.sc-pagefilm', { state: 'attached' });
   await page.getByRole('main').getByRole('link', { name: 'Create your free account' }).click();
-  await expect(page.locator('.sc-pagefilm')).toHaveCount(1);
+  await played;
   await expect(page).toHaveURL(/\/signup$/);
   await expect(page.locator('.sc-pagefilm')).toHaveCount(0);
   await page.goBack();
