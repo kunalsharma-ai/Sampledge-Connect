@@ -1329,6 +1329,22 @@ describe('Battle Rooms', () => {
     await clear();
   });
 
+  it('alone in the earliest room while the others met in a later one: moves over to them', async () => {
+    await clear();
+    const press = async (s: Session) =>
+      (await battle(s, { game: 'quickmath', size: 4 })).body.roomId as string;
+    const first = await press(ana);
+    // Ben did not see Ana's room yet, as when both press at once.
+    const rooms = db.for(net).game_rooms;
+    await rooms.updateOne({ _id: first } as never, { $set: { status: 'active' } } as never);
+    const later = await press(ben);
+    expect(await press(cai)).toBe(later);
+    await rooms.updateOne({ _id: first } as never, { $set: { status: 'lobby' } } as never);
+    await here(ana, first);
+    expect((await get<MatchFinder>(ana)).body.resume?.roomId).toBe(later);
+    await clear();
+  });
+
   it('blocked people are not put into one room; teens and closed sections stay out', async () => {
     await clear();
     const id = (await battle(ana, { game: 'ludo', size: 4 })).body.roomId;

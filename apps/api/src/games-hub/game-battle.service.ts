@@ -104,20 +104,23 @@ export class GameBattleService {
 
   /**
    * "Still here" in a room. Two who pressed at the same moment each got their own: the one alone in
-   * the later room moves over to the earlier one.
+   * the later room moves over to the earlier one. Whoever is alone also moves to a room where others
+   * are together already, even a later one: they stay, so nobody would ever come to the earlier one.
    */
   async here(ctx: TenantContext, roomId: string): Promise<RoomView> {
     const view = await this.match.stillHere(ctx, roomId);
     if (view.status !== 'lobby' || !view.battle?.fill) return view;
     if (view.members.filter((m) => m.status === 'joined').length !== 1) return view;
     if (!view.members.some((m) => m.userId === ctx.userId && m.status === 'joined')) return view;
-    const older = (r: GameRoomDoc) =>
-      r.createdAt < view.createdAt || (r.createdAt === view.createdAt && r._id < roomId);
+    const better = (r: GameRoomDoc) =>
+      r.members.filter((m) => m.status === 'joined').length > 1 ||
+      r.createdAt < view.createdAt ||
+      (r.createdAt === view.createdAt && r._id < roomId);
     const moved = await this.into(
       ctx,
       { game: view.game, mode: view.mode as Wish['mode'], max: view.max },
       [sectionOfGame(view.game)],
-      older,
+      better,
       view.battle.ready.includes(ctx.userId),
     );
     return moved ? this.games.view(moved, ctx.userId) : view;
