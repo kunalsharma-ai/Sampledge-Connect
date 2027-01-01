@@ -527,8 +527,7 @@ export function appStatus(a: AppStatusInput): { status: AppStatus; text: string 
   if (!a.enabled) return { status: 'disabled', text: 'Switched off by an admin.' };
   if (a.maintenance) return { status: 'maintenance', text: 'Under maintenance. Try again later.' };
   if (a.authType === 'self') return { status: 'connected', text: 'You are signed in.' };
-  if (a.oneClick === 'ready')
-    return { status: 'connected', text: 'Opens with one click.' };
+  if (a.oneClick === 'ready') return { status: 'connected', text: 'Opens with one click.' };
   if (a.oneClick === 'no_account') {
     const app = a.name ?? 'this app';
     return {
