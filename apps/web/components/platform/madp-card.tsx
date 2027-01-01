@@ -1,9 +1,10 @@
 'use client';
 import * as React from 'react';
-import { CheckCircle2, Copy, Plug, UsersRound } from 'lucide-react';
+import { CheckCircle2, Copy, Plug } from 'lucide-react';
 import { makeConnectionCode, type MadpLinkCode, type MadpLinkView } from '@sampledge/contracts';
 import { Badge, Button, Card, useToast } from '@sampledge/ui';
 import { API_URL } from '@/lib/config';
+import { SampAppLogo } from '../samp-app-logo';
 import { errorText } from './api';
 
 type Req = <T>(method: string, path: string, body?: unknown) => Promise<T>;
@@ -82,7 +83,7 @@ export function MadpCard({ online, req }: { online: boolean; req: Req }) {
         style={{ background: 'linear-gradient(135deg, #1e3a8a, #0f766e)' }}
       >
         <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-white/95">
-          <UsersRound className="size-7 text-[#1e3a8a]" aria-hidden />
+          <SampAppLogo app="madp" size={36} decorative />
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-lg font-semibold">MADP</h2>

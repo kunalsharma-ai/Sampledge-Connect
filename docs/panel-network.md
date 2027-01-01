@@ -300,6 +300,9 @@ made by MADP and shown once.
 
 ## Setting it up
 
+This is the **MADP** card. The **MADP team** card beside it is another connection: MADP's own staff open MADP from My
+Applications with it ([applications.md](applications.md) → One-click opening). Neither code works in the other's place.
+
 No server settings, no second container and no second address (Kunal, 29 December 2026).
 
 1. SampConnect **Console → Platform configuration → Connected apps → MADP → Connect**: copy the code. It is shown once.

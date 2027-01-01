@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createHash, randomBytes } from 'node:crypto';
 import { createLocalJWKSet, jwtVerify } from 'jose';
+import { MongoClient } from 'mongodb';
 import type {
   AppClientSecret,
   AppLaunch,
@@ -76,12 +77,14 @@ beforeAll(async () => {
 afterAll(() => h.close());
 
 describe('My Applications registry', () => {
-  it('starts every workspace with the seven Samp apps, none falsely connected', async () => {
+  it('starts every workspace with the nine Samp apps, none falsely connected', async () => {
     const r = await api<MyApplications>(h, 'GET', '/v1/apps', { token: owner.accessToken });
     expect(r.status).toBe(200);
     const names = r.body.apps.map((a) => a.name).sort();
     expect(names).toEqual(
       [
+        'MADP',
+        'Samp360 DIY',
         'SampBidx',
         'SampCode',
         'SampConnect',
@@ -97,8 +100,33 @@ describe('My Applications registry', () => {
     expect(r.body.canManage).toBe(true);
     // Seeding happens once: a second read doesn't duplicate.
     const again = await api<MyApplications>(h, 'GET', '/v1/apps', { token: ravi.accessToken });
-    expect(again.body.apps).toHaveLength(7);
+    // MADP starts for admins only.
+    expect(again.body.apps).toHaveLength(8);
+    expect(again.body.apps.map((a) => a.name)).not.toContain('MADP');
     expect(again.body.canManage).toBe(false);
+  });
+
+  it('gives a workspace from before the two newer apps once, and never brings back a deleted one', async () => {
+    const old = (await registerTenant(h, 'Older Co')).session;
+    const read = async () =>
+      (await api<MyApplications>(h, 'GET', '/v1/apps', { token: old.accessToken })).body.apps;
+    await read();
+    const mongo = new MongoClient(h.mongoUrl);
+    const db = mongo.db(h.dbName);
+    const tenantId = old.tenant.tenantId;
+    await db.collection('applications').deleteMany({ tenantId, seedKey: 'samp360diy' });
+    // This company had made its own MADP entry by hand: it stays, and no second one comes.
+    await db
+      .collection<{ seedKey: string | null }>('applications')
+      .updateOne({ tenantId, seedKey: 'madp' } as never, { $set: { seedKey: null } });
+    await db.collection('app_hub_state').updateOne({ tenantId }, { $unset: { later: '' } });
+    await Promise.all([read(), read()]);
+    const names = (await read()).map((a) => a.name);
+    expect(names.filter((n) => n === 'Samp360 DIY')).toHaveLength(1);
+    expect(names.filter((n) => n === 'MADP')).toHaveLength(1);
+    await db.collection('applications').deleteMany({ tenantId, seedKey: 'samp360diy' });
+    expect((await read()).map((a) => a.name)).not.toContain('Samp360 DIY');
+    await mongo.close();
   });
 
   it('only the owner (or delegated super admins) manage applications', async () => {

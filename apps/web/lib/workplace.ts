@@ -127,7 +127,8 @@ export function launchApp(): PartnerProduct | null {
 export function ownName(name: string): string {
   if (isConnect()) return `${name}@madp`;
   const app = launchApp();
-  return app ? `${name}@${app}` : name;
+  // MADP's own team inside MADP is not a panel member: `@madp` is taken by Connect.
+  return app ? `${name}@${app === 'madp' ? 'madp-team' : app}` : name;
 }
 
 /** Sections that belong to the person's personal SampConnect: left out of the workplace view. */

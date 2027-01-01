@@ -286,13 +286,16 @@ function AiArt() {
   );
 }
 
+/** The apps shown to visitors. Samp360 DIY and MADP are for the teams that use them, so they are not advertised here. */
+const SUITE = SAMP_APP_KEYS.filter((k) => k !== 'samp360diy' && k !== 'madp');
+
 function SuiteArt() {
   // The six Sampledge apps (official animated logos) orbit SampConnect.
   return (
     <div className="relative mx-auto mt-10 size-[200px]">
       <div className="sc-l-spin absolute inset-0 rounded-full border border-dashed border-accent/40">
-        {SAMP_APP_KEYS.map((k, i) => {
-          const a = (i * 360) / SAMP_APP_KEYS.length;
+        {SUITE.map((k, i) => {
+          const a = (i * 360) / SUITE.length;
           return (
             <span
               key={k}
@@ -316,7 +319,7 @@ function SuiteArt() {
 /** "Works with the Sampledge suite": the six official logos, sliding past endlessly. */
 export function SuiteStrip() {
   const t = useT();
-  const items = [...SAMP_APP_KEYS, ...SAMP_APP_KEYS];
+  const items = [...SUITE, ...SUITE];
   return (
     <section
       id="suite"
@@ -335,7 +338,7 @@ export function SuiteStrip() {
         </p>
       </Reveal>
       <ul className="sr-only">
-        {SAMP_APP_KEYS.map((k) => (
+        {SUITE.map((k) => (
           <li key={k}>
             {SAMP_APP_BRANDS[k].name}: {SAMP_APP_BRANDS[k].tagline}
           </li>

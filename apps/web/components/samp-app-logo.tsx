@@ -64,7 +64,7 @@ export interface SampAppLogoProps {
 
 /**
  * The official, animated logo of a Sampledge app (SampForce, SampCrew, SampCode, SampBidx,
- * SampTrek, Talk2Tax). The SVGs animate themselves and go still when the device asks for less
+ * SampTrek, Talk2Tax, Samp360 DIY, MADP). The SVGs animate themselves and go still when the device asks for less
  * motion; when the person turned motion off in Appearance the still PNG is shown instead. Its
  * box has a fixed size, so nothing moves around it while it loads. Unknown apps render nothing:
  * check with `sampAppKey` first when a fallback is needed.
@@ -109,13 +109,28 @@ export function SampAppLogo({
       />
     ) : null;
   const b = SAMP_APP_BRANDS[key];
+  // Only a mark was supplied for this app: the mark, with the name written beside it.
+  if (variant === 'logo' && !b.logoAspect)
+    return (
+      <span
+        className={cn('inline-flex items-center gap-2', className)}
+        role={decorative ? undefined : 'img'}
+        aria-label={decorative ? undefined : `${b.name} by Sampledge`}
+        aria-hidden={decorative || undefined}
+      >
+        <SampAppLogo {...{ app: key, size, entrance, delay, hover, still, on }} decorative />
+        <span className="font-display font-bold text-text" style={{ fontSize: size * 0.5 }}>
+          {b.name}
+        </span>
+      </span>
+    );
   const files = sampAppAssets(key);
   const tone = on ?? (look.dark ? 'dark' : 'light');
   const isStill = still || look.reduced;
   const logo = variant === 'logo';
   const animated = logo ? files.logo[tone] : files.icon;
   const pic = logo ? files.logoStill[tone] : files.iconStill;
-  const width = logo ? Math.round(size * b.logoAspect) : size;
+  const width = logo ? Math.round(size * b.logoAspect!) : size;
   const inner = tile ? Math.round(size * 0.9) : size;
   const innerW = logo ? width : inner;
   return (
