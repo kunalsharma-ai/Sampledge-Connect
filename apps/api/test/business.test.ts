@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { BUILT_BUSINESS_MODULES, type BusinessModuleKey } from '@sampledge/contracts';
 import type {
   BusinessAccessView,
   BusinessMe,
@@ -195,6 +196,52 @@ describe('the owner picks the people', () => {
     // Business Inbox now opens for them, and stays closed for people without Business.
     expect((await api(h, 'GET', '/v1/inbox/conversations', as(support))).status).toBe(200);
     expect((await api(h, 'GET', '/v1/inbox/conversations', as(other))).status).toBe(403);
+  });
+});
+
+describe('sections turned on later', () => {
+  it('says what is missing and who can add it', async () => {
+    const all = BUILT_BUSINESS_MODULES;
+    const old: BusinessModuleKey[] = ['inbox', 'crm', 'profile'];
+    const set = async (modules: BusinessModuleKey[]) =>
+      (
+        await api<ConsoleBusinessView>(h, 'PUT', `/v1/platform/orgs/${tenantId}/business`, {
+          ...as(consoleAdmin),
+          body: { enabled: true, modules, maxSeats: 3 },
+        })
+      ).body;
+    expect((await me(owner)).more).toEqual({
+      notGiven: [],
+      notOn: all.filter((m) => !old.includes(m)),
+    });
+    // The console turns everything on: the owner has it at once, the others are told to ask.
+    expect((await set([...all])).peopleMissing).toBe(2);
+    expect((await me(owner)).modules).toEqual(all);
+    expect((await me(owner)).more).toEqual({ notGiven: [], notOn: [] });
+    const s = await me(support);
+    expect(s.modules).toEqual(['inbox', 'crm']);
+    expect(s.more).toEqual({
+      notGiven: all.filter((m) => !s.modules.includes(m)),
+      notOn: [],
+    });
+    expect((await me(other)).more).toBeUndefined();
+    // A role is a choice, so it is not "missing" sections.
+    await api(
+      h,
+      'PUT',
+      `/v1/business/access/${support.user.userId}`,
+      as(owner, { seat: true, roleId: 'admin' }),
+    );
+    expect((await me(support)).modules).toEqual(all);
+    expect((await set([...all])).peopleMissing).toBe(1);
+    // As before for the tests below.
+    await api(
+      h,
+      'PUT',
+      `/v1/business/access/${support.user.userId}`,
+      as(owner, { seat: true, modules: ['crm', 'inbox'] }),
+    );
+    await set(old);
   });
 });
 

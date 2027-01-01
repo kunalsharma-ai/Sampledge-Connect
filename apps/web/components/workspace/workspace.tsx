@@ -130,6 +130,7 @@ import {
   ShieldCheck,
   UserRound,
   BookOpen,
+  Plus,
   QrCode,
   Bookmark,
   Settings,
@@ -277,7 +278,8 @@ import {
   setMenuSide,
   useMenuSide,
 } from '@/lib/menu-side';
-import { useLoadBusinessMe } from '@/lib/business';
+import { missingSections, useLoadBusinessMe } from '@/lib/business';
+import { MoreSectionsDialog } from '@/components/business/more-sections-dialog';
 import { SettingsFrame, isPersonalPanel } from './settings-frame';
 import { ShortcutHint } from '../shortcuts/keys';
 import {
@@ -786,6 +788,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
     [menuModules, side, menuOrder],
   );
   const [arranging, setArranging] = React.useState(false);
+  // Business sections that exist but aren't in this menu, with why (docs/business.md).
+  const missing = React.useMemo(
+    () => missingSections(business, (key) => orgModules.some((m) => m.business === key)),
+    [business, orgModules],
+  );
+  const [missingOpen, setMissingOpen] = React.useState(false);
+  const moreSections =
+    side === 'business' && missing.count
+      ? { count: missing.count, onOpen: () => setMissingOpen(true) }
+      : undefined;
   useOnScreenEvent<null>(ARRANGE_MENU_EVENT, () => setArranging(true));
   const allowedTab = React.useCallback(
     (m: ModuleDef) => navModules.some((x) => x.id === m.id),
@@ -2721,6 +2733,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                     }
                     modules={sideMenu}
                     onArrange={canArrangeMenu ? () => setArranging(true) : undefined}
+                    moreSections={moreSections}
                     spaceSwitcher={sideSwitcher(railExpanded)}
                     space={view.dual || !network ? 'work' : 'network'}
                     networkBadge={requestCount}
@@ -4681,6 +4694,22 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 />
 
                 <IconCustomizer onOpenStudio={() => selectModule('settings-icons')} />
+                {missingOpen ? (
+                  <MoreSectionsDialog
+                    missing={missing}
+                    canManage={business.canManage}
+                    userId={me}
+                    onAccess={
+                      navModules.some((m) => m.id === 'business-access')
+                        ? () => {
+                            setMissingOpen(false);
+                            selectModule('business-access');
+                          }
+                        : undefined
+                    }
+                    onClose={() => setMissingOpen(false)}
+                  />
+                ) : null}
                 {arranging ? (
                   <MenuOrderDialog
                     modules={menuModules}
@@ -4697,6 +4726,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
                 ) : (
                   <MobileNav
                     onArrange={canArrangeMenu ? () => setArranging(true) : undefined}
+                    moreSections={moreSections}
                     userName={directory.get(me)?.displayName ?? session!.user.displayName}
                     userAvatar={avatarOf(me, directory) ?? undefined}
                     network={network && !view.dual}
@@ -4991,6 +5021,7 @@ function MobileNav(props: React.ComponentProps<typeof MobileNavBody>) {
 
 function MobileNavBody({
   onArrange,
+  moreSections,
   network,
   side,
   switcher,
@@ -5009,6 +5040,8 @@ function MobileNavBody({
 }: {
   /** Opens "Arrange your menu"; absent when the console turned it off. */
   onArrange?: () => void;
+  /** Business sections missing from this menu. */
+  moreSections?: { count: number; onOpen: () => void };
   userName: string;
   userAvatar?: string;
   network: boolean;
@@ -5149,6 +5182,18 @@ function MobileNavBody({
                 </button>
               </React.Fragment>
             ))}
+            {moreSections?.count ? (
+              <button
+                onClick={() => {
+                  setMore(false);
+                  moreSections.onOpen();
+                }}
+                className="col-span-3 flex min-h-11 items-center justify-center gap-2 rounded-lg border border-dashed border-border text-label text-text-muted hover:bg-surface hover:text-text"
+              >
+                <Plus className="size-4" aria-hidden />
+                {t('More sections')} ({moreSections.count})
+              </button>
+            ) : null}
             {onArrange ? (
               <button
                 onClick={() => {

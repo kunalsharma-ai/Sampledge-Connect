@@ -85,6 +85,9 @@ interface WorkspaceBusiness {
   allowed: BusinessModuleKey[];
 }
 
+const notOn = (ws: WorkspaceBusiness) =>
+  BUILT_BUSINESS_MODULES.filter((m) => !ws.allowed.includes(m));
+
 /**
  * Who may use SampConnect Business (docs/business.md). One check for every Business route:
  * the workspace's rules (plan or console override) turn Business and each module on, the
@@ -159,11 +162,24 @@ export class BusinessAccessService {
         modules: ws.allowed,
         levels: everything(ws.allowed),
         canManage: true,
+        more: { notGiven: [], notOn: notOn(ws) },
       };
     const row = await this.db.for(ctx.tenantId).business_access.findOne({ userId: ctx.userId });
     const modules = row ? ws.allowed.filter((m) => row.modules.includes(m)) : [];
     const levels = manage ? everything(modules) : levelsOf(row, ws.allowed);
-    return { enabled: true, seat: !!row, modules, levels, canManage: manage };
+    return {
+      enabled: true,
+      seat: !!row,
+      modules,
+      levels,
+      canManage: manage,
+      ...(row && {
+        more: {
+          notGiven: ws.allowed.filter((m) => !modules.includes(m)),
+          notOn: manage ? notOn(ws) : [],
+        },
+      }),
+    };
   }
 
   /** Refuses with 403 (reason `business`) unless this person may open the module. */
@@ -233,6 +249,22 @@ export class BusinessAccessService {
       status: 'active',
     });
     return 1 + active;
+  }
+
+  /** Active people given sections one by one who lack some that are on. */
+  private async peopleMissing(tenantId: string, allowed: BusinessModuleKey[]): Promise<number> {
+    const t = this.db.for(tenantId);
+    const [owner, rows] = await Promise.all([
+      t.memberships.findOne({ role: 'owner' }, { projection: { userId: 1 } }),
+      t.business_access.find({}).toArray(),
+    ]);
+    const ids = rows
+      .filter(
+        (r) =>
+          r.userId !== owner?.userId && !r.roleId && allowed.some((m) => !r.modules.includes(m)),
+      )
+      .map((r) => r.userId);
+    return ids.length ? t.users.countDocuments({ _id: { $in: ids }, status: 'active' }) : 0;
   }
 
   async view(ctx: TenantContext): Promise<BusinessAccessView> {
@@ -503,6 +535,7 @@ export class BusinessAccessService {
       onlinePayments: true,
       ...tenant?.businessSupport,
       seatsUsed: ws.enabled ? await this.seatsUsed(tenantId) : 0,
+      peopleMissing: ws.enabled ? await this.peopleMissing(tenantId, ws.allowed) : 0,
       fromPlan: ws.enabled && rules[BUSINESS_HUB_FEATURE]?.access !== 'on',
     };
   }

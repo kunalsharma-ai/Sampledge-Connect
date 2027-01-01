@@ -2,7 +2,7 @@
 import type * as React from 'react';
 import { StatusMenu } from './status';
 import { motion } from 'motion/react';
-import { ChevronsLeft, ChevronsRight, ListOrdered, Lock } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, ListOrdered, Lock, Plus } from 'lucide-react';
 import { Badge, Tooltip, cn, ZoneMotion, ZoneScope, useZoneProps } from '@sampledge/ui';
 import { motion as tokens } from '@sampledge/design-tokens';
 import { AnimatedLogo, BrandFoot } from '../brand';
@@ -40,7 +40,10 @@ function NavRailBody({
   inCall = false,
   space = 'work',
   onArrange,
+  moreSections,
 }: {
+  /** Business sections missing from this menu: opens why, and who can add them. */
+  moreSections?: { count: number; onOpen: () => void };
   /** Opens "Arrange your menu"; absent when the console turned it off. */
   onArrange?: () => void;
   active: ModuleId;
@@ -252,6 +255,32 @@ function NavRailBody({
               </li>
             );
           })}
+          {moreSections?.count ? (
+            <li>
+              <Tooltip content={t('Sections you don’t have yet')}>
+                <button
+                  type="button"
+                  onClick={moreSections.onOpen}
+                  data-testid="more-business-sections"
+                  aria-label={t('Sections you don’t have yet')}
+                  className={cn(
+                    'flex min-h-10 w-full items-center gap-3 rounded-md px-2.5 text-label text-text-muted hover:bg-surface-raised hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+                    !expanded && 'justify-center',
+                  )}
+                >
+                  <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-dashed border-border">
+                    <Plus className="size-4" aria-hidden />
+                  </span>
+                  {expanded ? (
+                    <>
+                      <span className="flex-1 truncate text-start">{t('More sections')}</span>
+                      <span className="text-meta text-text-subtle">{moreSections.count}</span>
+                    </>
+                  ) : null}
+                </button>
+              </Tooltip>
+            </li>
+          ) : null}
         </ul>
       </div>
       {expanded ? <BrandFoot className="pb-1" /> : null}

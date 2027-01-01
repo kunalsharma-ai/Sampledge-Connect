@@ -232,6 +232,16 @@ export interface BusinessMe {
   levels: BusinessLevels;
   /** May give seats and modules to people (owner, or `business.manage`). */
   canManage: boolean;
+  /**
+   * Built sections missing from this person's menu, and who can change that. Absent without a
+   * seat, and from a server before 2027-01.
+   */
+  more?: {
+    /** On for the workspace, not given to this person: whoever gives Business access can. */
+    notGiven: BusinessModuleKey[];
+    /** Not on for the workspace: only SampConnect's console can. Only sent to managers. */
+    notOn: BusinessModuleKey[];
+  };
 }
 
 /** Refusal details on 403 from a Business route. */
@@ -283,6 +293,8 @@ export interface ConsoleBusinessView extends Required<z.output<typeof ConsoleBus
   seatsUsed: number;
   /** Turned on by the workspace's plan rather than a console override. */
   fromPlan: boolean;
+  /** People given sections one by one who don't have all that are on (not those with a role). */
+  peopleMissing: number;
 }
 
 // ─── owner: who gets Business ─────────────────────────────────────────────
@@ -302,6 +314,16 @@ export interface BusinessPerson {
   roleId: string | null;
   owner: boolean;
 }
+
+/**
+ * Sections that are on for the workspace but this person doesn't have. Empty for the owner (has
+ * all) and for somebody with a role, whose sections are the role's choice.
+ */
+export const sectionsNotGiven = (
+  p: Pick<BusinessPerson, 'owner' | 'seat' | 'roleId' | 'modules'>,
+  allowed: readonly BusinessModuleKey[],
+): BusinessModuleKey[] =>
+  p.owner || !p.seat || p.roleId ? [] : allowed.filter((m) => !p.modules.includes(m));
 
 export interface BusinessAccessView {
   enabled: boolean;
