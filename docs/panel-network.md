@@ -288,6 +288,7 @@ made by MADP and shown once.
 | `POST …/support/:id/messages`, `GET, POST …/files`            | MADP   | Answer, with a file or poll                                         |
 | `PATCH …/support/:id`                                         | MADP   | Resolve, open again, assign                                         |
 | `PUT …/support/:id/messages/:message/reaction`, `vote`        | MADP   | React, vote                                                         |
+| `…/admin/legal` ([legal texts](legal-texts.md))               | MADP   | Terms, offers, privacy and consent words: draft, publish            |
 | `GET, POST …/admin/support-broadcasts`, `/audience`, `/files` | MADP   | To everybody: list, count, file, send                               |
 | `POST …/support-broadcasts/:id/take-back`                     | MADP   | Take it back                                                        |
 | `POST /v1/panel-network/news`                                 | Panel  | Numbers for the bell of its dashboard                               |

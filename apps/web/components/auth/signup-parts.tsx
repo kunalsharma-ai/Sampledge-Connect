@@ -1,19 +1,18 @@
 'use client';
 import * as React from 'react';
-import Link from 'next/link';
 import { LockKeyhole, Mail, UserRound } from 'lucide-react';
 import { countryByCode } from '@sampledge/contracts';
 import { msg } from '@sampledge/i18n';
-import { rich, useT } from '@sampledge/i18n/react';
+import { useT } from '@sampledge/i18n/react';
 import {
   AuthField,
-  CheckRow,
   EyeToggle,
   PasswordChecklist,
   isEmail,
   passwordOk,
   type FieldState,
 } from './fields';
+import { LegalConsent } from './legal-consent';
 import {
   CountrySelect,
   PhoneField,
@@ -200,33 +199,12 @@ export function PersonFields({
         />
       </div>
       <PasswordChecklist value={d.password} />
-      <CheckRow
+      <LegalConsent
         id="terms"
         checked={d.terms}
         onChange={(v) => set('terms', v)}
         invalid={tried && !d.terms}
-      >
-        {rich(t('I agree to the {terms} and {privacy}.'), {
-          terms: (
-            <Link
-              href="/terms"
-              target="_blank"
-              className="font-semibold text-accent hover:underline"
-            >
-              {t('Terms of Service')}
-            </Link>
-          ),
-          privacy: (
-            <Link
-              href="/terms#privacy"
-              target="_blank"
-              className="font-semibold text-accent hover:underline"
-            >
-              {t('Privacy Policy')}
-            </Link>
-          ),
-        })}
-      </CheckRow>
+      />
     </>
   );
 }

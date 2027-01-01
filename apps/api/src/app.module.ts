@@ -412,6 +412,11 @@ import {
   ReadyLinesAdminController,
   ReadyLinesController,
 } from './ready-lines/ready-lines.controller.js';
+import {
+  LegalTextsAdminController,
+  LegalTextsController,
+} from './legal-texts/legal-texts.controller.js';
+import { LegalTextsService } from './legal-texts/legal-texts.service.js';
 import { ReadyLinesService } from './ready-lines/ready-lines.service.js';
 import { RequestGreetingsService } from './ready-lines/request-greetings.service.js';
 import {
@@ -913,6 +918,8 @@ export class AppModule {
         LanguageAudioController,
         LanguagesController,
         LanguageDeskController,
+        LegalTextsController,
+        LegalTextsAdminController,
         ReadyLinesController,
         ReadyLinesAdminController,
         LearnLibraryController,
@@ -1216,6 +1223,7 @@ export class AppModule {
         LanguageStore,
         LanguageDeskService,
         LanguageLearnService,
+        LegalTextsService,
         ReadyLinesService,
         RequestGreetingsService,
         LearnReadService,

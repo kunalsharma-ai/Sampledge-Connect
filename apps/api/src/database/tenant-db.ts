@@ -48,6 +48,7 @@ import type {
   LearnRoundDoc,
   LearnSeenDoc,
   LearnSettingsDoc,
+  LegalTextDoc,
   ReadyLineDoc,
   OccasionThemesDoc,
   CreativeLibraryDoc,
@@ -318,6 +319,11 @@ export class TenantDb {
   /** Global: MADP's changes to the ready-made messages. */
   get readyLines(): Collection<ReadyLineDoc> {
     return this.db.collection<ReadyLineDoc>('ready_lines');
+  }
+
+  /** Global: the published terms, offers and privacy texts, and MADP's draft. */
+  get legalTexts(): Collection<LegalTextDoc> {
+    return this.db.collection<LegalTextDoc>('legal_texts');
   }
 
   /** Global: Learning Hub. Only learning/ reads these; a person's record is found by the person. */

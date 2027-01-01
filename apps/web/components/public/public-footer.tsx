@@ -26,6 +26,7 @@ const COLS = [
     title: 'Legal',
     links: [
       { href: '/terms', label: 'Terms of Service' },
+      { href: '/terms#offers', label: 'Network offers' },
       { href: '/terms#privacy', label: 'Privacy Policy' },
     ],
   },

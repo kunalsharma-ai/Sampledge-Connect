@@ -7,6 +7,7 @@ import { Building2, Link2, Mail, Users } from 'lucide-react';
 import { AuthShell } from '@/components/auth-shell';
 import { AuthField, FormError, SubmitButton, type FieldState } from '@/components/auth/fields';
 import { phoneE164 } from '@/components/auth/country';
+import { useLegal } from '@/lib/legal';
 import { PersonFields, personProblem, usePersonDraft } from '@/components/auth/signup-parts';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import type { SignupOptions } from '@sampledge/contracts';
@@ -39,6 +40,7 @@ export default function RegisterPage() {
       .then((o) => setOpen(o.workspaceSignup))
       .catch(() => setOpen(true));
   }, []);
+  const legal = useLegal();
   const [error, setError] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string[]>>({});
   const [pending, setPending] = React.useState(false);
@@ -83,6 +85,7 @@ export default function RegisterPage() {
         password: d.password,
         ownerPhone: phoneE164(d.phone)!,
         ownerCountry: d.country,
+        legalVersion: legal?.version,
       });
       setDone(true);
       setRememberChoice(true, d.email.trim());

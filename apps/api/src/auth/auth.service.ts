@@ -194,6 +194,7 @@ export class AuthService {
       password: req.password,
       ownerPhone: req.ownerPhone ?? null,
       ownerCountry: req.ownerCountry ?? null,
+      legalVersion: req.legalVersion,
     });
     try {
       const issued = await this.sessions.create({
@@ -234,6 +235,7 @@ export class AuthService {
     password: string;
     ownerPhone?: string | null;
     ownerCountry?: string | null;
+    legalVersion?: number;
   }): Promise<{
     tenant: TenantDoc;
     user: UserDoc;
@@ -285,6 +287,7 @@ export class AuthService {
         createdAt: now,
         phone: input.ownerPhone ?? null,
         country: input.ownerCountry ?? null,
+        ...(input.legalVersion ? { legal: { version: input.legalVersion, at: now } } : {}),
       });
       const ws = await t.workspaces.insertOne({
         name: input.name,

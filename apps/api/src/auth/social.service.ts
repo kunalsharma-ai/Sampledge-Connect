@@ -386,6 +386,7 @@ export class SocialService implements OnModuleInit {
       displayName: req.displayName,
       phone: null,
       country: null,
+      legalVersion: req.legalVersion,
       handle: null,
       device: req.device,
       audit: { via: `social:${t.provider}` },

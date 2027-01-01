@@ -27,6 +27,7 @@ import { apiRequest } from '@/lib/api';
 import { ssoStartUrl, useAuth } from '@/lib/auth';
 import { keptRoom } from '@/lib/room-link';
 import { returnToApp } from '@/lib/section-url';
+import { LegalLoginNote } from '@/components/auth/legal-consent';
 import { SocialSignIn } from '@/components/auth/social-sign-in';
 import { useWorkspaceSignupOpen } from '@/lib/signup-options';
 import { signInErrorText, workspaceChoices } from '@/lib/login-errors';
@@ -614,6 +615,7 @@ export default function LoginPage() {
           {ssoOnly ? <FormError message={error} testId="login-error" /> : null}
         </form>
       )}
+      {socialStep ? null : <LegalLoginNote />}
     </AuthShell>
   );
 }

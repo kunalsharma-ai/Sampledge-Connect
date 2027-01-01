@@ -1,3 +1,10 @@
+# Progress: terms, offers, privacy and consent words (branch claude/project-thread-4wqvvj)
+
+Done: texts in English and Hinglish (contracts legal-texts.ts), GET /v1/legal, draft and publish for MADP, migration 241; the box at
+every sign-up, a line under sign-in and /terms, web and phone; the version somebody agreed to is kept. Docs: legal-texts.md.
+Decisions: panel members' own terms unchanged (they get no business messages); a new version does not ask existing people again.
+Tests: api/test/legal-texts, contracts legal-texts. Pending: a lawyer's check, the company's legal name, real phones.
+
 # Progress: Business Stage 3 (branch claude/project-thread-k1zg7d)
 
 Done, server, web and phone, one commit each: 1 reports (Excel, PDF, CSV, by email); 2 loyalty and feedback; 3 enquiry forms, API keys,
