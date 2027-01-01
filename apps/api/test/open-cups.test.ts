@@ -135,6 +135,13 @@ describe('weekly cups', () => {
     // Nobody but SampConnect ends them.
     expect((await act(ana, l.open[0]!.id, 'cancel')).status).toBe(403);
     expect((await act(ana, l.open[0]!.id, 'start')).status).toBe(403);
+    // Run after Friday noon, the knockouts of this week would start before their own test.
+    await db
+      .for(net)
+      .game_tournaments.updateMany(
+        { _id: { $in: l.open.map((x) => x.id) } },
+        { $set: { startsAt: new Date(Date.now() + DAY) } },
+      );
   });
 
   it('teens stay out', async () => {
