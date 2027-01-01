@@ -47,6 +47,7 @@ import {
   type BroadcastInput,
   type BroadcastRecipient,
   type BroadcastStatus,
+  type ChannelStatus,
   type ContactImportResult,
   type MarketingAudience,
   type MarketingOverview,
@@ -238,6 +239,9 @@ export function BroadcastsScreen({
         <Composer
           api={api}
           initial={compose === 'new' ? null : compose}
+          tick={tick}
+          canManage={canManage}
+          onOpenIntegrations={onOpenIntegrations}
           onClose={() => setCompose(null)}
           onSaved={(b) => {
             setCompose(null);
@@ -547,20 +551,134 @@ function BroadcastList({
   );
 }
 
+/**
+ * One channel of a broadcast: which saved message goes out on it. Without a message to pick or
+ * with a channel that cannot send yet, it says so with the way forward instead of an empty list.
+ */
+function ChannelChoice({
+  ch,
+  status,
+  templates,
+  picked,
+  canManage,
+  onPick,
+  onWrite,
+  onTurnOn,
+  onSetUp,
+}: {
+  ch: BroadcastChannel;
+  status: ChannelStatus | undefined;
+  templates: MarketingTemplate[] | null;
+  picked: string;
+  canManage: boolean;
+  onPick: (templateId: string | null) => void;
+  onWrite: () => void;
+  onTurnOn: () => void;
+  onSetUp?: () => void;
+}) {
+  const label = CHANNEL_GUIDES[ch].label;
+  const opts = (templates ?? []).filter((t) => t.channel === ch);
+  const off = status && !status.connected;
+  if (!templates || !status)
+    return <span className="min-w-0 flex-1 text-meta text-text-subtle">Loading…</span>;
+  return (
+    <div className="grid min-w-0 flex-1 gap-1.5" data-testid={`channel-choice-${ch}`}>
+      {off ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="min-w-40 flex-1 text-meta text-text-muted">
+            {ch === 'sampconnect' ? 'SampConnect is switched off for broadcasts.' : status.problem}
+            {ch === 'sampconnect'
+              ? canManage
+                ? ''
+                : ' Ask the owner or a Business manager to switch it on in Channels & rules.'
+              : onSetUp
+                ? ''
+                : '. Ask your workspace owner to do this.'}
+          </p>
+          {ch === 'sampconnect' && canManage ? (
+            <Button size="sm" variant="secondary" onClick={onTurnOn}>
+              Turn on
+            </Button>
+          ) : ch !== 'sampconnect' && onSetUp ? (
+            <Button size="sm" variant="secondary" onClick={onSetUp}>
+              Set up {label}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {off && !picked ? null : opts.length ? (
+        <>
+          <select
+            aria-label={`${label} message`}
+            className={cn(selectCls, 'min-w-0')}
+            value={picked}
+            onChange={(e) =>
+              e.target.value === WRITE_NEW ? onWrite() : onPick(e.target.value || null)
+            }
+          >
+            <option value="">Don’t use {label}</option>
+            {opts.map((t) => (
+              <option key={t.id} value={t.id} disabled={!t.usable}>
+                {t.name}
+                {t.usable
+                  ? ''
+                  : ` (${t.whatsapp ? WA_STATUS_LABELS[t.whatsapp.status] : 'not ready'})`}
+              </option>
+            ))}
+            <option value={WRITE_NEW}>Write a new message…</option>
+          </select>
+          {opts.some((t) => t.usable) ? null : (
+            <p className="text-meta text-text-muted">
+              {ch === 'whatsapp'
+                ? 'Meta has to approve a WhatsApp message before you can pick it. Send it for review in the Templates tab.'
+                : 'None of these messages is ready to send.'}
+            </p>
+          )}
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="min-w-40 flex-1 text-meta text-text-muted">
+            No {label} message yet. Write one to use this channel.
+          </p>
+          <Button size="sm" onClick={onWrite} data-testid={`channel-write-${ch}`}>
+            <Plus /> Write message
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+const WRITE_NEW = '__new__';
+
 function Composer({
   api,
   initial,
+  tick,
+  canManage,
+  onOpenIntegrations,
   onClose,
   onSaved,
 }: {
   api: BroadcastsApi;
   initial: Broadcast | null;
+  tick: number;
+  canManage: boolean;
+  onOpenIntegrations?: () => void;
   onClose: () => void;
   onSaved: (b: Broadcast) => void;
 }) {
   const { toast } = useToast();
   const { data: audiences } = useLoad<MarketingAudience[]>(() => api.audiences(), [api]);
-  const { data: templates } = useLoad<MarketingTemplate[]>(() => api.templates(), [api]);
+  const [own, setOwn] = React.useState(0);
+  const { data: templates, error: templatesError } = useLoad<MarketingTemplate[]>(
+    () => api.templates(),
+    [api, tick, own],
+  );
+  const { data: channels, error: channelsError } = useLoad<ChannelStatus[]>(
+    () => api.channels(),
+    [api, tick, own],
+  );
+  const [write, setWrite] = React.useState<BroadcastChannel | null>(null);
   const [d, setD] = React.useState<
     BroadcastInput & { schedule: NonNullable<BroadcastInput['schedule']> }
   >(() => ({
@@ -584,6 +702,22 @@ function Composer({
     const rest = content.filter((c) => c.channel !== ch);
     setD({ ...d, content: templateId ? [...rest, { channel: ch, templateId }] : rest });
   };
+  const turnOn = async () => {
+    try {
+      const {
+        whatsappWebhookUrl: _u,
+        canEdit: _c,
+        doneUrl: _d,
+        dailyLimit: _l,
+        ...settings
+      } = await api.settings();
+      await api.saveSettings({ ...settings, sampconnect: true });
+      toast({ title: 'SampConnect is on', tone: 'success' });
+      setOwn((x) => x + 1);
+    } catch (e) {
+      toast({ title: 'Couldn’t turn it on', description: errText(e), tone: 'danger' });
+    }
+  };
   const [prio, setPrio] = React.useState<BroadcastChannel[]>(() => [
     ...content.map((c) => c.channel),
     ...CHANNELS.filter((c) => !content.some((x) => x.channel === c)),
@@ -596,11 +730,12 @@ function Composer({
     return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   };
 
-  const save = async () => {
+  const save = async (then: (b: Broadcast) => void = onSaved) => {
     setBusy(true);
     try {
       const body = {
         ...d,
+        name: d.name.trim() || 'Untitled broadcast',
         reminders:
           d.schedule.kind === 'repeat'
             ? []
@@ -612,7 +747,7 @@ function Composer({
       };
       const b = initial ? await api.update(initial.id, body) : await api.create(body);
       toast({ title: 'Draft saved', tone: 'success' });
-      onSaved(b);
+      then(b);
     } catch (e) {
       toast({ title: 'Couldn’t save', description: errText(e), tone: 'danger' });
     } finally {
@@ -696,10 +831,14 @@ function Composer({
               more than one. SampConnect reaches “From SampConnect” audiences, the others your CRM
               contacts.
             </p>
+            {templatesError || channelsError ? (
+              <p className="mb-2 text-meta text-danger">
+                Couldn’t load your channels: {templatesError ?? channelsError}
+              </p>
+            ) : null}
             <div className="grid gap-2">
               {prio.map((ch, i) => {
                 const picked = content.find((c) => c.channel === ch)?.templateId ?? '';
-                const opts = (templates ?? []).filter((t) => t.channel === ch);
                 return (
                   <div
                     key={ch}
@@ -707,22 +846,20 @@ function Composer({
                   >
                     <span className="w-5 text-center text-meta text-text-subtle">{i + 1}</span>
                     <ChannelChip ch={ch} />
-                    <select
-                      aria-label={`${CHANNEL_GUIDES[ch].label} template`}
-                      className={cn(selectCls, 'min-w-0 flex-1')}
-                      value={picked}
-                      onChange={(e) => setChannel(ch, e.target.value || null)}
-                    >
-                      <option value="">Don’t use {CHANNEL_GUIDES[ch].label}</option>
-                      {opts.map((t) => (
-                        <option key={t.id} value={t.id} disabled={!t.usable}>
-                          {t.name}
-                          {t.usable
-                            ? ''
-                            : ` (${t.whatsapp ? WA_STATUS_LABELS[t.whatsapp.status] : 'not ready'})`}
-                        </option>
-                      ))}
-                    </select>
+                    <ChannelChoice
+                      ch={ch}
+                      status={channels?.find((x) => x.channel === ch)}
+                      templates={templates}
+                      picked={picked}
+                      canManage={canManage}
+                      onPick={(id) => setChannel(ch, id)}
+                      onWrite={() => setWrite(ch)}
+                      onTurnOn={() => void turnOn()}
+                      onSetUp={
+                        // Keeps what was filled in: the draft is saved before leaving.
+                        onOpenIntegrations ? () => void save(onOpenIntegrations) : undefined
+                      }
+                    />
                     <Button
                       size="sm"
                       variant="ghost"
@@ -902,6 +1039,19 @@ function Composer({
             {busy ? 'Saving…' : 'Save draft'}
           </Button>
         </div>
+        {write ? (
+          <TemplateDialog
+            api={api}
+            initial={null}
+            channel={write}
+            onClose={() => setWrite(null)}
+            onSaved={(t) => {
+              setWrite(null);
+              setOwn((x) => x + 1);
+              if (t.usable) setChannel(t.channel, t.id);
+            }}
+          />
+        ) : null}
       </DialogContent>
     </Dialog>
   );
@@ -2047,7 +2197,7 @@ function TemplateDialog({
   initial: MarketingTemplate | null;
   channel: BroadcastChannel;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (t: MarketingTemplate) => void;
 }) {
   const { toast } = useToast();
   const [d, setD] = React.useState<MarketingTemplateInput>(() => ({
@@ -2079,13 +2229,12 @@ function TemplateDialog({
     setErrs({});
     setBusy(true);
     try {
-      if (initial) await api.updateTemplate(initial.id, d);
-      else await api.createTemplate(d);
+      const saved = initial ? await api.updateTemplate(initial.id, d) : await api.createTemplate(d);
       toast({
         title: initial?.whatsapp ? 'Saved: send it to Meta again for review' : 'Template saved',
         tone: 'success',
       });
-      onSaved();
+      onSaved(saved);
     } catch (e) {
       toast({ title: 'Couldn’t save', description: errText(e), tone: 'danger' });
     } finally {

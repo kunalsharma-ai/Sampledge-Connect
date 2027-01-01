@@ -3,6 +3,7 @@ import {
   MAX_REMINDERS,
   type Broadcast,
   type BroadcastChannel,
+  type ChannelStatus,
   type MarketingAudience,
   type MarketingTemplate,
 } from '@sampledge/contracts';
@@ -39,6 +40,7 @@ export default function NewBroadcast() {
   const t = useBusinessPath<MarketingTemplate[]>('/v1/business/broadcasts/templates', [
     'templates',
   ]);
+  const st = useBusinessPath<ChannelStatus[]>('/v1/business/broadcasts/channels', ['marketing']);
   const [name, setName] = useState('');
   const [aud, setAud] = useState<string[]>([]);
   const [tpl, setTpl] = useState<Partial<Record<BroadcastChannel, string>>>({});
@@ -102,9 +104,40 @@ export default function NewBroadcast() {
           />
         </Card>
         {CHANNELS.map((ch) => {
-          const list = (t.data ?? []).filter((x) => x.channel === ch && x.usable);
+          const { label } = CHANNEL_GUIDES[ch];
+          const own = (t.data ?? []).filter((x) => x.channel === ch);
+          const list = own.filter((x) => x.usable);
+          const status = st.data?.find((x) => x.channel === ch);
+          // Never only “Don’t use”: say what is missing and where to do it.
+          const failed = t.error ?? st.error;
+          if (!t.data || !status || !status.connected || !list.length)
+            return (
+              <Card key={ch} title={label}>
+                <Text variant="meta" tone={failed ? 'danger' : 'muted'}>
+                  {failed
+                    ? failed
+                    : !t.data || !status
+                      ? 'Loading…'
+                      : !status.connected
+                        ? `${status.problem}.`
+                        : own.length
+                          ? 'Waiting for Meta’s approval. Check it on the web in Broadcasts → Templates.'
+                          : ch === 'sampconnect'
+                            ? 'No message yet. Write one to use SampConnect.'
+                            : `No ${label} message yet. Write one on the web in Broadcasts → Templates.`}
+                </Text>
+                {t.data && status?.connected && !own.length && ch === 'sampconnect' ? (
+                  <WriteMessage
+                    onSaved={(x) => {
+                      t.reload();
+                      setTpl((v) => ({ ...v, sampconnect: x.id }));
+                    }}
+                  />
+                ) : null}
+              </Card>
+            );
           return (
-            <Card key={ch} title={CHANNEL_GUIDES[ch].label}>
+            <Card key={ch} title={label}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
                 <Pill
                   label="Don’t use"
@@ -177,5 +210,50 @@ export default function NewBroadcast() {
         />
       </ScrollView>
     </Screen>
+  );
+}
+
+/** A first SampConnect message, text only; buttons and the other channels are written on the web. */
+function WriteMessage({ onSaved }: { onSaved: (t: MarketingTemplate) => void }) {
+  const act = useBusinessAct();
+  const [name, setName] = useState('');
+  const [body, setBody] = useState('');
+  const [category, setCategory] = useState<'utility' | 'marketing'>('utility');
+  const [busy, setBusy] = useState(false);
+  const save = () => {
+    setBusy(true);
+    act<MarketingTemplate>('POST', '/v1/business/broadcasts/templates', {
+      name,
+      channel: 'sampconnect',
+      category,
+      body,
+    })
+      .then(onSaved)
+      .catch((e: Error) => Alert.alert('Couldn’t save', e.message))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <View style={{ gap: space.sm, marginTop: space.sm }}>
+      <FieldInput label="Message name" value={name} onChangeText={setName} maxLength={60} />
+      <FieldInput label="Message" value={body} onChangeText={setBody} multiline maxLength={4000} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs }}>
+        <Pill
+          label="Update, survey or event"
+          on={category === 'utility'}
+          onPress={() => setCategory('utility')}
+        />
+        <Pill
+          label="Offer or promotion"
+          on={category === 'marketing'}
+          onPress={() => setCategory('marketing')}
+        />
+      </View>
+      <Button
+        title="Save message"
+        busy={busy}
+        disabled={!name.trim() || !body.trim()}
+        onPress={save}
+      />
+    </View>
   );
 }
