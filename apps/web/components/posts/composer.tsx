@@ -111,14 +111,14 @@ export const FORMAT_ICON: Record<PostFormat, React.ComponentType<{ className?: s
 const FORMAT_TINT: Record<PostFormat, string> = {
   text: 'from-slate-500 to-slate-700',
   photo: 'from-pink-500 to-rose-600',
-  carousel: 'from-fuchsia-500 to-purple-600',
+  carousel: 'from-orange-500 to-amber-700',
   video: 'from-red-500 to-orange-500',
-  reel: 'from-violet-500 to-pink-500',
+  reel: 'from-rose-500 to-orange-500',
   audio: 'from-emerald-500 to-teal-600',
   document: 'from-amber-500 to-orange-600',
-  link: 'from-sky-500 to-blue-600',
-  article: 'from-indigo-500 to-blue-700',
-  poll: 'from-cyan-500 to-sky-600',
+  link: 'from-teal-500 to-emerald-700',
+  article: 'from-emerald-600 to-green-800',
+  poll: 'from-lime-600 to-emerald-700',
   event: 'from-lime-500 to-green-600',
   celebration: 'from-yellow-400 to-orange-500',
 };
@@ -935,7 +935,7 @@ function Studio({
                   story ? 'border-accent bg-accent-soft' : 'border-border',
                 )}
               >
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#f97316] via-[#ec4899] to-[#6366f1] p-[2px]">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#f97316] via-[#ec4899] to-[#189060] p-[2px]">
                   <span className="flex size-full items-center justify-center rounded-full bg-surface">
                     <CircleDashed className="size-4 text-accent" />
                   </span>

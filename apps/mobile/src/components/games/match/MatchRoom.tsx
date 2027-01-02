@@ -52,7 +52,7 @@ export const isRaceRoom = (r: RoomView) =>
 const face = (room: RoomView, u: string) =>
   room.match!.players[u] ?? {
     name: 'Player',
-    avatar: { emoji: '🙂', from: '#6366F1', to: '#A855F7', spec: null, photo: null },
+    avatar: { emoji: '🙂', from: '#189060', to: '#C4693D', spec: null, photo: null },
   };
 const nameIn = (room: RoomView, u: string) =>
   room.members.find((m) => m.userId === u)?.name ?? face(room, u).name;

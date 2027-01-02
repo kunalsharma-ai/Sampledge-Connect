@@ -653,7 +653,7 @@ function CallRow({
                 onClick={() => onCall('video')}
                 disabled={!canCall}
                 aria-label={`Video call ${title}`}
-                className="flex size-9 items-center justify-center rounded-full text-[#8B5CF6] transition hover:bg-[#8B5CF6]/15 disabled:opacity-40"
+                className="flex size-9 items-center justify-center rounded-full text-[#BD6236] transition hover:bg-[#BD6236]/15 disabled:opacity-40"
               >
                 <Video className="size-[18px]" />
               </button>

@@ -44,6 +44,7 @@ import {
   type ForwardedSnapshot,
   type Receipt,
   asksForSecret,
+  DEFAULT_CHAT_THEME,
 } from '@sampledge/contracts';
 import {
   displayStatus,
@@ -191,6 +192,8 @@ export function Timeline({
   const chatThemeId = look.choice;
   const chatStyle = look.css;
   const picture = useChatBackground(conversation);
+  // The chat wallpaper is for a chat without a look of its own.
+  const plain = !picture && !look.picture && chatThemeId === DEFAULT_CHAT_THEME;
   // Inline translation (docs/translation.md): a view for you only, the message never changes.
   const tPrefs = useTranslationPrefs();
   const tStatus = useTranslationStatus();
@@ -366,7 +369,8 @@ export function Timeline({
   if (messages.length === 0) {
     if (emptyState) return <>{emptyState}</>;
     return (
-      <div className="flex flex-1 items-center justify-center">
+      <div className="relative isolate flex flex-1 items-center justify-center">
+        {plain ? <span aria-hidden className="sc-chat-paper -z-10" /> : null}
         <StateView
           state="empty"
           title="Say the first hello"
@@ -393,6 +397,7 @@ export function Timeline({
       data-chat-animated={look.style.animated}
     >
       {picture ? <ChatBackdrop url={picture.url} adjust={picture.adjust} /> : null}
+      {plain ? <span aria-hidden className="sc-chat-paper" /> : null}
       <AnimatePresence>
         {leftAt ? (
           <motion.button

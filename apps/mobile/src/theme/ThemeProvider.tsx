@@ -123,9 +123,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     readJson<ThemePreference>(PREF_KEY, 'system'),
   );
   const [brand, setBrandState] = useState<CustomBrand>(() => readJson(BRAND_KEY, DEFAULT_BRAND));
-  // The palette 'Match device' uses (Sapphire is Midnight Executive / Arctic Professional).
+  // The palette 'Match device' uses (SampConnect Night / SampConnect Day unless another was chosen).
   const [systemPalette, setSystemPalette] = useState<PaletteId>(() =>
-    readJson<PaletteId>(SYSTEM_PALETTE_KEY, 'sapphire'),
+    readJson<PaletteId>(SYSTEM_PALETTE_KEY, 'connect'),
   );
   const [org, setOrgState] = useState<OrgBranding | null>(() =>
     readJson<OrgBranding | null>(ORG_KEY, null),
@@ -226,8 +226,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
             ? THEMES[paletteThemeId(systemPalette, scheduled ?? (deviceDark ? 'dark' : 'light'))]
             : preference === 'org'
               ? scheme === 'light'
-                ? THEMES.arctic
-                : THEMES.midnight
+                ? THEMES['connect-day']
+                : THEMES['connect-night']
               : scheduled && own
                 ? THEMES[paletteThemeId(own.palette, scheduled)]
                 : THEMES[preference];
@@ -249,7 +249,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
             ? { palette: systemPalette, mode: 'system' }
             : own
               ? { palette: own.palette, mode: own.mode }
-              : { palette: 'sapphire', mode: 'dark' };
+              : { palette: 'connect', mode: 'dark' };
     const appearance: Appearance = { ...prefs, ...base };
     const reduced =
       prefs.motion === 'reduced' || (prefs.motion !== 'full' && reducedMotion) || false;

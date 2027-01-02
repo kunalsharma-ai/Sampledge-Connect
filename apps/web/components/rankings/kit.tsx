@@ -15,11 +15,11 @@ import { avatarUrl } from '../workspace/helpers';
 
 /** Deep enough for white words on every one of them. */
 export const BOARD_LOOK: Record<RankingBoardId, string> = {
-  overall: 'linear-gradient(120deg, #4C1D95, #7C2D92 55%, #9D174D)',
-  games: 'linear-gradient(120deg, #312E81, #3730A3 55%, #075985)',
-  brain: 'linear-gradient(120deg, #134E4A, #115E59 55%, #166534)',
+  overall: 'linear-gradient(120deg, #A83C06, #C4500F 55%, #BE3455)',
+  games: 'linear-gradient(120deg, #1D4737, #005435 55%, #06623F)',
+  brain: 'linear-gradient(120deg, #025032, #02603D 55%, #166534)',
   streaks: 'linear-gradient(120deg, #7C2D12, #9A3412 55%, #92400E)',
-  learning: 'linear-gradient(120deg, #0C4A6E, #075985 55%, #065F46)',
+  learning: 'linear-gradient(120deg, #055134, #06623F 55%, #065F46)',
 };
 
 const PX = { sm: 32, md: 40, lg: 56 } as const;
@@ -82,7 +82,7 @@ export function Counting({ n, className }: { n: number; className?: string }) {
 
 const STEP = [
   { cup: '🏆', crown: '#FDE047', from: '#FDE68A', to: '#D97706', h: 'h-24 sm:h-32' },
-  { cup: '🥈', crown: '#E2E8F0', from: '#E2E8F0', to: '#94A3B8', h: 'h-16 sm:h-24' },
+  { cup: '🥈', crown: '#DDECE4', from: '#DDECE4', to: '#8FA99B', h: 'h-16 sm:h-24' },
   { cup: '🥉', crown: '#FDBA74', from: '#FED7AA', to: '#C2703D', h: 'h-12 sm:h-16' },
 ];
 
@@ -122,7 +122,6 @@ export function Stage({
               <button
                 type="button"
                 onClick={() => onOpen(p)}
-                aria-label={`Place ${p.rank}: ${nameOfRow(p)}, ${scoreText(board, p.score)}`}
                 className="group flex w-full min-w-0 flex-col items-center rounded-t-2xl text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <Crown
@@ -130,11 +129,14 @@ export function Stage({
                   className={cn('sc-crown', i === 0 ? 'size-9 sm:size-11' : 'size-6 sm:size-7')}
                   style={{ color: s.crown, fill: s.crown, animationDelay: `${i * 0.4}s` }}
                 />
-                <Face
-                  p={p}
-                  size={i === 0 ? 'lg' : 'md'}
-                  className="transition-transform group-hover:scale-110"
-                />
+                <span aria-hidden className="contents">
+                  <Face
+                    p={p}
+                    size={i === 0 ? 'lg' : 'md'}
+                    className="transition-transform group-hover:scale-110"
+                  />
+                </span>
+                <span className="sr-only">{`Place ${p.rank}: `}</span>
                 <span className="mt-2 w-full truncate text-label font-bold">{nameOfRow(p)}</span>
                 <span className="w-full truncate text-meta text-white/90">
                   {p.tier ? `${p.tier.emoji} ` : ''}Level {p.level}

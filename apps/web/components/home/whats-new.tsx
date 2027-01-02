@@ -142,7 +142,7 @@ export function WhatsNew({
       {
         key: 'statuses',
         emoji: '⭕',
-        color: '#C026D3',
+        color: '#B85E32',
         text: (
           <>
             <b>{names({ count: unseenPeople.length, people: unseenPeople })}</b>{' '}
@@ -157,7 +157,7 @@ export function WhatsNew({
     add(u.newFollowers, {
       key: 'followers',
       emoji: '💜',
-      color: '#7C3AED',
+      color: '#A74F21',
       text: (
         <>
           <b>{names(u.newFollowers)}</b>{' '}
@@ -174,7 +174,7 @@ export function WhatsNew({
     add(u.newConnections, {
       key: 'connections',
       emoji: '🤝',
-      color: '#2563EB',
+      color: '#068456',
       text: (
         <>
           You're now connected with <b>{names(u.newConnections)}</b>
@@ -318,7 +318,7 @@ export function WhatsNew({
                   className="rounded-full p-[2.5px] transition-transform group-hover:scale-105 group-focus-visible:ring-2 group-focus-visible:ring-accent"
                   style={{
                     backgroundImage: p.unseen
-                      ? 'conic-gradient(#F59E0B, #EC4899, #8B5CF6, #06B6D4, #F59E0B)'
+                      ? 'conic-gradient(#F59E0B, #EC4899, #BD6236, #FDC943, #F59E0B)'
                       : 'linear-gradient(var(--color-border), var(--color-border))',
                   }}
                 >

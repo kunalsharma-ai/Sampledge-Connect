@@ -307,7 +307,7 @@ export function ChangePill({ u, on, labelled }: { u: Moved; on?: 'vivid'; labell
   const c = theme.colors;
   const color = on
     ? u.good === null
-      ? '#374151'
+      ? '#044C30'
       : u.good
         ? '#166534'
         : '#B91C1C'

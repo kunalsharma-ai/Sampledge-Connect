@@ -751,7 +751,7 @@ function TemporaryViewer({
                 />
                 <defs>
                   <linearGradient id="temp-ring" x1="0" x2="1">
-                    <stop offset="0" stopColor="#d946ef" />
+                    <stop offset="0" stopColor="#d17549" />
                     <stop offset="1" stopColor="#fb923c" />
                   </linearGradient>
                 </defs>

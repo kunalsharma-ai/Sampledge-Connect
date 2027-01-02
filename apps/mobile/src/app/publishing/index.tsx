@@ -84,7 +84,7 @@ function SocialStudio() {
             testID="publishing-create"
           >
             <LinearGradient
-              colors={['#BE123C', '#A21CAF', '#6D28D9']}
+              colors={['#BE123C', '#A04819', '#97400D']}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0.4 }}
               style={styles.create}

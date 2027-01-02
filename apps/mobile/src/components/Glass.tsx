@@ -43,7 +43,7 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   shadowLight: {
-    shadowColor: '#1E293B',
+    shadowColor: '#1D2E27',
     shadowOpacity: 0.08,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },

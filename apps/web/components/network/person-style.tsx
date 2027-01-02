@@ -19,13 +19,13 @@ export function personStyle(userId: string, dark: boolean): React.CSSProperties 
   const { deep, mid, light } = identityOf(userId);
   const accent = dark ? light : deep;
   const soft = `color-mix(in srgb, ${dark ? light : mid} ${dark ? 14 : 11}%, var(--sc-color-surface))`;
-  const ink = dark ? 'var(--sc-color-text)' : `color-mix(in srgb, ${deep} 82%, #101535)`;
+  const ink = dark ? 'var(--sc-color-text)' : `color-mix(in srgb, ${deep} 82%, #012015)`;
   return {
     ...identityVars(userId),
     '--p-button': button(deep, mid),
     '--p-ink': ink,
     '--sc-color-accent': accent,
-    '--sc-color-accent-fg': dark ? `color-mix(in srgb, ${deep} 40%, #05060d)` : '#ffffff',
+    '--sc-color-accent-fg': dark ? `color-mix(in srgb, ${deep} 40%, #040907)` : '#ffffff',
     '--sc-color-accent-hover': `color-mix(in oklab, ${accent} 88%, ${dark ? '#fff' : '#000'})`,
     '--sc-color-accent-soft': soft,
     '--sc-color-button': deep,

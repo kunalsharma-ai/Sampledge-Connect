@@ -17,17 +17,47 @@ const DEFAULTS: Record<
   offline: { icon: CloudOff, title: "You're offline", tone: 'text-warning' },
 };
 
+/** The icon of the section an empty screen stands in, drawn in its scene. */
+export const EmptyIconContext = React.createContext<React.ComponentType<{
+  className?: string;
+}> | null>(null);
+
+/**
+ * An empty screen's small scene: a message with the section's icon (or the logo), an answer being
+ * typed, and a heart. Its motion is in apps/web/app/globals.css (.sc-empty).
+ */
+function EmptyScene() {
+  const Icon = React.useContext(EmptyIconContext);
+  return (
+    <span aria-hidden className="sc-sign sc-empty">
+      <span className="sc-empty-one" data-logo={Icon ? undefined : ''}>
+        {Icon ? <Icon className="size-8" /> : <AnimatedLogo mode="intro" className="size-11" />}
+        <svg viewBox="0 0 24 24" className="sc-empty-heart">
+          <path
+            d="M12 20.5 4.2 13A5.2 5.2 0 0 1 12 6.3 5.2 5.2 0 0 1 19.8 13Z"
+            fill="currentColor"
+          />
+        </svg>
+      </span>
+      <span className="sc-empty-two">
+        <i />
+        <i />
+        <i />
+      </span>
+    </span>
+  );
+}
+
 /** The states that show the logo, and how it moves there. */
 const LOGO_MODE: Partial<Record<ViewState, 'loading' | 'intro' | 'celebrate'>> = {
   loading: 'loading',
-  empty: 'intro',
   success: 'celebrate',
 };
 
 /**
  * Standard screen state. Every screen renders one of these for its
- * loading, empty, error, success, permission-denied and offline cases. The first ones show the
- * animated logo; problems keep their own sign. An organization with its own brand gets icons.
+ * loading, empty, error, success, permission-denied and offline cases. Waiting and done show the
+ * animated logo, an empty screen its scene; problems keep their own sign. An organization with its own brand gets icons.
  */
 export function StateView({
   state,
@@ -55,10 +85,11 @@ export function StateView({
         className,
       )}
     >
+      {state === 'empty' ? <EmptyScene /> : null}
       {logo ? <AnimatedLogo mode={logo} className="sc-sign my-1 size-16" /> : null}
       <span
         className={cn(
-          logo && 'sc-unsign',
+          (logo || state === 'empty') && 'sc-unsign',
           'sc-state-icon flex size-12 items-center justify-center rounded-xl border border-border bg-surface-raised',
           d.tone,
         )}

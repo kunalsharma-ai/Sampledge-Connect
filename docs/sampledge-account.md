@@ -32,7 +32,7 @@ Switching it off again leaves every account and link. People then use their pass
 
 An account of the Console is never linked, listed or opened. A link is one row in `social_identities`
 with `provider: 'sampledge'`: one per Sampledge account and workspace, and one per SampConnect account
-(migration 244). Settings → Sign-in methods connects and disconnects it; without a password of its own
+(migration 245). Settings → Sign-in methods connects and disconnects it; without a password of its own
 an account can't disconnect it.
 
 ## How it is kept safe

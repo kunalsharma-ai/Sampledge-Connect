@@ -1605,7 +1605,7 @@ export function StatusComposer({
                       ? {
                           background:
                             k === 'studio'
-                              ? 'linear-gradient(135deg,#FF0080,#7B2FF7 55%,#00D9F5)'
+                              ? 'linear-gradient(135deg,#FF0080,#A74E21 55%,#FDC943)'
                               : ringGradient(k),
                         }
                       : undefined
@@ -1628,7 +1628,7 @@ export function StatusComposer({
                   type="button"
                   onClick={() => setStudioOpen(true)}
                   className="flex h-48 w-full flex-col items-center justify-center gap-2 rounded-2xl text-white shadow-inner"
-                  style={{ background: 'linear-gradient(135deg,#FF0080,#7B2FF7 55%,#00D9F5)' }}
+                  style={{ background: 'linear-gradient(135deg,#FF0080,#A74E21 55%,#FDC943)' }}
                 >
                   <Sparkles className="size-8" />
                   <span className="text-h3 font-bold">Create with Studio</span>

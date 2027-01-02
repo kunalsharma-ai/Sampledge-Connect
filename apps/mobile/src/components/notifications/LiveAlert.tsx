@@ -43,7 +43,7 @@ export function LiveAlert({
   }, [ring, ms]);
   return (
     <LinearGradient
-      colors={['#3b0d63', '#8d1552', '#a83a12']}
+      colors={['#093627', '#8d1552', '#a83a12']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={styles.card}

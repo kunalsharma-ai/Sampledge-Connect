@@ -143,7 +143,8 @@ import { supportTicketsMigration } from './240-support-tickets.js';
 import { legalTextsMigration } from './241-legal-texts.js';
 import { copyProtectionMigration } from './242-copy-protection.js';
 import { siteSettingsMigration } from './243-site-settings.js';
-import { sampledgeAccountMigration } from './244-sampledge-account.js';
+import { connectLookMigration } from './244-connect-look.js';
+import { sampledgeAccountMigration } from './245-sampledge-account.js';
 import { languageUniverseMigration } from './231-language-universe.js';
 import { gameMatchingMigration } from './192-game-matching.js';
 import { networkRedesignMigration } from './173-network-redesign.js';
@@ -391,6 +392,7 @@ export const MIGRATIONS: Migration[] = [
   legalTextsMigration,
   copyProtectionMigration,
   siteSettingsMigration,
+  connectLookMigration,
   sampledgeAccountMigration,
 ];
 

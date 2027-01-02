@@ -34,8 +34,8 @@ export const DOT: Record<PlayerState, string> = {
   available: '#10B981',
   searching: '#10B981',
   playing: '#FBBF24',
-  busy: '#0EA5E9',
-  offline: '#94A3B8',
+  busy: '#63AB89',
+  offline: '#8FA99B',
 };
 export const LABEL: Record<PlayerState, string> = {
   available: 'Free to play',
@@ -233,14 +233,14 @@ export function ChallengeCard({
       ]}
       testID={`challenge-${a}`}
     >
-      <Text variant="bodyStrong" style={{ color: solid ? '#4F46E5' : '#fff' }}>
+      <Text variant="bodyStrong" style={{ color: solid ? '#05784E' : '#fff' }}>
         {title}
       </Text>
     </Pressable>
   );
   return (
     <LinearGradient
-      colors={['#4F46E5', '#7C3AED', '#DB2777']}
+      colors={['#05784E', '#A74F21', '#DB2777']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={styles.duel}

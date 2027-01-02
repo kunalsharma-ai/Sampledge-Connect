@@ -646,7 +646,7 @@ html[data-section-colors='off'] [data-section] .sc-active-pill {
 /* Business (docs/business.md): a deep teal-to-navy gradient, calm and professional. White text
    is >= 4.5:1 on both ends. */
 .sc-side-business-on {
-  background: linear-gradient(135deg, #0f766e 0%, #1e3a8a 100%);
+  background: linear-gradient(135deg, #05784e 0%, #004e31 100%);
 }
 .sc-side-work-on {
   background: var(--sc-color-accent);
@@ -770,7 +770,7 @@ html[data-section-colors='off'] [data-section] .sc-active-pill {
     circle at center,
     rgb(251 146 60 / 0.95) 0%,
     rgb(236 72 153 / 0.92) 45%,
-    rgb(139 92 246 / 0.88) 100%
+    rgb(189 98 54 / 0.88) 100%
   );
   animation: sc-sx-burst var(--sx-ms) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -860,7 +860,7 @@ html[data-section-colors='off'] [data-section] .sc-active-pill {
   color: var(--sc-color-accent-fg);
 }
 .sc-sx-chip-business {
-  background: linear-gradient(135deg, #0f766e 0%, #1e3a8a 100%);
+  background: linear-gradient(135deg, #05784e 0%, #004e31 100%);
   color: #fff;
 }
 @keyframes sc-sx-chip {
@@ -958,8 +958,8 @@ html[data-section-colors='off'] [data-section] .sc-active-pill {
   background: radial-gradient(
     circle at center,
     rgb(20 184 166 / 0.95) 0%,
-    rgb(15 118 110 / 0.94) 40%,
-    rgb(30 58 138 / 0.92) 100%
+    rgb(5 120 78 / 0.94) 40%,
+    rgb(0 78 49 / 0.92) 100%
   );
 }
 .sc-sx-business .sc-sx-ring {
@@ -1104,11 +1104,11 @@ html[data-motion='reduced'] .sc-sx:not(.sc-sx-gentle) {
   animation: sc-sx-wash var(--sx-ms) ease-in-out both;
 }
 .sc-sx-gentle-social .sc-sx-wash {
-  background: linear-gradient(135deg, #fb923c 0%, #ec4899 55%, #8b5cf6 100%);
+  background: linear-gradient(135deg, #fb923c 0%, #ec4899 55%, #bd6236 100%);
 }
 .sc-sx-gentle-business .sc-sx-wash,
 .sc-sx-gentle-business .sc-sx-chip-work {
-  background: linear-gradient(135deg, #0f766e 0%, #1e3a8a 100%);
+  background: linear-gradient(135deg, #05784e 0%, #004e31 100%);
   color: #fff;
 }
 .sc-sx-gentle .sc-sx-chip {

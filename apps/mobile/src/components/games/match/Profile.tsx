@@ -18,7 +18,7 @@ import { PlayerFace, recordLine } from './PlayerFace';
 const RESULT = {
   win: { name: 'Won', color: '#047857' },
   loss: { name: 'Lost', color: '#B91C1C' },
-  draw: { name: 'Draw', color: '#475569' },
+  draw: { name: 'Draw', color: '#076340' },
 };
 
 /** The gaming profile (docs/multiplayer.md → Gaming profile): what a player did, by player name. */

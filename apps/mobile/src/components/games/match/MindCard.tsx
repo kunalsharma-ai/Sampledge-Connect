@@ -10,30 +10,30 @@ import { Coins, Enter, Form, Rolling, Turning, useLoop, type CardView } from './
 import { PlayerFace } from './PlayerFace';
 
 const LIGHT = {
-  ground: ['#cffafe', '#e0e7ff', '#f5d0fe', '#fed7aa'],
-  ink: '#1e1b4b',
-  soft: '#43407a',
+  ground: ['#ddf8ea', '#d4f0e1', '#fed8a3', '#fed7aa'],
+  ink: '#002d1e',
+  soft: '#035636',
   glass: 'rgba(255,255,255,0.8)',
   rim: 'rgba(255,255,255,0.95)',
   line: 'rgba(99,102,241,0.32)',
-  node: '#6366f1',
+  node: '#189060',
   step: 'rgba(99,102,241,0.2)',
 } as const;
 const DARK = {
-  ground: ['#083344', '#1e1b4b', '#3b0764', '#4a044e'],
+  ground: ['#1B352B', '#002d1e', '#083526', '#093627'],
   ink: '#ffffff',
-  soft: '#cdd5ff',
+  soft: '#b6e4cc',
   glass: 'rgba(9,12,48,0.62)',
   rim: 'rgba(199,210,254,0.25)',
   line: 'rgba(165,180,252,0.28)',
-  node: '#a5f3fc',
+  node: '#d0ebdd',
   step: 'rgba(199,210,254,0.2)',
 } as const;
 const TONE: Record<string, readonly [string, string]> = {
   practice: ['#fb923c', '#c2410c'],
-  'practice-days': ['#22d3ee', '#0e7490'],
+  'practice-days': ['#fdc943', '#0c7b50'],
   best: ['#facc15', '#b45309'],
-  achievements: ['#e879f9', '#a21caf'],
+  achievements: ['#febd56', '#a04819'],
 };
 const FIRST = Object.keys(TONE);
 
@@ -143,7 +143,7 @@ export function MindCard({ me, rank, place, progress, standing, stats, onOpen }:
       </View>
       <View style={styles.row}>
         <View style={styles.crystal}>
-          <Orbit lean="0deg" color="#0891b2" ms={4500} />
+          <Orbit lean="0deg" color="#249867" ms={4500} />
           <Orbit lean="60deg" color="#db2777" ms={6000} />
           <Orbit lean="120deg" color="#d97706" ms={7500} />
           <Animated.View
@@ -199,7 +199,7 @@ export function MindCard({ me, rank, place, progress, standing, stats, onOpen }:
         style={[glass, styles.row, styles.who]}
       >
         <LinearGradient
-          colors={['#06b6d4', '#6366f1', '#ec4899']}
+          colors={['#fdc943', '#189060', '#ec4899']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.frame}
@@ -225,8 +225,8 @@ export function MindCard({ me, rank, place, progress, standing, stats, onOpen }:
           <Svg viewBox="0 0 108 62" width={96} height={55}>
             <Defs>
               <Shade id="mind-rate" x1="0" y1="0" x2="1" y2="0">
-                <Stop offset="0" stopColor="#06b6d4" />
-                <Stop offset="0.5" stopColor="#6366f1" />
+                <Stop offset="0" stopColor="#fdc943" />
+                <Stop offset="0.5" stopColor="#189060" />
                 <Stop offset="1" stopColor="#ec4899" />
               </Shade>
             </Defs>
@@ -317,15 +317,15 @@ export function MindCard({ me, rank, place, progress, standing, stats, onOpen }:
 }
 /** From cyan over indigo to pink, one for each rank. */
 const STEPS = [
-  '#06b6d4',
-  '#1ca7dc',
-  '#3298e3',
-  '#4888ea',
-  '#5677f0',
-  '#6b63ef',
-  '#8b5ddf',
-  '#ab57cd',
-  '#cc50b3',
+  '#fdc943',
+  '#fdc943',
+  '#39a775',
+  '#2f9f6e',
+  '#249767',
+  '#179060',
+  '#b85e32',
+  '#bd6237',
+  '#c4693d',
   '#ec4899',
 ];
 

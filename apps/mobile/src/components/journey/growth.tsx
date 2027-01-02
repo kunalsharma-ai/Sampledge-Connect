@@ -242,7 +242,7 @@ export function GardenPage({ j, go }: { j: Journey; go: Go }) {
       {plants.length ? (
         <View style={[box, { overflow: 'hidden' }]} testID="garden">
           <LinearGradient
-            colors={[alpha('#38bdf8', 0.16), 'transparent', alpha('#22c55e', 0.18)]}
+            colors={[alpha('#fdc943', 0.16), 'transparent', alpha('#22c55e', 0.18)]}
             style={StyleSheet.absoluteFill}
           />
           <View style={styles.garden}>
@@ -695,7 +695,7 @@ export function AchievementsPage({ j, share }: { j: Journey; share?: Share }) {
       >
         <View style={styles.grid}>
           {[
-            { id: null, name: 'None', level: 1, colors: ['#94a3b8', '#cbd5e1'] as const },
+            { id: null, name: 'None', level: 1, colors: ['#8fa99b', '#c9d8d0'] as const },
             ...JOURNEY_FRAMES,
           ].map((f) => {
             const open = level >= f.level;
@@ -763,7 +763,7 @@ export function AchievementsPage({ j, share }: { j: Journey; share?: Share }) {
                   { borderColor: c.border, backgroundColor: at ? 'transparent' : c.surfaceSunken },
                 ]}
               >
-                <Tile icon={b.icon} color={at ? b.color : '#94a3b8'} size={54} dim={!at} />
+                <Tile icon={b.icon} color={at ? b.color : '#8fa99b'} size={54} dim={!at} />
                 <Text variant="label" style={{ textAlign: 'center' }}>
                   {b.name}
                 </Text>
@@ -827,7 +827,7 @@ export function AchievementsPage({ j, share }: { j: Journey; share?: Share }) {
 
 // ─── my year ─────────────────────────────────────────────────────────────────
 
-const NIGHT = '#0b1020';
+const NIGHT = '#071610';
 export function WrappedPage({ j, share }: { j: Journey; share?: Share }) {
   const thisYear = Number(j.s.today.slice(0, 4));
   const [year, setYear] = useState(j.s.today.slice(5, 7) === '01' ? thisYear - 1 : thisYear);
@@ -890,14 +890,14 @@ export function WrappedPage({ j, share }: { j: Journey; share?: Share }) {
                 ? `habit days done, ${w.habitsDone - w.lastYear.habitsDone} more than ${year - 1}`
                 : 'habit days done',
               '#059669',
-              '#0891b2',
+              '#249867',
             )}
             {tile('🔥', w.longestStreak, 'days, your longest streak', '#ea580c', '#e11d48')}
-            {tile('🎯', w.goalsReached, 'goals reached', '#7c3aed', '#db2777')}
+            {tile('🎯', w.goalsReached, 'goals reached', '#a74f21', '#db2777')}
             {tile('🚩', w.milestones, 'milestones passed', '#db2777', '#f59e0b')}
-            {tile('📅', w.activeDays, 'active days', '#2563eb', '#14b8b8')}
-            {tile('⏱️', minutesText(w.focusMinutes * 60), 'of deep focus', '#0891b2', '#4f46e5')}
-            {tile('📔', w.journalDays, 'days in your journal', '#8b5cf6', '#6366f1')}
+            {tile('📅', w.activeDays, 'active days', '#068456', '#fdc943')}
+            {tile('⏱️', minutesText(w.focusMinutes * 60), 'of deep focus', '#249867', '#05784e')}
+            {tile('📔', w.journalDays, 'days in your journal', '#bd6236', '#189060')}
             {tile('⭐', w.xp.toLocaleString(), 'XP earned', '#a16207', '#d4a017')}
           </View>
           <Card

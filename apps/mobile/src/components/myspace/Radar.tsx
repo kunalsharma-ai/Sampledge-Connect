@@ -270,9 +270,9 @@ export function RadarWidget({ env }: { env: MySpaceEnv }) {
                       <Defs>
                         <RadialGradient id="radar-night" cx="50%" cy="50%" r="50%">
                           <Stop offset="0" stopColor="#1FA37E" />
-                          <Stop offset="0.34" stopColor="#0F766E" />
-                          <Stop offset="0.68" stopColor="#0B4F4A" />
-                          <Stop offset="1" stopColor="#083A3A" />
+                          <Stop offset="0.34" stopColor="#05784E" />
+                          <Stop offset="0.68" stopColor="#035033" />
+                          <Stop offset="1" stopColor="#21392F" />
                         </RadialGradient>
                       </Defs>
                       <Circle cx={size / 2} cy={size / 2} r={size / 2} fill="url(#radar-night)" />
@@ -492,7 +492,7 @@ export function RadarWidget({ env }: { env: MySpaceEnv }) {
 }
 
 const styles = StyleSheet.create({
-  disc: { overflow: 'hidden', backgroundColor: '#0B4F4A' },
+  disc: { overflow: 'hidden', backgroundColor: '#035033' },
   face: { borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   me: {
     position: 'absolute',

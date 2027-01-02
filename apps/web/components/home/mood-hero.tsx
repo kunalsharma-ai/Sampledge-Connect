@@ -1,6 +1,5 @@
 'use client';
 import * as React from 'react';
-import { AnimatedLogo } from '@/components/brand';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Check, CloudOff, Moon, Palette, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import {
@@ -21,9 +20,10 @@ import { Avatar, Button, Dialog, DialogContent, cn, useToast } from '@sampledge/
 import { useAppearance } from '@/lib/appearance';
 import { toApiUrl } from '@/lib/config';
 import { useMyProfile } from '@/lib/profile';
+import { HomeView } from './home-view';
 
 /**
- * The Home hero: a scene in the colours of your mood, a live clock, a greeting for the time of
+ * The Home hero: the view of this hour in the colours of your mood (home-view.tsx), a live clock, a greeting for the time of
  * day, your photo (opens your profile) and your mood. Mood comes from your profile, so picking
  * one here changes it everywhere; the look and clock format sync to all your devices inside
  * Appearance (`home`). See docs/home.md.
@@ -121,84 +121,88 @@ export function MoodHero({
 
   return (
     <section
-      className="sc-home-scene relative isolate overflow-hidden rounded-2xl text-white shadow-md"
-      style={{ backgroundImage: moodSceneGradient(t.id, 110) }}
+      className="relative isolate overflow-hidden rounded-2xl text-white shadow-md"
       data-testid="home-hero"
       data-mood={look.mood.id}
     >
-      <Scene theme={t} />
-      <div className="relative flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 sm:px-5">
-        <button
-          onClick={onOpenProfile}
-          className="group relative shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
-          data-testid="home-avatar"
-        >
-          <span className="sr-only">Open my profile</span>
-          <span
-            aria-hidden
-            className="sc-home-ring absolute -inset-[3px] rounded-full"
-            style={{
-              background: `conic-gradient(from 0deg, ${t.accent}, ${t.accent2}, #ffffff, ${t.accent})`,
-            }}
-          />
-          <span
-            aria-hidden
-            className="relative block rounded-full bg-black/30 p-[2px] transition-transform duration-300 group-hover:scale-105"
-          >
-            <Avatar
-              name={name}
-              src={photo ? toApiUrl(photo) : null}
-              presence={null}
-              className="[&>span:first-child]:size-12"
-            />
-          </span>
-          <span
-            className="absolute -bottom-1 -right-1 grid size-6 place-items-center rounded-full bg-white text-sm shadow ring-2 ring-white/60"
-            aria-hidden
-          >
-            {look.mood.emoji}
-          </span>
-        </button>
-        <div className="min-w-[15rem] flex-1 basis-48">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <h1
-              className="font-display text-lg font-semibold leading-tight sm:truncate sm:text-xl"
-              data-testid="home-greeting"
+      <div className="relative">
+        <HomeView now={now} mood={t.id} />
+        <div className="relative flex min-h-[13.5rem] flex-wrap items-start gap-x-4 gap-y-3 px-4 pb-24 pt-4 sm:px-5 sm:pb-4">
+          <div className="flex min-w-0 flex-1 basis-80 items-start gap-3">
+            <button
+              onClick={onOpenProfile}
+              className="group relative mt-1 shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+              data-testid="home-avatar"
             >
-              {g.title}{' '}
-              <span className="sc-home-wave" aria-hidden>
-                {g.emoji}
+              <span className="sr-only">Open my profile</span>
+              <span
+                aria-hidden
+                className="sc-home-ring absolute -inset-[3px] rounded-full"
+                style={{
+                  background: `conic-gradient(from 0deg, ${t.accent}, ${t.accent2}, #ffffff, ${t.accent})`,
+                }}
+              />
+              <span
+                aria-hidden
+                className="relative block rounded-full bg-black/30 p-[2px] transition-transform duration-300 group-hover:scale-105"
+              >
+                <Avatar
+                  name={name}
+                  src={photo ? toApiUrl(photo) : null}
+                  presence={null}
+                  className="[&>span:first-child]:size-14"
+                />
               </span>
-            </h1>
-            {help}
-          </div>
-          <div className="flex h-5 min-w-0 items-center gap-1.5 text-meta">
-            {context ? (
-              <span className="hidden max-w-[40%] shrink-0 truncate font-medium text-white/70 sm:inline">
-                {context} ·
+              <span
+                className="absolute -bottom-1 -right-1 grid size-6 place-items-center rounded-full bg-white text-sm shadow ring-2 ring-white/60"
+                aria-hidden
+              >
+                {look.mood.emoji}
               </span>
-            ) : null}
-            <div className="relative h-5 min-w-0 flex-1 overflow-hidden" aria-live="polite">
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.p
-                  key={shown}
-                  initial={reduce ? false : { y: 12, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={reduce ? undefined : { y: -12, opacity: 0 }}
-                  transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-                  className="truncate text-white/85"
-                  data-testid="home-greeting-line"
-                >
-                  {shown}
-                </motion.p>
-              </AnimatePresence>
+            </button>
+            <div className="flex min-w-0 max-w-xl flex-1 flex-col items-start gap-2">
+              <div className="sc-view-say flex max-w-full items-center gap-1.5">
+                <div className="min-w-0">
+                  <h1
+                    className="font-display text-lg font-semibold leading-tight sm:text-xl"
+                    data-testid="home-greeting"
+                  >
+                    {g.title}{' '}
+                    <span className="sc-home-wave" aria-hidden>
+                      {g.emoji}
+                    </span>
+                  </h1>
+                  {context ? <p className="truncate text-meta opacity-75">{context}</p> : null}
+                </div>
+                {help}
+              </div>
+              <div
+                className="sc-view-say ms-6 max-w-[calc(100%-1.5rem)] sm:ms-16"
+                data-side="me"
+                aria-live="polite"
+              >
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.p
+                    key={shown}
+                    initial={reduce ? false : { y: 8, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    exit={reduce ? undefined : { y: -8, opacity: 0 }}
+                    transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                    className="text-label font-medium"
+                    data-testid="home-greeting-line"
+                  >
+                    {shown}
+                  </motion.p>
+                </AnimatePresence>
+              </div>
             </div>
           </div>
+          <LiveClock look={look} />
         </div>
-        <div className="-mx-1 flex w-full items-center gap-2 overflow-x-auto px-1 scrollbar-none sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0 scroll-fade-x">
+        <div className="relative flex gap-2 overflow-x-auto px-4 pb-3 scrollbar-none sm:flex-wrap sm:px-5 scroll-fade-x">
           <button
             onClick={() => setPickerOpen(true)}
-            className="sc-home-glass inline-flex h-8 shrink-0 items-center whitespace-nowrap gap-1.5 rounded-full px-3 text-meta font-medium transition-transform hover:scale-[1.03]"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-3.5 text-meta font-semibold text-[#06281d] shadow-sm transition-transform hover:scale-[1.03]"
             data-testid="home-mood-chip"
           >
             <span aria-hidden>{look.mood.emoji}</span>
@@ -209,77 +213,29 @@ export function MoodHero({
             <button
               key={s.label}
               onClick={s.onClick}
-              className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-full bg-black/20 px-3 text-meta font-medium text-white/90 transition-colors hover:bg-black/30"
+              className="inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full bg-[#04241a]/75 px-3.5 text-meta font-medium text-white ring-1 ring-inset ring-white/20 transition-colors hover:bg-[#04241a]/90"
             >
               {s.label}
             </button>
           ))}
           {offline ? (
-            <span className="inline-flex h-8 shrink-0 items-center whitespace-nowrap gap-1 rounded-full bg-amber-500/90 px-3 text-meta font-medium text-black">
+            <span className="inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-amber-500 px-3.5 text-meta font-medium text-black">
               <CloudOff className="size-3.5" aria-hidden /> Offline
             </span>
           ) : null}
         </div>
-        <LiveClock look={look} />
-        <AnimatedLogo
-          mode="celebrate"
-          className="sc-sign hidden size-14 shrink-0 sm:inline-block"
-        />
       </div>
       {actions ? (
-        <div className="relative flex gap-2 overflow-x-auto border-t border-white/10 bg-black/10 px-4 py-2 scrollbar-none sm:px-5 scroll-fade-x">
-          {actions}
+        <div className="relative bg-[#0a3f2d]">
+          <div className="flex gap-2 overflow-x-auto px-4 py-2.5 scrollbar-none sm:px-5 scroll-fade-x">
+            {actions}
+          </div>
         </div>
       ) : null}
       <MoodPicker open={pickerOpen} onOpenChange={setPickerOpen} look={look} />
     </section>
   );
 }
-
-/** Soft glows and a few small particles of the mood, kept subtle. */
-function Scene({ theme: t }: { theme: MoodTheme }) {
-  const slots = t.minimal ? SLOTS.slice(0, 2) : SLOTS;
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 -z-0 overflow-hidden">
-      <span
-        className="sc-home-glow -right-16 -top-24 size-64 opacity-35"
-        style={{ background: t.glows[0] }}
-      />
-      <span
-        className="sc-home-glow -bottom-28 left-1/3 size-56 opacity-25"
-        style={{ background: t.glows[1], animationDelay: '-7s' }}
-      />
-      {slots.map((s, i) => (
-        <span
-          key={`${t.id}-${i}`}
-          className="sc-home-particle max-lg:hidden"
-          data-motion={t.motion}
-          style={
-            {
-              left: s.x,
-              top: s.y,
-              fontSize: s.size,
-              ['--d']: `${(t.minimal ? 1.6 : 1) * s.d}s`,
-              ['--delay']: `${-s.delay}s`,
-              ['--o']: s.o,
-              ['--rise']: '22px',
-            } as React.CSSProperties
-          }
-        >
-          {t.particles[i % t.particles.length]}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-// A few small particles in the empty right end of the shortcuts row, rising only a little,
-// so they never cross the greeting, chips or clock.
-const SLOTS = [
-  { x: '68%', y: '74%', size: 12, d: 11, delay: 0, o: 0.5 },
-  { x: '80%', y: '80%', size: 10, d: 13, delay: 4, o: 0.4 },
-  { x: '92%', y: '72%', size: 11, d: 10, delay: 7, o: 0.45 },
-];
 
 /** "GMT+5:30" (or the zone name when the engine has no offset name). */
 function shortZone(now: Date) {
@@ -294,7 +250,7 @@ export function LiveClock({ look }: { look: HomeLook }) {
   const c = clockParts(now, look.prefs.clock);
   return (
     <div
-      className="sc-home-glass flex w-full shrink-0 items-center justify-between gap-3 rounded-xl py-1.5 pe-1.5 ps-3 sm:w-auto"
+      className="flex w-full shrink-0 items-center justify-between gap-3 rounded-2xl bg-[#04241a]/85 py-2 pe-1.5 ps-3 sm:w-auto"
       data-testid="home-clock"
     >
       <div className="min-w-0">

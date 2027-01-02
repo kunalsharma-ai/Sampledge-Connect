@@ -76,7 +76,7 @@ const ICONS: Record<WelcomeNodeId, keyof typeof Ionicons.glyphMap> = {
   apps: 'grid',
 };
 const SPARKS = ['•••', '📞', '❤️', '👋', '💬', '⏰', '🏆', '🔥', '✨'];
-const CONFETTI = ['#F5B83D', '#34D399', '#8FE0B6', '#38BDF8', '#F472B6', '#A78BFA', '#FB923C'];
+const CONFETTI = ['#F5B83D', '#34D399', '#8FE0B6', '#FDC943', '#F472B6', '#FEBD56', '#FB923C'];
 
 const DARK = {
   sky: ['#0A3527', '#052018', '#03110C'] as const,
@@ -160,7 +160,7 @@ function Aurora({
   const spot = [
     { left: -size * 0.45, top: -size * 0.5, color: '#12825C', o: 1 },
     { left: w - size * 0.5, top: h - size * 0.55, color: '#F5B83D', o: 0.4 },
-    { left: w - size * 0.45, top: -size * 0.45, color: '#0EA5A0', o: 0.55 },
+    { left: w - size * 0.45, top: -size * 0.45, color: '#37A574', o: 0.55 },
   ][i]!;
   const style = useAnimatedStyle(() => ({
     transform: [
@@ -716,7 +716,7 @@ function You({
         style={[StyleSheet.absoluteFill, { borderRadius: ring, overflow: 'hidden' }, spin]}
       >
         <LinearGradient
-          colors={['#12825C', '#8FE0B6', '#F5B83D', '#0EA5A0']}
+          colors={['#12825C', '#8FE0B6', '#F5B83D', '#37A574']}
           style={StyleSheet.absoluteFill}
         />
       </Animated.View>

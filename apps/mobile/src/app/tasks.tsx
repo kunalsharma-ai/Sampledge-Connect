@@ -353,7 +353,7 @@ export function Tasks({ mode = 'tasks' }: { mode?: 'tasks' | 'approvals' }) {
             <View style={styles.kpis}>
               <Kpi
                 icon="list"
-                color="#0EA5E9"
+                color="#63AB89"
                 value={myActive.length}
                 label="My open tasks"
                 onPress={() => setSection('mine')}
@@ -380,7 +380,7 @@ export function Tasks({ mode = 'tasks' }: { mode?: 'tasks' | 'approvals' }) {
               />
               <Kpi
                 icon="shield-checkmark"
-                color="#8B5CF6"
+                color="#BD6236"
                 value={waiting.length}
                 label="Waiting on you"
                 onPress={() => setSection('approvals')}
@@ -408,7 +408,7 @@ export function Tasks({ mode = 'tasks' }: { mode?: 'tasks' | 'approvals' }) {
             {!overdue.length && !dueToday.length ? (
               <Empty icon="sunny-outline" text="Nothing overdue or due today." />
             ) : null}
-            <Heading icon="shield-checkmark-outline" color="#8B5CF6" title="Needs your decision" />
+            <Heading icon="shield-checkmark-outline" color="#BD6236" title="Needs your decision" />
             {waiting.slice(0, 4).map((a) => (
               <ApprovalRow
                 key={a.approvalId}
@@ -790,7 +790,7 @@ function Reports({ r, loading }: { r: WorkReport | null; loading: boolean }) {
         Last 30 days, your tasks and approvals
       </Text>
       <View style={styles.kpis}>
-        <Kpi icon="list" color="#0EA5E9" value={r.tasks.open} label="Open" />
+        <Kpi icon="list" color="#63AB89" value={r.tasks.open} label="Open" />
         <Kpi
           icon="checkmark-done"
           color="#10B981"
@@ -800,7 +800,7 @@ function Reports({ r, loading }: { r: WorkReport | null; loading: boolean }) {
         <Kpi icon="alarm" color="#F43F5E" value={r.tasks.overdue} label="Overdue" />
         <Kpi
           icon="speedometer"
-          color="#8B5CF6"
+          color="#BD6236"
           value={r.tasks.onTimeRate === null ? '—' : `${Math.round(r.tasks.onTimeRate)}%`}
           label="On time"
         />
@@ -812,12 +812,12 @@ function Reports({ r, loading }: { r: WorkReport | null; loading: boolean }) {
         />
         <Kpi
           icon="shield-checkmark"
-          color="#6366F1"
+          color="#189060"
           value={r.approvals.pending}
           label="Approvals pending"
         />
       </View>
-      <Heading icon="pie-chart-outline" color="#0EA5E9" title="By status" />
+      <Heading icon="pie-chart-outline" color="#63AB89" title="By status" />
       <Glass style={{ padding: space.md, gap: space.sm }}>
         {byStatus.map(({ s, n }) => (
           <View key={s} style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
@@ -833,7 +833,7 @@ function Reports({ r, loading }: { r: WorkReport | null; loading: boolean }) {
           </View>
         ))}
       </Glass>
-      <Heading icon="shield-checkmark-outline" color="#8B5CF6" title="Approvals" />
+      <Heading icon="shield-checkmark-outline" color="#BD6236" title="Approvals" />
       <Glass style={{ padding: space.md, gap: 6 }}>
         <Row label="Approved" value={r.approvals.approved} color={c.success} />
         <Row label="Changes asked" value={r.approvals.changesRequested} color={c.warning} />

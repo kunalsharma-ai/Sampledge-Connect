@@ -6,7 +6,7 @@ import type { Migration } from './runner.js';
  * found by the identity server's own session when it says that somebody logged out.
  */
 export const sampledgeAccountMigration: Migration = {
-  id: '244-sampledge-account',
+  id: '245-sampledge-account',
   async up(db) {
     await db.collection('social_identities').createIndex(
       { tenantId: 1, userId: 1 },

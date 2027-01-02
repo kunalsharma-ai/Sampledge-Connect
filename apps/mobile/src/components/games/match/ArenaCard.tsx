@@ -8,13 +8,13 @@ import { Coins, Enter, Form, Rolling, Turning, useLoop, type CardView } from './
 import { PlayerFace } from './PlayerFace';
 
 const TONE: Record<string, readonly [string, string]> = {
-  played: ['#7dd3fc', '#2563eb'],
+  played: ['#fdc943', '#068456'],
   wins: ['#6ee7b7', '#059669'],
   losses: ['#fda4af', '#e11d48'],
   'loss-rate': ['#fda4af', '#e11d48'],
   run: ['#fdba74', '#ea580c'],
   'best-run': ['#fbbf24', '#d97706'],
-  achievements: ['#d8b4fe', '#9333ea'],
+  achievements: ['#febd56', '#ad5427'],
 };
 /** Left in per cent, size, milliseconds of one rise, and the wait before the first. */
 const SPARKS = [
@@ -63,7 +63,7 @@ function Rate({ rate }: { rate: number | null }) {
         <Defs>
           <Shade id="arena-rate" x1="0" y1="0" x2="1" y2="1">
             <Stop offset="0" stopColor="#a3e635" />
-            <Stop offset="1" stopColor="#22d3ee" />
+            <Stop offset="1" stopColor="#fdc943" />
           </Shade>
         </Defs>
         <Circle
@@ -114,14 +114,14 @@ export function ArenaCard({ me, rank, place, progress, standing, stats, onOpen }
   const { winRate, form } = me.games.people;
   return (
     <LinearGradient
-      colors={['#22d3ee', '#a78bfa', '#f472b6', '#fde047']}
+      colors={['#fdc943', '#febd56', '#f472b6', '#fde047']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={styles.edge}
       testID="gaming-header"
     >
       <LinearGradient
-        colors={['#1e1065', '#5b21b6', '#a21caf']}
+        colors={['#012f20', '#7f3304', '#a04819']}
         locations={[0, 0.55, 1]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
@@ -175,7 +175,7 @@ export function ArenaCard({ me, rank, place, progress, standing, stats, onOpen }
           <View style={styles.face}>
             <Turning ms={6000} style={StyleSheet.absoluteFill}>
               <LinearGradient
-                colors={['#22d3ee', '#a78bfa', '#f472b6', '#fde047']}
+                colors={['#fdc943', '#febd56', '#f472b6', '#fde047']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.ring}
@@ -238,7 +238,7 @@ export function ArenaCard({ me, rank, place, progress, standing, stats, onOpen }
                 accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}
               >
                 <LinearGradient
-                  colors={['#22d3ee', '#a3e635', '#fde047', '#fb923c']}
+                  colors={['#fdc943', '#a3e635', '#fde047', '#fb923c']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
                   style={[styles.bar, { width: `${Math.max(6, progress * 100)}%` }]}
@@ -349,7 +349,7 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#a5f3fc',
+    backgroundColor: '#d0ebdd',
   },
   stats: { marginHorizontal: -12 },
   statRow: { gap: 8, paddingHorizontal: 12 },

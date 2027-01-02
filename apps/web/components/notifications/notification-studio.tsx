@@ -165,7 +165,7 @@ export function NotificationStudio({
     <Card className="mt-6 p-0" data-testid="notification-studio">
       <div className="relative rounded-t-[inherit] border-b border-border bg-[radial-gradient(120%_140%_at_0%_0%,rgba(18,130,92,.18),transparent_55%),radial-gradient(120%_140%_at_100%_0%,rgba(99,102,241,.16),transparent_55%)] p-5">
         <div className="flex flex-wrap items-start gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#12825C,#6366F1)] text-white shadow-lg">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#12825C,#189060)] text-white shadow-lg">
             <Bell className="size-5" aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
@@ -736,7 +736,7 @@ function LookTab() {
                     ? { background: 'var(--color-accent)', color: '#fff' }
                     : {
                         background:
-                          'conic-gradient(#10B981,#0EA5E9,#8B5CF6,#EC4899,#F59E0B,#10B981)',
+                          'conic-gradient(#10B981,#63AB89,#BD6236,#EC4899,#F59E0B,#10B981)',
                         color: '#fff',
                       }
               }

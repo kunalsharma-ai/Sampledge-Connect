@@ -964,9 +964,9 @@ function Streaks({ d }: { d: HubSectionData }) {
 
 const TIER_COLORS: Record<string, [string, string]> = {
   bronze: ['#c2803e', '#f0b27a'],
-  silver: ['#8e9aaf', '#dfe6f0'],
+  silver: ['#87a093', '#d9eae1'],
   gold: ['#d4a017', '#ffe082'],
-  platinum: ['#6d5bd0', '#7ee8fa'],
+  platinum: ['#098557', '#ffcf54'],
 };
 
 function Rewards({ d, sel }: { d: HubSectionData; sel: Selection }) {

@@ -41,7 +41,7 @@ const rasterLogo = (logo: string | null) =>
     ? logo
     : null;
 
-const GRADIENTS = ['#16A34A', '#2563EB', '#9333EA', '#DB2777', '#EA580C', '#0891B2', '#CA8A04'];
+const GRADIENTS = ['#16A34A', '#068456', '#AD5427', '#DB2777', '#EA580C', '#249867', '#CA8A04'];
 /** SampForce → SF, Talk2Tax → TT; otherwise the first two letters. */
 const monogram = (name: string) => {
   const caps = name.replace(/[^A-Z]/g, '');

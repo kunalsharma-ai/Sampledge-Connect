@@ -2,7 +2,15 @@
 import { prefersReducedMotion } from '@/lib/motion-pref';
 import * as React from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { useTheme, cn, ZoneMotion, ZoneScope, useActiveZone, useZoneProps } from '@sampledge/ui';
+import {
+  EmptyIconContext,
+  useTheme,
+  cn,
+  ZoneMotion,
+  ZoneScope,
+  useActiveZone,
+  useZoneProps,
+} from '@sampledge/ui';
 import {
   SECTION_IDENTITIES,
   sectionCssVars,
@@ -118,11 +126,14 @@ export function SectionFrame(props: React.ComponentProps<typeof SectionFrameBody
 
 function SectionFrameBody({
   section,
+  icon,
   className,
   children,
   ambient = true,
 }: {
   section: string;
+  /** Drawn in the scene of the section's empty screens. */
+  icon?: LucideIcon;
   className?: string;
   children: React.ReactNode;
   ambient?: boolean;
@@ -141,9 +152,46 @@ function SectionFrameBody({
     >
       <ZoneMotion zone="main" />
       {ambient ? <SectionAmbient section={key} /> : null}
-      {children}
+      <EmptyIconContext.Provider value={icon ?? null}>{children}</EmptyIconContext.Provider>
     </div>
   );
+}
+
+/** Where the last press was, so a section can open from the icon that was pressed. */
+let pressed = { x: 0, y: 0, at: 0 };
+if (typeof window !== 'undefined')
+  window.addEventListener(
+    'pointerdown',
+    (e) => (pressed = { x: e.clientX, y: e.clientY, at: e.timeStamp }),
+    { capture: true, passive: true },
+  );
+
+/**
+ * The section's colour spreads once from the pressed icon over the section and fades. One
+ * element that removes itself; under the content, so nothing is hard to read while it runs.
+ */
+function spread(el: HTMLElement) {
+  const frame = el.closest<HTMLElement>('[data-section]');
+  if (!frame || performance.now() - pressed.at > 1200) return;
+  if (document.documentElement.dataset.effects === 'off') return;
+  const box = frame.getBoundingClientRect();
+  const wash = document.createElement('span');
+  wash.className = 'sc-spread';
+  wash.setAttribute('aria-hidden', 'true');
+  const r = Math.hypot(box.width, box.height);
+  wash.style.cssText = `left:${pressed.x - box.left - r}px;top:${pressed.y - box.top - r}px;width:${2 * r}px;height:${2 * r}px`;
+  const hold = document.createElement('span');
+  hold.className = 'sc-spread-hold';
+  hold.append(wash);
+  frame.append(hold);
+  wash.animate(
+    [
+      { transform: 'scale(0.03)', opacity: 1 },
+      { transform: 'scale(0.75)', opacity: 0.8, offset: 0.6 },
+      { transform: 'scale(1)', opacity: 0 },
+    ],
+    { duration: 620, easing: 'cubic-bezier(0.3, 0.6, 0.3, 1)' },
+  ).onfinish = () => hold.remove();
 }
 
 /** Plays the section's enter animation on `ref` when `section` changes (no remount). */
@@ -157,6 +205,7 @@ export function useSectionEnter(ref: React.RefObject<HTMLElement | null>, sectio
     const el = ref.current;
     if (!el || typeof el.animate !== 'function') return;
     if (prefersReducedMotion()) return;
+    spread(el);
     el.animate(
       [
         { opacity: 0, transform: 'translateY(8px) scale(0.995)' },

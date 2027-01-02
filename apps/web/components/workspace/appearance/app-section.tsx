@@ -4,6 +4,7 @@ import { Check, Clock, Monitor, Moon, RotateCcw, Sun } from 'lucide-react';
 import {
   APPEARANCE_DEFAULTS,
   APPEARANCE_PRESETS,
+  DEFAULT_APPEARANCE,
   chatDisplayOf,
   type AppearancePreset,
 } from '@sampledge/contracts';
@@ -89,8 +90,7 @@ export function AppAppearanceSection({ tab }: { tab: AppTab }) {
           data-testid="reset-appearance"
           onClick={() => {
             set({
-              palette: 'sapphire',
-              mode: 'dark',
+              ...DEFAULT_APPEARANCE,
               schedule: null,
               custom: null,
               density: undefined,
@@ -131,7 +131,7 @@ function ModeTab({ a, set, locked }: TabProps) {
     { id: 'system', label: 'System default', hint: 'Follows your device', Icon: Monitor },
     { id: 'schedule', label: 'Automatic', hint: 'Light by day, dark at night', Icon: Clock },
   ] as const;
-  const palette = a.palette === 'brand' || a.palette === 'custom' ? 'sapphire' : a.palette;
+  const palette = a.palette === 'brand' || a.palette === 'custom' ? 'connect' : a.palette;
   return (
     <>
       <Block title="Theme mode" hint="Light, dark, your device’s setting, or switch by the clock.">

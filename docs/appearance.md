@@ -6,10 +6,15 @@ section, search, a one-tap light/dark toggle, the colour palette picker and the 
 
 ## Palettes and modes
 
-22 palettes, each with a dark and a light theme (`PALETTES` in `@sampledge/design-tokens`):
+23 palettes, each with a dark and a light theme (`PALETTES` in `@sampledge/design-tokens`):
+
+**SampConnect** (the greens, gold and orange of the logo) is the default since 2027-01-02, light on
+the web and the device's own mode on the phone. Migration 244 moves people who never chose their
+colours from Sapphire to it and keeps their light or dark; who picked Sapphire by name keeps it.
 
 | Palette         | Dark               | Light               |
 | --------------- | ------------------ | ------------------- |
+| SampConnect     | SampConnect Night  | SampConnect Day     |
 | Sapphire        | Midnight Executive | Arctic Professional |
 | Royal           | Royal Graphite     | Royal Ivory         |
 | Emerald         | Emerald Enterprise | Emerald Mist        |

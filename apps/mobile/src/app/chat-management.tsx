@@ -106,7 +106,7 @@ export default function ChatManagementScreen() {
       label: 'Archived chats',
       value: n.archived,
       icon: 'archive-outline',
-      colors: ['#64748B', '#94A3B8'],
+      colors: ['#0D8658', '#8FA99B'],
       onPress: () => setFilter('archived'),
     },
     {
@@ -122,7 +122,7 @@ export default function ChatManagementScreen() {
       label: 'Starred messages',
       value: null,
       icon: 'bookmark-outline',
-      colors: ['#0EA5E9', '#22D3EE'],
+      colors: ['#63AB89', '#FDC943'],
       onPress: () => router.push('/saved'),
     },
     {
@@ -130,7 +130,7 @@ export default function ChatManagementScreen() {
       label: 'Disappearing',
       value: n.disappearing,
       icon: 'timer-outline',
-      colors: ['#8B5CF6', '#E879F9'],
+      colors: ['#BD6236', '#FEBD56'],
       onPress: () => setFilter('disappearing'),
     },
     {
@@ -146,7 +146,7 @@ export default function ChatManagementScreen() {
       label: 'Manage storage',
       value: null,
       icon: 'folder-open-outline',
-      colors: ['#3B82F6', '#818CF8'],
+      colors: ['#2B9C6B', '#61AA87'],
       onPress: () => router.push('/manage-storage'),
     },
     {

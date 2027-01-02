@@ -47,7 +47,7 @@ export function RewardsPolicyCard({ about = 'all' }: { about?: About }) {
   const w = WORDS[about];
   return (
     <LinearGradient
-      colors={['#312E81', '#6D28D9', '#BE185D']}
+      colors={['#1D4737', '#97400D', '#BE185D']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={styles.card}

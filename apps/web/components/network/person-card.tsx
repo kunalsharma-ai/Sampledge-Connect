@@ -466,7 +466,7 @@ export interface CardProps {
 
 /** On a banner or a photo: a dark glass circle, readable on any picture. */
 export const ON_PICTURE =
-  'bg-[#0b1030]/45 text-white backdrop-blur-sm hover:bg-[#0b1030]/70 hover:text-white focus-visible:ring-white';
+  'bg-[#001b11]/45 text-white backdrop-blur-sm hover:bg-[#001b11]/70 hover:text-white focus-visible:ring-white';
 
 /** A card with their banner, photo, name, work, place, who both know, and the right button. */
 export function PersonTile({

@@ -1,33 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
-import { APP_BRAND } from '@sampledge/design-tokens';
-import { useEffect, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
-import Svg, {
-  Circle,
-  Defs,
-  Ellipse,
-  LinearGradient,
-  RadialGradient,
-  Rect,
-  Stop,
-} from 'react-native-svg';
+import Animated, { ZoomIn } from 'react-native-reanimated';
+import { Loop } from '../components/home/HomeView';
 import { Text } from '../components/Text';
 import { space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
-import { AnimatedLogo, useOwnBrand } from '../components/AnimatedLogo';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
 /**
- * Friendly empty state: a small 3D-style scene (glossy orb, floating tile, soft floor shadow)
- * drawn in SVG so it stays sharp and light, with a gentle float unless motion is reduced.
+ * Friendly empty state: a message with the section's icon, an answer being typed and a heart, the
+ * same little scene as on the web (docs/section-looks.md). Stands still with reduced motion.
  */
 export function EmptyState({
   icon,
@@ -40,76 +24,9 @@ export function EmptyState({
   body?: string;
   children?: ReactNode;
 }) {
-  const { theme, reducedMotion } = useTheme();
-  const ownBrand = useOwnBrand();
-  const f = useSharedValue(0);
-  useEffect(() => {
-    if (reducedMotion) return;
-    f.value = withRepeat(
-      withTiming(1, { duration: 2200, easing: Easing.inOut(Easing.sin) }),
-      -1,
-      true,
-    );
-  }, [reducedMotion, f]);
-  const float = useAnimatedStyle(() => ({ transform: [{ translateY: -6 * f.value }] }));
   return (
     <View style={styles.wrap}>
-      <View style={styles.scene}>
-        <Svg width={160} height={130} viewBox="0 0 160 130" style={StyleSheet.absoluteFill}>
-          <Defs>
-            <RadialGradient id="orb" cx="35%" cy="30%" r="75%">
-              <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.9} />
-              <Stop offset="0.35" stopColor={APP_BRAND.sky} stopOpacity={0.55} />
-              <Stop offset="1" stopColor={APP_BRAND.royal} stopOpacity={0.15} />
-            </RadialGradient>
-            <RadialGradient id="floor" cx="50%" cy="50%" r="50%">
-              <Stop
-                offset="0"
-                stopColor={APP_BRAND.royalDeep}
-                stopOpacity={theme.dark ? 0.55 : 0.25}
-              />
-              <Stop offset="1" stopColor={APP_BRAND.royalDeep} stopOpacity={0} />
-            </RadialGradient>
-            <LinearGradient id="spark" x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0" stopColor={APP_BRAND.spark} />
-              <Stop offset="1" stopColor="#F97316" />
-            </LinearGradient>
-          </Defs>
-          <Ellipse cx="80" cy="118" rx="48" ry="8" fill="url(#floor)" />
-          <Circle cx="80" cy="62" r="52" fill="url(#orb)" />
-          <Circle cx="132" cy="26" r="6" fill="url(#spark)" />
-          <Circle cx="24" cy="40" r="3.5" fill={APP_BRAND.violet} opacity={0.7} />
-          <Rect
-            x="118"
-            y="88"
-            width="9"
-            height="9"
-            rx="2.5"
-            fill={APP_BRAND.sky}
-            opacity={0.7}
-            transform="rotate(20 122 92)"
-          />
-        </Svg>
-        <Animated.View style={[styles.tile, float]}>
-          <Svg width={64} height={64} viewBox="0 0 64 64" style={StyleSheet.absoluteFill}>
-            <Defs>
-              <LinearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
-                <Stop offset="0" stopColor={APP_BRAND.sky} />
-                <Stop offset="0.55" stopColor={APP_BRAND.royal} />
-                <Stop offset="1" stopColor={APP_BRAND.violet} />
-              </LinearGradient>
-              <LinearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#fff" stopOpacity={0.5} />
-                <Stop offset="0.5" stopColor="#fff" stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
-            <Rect width="64" height="64" rx="20" fill="url(#tile)" />
-            <Rect width="64" height="64" rx="20" fill="url(#gloss)" />
-          </Svg>
-          <Ionicons name={icon} size={30} color="#fff" />
-        </Animated.View>
-        {ownBrand ? null : <AnimatedLogo size={36} mode="intro" style={styles.logo} />}
-      </View>
+      <EmptyScene icon={icon} />
       <Text variant="heading" style={{ textAlign: 'center' }}>
         {title}
       </Text>
@@ -123,6 +40,37 @@ export function EmptyState({
   );
 }
 
+export function EmptyScene({ icon }: { icon: IconName }) {
+  const { reducedMotion } = useTheme();
+  const pop = (delay: number) =>
+    reducedMotion ? undefined : ZoomIn.springify().damping(12).delay(delay);
+  return (
+    <View
+      style={styles.scene}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Animated.View entering={pop(0)} style={styles.oneAt}>
+        <Loop ms={2500} from={{ y: 0 }} to={{ y: -5 }} style={styles.one}>
+          <Ionicons name={icon} size={32} color="#fff" />
+        </Loop>
+      </Animated.View>
+      <Animated.View entering={pop(300)} style={styles.twoAt}>
+        <Loop ms={3000} from={{ y: -3 }} to={{ y: 2 }} style={styles.two}>
+          {[560, 680, 800].map((ms) => (
+            <Loop key={ms} ms={ms} from={{ y: 0, o: 0.45 }} to={{ y: -4, o: 1 }} style={styles.dot}>
+              {null}
+            </Loop>
+          ))}
+        </Loop>
+      </Animated.View>
+      <Animated.View entering={pop(700)} style={styles.heart}>
+        <Ionicons name="heart" size={17} color="#E0532F" />
+      </Animated.View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   wrap: {
     alignItems: 'center',
@@ -130,26 +78,41 @@ const styles = StyleSheet.create({
     paddingVertical: space.xl,
     paddingHorizontal: space.lg,
   },
-  scene: {
-    width: 160,
-    height: 130,
+  scene: { width: 148, height: 108, marginBottom: space.xs },
+  oneAt: { position: 'absolute', left: 0, top: 6 },
+  one: {
+    width: 92,
+    height: 68,
+    borderRadius: 24,
+    borderBottomLeftRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: space.xs,
+    backgroundColor: '#0B7A54',
   },
-  tile: {
-    width: 64,
-    height: 64,
+  twoAt: { position: 'absolute', right: 0, bottom: 0 },
+  two: {
+    width: 74,
+    height: 44,
+    flexDirection: 'row',
+    gap: 6,
+    borderRadius: 20,
+    borderBottomRightRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -8,
-    shadowColor: APP_BRAND.royal,
-    shadowOpacity: 0.4,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
+    backgroundColor: '#FFCB45',
   },
-  logo: { position: 'absolute', left: 98, top: 72 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#06281D' },
+  heart: {
+    position: 'absolute',
+    left: 74,
+    top: 0,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+  },
   actions: {
     flexDirection: 'row',
     gap: space.sm,

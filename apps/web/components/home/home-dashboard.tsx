@@ -103,11 +103,11 @@ const TONE: Record<AttentionTone, { rail: string; label: string; chip: string }>
   urgent: { rail: 'bg-danger', label: 'Overdue', chip: 'bg-danger/12 text-danger' },
   action: { rail: 'bg-accent', label: 'To do', chip: 'bg-accent-soft text-accent' },
   celebrate: {
-    rail: 'bg-[linear-gradient(180deg,#ff4d8d,#7c3aed,#ffb020)]',
+    rail: 'bg-[linear-gradient(180deg,#ff4d8d,#a74f21,#ffb020)]',
     label: 'Celebrate',
     chip: 'bg-[#ff4d8d]/12 text-[#d6336c] dark:text-[#ff8fb5]',
   },
-  mention: { rail: 'bg-[#2563EB]', label: 'For you', chip: 'bg-[#2563EB]/12 text-[#2563EB]' },
+  mention: { rail: 'bg-[#068456]', label: 'For you', chip: 'bg-[#068456]/12 text-[#068456]' },
   info: { rail: 'bg-border-strong', label: 'Update', chip: 'bg-surface-raised text-text-muted' },
 };
 

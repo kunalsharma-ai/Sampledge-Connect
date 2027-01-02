@@ -518,7 +518,7 @@ function Following() {
                 </Text>
               </View>
             </View>
-            {bar(x.points, '#7C3AED')}
+            {bar(x.points, '#A74F21')}
             {bar(data.mine, '#F59E0B')}
           </Panel>
         </Pressable>
