@@ -529,6 +529,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.plan_locked': 'An organization was locked when its plan ended',
   'platform.plan_created': 'Added a plan',
   'platform.plan_updated': 'Edited a plan',
+  'platform.plans_ordered': 'Changed the order of plans',
   'platform.support_viewed': 'Opened the support view',
   'platform.support_person_viewed': 'Opened a person’s sign-in and activity details',
   'platform.admin_added': 'Added a Console Admin',

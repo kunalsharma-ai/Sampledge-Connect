@@ -39,4 +39,4 @@ Entries come back with a readable label, the actor's and target's names, and the
 
 ## Marketing page and public pricing
 
-The home page (`/`) lists what is built today and shows pricing from `GET /v1/billing/plans`, which returns only public, active plans from the database catalog (see [billing.md](billing.md)). Nothing is hardcoded: with no published plans the page shows "Pricing on request".
+The home page (`/`) lists what is built today and shows pricing from `GET /v1/public/plans`, which returns only public, active plans from the database catalog (see [billing.md](billing.md)). Nothing is hardcoded: with no published plans the page shows "Pricing on request".

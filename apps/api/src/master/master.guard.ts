@@ -18,6 +18,8 @@ import {
   EMAIL_READ,
   EMAIL_WRITE,
   IDENTITY_READ,
+  PLANS_READ,
+  PLANS_WRITE,
   IDENTITY_WRITE,
   LAUNCH_SCOPE,
   LISTS,
@@ -62,6 +64,7 @@ function scopeOf(req: MasterRequest): string | null {
     if (route === 'trial/start') return TRIAL_START;
     if (route === 'identity/find') return IDENTITY_READ;
     if (route === 'identity/state') return IDENTITY_WRITE;
+    if (route === 'plan-catalogue') return PLANS_WRITE;
     if (route === 'launch') return LAUNCH_SCOPE;
     const { type } = (req.body ?? {}) as { type?: unknown };
     return route === 'commands' ? (COMMANDS.find((c) => c.type === type)?.scope ?? null) : null;
@@ -69,6 +72,7 @@ function scopeOf(req: MasterRequest): string | null {
   if (route === 'email') return EMAIL_READ;
   if (route === 'oidc') return OIDC_READ;
   if (route === 'trial') return TRIAL_READ;
+  if (route === 'plan-catalogue') return PLANS_READ;
   if (route === 'manifest' || route === 'health') return CONNECTION_SCOPE;
   if (route === 'stats') return STATS_SCOPE;
   const [list] = route.split('/');

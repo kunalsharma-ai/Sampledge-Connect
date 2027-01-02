@@ -70,7 +70,7 @@ pages (`/login`, `/register`, `/signup`, `/forgot-password`, `/reset-password`).
     link under the pointer). Below 1280 px it is one sheet. Styles: `app/site-header.css`.
   - `mode-toggle.tsx` – one-tap light/dark switch (sign-in pages).
   - `landing-sections.tsx` – feature tiles and the "Make it yours" playground of `/features`.
-  - `pricing-page.tsx`, `pricing.tsx` – plan cards from `GET /v1/billing/plans`, with a FAQ.
+  - `pricing-page.tsx`, `pricing.tsx` – plan cards and comparison from `GET /v1/public/plans`, with a FAQ.
   - `motion-bits.tsx` – `Reveal` (scroll-in), `useLoopStep`, `SpotCard`, `Face`.
 - `apps/web/app/landing.css` – the `sc-l-*` animations.
 - `apps/web/components/auth-shell.tsx` – sign-in pages: beside the form stands a photo with real

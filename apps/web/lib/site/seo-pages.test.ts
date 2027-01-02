@@ -12,7 +12,7 @@ const WEB = join(import.meta.dirname, '../..');
 const live: SiteLive = { origin: 'https://sc.example', settings: DEFAULT_SITE_SETTINGS };
 /** Pages without an account that are not the website: links to one thing, or parts of the app. */
 const NOT_THE_WEBSITE =
-  /^\/(activate|app|appeal|avatar|avatar-view|b|book|bookings|c|card|connect-app|console|design|e|embed|feedback|form|g|join|launch|links|n|network|oidc|open-full|p|play|points|preview|share|shop|support|w|world|zone)(\/|$)/;
+  /^\/(activate|app|appeal|avatar|avatar-view|b|book|bookings|c|card|connect-app|console|design|e|embed|feedback|form|g|join|launch|links|n|network|oidc|open-full|p|play|points|preview|sampledge|share|shop|support|w|world|zone)(\/|$)/;
 
 describe('search engines: every public page', () => {
   it('is in the list, so it can’t go live without its words', () => {

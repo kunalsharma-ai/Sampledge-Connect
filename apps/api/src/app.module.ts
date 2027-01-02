@@ -109,7 +109,12 @@ import {
 import { SampledgeAccounts } from './auth/sampledge-accounts.service.js';
 import { SocialService } from './auth/social.service.js';
 import { SocialProviderDirectory } from './auth/social-providers.js';
-import { BillingController, PlatformBillingController } from './billing/billing.controller.js';
+import {
+  BillingController,
+  PlatformBillingController,
+  PublicPlansController,
+} from './billing/billing.controller.js';
+import { PlanCatalogue } from './billing/plan-catalogue.service.js';
 import { BillingService } from './billing/billing.service.js';
 import { BrandingController } from './branding/branding.controller.js';
 import { BrandingService } from './branding/branding.service.js';
@@ -140,6 +145,7 @@ import { MasterOidc } from './master/master-oidc.service.js';
 import { MasterOperators } from './master/master-operators.js';
 import { MasterSections } from './master/master-sections.service.js';
 import { MasterService } from './master/master.service.js';
+import { MasterPlans } from './master/master-plans.service.js';
 import { MasterIdentity } from './master/master-identity.service.js';
 import { MasterTrial } from './master/master-trial.service.js';
 import { ConsoleSetupController } from './platform/console-setup.controller.js';
@@ -786,6 +792,7 @@ export class AppModule {
         MyIdentitiesController,
         PlatformSocialController,
         BillingController,
+        PublicPlansController,
         PlatformBillingController,
         BrandingController,
         AdminController,
@@ -1115,6 +1122,8 @@ export class AppModule {
         MasterOidc,
         MasterTrial,
         MasterIdentity,
+        MasterPlans,
+        PlanCatalogue,
         MasterSections,
         MasterService,
         PlatformAdminsService,

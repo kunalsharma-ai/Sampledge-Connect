@@ -120,6 +120,27 @@ The Master Console shows and saves the same record as Console → Social sign-in
 buttons is read from the OIDC server it can't be edited in the Master Console. A new issuer or client ID
 needs the secret again, and on a live server the issuer must be a public https address.
 
+## One Sampledge account
+
+`identity/find` lists a person's accounts here and `identity/state` suspends or reactivates them. Started
+trials with an `identity` are linked and need no password. See [sampledge-account.md](sampledge-account.md).
+
+## Plans
+
+`GET` and `POST /plan-catalogue` read and change the plans, features and prices that SampConnect itself
+enforces and charges, with the same services as the Console's own plan screens. Both websites show them:
+the Sampledge website through the Master Console, and SampConnect's `/pricing` through
+`GET /v1/public/plans`, within a minute. No price is written in the website; when the plans can't be read,
+it says so and offers contact.
+
+- A plan has one currency, with a price by the month, by the year, or both. Stripe charges exactly these.
+  A new price counts for clients who take the plan later; features and user places count for everybody on it.
+- A plan without a price, or with a text such as "On request", can't be bought alone. It is never free by accident.
+- Features: those the server really refuses, except hidden ones and those switched off for everyone. Looks
+  belong to every plan. A feature that needs another one goes off and comes back with it.
+- Limit: users. Storage and recording hours of a plan are kept, but nothing enforces them, so they are not offered.
+- The default plan can't be made inactive. Plans for personal accounts are shown, and changed in the list of plans.
+
 ## How it works
 
 Code: `apps/api/src/master`. `signing.ts` is a copy of the Master Console's own file. Lists and changes come

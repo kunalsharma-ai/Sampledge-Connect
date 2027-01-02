@@ -59,6 +59,7 @@ export * from './work.js';
 export * from './message-editing.js';
 export * from './modules-catalog.js';
 export * from './billing.js';
+export * from './plan-catalogue.js';
 export * from './branding.js';
 export * from './admin.js';
 export * from './network.js';

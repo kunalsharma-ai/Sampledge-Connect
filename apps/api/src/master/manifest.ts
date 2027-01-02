@@ -18,6 +18,8 @@ export const OIDC_READ = 'settings.oidc.read';
 export const OIDC_WRITE = 'settings.oidc.write';
 export const TRIAL_READ = 'subscriptions.trial.read';
 export const TRIAL_WRITE = 'subscriptions.trial.write';
+export const PLANS_READ = 'plans.read';
+export const PLANS_WRITE = 'plans.write';
 export const IDENTITY_READ = 'identity.read';
 export const IDENTITY_WRITE = 'identity.write';
 export const TRIAL_START = 'clients.trial.write';
@@ -375,6 +377,7 @@ export const manifest = (
   })),
   email: { readScope: EMAIL_READ, writeScope: EMAIL_WRITE },
   launch: { scope: LAUNCH_SCOPE },
+  plans: { readScope: PLANS_READ, writeScope: PLANS_WRITE },
   oidc: { readScope: OIDC_READ, writeScope: OIDC_WRITE },
   trial: { readScope: TRIAL_READ, writeScope: TRIAL_WRITE, startScope: TRIAL_START },
   identity: { readScope: IDENTITY_READ, writeScope: IDENTITY_WRITE, ...identity },

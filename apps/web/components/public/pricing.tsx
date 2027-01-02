@@ -3,36 +3,63 @@ import { msg } from '@sampledge/i18n';
 import { useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, Check, Crown, Gem, Rocket, Star } from 'lucide-react';
-import { formatMoney, type BillingPlan } from '@sampledge/contracts';
+import { ArrowRight, Check, Crown, Gem, Rocket, Star, X } from 'lucide-react';
+import type { PublicPlans } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
 import { API_URL } from '@/lib/config';
 import { SiteLink } from '@/components/site/page-film';
 import { Photo } from '@/components/site/phone';
 import { Reveal } from './motion-bits';
 
-/** Plans published by the SampConnect team (console → Plans), unauthenticated. */
+type Offer = PublicPlans & { trialDays?: Record<string, number> };
+type Plan = PublicPlans['plans'][number];
+
+/**
+ * The plans as they are now (docs/master-console.md → Plans). Nothing about them is written in the
+ * website: 'failed' means that they could not be read, and then no price is shown.
+ */
 export function usePublicPlans() {
-  const [plans, setPlans] = React.useState<BillingPlan[] | null>(null);
+  const [offer, setOffer] = React.useState<Offer | 'failed' | null>(null);
   React.useEffect(() => {
     let live = true;
-    fetch(`${API_URL}/v1/billing/plans`)
-      .then((r) => (r.ok ? (r.json() as Promise<BillingPlan[]>) : []))
-      .catch(() => [] as BillingPlan[])
-      .then((p) => live && setPlans(p));
+    fetch(`${API_URL}/v1/public/plans`)
+      .then((r): Promise<Offer> => (r.ok ? r.json() : Promise.reject(new Error('no plans'))))
+      .catch(() => 'failed' as const)
+      .then((o) => live && setOffer(o));
     return () => {
       live = false;
     };
   }, []);
-  return plans;
+  return offer;
 }
 
-function price(plan: BillingPlan, yearly: boolean) {
-  if (plan.monthlyPerSeat === 0) return { amount: 'Free', unit: '' };
-  if (yearly && plan.yearlyPerSeat !== null)
-    return { amount: formatMoney(plan.yearlyPerSeat, plan.currency), unit: 'per member / year' };
-  return { amount: formatMoney(plan.monthlyPerSeat, plan.currency), unit: 'per member / month' };
+const money = (amount: number, currency: string) =>
+  new Intl.NumberFormat(undefined, {
+    style: 'currency',
+    currency,
+    ...(Number.isInteger(amount) ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
+  }).format(amount);
+
+/** `only`: the plan has no price for the chosen period, so its other one is shown. */
+function price(plan: Plan, yearly: boolean) {
+  if (plan.priceText) return { text: plan.priceText };
+  const of = (every: 'month' | 'year') => plan.prices.find((p) => p.every === every);
+  const wanted = yearly ? 'year' : 'month';
+  const p = of(wanted) ?? plan.prices[0];
+  if (!p) return { text: msg('Contact us'), ours: true };
+  if (p.amount === 0) return { text: msg('Free'), ours: true };
+  return {
+    text: money(p.amount, p.currency),
+    unit: p.every === 'year' ? msg('per member / year') : msg('per member / month'),
+    only:
+      p.every === wanted
+        ? undefined
+        : p.every === 'year'
+          ? msg('Yearly billing only')
+          : msg('Monthly billing only'),
+  };
 }
+const canBuy = (plan: Plan) => !plan.priceText && plan.prices.length > 0;
 
 /** What every workspace has, whatever the plan. */
 const INSIDE = [
@@ -46,21 +73,25 @@ const ICONS = [Rocket, Star, Crown, Gem];
 const TONES = ['#0a6a49', '#b04a08', '#0b6a68', '#8a5a00'];
 
 /**
- * Pricing cards from the published plans, with a Monthly/Yearly switch. The middle plan stands on
+ * Pricing cards from the published plans, with a Monthly/Yearly switch. A highlighted plan stands on
  * a dark ground (emphasis only, no "most popular" claim). No plan yet: how to get a quote.
  */
 export function PricingSection() {
   const t = useT();
-  const plans = usePublicPlans();
+  const offer = usePublicPlans();
+  const failed = offer === 'failed';
+  const plans = offer === null ? null : failed ? [] : offer.plans;
+  const trialDays = offer && !failed ? offer.trialDays : undefined;
   const [yearly, setYearly] = React.useState(false);
-  const hasYearly = plans?.some((p) => p.yearlyPerSeat !== null && p.monthlyPerSeat > 0);
-  const featured = plans && plans.length >= 3 ? Math.floor(plans.length / 2) : -1;
+  const sells = (every: 'month' | 'year') =>
+    !!plans?.some((p) => canBuy(p) && p.prices.some((x) => x.every === every && x.amount > 0));
+  const hasBoth = sells('month') && sells('year');
   return (
     <section
       id="pricing"
       className="relative mx-auto max-w-[1600px] scroll-mt-24 px-5 py-[clamp(56px,7vw,120px)] sm:px-[clamp(20px,4vw,56px)]"
     >
-      {hasYearly ? (
+      {hasBoth ? (
         <div className="mt-10 flex justify-center">
           <div
             role="group"
@@ -112,7 +143,12 @@ export function PricingSection() {
           <Photo name="lounge" />
           <div>
             <h2 className="sc-h2">{t('Tell us about your team')}</h2>
-            <p>
+            {failed ? (
+              <p role="status" data-testid="plans-failed">
+                {t('We can’t show the plans right now. Ask us, and we’ll tell you what they cost.')}
+              </p>
+            ) : null}
+            <p hidden={failed}>
               {t(
                 'Every company is a little different, so you get a price that fits yours. Start with a workspace and look around, or ask us for a quote.',
               )}
@@ -148,17 +184,19 @@ export function PricingSection() {
         >
           {plans.map((plan, i) => {
             const p = price(plan, yearly);
+            const seats = plan.limits[0];
+            const days = trialDays?.[plan.key];
             const Icon = ICONS[i % ICONS.length]!;
             const a = TONES[i % TONES.length]!;
-            const hot = i === featured;
+            const hot = plan.highlighted;
             return (
-              <Reveal key={plan.planId} delay={i * 0.1} className="h-full">
+              <Reveal key={plan.key} delay={i * 0.1} className="h-full">
                 <motion.div
                   whileHover={{ y: -8 }}
                   transition={{ type: 'spring', stiffness: 300, damping: 22 }}
                   className="h-full"
                   data-hot={hot || undefined}
-                  data-testid={`plan-${plan.planId}`}
+                  data-testid={`plan-${plan.key}`}
                 >
                   <div className={cn('pr-card', hot && 'is-hot')}>
                     <span
@@ -168,45 +206,43 @@ export function PricingSection() {
                       <Icon className="size-6" aria-hidden />
                     </span>
                     <p className="mt-5 font-display text-h2 text-text">{plan.name}</p>
-                    {plan.description ? (
-                      <p className="mt-1 text-label font-normal text-text-muted">
-                        {plan.description}
-                      </p>
+                    {plan.text ? (
+                      <p className="mt-1 text-label font-normal text-text-muted">{plan.text}</p>
                     ) : null}
                     <div className="mt-6 flex min-h-[52px] items-end gap-2">
                       <AnimatePresence mode="wait" initial={false}>
                         <motion.span
-                          key={p.amount + p.unit}
+                          key={p.text + (p.unit ?? '')}
                           initial={{ opacity: 0, y: 12 }}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, y: -12 }}
                           transition={{ duration: 0.25 }}
-                          className="font-display text-[42px] font-extrabold leading-none tracking-tight text-text"
+                          className="font-display font-extrabold leading-none tracking-tight text-text text-[clamp(28px,3vw,42px)]"
                         >
-                          {p.amount === 'Free' ? t('Free') : p.amount}
+                          {p.ours ? t(p.text) : p.text}
                         </motion.span>
                       </AnimatePresence>
                       {p.unit ? (
                         <span className="pb-1 text-meta text-text-muted">{t(p.unit)}</span>
                       ) : null}
                     </div>
-                    {yearly && plan.yearlyPerSeat === null && plan.monthlyPerSeat > 0 ? (
-                      <p className="mt-1 text-meta text-text-muted">{t('Monthly billing only')}</p>
+                    {p.only && hasBoth ? (
+                      <p className="mt-1 text-meta text-text-muted">{t(p.only)}</p>
                     ) : null}
                     <p className="mt-3 flex flex-wrap gap-1.5 text-meta">
                       <span className="rounded-full bg-accent-soft px-2.5 py-1 font-medium text-text">
-                        {plan.limits.seats === null
+                        {seats?.value == null
                           ? t('Unlimited members')
-                          : t('Up to {count} members', { count: plan.limits.seats })}
+                          : t('Up to {count} members', { count: seats.value })}
                       </span>
-                      {plan.trialDays > 0 ? (
+                      {days ? (
                         <span className="rounded-full bg-warning/15 px-2.5 py-1 font-medium text-text">
-                          {t('{count}-day free trial', { count: plan.trialDays })}
+                          {t('{count}-day free trial', { count: days })}
                         </span>
                       ) : null}
                     </p>
                     <ul className="mt-6 flex-1 space-y-2.5">
-                      {plan.features.map((f) => (
+                      {plan.points.map((f) => (
                         <li key={f} className="flex gap-2.5 text-label font-normal text-text">
                           <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
                             <Check className="size-3.5" aria-hidden />
@@ -216,11 +252,13 @@ export function PricingSection() {
                       ))}
                     </ul>
                     <SiteLink
-                      href="/register"
-                      film={t('Create your workspace')}
+                      href={canBuy(plan) ? '/register' : '/contact'}
+                      film={canBuy(plan) ? t('Create your workspace') : t('Contact us')}
                       className={cn('nx-btn mt-7', hot && 'nx-btn--main')}
                     >
-                      {t('Start with {plan}', { plan: plan.name })}{' '}
+                      {canBuy(plan)
+                        ? t('Start with {plan}', { plan: plan.name })
+                        : t('Ask about {plan}', { plan: plan.name })}{' '}
                       <ArrowRight className="size-5 rtl:rotate-180" aria-hidden />
                     </SiteLink>
                   </div>
@@ -230,6 +268,78 @@ export function PricingSection() {
           })}
         </div>
       )}
+      {plans?.[0]?.features.length ? <Compare plans={plans} /> : null}
     </section>
+  );
+}
+
+/** Every feature with a tick or a cross for each plan, by group. Closed until somebody asks. */
+function Compare({ plans }: { plans: Plan[] }) {
+  const t = useT();
+  const groups = new Map<string, { name: string; text: string; at: number }[]>();
+  plans[0]!.features.forEach((f, at) => {
+    const g = f.group ?? '';
+    groups.set(g, [...(groups.get(g) ?? []), { name: f.name, text: f.text, at }]);
+  });
+  return (
+    <details
+      className="mt-10 rounded-3xl border border-border bg-surface/80"
+      data-testid="plans-compare"
+    >
+      <summary className="cursor-pointer px-6 py-5 text-label font-semibold text-text">
+        {t('Compare everything in the plans')}
+      </summary>
+      <div className="overflow-x-auto px-2 pb-4 sm:px-6">
+        <table className="w-full min-w-[520px] border-collapse text-label font-normal text-text">
+          <thead>
+            <tr>
+              <th scope="col" className="p-3 text-start">
+                <span className="sr-only">{t('Feature')}</span>
+              </th>
+              {plans.map((p) => (
+                <th key={p.key} scope="col" className="p-3 text-center font-semibold">
+                  {p.name}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          {[...groups].map(([group, rows]) => (
+            <tbody key={group}>
+              {group ? (
+                <tr>
+                  <th
+                    scope="colgroup"
+                    colSpan={plans.length + 1}
+                    className="px-3 pb-2 pt-6 text-start font-semibold"
+                  >
+                    {t(group)}
+                  </th>
+                </tr>
+              ) : null}
+              {rows.map((f) => (
+                <tr key={f.at} className="border-t border-border">
+                  <th scope="row" className="p-3 text-start font-normal" title={f.text}>
+                    {t(f.name)}
+                  </th>
+                  {plans.map((p) => {
+                    const on = !!p.features[f.at]?.included;
+                    const Mark = on ? Check : X;
+                    return (
+                      <td key={p.key} className="p-3 text-center">
+                        <Mark
+                          className={cn('mx-auto size-5', on ? 'text-accent' : 'text-text-subtle')}
+                          aria-label={on ? t('Included') : t('Not included')}
+                          role="img"
+                        />
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
+    </details>
   );
 }

@@ -20,6 +20,7 @@ import { EmailSave, EmailTest, MasterEmail } from './master-email.service.js';
 import { IdentityFind, IdentityState, MasterIdentity } from './master-identity.service.js';
 import { MasterLaunch } from './master-launch.service.js';
 import { MasterOidc, OidcSave } from './master-oidc.service.js';
+import { MasterPlans, PlansSave } from './master-plans.service.js';
 import { MasterGuard, type MasterRequest } from './master.guard.js';
 import { MasterService } from './master.service.js';
 import { MasterTrial, TrialSave, TrialStart } from './master-trial.service.js';
@@ -64,6 +65,7 @@ export class MasterController {
     private readonly launches: MasterLaunch,
     private readonly trials: MasterTrial,
     private readonly identity: MasterIdentity,
+    private readonly plans: MasterPlans,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
@@ -143,6 +145,19 @@ export class MasterController {
   @Header('Cache-Control', 'no-store')
   startTrial(@Body() body: unknown, @Req() req: MasterRequest) {
     return this.trials.start(req.master!, parse(TrialStart, body));
+  }
+
+  @Get('plan-catalogue')
+  @Header('Cache-Control', 'no-store')
+  planCatalogue() {
+    return this.plans.status();
+  }
+
+  @Post('plan-catalogue')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  savePlans(@Body() body: unknown, @Req() req: MasterRequest) {
+    return this.plans.save(req.master!, parse(PlansSave, body));
   }
 
   @Post('identity/find')

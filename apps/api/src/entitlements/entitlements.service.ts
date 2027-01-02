@@ -26,6 +26,7 @@ import { NetworkTenant } from '../network/network-tenant.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { REDIS } from '../redis/redis.module.js';
 import {
+  LIVE_SUBSCRIPTION,
   resolveAll,
   windowFor,
   type CatalogueEntry,
@@ -40,7 +41,6 @@ const CATALOGUE_MS = 10_000;
 const WARN_AT = 0.8;
 /** Counters are kept a while after their window ends, for reports. */
 const KEEP_AFTER_MS = 400 * 86_400_000;
-const LIVE_SUBSCRIPTION = ['trialing', 'active', 'past_due'];
 
 export interface PlanSource {
   audience: PlanAudience;

@@ -6457,6 +6457,9 @@ export interface BillingPlanDoc {
   currency: string;
   monthlyPerSeat: number;
   yearlyPerSeat: number | null;
+  /** See PlanInputSchema. Absent: sold by the month, and the prices are shown. */
+  monthlyOff?: boolean;
+  priceText?: string;
   limits: { seats: number | null; storageGb: number | null; recordingHours: number | null };
   features: string[];
   trialDays: number;

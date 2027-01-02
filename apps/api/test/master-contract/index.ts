@@ -3,6 +3,7 @@ import { emailOfferSchema } from './email.js';
 import { launchOfferSchema } from './launch.js';
 import { oidcOfferSchema } from './oidc.js';
 import { identityOfferSchema } from './identity.js';
+import { plansOfferSchema } from './plans.js';
 import { trialOfferSchema } from './trial.js';
 
 /** What the connected applications expose under /master/v1. See docs/integration-contract.md. */
@@ -139,6 +140,7 @@ export const manifestSchema = z
     oidc: oidcOfferSchema.optional(),
     trial: trialOfferSchema.optional(),
     identity: identityOfferSchema.optional(),
+    plans: plansOfferSchema.optional(),
   })
   .superRefine((m, ctx) => {
     const scopes = new Map(m.scopes.map((s) => [s.key, s]));
@@ -354,3 +356,4 @@ export * from './oidc.js';
 export * from './params.js';
 export * from './trial.js';
 export * from './identity.js';
+export * from './plans.js';

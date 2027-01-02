@@ -1174,6 +1174,8 @@ function toStudio(p: BillingPlanDoc, subscribers: number): StudioPlan {
     currency: p.currency,
     monthlyPerSeat: p.monthlyPerSeat,
     yearlyPerSeat: p.yearlyPerSeat,
+    monthlyOff: p.monthlyOff ?? false,
+    priceText: p.priceText ?? '',
     limits: p.limits,
     features: p.features,
     trialDays: p.trialDays,
