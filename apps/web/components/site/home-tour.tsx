@@ -2,7 +2,7 @@
 import { msg } from '@sampledge/i18n';
 import { useT } from '@sampledge/i18n/react';
 import * as React from 'react';
-import { ArrowRight, Headphones, Search } from 'lucide-react';
+import { ArrowRight, LifeBuoy, Search } from 'lucide-react';
 import { Live } from './home-motion';
 import { SiteLink } from './page-film';
 import { DeskShot, Screen } from './phone';
@@ -128,7 +128,7 @@ export function HomeTour() {
                 <small>{t('Guided tour, written by our team')}</small>
               </span>
               <button type="button" onClick={() => openSupport()}>
-                <Headphones aria-hidden />
+                <LifeBuoy aria-hidden />
                 <span>{t('Ask a real person')}</span>
               </button>
             </div>
