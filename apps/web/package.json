@@ -5,7 +5,7 @@
   "description": "SampConnect web app and PWA (Next.js)",
   "type": "module",
   "engines": {
-    "node": ">=26.13.1 <27"
+    "node": ">=26.15.1 <27"
   },
   "scripts": {
     "dev": "node scripts/copy-vision-assets.mjs && node scripts/copy-flags.mjs && next dev --port 3000",

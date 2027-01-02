@@ -4,7 +4,7 @@
   "description": "SampConnect: offline-first, multi-tenant communication platform",
   "packageManager": "pnpm@12.21.0",
   "engines": {
-    "node": ">=26.13.1 <27",
+    "node": ">=26.15.1 <27",
     "pnpm": ">=12.21.0"
   },
   "type": "module",

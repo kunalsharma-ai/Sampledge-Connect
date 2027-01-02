@@ -60,7 +60,7 @@ Status legend used across these docs: **Built** (working code with tests in this
 | `packages/sdk`           |                            | Planned         | SampConnect SDK + embeddable chat widget                                                                                |
 | `apps/connector-gateway` |                            | Planned         | External messaging adapters                                                                                             |
 
-Tooling: pnpm 12 workspaces, Turborepo, TypeScript 7, Node.js **26.13.1 LTS** (pinned in `.nvmrc`, `engines`, Dockerfiles and CI), Vitest, Playwright.
+Tooling: pnpm 12 workspaces, Turborepo, TypeScript 7, Node.js **26.15.1 LTS** (pinned in `.nvmrc`, `engines`, Dockerfiles and CI), Vitest, Playwright.
 
 ## 4. Backend modules (apps/api)
 
