@@ -128,6 +128,9 @@ import { ConsoleOverviewService } from './platform/console-overview.service.js';
 import { PreviewService } from './platform/preview.service.js';
 import { PreviewGate } from './auth/preview-gate.js';
 import { PlatformController } from './platform/platform.controller.js';
+import { MasterController } from './master/master.controller.js';
+import { MasterOperators } from './master/master-operators.js';
+import { MasterService } from './master/master.service.js';
 import { ConsoleSetupController } from './platform/console-setup.controller.js';
 import { ConsoleSetupService } from './platform/console-setup.service.js';
 import { OrgPurgeWorker } from './platform/org-purge.worker.js';
@@ -1011,6 +1014,7 @@ export class AppModule {
         ConsoleControlController,
         PreviewController,
         PlatformController,
+        MasterController,
         EmailAdminController,
         InvitationLinkController,
         InvitationsController,
@@ -1089,6 +1093,8 @@ export class AppModule {
         PreviewGate,
         PlatformAudit,
         PlatformService,
+        MasterOperators,
+        MasterService,
         PlatformAdminsService,
         OrgPurgeWorker,
         ConsoleSetupService,
