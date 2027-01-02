@@ -13,6 +13,7 @@ import { ConnectApp } from '@/components/connect/connect-app';
 import { useAuth } from '@/lib/auth';
 import { isConnect } from '@/lib/connect';
 import { browserSessionEnded } from '@/lib/remember-me';
+import { OrganizationClosed } from '@/components/workspace/organization-closed';
 import { clientFrame } from '@/lib/workplace';
 import { keepRoomLink } from '@/lib/room-link';
 import { clearReturnTo, rememberReturnTo } from '@/lib/section-url';
@@ -56,6 +57,7 @@ function FullApp() {
   }, [auth, router, ended]);
 
   if (auth.status !== 'signed-in' || ended) return <BrandLoader label="Opening your workspace…" />;
+  if (auth.closed) return <OrganizationClosed message={auth.closed} />;
   return (
     <>
       {auth.expired ? (

@@ -24,6 +24,13 @@ const MaybeWhy = z.string().trim().max(500).default('');
  */
 export const ORG_STATES = ['active', 'suspended', 'locked', 'terminated', 'archived'] as const;
 export type OrgState = (typeof ORG_STATES)[number];
+/** An organization nobody can open now, in `error.details.organization` of a refused token refresh. */
+export type ClosedOrgState = Exclude<OrgState, 'active'>;
+export function closedOrganization(details: unknown): ClosedOrgState | null {
+  const o = (details as { organization?: unknown } | null | undefined)?.organization;
+  return ORG_STATES.find((s): s is ClosedOrgState => s !== 'active' && s === o) ?? null;
+}
+
 export const ORG_STATE_INFO: Record<OrgState, { label: string; hint: string }> = {
   active: { label: 'Active', hint: 'Everyone in it can sign in' },
   suspended: { label: 'Suspended', hint: 'Access paused; the subscription and data stay' },

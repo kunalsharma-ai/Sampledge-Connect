@@ -4,6 +4,7 @@ import { leaveCallsInTab } from './call-session';
 import { clearAllDrafts } from './drafts';
 import {
   NETWORK_TENANT_SLUG,
+  closedOrganization,
   isMfaChallenge,
   sessionEndedReason,
   type LoginRequest,
@@ -107,6 +108,11 @@ interface AuthContextValue {
   logout(): Promise<void>;
   /** Set only when the server rejected the session (revoked, expired, deactivated); never for network or server errors. */
   expired: boolean;
+  /**
+   * The organization is suspended, locked or closed: what to tell the person. The workspace is not shown
+   * meanwhile; the session and unsent work stay for when it is active again (docs/master-console.md).
+   */
+  closed: string | null;
   /** 'console' inside the SampConnect Console (/console), which keeps its own session. */
   scope: AuthScope;
   /**
@@ -168,6 +174,7 @@ export function AuthProvider({
   const [linked, setLinked] = React.useState<StoredSession | null>(null);
   const [space, setSpaceState] = React.useState<Space>('work');
   const [expired, setExpired] = React.useState(false);
+  const [closed, setClosed] = React.useState<string | null>(null);
   const access = React.useRef(new Map<SessionSlot, { token: string; expiresAt: number }>());
   const refreshing = React.useRef(new Map<SessionSlot, Promise<string | null>>());
   const slots = React.useRef(new Map<SessionSlot, StoredSession>());
@@ -221,6 +228,7 @@ export function AuthProvider({
         setPrimary(null);
         setLinked(null);
         setExpired(false);
+        setClosed(null);
         setStatus('signed-out');
       }
       for (const s of gone) await clearEndedSession(s, scope);
@@ -282,6 +290,7 @@ export function AuthProvider({
         }
       } else setLinked(stored);
       setExpired(false);
+      if (slot === 'current') setClosed(null);
       setStatus('signed-in');
     },
     [scope, loadSession, saveSession, accountEnded],
@@ -355,6 +364,8 @@ export function AuthProvider({
               const now = await loadSession(slot);
               if (attempt === 0 && now && now.refreshToken !== stored.refreshToken) continue;
               if (reason && slot === 'current') return null;
+              if (slot === 'current' && scope !== 'console' && closedOrganization(e.error.details))
+                setClosed(e.message);
               return await sessionEnded(slot);
             }
           }
@@ -393,6 +404,7 @@ export function AuthProvider({
         if (m.slot === 'current') setPrimary(m.stored);
         else setLinked(m.stored);
         setExpired(false);
+        if (m.slot === 'current') setClosed(null);
         setStatus('signed-in');
       } else if (m.type === 'logout') {
         clearAllDrafts();
@@ -588,6 +600,7 @@ export function AuthProvider({
     setPrimary(null);
     setLinked(null);
     setExpired(false);
+    setClosed(null);
     setStatus('signed-out');
     if (away) {
       window.location.assign(away);
@@ -649,6 +662,7 @@ export function AuthProvider({
       signupPersonal,
       logout,
       expired,
+      closed,
       scope,
       renameOrganization,
     }),
@@ -678,6 +692,7 @@ export function AuthProvider({
       signupPersonal,
       logout,
       expired,
+      closed,
       scope,
     ],
   );
@@ -735,6 +750,7 @@ export function PreviewAuthProvider({
       signupPersonal: no,
       logout: onEnd,
       expired: false,
+      closed: null,
       scope: 'preview',
       renameOrganization: () => undefined,
     };

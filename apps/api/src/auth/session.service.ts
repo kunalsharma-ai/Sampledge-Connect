@@ -16,6 +16,7 @@ import {
   PEOPLE_PERMISSIONS,
   TENANT_PERMISSIONS,
   orgState,
+  type ClosedOrgState,
   type PartnerProduct,
   type SessionPolicy,
   type TenantPermission,
@@ -366,6 +367,7 @@ export class SessionService {
       // Ended by the Sampledge account: the device removes its copy (docs/sampledge-account.md).
       const reason = sessionEndedReason({ reason: session.revokedReason });
       if (reason) throw new AppError('UNAUTHENTICATED', 'Session revoked', { reason });
+      await this.assertTenantActive(tenantId);
     }
     if (!session || session.revokedAt) throw new AppError('UNAUTHENTICATED', 'Session revoked');
     const grace = (session.graceRefreshTokens ?? []).filter((g) => g.until > now);
@@ -675,10 +677,13 @@ export class SessionService {
       status = t ? orgState(t) : 'missing';
       await this.redis.set(key, status, 'EX', 30);
     }
-    if (status === 'archived') throw new AppError('UNAUTHENTICATED', ARCHIVED_MESSAGE);
-    if (status === 'terminated') throw new AppError('UNAUTHENTICATED', TERMINATED_MESSAGE);
-    if (status === 'locked') throw new AppError('UNAUTHENTICATED', LOCKED_MESSAGE);
-    if (status !== 'active') throw new AppError('UNAUTHENTICATED', SUSPENDED_MESSAGE);
+    // `organization` lets the app close the workspace and say why (docs/master-console.md).
+    const closed = (message: string, organization: ClosedOrgState) =>
+      new AppError('UNAUTHENTICATED', message, { organization });
+    if (status === 'archived') throw closed(ARCHIVED_MESSAGE, 'archived');
+    if (status === 'terminated') throw closed(TERMINATED_MESSAGE, 'terminated');
+    if (status === 'locked') throw closed(LOCKED_MESSAGE, 'locked');
+    if (status !== 'active') throw closed(SUSPENDED_MESSAGE, 'suspended');
   }
 
   invalidateTenant(tenantId: string) {

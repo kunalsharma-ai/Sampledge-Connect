@@ -122,6 +122,10 @@ needs the secret again, and on a live server the issuer must be a public https a
 
 ## One Sampledge account
 
+While an organization is suspended, locked or closed, the web app shows why instead of the workspace, and
+looks again every minute. It keeps the session and unsent work on the device, so people go on without signing
+in once it is active again. (A suspended Sampledge account removes them: [sampledge-account.md](sampledge-account.md).)
+
 `identity/find` lists a person's accounts here and `identity/state` suspends or reactivates them. Started
 trials with an `identity` are linked and need no password. See [sampledge-account.md](sampledge-account.md).
 

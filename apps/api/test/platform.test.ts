@@ -254,6 +254,8 @@ describe('organizations', () => {
       body: { refreshToken: acme.session.refreshToken },
     });
     expect(refresh.status).toBe(401);
+    // The app closes the workspace with this, and keeps the session for when it is active again.
+    expect(refresh.body).toMatchObject({ error: { details: { organization: 'suspended' } } });
     const login = await api<{ error: { message: string } }>(h, 'POST', '/v1/auth/login', {
       body: {
         tenantSlug: acme.slug,

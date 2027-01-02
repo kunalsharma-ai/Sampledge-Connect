@@ -45,8 +45,8 @@ import type {
   SphereQuery,
   StreakDuel,
 } from '@sampledge/contracts';
-import { uuidv7 } from '@sampledge/contracts';
-import { OPEN_ACHIEVEMENT_EVENT, apiRequest } from './api';
+import { isPlanBlock, uuidv7 } from '@sampledge/contracts';
+import { ApiFailure, OPEN_ACHIEVEMENT_EVENT, apiRequest } from './api';
 import { useAuth } from './auth';
 import { useEngineChange } from './engine';
 
@@ -129,7 +129,11 @@ export function useStreaksApi() {
       locker: () => call<LockerView>('GET', '/v1/streaks/locker'),
       equip: (body: EquipLocker) => call<LockerView>('PUT', '/v1/streaks/locker', body),
       share: (input: ShareStreakInput) => call<NetworkStatus>('POST', '/v1/streaks/share', input),
-      checkin: () => call<{ counted: boolean }>('POST', '/v1/streaks/checkin'),
+      checkin: async () =>
+        apiRequest<{ counted: boolean }>('POST', '/v1/streaks/checkin', {
+          token: await getAccessToken(),
+          quiet: true,
+        }),
       details: () => call<StreakDetails>('GET', '/v1/streaks/details'),
       day: (day: string) => call<DayDetail>('GET', `/v1/streaks/days/${day}`),
       badge: (id: string) =>
@@ -293,8 +297,9 @@ export function useDailyCheckin(enabled = true) {
       const day = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
       if (day === last || document.visibilityState === 'hidden') return;
       last = day;
-      void api.checkin().catch(() => {
-        last = '';
+      void api.checkin().catch((e: unknown) => {
+        // Not in the plan: asked again tomorrow, not at every look at the app.
+        if (!(e instanceof ApiFailure && isPlanBlock(e.error.details))) last = '';
       });
     };
     run();
