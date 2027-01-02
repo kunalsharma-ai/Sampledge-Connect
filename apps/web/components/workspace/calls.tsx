@@ -267,7 +267,7 @@ export function Tile({
         </span>
         {fx ? (
           <span
-            className="flex min-w-0 items-center gap-1 truncate rounded-md bg-[#7c3aed]/90 px-2 py-1 text-meta font-semibold text-white"
+            className="flex min-w-0 items-center gap-1 truncate rounded-md bg-[#a74f21]/90 px-2 py-1 text-meta font-semibold text-white"
             title={`Voice effect: ${fx}`}
             data-testid="voice-fx-tag"
           >
@@ -385,7 +385,7 @@ export function ControlButton({
           tone === 'danger'
             ? 'w-16 border-transparent bg-danger text-white hover:opacity-90'
             : on === false
-              ? 'border-transparent bg-white text-[#111827]'
+              ? 'border-transparent bg-white text-[#0F1D17]'
               : 'border-white/15 bg-white/10 text-white hover:bg-white/20',
         )}
       >
@@ -514,7 +514,7 @@ export function CallStage({
       <motion.div
         initial={reduce ? false : { opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        className="pointer-events-auto fixed bottom-20 right-4 z-[60] flex items-center gap-3 rounded-full border border-border-strong bg-[#0b1220]/95 py-2 pl-4 pr-2 text-white shadow-2xl backdrop-blur md:bottom-6"
+        className="pointer-events-auto fixed bottom-20 right-4 z-[60] flex items-center gap-3 rounded-full border border-border-strong bg-[#0a1711]/95 py-2 pl-4 pr-2 text-white shadow-2xl backdrop-blur md:bottom-6"
         data-testid="call-pill"
       >
         <span className="relative flex size-2.5">
@@ -545,7 +545,7 @@ export function CallStage({
           data-shortcut="call.mute"
           className={cn(
             'flex size-9 items-center justify-center rounded-full',
-            lp.isMicrophoneEnabled ? 'bg-white/10 hover:bg-white/20' : 'bg-white text-[#111827]',
+            lp.isMicrophoneEnabled ? 'bg-white/10 hover:bg-white/20' : 'bg-white text-[#0F1D17]',
           )}
         >
           {lp.isMicrophoneEnabled ? <Mic className="size-4" /> : <MicOff className="size-4" />}
@@ -621,7 +621,7 @@ export function CallStage({
       initial={reduce ? false : { opacity: 0, scale: 0.985 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
-      className="pointer-events-auto fixed inset-0 z-[60] flex flex-col bg-[radial-gradient(ellipse_at_top,#16213a,#070b14_70%)] text-white"
+      className="pointer-events-auto fixed inset-0 z-[60] flex flex-col bg-[radial-gradient(ellipse_at_top,#11291f,#070b14_70%)] text-white"
       role="dialog"
       aria-label={`Call in ${title}`}
       data-call-surface
@@ -850,7 +850,7 @@ export function CallStage({
           </div>
         ) : side === 'add' ? (
           <div className="absolute inset-3 z-10 sm:static sm:inset-auto sm:w-80">
-            <div className="h-full rounded-xl border border-white/10 bg-[#0b1220]/95 p-3">
+            <div className="h-full rounded-xl border border-white/10 bg-[#0a1711]/95 p-3">
               <AddPeoplePanel
                 call={call}
                 directory={directory}
@@ -959,7 +959,7 @@ export function CallStage({
             on={voiceEffectActive(myVoice)}
             testId="voice-effects"
             width={400}
-            icon={<AudioLines className={cn(voiceEffectActive(myVoice) && 'text-[#c4b5fd]')} />}
+            icon={<AudioLines className={cn(voiceEffectActive(myVoice) && 'text-[#febd56]')} />}
           >
             {(close) => <VoiceEffectsPanel room={room} close={close} />}
           </ControlPopover>
@@ -1179,7 +1179,7 @@ export function JitsiCallStage({
         <motion.div
           initial={reduce ? false : { opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          className="pointer-events-auto fixed bottom-20 right-4 z-[60] flex items-center gap-3 rounded-full border border-border-strong bg-[#0b1220]/95 py-2 pl-4 pr-2 text-white shadow-2xl backdrop-blur md:bottom-6"
+          className="pointer-events-auto fixed bottom-20 right-4 z-[60] flex items-center gap-3 rounded-full border border-border-strong bg-[#0a1711]/95 py-2 pl-4 pr-2 text-white shadow-2xl backdrop-blur md:bottom-6"
           data-testid="call-pill"
         >
           <span className="relative flex size-2.5">
@@ -1218,7 +1218,7 @@ export function JitsiCallStage({
       ) : null}
       <div
         className={cn(
-          'pointer-events-auto fixed inset-0 z-[60] flex flex-col bg-[#080F1F] text-white',
+          'pointer-events-auto fixed inset-0 z-[60] flex flex-col bg-[#06150F] text-white',
           // Hidden, not unmounted: the frame keeps the call (and its audio) going.
           j.minimized && 'pointer-events-none invisible',
         )}
@@ -1279,7 +1279,7 @@ export function JitsiCallStage({
               className={cn(
                 'flex max-w-44 items-center gap-1.5 rounded-md p-2 text-white/80 hover:bg-white/10',
                 voiceOpen && 'bg-white/10 text-white',
-                voiceEffectActive(myVoice) && 'bg-[#7c3aed] text-white hover:bg-[#6d28d9]',
+                voiceEffectActive(myVoice) && 'bg-[#a74f21] text-white hover:bg-[#97400d]',
               )}
               data-testid="jitsi-voice"
             >
@@ -1379,7 +1379,7 @@ export function JitsiCallStage({
           ) : null}
           {voiceOpen ? (
             <div
-              className="absolute right-3 top-3 z-20 max-h-[calc(100%-1.5rem)] w-[min(420px,calc(100%-1.5rem))] space-y-3 overflow-y-auto rounded-2xl border border-white/15 bg-[#0d1424]/95 p-3 shadow-2xl backdrop-blur"
+              className="absolute right-3 top-3 z-20 max-h-[calc(100%-1.5rem)] w-[min(420px,calc(100%-1.5rem))] space-y-3 overflow-y-auto rounded-2xl border border-white/15 bg-[#0b1913]/95 p-3 shadow-2xl backdrop-blur"
               role="dialog"
               aria-label="Voice effects and noise cancellation"
             >
@@ -1762,7 +1762,7 @@ function CallingOverlay({
       : `${nameOf(first.userId, directory)} and ${others.length - 1} more`;
   return (
     <div
-      className="pointer-events-none absolute inset-0 z-[1] flex flex-col items-center justify-center gap-4 overflow-hidden bg-[#070b14]/80 backdrop-blur-sm"
+      className="pointer-events-none absolute inset-0 z-[1] flex flex-col items-center justify-center gap-4 overflow-hidden bg-[#070f0b]/80 backdrop-blur-sm"
       data-testid="calling-overlay"
     >
       {/* Soft moving glow behind the photo. */}

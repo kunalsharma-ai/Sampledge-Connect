@@ -33,8 +33,8 @@ import { radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 
 const PALETTES = {
-  audio: { top: '#065F46', mid: '#0B3B3A', a: '#12B981', ring: 'rgba(18,185,129,0.55)' },
-  video: { top: '#312E81', mid: '#1E1B4B', a: '#8B5CF6', ring: 'rgba(139,92,246,0.55)' },
+  audio: { top: '#065F46', mid: '#223A30', a: '#12B981', ring: 'rgba(18,185,129,0.55)' },
+  video: { top: '#1D4737', mid: '#002D1E', a: '#BD6236', ring: 'rgba(139,92,246,0.55)' },
 };
 
 /**
@@ -129,7 +129,7 @@ export function IncomingCall() {
         accessibilityLabel={`Incoming ${label} from ${caller}`}
         testID="incoming-call"
       >
-        <LinearGradient colors={[pal.top, pal.mid, '#070B14']} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={[pal.top, pal.mid, '#070F0B']} style={StyleSheet.absoluteFill} />
         <Glow color={pal.a} animate={!!motion.base} />
 
         <View style={styles.top}>
@@ -442,7 +442,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 4,
-    borderColor: '#0B1020',
+    borderColor: '#071610',
   },
   kicker: { color: 'rgba(255,255,255,0.7)', letterSpacing: 2 },
   name: { color: '#FFFFFF', textAlign: 'center' },

@@ -63,7 +63,7 @@ export const PLAYER_LOOK: Record<PlayerState, { label: string; dot: string }> = 
   available: { label: 'Free to play', dot: 'bg-emerald-500' },
   searching: { label: 'Looking for a match', dot: 'bg-emerald-500 sc-match-live' },
   playing: { label: 'In a match', dot: 'bg-amber-400' },
-  busy: { label: 'Online, busy', dot: 'bg-sky-500' },
+  busy: { label: 'Online, busy', dot: 'bg-teal-500' },
   offline: { label: 'Offline', dot: 'bg-slate-400' },
 };
 export const doing = (p: OnlinePlayer) =>
@@ -307,7 +307,7 @@ export function FreePlayers({ section }: { section: Section }) {
             ) : (
               <Button
                 size="sm"
-                className="bg-white text-[#4F46E5] hover:bg-white/90"
+                className="bg-white text-[#05784E] hover:bg-white/90"
                 onClick={() => finder.challenge(p, section)}
               >
                 Challenge
@@ -378,7 +378,7 @@ export function ChallengeCard({
       </div>
       <div className="flex flex-wrap gap-2">
         <Button
-          className="flex-1 bg-white text-[#4F46E5] hover:bg-white/90"
+          className="flex-1 bg-white text-[#05784E] hover:bg-white/90"
           disabled={busy}
           onClick={() => void go('accept')}
           data-testid="challenge-accept"

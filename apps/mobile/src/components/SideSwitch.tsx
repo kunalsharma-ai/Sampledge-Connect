@@ -100,7 +100,7 @@ export function SideSwitch() {
                 it.id === 'work'
                   ? [c.accent, c.accent]
                   : it.id === 'business'
-                    ? ['#0F766E', '#1E3A8A']
+                    ? ['#05784E', '#004E31']
                     : ['#C2410C', '#BE185D']
               }
             />

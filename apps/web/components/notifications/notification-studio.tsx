@@ -99,7 +99,7 @@ export function Scope({ kind }: { kind: 'app' | 'push' | 'device' }) {
     },
     push: {
       label: 'Outside the app',
-      cls: 'bg-sky-500/12 text-text',
+      cls: 'bg-teal-500/12 text-text',
       Icon: Smartphone,
     },
     device: {

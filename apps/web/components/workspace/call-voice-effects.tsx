@@ -47,7 +47,7 @@ interface Card {
 
 type Filter = 'all' | VoiceGroupId | 'favourites' | 'recent' | 'mine';
 
-const MY_COLORS = ['#0f766e', '#134e4a'] as const;
+const MY_COLORS = ['#05784e', '#025032'] as const;
 
 /** The Voice effects panel of a SampConnect call (voice and video). */
 export function VoiceEffectsPanel({ room, close }: { room: Room; close: () => void }) {
@@ -144,7 +144,7 @@ export function VoicesPanel({ control, close }: { control: VoiceControl; close: 
   return (
     <div className="flex flex-col gap-3" data-testid="voice-effects-panel">
       <div className="flex items-start gap-2">
-        <AudioLines className="mt-0.5 size-5 shrink-0 text-[#a5b4fc]" />
+        <AudioLines className="mt-0.5 size-5 shrink-0 text-[#82cba7]" />
         <div className="min-w-0 flex-1">
           <p className="text-label font-semibold">Voice effects</p>
           <p className="text-meta text-white/60">
@@ -181,13 +181,13 @@ export function VoicesPanel({ control, close }: { control: VoiceControl; close: 
       <div
         className={cn(
           'flex items-center gap-2 rounded-xl border px-3 py-2 text-meta',
-          active ? 'border-[#a78bfa]/50 bg-[#7c3aed]/20' : 'border-white/10 bg-white/5',
+          active ? 'border-[#febd56]/50 bg-[#a74f21]/20' : 'border-white/10 bg-white/5',
         )}
         data-testid="voice-effects-status"
         role="status"
       >
         <span
-          className={cn('size-2 shrink-0 rounded-full', active ? 'bg-[#c4b5fd]' : 'bg-white/40')}
+          className={cn('size-2 shrink-0 rounded-full', active ? 'bg-[#febd56]' : 'bg-white/40')}
         />
         <span className="min-w-0 flex-1 truncate">
           {active ? (
@@ -239,7 +239,7 @@ export function VoicesPanel({ control, close }: { control: VoiceControl; close: 
             className={cn(
               'shrink-0 rounded-full px-2.5 py-1 text-meta',
               filter === k
-                ? 'bg-white text-[#111827]'
+                ? 'bg-white text-[#0F1D17]'
                 : 'bg-white/10 text-white/80 hover:bg-white/20',
             )}
           >
@@ -315,7 +315,7 @@ export function VoicesPanel({ control, close }: { control: VoiceControl; close: 
                     disabled={!supported}
                     onChange={(e) => slide({ [s.key]: Number(e.target.value) })}
                     onDoubleClick={() => slide({ [s.key]: s.key === 'intensity' ? 100 : 0 })}
-                    className="h-1.5 w-full cursor-pointer accent-[#a78bfa] disabled:cursor-not-allowed"
+                    className="h-1.5 w-full cursor-pointer accent-[#febd56] disabled:cursor-not-allowed"
                   />
                   <span className="text-right text-meta tabular-nums text-white/60">
                     {s.min < 0 && v > 0 ? `+${v}` : v}
@@ -434,7 +434,7 @@ function LevelMeters({ room }: { room: Room }) {
       {(
         [
           ['Your mic', youRef, 'bg-[#34d399]'],
-          ['Others hear', othersRef, 'bg-[#a78bfa]'],
+          ['Others hear', othersRef, 'bg-[#febd56]'],
         ] as const
       ).map(([label, ref, color]) => (
         <div key={label} className="grid grid-cols-[76px_1fr] items-center gap-2">
@@ -739,7 +739,7 @@ function VoiceCard({
         disabled={disabled}
         aria-label={playing ? `Stop ${c.name}` : `Hear ${c.name}`}
         data-testid={`voice-hear-${c.id}`}
-        className="absolute bottom-1.5 right-1.5 flex size-8 items-center justify-center rounded-full bg-white/90 text-[#111827] shadow hover:bg-white disabled:opacity-40"
+        className="absolute bottom-1.5 right-1.5 flex size-8 items-center justify-center rounded-full bg-white/90 text-[#0F1D17] shadow hover:bg-white disabled:opacity-40"
       >
         {playing ? (
           <Square className="size-3 fill-current" />
@@ -847,7 +847,7 @@ export function VoiceEffectChip({ room }: { room: Room }) {
   return (
     <button
       onClick={() => void setVoiceEffect(room, { on: false })}
-      className="flex max-w-44 items-center gap-1.5 truncate rounded-full bg-[#7c3aed] px-2.5 py-1 text-meta font-semibold text-white"
+      className="flex max-w-44 items-center gap-1.5 truncate rounded-full bg-[#a74f21] px-2.5 py-1 text-meta font-semibold text-white"
       data-testid="voice-effect-chip"
       title="Your voice is changed. Click for your normal voice."
     >

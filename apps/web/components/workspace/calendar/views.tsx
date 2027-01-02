@@ -43,7 +43,7 @@ export interface ViewProps {
 }
 
 export function colorOf(m: Meeting, categories: CalendarCategory[]) {
-  return categories.find((c) => c.id === (m.calendar?.category ?? 'general'))?.color ?? '#3B82F6';
+  return categories.find((c) => c.id === (m.calendar?.category ?? 'general'))?.color ?? '#0B7A54';
 }
 
 function StatusDot({ m, className }: { m: Meeting; className?: string }) {
@@ -662,7 +662,7 @@ function AgendaList({
                             </span>
                           )}
                           {c?.source === 'sampforce' ? (
-                            <span className="rounded bg-indigo-500/15 px-1.5 text-[10px] font-semibold uppercase text-indigo-500">
+                            <span className="rounded bg-green-500/15 px-1.5 text-[10px] font-semibold uppercase text-green-500">
                               SampForce
                             </span>
                           ) : null}

@@ -113,7 +113,7 @@ export function BoardView({
                 minimal
                   ? { borderInlineStart: `4px solid ${i.color}` }
                   : {
-                      background: `linear-gradient(140deg, color-mix(in srgb, ${i.color} 72%, #0b1020), color-mix(in srgb, ${i.color} 45%, #0b1020))`,
+                      background: `linear-gradient(140deg, color-mix(in srgb, ${i.color} 72%, #071610), color-mix(in srgb, ${i.color} 45%, #071610))`,
                     }
               }
             >
@@ -322,7 +322,7 @@ export function VisionPage({ j, onShare }: { j: Journey; onShare?: (b: VisionBoa
                         <span
                           key={i.id}
                           className="line-clamp-3 p-3 text-meta text-white"
-                          style={{ background: `color-mix(in srgb, ${i.color} 65%, #0b1020)` }}
+                          style={{ background: `color-mix(in srgb, ${i.color} 65%, #071610)` }}
                         >
                           {i.text}
                         </span>
@@ -363,7 +363,7 @@ export function VisionPage({ j, onShare }: { j: Journey; onShare?: (b: VisionBoa
     text: '',
     author: '',
     imageId: null,
-    color: '#8b5cf6',
+    color: '#bd6236',
     goalId: null,
     big: false,
   });
@@ -443,7 +443,7 @@ export function VisionPage({ j, onShare }: { j: Journey; onShare?: (b: VisionBoa
         {board.items.length ? (
           <div
             ref={wall}
-            className={cn(full && 'overflow-auto bg-[#0b1020] p-6')}
+            className={cn(full && 'overflow-auto bg-[#071610] p-6')}
             data-testid="board"
           >
             <BoardView board={board} goals={j.s.goals} onItem={full ? undefined : setItem} />

@@ -27,7 +27,7 @@ import { supportError, useSupportApi } from '@/lib/support';
 import { wordsOn } from '@/lib/words-on';
 import { selectClass } from './chatbot-screen';
 
-const COLORS = ['#0F6B4F', '#1D4ED8', '#7C3AED', '#BE123C', '#C2410C', '#0F172A'];
+const COLORS = ['#0F6B4F', '#017149', '#A74F21', '#BE123C', '#C2410C', '#0B1D16'];
 const DETAILS: Record<WebchatDetails, string> = {
   never: 'Never ask',
   optional: 'Ask, they may skip it',
@@ -61,7 +61,7 @@ export function WebchatScreen({ onOpenChatbots }: { onOpenChatbots?: () => void 
       data-testid="webchat-screen"
     >
       <header className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 md:px-6">
-        <span className="grid size-9 place-items-center rounded-lg bg-[linear-gradient(135deg,#1d4ed8,#7c3aed)] text-white shadow-sm">
+        <span className="grid size-9 place-items-center rounded-lg bg-[linear-gradient(135deg,var(--sec-from),var(--sec-via))] text-white shadow-sm">
           <Globe className="size-5" />
         </span>
         <div className="min-w-0">
@@ -656,7 +656,7 @@ function Preview({ d }: { d: WebchatSettings }) {
     >
       <div
         className="overflow-hidden rounded-2xl shadow-lg"
-        style={{ background: dark ? '#111827' : '#fff', color: dark ? '#f3f4f6' : '#111827' }}
+        style={{ background: dark ? '#0F1D17' : '#fff', color: dark ? '#f3f4f6' : '#0F1D17' }}
       >
         <div className="px-4 py-3" style={{ background: d.color, color: ink }}>
           <p className="truncate text-label font-semibold">{d.title || 'Your business name'}</p>
@@ -665,7 +665,7 @@ function Preview({ d }: { d: WebchatSettings }) {
         <div className="space-y-2 p-4">
           <p
             className="w-fit max-w-[90%] rounded-2xl rounded-bl-md px-3 py-2 text-label font-normal"
-            style={{ background: dark ? '#1f2937' : '#f3f4f6' }}
+            style={{ background: dark ? '#202d27' : '#f3f4f6' }}
           >
             {d.botId ? 'Your chatbot’s first message and its choices' : d.greeting}
           </p>

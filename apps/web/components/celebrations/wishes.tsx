@@ -146,10 +146,10 @@ export function WishOptions({
                   'group flex items-center gap-2.5 rounded-xl border border-border bg-surface/70 px-3 py-2.5 text-left text-label text-text shadow-sm backdrop-blur transition-all',
                   disabled
                     ? 'cursor-not-allowed opacity-50'
-                    : 'hover:-translate-y-0.5 hover:border-pink-400/60 hover:shadow-md',
+                    : 'hover:-translate-y-0.5 hover:border-rose-400/60 hover:shadow-md',
                 )}
               >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-pink-500 to-amber-400 text-white shadow">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-rose-500 to-amber-400 text-white shadow">
                   <Icon className="size-4" />
                 </span>
                 {o.label}
@@ -376,12 +376,12 @@ function WishCard({
   const myReaction = w.reactions.find((r) => r.mine)?.emoji ?? null;
   const tone =
     w.kind === 'card'
-      ? 'from-fuchsia-500/15 to-amber-400/15'
+      ? 'from-rose-500/15 to-amber-400/15'
       : w.kind === 'celebration'
-        ? 'from-sky-500/15 to-violet-500/15'
+        ? 'from-teal-500/15 to-orange-500/15'
         : w.kind === 'video'
           ? 'from-emerald-500/15 to-teal-400/15'
-          : 'from-pink-500/10 to-rose-400/10';
+          : 'from-rose-500/10 to-rose-400/10';
   return (
     <article
       className={cn(

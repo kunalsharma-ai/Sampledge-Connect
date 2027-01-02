@@ -733,7 +733,7 @@ function Steps({ at }: { at: number }) {
           className={cn(
             'flex items-center gap-1 rounded-full px-2.5 py-1',
             i === at
-              ? 'bg-white text-[#4338CA]'
+              ? 'bg-white text-[#036642]'
               : i < at
                 ? 'bg-white/30'
                 : 'bg-black/20 opacity-80',
@@ -835,7 +835,7 @@ function FinderOverlay({
             ) : null}
             <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
               <Button
-                className="bg-white text-[#4F46E5] hover:bg-white/90"
+                className="bg-white text-[#05784E] hover:bg-white/90"
                 onClick={onSmall}
                 data-testid="match-minimise"
               >
@@ -941,7 +941,7 @@ function OfferCard({
         <div className="flex w-full flex-col items-center justify-center gap-2 sm:flex-row sm:flex-wrap">
           <Button
             size="lg"
-            className="sc-match-go w-full bg-white text-[#4F46E5] hover:bg-white/90 sm:w-auto"
+            className="sc-match-go w-full bg-white text-[#05784E] hover:bg-white/90 sm:w-auto"
             disabled={busy}
             onClick={() => void go(true)}
             data-testid="match-accept"
@@ -1020,7 +1020,7 @@ function SearchingPill({
   const g = state?.game ? anyGameById(state.game) : null;
   return (
     <div
-      className="fixed inset-x-3 bottom-20 z-[55] mx-auto flex w-fit max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-full bg-gradient-to-r from-[#4F46E5] to-[#DB2777] py-1.5 pl-2 pr-1.5 text-white shadow-2xl md:bottom-6"
+      className="fixed inset-x-3 bottom-20 z-[55] mx-auto flex w-fit max-w-[calc(100%-1.5rem)] items-center gap-1 rounded-full bg-gradient-to-r from-[#05784E] to-[#DB2777] py-1.5 pl-2 pr-1.5 text-white shadow-2xl md:bottom-6"
       role="status"
       data-testid="match-pill"
     >
@@ -1077,7 +1077,7 @@ function BegunCard({
       <div className="flex gap-2">
         <Button
           size="sm"
-          className="bg-white text-[#4F46E5] hover:bg-white/90"
+          className="bg-white text-[#05784E] hover:bg-white/90"
           onClick={onPlay}
           data-testid="match-begun-play"
         >

@@ -1,7 +1,7 @@
 /* Rewards & Benefits look (docs/rewards-benefits.md → Look). Reduced motion is handled globally. */
 
 .rb-head {
-  background: radial-gradient(120% 90% at 85% 0, #b01f98 0, #6b21c8 45%, #2e1065 100%);
+  background: radial-gradient(120% 90% at 85% 0, #a34b1d 0, #8f3901 45%, #063324 100%);
 }
 .rb-hero {
   background: radial-gradient(90% 130% at 100% 50%, #d9641a 0, #cf1f4e 45%, #7d0c57 100%);
@@ -42,7 +42,7 @@
   aspect-ratio: 1.586;
   isolation: isolate;
   box-shadow:
-    0 12px 20px -6px rgb(28 18 51 / 0.35),
+    0 12px 20px -6px rgb(2 33 22 / 0.35),
     inset 0 1px 0 rgb(255 255 255 / 0.55);
 }
 .rb-card::before {
@@ -92,7 +92,7 @@
 
 /* A voucher: a ticket with a bite out of its top and bottom edge. */
 .rb-ticket-wrap {
-  filter: drop-shadow(0 6px 8px rgb(28 18 51 / 0.16));
+  filter: drop-shadow(0 6px 8px rgb(2 33 22 / 0.16));
   transition: transform 200ms ease;
 }
 .rb-ticket-wrap:hover {
@@ -115,7 +115,7 @@
 
 /* The stage of the wheel and of the scratch card. */
 .rb-stage {
-  background: radial-gradient(70% 42% at 50% 45%, #9a22b8 0, #5b1ab0 45%, #1d0a47 100%);
+  background: radial-gradient(70% 42% at 50% 45%, #9f4718 0, #7c2f00 45%, #002317 100%);
 }
 .rb-rays {
   position: absolute;

@@ -151,7 +151,7 @@ function AlertCard({
         </button>
         <span
           aria-hidden
-          className="absolute bottom-0 left-0 h-[3px] bg-gradient-to-r from-emerald-400 to-cyan-400 transition-[width] duration-100 ease-linear"
+          className="absolute bottom-0 left-0 h-[3px] bg-gradient-to-r from-emerald-400 to-lime-400 transition-[width] duration-100 ease-linear"
           style={{ width: `${(left / SHOW_MS) * 100}%` }}
         />
       </div>

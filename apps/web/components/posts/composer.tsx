@@ -110,7 +110,7 @@ export const FORMAT_ICON: Record<PostFormat, React.ComponentType<{ className?: s
 
 const FORMAT_TINT: Record<PostFormat, string> = {
   text: 'from-slate-500 to-slate-700',
-  photo: 'from-pink-500 to-rose-600',
+  photo: 'from-rose-500 to-rose-600',
   carousel: 'from-orange-500 to-amber-700',
   video: 'from-red-500 to-orange-500',
   reel: 'from-rose-500 to-orange-500',

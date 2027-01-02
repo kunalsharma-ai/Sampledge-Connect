@@ -207,7 +207,7 @@ export function GardenPage({ j, go }: { j: Journey; go: Go }) {
           className="jy-card overflow-hidden p-4 sm:p-6"
           style={{
             backgroundImage:
-              'linear-gradient(180deg, color-mix(in srgb, #38bdf8 14%, transparent), transparent 45%, color-mix(in srgb, #22c55e 16%, transparent))',
+              'linear-gradient(180deg, color-mix(in srgb, #fdc943 14%, transparent), transparent 45%, color-mix(in srgb, #22c55e 16%, transparent))',
           }}
         >
           <ul
@@ -717,7 +717,7 @@ export function AchievementsPage({ j, share }: { j: Journey; share?: Share }) {
       >
         <ul className="flex flex-wrap gap-3">
           {[
-            { id: null, name: 'None', level: 1, colors: ['#94a3b8', '#cbd5e1'] },
+            { id: null, name: 'None', level: 1, colors: ['#8fa99b', '#c9d8d0'] },
             ...JOURNEY_FRAMES,
           ].map((f) => {
             const open = level >= f.level;
@@ -855,7 +855,7 @@ export function WrappedPage({ j, share }: { j: Journey; share?: Share }) {
     <div
       className="jy-in jy-lift rounded-3xl p-5 text-white"
       style={{
-        background: `linear-gradient(140deg, color-mix(in srgb, ${from} 78%, #0b1020), color-mix(in srgb, ${to} 72%, #0b1020))`,
+        background: `linear-gradient(140deg, color-mix(in srgb, ${from} 78%, #071610), color-mix(in srgb, ${to} 72%, #071610))`,
       }}
     >
       <span className="text-h2" aria-hidden>
@@ -907,14 +907,14 @@ export function WrappedPage({ j, share }: { j: Journey; share?: Share }) {
                 ? `habit days done, ${w.habitsDone - w.lastYear.habitsDone} more than ${year - 1}`
                 : 'habit days done',
               '#059669',
-              '#0891b2',
+              '#249867',
             )}
             {tile('🔥', w.longestStreak, 'days, your longest streak', '#ea580c', '#e11d48')}
-            {tile('🎯', w.goalsReached, 'goals reached', '#7c3aed', '#db2777')}
+            {tile('🎯', w.goalsReached, 'goals reached', '#a74f21', '#db2777')}
             {tile('🚩', w.milestones, 'milestones passed', '#db2777', '#f59e0b')}
-            {tile('📅', w.activeDays, 'active days', '#2563eb', '#14b8b8')}
-            {tile('⏱️', minutesText(w.focusMinutes * 60), 'of deep focus', '#0891b2', '#4f46e5')}
-            {tile('📔', w.journalDays, 'days in your journal', '#8b5cf6', '#6366f1')}
+            {tile('📅', w.activeDays, 'active days', '#068456', '#fdc943')}
+            {tile('⏱️', minutesText(w.focusMinutes * 60), 'of deep focus', '#249867', '#05784e')}
+            {tile('📔', w.journalDays, 'days in your journal', '#bd6236', '#189060')}
             {tile('⭐', w.xp.toLocaleString(), 'XP earned', '#a16207', '#d4a017')}
           </div>
           <div className="grid gap-4 lg:grid-cols-2">

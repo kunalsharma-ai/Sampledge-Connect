@@ -163,7 +163,38 @@ export function MoodHero({
         </View>
       </View>
 
-      <View style={{ height: 92 }} />
+      <View style={styles.heroSky}>
+        <Pressable
+          onPress={toggleClock}
+          accessibilityRole="button"
+          accessibilityLabel={`${now.toLocaleTimeString()}. Clock format ${look.prefs.clock}. Double tap to switch`}
+          style={styles.clock}
+          testID="home-clock"
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
+            <Text style={styles.clockBig}>
+              {c.hours}:{c.minutes}
+            </Text>
+            <View style={styles.secBox}>
+              <Animated.View
+                key={c.seconds}
+                entering={reducedMotion ? undefined : FadeIn.duration(250)}
+                exiting={reducedMotion ? undefined : FadeOut.duration(200)}
+              >
+                <Text style={styles.clockSec}>{c.seconds}</Text>
+              </Animated.View>
+            </View>
+            {c.meridiem ? <Text style={styles.meridiem}>{c.meridiem}</Text> : null}
+          </View>
+          <Text style={styles.clockDate} numberOfLines={1}>
+            {now.toLocaleDateString(undefined, {
+              weekday: 'short',
+              day: 'numeric',
+              month: 'short',
+            })}
+          </Text>
+        </Pressable>
+      </View>
       <View style={styles.heroBottom}>
         <ScrollView
           horizontal
@@ -199,36 +230,6 @@ export function MoodHero({
             </PressableScale>
           ))}
         </ScrollView>
-        <Pressable
-          onPress={toggleClock}
-          accessibilityRole="button"
-          accessibilityLabel={`${now.toLocaleTimeString()}. Clock format ${look.prefs.clock}. Double tap to switch`}
-          style={styles.clock}
-          testID="home-clock"
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
-            <Text style={styles.clockBig}>
-              {c.hours}:{c.minutes}
-            </Text>
-            <View style={styles.secBox}>
-              <Animated.View
-                key={c.seconds}
-                entering={reducedMotion ? undefined : FadeIn.duration(250)}
-                exiting={reducedMotion ? undefined : FadeOut.duration(200)}
-              >
-                <Text style={styles.clockSec}>{c.seconds}</Text>
-              </Animated.View>
-            </View>
-            {c.meridiem ? <Text style={styles.meridiem}>{c.meridiem}</Text> : null}
-          </View>
-          <Text style={styles.clockDate} numberOfLines={1}>
-            {now.toLocaleDateString(undefined, {
-              weekday: 'short',
-              day: 'numeric',
-              month: 'short',
-            })}
-          </Text>
-        </Pressable>
       </View>
       <MoodSheet open={sheet} onClose={() => setSheet(false)} look={look} />
     </View>
@@ -925,6 +926,7 @@ const styles = StyleSheet.create({
   meridiem: { color: WHITE, fontSize: 10, fontWeight: '700', marginLeft: 2, marginBottom: 3 },
   clockDate: { color: 'rgba(255,255,255,0.78)', fontSize: 10, lineHeight: 13 },
   chipRow: { gap: space.sm, alignItems: 'center' },
+  heroSky: { height: 92, justifyContent: 'center', alignItems: 'flex-start' },
   heroBottom: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   glassChip: {
     flexDirection: 'row',

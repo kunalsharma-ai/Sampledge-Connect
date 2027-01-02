@@ -51,10 +51,10 @@ import { ActivityList, Comments, Sheet } from './task-drawer';
 
 export const APPROVAL_META: Record<Approval['status'], { label: string; color: string }> = {
   pending: { label: 'Waiting', color: '#F59E0B' },
-  changes_requested: { label: 'Changes requested', color: '#8B5CF6' },
+  changes_requested: { label: 'Changes requested', color: '#BD6236' },
   approved: { label: 'Approved', color: '#10B981' },
   rejected: { label: 'Rejected', color: '#EF4444' },
-  cancelled: { label: 'Cancelled', color: '#94A3B8' },
+  cancelled: { label: 'Cancelled', color: '#8FA99B' },
 };
 
 export function ApprovalPill({ status }: { status: Approval['status'] }) {
@@ -96,12 +96,12 @@ export function StageStepper({
         const color = rejected
           ? '#EF4444'
           : back
-            ? '#8B5CF6'
+            ? '#BD6236'
             : done
               ? '#10B981'
               : current
                 ? '#F59E0B'
-                : '#94A3B8';
+                : '#8FA99B';
         const Icon = rejected ? XCircle : back ? Undo2 : done ? CheckCircle2 : CircleDot;
         if (compact)
           return (
@@ -169,7 +169,7 @@ export function StageStepper({
                                 ? '#10B981'
                                 : d.decision === 'reject'
                                   ? '#EF4444'
-                                  : '#8B5CF6',
+                                  : '#BD6236',
                           }}
                         >
                           {d.decision === 'approve'

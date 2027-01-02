@@ -199,7 +199,7 @@ export function FocusPage({ j }: { j: Journey }) {
                 size={230}
                 width={14}
                 color="#059669"
-                to="#0ea5e9"
+                to="#63ab89"
                 label="Break time gone"
               >
                 {face(clock(restLeft), 'Break')}

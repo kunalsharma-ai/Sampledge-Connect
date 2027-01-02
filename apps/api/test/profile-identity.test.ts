@@ -282,7 +282,7 @@ describe('CareerSpace and SocialSphere', () => {
     expect(id.banners?.career).toBeNull();
     expect(id.links?.social).toEqual({ url: 'https://linktr.ee/aarav', label: 'My links' });
     expect(id.looks?.social.palette).toBe('candy');
-    expect(id.looks?.career.palette).toBe('midnight');
+    expect(id.looks?.career.palette).toBe('connect');
     // Links follow the websites audience.
     await patch(owner, { privacy: { websites: 'nobody' } });
     expect((await view(ravi, owner.user.userId)).body.identity?.links?.social).toBeNull();

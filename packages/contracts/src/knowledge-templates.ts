@@ -134,7 +134,7 @@ export const KH_NOTE_TEMPLATES: KhTemplate[] = [
     name: 'Blank note',
     description: 'Start with an empty page',
     icon: '📝',
-    color: '#64748b',
+    color: '#5f776b',
     category: 'personal',
     content: emptyKhDoc,
   },
@@ -142,7 +142,7 @@ export const KH_NOTE_TEMPLATES: KhTemplate[] = [
   // ── Business & corporate ──
   make(
     'business',
-    '#6366f1',
+    '#189060',
     'mom',
     '🗂️',
     'Minutes of meeting',
@@ -167,7 +167,7 @@ export const KH_NOTE_TEMPLATES: KhTemplate[] = [
   ),
   make(
     'business',
-    '#0ea5e9',
+    '#63ab89',
     'meeting-agenda',
     '📋',
     'Meeting agenda',
@@ -261,7 +261,7 @@ export const KH_NOTE_TEMPLATES: KhTemplate[] = [
   ),
   make(
     'business',
-    '#a855f7',
+    '#c4693d',
     'business-proposal',
     '🤝',
     'Business proposal',
@@ -293,7 +293,7 @@ export const KH_NOTE_TEMPLATES: KhTemplate[] = [
   ),
   make(
     'business',
-    '#0ea5e9',
+    '#63ab89',
     'brd',
     '📐',
     'Business requirements document',
@@ -392,7 +392,7 @@ export const KH_NOTE_TEMPLATES: KhTemplate[] = [
   ),
   make(
     'business',
-    '#64748b',
+    '#5f776b',
     'decision-log',
     '⚖️',
     'Decision log',
@@ -404,7 +404,7 @@ export const KH_NOTE_TEMPLATES: KhTemplate[] = [
   ),
   make(
     'business',
-    '#0ea5e9',
+    '#63ab89',
     'daily-report',
     '🗓️',
     'Daily work report',
@@ -486,7 +486,7 @@ export const KH_NOTE_TEMPLATES: KhTemplate[] = [
   ),
   make(
     'personal',
-    '#0ea5e9',
+    '#63ab89',
     'weekly-planner',
     '🗓️',
     'Weekly planner',
@@ -505,7 +505,7 @@ export const KH_NOTE_TEMPLATES: KhTemplate[] = [
   ),
   make(
     'personal',
-    '#6366f1',
+    '#189060',
     'monthly-planner',
     '📅',
     'Monthly planner',
@@ -645,7 +645,7 @@ export const KH_NOTE_TEMPLATES: KhTemplate[] = [
   // ── Sales & business development ──
   make(
     'sales',
-    '#0ea5e9',
+    '#63ab89',
     'client-meeting',
     '🤝',
     'Client meeting notes',
@@ -665,7 +665,7 @@ export const KH_NOTE_TEMPLATES: KhTemplate[] = [
   ),
   make(
     'sales',
-    '#6366f1',
+    '#189060',
     'sales-call',
     '📞',
     'Sales call summary',
@@ -730,7 +730,7 @@ export const KH_NOTE_TEMPLATES: KhTemplate[] = [
   ),
   make(
     'sales',
-    '#a855f7',
+    '#c4693d',
     'proposal-notes',
     '🖋️',
     'Proposal notes',
@@ -792,7 +792,7 @@ export const KH_NOTE_TEMPLATES: KhTemplate[] = [
   ),
   make(
     'project',
-    '#0ea5e9',
+    '#63ab89',
     'task-planning',
     '🧩',
     'Task planning',
@@ -808,7 +808,7 @@ export const KH_NOTE_TEMPLATES: KhTemplate[] = [
   ),
   make(
     'project',
-    '#6366f1',
+    '#189060',
     'sprint-planning',
     '🏃',
     'Sprint planning',
@@ -883,7 +883,7 @@ export const KH_NOTE_TEMPLATES: KhTemplate[] = [
   ),
   make(
     'project',
-    '#a855f7',
+    '#c4693d',
     'employee-feedback',
     '🌟',
     'Employee feedback',
@@ -927,7 +927,7 @@ export const KH_NOTE_TEMPLATES: KhTemplate[] = [
   // ── Study & reference ──
   make(
     'study',
-    '#6366f1',
+    '#189060',
     'cornell',
     '🎓',
     'Study notes (Cornell)',
@@ -1007,7 +1007,7 @@ export const SaveKhTemplateSchema = z.object({
   color: z
     .string()
     .regex(/^#[0-9a-f]{6}$/i)
-    .default('#6366f1'),
+    .default('#189060'),
   category: z
     .enum(KH_TEMPLATE_CATEGORIES.map((c) => c.id) as [KhTemplateCategory, ...KhTemplateCategory[]])
     .default('business'),

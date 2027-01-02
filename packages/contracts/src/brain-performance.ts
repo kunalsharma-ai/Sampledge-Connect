@@ -75,7 +75,7 @@ export const PERF_CATEGORY_INFO: Record<PerfCategory, PerfCategoryInfo> = {
     id: 'typing',
     label: 'Typing',
     emoji: '⌨️',
-    colors: ['#38BDF8', '#6366F1'],
+    colors: ['#FDC943', '#189060'],
     metrics: ['wpm', 'accuracy', 'consistency', 'errorPct', 'improvement'],
     // Typing pace is words per minute.
     pace: { easy: 30, medium: 45, hard: 60, impossible: 80 },
@@ -92,7 +92,7 @@ export const PERF_CATEGORY_INFO: Record<PerfCategory, PerfCategoryInfo> = {
     id: 'geography',
     label: 'Geography',
     emoji: '🌍',
-    colors: ['#10B981', '#0EA5E9'],
+    colors: ['#10B981', '#63AB89'],
     metrics: ['correct', 'accuracy', 'avgSolveMs', 'hardestMode', 'consistency'],
     pace: { easy: 12, medium: 10, hard: 8, impossible: 6 },
   },
@@ -100,7 +100,7 @@ export const PERF_CATEGORY_INFO: Record<PerfCategory, PerfCategoryInfo> = {
     id: 'memory',
     label: 'Memory',
     emoji: '🧠',
-    colors: ['#A855F7', '#EC4899'],
+    colors: ['#C4693D', '#EC4899'],
     metrics: ['accuracy', 'completionPct', 'avgSolveMs', 'hardestMode'],
     pace: { easy: 8, medium: 7, hard: 6, impossible: 5 },
   },
@@ -116,7 +116,7 @@ export const PERF_CATEGORY_INFO: Record<PerfCategory, PerfCategoryInfo> = {
     id: 'logic',
     label: 'Logic',
     emoji: '🧩',
-    colors: ['#6366F1', '#22D3EE'],
+    colors: ['#189060', '#FDC943'],
     metrics: ['accuracy', 'correct', 'avgSolveMs', 'hardestMode', 'completionPct'],
     pace: { easy: 6, medium: 5, hard: 4, impossible: 3 },
   },
@@ -143,9 +143,9 @@ export const PERF_MODE_LABELS: Record<PerfMode, string> = {
 };
 export const PERF_MODE_COLORS: Record<PerfMode, [string, string]> = {
   easy: ['#22C55E', '#14B8A6'],
-  medium: ['#38BDF8', '#6366F1'],
+  medium: ['#FDC943', '#189060'],
   hard: ['#F97316', '#EF4444'],
-  impossible: ['#7C3AED', '#111827'],
+  impossible: ['#A74F21', '#0F1D17'],
 };
 export function perfMode(d: Difficulty | null | undefined): PerfMode {
   switch (d) {
@@ -219,7 +219,7 @@ export interface PerfLevelInfo {
   colors: [string, string];
 }
 export const PERF_LEVEL_INFO: Record<PerfLevel, PerfLevelInfo> = {
-  beginner: { id: 'beginner', label: 'Beginner', badge: '🌱', colors: ['#94A3B8', '#64748B'] },
+  beginner: { id: 'beginner', label: 'Beginner', badge: '🌱', colors: ['#8FA99B', '#5F776B'] },
   developing: {
     id: 'developing',
     label: 'Developing',
@@ -230,16 +230,16 @@ export const PERF_LEVEL_INFO: Record<PerfLevel, PerfLevelInfo> = {
     id: 'intermediate',
     label: 'Intermediate',
     badge: '🔷',
-    colors: ['#38BDF8', '#2563EB'],
+    colors: ['#FDC943', '#068456'],
   },
-  advanced: { id: 'advanced', label: 'Advanced', badge: '🚀', colors: ['#8B5CF6', '#EC4899'] },
-  expert: { id: 'expert', label: 'Expert', badge: '💎', colors: ['#06B6D4', '#7C3AED'] },
+  advanced: { id: 'advanced', label: 'Advanced', badge: '🚀', colors: ['#BD6236', '#EC4899'] },
+  expert: { id: 'expert', label: 'Expert', badge: '💎', colors: ['#FDC943', '#A74F21'] },
   master: { id: 'master', label: 'Master', badge: '👑', colors: ['#F59E0B', '#DC2626'] },
   genius: {
     id: 'genius',
     label: 'Genius-Level Game Achievement',
     badge: '🌟',
-    colors: ['#FDE047', '#A855F7'],
+    colors: ['#FDE047', '#C4693D'],
   },
 };
 

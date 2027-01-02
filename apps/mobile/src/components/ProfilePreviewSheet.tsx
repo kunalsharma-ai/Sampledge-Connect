@@ -302,7 +302,7 @@ function Card({
                   id: 'voice',
                   label: 'Voice',
                   icon: 'call' as const,
-                  colors: ['#38bdf8', '#2563eb'] as [string, string],
+                  colors: ['#34d399', '#0b7a54'] as [string, string],
                   onPress: () => void call('audio'),
                 },
               ]
@@ -313,7 +313,7 @@ function Card({
                   id: 'video',
                   label: 'Video',
                   icon: 'videocam' as const,
-                  colors: ['#a855f7', '#6d28d9'] as [string, string],
+                  colors: ['#fbbf24', '#b45309'] as [string, string],
                   onPress: () => void call('video'),
                 },
               ]

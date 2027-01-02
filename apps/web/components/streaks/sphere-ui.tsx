@@ -10,10 +10,10 @@ import { avatarUrl } from '../workspace/helpers';
 /** The colours of a photo's ring: burning today, still to do, frozen, or no streak. */
 export function ringColors(status: StreakStatus, days: number): string[] {
   if (days <= 0) return ['var(--sc-color-border)', 'var(--sc-color-border)'];
-  if (status === 'frozen') return ['#38bdf8', '#2563eb', '#bae6fd', '#38bdf8'];
-  if (status === 'paused' || status === 'protected') return ['#a5b4fc', '#818cf8', '#a5b4fc'];
-  if (days >= 100) return ['#fde047', '#f59e0b', '#ec4899', '#a855f7', '#fde047'];
-  if (days >= 30) return ['#f97316', '#ec4899', '#8b5cf6', '#f97316'];
+  if (status === 'frozen') return ['#fdc943', '#068456', '#feda86', '#fdc943'];
+  if (status === 'paused' || status === 'protected') return ['#82cba7', '#61aa87', '#82cba7'];
+  if (days >= 100) return ['#fde047', '#f59e0b', '#ec4899', '#c4693d', '#fde047'];
+  if (days >= 30) return ['#f97316', '#ec4899', '#bd6236', '#f97316'];
   return ['#fbbf24', '#f97316', '#f43f5e', '#fbbf24'];
 }
 
@@ -117,7 +117,7 @@ export function ProgressRing({
 
 const PLACE = [
   { crown: '#fbbf24', from: '#fde68a', to: '#f59e0b', h: 'h-24 sm:h-28', cup: '🏆' },
-  { crown: '#cbd5e1', from: '#e2e8f0', to: '#94a3b8', h: 'h-16 sm:h-20', cup: '🥈' },
+  { crown: '#c9d8d0', from: '#ddece4', to: '#8fa99b', h: 'h-16 sm:h-20', cup: '🥈' },
   { crown: '#d97706', from: '#fed7aa', to: '#c2703d', h: 'h-12 sm:h-14', cup: '🥉' },
 ];
 
@@ -135,7 +135,7 @@ export function Podium({ people }: { people: PodiumPerson[] }) {
   if (people.length < 3) return null;
   return (
     <div
-      className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-[#312e81] via-[#581c87] to-[#831843] px-3 pt-6 text-white sm:px-8"
+      className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-[#1d4737] via-[#6b2800] to-[#831843] px-3 pt-6 text-white sm:px-8"
       data-testid="podium"
     >
       <div
@@ -208,11 +208,11 @@ export function Move({ n }: { n: number | null }) {
 const STATUS: Record<StreakStatus, { label: string; dot: string }> = {
   done: { label: 'Kept today', dot: '#10b981' },
   at_risk: { label: 'Today to go', dot: '#f59e0b' },
-  frozen: { label: 'Frozen', dot: '#38bdf8' },
-  paused: { label: 'On a break', dot: '#94a3b8' },
-  protected: { label: 'Protected day', dot: '#818cf8' },
-  lost: { label: 'Starting again', dot: '#94a3b8' },
-  none: { label: 'Not started', dot: '#94a3b8' },
+  frozen: { label: 'Frozen', dot: '#fdc943' },
+  paused: { label: 'On a break', dot: '#8fa99b' },
+  protected: { label: 'Protected day', dot: '#61aa87' },
+  lost: { label: 'Starting again', dot: '#8fa99b' },
+  none: { label: 'Not started', dot: '#8fa99b' },
 };
 export function StatusDot({ status }: { status: StreakStatus }) {
   const s = STATUS[status];

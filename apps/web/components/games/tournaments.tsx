@@ -464,7 +464,7 @@ function TournamentPage({
   return (
     <div className="flex flex-col gap-4" data-testid="tournament-page">
       {back}
-      <section className="rounded-3xl bg-gradient-to-br from-[#B45309] via-[#7C3AED] to-[#0F172A] p-5 text-white shadow-lg">
+      <section className="rounded-3xl bg-gradient-to-br from-[#B45309] via-[#0B7A54] to-[#063B29] p-5 text-white shadow-lg">
         {/* The buttons stay on the left: notices come in at the top right and would cover them. */}
         <div className="flex flex-col items-start gap-4">
           <div className="min-w-0">

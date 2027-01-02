@@ -137,7 +137,7 @@ export function Pulse({
 }
 const styles = StyleSheet.create({ center: { alignItems: 'center', justifyContent: 'center' } });
 
-const BLUE: [string, string, string] = ['#a5d0ff', '#2f7ff0', '#0a3a8a'];
+const BLUE: [string, string, string] = ['#9cddbc', '#249867', '#044c30'];
 const SHIELD_TONES = { red: RED, amber: AMBER, blue: BLUE };
 
 /** The sign of the security gate (docs/security.md): a warning, a caught bug, or a running scan. */
@@ -224,10 +224,10 @@ export function HazardTape({ color, still = false }: { color: string; still?: bo
 
 export type ProtectionLook = SafetyNoticeLook | 'done';
 export const PROTECTION_COLOURS: Record<ProtectionLook, [string, string, string]> = {
-  shield: ['#a5c8ff', '#2f6df0', '#123a91'],
+  shield: ['#92d8b5', '#0e8c5c', '#004f31'],
   alert: ['#ffd08a', '#f2701d', '#9a3405'],
-  card: ['#d6c2ff', '#7c4df2', '#3f1f9b'],
-  glass: ['#c9f4ff', '#22a7c9', '#0b5a75'],
+  card: ['#fec267', '#b0572a', '#054c30'],
+  glass: ['#d7f3e5', '#40ad7b', '#02603d'],
   scan: ['#a9f3d2', '#12a372', '#065a40'],
   done: ['#a9f3d2', '#12a372', '#065a40'],
 };

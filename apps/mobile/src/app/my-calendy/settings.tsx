@@ -81,7 +81,7 @@ function CalendySettings() {
                 }}
               >
                 <LinearGradient
-                  colors={l.colors ?? ['#1E3A8A', '#0EA5E9', '#F59E0B']}
+                  colors={l.colors ?? ['#004E31', '#63AB89', '#F59E0B']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
                   style={{ width: 84, height: 42, borderRadius: 9 }}

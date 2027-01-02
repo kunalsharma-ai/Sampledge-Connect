@@ -216,9 +216,9 @@ function VisibilityNote({
 
 const TINT: Record<SphereHighlights['highlights'][number]['id'], string> = {
   streak: 'from-[#c2410c] to-[#be123c]',
-  consistent: 'from-[#047857] to-[#0f766e]',
-  badges: 'from-[#6d28d9] to-[#a21caf]',
-  trending: 'from-[#1d4ed8] to-[#6d28d9]',
+  consistent: 'from-[#047857] to-[#05784e]',
+  badges: 'from-[#97400d] to-[#a04819]',
+  trending: 'from-[#017149] to-[#97400d]',
 };
 
 function Highlights({ data }: { data: SphereHighlights }) {
@@ -383,7 +383,7 @@ export function PostCard({
       <div
         className="relative mx-4 flex items-center gap-4 overflow-hidden rounded-2xl px-4 py-4 text-white"
         style={{
-          background: `linear-gradient(120deg, color-mix(in srgb, ${p.color} 45%, #1e1b4b), #1e1b4b)`,
+          background: `linear-gradient(120deg, color-mix(in srgb, ${p.color} 45%, #002d1e), #002d1e)`,
         }}
       >
         <span

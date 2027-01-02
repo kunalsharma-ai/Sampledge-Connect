@@ -119,7 +119,7 @@ export function MatchConnect({
             {finder && matchableGame(game) ? (
               <Button
                 size="lg"
-                className="bg-white text-[#4F46E5] hover:bg-white/90"
+                className="bg-white text-[#06583D] hover:bg-white/90"
                 onClick={() => {
                   onExit();
                   void finder.find({ game: room.game });

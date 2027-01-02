@@ -1,7 +1,7 @@
 'use client';
 import * as React from 'react';
 import { Copy, Download, Share2 } from 'lucide-react';
-import { qrTemplate, renderQrCard, DEFAULT_QR_DESIGN } from '@sampledge/contracts';
+import { renderQrCard, DEFAULT_QR_DESIGN } from '@sampledge/contracts';
 import { Button, Dialog, DialogContent, useToast } from '@sampledge/ui';
 import { downloadCard } from '@/lib/scan-profile';
 
@@ -30,7 +30,7 @@ export function ShareProfileDialog({
         url,
         name: person.displayName,
         design: {
-          ...(qrTemplate('executive')?.design ?? DEFAULT_QR_DESIGN),
+          ...DEFAULT_QR_DESIGN,
           center: 'none',
           frame: 'none',
           caption: '',

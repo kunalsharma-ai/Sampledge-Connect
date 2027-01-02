@@ -17,7 +17,7 @@ import { Text } from '../Text';
 const FILL: Record<AccountStatusTone, string> = {
   danger: '#C81E3A',
   warning: '#B45309',
-  info: '#1D4ED8',
+  info: '#017149',
   success: '#15803D',
 };
 /** A different sign for each status, so it never depends on the colour alone. */

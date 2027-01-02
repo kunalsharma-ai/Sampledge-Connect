@@ -53,7 +53,7 @@ export function SafetyButton({
               : green
                 ? '#12875d'
                 : blue
-                  ? '#1f6fe0'
+                  ? '#038959'
                   : quiet
                     ? 'rgba(255,255,255,0.12)'
                     : '#d9274a',

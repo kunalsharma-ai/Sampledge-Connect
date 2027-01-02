@@ -312,7 +312,7 @@ export function RoomCode({ room, game }: { room: RoomView; game: HubGame }) {
           </div>
         </div>
         <Button
-          className="bg-white text-[#4F46E5] hover:bg-white/90"
+          className="bg-white text-[#06583D] hover:bg-white/90"
           onClick={() => void copy(code, 'Code copied')}
         >
           <Copy /> Copy code

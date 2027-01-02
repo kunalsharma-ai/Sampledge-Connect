@@ -120,7 +120,7 @@ export function CelebrationsAdmin() {
   return (
     <div className="flex flex-col gap-5" data-testid="celebrations-admin">
       <div className="flex items-center gap-2">
-        <CakeSlice className="size-5 text-pink-500" />
+        <CakeSlice className="size-5 text-rose-500" />
         <h2 className="text-h3 text-text">Celebrations</h2>
         <FeatureHelp id="celebrations" size="sm" />
         <Button className="ml-auto" disabled={!dirty} loading={busy} onClick={() => void save()}>

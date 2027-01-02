@@ -527,7 +527,7 @@ export function SunPanel({ sun }: { sun: SunTime }) {
             onClick={() => sun.set({ day: d })}
             className={cn(
               'h-9 rounded-lg border text-label',
-              sun.day === d ? 'border-sky-300 bg-sky-700' : 'border-white/20 hover:bg-white/10',
+              sun.day === d ? 'border-teal-300 bg-teal-700' : 'border-white/20 hover:bg-white/10',
             )}
           >
             {SEASONS[d]}
@@ -540,7 +540,7 @@ export function SunPanel({ sun }: { sun: SunTime }) {
             type="button"
             aria-pressed={sun.playing}
             onClick={() => sun.play(!sun.playing)}
-            className="h-10 flex-1 rounded-xl bg-white text-label text-[#10194a] hover:bg-sky-100"
+            className="h-10 flex-1 rounded-xl bg-white text-label text-[#10194a] hover:bg-teal-100"
           >
             {sun.playing ? 'Pause' : 'Play a day'}
           </button>

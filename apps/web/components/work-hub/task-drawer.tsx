@@ -1148,7 +1148,7 @@ function DependsSection({
           <li key={task.dependsOn[i]} className="flex items-center gap-2 text-label">
             <span
               className="size-2 shrink-0 rounded-full"
-              style={{ background: d ? STATUS_META[d.status].color : '#94A3B8' }}
+              style={{ background: d ? STATUS_META[d.status].color : '#8FA99B' }}
             />
             <span
               className={cn(
@@ -1433,15 +1433,15 @@ function CommentItem({
 
 const ACTION_COLOR: Partial<Record<WorkActivity['action'], string>> = {
   created: '#10B981',
-  status: '#0EA5E9',
+  status: '#63AB89',
   decided: '#10B981',
   changes_requested: '#F59E0B',
-  cancelled: '#94A3B8',
-  time_logged: '#8B5CF6',
-  commented: '#6366F1',
+  cancelled: '#8FA99B',
+  time_logged: '#BD6236',
+  commented: '#189060',
   delegated: '#F59E0B',
   stage_advanced: '#14B8A6',
-  archived: '#94A3B8',
+  archived: '#8FA99B',
 };
 const ACTION_WORD: Record<WorkActivity['action'], string> = {
   created: 'created this',
@@ -1485,7 +1485,7 @@ export function ActivityList({
         <li key={a.activityId} className="relative">
           <span
             className="absolute -left-[21px] top-1 size-2.5 rounded-full ring-4 ring-bg"
-            style={{ background: ACTION_COLOR[a.action] ?? '#64748B' }}
+            style={{ background: ACTION_COLOR[a.action] ?? '#5F776B' }}
           />
           <p className="text-label text-text">
             <span className="font-semibold">

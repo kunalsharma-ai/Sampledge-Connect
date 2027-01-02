@@ -912,6 +912,7 @@ export const MODE_PALETTE_IDS = [
   'aurora',
   'candy',
   'mono',
+  'connect',
 ] as const;
 export type ModePaletteId = (typeof MODE_PALETTE_IDS)[number];
 export const MODE_PALETTES: Record<
@@ -988,6 +989,12 @@ export const MODE_PALETTES: Record<
     name: 'Monochrome',
     colors: ['#000000', '#262626', '#525252'],
     accent: '#171717',
+    ink: '#ffffff',
+  },
+  connect: {
+    name: 'SampConnect',
+    colors: ['#06583d', '#12a37a', '#ffcb45'],
+    accent: '#0b7a54',
     ink: '#ffffff',
   },
 };
@@ -1092,8 +1099,8 @@ export const MODE_LOOK_PRESETS: { id: string; name: string; for: ProfileMode; lo
   },
 ];
 export const DEFAULT_MODE_LOOKS: Record<ProfileMode, ModeLook> = {
-  career: MODE_LOOK_PRESETS[0]!.look,
-  social: MODE_LOOK_PRESETS[5]!.look,
+  career: { ...MODE_LOOK_PRESETS[0]!.look, palette: 'connect', accent: null },
+  social: { ...MODE_LOOK_PRESETS[5]!.look, palette: 'connect', accent: '#c2410c' },
 };
 /** The colours a side is drawn with. */
 export function modeColors(look: ModeLook): {

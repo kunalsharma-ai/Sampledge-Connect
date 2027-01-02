@@ -26,7 +26,7 @@ export const DEFAULT_CALENDAR_CATEGORIES = [
   { id: 'vendor', label: 'Vendor meeting', color: '#84CC16' },
   { id: 'internal', label: 'Internal team meeting', color: '#64748B' },
   { id: 'interview', label: 'Interview', color: '#EC4899' },
-  { id: 'general', label: 'General meeting', color: '#3B82F6' },
+  { id: 'general', label: 'General meeting', color: '#0B7A54' },
 ] as const;
 
 export const CalendarCategorySchema = z.object({

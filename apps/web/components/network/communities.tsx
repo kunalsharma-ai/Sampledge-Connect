@@ -43,6 +43,7 @@ import { CommunityReports } from './moderation';
 import { ReportDialog } from './report-dialog';
 import { PersonLine, QueuedBadge, ScreenHeader, Section, Tabs, errorText, plural } from './ui';
 import { CommunityChallengeCard } from '../streaks/community-challenge';
+import { HeroLife } from '@/components/section/hero-life';
 
 const ROLE_LABEL = {
   owner: 'Owner',
@@ -107,11 +108,20 @@ function CommunityCard({ c, onOpen }: { c: Community; onOpen: () => void }) {
   return (
     <button
       onClick={onOpen}
-      className="group flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 text-left shadow-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-lg"
+      className="group relative flex flex-col gap-3 overflow-hidden rounded-3xl border border-border bg-surface p-4 pt-10 text-left shadow-sm transition-[transform,box-shadow] hover:-translate-y-1 hover:shadow-lg"
     >
-      <div className="flex items-center gap-3">
+      <span
+        aria-hidden
+        className="absolute inset-x-0 top-0 h-14 overflow-hidden"
+        style={{
+          background: `linear-gradient(115deg, #0b7a54, color-mix(in srgb, ${c.avatarColor} 45%, #12a37a) 60%, #ffcb45)`,
+        }}
+      >
+        <HeroLife rays={false} />
+      </span>
+      <div className="relative flex items-end gap-3">
         <span
-          className="grid size-11 place-items-center rounded-lg font-display text-h3 text-white"
+          className="grid size-14 shrink-0 place-items-center rounded-2xl ring-4 ring-surface font-display text-h3 text-white"
           style={{
             background: `linear-gradient(135deg, ${c.avatarColor}, color-mix(in srgb, ${c.avatarColor} 50%, #000))`,
           }}

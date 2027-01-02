@@ -92,7 +92,7 @@ describe('events', () => {
     expect(made.status).toBe(201);
     expect(made.body).toMatchObject({
       title: 'Dentist',
-      color: '#0891B2',
+      color: '#0D9488',
       ownerName: 'Ravi Kumar',
     });
     await live;

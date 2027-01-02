@@ -22,7 +22,7 @@ export const BOARD_HEX: Record<BoardColor, string> = {
   violet: '#8B5CF6',
   rose: '#F43F5E',
   amber: '#F59E0B',
-  slate: '#64748B',
+  slate: '#5F776B',
 };
 
 const LABEL_FALLBACK: BoardColor[] = [
@@ -79,12 +79,12 @@ export function LabelChip({
 }
 
 export const STATUS_META: Record<TaskStatus, { label: string; color: string }> = {
-  open: { label: 'To do', color: '#64748B' },
-  in_progress: { label: 'In progress', color: '#0EA5E9' },
-  review: { label: 'In review', color: '#8B5CF6' },
+  open: { label: 'To do', color: '#5F776B' },
+  in_progress: { label: 'In progress', color: '#63AB89' },
+  review: { label: 'In review', color: '#BD6236' },
   blocked: { label: 'Blocked', color: '#F43F5E' },
   done: { label: 'Done', color: '#10B981' },
-  cancelled: { label: 'Cancelled', color: '#94A3B8' },
+  cancelled: { label: 'Cancelled', color: '#8FA99B' },
 };
 
 export function StatusPill({ status, className }: { status: TaskStatus; className?: string }) {
@@ -109,8 +109,8 @@ export const PRIORITY_META: Record<
 > = {
   urgent: { label: 'Urgent', color: '#EF4444', icon: ChevronsUp },
   high: { label: 'High', color: '#F59E0B', icon: ArrowUp },
-  normal: { label: 'Normal', color: '#64748B', icon: Minus },
-  low: { label: 'Low', color: '#94A3B8', icon: ArrowDown },
+  normal: { label: 'Normal', color: '#5F776B', icon: Minus },
+  low: { label: 'Low', color: '#8FA99B', icon: ArrowDown },
 };
 
 export function PriorityIcon({
@@ -188,7 +188,7 @@ export function DueChip({
 export function ProgressRing({ value, size = 22 }: { value: number; size?: number }) {
   const r = (size - 4) / 2;
   const c = 2 * Math.PI * r;
-  const color = value >= 100 ? '#10B981' : value >= 50 ? '#0EA5E9' : '#F59E0B';
+  const color = value >= 100 ? '#10B981' : value >= 50 ? '#63AB89' : '#F59E0B';
   return (
     <span className="relative inline-flex shrink-0" title={`${value}% done`}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
@@ -221,7 +221,7 @@ export function ProgressRing({ value, size = 22 }: { value: number; size?: numbe
 }
 
 export function ProgressBar({ value, className }: { value: number; className?: string }) {
-  const color = value >= 100 ? '#10B981' : value >= 50 ? '#0EA5E9' : '#F59E0B';
+  const color = value >= 100 ? '#10B981' : value >= 50 ? '#63AB89' : '#F59E0B';
   return (
     <div className={cn('h-1.5 w-full overflow-hidden rounded-full bg-border/70', className)}>
       <div

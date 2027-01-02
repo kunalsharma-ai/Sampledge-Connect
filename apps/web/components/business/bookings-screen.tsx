@@ -111,7 +111,7 @@ export function BookingsScreen({
       data-testid="bookings-screen"
     >
       <header className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 md:px-6">
-        <span className="grid size-9 place-items-center rounded-lg bg-[linear-gradient(135deg,#4338ca,#0891b2)] text-white shadow-sm">
+        <span className="grid size-9 place-items-center rounded-lg bg-[linear-gradient(135deg,var(--sec-from),var(--sec-via))] text-white shadow-sm">
           <CalendarCheck className="size-5" />
         </span>
         <div className="min-w-0">

@@ -37,12 +37,12 @@ import {
 } from './looks';
 
 const GROUPS: { id: string; label: string; icon: typeof Eye; color: string; of: ApplicationStatus[] }[] = [
-  { id: 'new', label: 'Submitted', icon: Send, color: '#1d4ed8', of: ['new'] },
-  { id: 'viewed', label: 'Seen', icon: Eye, color: '#0e6f94', of: ['viewed', 'review'] },
-  { id: 'short', label: 'Shortlisted', icon: Star, color: '#0f766e', of: ['shortlisted', 'assessment'] },
-  { id: 'talk', label: 'Interview', icon: CalendarClock, color: '#7c3aed', of: ['interview', 'interviewed'] },
+  { id: 'new', label: 'Submitted', icon: Send, color: '#017149', of: ['new'] },
+  { id: 'viewed', label: 'Seen', icon: Eye, color: '#03774d', of: ['viewed', 'review'] },
+  { id: 'short', label: 'Shortlisted', icon: Star, color: '#05784e', of: ['shortlisted', 'assessment'] },
+  { id: 'talk', label: 'Interview', icon: CalendarClock, color: '#a74f21', of: ['interview', 'interviewed'] },
   { id: 'yes', label: 'Selected', icon: BadgeCheck, color: '#047857', of: ['selected'] },
-  { id: 'over', label: 'Not selected', icon: CircleX, color: '#526077', of: ['rejected', 'withdrawn'] },
+  { id: 'over', label: 'Not selected', icon: CircleX, color: '#526B5F', of: ['rejected', 'withdrawn'] },
 ]; // prettier-ignore
 
 function Head({ a, big }: { a: JobApplication; big?: boolean }) {
@@ -124,7 +124,7 @@ export function MyApplications({
             <NumberTile
               n={all.length}
               label="All"
-              color="#1d4ed8"
+              color="#017149"
               icon={LayoutGrid}
               on={!group}
               onClick={() => setGroup(null)}

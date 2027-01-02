@@ -18,7 +18,7 @@ import { Emblem } from '../../ranks/Emblem';
 import { PlayerRankCard } from '../../ranks/PlayerRankCard';
 
 const num = (v: number) => v.toLocaleString('en');
-const BRAIN = '#D946EF';
+const BRAIN = '#D17549';
 
 function Weeks({ weeks }: { weeks: PlayWeek[] }) {
   const c = useTheme().theme.colors;

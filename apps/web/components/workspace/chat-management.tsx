@@ -185,7 +185,7 @@ export function ChatManagementScreen({
       hint: t('Messages you saved'),
       value: counts.saved,
       icon: Bookmark,
-      tone: 'from-sky-500 to-cyan-400',
+      tone: 'from-teal-500 to-lime-400',
       onClick: () => onOpenModule('saved'),
     },
     {
@@ -194,7 +194,7 @@ export function ChatManagementScreen({
       hint: t('Chats with a timer'),
       value: counts.disappearing,
       icon: Timer,
-      tone: 'from-violet-500 to-fuchsia-400',
+      tone: 'from-orange-500 to-rose-400',
       onClick: () => setFilter('disappearing'),
     },
     {
@@ -212,7 +212,7 @@ export function ChatManagementScreen({
       hint: t('Your Vault: every file, by type'),
       value: null,
       icon: FolderOpen,
-      tone: 'from-blue-500 to-indigo-400',
+      tone: 'from-emerald-500 to-green-400',
       onClick: () => onOpenModule('vault'),
     },
     {

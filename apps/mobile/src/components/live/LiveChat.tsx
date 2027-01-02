@@ -76,7 +76,7 @@ function CommentPicture({
   const ratio = Math.min(2, Math.max(0.6, m.width / m.height));
   if (failed)
     return (
-      <Text variant="meta" style={{ color: '#d7dbe4' }}>
+      <Text variant="meta" style={{ color: '#d4ded8' }}>
         This picture isn’t available
       </Text>
     );
@@ -134,7 +134,7 @@ function Words({ text, mine }: { text: string; mine: string }) {
             style={
               p.handle === mine
                 ? { color: '#1b1200', backgroundColor: '#F9A825', fontWeight: weights.semibold }
-                : { color: '#9CC9FF', fontWeight: weights.semibold }
+                : { color: '#8ED8B3', fontWeight: weights.semibold }
             }
           >
             {p.text}
@@ -172,10 +172,10 @@ export function LiveComments({
     <View>
       {room.waiting.map((w) => (
         <View key={w.clientCommentId} style={styles.comment} testID="live-waiting">
-          <Ionicons name="time-outline" size={22} color="#d7dbe4" />
+          <Ionicons name="time-outline" size={22} color="#d4ded8" />
           <View style={styles.bubble}>
-            <Text style={{ color: '#d7dbe4' }}>{liveCommentText(w)}</Text>
-            <Text variant="meta" style={{ color: w.refused ? '#FFC2CF' : '#d7dbe4' }}>
+            <Text style={{ color: '#d4ded8' }}>{liveCommentText(w)}</Text>
+            <Text variant="meta" style={{ color: w.refused ? '#FFC2CF' : '#d4ded8' }}>
               {w.refused ? `Not sent. ${w.refused}` : 'Sent when you are connected again'}
             </Text>
           </View>
@@ -185,7 +185,7 @@ export function LiveComments({
             accessibilityLabel="Don’t send this comment"
             hitSlop={10}
           >
-            <Ionicons name="close" size={20} color="#d7dbe4" />
+            <Ionicons name="close" size={20} color="#d4ded8" />
           </Pressable>
         </View>
       ))}
@@ -218,14 +218,14 @@ export function LiveComments({
                 style={[styles.bubble, liveCommentAboutMe(c, me) && styles.aboutMe]}
               >
                 {c.replyTo ? (
-                  <Text variant="meta" numberOfLines={1} style={{ color: '#d7dbe4' }}>
+                  <Text variant="meta" numberOfLines={1} style={{ color: '#d4ded8' }}>
                     ↩ {c.replyTo.name}: {c.replyTo.text}
                   </Text>
                 ) : null}
                 <Text variant="meta" style={{ color: '#fff', fontWeight: weights.semibold }}>
                   {c.author.displayName}
                   {c.isHost ? '  HOST' : mods.includes(c.author.userId) ? '  MODERATOR' : ''}
-                  <Text variant="meta" style={{ color: '#d7dbe4' }}>
+                  <Text variant="meta" style={{ color: '#d4ded8' }}>
                     {'  '}
                     {new Date(c.createdAt).toLocaleTimeString([], {
                       hour: 'numeric',
@@ -551,7 +551,7 @@ export function LiveComposer({
             hitSlop={10}
             style={styles.drop}
           >
-            <Ionicons name="close" size={16} color="#0b1220" />
+            <Ionicons name="close" size={16} color="#0a1711" />
           </Pressable>
         </View>
       ) : null}
@@ -574,7 +574,7 @@ export function LiveComposer({
               <Text variant="label" numberOfLines={1} style={{ color: '#fff', flexShrink: 1 }}>
                 {p.displayName}
               </Text>
-              <Text variant="meta" numberOfLines={1} style={{ color: '#d7dbe4', flexShrink: 1 }}>
+              <Text variant="meta" numberOfLines={1} style={{ color: '#d4ded8', flexShrink: 1 }}>
                 @{p.handle}
               </Text>
             </Pressable>
@@ -586,7 +586,7 @@ export function LiveComposer({
           <ScrollView style={{ maxHeight: 210 }} keyboardShouldPersistTaps="handled">
             {LIVE_REACTION_SETS.map((set) => (
               <View key={set.id}>
-                <Text variant="meta" style={{ color: '#d7dbe4', paddingLeft: 6 }}>
+                <Text variant="meta" style={{ color: '#d4ded8', paddingLeft: 6 }}>
                   {set.label}
                 </Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
@@ -696,7 +696,7 @@ export function LiveComposer({
                     ? 'Talk to your viewers'
                     : 'Say something nice'
           }
-          placeholderTextColor="#c3c9d6"
+          placeholderTextColor="#bfcdc5"
           accessibilityLabel="Write a comment"
           returnKeyType="send"
           onSubmitEditing={() => void send()}
@@ -775,7 +775,7 @@ const styles = StyleSheet.create({
   },
   myReact: { backgroundColor: '#8A1236' },
   reactText: { color: '#fff', fontWeight: weights.semibold, fontSize: 12, lineHeight: 15 },
-  picture: { width: 180, borderRadius: 12, overflow: 'hidden', backgroundColor: '#1a2238' },
+  picture: { width: 180, borderRadius: 12, overflow: 'hidden', backgroundColor: '#152921' },
   large: { flex: 1, padding: space.md, backgroundColor: 'rgba(0,0,0,0.92)' },
   sheet: {
     borderTopLeftRadius: 22,

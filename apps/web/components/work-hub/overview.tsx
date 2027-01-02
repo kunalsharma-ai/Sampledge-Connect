@@ -31,6 +31,7 @@ import {
   progressOf,
 } from './hub-ui';
 import { DoneTick } from './task-views';
+import { HeroLife } from '@/components/section/hero-life';
 
 const PRIORITY_RANK = { urgent: 0, high: 1, normal: 2, low: 3 } as const;
 
@@ -213,42 +214,40 @@ export function Overview({
     // Sized by its own width (container queries), not the window's: with the menus open a wide
     // window can still leave this pane narrow.
     <div className="@container grid gap-4 px-4 pb-10 pt-3 sm:px-6" data-testid="work-overview">
-      <div className="relative overflow-hidden rounded-2xl border border-border bg-gradient-to-br from-accent/15 via-surface to-accent-2/15 p-5 shadow-sm">
-        <span
-          aria-hidden
-          className="pointer-events-none absolute -right-10 -top-16 size-56 rounded-full bg-accent/20 blur-3xl"
-        />
-        <span
-          aria-hidden
-          className="pointer-events-none absolute -bottom-20 left-1/3 size-48 rounded-full bg-accent-2/20 blur-3xl"
-        />
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#06583D] via-[#0B7A54] to-[#B45309] p-5 text-white shadow-md sm:p-6">
+        <HeroLife />
+
         <div className="relative flex flex-wrap items-center gap-4">
-          <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-surface/80 shadow-sm ring-1 ring-border">
-            <Sun className="size-6 text-warning" />
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#FFE08A] to-[#F59E0B] text-[#6B3206] shadow-md">
+            <Sun className="size-6" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-meta font-medium text-text-muted">
+            <p className="text-meta font-medium text-white/85">
               {now.toLocaleDateString(undefined, {
                 weekday: 'long',
                 day: 'numeric',
                 month: 'long',
               })}
             </p>
-            <h2 className="font-display text-h2 text-text">
+            <h2 className="font-display text-h2 text-white">
               {greeting(now)},{' '}
-              <span className="sc-gradient-text">{nameOf(me, directory).split(' ')[0]}!</span>
+              <span className="text-[#FFD97A]">{nameOf(me, directory).split(' ')[0]}!</span>
             </h2>
-            <p className="mt-0.5 text-label text-text-muted">
+            <p className="mt-2 w-fit max-w-full rounded-2xl rounded-ss-md bg-white px-3.5 py-2 text-label text-[#12352A] shadow-sm">
               {summary.length
                 ? `You have ${summary.join(', ')}.`
                 : 'You’re all caught up. Great things happen together.'}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={onNewTask}>
+            <Button onClick={onNewTask} className="bg-white text-[#06583D] hover:bg-white/90">
               <Plus /> New task
             </Button>
-            <Button variant="secondary" onClick={onNewApproval}>
+            <Button
+              variant="secondary"
+              onClick={onNewApproval}
+              className="border-white/40 bg-white/15 text-white hover:bg-white/25"
+            >
               <Stamp /> Request approval
             </Button>
           </div>
@@ -260,7 +259,7 @@ export function Overview({
         <Kpi
           label="My open tasks"
           value={mine ? active.length : '…'}
-          color="#0EA5E9"
+          color="#63AB89"
           icon={ListTodo}
           onClick={() => onGo('mine')}
         />
@@ -282,7 +281,7 @@ export function Overview({
           label="Waiting on you"
           value={waiting ? needsMe.length : '…'}
           hint="Approvals"
-          color="#8B5CF6"
+          color="#BD6236"
           icon={Stamp}
           onClick={() => onGo('approvals')}
         />
@@ -324,7 +323,7 @@ export function Overview({
         <Block
           title="Needs your decision"
           icon={Stamp}
-          color="#8B5CF6"
+          color="#BD6236"
           count={needsMe.length}
           action={{ label: 'All approvals', onClick: () => onGo('approvals') }}
         >
@@ -397,7 +396,7 @@ export function Overview({
         <Block
           title="Assigned by me"
           icon={Send}
-          color="#0EA5E9"
+          color="#63AB89"
           count={delegated.length}
           action={{ label: 'Track all', onClick: () => onGo('created') }}
         >

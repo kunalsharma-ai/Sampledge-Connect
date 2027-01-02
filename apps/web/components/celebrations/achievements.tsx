@@ -369,7 +369,7 @@ export function AchievementsTimeline({ userId, compact }: { userId: string; comp
           </div>
           <div className="mt-1 h-2 overflow-hidden rounded-full bg-border">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-pink-500 via-fuchsia-500 to-amber-400"
+              className="h-full rounded-full bg-gradient-to-r from-rose-500 via-rose-500 to-amber-400"
               style={{ width: `${data.profileCompletion}%` }}
             />
           </div>
@@ -386,7 +386,7 @@ export function AchievementsTimeline({ userId, compact }: { userId: string; comp
         <ol className="relative flex flex-col gap-4 border-l-2 border-dashed border-border pl-5">
           {[...years.entries()].map(([y, list]) => (
             <li key={y} className="relative">
-              <span className="absolute -left-[31px] top-0.5 size-4 rounded-full bg-gradient-to-br from-amber-400 to-pink-500 ring-4 ring-bg" />
+              <span className="absolute -left-[31px] top-0.5 size-4 rounded-full bg-gradient-to-br from-amber-400 to-rose-500 ring-4 ring-bg" />
               <h3 className="mb-2 font-display text-label text-text-muted">{y}</h3>
               <div className={cn('grid gap-2', !compact && 'md:grid-cols-2')}>
                 {(compact ? list.slice(0, 4) : list).map((a) => (

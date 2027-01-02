@@ -912,7 +912,7 @@ export default function StatusStudio() {
                     on={!textLayer.style.outline}
                     onPress={() => setStyle({ outline: null })}
                   />
-                  {['#000000', '#FFFFFF', '#7C3AED', '#F43F5E', '#0EA5E9'].map((h) => (
+                  {['#000000', '#FFFFFF', '#A74F21', '#F43F5E', '#63AB89'].map((h) => (
                     <Swatch
                       key={h}
                       fill={{ k: 'solid', c: h }}
@@ -943,7 +943,7 @@ export default function StatusStudio() {
                   <Pill
                     label="3D"
                     on={!!textLayer.style.depth}
-                    onPress={() => setStyle({ depth: { c: '#1E1B4B', d: 12 } })}
+                    onPress={() => setStyle({ depth: { c: '#002D1E', d: 12 } })}
                   />
                 </Row>
               </>

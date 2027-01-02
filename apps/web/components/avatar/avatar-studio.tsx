@@ -118,6 +118,7 @@ import {
   useAvatarStudio,
   usePublicAvatar,
 } from '@/lib/avatar';
+import { HeroLife } from '@/components/section/hero-life';
 
 /** Its artwork loads with it, not with the app. */
 const AvatarGallery = dynamic(() => import('./gallery').then((m) => m.AvatarGallery), {
@@ -667,7 +668,7 @@ function Hero({
         'flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl px-4 py-3 text-white shadow-md sm:px-5',
         !small && 'sm:hidden',
       )}
-      style={{ background: 'linear-gradient(120deg,#0B4F40 0%,#1F8A70 45%,#5B4FD9 100%)' }}
+      style={{ background: 'linear-gradient(120deg,#0B4F40 0%,#1F8A70 45%,#B45309 100%)' }}
     >
       <div className="min-w-0 flex-1 basis-56">
         <h1 className="text-title font-black leading-tight">{inConnect(t('3D Avatar Studio'))}</h1>
@@ -695,12 +696,9 @@ function Hero({
       {slim}
       <section
         className="relative hidden overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:block sm:p-7"
-        style={{ background: 'linear-gradient(135deg,#0B4F40 0%,#1F8A70 45%,#5B4FD9 100%)' }}
+        style={{ background: 'linear-gradient(135deg,#0B4F40 0%,#1F8A70 45%,#B45309 100%)' }}
       >
-        <div
-          className="pointer-events-none absolute -right-16 -top-16 size-64 rounded-full bg-white/10 blur-2xl"
-          aria-hidden
-        />
+        <HeroLife />
         <div className="relative flex flex-col items-center gap-6 sm:flex-row">
           <div className="shrink-0 rounded-[2rem] bg-white/15 p-2 shadow-xl ring-1 ring-white/25 backdrop-blur">
             {spec?.body3d && with3d ? (

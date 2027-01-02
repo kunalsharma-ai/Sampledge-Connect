@@ -4,7 +4,7 @@ import './games.css';
 import { prefersReducedMotion } from '@/lib/motion-pref';
 
 /** 3 · 2 · 1 · Go! over the board before a new game (the clock starts after it). */
-export function Countdown({ onDone, accent = '#6366F1' }: { onDone: () => void; accent?: string }) {
+export function Countdown({ onDone, accent = '#12A37A' }: { onDone: () => void; accent?: string }) {
   const [n, setN] = React.useState(3);
   const done = React.useRef(onDone);
   done.current = onDone;

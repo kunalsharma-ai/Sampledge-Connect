@@ -85,13 +85,13 @@ export const TEAM_BUCKET_LABEL: Record<TeamBucket, string> = {
   hidden: 'Hidden',
 };
 
-/** Card and chip colours (match PRESENCE_COLOR; in a call is violet so it stands apart). */
+/** Card and chip colours (match PRESENCE_COLOR; in a call is teal so it stands apart). */
 export const TEAM_BUCKET_COLOR: Record<TeamBucket, string> = {
   available: '#22A03A',
-  in_call: '#7C3AED',
+  in_call: '#0D9488',
   busy: '#D92C3A',
   away: '#E7A812',
-  offline: '#8C8F99',
+  offline: '#7E978B',
   hidden: '#64748B',
 };
 

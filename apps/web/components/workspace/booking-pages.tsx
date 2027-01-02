@@ -82,15 +82,15 @@ const QUESTION_LABEL = BOOKING_QUESTION_LABELS;
 const ALL_QUESTIONS = BOOKING_QUESTION_KEYS;
 const LENGTHS = [15, 20, 30, 45, 60, 90, 120];
 const PAGE_COLOURS = [
-  '#7C3AED',
-  '#6366F1',
-  '#0EA5E9',
+  '#A74F21',
+  '#189060',
+  '#63AB89',
   '#14B8A6',
   '#22C55E',
   '#F59E0B',
   '#EF4444',
   '#EC4899',
-  '#0F172A',
+  '#0B1D16',
 ];
 const NOTICE = [
   [0, 'Any time'],
@@ -119,7 +119,7 @@ const fromPage = (p: BookingPage): Draft => ({
   cancelNoticeMinutes: p.cancelNoticeMinutes ?? 60,
   rescheduleNoticeMinutes: p.rescheduleNoticeMinutes ?? 60,
   location: p.location ?? '',
-  color: p.color ?? '#7C3AED',
+  color: p.color ?? '#A74F21',
   requireConfirmation: p.requireConfirmation ?? false,
   format: p.format ?? p.media,
   externalUrl: p.externalUrl ?? '',
@@ -193,7 +193,7 @@ export function BookingPagesDialog({
       cancelNoticeMinutes: 60,
       rescheduleNoticeMinutes: 60,
       location: '',
-      color: '#7C3AED',
+      color: '#A74F21',
       requireConfirmation: false,
       format: 'video',
       externalUrl: '',

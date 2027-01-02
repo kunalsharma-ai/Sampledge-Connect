@@ -26,6 +26,7 @@ import {
 } from '@sampledge/contracts';
 import { cn } from '@sampledge/ui';
 import { GuideBody, HelpBadge } from '../feature-help';
+import { HeroLife } from '@/components/section/hero-life';
 
 type Tab = 'home' | 'guides' | 'faqs';
 
@@ -77,14 +78,8 @@ export function HelpCenter({
     <main className="flex min-w-0 flex-1 flex-col overflow-y-auto pb-20 md:pb-0">
       {/* Hero */}
       <section className="relative shrink-0 overflow-hidden bg-[linear-gradient(135deg,#0B5A41,#0F6B4F_35%,#12825C_70%,#169A6C)] px-4 pb-8 pt-7 text-white sm:px-8">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -right-24 -top-24 size-80 rounded-full bg-[#F5B83D]/25 blur-3xl"
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -bottom-32 left-1/3 size-72 rounded-full bg-[#8FE0B6]/20 blur-3xl"
-        />
+        <HeroLife />
+
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 opacity-[0.07] [background-image:radial-gradient(#fff_1px,transparent_1px)] [background-size:18px_18px]"

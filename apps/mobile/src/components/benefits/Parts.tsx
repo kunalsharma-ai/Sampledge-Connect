@@ -126,7 +126,7 @@ export function BrandMark({ brand, size = 26 }: { brand: BenefitBrand; size?: nu
           resizeMode="contain"
         />
       ) : (
-        <Text style={{ color: '#1c1233', fontWeight: '900', fontSize: size * 0.55 }}>
+        <Text style={{ color: '#022116', fontWeight: '900', fontSize: size * 0.55 }}>
           {[...brand.name][0]?.toUpperCase()}
         </Text>
       )}
@@ -548,8 +548,8 @@ const TAG = {
   gold: ['#FEF3C7', '#78350F'],
   red: ['#FEE2E2', '#991B1B'],
   green: ['#DCFCE7', '#14532D'],
-  blue: ['#DBEAFE', '#1E3A8A'],
-  grey: ['#E2E8F0', '#1E293B'],
+  blue: ['#D5F0E2', '#004E31'],
+  grey: ['#DDECE4', '#1D2E27'],
 } as const;
 export const Tag = ({ tone, children }: { tone: keyof typeof TAG; children: ReactNode }) => (
   <View style={[styles.tag, { backgroundColor: TAG[tone][0] }]}>
@@ -700,12 +700,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   shadow: {
-    shadowColor: '#1c1233',
+    shadowColor: '#022116',
     shadowOpacity: 0.28,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 8 },
     elevation: 6,
-    backgroundColor: '#1c1233',
+    backgroundColor: '#022116',
   },
   clip: { overflow: 'hidden' },
   brand: {

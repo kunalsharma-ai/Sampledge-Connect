@@ -1100,7 +1100,7 @@ function AdminTab({ onSaved }: { onSaved: () => void }) {
               <BigStat
                 label="Games played"
                 value={activity.perGame.reduce((x, p) => x + p.plays, 0)}
-                accent="#6366F1"
+                accent="#12A37A"
               />
               <BigStat label="Games now" value={activity.rooms.active} accent="#16A34A" />
               <BigStat label="Waiting" value={activity.rooms.open} accent="#F59E0B" />

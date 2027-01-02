@@ -954,7 +954,7 @@ function DownloadPanel({
 
 /** A tiny picture of each template's first page. */
 function TemplateThumb({ template }: { template: MinutesTemplate }) {
-  const line = (w: string, c = 'bg-[#CBD5E1]') => (
+  const line = (w: string, c = 'bg-[#C9D8D0]') => (
     <span className={cn('block h-[3px] rounded-full', c)} style={{ width: w }} />
   );
   return (
@@ -963,25 +963,25 @@ function TemplateThumb({ template }: { template: MinutesTemplate }) {
       className="relative flex h-[84px] w-full flex-col gap-1 overflow-hidden rounded-md border border-black/10 bg-white p-2 shadow-sm"
     >
       {template === 'executive' ? (
-        <span className="-mx-2 -mt-2 mb-1 flex h-6 flex-col justify-center gap-0.5 border-b-2 border-[var(--sc-accent)] bg-[#0F172A] px-2">
+        <span className="-mx-2 -mt-2 mb-1 flex h-6 flex-col justify-center gap-0.5 border-b-2 border-[var(--sc-accent)] bg-[#0B1D16] px-2">
           {line('60%', 'bg-white')}
-          {line('35%', 'bg-[#94A3B8]')}
+          {line('35%', 'bg-[#8FA99B]')}
         </span>
       ) : template === 'modern' ? (
         <>
           <span className="-mx-2 -mt-2 mb-1 h-1.5 bg-[var(--sc-accent)]" />
           {line('25%', 'bg-[var(--sc-accent)]')}
-          {line('65%', 'bg-[#111827]')}
+          {line('65%', 'bg-[#0F1D17]')}
         </>
       ) : template === 'classic' ? (
         <span className="mb-1 flex flex-col items-center gap-0.5">
           {line('30%')}
-          {line('60%', 'bg-[#1F2328]')}
-          <span className="mt-0.5 block h-[3px] w-full border-y border-[#1F2328]" />
+          {line('60%', 'bg-[#202523]')}
+          <span className="mt-0.5 block h-[3px] w-full border-y border-[#202523]" />
         </span>
       ) : (
         <span className="mb-0.5 flex items-center justify-between border-b border-[var(--sc-accent)] pb-0.5">
-          {line('45%', 'bg-[#111827]')}
+          {line('45%', 'bg-[#0F1D17]')}
           {line('25%')}
         </span>
       )}
@@ -999,7 +999,7 @@ function TemplateThumb({ template }: { template: MinutesTemplate }) {
           <span
             className={cn(
               'block h-3 rounded-sm',
-              template === 'classic' ? 'bg-[#F4F1EA]' : 'bg-[#EEF2FF]',
+              template === 'classic' ? 'bg-[#F4F1EA]' : 'bg-[#E5F8EE]',
             )}
           />
           {line('80%')}

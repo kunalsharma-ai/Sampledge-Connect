@@ -34,12 +34,12 @@ const ICONS: Record<CallOutcomeInfo['icon'], keyof typeof Ionicons.glyphMap> = {
   alert: 'alert-circle',
 };
 const GLOW: Record<CallOutcomeInfo['tone'], string> = {
-  neutral: '#1E3A8A',
+  neutral: '#004E31',
   warning: '#92400E',
   danger: '#9F1239',
 };
 const BADGE: Record<CallOutcomeInfo['tone'], string> = {
-  neutral: '#475569',
+  neutral: '#48604F',
   warning: '#F59E0B',
   danger: '#F43F5E',
 };
@@ -142,7 +142,7 @@ export function CallOutcome() {
         testID="call-outcome"
       >
         <LinearGradient
-          colors={[GLOW[info.tone], '#0B1222', '#070B14']}
+          colors={[GLOW[info.tone], '#091711', '#070F0B']}
           style={StyleSheet.absoluteFill}
         />
         <Pressable
@@ -271,7 +271,7 @@ const styles = StyleSheet.create({
     height: 42,
     borderRadius: 21,
     borderWidth: 4,
-    borderColor: '#070B14',
+    borderColor: '#070F0B',
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -6,10 +6,10 @@ const SHIELD =
   'M60 10c14 9.600 28 13.600 42 14.600v29c0 25-17 42-42 52-25-10-42-27-42-52v-29c14-1 28-5 42-14.600Z';
 
 const COLOURS: Record<SafetyNoticeLook | 'done', [string, string, string]> = {
-  shield: ['#a5c8ff', '#2f6df0', '#123a91'],
+  shield: ['#92d8b5', '#0e8c5c', '#004f31'],
   alert: ['#ffd08a', '#f2701d', '#9a3405'],
-  card: ['#d6c2ff', '#7c4df2', '#3f1f9b'],
-  glass: ['#c9f4ff', '#22a7c9', '#0b5a75'],
+  card: ['#fec267', '#b0572a', '#054c30'],
+  glass: ['#d7f3e5', '#40ad7b', '#02603d'],
   scan: ['#a9f3d2', '#12a372', '#065a40'],
   done: ['#a9f3d2', '#12a372', '#065a40'],
 };

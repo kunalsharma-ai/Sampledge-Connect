@@ -355,7 +355,7 @@ export function Categories({ j, onClose }: { j: Journey; onClose: () => void }) 
         title="Add a category"
         icon="add"
         disabled={list.length >= 40}
-        onPress={() => setList([...list, { id: rowId(), name: '', icon: '⭐', color: '#8b5cf6' }])}
+        onPress={() => setList([...list, { id: rowId(), name: '', icon: '⭐', color: '#bd6236' }])}
       />
       <SaveRow
         title="Save"
@@ -661,7 +661,7 @@ function GoalForm({
                   <Ionicons
                     name={c.ok ? 'checkmark-circle' : 'ellipse-outline'}
                     size={18}
-                    color={c.ok ? GOOD : '#94a3b8'}
+                    color={c.ok ? GOOD : '#8fa99b'}
                     accessibilityLabel={c.ok ? 'Filled in' : 'Still empty'}
                   />
                   <Text variant="meta" tone={c.ok ? 'default' : 'subtle'}>

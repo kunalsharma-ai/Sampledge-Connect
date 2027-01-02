@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  DEFAULT_QR_DESIGN,
   QR_TEMPLATES,
   uuidv7,
   type CardInsights,
@@ -58,7 +59,7 @@ describe('your card', () => {
     expect(a.body.code).toMatch(/^[a-z2-9]{10}$/);
     expect(a.body.url.endsWith(`/p/${a.body.code}`)).toBe(true);
     expect(a.body.qrUrl).toBe(`${a.body.url}?s=q`);
-    expect(a.body.settings.design.templateId).toBe(QR_TEMPLATES[0]!.id);
+    expect(a.body.settings.design.templateId).toBe(DEFAULT_QR_DESIGN.templateId);
     expect(a.body.settings.show.email).toBe(false);
     const b = await mine(owner);
     expect(b.body.code).toBe(a.body.code);
