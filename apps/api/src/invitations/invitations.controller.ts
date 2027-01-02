@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import { DELEGABLE_PERMISSIONS, tenantCan } from '@sampledge/contracts';
 import { meta } from '../auth/auth.controller.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
+import { SampledgeAccounts } from '../auth/sampledge-accounts.service.js';
 import { SessionService } from '../auth/session.service.js';
 import { BillingService } from '../billing/billing.service.js';
 import { forbidden, notFound } from '../common/errors.js';
@@ -15,12 +16,16 @@ import { InvitationsService } from './invitations.service.js';
 /** The activation page: no sign-in, the emailed link is the proof. */
 @Controller('v1/auth/invitation')
 export class InvitationLinkController {
-  constructor(private readonly invitations: InvitationsService) {}
+  constructor(
+    private readonly invitations: InvitationsService,
+    private readonly sampledge: SampledgeAccounts,
+  ) {}
 
   @Post()
   @HttpCode(200)
-  preview(@Body() body: unknown, @Req() req: Request) {
-    return this.invitations.preview(body, meta(req));
+  async preview(@Body() body: unknown, @Req() req: Request) {
+    const p = await this.invitations.preview(body, meta(req));
+    return { ...p, sampledge: p.sampledge && (await this.sampledge.enabled()) };
   }
 
   @Post('accept')

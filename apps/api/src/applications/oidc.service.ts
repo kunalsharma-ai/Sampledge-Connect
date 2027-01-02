@@ -545,6 +545,9 @@ export class OidcService {
     // A closed organization gives no sign-in to other apps either (docs/console-control.md).
     if (tenant?.status !== 'active') return null;
     if (!u || !m || u.status !== 'active' || activeHold(u.hold)) return null;
+    // Suspended in every Samp app, so in the ones SampConnect signs them in to as well.
+    if (await this.db.socialIdentities.findOne({ tenantId: app.tenantId, userId, blocked: true }))
+      return null;
     return {
       u,
       role: m.role as TenantRole,

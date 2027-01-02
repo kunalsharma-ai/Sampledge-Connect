@@ -144,7 +144,8 @@ export class OrgPurgeWorker implements OnModuleInit, OnModuleDestroy {
       .catch((e) => this.log.warn(`key destruction for ${tenantId}: ${(e as Error).message}`));
   }
 
-  private async erase(tenantId: string) {
+  /** Everything of one organization. Also undoes one whose setup failed halfway (master/). */
+  async erase(tenantId: string) {
     const raw = this.db.raw;
     const files = raw.collection<{ _id: unknown }>('attachment_files.files');
     const ids = (

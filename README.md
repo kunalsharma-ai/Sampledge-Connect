@@ -47,6 +47,7 @@ only the call media ports (open them in your firewall); see "Networks and ports"
 | [Copy protection](docs/copy-protection.md)             | Copying limited to messages, and the Console switch                           |
 | [Drafts and versions](docs/configuration.md)           | Prepare console changes, preview them as a workspace, publish, go back        |
 | [Monitoring](docs/monitoring.md)                       | Health checks, Prometheus metrics, alerts, logs                               |
+| [Master Console](docs/master-console.md)               | The signed, read-only connection to the Master Samp Console                   |
 | [Launch readiness](docs/launch-readiness.md)           | Security, performance and accessibility checks with measured results          |
 | [Desktop app](docs/desktop-app.md)                     | Electron app for Windows, macOS and Linux: tray, notifications, build steps   |
 

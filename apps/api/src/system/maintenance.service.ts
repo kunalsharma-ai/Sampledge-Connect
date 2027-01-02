@@ -27,6 +27,8 @@ const OPEN: { path: RegExp; methods?: string[] }[] = [
   { path: /^\/health\b/ },
   { path: /^\/v1\/(auth|system|console|platform|client-errors)(\/|$)/ },
   { path: /^\/v1\/oidc\b|^\/oidc\b/ },
+  // Signed by the Master Console, which can end maintenance too (docs/master-console.md).
+  { path: /^\/v1\/master\/v1\// },
   { path: /^\/v1\/(branding|public\/embed-origins)(\/|$)/, methods: ['GET'] },
   { path: /^\/v1\/me(\/(appearance|language|entitlements))?$/, methods: ['GET'] },
   { path: /^\/v1\/devices(\/|$)/ },

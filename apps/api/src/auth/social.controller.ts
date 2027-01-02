@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   Param,
   Post,
@@ -19,6 +20,7 @@ import type { TenantContext } from '../common/tenant-context.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { AuthGuard, Ctx } from './auth.guard.js';
 import { meta } from './auth.controller.js';
+import { SampledgeAccounts } from './sampledge-accounts.service.js';
 import { SocialService } from './social.service.js';
 
 const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
@@ -103,11 +105,82 @@ export class SocialAuthController {
   }
 }
 
+/** One Sampledge account for every Samp app (docs/sampledge-account.md). */
+@Controller('v1/auth/sampledge')
+export class SampledgeAuthController {
+  constructor(
+    private readonly social: SocialService,
+    private readonly sampledge: SampledgeAccounts,
+    private readonly rateLimit: RateLimitService,
+  ) {}
+
+  /** Starts at once. The person comes back to the web page /sampledge with a one-time code. */
+  @Get('start')
+  async start(@Query() q: Record<string, unknown>, @Req() req: Request, @Res() res: Response) {
+    await this.rateLimit.consume('login_ip', req.ip ?? 'unknown');
+    const url = await this.social.startSampledge(
+      {
+        device: { deviceId: str(q.deviceId), name: str(q.deviceName) },
+        codeChallenge: str(q.codeChallenge),
+        provider: str(q.provider),
+        loginHint: str(q.login_hint)?.slice(0, 254),
+      },
+      origin(req),
+    );
+    res.redirect(302, url);
+  }
+
+  @Post('choose')
+  @HttpCode(200)
+  async choose(@Body() body: unknown, @Req() req: Request) {
+    await this.rateLimit.consume('login_ip', req.ip ?? 'unknown');
+    return this.sampledge.choose(body, meta(req));
+  }
+
+  @Post('confirm')
+  @HttpCode(200)
+  async confirm(@Body() body: unknown, @Req() req: Request) {
+    await this.rateLimit.consume('login_ip', req.ip ?? 'unknown');
+    return this.sampledge.confirm(body, meta(req));
+  }
+
+  @Post('invitation')
+  @HttpCode(200)
+  async invitation(@Body() body: unknown, @Req() req: Request) {
+    await this.rateLimit.consume('invitation_ip', req.ip ?? 'unknown');
+    return this.social.startInvitation(body, origin(req));
+  }
+
+  /** Called by the identity server itself, with a signed message and no session. */
+  @Post('backchannel-logout')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async backchannel(@Body() body: { logout_token?: unknown } | undefined) {
+    await this.sampledge.backchannel(body?.logout_token);
+  }
+}
+
 /** Settings → Sign-in methods: linked social accounts, password, recent activity. */
 @Controller('v1/me/identities')
 @UseGuards(AuthGuard)
 export class MyIdentitiesController {
-  constructor(private readonly social: SocialService) {}
+  constructor(
+    private readonly social: SocialService,
+    private readonly sampledge: SampledgeAccounts,
+  ) {}
+
+  /** After "no access": signed in the old way, connect the waiting Sampledge account. */
+  @Post('sampledge/claim')
+  @HttpCode(200)
+  claimSampledge(@Ctx() ctx: TenantContext, @Body() body: unknown, @Req() req: Request) {
+    return this.sampledge.claim(ctx, body, meta(req));
+  }
+
+  /** Asked just before signing out: the identity server's own log-out page, if they came from it. */
+  @Get('sampledge/logout-url')
+  sampledgeLogout(@Ctx() ctx: TenantContext) {
+    return this.sampledge.logoutUrl(ctx);
+  }
 
   @Get()
   list(@Ctx() ctx: TenantContext) {

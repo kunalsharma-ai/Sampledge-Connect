@@ -6,6 +6,9 @@ personal accounts. The providers are **brokered by the platform's own OpenID Con
 Google, LinkedIn or Facebook key. Add, remove, turn off or rename a provider on the OIDC server
 and the buttons follow within about a minute, with no SampConnect release.
 
+When the OIDC server is Sampledge's own, the browser follows [sampledge-account.md](sampledge-account.md)
+instead, and no personal accounts are created from it.
+
 This is separate from per-organization single sign-on (`sso.oidc`, Admin → Integrations), which
 an organization uses for its own identity provider. Both can be on at once.
 

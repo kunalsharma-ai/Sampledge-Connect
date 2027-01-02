@@ -90,11 +90,26 @@ export function rememberReturnTo() {
   }
 }
 
+const isReturn = (v: string) =>
+  (v === '/app' || v.startsWith('/app?') || isOidcContinue(v) || isClientSignIn(v)) &&
+  !v.includes('//');
+
+/** The Sampledge website asked to open this place (/sampledge?return=…). Another address is ignored. */
+export function returnToPlace(raw: string | null) {
+  if (!raw) return;
+  try {
+    const u = new URL(raw, window.location.origin);
+    const v = u.pathname + u.search;
+    if (u.origin === window.location.origin && isReturn(v)) sessionStorage.setItem(RETURN_KEY, v);
+  } catch {
+    /* not an address, or storage blocked */
+  }
+}
+
 export function returnToApp(): string {
   try {
     const v = sessionStorage.getItem(RETURN_KEY);
-    if (v && (v.startsWith('/app?') || isOidcContinue(v) || isClientSignIn(v)) && !v.includes('//'))
-      return v;
+    if (v && isReturn(v)) return v;
   } catch {
     /* storage blocked */
   }

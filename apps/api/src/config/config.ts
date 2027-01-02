@@ -148,6 +148,10 @@ const EnvSchema = z.object({
   PLATFORM_ADMIN_EMAILS: z.string().default(''),
   /** Bearer token for GET /health/metrics (Prometheus). Unset = the endpoint answers 404. */
   METRICS_TOKEN: z.string().min(24).optional(),
+  /** Public keys of the Master Samp Console (docs/master-console.md). Unset = the connection is off. */
+  MASTER_CONSOLE_KEYS: z.string().optional(),
+  /** The Sampledge website, for "Create a Sampledge account" (docs/sampledge-account.md). Unset = no such link. */
+  SAMPLEDGE_WEBSITE_URL: z.url().optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 

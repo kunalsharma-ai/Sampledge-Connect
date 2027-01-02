@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { createRemoteJWKSet } from 'jose';
 import {
   BrokerProviderListSchema,
   signInGlyphKey,
@@ -53,6 +54,14 @@ export class SocialProviderDirectory {
 
   constructor(@Inject(APP_CONFIG) cfg: AppConfig) {
     this.production = cfg.NODE_ENV === 'production';
+  }
+
+  private readonly jwks = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
+  /** The server's signing keys, read again when it signs with a new one. */
+  keys(uri: string) {
+    let k = this.jwks.get(uri);
+    if (!k) this.jwks.set(uri, (k = createRemoteJWKSet(new URL(uri))));
+    return k;
   }
 
   async discover(issuer: string, fresh = false): Promise<Discovery> {

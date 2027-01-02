@@ -4,7 +4,9 @@ import { leaveCallsInTab } from './call-session';
 import { clearAllDrafts } from './drafts';
 import {
   NETWORK_TENANT_SLUG,
+  closedOrganization,
   isMfaChallenge,
+  sessionEndedReason,
   type LoginRequest,
   type LoginResponse,
   type MfaChallenge,
@@ -12,11 +14,14 @@ import {
   type PreviewSession,
   type RegisterTenantRequest,
   type Session,
+  type SessionEndedReason,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
 import { endSocialProviderSession } from './social';
+import { sampledgeLogoutUrl } from './sampledge';
 import { API_URL } from './config';
 import {
+  clearEndedSession,
   clearSession as clearStored,
   deviceInfo,
   loadSession as loadStored,
@@ -26,6 +31,8 @@ import {
   type SessionSlot,
   type StoredSession,
 } from './auth-store';
+import { forgetDevice } from './forget-device';
+import { rememberEnded, takeEndedMessage } from './session-ended';
 import { ownName } from './workplace';
 
 type Status = 'loading' | 'signed-out' | 'signed-in';
@@ -101,6 +108,11 @@ interface AuthContextValue {
   logout(): Promise<void>;
   /** Set only when the server rejected the session (revoked, expired, deactivated); never for network or server errors. */
   expired: boolean;
+  /**
+   * The organization is suspended, locked or closed: what to tell the person. The workspace is not shown
+   * meanwhile; the session and unsent work stay for when it is active again (docs/master-console.md).
+   */
+  closed: string | null;
   /** 'console' inside the SampConnect Console (/console), which keeps its own session. */
   scope: AuthScope;
   /**
@@ -162,6 +174,7 @@ export function AuthProvider({
   const [linked, setLinked] = React.useState<StoredSession | null>(null);
   const [space, setSpaceState] = React.useState<Space>('work');
   const [expired, setExpired] = React.useState(false);
+  const [closed, setClosed] = React.useState<string | null>(null);
   const access = React.useRef(new Map<SessionSlot, { token: string; expiresAt: number }>());
   const refreshing = React.useRef(new Map<SessionSlot, Promise<string | null>>());
   const slots = React.useRef(new Map<SessionSlot, StoredSession>());
@@ -196,11 +209,56 @@ export function AuthProvider({
   }, []);
 
   /**
+   * The Sampledge account was signed out everywhere, got a new password, or is suspended: sign out here as
+   * well and remove what this device kept, so the next person at this computer finds nothing
+   * (docs/sampledge-account.md). Somebody who signed in meanwhile stays signed in.
+   */
+  const accountEnded = React.useCallback(
+    async (ended: StoredSession, reason: SessionEndedReason) => {
+      await leaveCallsInTab().catch(() => undefined);
+      const network = await loadSession('network');
+      const gone = [ended, ...(network ? [network] : [])];
+      const now = await loadSession('current');
+      // Nothing is awaited between this check and the sign-out, so a new sign-in is never undone.
+      if (!now || now.refreshToken === ended.refreshToken) {
+        access.current.clear();
+        slots.current.clear();
+        rememberEnded(reason);
+        channel.current?.postMessage({ type: 'logout' } satisfies AuthBroadcast);
+        setPrimary(null);
+        setLinked(null);
+        setExpired(false);
+        setClosed(null);
+        setStatus('signed-out');
+      }
+      for (const s of gone) await clearEndedSession(s, scope);
+      const signedIn = async () =>
+        (await Promise.all([loadSession('current'), loadSession('network')])).filter((s) => !!s);
+      await Promise.all([forgetAvatarPictures(), forgetDevice(gone, signedIn)]);
+    },
+    [scope, loadSession],
+  );
+
+  /**
    * Keeps a session's tokens. Only a fresh sign-in (`signIn`) decides which space shows; a token
    * refresh never does, so the app stays in Work or Network until the person switches.
    */
   const adopt = React.useCallback(
     async (s: Session, slot: SessionSlot = 'current', signIn = false) => {
+      // Somebody else signs in where an account was ended meanwhile: its copy goes first.
+      const before = slot === 'current' && scope !== 'console' ? await loadSession(slot) : null;
+      if (before && before.user.userId !== s.user.userId) {
+        const reason = await apiRequest('POST', '/v1/auth/refresh', {
+          body: { refreshToken: before.refreshToken },
+        }).then(
+          () => null,
+          (e) => (e instanceof ApiFailure ? sessionEndedReason(e.error.details) : null),
+        );
+        if (reason) {
+          await accountEnded(before, reason);
+          takeEndedMessage();
+        }
+      }
       access.current.set(slot, {
         token: s.accessToken,
         expiresAt: Date.now() + s.accessTokenExpiresIn * 1000,
@@ -232,9 +290,10 @@ export function AuthProvider({
         }
       } else setLinked(stored);
       setExpired(false);
+      if (slot === 'current') setClosed(null);
       setStatus('signed-in');
     },
-    [],
+    [scope, loadSession, saveSession, accountEnded],
   );
 
   /** Forget a slot whose session the server no longer accepts. */
@@ -293,19 +352,26 @@ export function AuthProvider({
               const next = await apiRequest<Session>('POST', '/v1/auth/refresh', {
                 body: { refreshToken: stored.refreshToken },
               });
+              // Signed out while this was on its way: stay signed out.
+              if (!slots.current.has(slot)) return null;
               await adopt(next, slot);
               return next.accessToken;
             } catch (e) {
               if (!(e instanceof ApiFailure) || !e.isAuth) throw e; // offline or server trouble: later
               // Rejected: if storage moved on meanwhile (another tab, a new sign-in), try that once.
+              const reason = scope === 'console' ? null : sessionEndedReason(e.error.details);
+              if (reason && slot === 'current') await accountEnded(stored, reason);
               const now = await loadSession(slot);
               if (attempt === 0 && now && now.refreshToken !== stored.refreshToken) continue;
+              if (reason && slot === 'current') return null;
+              if (slot === 'current' && scope !== 'console' && closedOrganization(e.error.details))
+                setClosed(e.message);
               return await sessionEnded(slot);
             }
           }
         },
       ),
-    [adopt, sessionEnded],
+    [adopt, sessionEnded, accountEnded, scope, loadSession],
   );
 
   const tokenFor = React.useCallback(
@@ -338,6 +404,7 @@ export function AuthProvider({
         if (m.slot === 'current') setPrimary(m.stored);
         else setLinked(m.stored);
         setExpired(false);
+        if (m.slot === 'current') setClosed(null);
         setStatus('signed-in');
       } else if (m.type === 'logout') {
         clearAllDrafts();
@@ -516,6 +583,10 @@ export function AuthProvider({
   const logout = React.useCallback(async () => {
     // Hang up first, while the session can still tell the server.
     await leaveCallsInTab();
+    // Signed in with a Sampledge account: that session ends too (docs/sampledge-account.md).
+    const away = await sampledgeLogoutUrl(
+      (['current', 'network'] as const).map((s) => access.current.get(s)?.token),
+    );
     for (const slot of ['network', 'current'] as const) {
       const token = access.current.get(slot)?.token;
       if (token) await apiRequest('POST', '/v1/auth/logout', { token }).catch(() => undefined);
@@ -529,7 +600,14 @@ export function AuthProvider({
     setPrimary(null);
     setLinked(null);
     setExpired(false);
+    setClosed(null);
     setStatus('signed-out');
+    if (away) {
+      window.location.assign(away);
+      // The page is leaving: nothing after a sign-out may send it somewhere else.
+      await new Promise((r) => setTimeout(r, 10_000));
+      return;
+    }
     await endSocialProviderSession();
   }, []);
 
@@ -584,6 +662,7 @@ export function AuthProvider({
       signupPersonal,
       logout,
       expired,
+      closed,
       scope,
       renameOrganization,
     }),
@@ -613,6 +692,7 @@ export function AuthProvider({
       signupPersonal,
       logout,
       expired,
+      closed,
       scope,
     ],
   );
@@ -670,6 +750,7 @@ export function PreviewAuthProvider({
       signupPersonal: no,
       logout: onEnd,
       expired: false,
+      closed: null,
       scope: 'preview',
       renameOrganization: () => undefined,
     };

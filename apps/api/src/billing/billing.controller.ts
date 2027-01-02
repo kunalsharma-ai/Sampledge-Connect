@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Headers,
   HttpCode,
   Param,
@@ -13,7 +14,25 @@ import {
 import type { Request } from 'express';
 import type { TenantContext } from '../common/tenant-context.js';
 import { AuthGuard, Ctx } from '../auth/auth.guard.js';
+import { RateLimitService } from '../redis/redis.module.js';
 import { BillingService } from './billing.service.js';
+import { PlanCatalogue } from './plan-catalogue.service.js';
+
+/** Plans and prices for SampConnect's own website (docs/master-console.md → Plans). No sign-in. */
+@Controller('v1/public/plans')
+export class PublicPlansController {
+  constructor(
+    private readonly catalogue: PlanCatalogue,
+    private readonly rateLimit: RateLimitService,
+  ) {}
+
+  @Get()
+  @Header('Cache-Control', 'public, max-age=30')
+  async plans(@Req() req: Request) {
+    await this.rateLimit.consume('public_plans', req.ip ?? 'unknown');
+    return this.catalogue.public();
+  }
+}
 
 @Controller('v1/billing')
 export class BillingController {

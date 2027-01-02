@@ -28,6 +28,8 @@ const POLICIES = {
   password_reset_account: { points: 3, duration: 3600 },
   /** Activation page: opening, accepting and renewing invitations, per IP. */
   invitation_ip: { points: 40, duration: 600 },
+  /** Plans and prices on the public website, per IP. */
+  public_plans: { points: 120, duration: 60 },
   /** "Get a new invitation" on an expired link, per invitation. */
   invitation_renew: { points: 3, duration: 86_400 },
   message_send: { points: 30, duration: 10 },

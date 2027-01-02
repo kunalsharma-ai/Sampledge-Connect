@@ -31,3 +31,8 @@ export function consoleSessionEnded(): boolean {
   if (consoleRemember().remember) return false;
   return !document.cookie.split(/;\s*/).some((c) => c === `${ALIVE}=1`);
 }
+
+/** Marks a console sign-in that leaves the person's own "Remember me" choice as it was. */
+export function consoleSessionStarted() {
+  document.cookie = `${ALIVE}=1; path=/console; SameSite=Strict`;
+}

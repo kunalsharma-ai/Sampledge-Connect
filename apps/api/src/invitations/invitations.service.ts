@@ -36,6 +36,7 @@ import {
   invitationExpiredMail,
   invitationMail,
   invitationResentMail,
+  welcomeMail,
 } from '../mail/account-mail.js';
 import { MailerService, type EmailDeliveryDoc, type OutgoingMail } from '../mail/mailer.service.js';
 import { consoleDecision } from '../platform/console-context.js';
@@ -161,6 +162,64 @@ export class InvitationsService implements OnModuleInit, OnApplicationShutdown {
       emailed: input.send !== false,
     });
     return this.issue(doc, token, input.send === false ? null : 'first');
+  }
+
+  /**
+   * Instead of `create`, for somebody who already signs in with a Sampledge account
+   * (docs/sampledge-account.md → Trials): the account is active, and the email leads to `link`,
+   * where there is no password to choose.
+   */
+  async welcome(input: Omit<CreateInvitationInput, 'send'> & { link: string }): Promise<void> {
+    const { tenantId, userId } = input;
+    const now = new Date();
+    const user = await this.db.for(tenantId).users.findOne({ _id: userId });
+    if (!user) throw notFound('Person');
+    const doc = (await this.col.findOneAndUpdate(
+      { tenantId, userId },
+      {
+        $set: {
+          email: user.email,
+          tokenHashes: [],
+          status: 'accepted',
+          invitedBy: input.invitedBy,
+          expiresAt: now,
+          lastSentAt: now,
+          sentCount: 1,
+          lastDeliveryId: null,
+          remindedAt: null,
+          acceptedAt: now,
+        },
+        $setOnInsert: { _id: newId(), createdAt: now },
+      },
+      { upsert: true, returnDocument: 'after' },
+    ))!;
+    await this.mailer.supersede(doc._id);
+    await this.record(doc, 'member.invitation_sent', input.invitedBy.userId, input.ip ?? null, {
+      email: user.email,
+      emailed: true,
+    });
+    const who = (await this.person(doc))!;
+    const sending = this.mailer
+      .deliver(
+        tenantId,
+        welcomeMail({
+          to: { name: user.displayName, email: user.email },
+          brand: await this.mails.brand(who.tenant),
+          link: input.link,
+        }),
+        {
+          category: `invite_${who.kind}`,
+          userId,
+          invitationId: doc._id,
+          retry: true,
+          validUntil: new Date(now.getTime() + 3 * DAY),
+        },
+      )
+      .then((d) =>
+        this.col.updateOne({ _id: doc._id }, { $set: { lastDeliveryId: d._id } }).then(() => d),
+      );
+    await Promise.race([sending, new Promise((r) => setTimeout(r, WAIT_MS).unref())]);
+    this.changed(tenantId, userId);
   }
 
   /**
@@ -398,14 +457,14 @@ export class InvitationsService implements OnModuleInit, OnApplicationShutdown {
       invitedByName: doc.invitedBy.name,
       expiresAt: doc.expiresAt.toISOString(),
       supportEmail: brand.supportEmail,
+      // A Console Admin never signs in this way (docs/sampledge-account.md).
+      sampledge: who.kind !== 'console_admin',
     };
   }
 
-  /** Sets the password and switches the account on. The link works once. */
-  async accept(body: unknown, meta: RequestMeta): Promise<{ tenantSlug: string; email: string }> {
-    const req = parse(AcceptInvitationSchema, body);
-    await this.rateLimit.consume('invitation_ip', meta.ip ?? 'unknown');
-    const doc = await this.byToken(req.token);
+  /** Who an open invitation is for. Throws when its link no longer works. */
+  async open(token: string) {
+    const doc = await this.byToken(token);
     const who = doc && (await this.person(doc));
     if (!doc || !who || !this.usable(who, doc)) throw this.invalid();
     if (this.statusOf(doc) === 'expired')
@@ -416,14 +475,32 @@ export class InvitationsService implements OnModuleInit, OnApplicationShutdown {
       throw new AppError('CONFLICT', 'This account is already active. Sign in instead.', {
         reason: 'invitation_accepted',
       });
+    return { doc, who };
+  }
+
+  /** Sets the password and switches the account on. The link works once. */
+  async accept(body: unknown, meta: RequestMeta): Promise<{ tenantSlug: string; email: string }> {
+    const req = parse(AcceptInvitationSchema, body);
+    await this.rateLimit.consume('invitation_ip', meta.ip ?? 'unknown');
+    await this.open(req.token);
     await assertPasswordAllowed(this.db, req.newPassword);
-    const passwordHash = await argon2.hash(req.newPassword, ARGON2_OPTIONS);
+    return this.activate(req.token, req.newPassword, meta);
+  }
+
+  /** `password` null: the person signs in with a Sampledge account instead (docs/sampledge-account.md). */
+  async activate(
+    token: string,
+    password: string | null,
+    meta: RequestMeta,
+  ): Promise<{ tenantSlug: string; email: string }> {
+    const { doc, who } = await this.open(token);
+    const passwordHash = password === null ? null : await argon2.hash(password, ARGON2_OPTIONS);
     // Two clicks at once: only one of them gets past this line.
     const claimed = await this.col.findOneAndUpdate(
       {
         _id: doc._id,
         status: 'pending',
-        tokenHashes: sha256(req.token),
+        tokenHashes: sha256(token),
         expiresAt: { $gt: new Date() },
       },
       { $set: { status: 'accepted', acceptedAt: new Date() } },
@@ -434,12 +511,11 @@ export class InvitationsService implements OnModuleInit, OnApplicationShutdown {
       { _id: doc.userId },
       {
         $set: {
-          passwordHash,
+          ...(passwordHash ? { passwordHash, passwordChangedAt: new Date() } : {}),
           mustChangePassword: false,
-          passwordUnset: false,
+          passwordUnset: !passwordHash,
           pendingInvite: false,
           emailVerifiedAt: new Date(),
-          passwordChangedAt: new Date(),
         },
       },
     );

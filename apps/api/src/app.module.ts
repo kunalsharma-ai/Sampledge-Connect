@@ -103,11 +103,18 @@ import { SsoService } from './auth/sso.service.js';
 import {
   MyIdentitiesController,
   PlatformSocialController,
+  SampledgeAuthController,
   SocialAuthController,
 } from './auth/social.controller.js';
+import { SampledgeAccounts } from './auth/sampledge-accounts.service.js';
 import { SocialService } from './auth/social.service.js';
 import { SocialProviderDirectory } from './auth/social-providers.js';
-import { BillingController, PlatformBillingController } from './billing/billing.controller.js';
+import {
+  BillingController,
+  PlatformBillingController,
+  PublicPlansController,
+} from './billing/billing.controller.js';
+import { PlanCatalogue } from './billing/plan-catalogue.service.js';
 import { BillingService } from './billing/billing.service.js';
 import { BrandingController } from './branding/branding.controller.js';
 import { BrandingService } from './branding/branding.service.js';
@@ -128,6 +135,19 @@ import { ConsoleOverviewService } from './platform/console-overview.service.js';
 import { PreviewService } from './platform/preview.service.js';
 import { PreviewGate } from './auth/preview-gate.js';
 import { PlatformController } from './platform/platform.controller.js';
+import { MasterActing } from './master/master-acting.service.js';
+import { MasterCommands } from './master/master-commands.service.js';
+import { MasterEmail } from './master/master-email.service.js';
+import { MasterLaunch } from './master/master-launch.service.js';
+import { MasterOpenController } from './master/master-open.controller.js';
+import { MasterController } from './master/master.controller.js';
+import { MasterOidc } from './master/master-oidc.service.js';
+import { MasterOperators } from './master/master-operators.js';
+import { MasterSections } from './master/master-sections.service.js';
+import { MasterService } from './master/master.service.js';
+import { MasterPlans } from './master/master-plans.service.js';
+import { MasterIdentity } from './master/master-identity.service.js';
+import { MasterTrial } from './master/master-trial.service.js';
 import { ConsoleSetupController } from './platform/console-setup.controller.js';
 import { ConsoleSetupService } from './platform/console-setup.service.js';
 import { OrgPurgeWorker } from './platform/org-purge.worker.js';
@@ -767,10 +787,12 @@ export class AppModule {
         PlatformIntegrationsController,
         AuthController,
         SsoController,
+        SampledgeAuthController,
         SocialAuthController,
         MyIdentitiesController,
         PlatformSocialController,
         BillingController,
+        PublicPlansController,
         PlatformBillingController,
         BrandingController,
         AdminController,
@@ -1011,6 +1033,8 @@ export class AppModule {
         ConsoleControlController,
         PreviewController,
         PlatformController,
+        MasterController,
+        MasterOpenController,
         EmailAdminController,
         InvitationLinkController,
         InvitationsController,
@@ -1075,6 +1099,7 @@ export class AppModule {
         SignInAlertsService,
         SignInHistoryService,
         SsoService,
+        SampledgeAccounts,
         SocialService,
         SocialProviderDirectory,
         BillingService,
@@ -1089,6 +1114,18 @@ export class AppModule {
         PreviewGate,
         PlatformAudit,
         PlatformService,
+        MasterOperators,
+        MasterActing,
+        MasterCommands,
+        MasterEmail,
+        MasterLaunch,
+        MasterOidc,
+        MasterTrial,
+        MasterIdentity,
+        MasterPlans,
+        PlanCatalogue,
+        MasterSections,
+        MasterService,
         PlatformAdminsService,
         OrgPurgeWorker,
         ConsoleSetupService,

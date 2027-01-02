@@ -16,17 +16,20 @@ import {
   PEOPLE_PERMISSIONS,
   TENANT_PERMISSIONS,
   orgState,
+  type ClosedOrgState,
   type PartnerProduct,
   type SessionPolicy,
   type TenantPermission,
   type TenantRole,
   platformCan,
+  sessionEndedReason,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { REDIS } from '../redis/redis.module.js';
 import { PREVIEW_SESSION, previewKey, type StoredPreview } from './preview.js';
+import type { IdentitySession } from '../database/documents.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { TokenService } from './token.service.js';
 import { PermissionPolicy } from '../platform/permission-policy.service.js';
@@ -264,6 +267,8 @@ export class SessionService {
     context?: 'workplace' | 'panel';
     /** Opened inside this Samp app (DeviceDoc.viaApp). */
     viaApp?: PartnerProduct;
+    /** The Sampledge sign-in behind it (DeviceDoc.idp). */
+    idp?: IdentitySession;
   }) {
     const remember = params.remember !== false;
     // Platform safety: a banned or suspended person gets no new session (docs/safety.md).
@@ -297,6 +302,7 @@ export class SessionService {
       ...(params.method ? { signInMethod: params.method } : {}),
       ...(params.context ? { context: params.context } : {}),
       ...(params.viaApp ? { viaApp: params.viaApp } : {}),
+      ...(params.idp ? { idp: params.idp } : {}),
       createdAt: now,
       lastSeenAt: now,
       revokedAt: null,
@@ -356,8 +362,13 @@ export class SessionService {
         ...(session.graceRefreshTokens ?? []).map((g) => g.hash),
         ...(session.previousRefreshTokenHash ? [session.previousRefreshTokenHash] : []),
       ].some((h) => safeEqual(presented, h))
-    )
+    ) {
       await this.safety.assertCanRefresh(tenantId, session.userId);
+      // Ended by the Sampledge account: the device removes its copy (docs/sampledge-account.md).
+      const reason = sessionEndedReason({ reason: session.revokedReason });
+      if (reason) throw new AppError('UNAUTHENTICATED', 'Session revoked', { reason });
+      await this.assertTenantActive(tenantId);
+    }
     if (!session || session.revokedAt) throw new AppError('UNAUTHENTICATED', 'Session revoked');
     const grace = (session.graceRefreshTokens ?? []).filter((g) => g.until > now);
 
@@ -666,10 +677,13 @@ export class SessionService {
       status = t ? orgState(t) : 'missing';
       await this.redis.set(key, status, 'EX', 30);
     }
-    if (status === 'archived') throw new AppError('UNAUTHENTICATED', ARCHIVED_MESSAGE);
-    if (status === 'terminated') throw new AppError('UNAUTHENTICATED', TERMINATED_MESSAGE);
-    if (status === 'locked') throw new AppError('UNAUTHENTICATED', LOCKED_MESSAGE);
-    if (status !== 'active') throw new AppError('UNAUTHENTICATED', SUSPENDED_MESSAGE);
+    // `organization` lets the app close the workspace and say why (docs/master-console.md).
+    const closed = (message: string, organization: ClosedOrgState) =>
+      new AppError('UNAUTHENTICATED', message, { organization });
+    if (status === 'archived') throw closed(ARCHIVED_MESSAGE, 'archived');
+    if (status === 'terminated') throw closed(TERMINATED_MESSAGE, 'terminated');
+    if (status === 'locked') throw closed(LOCKED_MESSAGE, 'locked');
+    if (status !== 'active') throw closed(SUSPENDED_MESSAGE, 'suspended');
   }
 
   invalidateTenant(tenantId: string) {

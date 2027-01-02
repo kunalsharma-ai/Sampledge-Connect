@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiRequest } from './api';
+import { apiRequest, PLAN_BLOCK_EVENT } from './api';
 
 /** One identical GET at a time (both accounts and several screens read the same settings). */
 describe('apiRequest', () => {
@@ -40,6 +40,20 @@ describe('apiRequest', () => {
     ]);
     await apiRequest('GET', '/v1/me/chat-theme', { token: 't1' });
     expect(fetchMock).toHaveBeenCalledTimes(6);
+  });
+
+  it('says "not in your plan" only for what the person did, not for the app’s own calls', async () => {
+    const error = { code: 'FORBIDDEN', message: 'Not in your plan', details: { reason: 'plan' } };
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error }), { status: 403 }));
+    const win = new EventTarget();
+    vi.stubGlobal('window', win);
+    const told = vi.fn();
+    win.addEventListener(PLAN_BLOCK_EVENT, told);
+    const post = (quiet: boolean) => apiRequest('POST', '/v1/streaks/checkin', { quiet });
+    await expect(post(true)).rejects.toThrow('Not in your plan');
+    expect(told).not.toHaveBeenCalled();
+    await expect(post(false)).rejects.toThrow('Not in your plan');
+    expect(told).toHaveBeenCalledTimes(1);
   });
 
   it('gives every caller the failure', async () => {

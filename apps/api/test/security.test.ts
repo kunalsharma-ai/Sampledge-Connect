@@ -145,6 +145,13 @@ const PUBLIC = new Set([
   'POST /v1/auth/social/email-code',
   'POST /v1/auth/social/register',
   'GET /v1/auth/social/logout-url',
+  // One Sampledge account (docs/sampledge-account.md): a one-time ticket, the emailed invitation or the
+  // identity server's signature is the credential. They are steps of signing in, before a session exists.
+  'GET /v1/auth/sampledge/start',
+  'POST /v1/auth/sampledge/choose',
+  'POST /v1/auth/sampledge/confirm',
+  'POST /v1/auth/sampledge/invitation',
+  'POST /v1/auth/sampledge/backchannel-logout',
   // Platforms redirect the browser here; the one-time OAuth state proves who started it.
   'GET /v1/social-publishing/oauth/callback',
   // SampConnect as an OpenID Connect provider for My Applications (docs/applications.md):
@@ -167,6 +174,7 @@ const PUBLIC = new Set([
   'GET /v1/public/samp-apps/:key/logo', // a Samp app's uploaded logo, nothing else
   'POST /oidc/requests/:rid/approve', // httpOnly hand-off cookie for that one app
   'GET /v1/billing/plans', // marketing page pricing
+  'GET /v1/public/plans', // the same, in the shape both websites read: public, active plans only
   'GET /v1/system/status', // whether maintenance is on or planned, as shown to everyone (docs/maintenance.md)
   'GET /v1/evidence/public-key', // anyone holding an evidence pack can check its signature
   'POST /v1/evidence/verify',
@@ -318,7 +326,9 @@ describe('authentication on every route', () => {
       if (PUBLIC.has(key)) continue;
       const status = await call(r.method, r.path);
       // Connect for MADP's panels (docs/panel-network.md) does not exist on a normal installation.
-      const absent = /\/v1\/(panel-network|connect\/media)\//.test(r.path) && status === 404;
+      // Neither does the connection to the Master Console without its key (docs/master-console.md).
+      const absent =
+        /\/v1\/(panel-network|connect\/media|master\/v1)\//.test(r.path) && status === 404;
       if (status !== 401 && !absent) leaks.push(`${status} ${key}`);
     }
     expect(leaks).toEqual([]);

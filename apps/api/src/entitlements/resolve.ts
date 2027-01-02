@@ -15,6 +15,9 @@ import {
  * No database here, so it is unit tested on its own.
  */
 
+/** Statuses in which a workspace has its plan. */
+export const LIVE_SUBSCRIPTION = ['trialing', 'active', 'past_due'];
+
 export interface CatalogueEntry extends FeatureDefinition {
   rollout: FeatureRollout;
   addOnPrice: number | null;

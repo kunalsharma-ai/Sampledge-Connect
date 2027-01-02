@@ -2,9 +2,13 @@ import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import argon2 from 'argon2';
 import type { Redis } from 'ioredis';
-import { createRemoteJWKSet, decodeJwt, jwtVerify, type JWTPayload } from 'jose';
+import { decodeJwt, jwtVerify, type JWTPayload } from 'jose';
 import {
   API_PREFIX,
+  CONSOLE_TENANT_SLUG,
+  SAMPLEDGE_ACCOUNT,
+  SAMPLEDGE_PROVIDER,
+  SampledgeInvitationSchema,
   ClientIdSchema,
   DeviceInfoSchema,
   NETWORK_TENANT_SLUG,
@@ -48,6 +52,9 @@ import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { REDIS, RateLimitService } from '../redis/redis.module.js';
 import { ARGON2_OPTIONS, AuthService, type RequestMeta } from './auth.service.js';
+import { encryptSecret } from '../integration-settings/cipher.js';
+import { InvitationsService } from '../invitations/invitations.service.js';
+import { SampledgeAccounts } from './sampledge-accounts.service.js';
 import { MfaService } from './mfa.service.js';
 import { SessionService } from './session.service.js';
 import { passwordLoginAllowed } from './sso-settings.js';
@@ -77,6 +84,10 @@ interface Pending {
   device: { deviceId: string; name: string; platform: string };
   /** intent 'link': the signed-in account. */
   link?: { tenantId: string; userId: string };
+  /** Handled by SampledgeAccounts (docs/sampledge-account.md). */
+  sampledge?: boolean;
+  /** The emailed invitation this sign-in accepts. */
+  invitation?: string;
 }
 
 /** A verified identity waiting for the person to pick, create or link an account. */
@@ -107,7 +118,6 @@ const OVERRIDES_ID = 'social' as const;
 @Injectable()
 export class SocialService implements OnModuleInit {
   private readonly log = new Logger('Social');
-  private readonly jwks = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 
   constructor(
     private readonly db: TenantDb,
@@ -115,6 +125,8 @@ export class SocialService implements OnModuleInit {
     private readonly directory: SocialProviderDirectory,
     private readonly auth: AuthService,
     private readonly mfa: MfaService,
+    private readonly sampledge: SampledgeAccounts,
+    private readonly invitations: InvitationsService,
     private readonly sessions: SessionService,
     private readonly network: NetworkService,
     private readonly mailer: MailerService,
@@ -148,6 +160,7 @@ export class SocialService implements OnModuleInit {
           scopes: String(v.scopes || 'openid email profile'),
           otherLabel: null,
           allowSignUp: true,
+          sampledge: false,
           endProviderSession: false,
           termsUrl: null,
           privacyUrl: null,
@@ -181,6 +194,8 @@ export class SocialService implements OnModuleInit {
         signUp: false,
         termsUrl: `${web}/terms`,
         privacyUrl: `${web}/terms#privacy`,
+        sampledge: false,
+        registerUrl: null,
       };
     return {
       enabled: true,
@@ -189,6 +204,8 @@ export class SocialService implements OnModuleInit {
       signUp: s.allowSignUp,
       termsUrl: s.termsUrl ?? `${web}/terms`,
       privacyUrl: s.privacyUrl ?? `${web}/terms#privacy`,
+      sampledge: s.sampledge,
+      registerUrl: s.sampledge ? this.sampledge.registerUrl() : null,
     };
   }
 
@@ -214,6 +231,10 @@ export class SocialService implements OnModuleInit {
       );
     const provider = q.provider?.trim() || null;
     if (provider) await this.assertOffered(s, provider);
+    // In the browser its buttons are ways into the Sampledge account, which has its own page. The
+    // phone app keeps its own steps.
+    if (s.sampledge && !appReturn)
+      return `${this.sampledge.startUrl}${provider ? `?button=${encodeURIComponent(provider)}` : ''}`;
     return this.authorizeUrl(s, requestOrigin, {
       intent: q.intent === 'signup' ? 'signup' : 'login',
       provider,
@@ -245,8 +266,10 @@ export class SocialService implements OnModuleInit {
         );
       if (!q.code) throw new AppError('UNAUTHENTICATED', 'The sign-in server sent no code');
       const s = await this.requireConfig();
-      const claims = await this.exchangeCode(s, p, q.code);
+      const { claims, idToken } = await this.exchangeCode(s, p, q.code);
       const ticket = await this.toTicket(s, p, claims);
+      await this.sampledge.assertActive(ticket);
+      if (p.sampledge) return await this.viaSampledge(s, p, ticket, claims, idToken, meta);
       if (p.intent === 'link') {
         const linked = await this.link(p.link!.tenantId, p.link!.userId, ticket, meta);
         return `${p.returnTo}#social_linked=${encodeURIComponent(linked.providerName)}`;
@@ -275,6 +298,97 @@ export class SocialService implements OnModuleInit {
       });
       return this.fail(p.returnTo, msg);
     }
+  }
+
+  /** One Sampledge account for every Samp app: its own rules, and its own page after it. */
+  private async viaSampledge(
+    s: SocialSettings,
+    p: Pending,
+    t: Ticket,
+    claims: JWTPayload,
+    idToken: string,
+    meta: RequestMeta,
+  ): Promise<string> {
+    if (!s.sampledge) throw new AppError('FORBIDDEN', 'This way to sign in was switched off.');
+    const arrival = {
+      issuer: t.issuer,
+      subject: t.subject,
+      email: t.emailVerified ? t.email : null,
+      button: p.provider,
+      sid: typeof claims.sid === 'string' ? claims.sid : null,
+      idToken: encryptSecret(idToken),
+      device: p.device,
+    };
+    if (p.link) {
+      // Connected by the signed-in browser itself, so nobody can be sent here to connect theirs.
+      const ticket = await this.sampledge.saveTicket({ ...arrival, by: p.link });
+      return `${p.returnTo}#sampledge_claim=${ticket}`;
+    }
+    const outcome = await this.sampledge.arrived(arrival, meta, p.invitation);
+    const code = b64url(randomBytes(24));
+    await this.redis.set(
+      `social:x:${code}`,
+      JSON.stringify({ outcome, appChallenge: p.appChallenge }),
+      'EX',
+      EXCHANGE_TTL_S,
+    );
+    return `${p.returnTo}#social=${code}`;
+  }
+
+  /** "Continue with Sampledge account", in the browser. */
+  async startSampledge(
+    q: {
+      device: Partial<Ticket['device']>;
+      /** S256 of a secret that stays in the browser, so only the browser that started can finish. */
+      codeChallenge?: string;
+      provider?: string;
+      loginHint?: string;
+      invitation?: string;
+    },
+    requestOrigin: string,
+  ): Promise<string> {
+    const s = await this.requireConfig();
+    if (!s.sampledge) throw new AppError('NOT_FOUND', 'Sampledge accounts aren’t set up here yet');
+    if (!CHALLENGE_RE.test(q.codeChallenge ?? ''))
+      throw new AppError('VALIDATION_FAILED', 'Starting needs codeChallenge (S256, base64url)');
+    const provider = q.provider?.trim() || null;
+    if (provider) await this.assertOffered(s, provider);
+    return this.authorizeUrl(
+      s,
+      requestOrigin,
+      {
+        intent: 'login',
+        provider,
+        sampledge: true,
+        appChallenge: q.codeChallenge,
+        returnTo: this.sampledge.startUrl,
+        ...(q.invitation ? { invitation: q.invitation } : {}),
+        device: {
+          deviceId: ClientIdSchema.safeParse(q.device.deviceId).success
+            ? q.device.deviceId!
+            : randomUUID(),
+          name: (q.device.name ?? 'Web browser').slice(0, 120),
+          platform: 'web',
+        },
+      },
+      q.loginHint,
+    );
+  }
+
+  /** From the invitation page; the emailed link stays out of every address. */
+  async startInvitation(input: unknown, requestOrigin: string) {
+    const req = parse(SampledgeInvitationSchema, input);
+    const { doc } = await this.invitations.open(req.token);
+    const url = await this.startSampledge(
+      {
+        device: req.device,
+        codeChallenge: req.codeChallenge,
+        loginHint: doc.email,
+        invitation: req.token,
+      },
+      requestOrigin,
+    );
+    return { url };
   }
 
   /** Swaps the one-time code from the redirect for what happened. */
@@ -441,7 +555,7 @@ export class SocialService implements OnModuleInit {
         .find({ tenantId: ctx.tenantId, userId: ctx.userId })
         .sort({ linkedAt: 1 })
         .toArray(),
-      this.config().then((s) => (s ? this.visibleProviders(s) : [])),
+      this.config().then((s) => (s ? this.connectable(s, ctx) : [])),
       this.db
         .for(ctx.tenantId)
         .audit_logs.find({
@@ -514,13 +628,16 @@ export class SocialService implements OnModuleInit {
   async linkStart(ctx: TenantContext, input: unknown, requestOrigin: string) {
     const req = parse(SocialLinkStartRequestSchema, input);
     const s = await this.requireConfig();
-    await this.assertOffered(s, req.provider);
+    const sampledge = s.sampledge && req.provider === SAMPLEDGE_PROVIDER;
+    if (sampledge) await this.sampledge.assertLinkable(ctx);
+    else await this.assertOffered(s, req.provider);
     const appReturn = this.appReturn(req.returnTo);
     if (appReturn && !CHALLENGE_RE.test(req.codeChallenge ?? ''))
       throw new AppError('VALIDATION_FAILED', 'Returning to the app needs codeChallenge');
     const url = await this.authorizeUrl(s, requestOrigin, {
       intent: 'link',
-      provider: req.provider,
+      provider: sampledge ? null : req.provider,
+      ...(sampledge ? { sampledge } : {}),
       returnTo: appReturn ?? this.safeReturn(req.returnTo, true),
       device: { deviceId: ctx.deviceId, name: 'Settings', platform: 'web' },
       link: { tenantId: ctx.tenantId, userId: ctx.userId },
@@ -539,7 +656,8 @@ export class SocialService implements OnModuleInit {
       this.db.for(ctx.tenantId).users.findOne({ _id: ctx.userId }),
       this.db.socialIdentities.countDocuments({ tenantId: ctx.tenantId, userId: ctx.userId }),
     ]);
-    if (user?.passwordUnset && count <= 1)
+    // Without the identity server, a password is the way back in (docs/sampledge-account.md).
+    if (user?.passwordUnset && (count <= 1 || doc.provider === SAMPLEDGE_PROVIDER))
       throw new AppError(
         'CONFLICT',
         'This is your only way to sign in. Set a password or connect another provider first.',
@@ -865,6 +983,18 @@ export class SocialService implements OnModuleInit {
     );
   }
 
+  /** What a signed-in account can connect. Google and the rest lead into the Sampledge account then. */
+  private async connectable(s: SocialSettings, ctx: TenantContext): Promise<SocialProvider[]> {
+    if (!s.sampledge) return this.visibleProviders(s);
+    const ok = await this.sampledge.assertLinkable(ctx).then(
+      () => true,
+      () => false,
+    );
+    return ok
+      ? [{ id: SAMPLEDGE_PROVIDER, name: SAMPLEDGE_ACCOUNT, icon: 'generic', iconUrl: null }]
+      : [];
+  }
+
   private async offeredIds(): Promise<Set<string>> {
     const s = await this.config();
     return new Set(s ? (await this.visibleProviders(s)).map((p) => p.id) : []);
@@ -884,6 +1014,7 @@ export class SocialService implements OnModuleInit {
     s: SocialSettings,
     requestOrigin: string,
     p: Omit<Pending, 'verifier' | 'nonce' | 'redirectUri'>,
+    loginHint?: string,
   ): Promise<string> {
     const d = await this.directory.discover(s.issuer);
     const verifier = b64url(randomBytes(32));
@@ -905,11 +1036,16 @@ export class SocialService implements OnModuleInit {
     });
     if (p.provider) q.set(s.hintParam, p.provider);
     if (p.intent === 'link') q.set('prompt', 'login');
+    if (loginHint) q.set('login_hint', loginHint);
     u.search = q.toString();
     return u.toString();
   }
 
-  private async exchangeCode(s: SocialSettings, p: Pending, code: string): Promise<JWTPayload> {
+  private async exchangeCode(
+    s: SocialSettings,
+    p: Pending,
+    code: string,
+  ): Promise<{ claims: JWTPayload; idToken: string }> {
     const d = await this.directory.discover(s.issuer);
     const body = new URLSearchParams({
       grant_type: 'authorization_code',
@@ -938,12 +1074,7 @@ export class SocialService implements OnModuleInit {
         'UNAUTHENTICATED',
         `The sign-in server refused (${tb.error_description || tb.error || `HTTP ${res.status}`})`,
       );
-    let jwks = this.jwks.get(d.jwks_uri);
-    if (!jwks) {
-      jwks = createRemoteJWKSet(new URL(d.jwks_uri));
-      this.jwks.set(d.jwks_uri, jwks);
-    }
-    const { payload } = await jwtVerify(tb.id_token, jwks, {
+    const { payload } = await jwtVerify(tb.id_token, this.directory.keys(d.jwks_uri), {
       issuer: d.issuer,
       audience: s.clientId,
       clockTolerance: 60,
@@ -955,7 +1086,7 @@ export class SocialService implements OnModuleInit {
       throw new AppError('UNAUTHENTICATED', 'The identity token didn’t match this sign-in');
     if (Array.isArray(payload.aud) && payload.aud.length > 1 && payload.azp !== s.clientId)
       throw new AppError('UNAUTHENTICATED', 'The identity token was issued to another app');
-    return payload;
+    return { claims: payload, idToken: tb.id_token };
   }
 
   private async toTicket(s: SocialSettings, p: Pending, c: JWTPayload): Promise<Ticket> {
@@ -995,6 +1126,7 @@ export class SocialService implements OnModuleInit {
 
   /** Signed in already? One space, several, or none (create or link). */
   private async resolve(t: Ticket, meta: RequestMeta): Promise<SocialOutcome> {
+    const s = await this.requireConfig();
     const linked = await this.db.socialIdentities
       .find({ issuer: t.issuer, subject: t.subject })
       .toArray();
@@ -1008,7 +1140,7 @@ export class SocialService implements OnModuleInit {
     const usable = [];
     for (const l of linked) {
       const tenant = tenants.get(l.tenantId);
-      if (!tenant) continue;
+      if (!tenant || (s.sampledge && tenant.slug === CONSOLE_TENANT_SLUG)) continue;
       const user = await this.db.for(l.tenantId).users.findOne({ _id: l.userId, status: 'active' });
       if (user) usable.push({ l, tenant });
     }
@@ -1023,7 +1155,6 @@ export class SocialService implements OnModuleInit {
       }));
       return { kind: 'choose', ticket, provider: t.provider, workspaces };
     }
-    const s = await this.requireConfig();
     return {
       kind: 'signup',
       ticket,
@@ -1102,6 +1233,7 @@ export class SocialService implements OnModuleInit {
   }
 
   private async link(tenantId: string, userId: string, t: Ticket, meta: RequestMeta) {
+    if ((await this.config())?.sampledge) await this.sampledge.assertLinkable({ tenantId, userId });
     const existing = await this.db.socialIdentities.findOne({
       issuer: t.issuer,
       subject: t.subject,
@@ -1169,7 +1301,8 @@ export class SocialService implements OnModuleInit {
       linkedAt: d.linkedAt.toISOString(),
       lastUsedAt: d.lastUsedAt?.toISOString() ?? null,
       primary: d.primary,
-      available: d.provider === 'oidc' || offered.has(d.provider),
+      available:
+        d.provider === 'oidc' || d.provider === SAMPLEDGE_PROVIDER || offered.has(d.provider),
     };
   }
 

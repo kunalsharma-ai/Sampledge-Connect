@@ -2,10 +2,14 @@
 import * as React from 'react';
 import { CheckCircle2, KeyRound, ShieldCheck, Star, Unlink } from 'lucide-react';
 import { Button, cn } from '@sampledge/ui';
-import type { LinkedIdentity, MyIdentitiesResponse } from '@sampledge/contracts';
+import {
+  SAMPLEDGE_PROVIDER,
+  type LinkedIdentity,
+  type MyIdentitiesResponse,
+} from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { LINK_NOTE } from '@/lib/social';
+import { LINK_CHANGED, LINK_NOTE } from '@/lib/sampledge';
 import { SignInGlyph } from '@/components/auth/social-sign-in';
 
 const when = (iso: string | null) =>
@@ -36,7 +40,7 @@ export function SignInMethodsCard() {
     setData(r);
   }, [getAccessToken]);
 
-  React.useEffect(() => {
+  const show = React.useCallback(() => {
     void load();
     try {
       const n = sessionStorage.getItem(LINK_NOTE);
@@ -48,6 +52,11 @@ export function SignInMethodsCard() {
       /* storage blocked */
     }
   }, [load]);
+  React.useEffect(() => {
+    show();
+    window.addEventListener(LINK_CHANGED, show);
+    return () => window.removeEventListener(LINK_CHANGED, show);
+  }, [show]);
 
   const run = async (key: string, fn: (token: string | null) => Promise<unknown>, ok?: string) => {
     setBusy(key);
@@ -129,7 +138,7 @@ export function SignInMethodsCard() {
             key={i.id}
             i={i}
             busy={busy}
-            disableUnlink={only}
+            disableUnlink={only || (!data.hasPassword && i.provider === SAMPLEDGE_PROVIDER)}
             onPrimary={() =>
               void run(`p:${i.id}`, (token) =>
                 apiRequest('PUT', '/v1/me/identities/primary', { token, body: { primary: i.id } }),
@@ -229,7 +238,13 @@ function IdentityRow({
         variant="ghost"
         loading={busy === `u:${i.id}`}
         disabled={disableUnlink}
-        title={disableUnlink ? 'Set a password or connect another provider first' : undefined}
+        title={
+          disableUnlink
+            ? i.provider === SAMPLEDGE_PROVIDER
+              ? 'Set a password first'
+              : 'Set a password or connect another provider first'
+            : undefined
+        }
         onClick={onUnlink}
       >
         <Unlink className="size-4" aria-hidden /> Disconnect

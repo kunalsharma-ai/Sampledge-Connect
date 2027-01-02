@@ -199,6 +199,7 @@ import {
   SocialPrivacyNote,
 } from './chat-mode-toggle';
 import { LINK_NOTE, claimPendingSocial, pendingClaim } from '@/lib/social';
+import { claimSampledge, LINK_CHANGED } from '@/lib/sampledge';
 import { NetworkProvider, useNet } from '@/lib/network';
 import { setNetworkSection, useNetworkSection } from '@/lib/network-section';
 import { useMyBlockedIds } from '@/lib/my-safety';
@@ -1887,6 +1888,7 @@ function WorkspaceInner({ network }: { network: boolean }) {
     const h = new URLSearchParams(window.location.hash.slice(1));
     const linked = h.get('social_linked');
     const failed = h.get('social_error');
+    const sampledge = h.get('sampledge_claim');
     const fromSettings = new URLSearchParams(window.location.search).get('settings') === 'sign-in';
     try {
       if (linked) sessionStorage.setItem(LINK_NOTE, `${linked} is now linked to your account.`);
@@ -1894,11 +1896,16 @@ function WorkspaceInner({ network }: { network: boolean }) {
     } catch {
       /* storage blocked */
     }
-    if (linked || failed || fromSettings) {
+    if (linked || failed || fromSettings || sampledge) {
       dropQueryKeys('settings');
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
       setModule('settings-security');
     }
+    // The card in Settings shows the result, so it opens once the connection is made.
+    if (sampledge)
+      void getAccessToken()
+        .then((token) => (token ? claimSampledge(token, sampledge, true) : false))
+        .then(() => window.dispatchEvent(new Event(LINK_CHANGED)));
     if (pendingClaim())
       void getAccessToken()
         .then(claimPendingSocial)

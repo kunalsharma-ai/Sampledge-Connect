@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { SAMPLEDGE_PROVIDER } from '@sampledge/contracts';
 import { MongoServerError, type Collection, type Db, type Document } from 'mongodb';
 import type { Redis } from 'ioredis';
 import type {
@@ -429,7 +430,12 @@ export class AccountMerge {
         s.emailVerified === true &&
         !!mailbox &&
         (await this.emails.keyOf(String(s.email))) === mailbox;
-      if (!same) await drop(col, s);
+      // An account has one Sampledge account: the one of the account that stays.
+      const second =
+        s.provider === SAMPLEDGE_PROVIDER &&
+        s.userId === m.from &&
+        (await col.findOne({ tenantId, userId: m.keep, provider: SAMPLEDGE_PROVIDER }));
+      if (!same || second) await drop(col, s);
       else if (s.userId === m.from) await set(col, s, { userId: m.keep });
     }
   }

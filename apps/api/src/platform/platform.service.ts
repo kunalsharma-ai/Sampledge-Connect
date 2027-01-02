@@ -229,7 +229,7 @@ export class PlatformService {
       tenantId,
       userId: p.user._id,
       invitedBy: { userId: null, name: me?.displayName ?? 'The SampConnect team' },
-      send: req.sendInvite,
+      send: req.sendInvite && (await this.accountMail.invitesNewClients()),
       ip,
     });
     await this.audit.record({

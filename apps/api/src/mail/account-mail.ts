@@ -355,3 +355,53 @@ export function clientAppMail(p: {
   );
   return { ...mail, to: p.to };
 }
+
+// ─── Sampledge account (docs/sampledge-account.md) ──────────────────────────
+
+/** A new organization for somebody who already signs in with a Sampledge account. */
+export function welcomeMail(p: { to: To; brand: MailBrand; link: string }): OutgoingMail {
+  const org = p.brand.organizationName ?? p.brand.appName;
+  return renderMail(p.to, `Your ${p.brand.appName} organization ${org} is ready`, p.brand, {
+    art: 'organization',
+    eyebrow: 'Your organization is live',
+    preview: 'Open it with your Sampledge account.',
+    title: `${org} is ready for you`,
+    paragraphs: [
+      `${org} on ${p.brand.appName} belongs to your Sampledge account, so there is no other password to choose.`,
+      ROLE_INTRO.super_admin_primary,
+    ],
+    facts: [
+      ['Organization', org],
+      ['Your email', p.to.email],
+    ],
+    button: { label: `Open ${p.brand.appName}`, url: p.link },
+    note: 'We never send passwords by email, and nobody will ask you for yours.',
+  });
+}
+
+/** The short notice when an account was connected. */
+export function sampledgeLinkedMail(p: {
+  to: To;
+  brand: MailBrand;
+  sampledgeEmail: string | null;
+  link: string;
+}): OutgoingMail {
+  return renderMail(
+    p.to,
+    `Your ${p.brand.appName} account is connected to your Sampledge account`,
+    p.brand,
+    {
+      art: 'confirm-email',
+      tone: 'security',
+      eyebrow: 'Account security',
+      preview: 'You can now sign in with your Sampledge account.',
+      title: 'Connected to your Sampledge account',
+      paragraphs: [
+        `You can now open ${p.brand.appName} with your Sampledge account${p.sampledgeEmail ? ` (${p.sampledgeEmail})` : ''}. Your password here keeps working.`,
+      ],
+      button: { label: 'Check your sign-in methods', url: p.link },
+      note: 'If this wasn’t you, open Settings → Security, disconnect it and change your password.',
+      why: 'You get this email because it protects your account. It can’t be turned off.',
+    },
+  );
+}

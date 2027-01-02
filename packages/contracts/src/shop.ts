@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { formatMoney } from './billing.js';
+import { currencyDigits, formatMoney } from './billing.js';
 
 /**
  * Business → Catalogue and Orders (docs/shop.md): the products and services of a business, its
@@ -31,10 +31,6 @@ export const SHOP_CURRENCIES = [
   'THB',
   'JPY',
 ] as const;
-/** Digits after the point: 2 for rupees, 0 for yen. */
-export const currencyDigits = (currency: string): number =>
-  new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
-    .maximumFractionDigits ?? 2;
 export const shopMoney = (minor: number, currency: string) =>
   formatMoney(minor, currency.toLowerCase(), currency === 'INR' ? 'en-IN' : undefined);
 /** "499.50" as 49950, or null when it is not an amount. */

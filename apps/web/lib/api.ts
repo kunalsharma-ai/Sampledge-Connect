@@ -50,11 +50,20 @@ const TIMEOUT_MS = 30_000;
  */
 const inFlight = new Map<string, Promise<unknown>>();
 
-/** JSON request. A network failure surfaces as UNAVAILABLE so screens can show their offline state. */
+/**
+ * JSON request. A network failure surfaces as UNAVAILABLE so screens can show their offline state.
+ * `quiet`: the app asks by itself, so nobody is told that it isn't in their plan.
+ */
 export function apiRequest<T>(
   method: string,
   path: string,
-  opts: { token?: string | null; body?: unknown; timeoutMs?: number; keepalive?: boolean } = {},
+  opts: {
+    token?: string | null;
+    body?: unknown;
+    timeoutMs?: number;
+    keepalive?: boolean;
+    quiet?: boolean;
+  } = {},
 ): Promise<T> {
   if (method !== 'GET' || opts.body !== undefined) return send<T>(method, path, opts);
   const key = `${opts.token ?? ''} ${path}`;
@@ -78,7 +87,13 @@ const SCAN_PATIENCE_MS = 10 * 60_000;
 async function send<T>(
   method: string,
   path: string,
-  opts: { token?: string | null; body?: unknown; timeoutMs?: number; keepalive?: boolean },
+  opts: {
+    token?: string | null;
+    body?: unknown;
+    timeoutMs?: number;
+    keepalive?: boolean;
+    quiet?: boolean;
+  },
 ): Promise<T> {
   if (absentInConnect(method, path))
     throw new ApiFailure(404, {
@@ -119,7 +134,13 @@ async function send<T>(
 async function sendOnce<T>(
   method: string,
   path: string,
-  opts: { token?: string | null; body?: unknown; timeoutMs?: number; keepalive?: boolean },
+  opts: {
+    token?: string | null;
+    body?: unknown;
+    timeoutMs?: number;
+    keepalive?: boolean;
+    quiet?: boolean;
+  },
 ): Promise<T> {
   let res: Response;
   const ctrl = new AbortController();
@@ -168,6 +189,7 @@ async function sendOnce<T>(
     // Only for something the person did: a screen that loads something switched off says so itself.
     if (
       method !== 'GET' &&
+      !opts.quiet &&
       json?.error &&
       isPlanBlock(json.error.details) &&
       typeof window !== 'undefined'

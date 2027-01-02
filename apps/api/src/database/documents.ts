@@ -286,6 +286,28 @@ export interface SocialIdentityDoc {
   primary: boolean;
   linkedAt: Date;
   lastUsedAt: Date | null;
+  /** The person is suspended in every Samp app (docs/sampledge-account.md → Suspending). */
+  blocked?: boolean;
+}
+
+/** Global: whether a person may use any Samp app, as the Master Console last said. */
+export interface SampledgePersonDoc {
+  _id: string;
+  issuer: string;
+  subject: string;
+  active: boolean;
+  /** When it was decided: an older message changes nothing. */
+  at: Date;
+}
+
+/** The Sampledge sign-in behind a device session. */
+export interface IdentitySession {
+  issuer: string;
+  subject: string;
+  /** The identity server's session, which its log-out message names. */
+  sid: string | null;
+  /** Encrypted. Only sent back to the identity server to log out there. */
+  idToken: string | null;
 }
 
 /** Global: social sign-in attempts, for the admin health view and "Recent sign-in activity". */
@@ -1209,6 +1231,8 @@ export interface DeviceDoc extends TenantOwned {
   context?: 'workplace' | 'panel';
   /** Opened inside this Samp app: the session reaches only that app's chats (docs/app-chats.md). */
   viaApp?: import('@sampledge/contracts').PartnerProduct;
+  /** Signed in with a Sampledge account (docs/sampledge-account.md). */
+  idp?: IdentitySession;
   refreshExpiresAt: Date;
   createdAt: Date;
   lastSeenAt: Date;
@@ -6433,6 +6457,9 @@ export interface BillingPlanDoc {
   currency: string;
   monthlyPerSeat: number;
   yearlyPerSeat: number | null;
+  /** See PlanInputSchema. Absent: sold by the month, and the prices are shown. */
+  monthlyOff?: boolean;
+  priceText?: string;
   limits: { seats: number | null; storageGb: number | null; recordingHours: number | null };
   features: string[];
   trialDays: number;

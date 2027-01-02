@@ -21,6 +21,8 @@ export const LOGIN_FAILURE_REASONS = [
   /** Platform safety (docs/safety.md). `details.caseNo` is for an appeal. */
   'safety_suspended',
   'account_banned',
+  /** Suspended for every Samp app at once (docs/sampledge-account.md). */
+  'sampledge_suspended',
 ] as const;
 export type LoginFailureReason = (typeof LOGIN_FAILURE_REASONS)[number];
 
@@ -46,6 +48,19 @@ export function loginFailureReason(details: unknown): LoginFailureReason | null 
     : null;
 }
 
+/**
+ * Why a session is over for good on this device, in `error.details.reason` of a refused token refresh: the
+ * Sampledge account was signed out everywhere (or got a new password), or suspended. A client then signs out
+ * here and removes what it kept, instead of offering to renew the session (docs/sampledge-account.md).
+ */
+export const SESSION_ENDED_REASONS = ['sampledge_logout', 'sampledge_suspended'] as const;
+export type SessionEndedReason = (typeof SESSION_ENDED_REASONS)[number];
+
+export function sessionEndedReason(details: unknown): SessionEndedReason | null {
+  const r = (details as { reason?: unknown } | null | undefined)?.reason;
+  return SESSION_ENDED_REASONS.find((x) => x === r) ?? null;
+}
+
 /** The wording every client shows. One place, so web and mobile always say the same thing. */
 export const LOGIN_MESSAGES = {
   wrong_password: 'The password you entered is incorrect.',
@@ -63,6 +78,7 @@ export const LOGIN_MESSAGES = {
   safety_suspended: 'This account is suspended for breaking SampConnect’s rules. You can appeal.',
   account_banned:
     'This account has been permanently banned for breaking SampConnect’s rules. You can appeal to SampConnect.',
+  sampledge_suspended: 'Your Sampledge account is suspended. Contact Sampledge support.',
   network: 'Unable to connect. Please check your internet connection.',
   timeout: 'SampConnect is taking too long to answer. Please try again.',
   server: 'Something went wrong. Please try again.',

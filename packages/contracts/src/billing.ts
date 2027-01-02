@@ -19,8 +19,8 @@ export const PlanLimitsSchema = z.object({
 export type PlanLimits = z.infer<typeof PlanLimitsSchema>;
 
 export const PlanInputSchema = z.object({
-  name: z.string().trim().min(1).max(60),
-  description: z.string().trim().max(400).default(''),
+  name: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(500).default(''),
   /** ISO 4217, lowercase as payment providers expect: `usd`, `inr`, `eur`. */
   currency: z
     .string()
@@ -31,9 +31,13 @@ export const PlanInputSchema = z.object({
   monthlyPerSeat: z.number().int().min(0).max(100_000_000),
   /** Per member per year, minor units. null = no yearly option. */
   yearlyPerSeat: z.number().int().min(0).max(1_000_000_000).nullable(),
+  /** Not sold by the month: then `monthlyPerSeat` is 0 and doesn't mean free. Absent = keep. */
+  monthlyOff: z.boolean().optional(),
+  /** Shown instead of the prices, such as "On request". Nobody can buy it alone. Absent = keep. */
+  priceText: z.string().trim().max(80).optional(),
   limits: PlanLimitsSchema,
   /** Bullet points shown on the plan card. */
-  features: z.array(z.string().trim().min(1).max(120)).max(20).default([]),
+  features: z.array(z.string().trim().min(1).max(160)).max(30).default([]),
   trialDays: z.number().int().min(0).max(365).default(0),
   /** Hidden plans can be assigned by an operator but aren't offered to customers. */
   public: z.boolean().default(true),
@@ -128,12 +132,31 @@ export const AssignPlanRequestSchema = z.object({
   currentPeriodEnd: z.string().datetime().nullable().default(null),
 });
 
+/** Nothing to pay. */
+export const planIsFree = (p: Pick<BillingPlan, 'monthlyPerSeat' | 'monthlyOff' | 'priceText'>) =>
+  p.monthlyPerSeat === 0 && !p.monthlyOff && !p.priceText;
+
+/** Per member for this period in minor units, or null when the plan isn't sold that way. */
+export function planAmount(
+  p: Pick<BillingPlan, 'monthlyPerSeat' | 'yearlyPerSeat' | 'monthlyOff' | 'priceText'>,
+  interval: BillingInterval,
+): number | null {
+  if (p.priceText) return null;
+  if (planIsFree(p)) return 0;
+  return interval === 'year' ? p.yearlyPerSeat : p.monthlyOff ? null : p.monthlyPerSeat;
+}
+
+/** Digits after the point in a currency: 2 for INR, 0 for JPY. */
+export const currencyDigits = (currency: string): number =>
+  new Intl.NumberFormat('en', {
+    style: 'currency',
+    currency: currency.toUpperCase(),
+  }).resolvedOptions().maximumFractionDigits ?? 2;
+
 /** Formats a minor-unit amount for display. */
 export function formatMoney(minor: number, currency: string, locale?: string): string {
   const cur = currency.toUpperCase();
-  const digits =
-    new Intl.NumberFormat('en', { style: 'currency', currency: cur }).resolvedOptions()
-      .maximumFractionDigits ?? 2;
+  const digits = currencyDigits(cur);
   return new Intl.NumberFormat(locale, {
     style: 'currency',
     currency: cur,

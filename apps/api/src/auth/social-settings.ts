@@ -98,6 +98,13 @@ export const SOCIAL_PROVIDER_DEF: IntegrationProviderDef = {
       help: 'Off: only people who already linked a provider can use it.',
     },
     {
+      key: 'sampledge',
+      label: 'This is the Sampledge account server',
+      type: 'boolean',
+      default: false,
+      help: 'On: the sign-in page shows “Continue with Sampledge account”, and nobody gets a new account by signing in. Set by the Master Console. See docs/sampledge-account.md.',
+    },
+    {
       key: 'endProviderSession',
       label: 'Sign out of the OIDC server too',
       type: 'boolean',
@@ -133,6 +140,8 @@ export interface SocialSettings {
   scopes: string;
   otherLabel: string | null;
   allowSignUp: boolean;
+  /** The server of the one Sampledge account (docs/sampledge-account.md). */
+  sampledge: boolean;
   endProviderSession: boolean;
   termsUrl: string | null;
   privacyUrl: string | null;
@@ -176,7 +185,9 @@ export async function readSocialSettings(
     providerClaim: opt(v.providerClaim) ?? 'identity_provider',
     scopes: opt(v.scopes) ?? 'openid email profile',
     otherLabel: opt(v.otherLabel),
-    allowSignUp: v.allowSignUp !== false,
+    // A Sampledge account opens what somebody has; it never makes a new account here.
+    allowSignUp: v.allowSignUp !== false && v.sampledge !== true,
+    sampledge: v.sampledge === true,
     endProviderSession: v.endProviderSession === true,
     termsUrl: opt(v.termsUrl),
     privacyUrl: opt(v.privacyUrl),

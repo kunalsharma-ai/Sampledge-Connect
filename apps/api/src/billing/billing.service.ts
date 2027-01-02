@@ -5,6 +5,7 @@ import {
   AssignPlanRequestSchema,
   CheckoutRequestSchema,
   PlanInputSchema,
+  planAmount,
   tenantCan,
   type BillingOverview,
   type BillingPlan,
@@ -120,13 +121,14 @@ export class BillingService implements OnModuleInit {
     const plan = await this.plan(req.planId);
     if (!plan || !plan.active || !plan.public || (await this.isPersonalPlan(req.planId)))
       throw notFound('Plan');
-    const price =
-      plan.monthlyPerSeat === 0
-        ? 0
-        : req.interval === 'year'
-          ? plan.yearlyPerSeat
-          : plan.monthlyPerSeat;
-    if (price === null) throw new AppError('VALIDATION_FAILED', 'This plan has no yearly option');
+    const price = planAmount(plan, req.interval);
+    if (price === null)
+      throw new AppError(
+        'VALIDATION_FAILED',
+        plan.priceText || (plan.monthlyOff && plan.yearlyPerSeat === null)
+          ? 'Contact us about this plan. We’ll agree the price with you.'
+          : `This plan has no ${req.interval === 'year' ? 'yearly' : 'monthly'} option`,
+      );
     const usage = await this.usage(ctx.tenantId);
     if (plan.limits.seats !== null && usage.members > plan.limits.seats)
       throw new AppError(
@@ -436,6 +438,8 @@ export class BillingService implements OnModuleInit {
     const input = parse(PlanInputSchema, body);
     const id = planId ?? newId();
     if (planId && !(await this.db.billingPlans.findOne({ _id: planId }))) throw notFound('Plan');
+    // A price by the month means that the plan is sold by the month again.
+    if (input.monthlyPerSeat > 0) input.monthlyOff = false;
     await this.db.billingPlans.updateOne(
       { _id: id },
       { $set: { ...input, updatedAt: new Date(), updatedBy: ctx.userId } },
@@ -467,6 +471,23 @@ export class BillingService implements OnModuleInit {
     this.realtime.toPlatform('platform:changed', { area: 'billing' });
     void this.entitlements.bump('plan').catch(() => undefined);
     return (await this.plan(id))!;
+  }
+
+  /** The order on the websites: every plan, first to last. */
+  async orderPlans(ctx: TenantContext, ids: string[]) {
+    await this.operators.assert(ctx, 'billing.manage');
+    await this.db.billingPlans.bulkWrite(
+      ids.map((_id, sortOrder) => ({
+        updateOne: { filter: { _id }, update: { $set: { sortOrder } } },
+      })),
+    );
+    await this.platformAudit.record({
+      ctx,
+      action: 'platform.plans_ordered',
+      target: { type: 'plan', id: 'all', label: 'Plans' },
+      metadata: { order: ids },
+    });
+    this.realtime.toPlatform('platform:changed', { area: 'billing' });
   }
 
   async listTenants(ctx: TenantContext) {
@@ -716,6 +737,8 @@ function toPlan(p: BillingPlanDoc): BillingPlan {
     currency: p.currency,
     monthlyPerSeat: p.monthlyPerSeat,
     yearlyPerSeat: p.yearlyPerSeat,
+    monthlyOff: p.monthlyOff ?? false,
+    priceText: p.priceText ?? '',
     limits: p.limits,
     features: p.features,
     trialDays: p.trialDays,

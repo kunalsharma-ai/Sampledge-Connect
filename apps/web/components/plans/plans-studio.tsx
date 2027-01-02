@@ -20,6 +20,7 @@ import {
   FEATURE_CATEGORY_INFO,
   PLAN_AUDIENCE_INFO,
   formatMoney,
+  planIsFree,
   type ConfigDraftItem,
   type CatalogueFeature,
   type PlanAudience,
@@ -265,7 +266,7 @@ function PlanCard({
         ) : null}
       </span>
       <span className="text-h2 font-extrabold tabular-nums text-text">
-        {p.monthlyPerSeat === 0 ? 'Free' : formatMoney(p.monthlyPerSeat, p.currency)}
+        {monthly(p)}
         {p.monthlyPerSeat ? (
           <span className="text-meta font-normal text-text-subtle">
             {' '}
@@ -296,6 +297,14 @@ function PlanCard({
     </button>
   );
 }
+
+const monthly = (p: StudioPlan) =>
+  p.priceText ||
+  (planIsFree(p)
+    ? 'Free'
+    : p.monthlyOff
+      ? 'No monthly price'
+      : formatMoney(p.monthlyPerSeat, p.currency));
 
 function PlanEditor({
   plan,
@@ -524,9 +533,7 @@ function CompareMatrix({
                   />
                   {p.name}
                 </span>
-                <span className="text-meta font-normal text-text-subtle">
-                  {p.monthlyPerSeat ? formatMoney(p.monthlyPerSeat, p.currency) : 'Free'}
-                </span>
+                <span className="text-meta font-normal text-text-subtle">{monthly(p)}</span>
               </th>
             ))}
           </tr>

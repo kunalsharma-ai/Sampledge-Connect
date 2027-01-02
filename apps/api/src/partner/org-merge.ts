@@ -409,10 +409,16 @@ export async function moveOrganization(
   // "Sign in with Google" and the like open the account the person keeps.
   const logins = raw.collection<Row>('social_identities');
   for (const l of await logins.find({ tenantId: from.id }).toArray())
-    await logins.updateOne(
-      { _id: l._id },
-      { $set: { tenantId: into.id, userId: map.get(l.userId as string) ?? l.userId } },
-    );
+    await logins
+      .updateOne(
+        { _id: l._id },
+        { $set: { tenantId: into.id, userId: map.get(l.userId as string) ?? l.userId } },
+      )
+      .catch((e: { code?: number }) => {
+        // The person already signs in to the organization that stays with the same login.
+        if (e.code !== 11000) throw e;
+        return logins.deleteOne({ _id: l._id });
+      });
 
   // The personal side of people who keep their account from the old organization follows them.
   const profiles = raw.collection<Row>('network_profiles');

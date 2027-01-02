@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, Mail, MoreHorizontal, UserRound } from 'lucide-react';
 import { cn, LogoSpinner } from '@sampledge/ui';
 import {
+  SAMPLEDGE_ACCOUNT,
   SIGN_IN_GLYPHS,
   signInGlyphKey,
   type MfaChallenge,
@@ -16,6 +17,7 @@ import {
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from '@/lib/api';
 import { deviceInfo } from '@/lib/auth-store';
+import { offersSampledge } from '@/lib/sampledge';
 import {
   exchangeSocial,
   fetchSocialProviders,
@@ -157,12 +159,16 @@ export function SocialSignIn({
     return <SocialChooseStep step={step} onSession={onSession} onBack={back} />;
 
   const providers = list?.enabled ? list.providers : [];
-  if (!providers.length && !list?.otherLabel)
+  const sampledge = offersSampledge(list);
+  if (!providers.length && !list?.otherLabel && !sampledge)
     return error ? <FormError message={error} testId="social-error" /> : null;
 
   const go = (p: SocialProvider | null) => {
     setBusy(p?.id ?? '*');
     setError(null);
+    // One Sampledge account: every button signs in to it, and /sampledge finishes here.
+    if (sampledge)
+      return window.location.assign(`/sampledge${p ? `?button=${encodeURIComponent(p.id)}` : ''}`);
     window.location.assign(socialStartUrl(p?.id ?? null, intent, page));
   };
   // The first three get full buttons; the rest sit in a row of round marks.
@@ -177,6 +183,24 @@ export function SocialSignIn({
           notice
           message={`Sign in to your SampConnect account to connect ${claim}. You’ll only do this once.`}
         />
+      ) : null}
+      {sampledge ? (
+        <button
+          type="button"
+          disabled={!!busy}
+          onClick={() => go(null)}
+          data-testid="sampledge-account"
+          className="relative flex h-12 w-full items-center justify-center gap-3 rounded-xl bg-accent px-4 text-body font-semibold text-accent-fg shadow-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+        >
+          <span className="absolute start-4 flex size-6 items-center justify-center">
+            {busy === '*' ? (
+              <LogoSpinner className="size-5" />
+            ) : (
+              <UserRound className="size-5" aria-hidden />
+            )}
+          </span>
+          Continue with {SAMPLEDGE_ACCOUNT}
+        </button>
       ) : null}
       {big.map((p, i) => (
         <motion.button
@@ -241,6 +265,18 @@ export function SocialSignIn({
             </button>
           ) : null}
         </div>
+      ) : null}
+      {sampledge && list?.registerUrl ? (
+        <p className="text-center text-meta text-text-muted">
+          One account for all Samp apps.{' '}
+          <a
+            href={list.registerUrl}
+            className="font-semibold text-accent underline underline-offset-2"
+            data-testid="sampledge-create"
+          >
+            Create a {SAMPLEDGE_ACCOUNT}
+          </a>
+        </p>
       ) : null}
       <FormError message={error} testId="social-error" />
       <div className="mt-1 flex items-center gap-3 text-meta text-text-subtle" aria-hidden>

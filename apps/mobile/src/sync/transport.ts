@@ -2920,7 +2920,7 @@ export class HttpTransport implements ApiTransport {
           path,
           hasBody ? (raw ? (body as Blob) : JSON.stringify(body)) : undefined,
           headers,
-          true,
+          path !== '/v1/streaks/checkin', // the app's own daily check-in
         );
       return await (gate && auth && !tokenOverride ? throughGate(run, this.acknowledge) : run());
     } finally {

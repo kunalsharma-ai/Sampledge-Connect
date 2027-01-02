@@ -4,6 +4,7 @@ import { dropQueryKeys } from '@/lib/section-url';
 import { CreditCard, ExternalLink, Pencil, Plus, Receipt } from 'lucide-react';
 import {
   formatMoney,
+  planAmount,
   type BillingInterval,
   type BillingOverview,
   type BillingPlan,
@@ -58,10 +59,13 @@ const digits = (currency: string) => {
   }
 };
 const price = (p: BillingPlan, interval: BillingInterval) => {
-  if (p.monthlyPerSeat === 0) return 'Free';
-  const v = interval === 'year' ? p.yearlyPerSeat : p.monthlyPerSeat;
+  const v = planAmount(p, interval);
   return v === null ? null : v === 0 ? 'Free' : formatMoney(v, p.currency);
 };
+
+/** Sold only after talking to us. */
+const byContact = (p: BillingPlan) =>
+  planAmount(p, 'month') === null && planAmount(p, 'year') === null;
 
 function useBillingApi() {
   const { getAccessToken } = useAuth();
@@ -293,7 +297,9 @@ function PlanTab({ data, onChanged }: { data: BillingOverview; onChanged: () => 
                 ? [
                     price(plan, sub.interval) === 'Free'
                       ? 'Free'
-                      : `${price(plan, sub.interval)} per member per ${sub.interval} · ${sub.seats} member${sub.seats === 1 ? '' : 's'} billed`,
+                      : price(plan, sub.interval) === null
+                        ? plan.priceText || 'Price agreed with you'
+                        : `${price(plan, sub.interval)} per member per ${sub.interval} · ${sub.seats} member${sub.seats === 1 ? '' : 's'} billed`,
                     sub.status === 'trialing' && sub.trialEndsAt
                       ? `trial ends ${date(sub.trialEndsAt)}`
                       : sub.currentPeriodEnd
@@ -389,7 +395,7 @@ function PlanTab({ data, onChanged }: { data: BillingOverview; onChanged: () => 
                     {p.trialDays && !current ? <Badge>{p.trialDays}-day trial</Badge> : null}
                   </div>
                   <p className="mt-3 font-display text-h2 text-text">
-                    {amount ?? '—'}
+                    {amount ?? (p.priceText || (byContact(p) ? 'Contact us' : '—'))}
                     {amount && amount !== 'Free' ? (
                       <span className="text-meta font-normal text-text-subtle">
                         {' '}
@@ -424,7 +430,15 @@ function PlanTab({ data, onChanged }: { data: BillingOverview; onChanged: () => 
                       data.canManage ? undefined : 'Only the organization owner can change the plan'
                     }
                   >
-                    {current ? 'Your plan' : amount === null ? 'Monthly only' : `Choose ${p.name}`}
+                    {current
+                      ? 'Your plan'
+                      : amount === null
+                        ? byContact(p)
+                          ? 'Contact us'
+                          : interval === 'year'
+                            ? 'Monthly only'
+                            : 'Yearly only'
+                        : `Choose ${p.name}`}
                   </Button>
                 </article>
               );
@@ -561,9 +575,11 @@ export function CatalogTab({ onChanged }: { onChanged: () => Promise<void> }) {
                   {!p.active ? <Badge>Inactive</Badge> : !p.public ? <Badge>Hidden</Badge> : null}
                 </span>
                 <span className="block text-meta text-text-subtle">
-                  {price(p, 'month')}
+                  {price(p, 'month') ?? (p.priceText || (byContact(p) ? 'No price' : ''))}
                   {p.monthlyPerSeat ? ' / member / month' : ''}
-                  {p.yearlyPerSeat !== null ? ` · ${price(p, 'year')} / year` : ''}
+                  {price(p, 'year') !== null && price(p, 'year') !== 'Free'
+                    ? ` · ${price(p, 'year')} / year`
+                    : ''}
                   {p.limits.seats ? ` · up to ${p.limits.seats} members` : ''}
                   {p.trialDays ? ` · ${p.trialDays}-day trial` : ''}
                 </span>
