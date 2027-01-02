@@ -13,6 +13,8 @@ export const LAUNCH_SCOPE = 'console.open';
 export const STATS_SCOPE = 'stats.read';
 export const EMAIL_READ = 'settings.email.read';
 export const EMAIL_WRITE = 'settings.email.write';
+export const OIDC_READ = 'settings.oidc.read';
+export const OIDC_WRITE = 'settings.oidc.write';
 
 interface Scope {
   key: string;
@@ -57,6 +59,8 @@ export const SCOPES: Scope[] = [
   // The email service asks for this to look as well. Only the status is ever asked for.
   scope('settings.email.read', 'See email settings', ['integrations.manage']),
   scope('settings.email.write', 'Change email settings and send tests', ['integrations.manage']),
+  scope(OIDC_READ, 'See sign-in with Google and others (OIDC)', ['integrations.manage']),
+  scope(OIDC_WRITE, 'Change sign-in with Google and others (OIDC)', ['integrations.manage']),
   scope(STATS_SCOPE, 'See counts', []),
 ];
 
@@ -345,4 +349,5 @@ export const manifest = (environment: string) => ({
   })),
   email: { readScope: EMAIL_READ, writeScope: EMAIL_WRITE },
   launch: { scope: LAUNCH_SCOPE },
+  oidc: { readScope: OIDC_READ, writeScope: OIDC_WRITE },
 });

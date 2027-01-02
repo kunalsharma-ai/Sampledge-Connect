@@ -20,6 +20,8 @@ import {
   LAUNCH_SCOPE,
   LISTS,
   MASTER_APP_KEY,
+  OIDC_READ,
+  OIDC_WRITE,
   SCOPES,
   STATS_SCOPE,
 } from './manifest.js';
@@ -50,11 +52,13 @@ function scopeOf(req: MasterRequest): string | null {
   const route = req.path.split('/master/v1/')[1]?.replace(/\/+$/, '') ?? '';
   if (req.method === 'POST') {
     if (route === 'email' || route === 'email/test') return EMAIL_WRITE;
+    if (route === 'oidc' || route === 'oidc/test') return OIDC_WRITE;
     if (route === 'launch') return LAUNCH_SCOPE;
     const { type } = (req.body ?? {}) as { type?: unknown };
     return route === 'commands' ? (COMMANDS.find((c) => c.type === type)?.scope ?? null) : null;
   }
   if (route === 'email') return EMAIL_READ;
+  if (route === 'oidc') return OIDC_READ;
   if (route === 'manifest' || route === 'health') return CONNECTION_SCOPE;
   if (route === 'stats') return STATS_SCOPE;
   const [list] = route.split('/');

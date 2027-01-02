@@ -1,4 +1,5 @@
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { SMTPServer } from 'smtp-server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -14,6 +15,10 @@ import {
   emailStatusSchema,
   emailTestResultSchema,
   launchResultSchema,
+  manifestSchema,
+  oidcSaveResultSchema,
+  oidcStatusSchema,
+  oidcTestResultSchema,
   type CommandResult,
   type Row,
   type Scalar,
@@ -571,4 +576,115 @@ describe('email', () => {
     // Trouble with email never stops a client from being added.
     await change('organisation.create', null, client('three'));
   }, 60_000);
+});
+
+describe('sign-in providers (OIDC)', () => {
+  const SECRET = 'oidc-secret-5512';
+  const basic = `Basic ${Buffer.from(`sampconnect:${SECRET}`).toString('base64')}`;
+  let issuer: string;
+  const server = createServer((req, res) => {
+    const json = (status: number, body: unknown) => {
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    if (req.url === '/.well-known/openid-configuration')
+      return json(200, {
+        issuer,
+        authorization_endpoint: `${issuer}/auth`,
+        token_endpoint: `${issuer}/token`,
+        jwks_uri: `${issuer}/keys`,
+      });
+    if (req.url === '/keys') return json(200, { keys: [{ kid: 'k1' }] });
+    if (req.url === '/token')
+      return req.headers.authorization === basic
+        ? json(400, { error: 'invalid_grant' })
+        : json(401, { error: 'invalid_client', error_description: req.headers.authorization });
+    json(404, {});
+  });
+  beforeAll(async () => {
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(() => void server.close());
+
+  const status = async () =>
+    oidcStatusSchema.parse(await call('GET', '/oidc', 'settings.oidc.read'));
+  const save = async (o: object = {}, base?: string) =>
+    oidcSaveResultSchema.parse(
+      await call('POST', '/oidc', 'settings.oidc.write', {
+        baseVersion: base ?? (await status()).version,
+        settings: {
+          enabled: true,
+          issuer,
+          clientId: 'sampconnect',
+          clientSecret: SECRET,
+          buttons: [
+            { id: 'google', name: 'Google' },
+            { id: 'linkedin', name: 'LinkedIn' },
+          ],
+          newAccounts: 'create',
+          ...o,
+        },
+      }),
+    );
+  const test = async () =>
+    oidcTestResultSchema.parse(await call('POST', '/oidc/test', 'settings.oidc.write', {}));
+  const screen = async () =>
+    (
+      await api<{ enabled: boolean; signUp: boolean; providers: { id: string }[] }>(
+        h,
+        'GET',
+        '/v1/auth/social/providers',
+      )
+    ).body;
+
+  it('sets up SampConnect’s own social sign-in, and keeps the secret', async () => {
+    manifestSchema.parse(await call('GET', '/manifest', 'connection'));
+    expect(await status()).toMatchObject({ version: '0', live: false, source: 'none' });
+    expect((await test()).ok).toBe(false);
+    const r = await save();
+    expect(r, r.message).toMatchObject({ outcome: 'applied', status: { live: true } });
+    expect(r.status.redirectUris[0]).toMatch(/\/v1\/auth\/social\/callback$/);
+    expect(await screen()).toMatchObject({
+      enabled: true,
+      signUp: true,
+      providers: [{ id: 'google' }, { id: 'linkedin' }],
+    });
+    expect(await test()).toMatchObject({ ok: true, status: { lastTest: { ok: true } } });
+
+    expect((await save({}, '0')).outcome).toBe('conflict');
+    for (const o of [{ issuer: 'https://evil.example.com' }, { clientId: 'other' }])
+      expect(await save({ ...o, clientSecret: undefined })).toMatchObject({
+        outcome: 'refused',
+        fields: { clientSecret: expect.any(String) },
+      });
+    expect((await save({ newAccounts: 'approval' })).outcome).toBe('refused');
+    const kept = await save({ clientSecret: undefined, newAccounts: 'off' });
+    expect(kept.status).toMatchObject({ hasSecret: true, newAccounts: 'off', lastTest: null });
+    expect((await screen()).signUp).toBe(false);
+
+    await save({ clientSecret: 'wrong-secret-9' });
+    const bad = await test();
+    expect(bad).toMatchObject({ ok: false });
+    const db = h.app.get(TenantDb).raw;
+    const kept2 = await Promise.all(
+      ['platform_audit', 'integration_settings'].map((c) => db.collection(c).find().toArray()),
+    );
+    for (const s of [SECRET, 'wrong-secret-9', Buffer.from('sampconnect:wrong').toString('base64')])
+      expect(JSON.stringify([bad, kept, kept2])).not.toContain(s);
+
+    await save({ enabled: false });
+    expect((await screen()).enabled).toBe(false);
+  });
+
+  it('leaves a list read from the OIDC server alone', async () => {
+    const r = await api(h, 'PUT', '/v1/platform/integrations/auth.social', {
+      token: boss.accessToken,
+      body: { enabled: true, values: { listSource: 'keycloak' } },
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect((await status()).buttonsFromServer).toBe(true);
+    await save({ clientSecret: undefined, buttons: [] });
+    expect((await status()).buttonsFromServer).toBe(true);
+  });
 });

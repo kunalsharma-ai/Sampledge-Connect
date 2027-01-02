@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { emailOfferSchema } from './email.js';
 import { launchOfferSchema } from './launch.js';
+import { oidcOfferSchema } from './oidc.js';
 
 /** What the connected applications expose under /master/v1. See docs/integration-contract.md. */
 export const CONTRACT_VERSION = 1;
@@ -133,6 +134,7 @@ export const manifestSchema = z
     commands: z.array(commandSchema).max(300),
     email: emailOfferSchema.optional(),
     launch: launchOfferSchema.optional(),
+    oidc: oidcOfferSchema.optional(),
   })
   .superRefine((m, ctx) => {
     const scopes = new Map(m.scopes.map((s) => [s.key, s]));
@@ -149,6 +151,14 @@ export const manifestSchema = z
       const s = m.email && scopes.get(m.email[k]);
       if (m.email && (s?.access !== access || s.area !== 'settings'))
         issue(`Email needs a ${access} scope of the area settings from the manifest`);
+    }
+    for (const [k, access] of [
+      ['readScope', 'read'],
+      ['writeScope', 'write'],
+    ] as const) {
+      const o = m.oidc && scopes.get(m.oidc[k]);
+      if (m.oidc && (o?.access !== access || o.area !== 'settings'))
+        issue(`OIDC needs a ${access} scope of the area settings from the manifest`);
     }
     const open = m.launch && scopes.get(m.launch.scope);
     if (m.launch && (open?.access !== 'write' || open.area !== 'admins'))
@@ -319,4 +329,5 @@ export type CommandResult = z.infer<typeof commandResultSchema>;
 
 export * from './email.js';
 export * from './launch.js';
+export * from './oidc.js';
 export * from './params.js';

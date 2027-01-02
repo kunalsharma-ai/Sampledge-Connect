@@ -18,6 +18,7 @@ import { LISTS, manifest } from './manifest.js';
 import { MasterCommands, commandOf } from './master-commands.service.js';
 import { EmailSave, EmailTest, MasterEmail } from './master-email.service.js';
 import { MasterLaunch } from './master-launch.service.js';
+import { MasterOidc, OidcSave } from './master-oidc.service.js';
 import { MasterGuard, type MasterRequest } from './master.guard.js';
 import { MasterService } from './master.service.js';
 
@@ -57,6 +58,7 @@ export class MasterController {
     private readonly master: MasterService,
     private readonly commands: MasterCommands,
     private readonly email: MasterEmail,
+    private readonly oidc: MasterOidc,
     private readonly launches: MasterLaunch,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
@@ -97,6 +99,26 @@ export class MasterController {
   @Header('Cache-Control', 'no-store')
   testEmail(@Body() body: unknown, @Req() req: MasterRequest) {
     return this.email.test(req.master!, parse(EmailTest, body));
+  }
+
+  @Get('oidc')
+  @Header('Cache-Control', 'no-store')
+  oidcStatus(@Req() req: MasterRequest) {
+    return this.oidc.status(req.master!);
+  }
+
+  @Post('oidc')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  saveOidc(@Body() body: unknown, @Req() req: MasterRequest) {
+    return this.oidc.save(req.master!, parse(OidcSave, body));
+  }
+
+  @Post('oidc/test')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  testOidc(@Req() req: MasterRequest) {
+    return this.oidc.test(req.master!);
   }
 
   @Post('launch')

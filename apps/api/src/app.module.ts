@@ -134,6 +134,7 @@ import { MasterEmail } from './master/master-email.service.js';
 import { MasterLaunch } from './master/master-launch.service.js';
 import { MasterOpenController } from './master/master-open.controller.js';
 import { MasterController } from './master/master.controller.js';
+import { MasterOidc } from './master/master-oidc.service.js';
 import { MasterOperators } from './master/master-operators.js';
 import { MasterService } from './master/master.service.js';
 import { ConsoleSetupController } from './platform/console-setup.controller.js';
@@ -1104,6 +1105,7 @@ export class AppModule {
         MasterCommands,
         MasterEmail,
         MasterLaunch,
+        MasterOidc,
         MasterService,
         PlatformAdminsService,
         OrgPurgeWorker,
