@@ -104,6 +104,8 @@ asks SampConnect to start it. Public sign-up stays as it is, open or closed.
 - **Starting one** uses the same "New client" as the Console, with a trial end date. What differs from the
   plan becomes the client's own rules, and the invitation is sent last. When the trial ends, the plan expiry
   rules apply ([plan-expiry.md](plan-expiry.md)).
+- **Answers of the website's form** that SampConnect has a place for are kept with the client: website,
+  industry, company size and job title.
 - **Once.** The request's id is kept in `master_trials`. The same id always gets the first answer. An email
   address that has any account gets nothing new, and nothing is sent to it.
 - **All or nothing.** If a step fails, everything of the new organization is removed again. If the server

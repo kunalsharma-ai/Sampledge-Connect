@@ -3,7 +3,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import type { Collection, Db } from 'mongodb';
 import { z } from 'zod';
-import { featureModule, featureModuleLabel } from '@sampledge/contracts';
+import { COMPANY_SIZES, featureModule, featureModuleLabel } from '@sampledge/contracts';
 import { AppError } from '../common/errors.js';
 import { MONGO_DB } from '../database/database.module.js';
 import type { BillingPlanDoc, UserDoc } from '../database/documents.js';
@@ -44,6 +44,8 @@ export const TrialStart = z.object({
     .regex(/^[A-Z]{2}$/)
     .nullable(),
   source: z.string().max(120),
+  /** The common registration form, by field key. What SampConnect has a place for is used. */
+  answers: z.record(z.string().max(40), z.unknown()).default({}),
 });
 
 /** What the Master Console chose. Anything absent follows the plan and SampConnect's defaults. */
@@ -417,6 +419,12 @@ export class MasterTrial {
     o: Awaited<ReturnType<MasterTrial['read']>>,
   ): Promise<string> {
     const a = await this.acting.for(ctx, { unnamed: true });
+    // The form can change any day, so an answer that does not fit is left out, never refused.
+    const said = (k: string, max: number) => {
+      const v = req.answers[k];
+      return typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : null;
+    };
+    const size = said('companySize', 20)?.replace('1001+', '1000+');
     const made = await a.use(this.platform).createClient(
       a.own,
       {
@@ -424,12 +432,16 @@ export class MasterTrial {
           name: req.company,
           slug,
           country: req.country,
+          website: said('website', 200),
+          industry: said('industry', 80),
+          size: COMPANY_SIZES.find((x) => x === size) ?? null,
           notes: `Free trial, asked for on ${req.source}`,
         },
         owner: {
           name: req.name,
           email: req.email,
           phone: req.phone && req.phone.length <= 32 ? req.phone : null,
+          title: said('designation', 120),
         },
         plan: { planId: o.plan!._id, seats: o.users, interval: 'month', trialDays: o.days },
         sendInvite: false,

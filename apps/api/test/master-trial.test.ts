@@ -72,6 +72,13 @@ const visitor = (n: string, more: object = {}) => ({
   phone: '+91 98765 43210',
   country: 'IN',
   source: 'sampledge.com',
+  answers: {
+    website: 'https://visitor.test',
+    companySize: '1001+',
+    designation: 'Buyer',
+    industry: 7,
+    terms: true,
+  },
   ...more,
 });
 const start = async (v: object) =>
@@ -194,6 +201,17 @@ describe('free trials', () => {
     const scope = LISTS.find((l) => l.resource === 'organisations')!.scope;
     const list = await call<{ items: Row[] }>('GET', '/organisations?q=Asha', scope);
     expect(list.items).toMatchObject([{ id: again.client.id, label: 'Asha Traders' }]);
+    expect(
+      await db().collection<{ _id: string }>('tenants').findOne({ _id: again.client.id }),
+    ).toMatchObject({
+      client: {
+        website: 'https://visitor.test',
+        size: '1000+',
+        industry: null,
+        country: 'IN',
+        owner: { title: 'Buyer' },
+      },
+    });
     const log = await db()
       .collection('platform_audit')
       .findOne({ action: 'platform.org_trial_started' });
