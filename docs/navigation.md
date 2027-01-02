@@ -324,6 +324,9 @@ scroll-fade-x` (globals.css): the edge with more to show fades, so nothing looks
   and the error is reported (docs/monitoring.md → Errors in the apps). A missing script file
   after an update reloads the page once instead. `/app` has `app/app/error.tsx` as the last
   line of defence.
+- Parts around the whole app that load later (watchers, call screens, windows, the match finder)
+  load through `steady()` (`lib/on-demand.tsx`; `onDemand` and `later` do it already): without a
+  connection they wait and try again, because an error there would replace the whole app.
 - Search opens in the work account (`accountOf('search') === 'work'`): the API searches
   organization data only and refused the network account (403 on the phone).
 

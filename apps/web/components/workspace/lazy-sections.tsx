@@ -1,6 +1,6 @@
 'use client';
 import dynamic from 'next/dynamic';
-import { onDemand, whenIdle } from '@/lib/on-demand';
+import { onDemand, steady, whenIdle } from '@/lib/on-demand';
 import { useOnScreenEvent } from '@/lib/account-events';
 import { OPEN_APPEARANCE, type OpenStudio } from '@/lib/appearance-studio';
 import * as React from 'react';
@@ -365,7 +365,7 @@ export const MessageInfoDialog = onDemand(
 
 /** Watchers that show something later (a streak, a reminder): they come once the app is usable. */
 function later<P extends object>(load: () => Promise<React.ComponentType<P>>): React.FC<P> {
-  const Part = dynamic<P>(load, { ssr: false });
+  const Part = dynamic<P>(steady(load), { ssr: false });
   return function Later(props: P) {
     const [on, setOn] = React.useState(false);
     React.useEffect(() => whenIdle(() => setOn(true)), []);
@@ -384,7 +384,7 @@ export const MeetingReminderToast = later(() =>
 
 type StudioHostProps = Omit<React.ComponentProps<typeof AppearanceStudio>, 'first'>;
 const AppearanceStudio = dynamic(
-  () => import('./appearance-studio').then((m) => m.AppearanceStudioHost),
+  steady(() => import('./appearance-studio').then((m) => m.AppearanceStudioHost)),
   { ssr: false },
 );
 /** Waits for the first `openAppearanceStudio()`, then loads the studio and hands it over. */
@@ -394,7 +394,10 @@ export function AppearanceStudioHost(props: StudioHostProps) {
   return first ? <AppearanceStudio {...props} first={first} /> : null;
 }
 
-const CallScreens = dynamic(() => import('./call-layer').then((m) => m.CallLayer), { ssr: false });
+const CallScreens = dynamic(
+  steady(() => import('./call-layer').then((m) => m.CallLayer)),
+  { ssr: false },
+);
 /**
  * The call screens come at the first sign of a call. In the full app they are fetched once the
  * app is usable, so ringing never waits for them; a panel has no calls and never fetches them.
@@ -437,7 +440,7 @@ export function useWarmSections() {
 }
 
 const HelpDialog = dynamic(
-  () => import('../shortcuts/shortcut-help').then((m) => m.ShortcutHelpDialog),
+  steady(() => import('../shortcuts/shortcut-help').then((m) => m.ShortcutHelpDialog)),
   { ssr: false },
 );
 export function ShortcutHelpDialog(props: { onOpenSettings: () => void }) {

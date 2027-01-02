@@ -216,6 +216,24 @@ test('the one who asked was without a connection when the yes came', async ({
   await close([a, b]);
 });
 
+test('a connection lost while the app is still loading its parts breaks nothing', async ({
+  browser,
+  isMobile,
+}) => {
+  const a = await person(browser, 'Ana', isMobile);
+  await games(a);
+  await a.context().setOffline(true);
+  await a.waitForTimeout(8_000); // the later parts are asked for now, and can't come
+  await expect(a.getByText('SampConnect hit a problem')).toHaveCount(0);
+  await expect(a.getByTestId('find-opponent')).toBeVisible();
+  await a.context().setOffline(false);
+  // The search is one of those parts: it came by itself, without a reload.
+  await a.getByTestId('find-opponent-game').click();
+  await a.getByTestId('pick-tictactoe').click();
+  await expect(a.getByTestId('match-searching')).toBeVisible();
+  await close([a]);
+});
+
 test('one who never comes: no match, and a way on', async ({ browser, isMobile }) => {
   const [a, b] = await two(browser, isMobile);
   await challenge(a, b);

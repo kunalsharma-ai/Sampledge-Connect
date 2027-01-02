@@ -1,11 +1,14 @@
 'use client';
 import * as React from 'react';
 import dynamic from 'next/dynamic';
-import { whenIdle } from '@/lib/on-demand';
+import { steady, whenIdle } from '@/lib/on-demand';
 import { dropKeptRoom, keptRoom } from '@/lib/room-link';
 import { FinderContext, openMatchRoom, type Finder, type MatchProps } from './finder-context';
 
-const MatchEngine = dynamic(() => import('./finder').then((m) => m.MatchEngine), { ssr: false });
+const MatchEngine = dynamic(
+  steady(() => import('./finder').then((m) => m.MatchEngine)),
+  { ssr: false },
+);
 
 /**
  * Find an Opponent around the whole app. The search and every game's rules load with Games or
