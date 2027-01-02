@@ -55,7 +55,7 @@ pages (`/login`, `/register`, `/signup`, `/forgot-password`, `/reset-password`).
   version. A section alternates between the two. The app's palettes do not restyle the website;
   people see them in "Make it yours" on `/features`.
 - **It looks like a chat.** Headings are message bubbles (`.sc-say`, `.is-own` for the answer from
-  the other side), `.sc-wall` lays the chat wallpaper (`/site/chat-wallpaper.svg`) under a section,
+  the other side), `.sc-wall` lays the chat wallpaper (`public/site/chat-wallpaper.svg`, kept in `site.css` as `--wallpaper`) under a section,
   and the steps of a page are messages that arrive beside the phone.
 - **Letters follow the subject**: Fredoka for headings, DM Sans for text, Righteous for games,
   Caveat for the notebook. All are files in `public/fonts/studio/`.

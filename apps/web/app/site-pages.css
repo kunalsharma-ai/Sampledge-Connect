@@ -267,7 +267,7 @@
   position: absolute;
   inset: 0;
   background: var(--p-ink);
-  mask: url('/site/chat-wallpaper.svg') 0 0 / 420px;
+  mask: var(--wallpaper) 0 0 / 420px;
   opacity: 0.09;
 }
 .sc-open__in {

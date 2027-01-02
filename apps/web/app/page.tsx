@@ -8,7 +8,7 @@ import './site.css';
 export const generateMetadata = pageMetadata('/');
 
 export default function Page() {
-  for (const f of ['outfit-700', 'dm-sans-400'])
+  for (const f of ['fredoka-600', 'dm-sans-400'])
     preload(`/fonts/studio/${f}.woff2`, {
       as: 'font',
       type: 'font/woff2',

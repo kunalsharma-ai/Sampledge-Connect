@@ -51,7 +51,7 @@
   display: none;
 }
 .au__screen {
-  width: min(100%, 76svh);
+  width: min(100%, 66svh);
 }
 .au ul {
   display: flex;
