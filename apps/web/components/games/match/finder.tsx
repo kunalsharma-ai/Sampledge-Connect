@@ -32,6 +32,7 @@ import { rankStep } from '@/lib/player-ranks';
 import { useEngine, useEngineChange } from '@/lib/engine';
 import { useAuth } from '@/lib/auth';
 import { useGamesApi } from '@/lib/games-hub';
+import { steady } from '@/lib/on-demand';
 import { cleanCode } from '@/lib/room-link';
 import { useClock } from './clock';
 import { useMatchRing } from './ring';
@@ -48,19 +49,40 @@ import {
 
 export { openMatchRoom, useFinder, useSoloPresence, type Section } from './finder-context';
 
-const GamingProfileDialog = dynamic(() => import('./profile').then((m) => m.GamingProfileDialog), {
-  ssr: false,
-});
-const WatchDialog = dynamic(() => import('./watch').then((m) => m.WatchDialog), { ssr: false });
-const AskedCard = dynamic(() => import('./online').then((m) => m.AskedCard), { ssr: false });
-const ChallengeCard = dynamic(() => import('./online').then((m) => m.ChallengeCard), {
-  ssr: false,
-});
-const FreePlayers = dynamic(() => import('./online').then((m) => m.FreePlayers), { ssr: false });
-const PartyCallCard = dynamic(() => import('./party').then((m) => m.PartyCallCard), { ssr: false });
-const PartyInviteCard = dynamic(() => import('./party').then((m) => m.PartyInviteCard), {
-  ssr: false,
-});
+const GamingProfileDialog = dynamic(
+  steady(() => import('./profile').then((m) => m.GamingProfileDialog)),
+  {
+    ssr: false,
+  },
+);
+const WatchDialog = dynamic(
+  steady(() => import('./watch').then((m) => m.WatchDialog)),
+  { ssr: false },
+);
+const AskedCard = dynamic(
+  steady(() => import('./online').then((m) => m.AskedCard)),
+  { ssr: false },
+);
+const ChallengeCard = dynamic(
+  steady(() => import('./online').then((m) => m.ChallengeCard)),
+  {
+    ssr: false,
+  },
+);
+const FreePlayers = dynamic(
+  steady(() => import('./online').then((m) => m.FreePlayers)),
+  { ssr: false },
+);
+const PartyCallCard = dynamic(
+  steady(() => import('./party').then((m) => m.PartyCallCard)),
+  { ssr: false },
+);
+const PartyInviteCard = dynamic(
+  steady(() => import('./party').then((m) => m.PartyInviteCard)),
+  {
+    ssr: false,
+  },
+);
 
 /** How often a screen of Games or Brain Arena says somebody is here. */
 const PING_MS = 30_000;

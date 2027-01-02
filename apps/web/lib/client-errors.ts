@@ -59,8 +59,9 @@ export function isStaleBuildError(e: unknown): boolean {
   return /ChunkLoadError|Loading chunk|Failed to fetch dynamically imported module/i.test(m);
 }
 
-/** Reloads once to pick up the new version; false when it already tried in this tab. */
+/** Reloads once to pick up the new version; false without a connection or when it already tried. */
 export function reloadForNewVersion(): boolean {
+  if (!navigator.onLine) return false;
   try {
     const at = Number(sessionStorage.getItem('sc.reloadedForVersion') ?? 0);
     if (Date.now() - at < 60_000) return false;
