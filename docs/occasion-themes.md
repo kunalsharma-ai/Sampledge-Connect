@@ -3,7 +3,8 @@
 ## Occasion themes
 
 A light festive look that starts by itself around a festival or national day: a thin garland on the
-top edge, a soft glow and a few slow pieces (snow, diyas, kites, petals, lanterns, fireworks...).
+top edge, a soft glow and a few slow pieces (snow, diyas, kites, petals, lanterns, fireworks...). On the phone the
+flying pieces show on Home only, so they never cross the words of another screen.
 There are 23 occasions in `packages/contracts/src/seasons.ts`; the drawings are small SVG shapes in
 `packages/design-tokens/src/season-art.ts`, shared by web, desktop and phone. No image downloads.
 

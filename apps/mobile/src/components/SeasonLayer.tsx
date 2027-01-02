@@ -228,7 +228,8 @@ export function SeasonLayer() {
     >
       <SeasonScene
         season={active.season}
-        motion={reducedMotion ? 'off' : prefs.motion}
+        // The flying pieces stay on Home; elsewhere they would cross the words people read.
+        motion={reducedMotion ? 'off' : path === '/' ? prefs.motion : 'calm'}
         width={width}
         height={height}
         top={Math.max(0, insets.top - 6)}

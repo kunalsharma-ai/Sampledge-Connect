@@ -33,6 +33,7 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { BackToConnect } from '../../ui/AppHeader';
 import { withSection } from '../../ui/section';
 import { EmptyIcon } from '../../components/AnimatedLogo';
+import { HeroStats } from '../../components/home/HeroCard';
 
 /** The other Business sections, by name: one row that scrolls, however many there are. */
 const SECTIONS = [
@@ -203,10 +204,12 @@ function Pipeline() {
       }
     >
       {p.data ? (
-        <View style={{ flexDirection: 'row', gap: space.sm }}>
-          <Stat label="Open pipeline" value={dealTotals(p.data.openTotal)} />
-          <Stat label="Won this month" value={dealTotals(p.data.wonThisMonth)} />
-        </View>
+        <HeroStats
+          stats={[
+            { label: 'Open pipeline', value: dealTotals(p.data.openTotal) },
+            { label: 'Won this month', value: dealTotals(p.data.wonThisMonth) },
+          ]}
+        />
       ) : null}
       <View style={{ alignSelf: 'flex-start' }}>
         <Pill label="Only my deals" on={mine} onPress={() => setMine(!mine)} />
@@ -274,30 +277,6 @@ function Pipeline() {
         ))
       )}
     </ScrollView>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  const { theme } = useTheme();
-  const c = theme.colors;
-  return (
-    <View
-      style={{
-        flex: 1,
-        borderRadius: radius.lg,
-        padding: space.md,
-        backgroundColor: alpha('#0F766E', 0.1),
-        borderWidth: 1,
-        borderColor: alpha('#0F766E', 0.25),
-      }}
-    >
-      <Text variant="meta" tone="muted">
-        {label}
-      </Text>
-      <Text variant="heading" style={{ color: c.text }} numberOfLines={1} adjustsFontSizeToFit>
-        {value}
-      </Text>
-    </View>
   );
 }
 

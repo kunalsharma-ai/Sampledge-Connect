@@ -34,7 +34,7 @@ import { NoiseLevelPicker } from './NoiseCancellation';
 
 const WHITE = '#FFFFFF';
 const MUTED = 'rgba(255,255,255,0.65)';
-const MY_COLORS = ['#0f766e', '#134e4a'] as const;
+const MY_COLORS = ['#05784e', '#025032'] as const;
 
 type Filter = 'all' | 'favourites' | 'recent' | 'mine' | VoiceGroupId;
 /** The longest "hear it" clip (a voice with echo), plus loading. */
@@ -186,7 +186,7 @@ export function VoiceEffectsPanel({ onClose }: { onClose: () => void }) {
   return (
     <View style={styles.panel} accessibilityLabel="Voice effects" testID="voice-effects-panel">
       <View style={styles.row}>
-        <Ionicons name="pulse" size={20} color="#C4B5FD" />
+        <Ionicons name="pulse" size={20} color="#FEBD56" />
         <View style={{ flex: 1 }}>
           <Text variant="label" style={{ color: WHITE }}>
             Voice effects
@@ -212,7 +212,7 @@ export function VoiceEffectsPanel({ onClose }: { onClose: () => void }) {
         <Text variant="meta" style={{ color: WHITE, marginBottom: space.xs }}>
           Noise cancellation
         </Text>
-        <NoiseLevelPicker dark accent="#7C3AED" onAccent={WHITE} muted={MUTED} />
+        <NoiseLevelPicker dark accent="#A74F21" onAccent={WHITE} muted={MUTED} />
       </View>
 
       {!available || state.error ? (
@@ -269,7 +269,7 @@ export function VoiceEffectsPanel({ onClose }: { onClose: () => void }) {
             accessibilityState={{ selected: filter === k }}
             style={[styles.filter, filter === k && { backgroundColor: WHITE }]}
           >
-            <Text variant="meta" style={{ color: filter === k ? '#111827' : WHITE }}>
+            <Text variant="meta" style={{ color: filter === k ? '#0F1D17' : WHITE }}>
               {label}
             </Text>
           </Pressable>
@@ -347,7 +347,7 @@ export function VoiceEffectsPanel({ onClose }: { onClose: () => void }) {
                     <Ionicons
                       name={clips.playing === c.id ? 'stop' : 'play'}
                       size={14}
-                      color="#111827"
+                      color="#0F1D17"
                     />
                   </Pressable>
                 )}
@@ -431,7 +431,7 @@ export function VoiceEffectsPanel({ onClose }: { onClose: () => void }) {
                 <Pressable
                   onPress={() => naming.trim() && saveMine(naming)}
                   accessibilityRole="button"
-                  style={[styles.chipBtn, { backgroundColor: '#7C3AED' }]}
+                  style={[styles.chipBtn, { backgroundColor: '#A74F21' }]}
                 >
                   <Text variant="meta" style={{ color: WHITE, fontWeight: '700' }}>
                     Save

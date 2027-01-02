@@ -142,7 +142,7 @@ export function ControlPopover({
           aria-label={label}
           data-testid={testId}
           style={{ width: `min(${width}px, calc(100vw - 2rem))` }}
-          className="absolute bottom-14 left-1/2 z-30 max-h-[min(560px,calc(100vh-8rem))] -translate-x-1/2 overflow-y-auto rounded-2xl border border-white/15 bg-[#0d1424]/95 p-3 text-left text-white shadow-2xl backdrop-blur"
+          className="absolute bottom-14 left-1/2 z-30 max-h-[min(560px,calc(100vh-8rem))] -translate-x-1/2 overflow-y-auto rounded-2xl border border-white/15 bg-[#0b1913]/95 p-3 text-left text-white shadow-2xl backdrop-blur"
         >
           {children(() => setOpen(false))}
         </div>
@@ -341,7 +341,7 @@ export function PeoplePanel({
   const ringing = call.participants.filter((p) => p.state === 'ringing' && !present.has(p.userId));
   return (
     <aside
-      className="flex h-full w-full flex-col rounded-xl border border-white/10 bg-[#0b1220]/95 sm:w-80"
+      className="flex h-full w-full flex-col rounded-xl border border-white/10 bg-[#0a1711]/95 sm:w-80"
       aria-label="People in the call"
       data-testid="call-people"
     >
@@ -759,7 +759,7 @@ function PhoneKey({
           danger
             ? 'bg-danger text-white shadow-[0_10px_30px_-8px_rgba(239,68,68,0.8)]'
             : on
-              ? 'bg-white text-[#0b1220]'
+              ? 'bg-white text-[#0a1711]'
               : 'bg-white/12 text-white backdrop-blur hover:bg-white/20',
         )}
       >
@@ -846,7 +846,7 @@ function VoiceAvatar({
       ) : null}
       {fx ? (
         <span
-          className="absolute -bottom-2 left-1/2 flex max-w-[140%] -translate-x-1/2 items-center gap-1 truncate whitespace-nowrap rounded-full bg-[#7c3aed] px-2 py-0.5 text-[10px] font-bold text-white"
+          className="absolute -bottom-2 left-1/2 flex max-w-[140%] -translate-x-1/2 items-center gap-1 truncate whitespace-nowrap rounded-full bg-[#a74f21] px-2 py-0.5 text-[10px] font-bold text-white"
           title={`Voice effect: ${fx}`}
           data-testid="voice-fx-tag"
         >
@@ -1092,7 +1092,7 @@ export function VoiceCallStage({
         </div>
         {panel === 'add' ? (
           <div className="absolute inset-3 z-30 sm:static sm:inset-auto sm:w-80">
-            <div className="h-full rounded-xl border border-white/10 bg-[#0b1220]/95 p-3">
+            <div className="h-full rounded-xl border border-white/10 bg-[#0a1711]/95 p-3">
               <AddPeoplePanel
                 call={call}
                 directory={directory}
@@ -1197,7 +1197,7 @@ export function VoiceCallStage({
             <ControlPopover
               label="Voice effects"
               on={voiceEffectActive(myVoice)}
-              icon={<AudioLines className={cn(voiceEffectActive(myVoice) && 'text-[#c4b5fd]')} />}
+              icon={<AudioLines className={cn(voiceEffectActive(myVoice) && 'text-[#febd56]')} />}
               width={400}
               testId="voice-effects"
             >

@@ -1,22 +1,22 @@
 @layer components {
   /*
  * Jobs (docs/jobs.md), in the look of the rest of SampConnect: white cards on a soft wash, one coloured
- * strip per card, small icons. Finding a job is blue to teal like the section's icon, hiring is violet.
+ * strip per card, small icons. Finding a job is green like the logo, hiring is orange.
  * A category has its own two colours, dark enough for white words on both ends. Only transform and
  * opacity move, for a quarter of a second, and nothing under reduced motion. Sizes follow the section
  * (`@container jb`), not the window.
  */
   :root,
   .jb {
-    --jm: #1d4ed8;
-    --jm2: #0a7f9e;
+    --jm: #0b7a54;
+    --jm2: #0b7f74;
     /* Readable on light and dark themes. */
     --jm-ink: color-mix(in srgb, var(--jm) 62%, var(--sc-color-text));
     --jb-ease: cubic-bezier(0.2, 0, 0, 1);
   }
   .jb[data-side='hire'] {
-    --jm: #6428c8;
-    --jm2: #a21caf;
+    --jm: #a8480a;
+    --jm2: #b45309;
     --jm-ink: color-mix(in srgb, var(--jm) 62%, var(--sc-color-text));
   }
   .jb-room {

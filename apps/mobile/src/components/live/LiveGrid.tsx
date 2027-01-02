@@ -136,7 +136,7 @@ function Face({
         <CallVideo video={media.camera} mirror={mirror} fit={whole ? 'contain' : 'cover'} />
       ) : (
         <LinearGradient
-          colors={['#2a0f3d', '#0b1020']}
+          colors={['#00271a', '#071610']}
           style={[StyleSheet.absoluteFill, styles.middle]}
         >
           <CameraOffAvatar
@@ -169,7 +169,7 @@ const styles = StyleSheet.create({
   wide: { position: 'absolute', left: 0, right: 0, aspectRatio: 16 / 9, maxHeight: '60%' },
   area: { ...StyleSheet.absoluteFill, gap: 6, paddingHorizontal: 6, paddingBottom: 300 },
   row: { flex: 1, flexDirection: 'row', gap: 6 },
-  tile: { flex: 1, borderRadius: radius.md, overflow: 'hidden', backgroundColor: '#0b1020' },
+  tile: { flex: 1, borderRadius: radius.md, overflow: 'hidden', backgroundColor: '#071610' },
   middle: { alignItems: 'center', justifyContent: 'center', gap: 8 },
   name: {
     position: 'absolute',

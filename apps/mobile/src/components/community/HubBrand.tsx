@@ -56,7 +56,7 @@ export function HubBrandPage({ home }: { home: HubHome }) {
                   accessibilityIgnoresInvertColors
                 />
               ) : (
-                <Ionicons name="business" size={32} color="#312E81" />
+                <Ionicons name="business" size={32} color="#1D4737" />
               )}
             </View>
             <View style={{ flexDirection: 'row', gap: space.sm, paddingTop: space.md }}>
@@ -234,7 +234,7 @@ export function HubHero({ home, onPage }: { home: HubHome; onPage: () => void })
         {page ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
             <Pressable onPress={onPage} accessibilityRole="button" style={styles.page}>
-              <Text variant="label" style={{ color: '#1E1B4B', fontWeight: weights.semibold }}>
+              <Text variant="label" style={{ color: '#002D1E', fontWeight: weights.semibold }}>
                 Company page
               </Text>
             </Pressable>

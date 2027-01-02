@@ -408,7 +408,7 @@ export const QR_TEMPLATES: QrTemplate[] = [
   }),
 ];
 
-export const DEFAULT_QR_DESIGN: QrDesign = QR_TEMPLATES[0]!.design;
+export const DEFAULT_QR_DESIGN: QrDesign = QR_TEMPLATES.find((x) => x.id === 'boardroom')!.design;
 
 export function qrTemplate(id: string): QrTemplate | undefined {
   return QR_TEMPLATES.find((x) => x.id === id);

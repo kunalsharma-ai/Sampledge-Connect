@@ -3,31 +3,31 @@
    moves by transform or opacity only and rests out of sight; reduced motion is handled globally,
    so every element also looks right standing still. */
 .sc-mind {
-  --ink: #1e1b4b;
-  --soft: #43407a;
-  --line: rgb(99 102 241 / 0.32);
-  --node: #6366f1;
+  --ink: #002d1e;
+  --soft: #3b5a4b;
+  --line: rgb(24 144 96 / 0.32);
+  --node: #189060;
   --glass: rgb(255 255 255 / 0.78);
   --rim: rgb(255 255 255 / 0.95);
-  --step: rgb(99 102 241 / 0.18);
+  --step: rgb(24 144 96 / 0.18);
   --ahead: #9d174d;
   color: var(--ink);
-  background: linear-gradient(115deg, #cffafe, #e0e7ff 38%, #f5d0fe 74%, #fed7aa);
+  background: linear-gradient(115deg, #ddf8ea, #d4f0e1 38%, #fed8a3 74%, #fed7aa);
   box-shadow:
     inset 0 0 0 1.5px rgb(255 255 255 / 0.85),
-    0 18px 40px -20px rgb(99 102 241 / 0.6);
+    0 18px 40px -20px rgb(24 144 96 / 0.6);
 }
 [data-mode='dark'] .sc-mind {
   --ink: #fff;
-  --soft: #cdd5ff;
-  --line: rgb(165 180 252 / 0.28);
-  --node: #a5f3fc;
-  --glass: rgb(9 12 48 / 0.62);
-  --rim: rgb(199 210 254 / 0.25);
-  --step: rgb(199 210 254 / 0.18);
-  --ahead: #fbcfe8;
-  background: linear-gradient(115deg, #083344, #1e1b4b 42%, #4a044e);
-  box-shadow: inset 0 0 0 1.5px rgb(165 180 252 / 0.3);
+  --soft: #b6e4cc;
+  --line: rgb(130 203 167 / 0.28);
+  --node: #d0ebdd;
+  --glass: rgb(0 25 15 / 0.62);
+  --rim: rgb(176 226 200 / 0.25);
+  --step: rgb(176 226 200 / 0.18);
+  --ahead: #fed79f;
+  background: linear-gradient(115deg, #1b352b, #002d1e 42%, #093627);
+  box-shadow: inset 0 0 0 1.5px rgb(130 203 167 / 0.3);
 }
 .sc-mind-soft {
   color: var(--soft);
@@ -39,7 +39,7 @@
   background: var(--glass);
   box-shadow:
     inset 0 0 0 1px var(--rim),
-    0 8px 20px -14px rgb(49 46 129 / 0.55);
+    0 8px 20px -14px rgb(29 71 55 / 0.55);
 }
 button.sc-mind-glass:focus-visible {
   outline: 2px solid var(--ink);
@@ -81,13 +81,13 @@ button.sc-mind-glass:focus-visible {
 .sc-mind-glow[data-n='1'] {
   left: -9rem;
   top: -8rem;
-  background: radial-gradient(closest-side, rgb(34 211 238 / 0.5), transparent);
+  background: radial-gradient(closest-side, rgb(253 201 67 / 0.5), transparent);
   animation: sc-gamer-drift 12s ease-in-out infinite alternate;
 }
 .sc-mind-glow[data-n='2'] {
   left: 38%;
   bottom: -14rem;
-  background: radial-gradient(closest-side, rgb(167 139 250 / 0.55), transparent);
+  background: radial-gradient(closest-side, rgb(254 189 86 / 0.55), transparent);
   animation: sc-gamer-drift 16s -5s ease-in-out infinite alternate-reverse;
 }
 .sc-mind-glow[data-n='3'] {
@@ -169,7 +169,7 @@ button.sc-mind-glass:focus-visible {
   border-radius: 50%;
   background: radial-gradient(
     closest-side,
-    color-mix(in srgb, var(--rank-a, #6366f1) 80%, #fff),
+    color-mix(in srgb, var(--rank-a, #189060) 80%, #fff),
     transparent
   );
   animation: sc-gamer-breathe 4s ease-in-out infinite;
@@ -189,7 +189,7 @@ button.sc-mind-glass:focus-visible {
 }
 .sc-mind-orbit[data-n='1'] {
   --lean: 0deg;
-  --tone: #0891b2;
+  --tone: #249867;
 }
 .sc-mind-orbit[data-n='2'] {
   --lean: 60deg;
@@ -236,7 +236,7 @@ button.sc-mind-glass:focus-visible {
   inset: 0 auto 0 0;
   width: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #06b6d4, #6366f1, #ec4899);
+  background: linear-gradient(90deg, #fdc943, #189060, #ec4899);
   background-size: 1000% 100%;
   background-position: calc(var(--i) * 11.11%) 0;
   transform-origin: left;
@@ -270,7 +270,7 @@ button.sc-mind-glass:focus-visible {
   position: absolute;
   width: 160%;
   aspect-ratio: 1;
-  background: conic-gradient(#06b6d4, #6366f1, #ec4899, #f59e0b, #06b6d4);
+  background: conic-gradient(#fdc943, #189060, #ec4899, #f59e0b, #fdc943);
   animation: sc-gamer-turn 5s linear infinite;
 }
 .sc-mind-face > span {
@@ -290,8 +290,8 @@ button.sc-mind-glass:focus-visible {
 
 /* ---------- the numbers ---------- */
 .sc-mind-tile {
-  --a: #22d3ee;
-  --b: #0e7490;
+  --a: #fdc943;
+  --b: #0c7b50;
   position: relative;
   overflow: hidden;
   background: var(--glass);
@@ -333,8 +333,8 @@ button.sc-mind-glass:focus-visible {
   --b: #b45309;
 }
 .sc-mind-tile[data-kind='achievements'] {
-  --a: #e879f9;
-  --b: #a21caf;
+  --a: #febd56;
+  --b: #a04819;
 }
 /* The icon stands in a crystal of six sides. */
 .sc-mind-icon {
@@ -352,7 +352,7 @@ button.sc-mind-glass:focus-visible {
   height: 1.25rem;
 }
 .sc-mind-fact {
-  --tone: #2563eb;
+  --tone: #068456;
 }
 .sc-mind-fact + .sc-mind-fact {
   border-inline-start: 1px solid var(--line);
@@ -381,10 +381,10 @@ button.sc-mind-glass:focus-visible {
 
 /* While it loads. */
 .sc-mind-wait {
-  background: linear-gradient(115deg, #cffafe, #e0e7ff 38%, #f5d0fe 74%, #fed7aa);
+  background: linear-gradient(115deg, #ddf8ea, #d4f0e1 38%, #fed8a3 74%, #fed7aa);
 }
 [data-mode='dark'] .sc-mind-wait {
-  background: linear-gradient(115deg, #083344, #1e1b4b 42%, #4a044e);
+  background: linear-gradient(115deg, #1b352b, #002d1e 42%, #093627);
 }
 
 @keyframes sc-mind-blink {

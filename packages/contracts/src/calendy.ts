@@ -21,14 +21,14 @@ import {
  */
 
 export const CALENDY_TYPES = [
-  { id: 'meeting', label: 'Meeting', emoji: '🤝', color: '#2563EB' },
-  { id: 'appointment', label: 'Appointment', emoji: '🩺', color: '#0891B2' },
+  { id: 'meeting', label: 'Meeting', emoji: '🤝', color: '#0B7A54' },
+  { id: 'appointment', label: 'Appointment', emoji: '🩺', color: '#0D9488' },
   { id: 'birthday', label: 'Birthday', emoji: '🎂', color: '#DB2777' },
   { id: 'anniversary', label: 'Anniversary', emoji: '💞', color: '#E11D48' },
   { id: 'deadline', label: 'Deadline', emoji: '⏰', color: '#DC2626' },
   { id: 'personal', label: 'Personal', emoji: '🌿', color: '#059669' },
   { id: 'occasion', label: 'Special occasion', emoji: '🎉', color: '#D97706' },
-  { id: 'reminder', label: 'Reminder', emoji: '🔔', color: '#7C3AED' },
+  { id: 'reminder', label: 'Reminder', emoji: '🔔', color: '#A16207' },
   { id: 'custom', label: 'Something else', emoji: '📌', color: '#475569' },
 ] as const;
 export type CalendyType = (typeof CALENDY_TYPES)[number]['id'];

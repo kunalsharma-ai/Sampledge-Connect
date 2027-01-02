@@ -239,7 +239,7 @@ export function BirthdayBadge({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-pink-500 via-fuchsia-500 to-amber-400 px-2 py-0.5 text-meta font-semibold text-white shadow-sm',
+        'inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-rose-500 via-rose-500 to-amber-400 px-2 py-0.5 text-meta font-semibold text-white shadow-sm',
         className,
       )}
     >

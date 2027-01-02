@@ -114,7 +114,7 @@ const STATE: Record<JobInterview['state'], [string, string]> = {
   asked: ['Waiting for an answer', '#a16207'],
   accepted: ['Accepted', '#047857'],
   declined: ['Declined', '#b3173a'],
-  other_time: ['Asks for another time', '#7c3aed'],
+  other_time: ['Asks for another time', '#b45309'],
   cancelled: ['Cancelled', '#526077'],
 };
 export const whenText = (iso: string) =>

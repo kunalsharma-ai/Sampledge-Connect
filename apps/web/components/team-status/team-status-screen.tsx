@@ -50,6 +50,7 @@ import { FeatureHelp } from '../feature-help';
 import { OnlineAlertSettings } from './online-alert-settings';
 import { useProfileViewer } from '../profile/profile-viewer';
 import { useCallChoices } from '@/lib/features';
+import { HeroLife } from '@/components/section/hero-life';
 
 /** Re-render every 30 s so "last seen 5 min ago" stays true. */
 function useTick(ms = 30_000) {
@@ -81,8 +82,8 @@ const TILES: {
     id: 'in_call',
     label: 'In a call',
     icon: PhoneCall,
-    from: '#6D28D9',
-    to: '#A855F7',
+    from: '#97400D',
+    to: '#C4693D',
     count: (c) => c.byBucket.in_call,
   },
   {
@@ -105,16 +106,16 @@ const TILES: {
     id: 'offline',
     label: 'Offline',
     icon: WifiOff,
-    from: '#475569',
-    to: '#94A3B8',
+    from: '#48604F',
+    to: '#8FA99B',
     count: (c) => c.byBucket.offline + c.byBucket.hidden,
   },
   {
     id: 'today',
     label: 'Signed in today',
     icon: LogIn,
-    from: '#0369A1',
-    to: '#06B6D4',
+    from: '#0A744C',
+    to: '#FDC943',
     count: (c) => c.signedInToday,
   },
 ];
@@ -164,7 +165,7 @@ export function TeamStatusScreen(p: TeamStatusScreenProps) {
     <main className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0" data-testid="team-status">
       <header className="flex h-[60px] shrink-0 items-center gap-3 border-b border-border px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-400 via-teal-500 to-sky-600 text-white shadow-sm">
+          <span className="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-400 via-teal-500 to-teal-600 text-white shadow-sm">
             <Radar className="size-4" aria-hidden />
           </span>
           <h1 className="font-display text-h3 text-text">Team status</h1>
@@ -208,14 +209,11 @@ export function TeamStatusScreen(p: TeamStatusScreenProps) {
               className="relative overflow-hidden rounded-3xl p-5 text-white shadow-md"
               style={{
                 backgroundImage:
-                  'radial-gradient(120% 140% at 0% 0%, #0F766E 0%, #0B4F4A 45%, #0B1E3A 100%)',
+                  'radial-gradient(120% 140% at 0% 0%, #05784E 0%, #035033 45%, #08261B 100%)',
               }}
               data-testid="team-summary"
             >
-              <span
-                aria-hidden
-                className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full bg-emerald-400/20 blur-3xl"
-              />
+              <HeroLife />
               <div className="relative flex flex-wrap items-center gap-5">
                 <Ring pct={pct} />
                 <div className="min-w-0 flex-1">

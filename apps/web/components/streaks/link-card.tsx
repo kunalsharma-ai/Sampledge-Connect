@@ -42,7 +42,7 @@ export function AchievementLinkCard({ postId, own }: { postId: string; own: bool
         onClick={() => openAchievement(p.id)}
         className="flex w-full items-center gap-3 rounded-t-2xl p-3.5 text-left text-white"
         style={{
-          background: `linear-gradient(120deg, color-mix(in srgb, ${p.color} 45%, #1e1b4b), #1e1b4b)`,
+          background: `linear-gradient(120deg, color-mix(in srgb, ${p.color} 45%, #002d1e), #002d1e)`,
         }}
       >
         <span className="sc-badge-shine flex size-14 shrink-0 items-center justify-center rounded-full bg-white/15 text-3xl">

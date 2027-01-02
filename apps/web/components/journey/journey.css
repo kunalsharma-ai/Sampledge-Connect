@@ -103,9 +103,9 @@ button.jy-card:hover,
   border: 0;
   background: linear-gradient(
     125deg,
-    color-mix(in srgb, var(--jy-sky-a) 68%, #0b1020),
-    color-mix(in srgb, var(--jy-p) 58%, #0b1020) 50%,
-    color-mix(in srgb, var(--jy-sky-b) 60%, #0b1020)
+    color-mix(in srgb, var(--jy-sky-a) 68%, #06281c),
+    color-mix(in srgb, var(--jy-p) 58%, #06281c) 50%,
+    color-mix(in srgb, var(--jy-sky-b) 60%, #06281c)
   ) !important;
   overflow: hidden;
 }

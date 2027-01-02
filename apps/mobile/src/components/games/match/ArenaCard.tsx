@@ -114,14 +114,14 @@ export function ArenaCard({ me, rank, place, progress, standing, stats, onOpen }
   const { winRate, form } = me.games.people;
   return (
     <LinearGradient
-      colors={['#fdc943', '#febd56', '#f472b6', '#fde047']}
+      colors={['#fdc943', '#febd56', '#fb923c', '#fde047']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={styles.edge}
       testID="gaming-header"
     >
       <LinearGradient
-        colors={['#012f20', '#7f3304', '#a04819']}
+        colors={['#012f20', '#0b7a54', '#b45309']}
         locations={[0, 0.55, 1]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
@@ -175,7 +175,7 @@ export function ArenaCard({ me, rank, place, progress, standing, stats, onOpen }
           <View style={styles.face}>
             <Turning ms={6000} style={StyleSheet.absoluteFill}>
               <LinearGradient
-                colors={['#fdc943', '#febd56', '#f472b6', '#fde047']}
+                colors={['#fdc943', '#febd56', '#fb923c', '#fde047']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.ring}
@@ -261,7 +261,7 @@ export function ArenaCard({ me, rank, place, progress, standing, stats, onOpen }
             const [a, b] = TONE[x.id] ?? TONE.achievements!;
             return (
               <Enter key={x.id} i={i} testID={`gamer-${x.id}`}>
-                <LinearGradient colors={[`${b}cc`, 'rgba(15,7,45,0.65)']} style={styles.stat}>
+                <LinearGradient colors={[`${b}cc`, 'rgba(0,22,13,0.65)']} style={styles.stat}>
                   <LinearGradient
                     colors={[a, b]}
                     start={{ x: 0, y: 0 }}

@@ -408,7 +408,7 @@ function ExperienceTimeline({
               : 'Nothing added yet.'}
         </p>
       ) : (
-        <ol className="relative flex flex-col gap-5 before:absolute before:bottom-2 before:left-[21px] before:top-2 before:w-0.5 before:bg-gradient-to-b before:from-indigo-500 before:via-sky-500 before:to-amber-400">
+        <ol className="relative flex flex-col gap-5 before:absolute before:bottom-2 before:left-[21px] before:top-2 before:w-0.5 before:bg-gradient-to-b before:from-green-500 before:via-teal-500 before:to-amber-400">
           {jobs.map((e, i) => {
             const linked = projects.filter((x) => x.experienceId === e.id);
             return (
@@ -540,7 +540,7 @@ function EducationTimeline({
         <ol className="flex flex-col gap-4">
           {list.map((e) => (
             <li key={e.id} className="flex gap-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-orange-500 to-rose-600 text-white">
                 <GraduationCap className="size-5" aria-hidden />
               </span>
               <div className="min-w-0">
@@ -762,7 +762,7 @@ function ProjectCard({
           <span
             className={cn(
               'rounded-full px-2 py-0.5 text-[11px] font-semibold backdrop-blur',
-              x.status === 'ongoing' ? 'bg-sky-500/80 text-white' : 'bg-emerald-500/80 text-white',
+              x.status === 'ongoing' ? 'bg-teal-500/80 text-white' : 'bg-emerald-500/80 text-white',
             )}
           >
             {x.status === 'ongoing' ? 'Ongoing' : 'Completed'}
@@ -995,13 +995,13 @@ function Block({ title, text, tone }: { title: string; text: string; tone?: stri
 }
 
 const EVENT_TONE: Record<CareerEventKind, string> = {
-  education: 'from-violet-500 to-fuchsia-600',
+  education: 'from-orange-500 to-rose-600',
   first_job: 'from-emerald-500 to-teal-600',
-  job: 'from-sky-500 to-indigo-600',
+  job: 'from-teal-500 to-green-600',
   promotion: 'from-amber-400 to-orange-600',
-  certification: 'from-cyan-500 to-blue-600',
+  certification: 'from-lime-500 to-emerald-600',
   award: 'from-yellow-400 to-amber-600',
-  project: 'from-pink-500 to-rose-600',
+  project: 'from-rose-500 to-rose-600',
 };
 const EVENT_ICON: Record<CareerEventKind, React.ReactNode> = {
   education: <GraduationCap />,
@@ -1069,7 +1069,7 @@ function CareerTimelineView({
           ) : null}
         </p>
       ) : (
-        <ol className="relative mt-6 flex flex-col gap-4 before:absolute before:bottom-0 before:left-1/2 before:top-0 before:hidden before:w-0.5 before:-translate-x-1/2 before:bg-gradient-to-b before:from-indigo-500 before:via-sky-500 before:to-amber-400 sm:before:block">
+        <ol className="relative mt-6 flex flex-col gap-4 before:absolute before:bottom-0 before:left-1/2 before:top-0 before:hidden before:w-0.5 before:-translate-x-1/2 before:bg-gradient-to-b before:from-green-500 before:via-teal-500 before:to-amber-400 sm:before:block">
           <AnimatePresence initial={false}>
             {list.map((e, i) => (
               <motion.li
@@ -1132,7 +1132,7 @@ function Credentials({ p, onEdit }: { p: RichProfile; onEdit?: (tab?: ProfileEdi
           <ul className="flex flex-col gap-3">
             {certs.map((c) => (
               <li key={c.id} className="flex gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-lime-500 to-emerald-600 text-white">
                   <BadgeCheck className="size-5" aria-hidden />
                 </span>
                 <div className="min-w-0">

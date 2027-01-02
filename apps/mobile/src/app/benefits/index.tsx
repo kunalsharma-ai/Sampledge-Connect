@@ -290,7 +290,7 @@ function Head({
   ];
   return (
     <LinearGradient
-      colors={['#B01F98', '#6B21C8', '#2E1065']}
+      colors={['#A34B1D', '#8F3901', '#063324']}
       locations={[0, 0.42, 1]}
       start={{ x: 1, y: 0 }}
       end={{ x: 0.2, y: 1 }}
@@ -519,7 +519,7 @@ function Shop({
             key={k.kind}
             label={k.short}
             art={k.art}
-            color="#8A19B5"
+            color="#953E0B"
             onOpen={() => setFilter({ kind: k.kind, id: '', title: k.title, text: k.text })}
           />
         ))}

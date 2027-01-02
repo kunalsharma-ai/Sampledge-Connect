@@ -184,7 +184,7 @@ export function TurnBody({
   return (
     <View style={{ flex: 1 }} testID="benefit-turn">
       <LinearGradient
-        colors={['#2A0F63', '#7A1FA6', '#5B1AB0', '#1D0A47']}
+        colors={['#033122', '#8A3702', '#7C2F00', '#002317']}
         locations={[0, 0.38, 0.6, 1]}
         style={StyleSheet.absoluteFill}
       />
@@ -354,7 +354,7 @@ function Result({
         <Art art={art === 'again' ? 'luck' : art} size={168} style={{ marginTop: -56 }} />
         <Text
           style={{
-            color: '#1c1233',
+            color: '#022116',
             fontSize: 27,
             lineHeight: 31,
             fontWeight: '900',
@@ -367,7 +367,7 @@ function Result({
               : `You got ${p.label}!`
             : (p.label ?? 'Nothing this time')}
         </Text>
-        <Text style={{ color: '#564c6d', textAlign: 'center', marginVertical: 8 }}>
+        <Text style={{ color: '#6B4F3F', textAlign: 'center', marginVertical: 8 }}>
           {p.won
             ? p.points
               ? 'They are in your wallet now.'
@@ -380,9 +380,9 @@ function Result({
               key={word}
               onPress={press}
               accessibilityRole="button"
-              style={[styles.boxButton, { backgroundColor: i ? '#EFE9F8' : PINK }]}
+              style={[styles.boxButton, { backgroundColor: i ? '#F6EBD2' : PINK }]}
             >
-              <Text style={{ color: i ? '#1c1233' : '#fff', fontWeight: '800' }}>{word}</Text>
+              <Text style={{ color: i ? '#022116' : '#fff', fontWeight: '800' }}>{word}</Text>
             </Pressable>
           ))}
         </View>
@@ -604,7 +604,7 @@ const styles = StyleSheet.create({
     lineHeight: 40,
     fontWeight: '900',
     textAlign: 'center',
-    textShadowColor: '#5a0e6e',
+    textShadowColor: '#1b4535',
     textShadowOffset: { width: 0, height: 3 },
     textShadowRadius: 0,
   },

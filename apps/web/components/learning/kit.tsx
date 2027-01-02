@@ -75,7 +75,7 @@ export function KitRoot({ policy, children }: { policy: LearnPolicy; children: R
     <KitContext.Provider value={kit}>
       <div
         className="lh flex min-h-0 flex-1 flex-col"
-        style={paletteVars('ocean')}
+        style={paletteVars('mint')}
         data-lh-motion={motion}
         data-lh-ambient={policy.effects.ambient ? 'on' : 'off'}
         data-lh-tilt={policy.effects.tilt && motion === 'full' ? 'on' : 'off'}

@@ -25,7 +25,7 @@
   font-size: 2.3rem;
   font-weight: 500;
   line-height: 1;
-  color: #0f172a;
+  color: #0b1d16;
   background: linear-gradient(145deg, #fff 10%, color-mix(in srgb, var(--brain-glow) 35%, #fff));
   box-shadow:
     inset 0 2px 0 #fff,
@@ -109,9 +109,9 @@
 /* Landing hero: slow drifting glow behind the title. */
 .sc-brain-hero {
   background:
-    radial-gradient(60% 120% at 10% 0%, rgb(124 58 237 / 0.55), transparent 60%),
-    radial-gradient(50% 100% at 90% 10%, rgb(14 165 233 / 0.5), transparent 60%),
-    radial-gradient(60% 120% at 60% 120%, rgb(245 158 11 / 0.45), transparent 60%), #0b1020;
+    radial-gradient(60% 120% at 10% 0%, rgb(167 79 33 / 0.55), transparent 60%),
+    radial-gradient(50% 100% at 90% 10%, rgb(99 171 137 / 0.5), transparent 60%),
+    radial-gradient(60% 120% at 60% 120%, rgb(245 158 11 / 0.45), transparent 60%), #071610;
   background-size: 160% 160%;
   animation: sc-brain-drift 14s ease-in-out infinite alternate;
 }
@@ -168,7 +168,7 @@
   top: 0.1em;
   bottom: 0.1em;
   width: 2px;
-  background: var(--type-caret, #22d3ee);
+  background: var(--type-caret, #fdc943);
   border-radius: 2px;
   animation: sc-type-blink 1s steps(2, start) infinite;
 }
@@ -178,7 +178,7 @@
   }
 }
 .sc-type-ok {
-  color: var(--type-ok, #e2e8f0);
+  color: var(--type-ok, #ddece4);
 }
 .sc-type-bad {
   color: #f87171;
@@ -198,13 +198,13 @@
 }
 .sc-kbd-key[data-next] {
   box-shadow:
-    0 0 0 2px #22d3ee,
-    0 0 18px -2px #22d3ee;
+    0 0 0 2px #fdc943,
+    0 0 18px -2px #fdc943;
 }
 .sc-kbd-key[data-down] {
   transform: translateY(2px) scale(0.96);
-  background: #22d3ee;
-  color: #0b1020;
+  background: #fdc943;
+  color: #071610;
 }
 .sc-kbd-key[data-down='bad'] {
   background: #f87171;

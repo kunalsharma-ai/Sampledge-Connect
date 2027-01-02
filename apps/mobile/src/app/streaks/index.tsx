@@ -64,6 +64,7 @@ import {
 import { radius, space } from '../../theme/themes';
 import { useTheme } from '../../theme/ThemeProvider';
 import { withSection } from '../../ui/section';
+import { HeroLife } from '../../components/home/HeroCard';
 
 type Tab =
   | 'sphere'
@@ -218,11 +219,12 @@ function Hero({
   const pct = x && x.nextLevel ? (x.total - x.levelStart) / (x.nextLevel - x.levelStart) : 1;
   return (
     <LinearGradient
-      colors={['#f97316', '#ec4899', '#a74f21']}
+      colors={['#ea580c', '#d9480f', '#a74f21']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={styles.hero}
     >
+      <HeroLife />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Pressable
           accessibilityRole="button"
@@ -325,7 +327,7 @@ function Hero({
               { backgroundColor: tab === id ? '#fff' : 'rgba(255,255,255,0.18)' },
             ]}
           >
-            <Text variant="label" style={{ color: tab === id ? '#db2777' : '#fff' }}>
+            <Text variant="label" style={{ color: tab === id ? '#c2410c' : '#fff' }}>
               {label}
             </Text>
           </Pressable>
@@ -840,7 +842,7 @@ function Settings({
 }
 
 const styles = StyleSheet.create({
-  hero: { borderRadius: 24, padding: space.lg, gap: space.sm },
+  hero: { borderRadius: 24, overflow: 'hidden', padding: space.lg, gap: space.sm },
   tabs: { flexDirection: 'row', gap: 6, marginTop: 4 },
   tab: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   bar: { height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,.25)', overflow: 'hidden' },

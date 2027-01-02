@@ -1312,7 +1312,7 @@ function Memory({ g, canPlay, onMove }: BoardProps) {
               'flex size-[60px] items-center justify-center rounded-xl text-3xl shadow-sm transition',
               up
                 ? 'bg-surface'
-                : 'bg-gradient-to-br from-pink-500 to-amber-500 text-white hover:-translate-y-0.5 hover:shadow-md',
+                : 'bg-gradient-to-br from-rose-500 to-amber-500 text-white hover:-translate-y-0.5 hover:shadow-md',
               b.shown.includes(i) && 'ring-2 ring-danger',
             )}
             style={

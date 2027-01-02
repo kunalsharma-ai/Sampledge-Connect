@@ -32,13 +32,13 @@ export function bannerColors(seed: string): [string, string, string] {
   for (const ch of seed) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
   const palettes: [string, string, string][] = [
     ['#0f766e', '#22c55e', '#facc15'],
-    ['#4338ca', '#7c3aed', '#ec4899'],
+    ['#0b6b57', '#1fa971', '#ffcb45'],
     ['#0369a1', '#06b6d4', '#a7f3d0'],
     ['#9a3412', '#f97316', '#fde047'],
     ['#be123c', '#f43f5e', '#fb923c'],
-    ['#1e3a8a', '#3b82f6', '#22d3ee'],
+    ['#115e59', '#14b8a6', '#d9f99d'],
     ['#14532d', '#16a34a', '#bef264'],
-    ['#581c87', '#a855f7', '#f0abfc'],
+    ['#a13a08', '#f59e0b', '#fde68a'],
   ];
   return palettes[h % palettes.length]!;
 }

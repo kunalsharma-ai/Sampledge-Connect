@@ -102,7 +102,7 @@ function Badges({
 
 const PLACE = [
   ['#FACC15', '#422006'],
-  ['#CBD5E1', '#0F172A'],
+  ['#C9D8D0', '#0B1D16'],
   ['#FDBA74', '#431407'],
 ];
 

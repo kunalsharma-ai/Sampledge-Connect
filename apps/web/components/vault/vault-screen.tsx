@@ -100,9 +100,9 @@ const VIEWS: { id: VaultView; label: string; icon: LucideIcon }[] = [
   { id: 'trash', label: 'Trash', icon: Trash2 },
 ];
 const KINDS: { id: FileKind; label: string; icon: LucideIcon; tone: string }[] = [
-  { id: 'documents', label: 'Documents', icon: FileText, tone: 'from-sky-600 to-cyan-400' },
+  { id: 'documents', label: 'Documents', icon: FileText, tone: 'from-teal-600 to-lime-400' },
   { id: 'images', label: 'Pictures', icon: ImageIcon, tone: 'from-emerald-600 to-teal-400' },
-  { id: 'media', label: 'Audio & video', icon: Music, tone: 'from-violet-600 to-fuchsia-400' },
+  { id: 'media', label: 'Audio & video', icon: Music, tone: 'from-orange-600 to-rose-400' },
   { id: 'other', label: 'Other files', icon: Package, tone: 'from-amber-600 to-orange-400' },
 ];
 const EMPTY: Record<VaultView, [string, string]> = {

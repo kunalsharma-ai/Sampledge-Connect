@@ -146,7 +146,7 @@ export function KindMark({ kind }: { kind: 'official' | 'cultural' | 'observance
         'inline-block size-2.5 shrink-0',
         kind === 'official' && 'rounded-full bg-[#DC2626]',
         kind === 'cultural' && 'rounded-full border-2 border-[#EA580C]',
-        kind === 'observance' && 'rotate-45 rounded-[2px] bg-[#7C3AED]',
+        kind === 'observance' && 'rotate-45 rounded-[2px] bg-[#A16207]',
       )}
     />
   );

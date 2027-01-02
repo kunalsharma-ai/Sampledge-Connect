@@ -30,6 +30,7 @@ import {
   shortDay,
   whenText,
 } from './ui';
+import { HeroLife } from '@/components/section/hero-life';
 
 /** The person's picture with the frame they unlocked. */
 export function FramedFace({ j }: { j: Pick<Journey, 's'> }) {
@@ -110,7 +111,7 @@ export function Overview({
   );
   const card: Record<JourneyCard, { tone: string; body: React.ReactNode }> = {
     focus: {
-      tone: '#2563eb',
+      tone: '#068456',
       body: focus.length
         ? rows(focus.slice(0, 3))
         : empty(
@@ -136,7 +137,7 @@ export function Overview({
       ),
     },
     goals: {
-      tone: '#8b5cf6',
+      tone: '#bd6236',
       body: v.goals.length ? (
         <span className="flex flex-col gap-2">
           {v.goals.slice(0, 3).map((g) => (
@@ -156,7 +157,7 @@ export function Overview({
       ),
     },
     week: {
-      tone: '#2563eb',
+      tone: '#068456',
       body: (
         <>
           <span className="flex items-end justify-between gap-3">
@@ -172,7 +173,7 @@ export function Overview({
                 className="flex-1 rounded-t"
                 style={{
                   height: `${Math.max(6, d.planned ? (d.done / d.planned) * 100 : 0)}%`,
-                  background: d.done ? '#2563eb' : 'var(--sc-color-border-strong)',
+                  background: d.done ? '#068456' : 'var(--sc-color-border-strong)',
                 }}
               />
             ))}
@@ -228,10 +229,10 @@ export function Overview({
           ),
     },
     completion: {
-      tone: '#8b5cf6',
+      tone: '#bd6236',
       body: (
         <span className="flex items-center gap-4">
-          <Ring value={v.completion} size={76} color="#8b5cf6" to="#d4a017" label="Goals reached">
+          <Ring value={v.completion} size={76} color="#bd6236" to="#d4a017" label="Goals reached">
             <span className="text-label font-bold tabular-nums text-text">
               {v.completion === null ? '–' : `${v.completion}%`}
             </span>
@@ -248,7 +249,7 @@ export function Overview({
             value={s.score.total}
             size={76}
             color="#0d9488"
-            to="#0ea5e9"
+            to="#63ab89"
             label="Personal Growth Score"
           >
             <span className="text-h3 font-bold tabular-nums text-text">{s.score.total ?? '–'}</span>
@@ -291,7 +292,8 @@ export function Overview({
   return (
     <div className="flex flex-col gap-4">
       <section className="jy-card jy-hero p-5 sm:p-6" data-testid="journey-hero">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
+        <HeroLife />
+        <div className="relative flex flex-wrap items-center gap-x-5 gap-y-4">
           <FramedFace j={j} />
           <div className="min-w-0 flex-1 basis-56">
             <h1 className="font-display text-h2 font-extrabold">
@@ -332,7 +334,7 @@ export function Overview({
             </Ring>
           </div>
         </div>
-        <dl className="mt-5 grid grid-cols-3 gap-2 sm:grid-cols-6">
+        <dl className="relative mt-5 grid grid-cols-3 gap-2 sm:grid-cols-6">
           {facts.map((f) => (
             <div
               key={f.t}

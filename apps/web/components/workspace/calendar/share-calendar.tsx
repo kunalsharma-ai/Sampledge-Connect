@@ -132,7 +132,7 @@ export function PersonalLinkPanel({
 
   return (
     <section
-      className="overflow-hidden rounded-2xl border border-violet-500/30 bg-gradient-to-br from-violet-500/10 via-surface to-sky-500/5"
+      className="overflow-hidden rounded-2xl border border-orange-500/30 bg-gradient-to-br from-orange-500/10 via-surface to-teal-500/5"
       data-testid="personal-link"
     >
       <div className="space-y-4 p-4">
@@ -205,7 +205,7 @@ export function PersonalLinkPanel({
           </div>
         ) : (
           <div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2">
-            <span className="min-w-0 flex-1 truncate text-label text-violet-600 dark:text-violet-300">
+            <span className="min-w-0 flex-1 truncate text-label text-orange-600 dark:text-orange-300">
               {url}
             </span>
             <Button
@@ -278,7 +278,7 @@ export function PersonalLinkPanel({
 
         <div className="rounded-xl border border-border bg-surface p-3">
           <p className="flex items-center gap-2 text-label text-text">
-            <Signature className="size-4 text-violet-500" /> Email signature
+            <Signature className="size-4 text-orange-500" /> Email signature
           </p>
           <div
             className="mt-2 rounded-lg border border-dashed border-border bg-white p-3"

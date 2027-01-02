@@ -738,6 +738,8 @@ export const STAGE_COLORS = [
   '#ef4444',
   '#ec4899',
   '#14b8a6',
+  '#65a30d',
+  '#eab308',
 ] as const;
 
 export interface CrmStage {
@@ -753,10 +755,10 @@ export interface CrmStage {
 /** The recommended pipeline (Kunal's brief): New Lead → … → Won / Lost. Admins can change it. */
 export const DEFAULT_STAGES: Omit<CrmStage, 'id'>[] = [
   { name: 'New Lead', color: '#64748b', kind: 'open', order: 0, probability: 10 },
-  { name: 'Contacted', color: '#0ea5e9', kind: 'open', order: 1, probability: 20 },
-  { name: 'Qualified', color: '#6366f1', kind: 'open', order: 2, probability: 40 },
-  { name: 'Proposal Sent', color: '#8b5cf6', kind: 'open', order: 3, probability: 60 },
-  { name: 'Negotiation', color: '#f59e0b', kind: 'open', order: 4, probability: 80 },
+  { name: 'Contacted', color: '#14b8a6', kind: 'open', order: 1, probability: 20 },
+  { name: 'Qualified', color: '#65a30d', kind: 'open', order: 2, probability: 40 },
+  { name: 'Proposal Sent', color: '#eab308', kind: 'open', order: 3, probability: 60 },
+  { name: 'Negotiation', color: '#f97316', kind: 'open', order: 4, probability: 80 },
   { name: 'Won', color: '#10b981', kind: 'won', order: 5, probability: 100 },
   { name: 'Lost', color: '#ef4444', kind: 'lost', order: 6, probability: 0 },
 ];

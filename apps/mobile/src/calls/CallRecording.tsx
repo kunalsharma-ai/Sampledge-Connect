@@ -944,7 +944,7 @@ function Btn({
         },
       ]}
     >
-      <Text variant="label" style={{ color: primary ? '#05070D' : WHITE }}>
+      <Text variant="label" style={{ color: primary ? '#050A08' : WHITE }}>
         {label}
       </Text>
     </Pressable>
@@ -959,7 +959,7 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
       accessibilityState={{ checked: on }}
       style={[styles.chip, { backgroundColor: on ? WHITE : 'rgba(255,255,255,0.12)' }]}
     >
-      <Text variant="meta" style={{ color: on ? '#05070D' : WHITE }}>
+      <Text variant="meta" style={{ color: on ? '#050A08' : WHITE }}>
         {label}
       </Text>
     </Pressable>

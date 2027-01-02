@@ -2,8 +2,8 @@
    for less motion; what it says is always in words too. */
 .hero {
   background:
-    radial-gradient(70% 120% at 82% 40%, #12857a 0, #0a5f60 38%, transparent 70%),
-    linear-gradient(115deg, #052f36, #07474c);
+    radial-gradient(70% 120% at 82% 40%, #12857a 0, #04613e 38%, transparent 70%),
+    linear-gradient(115deg, #1a2f27, #29463a);
 }
 .dot {
   position: relative;
@@ -88,7 +88,7 @@
   }
 }
 .ring {
-  background: #c3ced1;
+  background: #c5d1c9;
 }
 .ring[data-s='available'] {
   background: conic-gradient(#12a150, #7df0ae, #12a150, #0a7a3b, #12a150);

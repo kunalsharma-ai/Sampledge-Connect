@@ -14,7 +14,7 @@ import { Text } from './Text';
 
 /** Small building blocks shared by the phone's Business screens (docs/business.md). */
 
-export const BUSINESS_GRADIENT = ['#0F766E', '#1E3A8A'] as const;
+export const BUSINESS_GRADIENT = ['#05784E', '#004E31'] as const;
 
 export function Pill({
   label,

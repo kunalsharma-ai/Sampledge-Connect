@@ -203,7 +203,7 @@ function MonthCalendar({
               className={cn(
                 'flex min-h-12 flex-col items-center rounded-lg p-0.5',
                 isToday && 'bg-accent-soft',
-                list.length && 'bg-pink-500/10',
+                list.length && 'bg-rose-500/10',
               )}
             >
               <span
@@ -451,7 +451,7 @@ export function CelebrationsScreen({
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                   <Stat
                     emoji="🎂"
-                    tone="bg-gradient-to-br from-pink-500 to-rose-500"
+                    tone="bg-gradient-to-br from-rose-500 to-rose-500"
                     value={
                       act?.daysUntilBirthday == null
                         ? '–'
@@ -469,7 +469,7 @@ export function CelebrationsScreen({
                   />
                   <Stat
                     emoji="💌"
-                    tone="bg-gradient-to-br from-fuchsia-500 to-violet-600"
+                    tone="bg-gradient-to-br from-rose-500 to-orange-600"
                     value={act?.wishesReceivedThisYear ?? 0}
                     label={`wishes received this year (${act?.wishesReceivedAllTime ?? 0} in all)`}
                   />
@@ -489,7 +489,7 @@ export function CelebrationsScreen({
                 <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
                   <div className="flex flex-col gap-4">
                     {up?.today.length ? (
-                      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-pink-500 via-fuchsia-500 to-amber-400 p-4 text-white shadow-lg">
+                      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-rose-500 via-rose-500 to-amber-400 p-4 text-white shadow-lg">
                         <h2 className="font-display text-h3">🎉 Birthdays today</h2>
                         <div className="mt-2 flex flex-wrap gap-2">
                           {up.today.map((p) => (

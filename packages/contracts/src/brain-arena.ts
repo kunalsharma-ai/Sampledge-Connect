@@ -21,7 +21,7 @@ export const BRAIN_CATEGORIES = [
     short: 'Intelligence',
     emoji: '🧠',
     tagline: 'Reasoning puzzles that stretch how you think',
-    colors: ['#6D28D9', '#DB2777'],
+    colors: ['#97400D', '#DB2777'],
     pattern: 'neurons',
   },
   {
@@ -30,7 +30,7 @@ export const BRAIN_CATEGORIES = [
     short: 'Brain training',
     emoji: '🏋️',
     tagline: 'Short daily workouts for a sharper mind',
-    colors: ['#0EA5E9', '#22C55E'],
+    colors: ['#63AB89', '#22C55E'],
     pattern: 'pulse',
   },
   {
@@ -48,7 +48,7 @@ export const BRAIN_CATEGORIES = [
     short: 'Typing',
     emoji: '⌨️',
     tagline: 'Timed tests, live keyboard and real WPM',
-    colors: ['#0F766E', '#2563EB'],
+    colors: ['#05784E', '#068456'],
     pattern: 'keys',
   },
   {
@@ -57,7 +57,7 @@ export const BRAIN_CATEGORIES = [
     short: 'Geography',
     emoji: '🌍',
     tagline: 'Outlines, capitals, maps and landmarks',
-    colors: ['#059669', '#0284C7'],
+    colors: ['#059669', '#199161'],
     pattern: 'contours',
   },
   {
@@ -66,7 +66,7 @@ export const BRAIN_CATEGORIES = [
     short: 'Flags',
     emoji: '🚩',
     tagline: 'Every national flag, matched and timed',
-    colors: ['#DC2626', '#1D4ED8'],
+    colors: ['#DC2626', '#017149'],
     pattern: 'stripes',
   },
   {
@@ -75,7 +75,7 @@ export const BRAIN_CATEGORIES = [
     short: 'Logos',
     emoji: '🏷️',
     tagline: 'Name the company behind the logo',
-    colors: ['#0F172A', '#F59E0B'],
+    colors: ['#0B1D16', '#F59E0B'],
     pattern: 'dots',
   },
   {
@@ -84,7 +84,7 @@ export const BRAIN_CATEGORIES = [
     short: 'Memory',
     emoji: '🃏',
     tagline: 'Numbers, sequences, pictures and positions',
-    colors: ['#7C3AED', '#4F46E5'],
+    colors: ['#A74F21', '#05784E'],
     pattern: 'cards',
   },
   {
@@ -93,7 +93,7 @@ export const BRAIN_CATEGORIES = [
     short: 'Attention',
     emoji: '🔎',
     tagline: 'Spot it, count it, find it, fast',
-    colors: ['#0891B2', '#14B8A6'],
+    colors: ['#249867', '#14B8A6'],
     pattern: 'radar',
   },
   {
@@ -102,7 +102,7 @@ export const BRAIN_CATEGORIES = [
     short: 'Logic',
     emoji: '🧩',
     tagline: 'Sequences, rules and deductions',
-    colors: ['#334155', '#6366F1'],
+    colors: ['#33493F', '#189060'],
     pattern: 'circuit',
   },
   {
@@ -120,7 +120,7 @@ export const BRAIN_CATEGORIES = [
     short: 'Language',
     emoji: '🔤',
     tagline: 'Words, spelling, grammar and meaning',
-    colors: ['#9333EA', '#0EA5E9'],
+    colors: ['#AD5427', '#63AB89'],
     pattern: 'letters',
   },
   {
@@ -156,7 +156,7 @@ export const BRAIN_CATEGORIES = [
     short: 'Battles',
     emoji: '⚔️',
     tagline: 'Challenge friends to live skill duels',
-    colors: ['#1E1B4B', '#C026D3'],
+    colors: ['#002D1E', '#B85E32'],
     pattern: 'versus',
   },
 ] as const;

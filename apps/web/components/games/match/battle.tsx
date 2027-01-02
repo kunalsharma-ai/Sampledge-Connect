@@ -278,7 +278,7 @@ type Act = (
 ) => Promise<RoomView | null>;
 
 const TEAM_LOOK = [
-  { ring: 'border-sky-500', soft: 'bg-sky-500/10', text: 'text-sky-700 dark:text-sky-300' },
+  { ring: 'border-teal-500', soft: 'bg-teal-500/10', text: 'text-teal-700 dark:text-teal-300' },
   {
     ring: 'border-orange-500',
     soft: 'bg-orange-500/10',
@@ -398,7 +398,7 @@ export function BattleLobby({
       >
         <span className="relative">
           <PlayerFace
-            avatar={p?.avatar ?? { emoji: '🎮', from: '#6366F1', to: '#A855F7' }}
+            avatar={p?.avatar ?? { emoji: '🎮', from: '#189060', to: '#C4693D' }}
             name={name}
             size={60}
           />
@@ -726,7 +726,7 @@ export function RouletteDialog({ section, onClose }: { section: Section; onClose
                 {p && g ? (
                   <Button
                     size="lg"
-                    className="bg-white text-[#4F46E5] hover:bg-white/90"
+                    className="bg-white text-[#05784E] hover:bg-white/90"
                     onClick={() => {
                       onClose();
                       void finder?.ask(p, g.id);
@@ -742,7 +742,7 @@ export function RouletteDialog({ section, onClose }: { section: Section; onClose
                   className={
                     p
                       ? 'border border-white/40 text-white hover:bg-white/15 hover:text-white'
-                      : 'bg-white text-[#4F46E5] hover:bg-white/90'
+                      : 'bg-white text-[#05784E] hover:bg-white/90'
                   }
                   disabled={turning || (!!spun && !free.length)}
                   onClick={spin}
@@ -767,7 +767,7 @@ export function RouletteDialog({ section, onClose }: { section: Section; onClose
               {list ? (
                 <Button
                   size="lg"
-                  className="bg-white text-[#4F46E5] hover:bg-white/90"
+                  className="bg-white text-[#05784E] hover:bg-white/90"
                   onClick={() => {
                     onClose();
                     void finder?.find({ game: null, section, roulette: true });

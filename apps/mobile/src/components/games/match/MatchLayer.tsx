@@ -43,7 +43,7 @@ import { PlayerFace, recordLine } from './PlayerFace';
 import { GamingProfileSheet } from './Profile';
 import { WatchScreen } from './Watch';
 
-export const STAGE = ['#05784E', '#A74F21', '#DB2777'] as const;
+export const STAGE = ['#05784E', '#0B7A54', '#B45309'] as const;
 
 /** Whether things may move here (the phone's "reduce motion" setting). */
 export function useMoves(): boolean {

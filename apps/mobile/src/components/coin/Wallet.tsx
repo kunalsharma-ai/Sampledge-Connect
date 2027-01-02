@@ -53,7 +53,7 @@ export function WalletBody({ wallet: w, version = 0 }: { wallet: CoinWallet; ver
   return (
     <View style={{ gap: space.md }} testID="coin-wallet">
       <LinearGradient
-        colors={['#053B3C', '#0A6A62']}
+        colors={['#213A30', '#036C45']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.head}
@@ -314,7 +314,7 @@ const styles = StyleSheet.create({
     paddingStart: 6,
     paddingEnd: 16,
     borderRadius: 20,
-    backgroundColor: '#053B3C',
+    backgroundColor: '#213A30',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.4)',
   },

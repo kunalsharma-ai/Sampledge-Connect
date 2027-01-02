@@ -35,8 +35,8 @@ export const STEP_META: Record<
   { icon: React.ComponentType<{ className?: string }>; color: string }
 > = {
   say: { icon: MessageSquareText, color: '#0f766e' },
-  ask: { icon: SquarePen, color: '#1d4ed8' },
-  check: { icon: GitBranch, color: '#7c3aed' },
+  ask: { icon: SquarePen, color: '#15803d' },
+  check: { icon: GitBranch, color: '#a16207' },
   human: { icon: Headset, color: '#c2410c' },
   end: { icon: CircleCheck, color: '#475569' },
 };

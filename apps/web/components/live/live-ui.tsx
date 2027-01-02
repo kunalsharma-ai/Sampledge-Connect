@@ -26,15 +26,15 @@ import { EmojiArt } from '../creative/emoji-art';
 import './live.css';
 
 export const CATEGORY_LOOK: Record<LiveCategory, string> = {
-  social: 'from-[#7A1FA2] to-[#E0245E]',
+  social: 'from-[#893601] to-[#E0245E]',
   entertainment: 'from-[#C2185B] to-[#FF8A5C]',
-  educational: 'from-[#1565C0] to-[#26A69A]',
-  business: 'from-[#0F3D5E] to-[#3F72AF]',
-  gaming: 'from-[#4527A0] to-[#00ACC1]',
+  educational: 'from-[#07794F] to-[#38A775]',
+  business: 'from-[#1C4334] to-[#058356]',
+  gaming: 'from-[#075235] to-[#FDC943]',
   events: 'from-[#B23A00] to-[#F9A825]',
   discussion: 'from-[#2E5E3E] to-[#7CB342]',
   interview: 'from-[#8E3B46] to-[#E07A5F]',
-  webinar: 'from-[#1A237E] to-[#5C6BC0]',
+  webinar: 'from-[#123D2D] to-[#008858]',
 };
 export const AUDIENCE_ICON: Record<LiveAudience, LucideIcon> = {
   public: Globe,
@@ -171,7 +171,7 @@ export function FloatingReactions({
 export function LiveMark({ size = 44 }: { size?: number }) {
   return (
     <span
-      className="relative grid shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#7A1FA2] via-[#E0245E] to-[#FF8A5C] text-white shadow-md"
+      className="relative grid shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#893601] via-[#E0245E] to-[#FF8A5C] text-white shadow-md"
       style={{ width: size, height: size }}
       aria-hidden
     >
@@ -202,7 +202,7 @@ export const StageButton = React.forwardRef<
       ? 'bg-[#D81B4A] text-white group-hover/stage:bg-[#B9123C]'
       : on
         ? 'bg-white/15 text-white group-hover/stage:bg-white/25'
-        : 'bg-white text-[#0b1220] group-hover/stage:bg-white/90',
+        : 'bg-white text-[#0a1711] group-hover/stage:bg-white/90',
   );
   return (
     <button

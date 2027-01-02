@@ -35,10 +35,10 @@ const TILES: {
   icon: React.ElementType;
   color: string;
 }[] = [
-  { key: 'scans', label: 'QR scans', icon: ScanLine, color: '#5B8CFF' },
-  { key: 'linkVisits', label: 'Link visits', icon: Link2, color: '#8B5CF6' },
+  { key: 'scans', label: 'QR scans', icon: ScanLine, color: '#3BA877' },
+  { key: 'linkVisits', label: 'Link visits', icon: Link2, color: '#BD6236' },
   { key: 'uniqueVisitors', label: 'Unique visitors', icon: Fingerprint, color: '#0D9488' },
-  { key: 'visits', label: 'Profile views', icon: Eye, color: '#2563EB' },
+  { key: 'visits', label: 'Profile views', icon: Eye, color: '#068456' },
   { key: 'shares', label: 'Shares', icon: Share2, color: '#DB2777' },
   { key: 'contactsSaved', label: 'Contacts saved', icon: Contact, color: '#D97706' },
 ];
@@ -92,10 +92,10 @@ function SeriesChart({ data, monthly }: { data: CardInsights['series']; monthly:
         aria-live="polite"
       >
         <span className="inline-flex items-center gap-1.5">
-          <i className="size-2.5 rounded-sm bg-[#5B8CFF]" /> Scans
+          <i className="size-2.5 rounded-sm bg-[#3BA877]" /> Scans
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <i className="size-2.5 rounded-sm bg-[#8B5CF6]" /> Link visits
+          <i className="size-2.5 rounded-sm bg-[#BD6236]" /> Link visits
         </span>
         {h ? (
           <span className="ml-auto text-text">
@@ -124,13 +124,13 @@ function SeriesChart({ data, monthly }: { data: CardInsights['series']; monthly:
                 transition={{ delay: i * 0.008, type: 'spring', stiffness: 140, damping: 22 }}
               >
                 <span
-                  className="w-full bg-[#8B5CF6] transition group-hover:brightness-110"
+                  className="w-full bg-[#BD6236] transition group-hover:brightness-110"
                   style={{ height: total ? `${(d.link / total) * 100}%` : 0 }}
                 />
                 <span
                   className={cn(
                     'w-full transition group-hover:brightness-110',
-                    total ? 'bg-[#5B8CFF]' : 'bg-border',
+                    total ? 'bg-[#3BA877]' : 'bg-border',
                   )}
                   style={{ height: total ? `${(d.scans / total) * 100}%` : '100%' }}
                 />
@@ -170,7 +170,7 @@ function Bars({
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-border/60">
                 <motion.div
-                  className="h-full rounded-full bg-[linear-gradient(90deg,#5B8CFF,#8B5CF6)]"
+                  className="h-full rounded-full bg-[linear-gradient(90deg,#3BA877,#BD6236)]"
                   initial={{ width: 0 }}
                   animate={{ width: `${(r.count / max) * 100}%` }}
                   transition={{ delay: i * 0.05 }}

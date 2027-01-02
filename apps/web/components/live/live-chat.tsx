@@ -197,7 +197,7 @@ function Words({ text, mine }: { text: string; mine: string }) {
           <b
             key={i}
             className={cn(
-              'font-semibold text-[#9CC9FF]',
+              'font-semibold text-[#8ED8B3]',
               p.handle === mine && 'rounded bg-[#F9A825] px-1 text-[#1b1200] [text-shadow:none]',
             )}
           >
@@ -299,7 +299,7 @@ export function LiveComments({
             className={cn(
               'rounded-full px-2.5 py-1 text-[12px] font-medium focus-visible:outline-2 focus-visible:outline-white',
               filter === f.id
-                ? 'bg-white/90 text-[#0b1220]'
+                ? 'bg-white/90 text-[#0a1711]'
                 : 'text-white/75 hover:bg-white/15 hover:text-white',
             )}
           >
@@ -434,7 +434,7 @@ export function LiveComments({
                   {reacting === c.commentId ? (
                     <p
                       ref={picks}
-                      className="mt-1 flex w-fit items-center gap-0.5 rounded-full bg-[#1a2238] p-1 shadow-lg ring-1 ring-white/15"
+                      className="mt-1 flex w-fit items-center gap-0.5 rounded-full bg-[#152921] p-1 shadow-lg ring-1 ring-white/15"
                       role="group"
                       aria-label="Your reaction"
                     >
@@ -532,7 +532,7 @@ export function LiveComments({
             const el = box.current;
             if (el) el.scrollTop = el.scrollHeight;
           }}
-          className="absolute bottom-2 start-1/2 -translate-x-1/2 rounded-full bg-white px-3 py-1.5 text-[12px] font-semibold text-[#0b1220] shadow-lg rtl:translate-x-1/2"
+          className="absolute bottom-2 start-1/2 -translate-x-1/2 rounded-full bg-white px-3 py-1.5 text-[12px] font-semibold text-[#0a1711] shadow-lg rtl:translate-x-1/2"
         >
           {unseen} new
         </button>
@@ -783,7 +783,7 @@ export function LiveComposer({
             type="button"
             aria-label="Remove the picture"
             onClick={() => setPicture(null)}
-            className="absolute -end-2 -top-2 rounded-full bg-white p-1 text-[#0b1220] shadow"
+            className="absolute -end-2 -top-2 rounded-full bg-white p-1 text-[#0a1711] shadow"
           >
             <X className="size-3.5" aria-hidden />
           </button>

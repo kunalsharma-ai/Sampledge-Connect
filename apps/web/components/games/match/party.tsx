@@ -458,7 +458,7 @@ function PartyRoomBar({ party: p }: { party: GamingParty }) {
       </div>
       {r.joined || (r.status === 'lobby' && !full) ? (
         <Button
-          className="bg-white text-[#4F46E5] hover:bg-white/90"
+          className="bg-white text-[#06583D] hover:bg-white/90"
           onClick={() => void (r.joined ? finder.openRoom(r.roomId, r.game) : finder.partyEnter())}
           data-testid="party-enter"
         >
@@ -650,7 +650,7 @@ export function PartyInviteCard({
       </div>
       <div className="flex flex-wrap gap-2">
         <Button
-          className="flex-1 bg-white text-[#4F46E5] hover:bg-white/90"
+          className="flex-1 bg-white text-[#06583D] hover:bg-white/90"
           disabled={busy}
           onClick={() => void answer(i, 'accept')}
           data-testid="party-accept"
@@ -701,7 +701,7 @@ export function PartyCallCard({ party: p, onLater }: { party: GamingParty; onLat
       </div>
       <div className="flex gap-2">
         <Button
-          className="flex-1 bg-white text-[#4F46E5] hover:bg-white/90"
+          className="flex-1 bg-white text-[#06583D] hover:bg-white/90"
           onClick={() => void finder?.partyEnter()}
           data-testid="party-call-join"
         >

@@ -97,7 +97,7 @@ function Globe() {
         <Defs>
           <RadialGradient id="ev-sea" cx="35%" cy="30%" r="75%">
             <Stop offset="0" stopColor="#5eead4" stopOpacity="0.55" />
-            <Stop offset="1" stopColor="#0f172a" stopOpacity="0.1" />
+            <Stop offset="1" stopColor="#0b1d16" stopOpacity="0.1" />
           </RadialGradient>
         </Defs>
         <Circle cx="110" cy="110" r="92" fill="url(#ev-sea)" stroke="#fff" strokeOpacity="0.5" />
@@ -253,7 +253,7 @@ export function Discover({
       testID="world-discover"
     >
       <LinearGradient
-        colors={['#064E3B', '#0F766E', '#1E3A8A']}
+        colors={['#064E3B', '#05784E', '#004E31']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.hero}
@@ -268,12 +268,12 @@ export function Discover({
             : 'Festivals, launches, meetups and holidays, in your own time.'}
         </Text>
         <View style={styles.search}>
-          <Ionicons name="search" size={18} color="#64748B" />
+          <Ionicons name="search" size={18} color="#5F776B" />
           <TextInput
             value={typed}
             onChangeText={setTyped}
             placeholder="Search events, cities or organizers"
-            placeholderTextColor="#64748B"
+            placeholderTextColor="#5F776B"
             accessibilityLabel="Search events"
             autoCorrect={false}
             returnKeyType="search"
@@ -287,7 +287,7 @@ export function Discover({
               accessibilityRole="button"
               accessibilityLabel="Clear the search"
             >
-              <Ionicons name="close-circle" size={18} color="#64748B" />
+              <Ionicons name="close-circle" size={18} color="#5F776B" />
             </Pressable>
           ) : null}
         </View>
@@ -622,7 +622,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     backgroundColor: '#fff',
   },
-  searchInput: { flex: 1, color: '#0F172A', fontSize: 15, paddingVertical: 11, minWidth: 0 },
+  searchInput: { flex: 1, color: '#0B1D16', fontSize: 15, paddingVertical: 11, minWidth: 0 },
   publish: {
     alignSelf: 'flex-start',
     flexDirection: 'row',

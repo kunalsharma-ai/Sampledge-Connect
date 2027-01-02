@@ -73,16 +73,16 @@ const FIGURES: {
   from: string;
   to: string;
 }[] = [
-  { id: 'messages', label: 'Messages', icon: MessagesSquare, from: '#3730A3', to: '#7C3AED' },
+  { id: 'messages', label: 'Messages', icon: MessagesSquare, from: '#005435', to: '#A74F21' },
   {
     id: 'activePeople',
     label: 'Active people',
     mine: 'Conversations you posted in',
     icon: Users,
-    from: '#075985',
-    to: '#0E7490',
+    from: '#06623F',
+    to: '#0C7B50',
   },
-  { id: 'callMinutes', label: 'Time in calls', icon: PhoneCall, from: '#6B21A8', to: '#C026D3' },
+  { id: 'callMinutes', label: 'Time in calls', icon: PhoneCall, from: '#833301', to: '#B85E32' },
   { id: 'meetings', label: 'Meetings', icon: CalendarDays, from: '#9F1239', to: '#E11D48' },
   { id: 'filesShared', label: 'Files shared', icon: FileText, from: '#7C2D12', to: '#C2410C' },
   {
@@ -96,8 +96,8 @@ const FIGURES: {
     id: 'approvalsDecided',
     label: 'Approvals decided',
     icon: Stamp,
-    from: '#134E4A',
-    to: '#0F766E',
+    from: '#025032',
+    to: '#05784E',
   },
 ];
 const figureText = (id: Figure, n: number) =>
@@ -248,8 +248,8 @@ export function AnalyticsScreen({
                 index={FIGURES.length}
                 label="Median time to decide"
                 icon={Hourglass}
-                from="#1E293B"
-                to="#475569"
+                from="#1D2E27"
+                to="#48604F"
                 now={data.totals.medianApprovalHours}
                 format={(n) => `${Math.round(n * 10) / 10} h`}
                 hint="From request to decision"
@@ -319,7 +319,7 @@ function Segmented<T extends string>({
           onClick={() => onChange(o.value)}
           className={cn(
             'rounded-lg px-3 py-1.5 text-meta font-medium transition',
-            value === o.value ? 'bg-white text-[#312E81] shadow' : 'text-white hover:bg-white/15',
+            value === o.value ? 'bg-white text-[#1D4737] shadow' : 'text-white hover:bg-white/15',
           )}
         >
           {o.label}

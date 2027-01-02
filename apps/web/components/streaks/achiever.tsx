@@ -29,6 +29,7 @@ import { ConversationPicker } from '../workspace/forward';
 import { avatarUrl } from '../workspace/helpers';
 import { CountUp, FlameBadge } from './flame';
 import { ProgressRing, RingPhoto, ago } from './sphere-ui';
+import { HeroLife } from '@/components/section/hero-life';
 
 const PERIOD = { day: 'Today', week: 'This week', month: 'This month', year: '12 months' } as const;
 const HEAT = [0, 28, 52, 76, 100];
@@ -122,18 +123,15 @@ function Head({
   onProfile?: (p: AchievementPerson) => void;
 }) {
   const s = d.stats;
-  const c = d.tier?.color ?? '#7c3aed';
+  const c = d.tier?.color ?? '#a74f21';
   return (
     <header
       className="relative overflow-hidden px-5 pb-5 pt-7 text-white sm:px-7"
       style={{
-        background: `linear-gradient(120deg, color-mix(in srgb, ${c} 55%, #1e1b4b), #1e1b4b 60%, #831843)`,
+        background: `linear-gradient(120deg, color-mix(in srgb, ${c} 55%, #002d1e), #002d1e 60%, #9A3412)`,
       }}
     >
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -right-12 -top-16 size-56 rounded-full bg-white/10 blur-2xl"
-      />
+      <HeroLife />
       <div className="relative flex flex-wrap items-center gap-4">
         <span data-no-profile>
           <RingPhoto person={d.person} days={s?.current ?? 0} status={s?.status} size="lg" />
@@ -489,7 +487,7 @@ function Compare({ userId }: { userId: string }) {
                         className={cn('block h-full rounded-full', w === 'me' && 'ms-auto')}
                         style={{
                           width: `${(r[w] / top) * 100}%`,
-                          background: w === 'me' ? '#f97316' : '#8b5cf6',
+                          background: w === 'me' ? '#f97316' : '#bd6236',
                         }}
                       />
                     </span>

@@ -17,6 +17,7 @@ import { iconInk, alpha, radius, space } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { withSection } from '../ui/section';
 import { AnimatedLogo, EmptyIcon, LogoLoader, useOwnBrand } from '../components/AnimatedLogo';
+import { HeroCard } from '../components/home/HeroCard';
 
 type Section = 'overview' | 'mine' | 'created' | 'watching' | 'approvals' | 'boards' | 'reports';
 type ApprovalTab = 'waiting' | 'requested' | 'watching' | 'decided';
@@ -325,31 +326,35 @@ export function Tasks({ mode = 'tasks' }: { mode?: 'tasks' | 'approvals' }) {
 
         {section === 'overview' ? (
           <>
-            <Glass style={[styles.hero, { borderColor: alpha(c.accent, 0.35) }]}>
-              <View style={[styles.heroIcon, { backgroundColor: alpha(c.warning, 0.16) }]}>
-                <Ionicons name="sunny" size={26} color={c.warning} />
+            <HeroCard style={styles.hero}>
+              <View style={styles.heroIcon}>
+                <Ionicons name="sunny" size={26} color="#6B3206" />
               </View>
               <View style={{ flex: 1, gap: 2 }}>
-                <Text variant="meta" tone="muted">
+                <Text variant="meta" style={{ color: 'rgba(255,255,255,0.9)' }}>
                   {new Date().toLocaleDateString([], {
                     weekday: 'long',
                     day: 'numeric',
                     month: 'long',
                   })}
                 </Text>
-                <Text variant="title">{greeting()}!</Text>
-                <Text variant="meta" tone="muted">
-                  {[
-                    overdue.length ? `${overdue.length} overdue` : null,
-                    dueToday.length ? `${dueToday.length} due today` : null,
-                    waiting.length ? `${waiting.length} waiting on you` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ') || 'You’re all caught up. Great things happen together.'}
+                <Text variant="title" style={{ color: '#FFFFFF' }}>
+                  {greeting()}!
                 </Text>
+                <View style={styles.heroSay}>
+                  <Text variant="meta" style={{ color: '#12352A' }}>
+                    {[
+                      overdue.length ? `${overdue.length} overdue` : null,
+                      dueToday.length ? `${dueToday.length} due today` : null,
+                      waiting.length ? `${waiting.length} waiting on you` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || 'You’re all caught up. Great things happen together.'}
+                  </Text>
+                </View>
               </View>
               {ownBrand ? null : <AnimatedLogo size={44} mode="celebrate" />}
-            </Glass>
+            </HeroCard>
             <View style={styles.kpis}>
               <Kpi
                 icon="list"
@@ -918,9 +923,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.md,
     padding: space.lg,
-    borderWidth: 1,
+  },
+  heroSay: {
+    alignSelf: 'flex-start',
+    marginTop: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 16,
+    borderTopLeftRadius: 5,
+    backgroundColor: '#FFFFFF',
   },
   heroIcon: {
+    backgroundColor: '#FFCB45',
     width: 48,
     height: 48,
     borderRadius: 16,

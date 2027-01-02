@@ -83,13 +83,13 @@ export function FlameBadge({
       >
         <defs>
           <linearGradient id={`${id}o`} x1="0" y1="1" x2="0" y2="0">
-            <stop offset="0" stopColor={ice ? '#2563eb' : '#f43f5e'} />
-            <stop offset="0.55" stopColor={ice ? '#0ea5e9' : '#f97316'} />
-            <stop offset="1" stopColor={ice ? '#bae6fd' : '#fbbf24'} />
+            <stop offset="0" stopColor={ice ? '#068456' : '#f43f5e'} />
+            <stop offset="0.55" stopColor={ice ? '#63ab89' : '#f97316'} />
+            <stop offset="1" stopColor={ice ? '#feda86' : '#fbbf24'} />
           </linearGradient>
           <linearGradient id={`${id}i`} x1="0" y1="1" x2="0" y2="0">
-            <stop offset="0" stopColor={ice ? '#38bdf8' : '#fb923c'} />
-            <stop offset="1" stopColor={ice ? '#f0f9ff' : '#fef08a'} />
+            <stop offset="0" stopColor={ice ? '#fdc943' : '#fb923c'} />
+            <stop offset="1" stopColor={ice ? '#edfcf4' : '#fef08a'} />
           </linearGradient>
         </defs>
         <path

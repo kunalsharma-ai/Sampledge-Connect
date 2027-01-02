@@ -151,25 +151,25 @@ export function CalendarScreen({
       label: 'Scheduled this month',
       value: stats?.total,
       icon: CalendarRange,
-      tone: 'from-indigo-500/20 to-indigo-500/5 text-indigo-500',
+      tone: 'from-green-500/20 to-green-500/5 text-green-500',
     },
     {
       label: 'Today',
       value: stats?.today,
       icon: CalendarDays,
-      tone: 'from-sky-500/20 to-sky-500/5 text-sky-500',
+      tone: 'from-teal-500/20 to-teal-500/5 text-teal-500',
     },
     {
       label: 'Upcoming',
       value: stats?.upcoming,
       icon: CalendarClock,
-      tone: 'from-violet-500/20 to-violet-500/5 text-violet-500',
+      tone: 'from-orange-500/20 to-orange-500/5 text-orange-500',
     },
     {
       label: 'Completed',
       value: stats?.completed,
       icon: CheckCircle2,
-      tone: 'from-blue-500/20 to-blue-500/5 text-blue-500',
+      tone: 'from-emerald-500/20 to-emerald-500/5 text-emerald-500',
     },
     {
       label: 'Pending confirmation',
@@ -340,7 +340,7 @@ export function CalendarScreen({
                     return (
                       <span
                         key={i}
-                        className="flex-1 rounded-t bg-gradient-to-t from-indigo-500 to-violet-400"
+                        className="flex-1 rounded-t bg-gradient-to-t from-green-500 to-orange-400"
                         style={{
                           height: `${Math.max(4, (n / maxDay) * 100)}%`,
                           opacity: n ? 1 : 0.18,

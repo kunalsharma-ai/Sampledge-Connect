@@ -71,14 +71,14 @@ import { useCallRecordingView } from './call-recording';
 
 const KIND_TONE: Record<CallNoteKind, string> = {
   note: 'bg-white/10 text-white/80',
-  point: 'bg-[#3b82f6]/20 text-[#93c5fd]',
-  requirement: 'bg-[#a855f7]/20 text-[#d8b4fe]',
+  point: 'bg-[#2b9c6b]/20 text-[#8ad3af]',
+  requirement: 'bg-[#c4693d]/20 text-[#febd56]',
   commitment: 'bg-[#f59e0b]/20 text-[#fcd34d]',
   decision: 'bg-[#10b981]/20 text-[#6ee7b7]',
   action: 'bg-[#ef4444]/20 text-[#fca5a5]',
 };
 
-const SPEAKER_TONES = ['#7dd3fc', '#fca5a5', '#86efac', '#fcd34d', '#c4b5fd', '#f9a8d4', '#5eead4'];
+const SPEAKER_TONES = ['#fdc943', '#fca5a5', '#86efac', '#fcd34d', '#febd56', '#f9a8d4', '#5eead4'];
 const toneOf = (name: string) => {
   let h = 0;
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -226,7 +226,7 @@ export function CallNotepad({
         initial={reduce ? false : { opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
         onClick={() => notepad.minimize(false)}
-        className="pointer-events-auto fixed z-[70] flex items-center gap-2 rounded-full border border-white/15 bg-[#0b1220]/95 px-3.5 py-2 text-label text-white shadow-2xl backdrop-blur hover:bg-[#111a2e]"
+        className="pointer-events-auto fixed z-[70] flex items-center gap-2 rounded-full border border-white/15 bg-[#0a1711]/95 px-3.5 py-2 text-label text-white shadow-2xl backdrop-blur hover:bg-[#0e2019]"
         style={narrow ? { right: 12, bottom: 112 } : { left: geom.x, top: geom.y }}
         data-testid="notepad-chip"
         aria-label="Open the call notepad"
@@ -258,7 +258,7 @@ export function CallNotepad({
         exit={{ opacity: 0, y: 12 }}
         transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
         className={cn(
-          'pointer-events-auto fixed z-[70] flex flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#0b1220]/96 text-white shadow-[0_24px_64px_rgba(0,0,0,0.55)] backdrop-blur-xl',
+          'pointer-events-auto fixed z-[70] flex flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#0a1711]/96 text-white shadow-[0_24px_64px_rgba(0,0,0,0.55)] backdrop-blur-xl',
           narrow && 'inset-x-2 bottom-24 h-[62vh]',
         )}
         style={narrow ? undefined : { left: geom.x, top: geom.y, width: geom.w, height: geom.h }}

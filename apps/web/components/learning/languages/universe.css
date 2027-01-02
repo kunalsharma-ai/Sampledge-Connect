@@ -4,12 +4,12 @@
  * with data-lh-motion="off".
  */
 .lu {
-  --lu-blue: #0b5fc0;
-  --lu-ink: #0b5fc0;
-  --lu-sky: #1d8fe8;
+  --lu-blue: #09744b;
+  --lu-ink: #09744b;
+  --lu-sky: #30a06f;
   --lu-sun: #ffd34d;
   --lu-coral: #f0563f;
-  --lu-soft: #e6f0fd;
+  --lu-soft: #e0f5ea;
   --lu-ok: #0b7a4b;
   --lu-ok-bg: #e3f6ec;
   --lu-bad: #b3261e;
@@ -22,8 +22,8 @@
   flex-direction: column;
 }
 :root[style*='color-scheme: dark'] .lu {
-  --lu-ink: #7dbbff;
-  --lu-soft: #17305a;
+  --lu-ink: #80c9a5;
+  --lu-soft: #103b2c;
   --lu-ok: #6fe0a8;
   --lu-ok-bg: #10372a;
   --lu-bad: #ff9d94;
@@ -61,7 +61,7 @@
   overflow: hidden;
   border-radius: 1.6rem;
   color: #fff;
-  background: linear-gradient(120deg, #063a86 10%, #0b5fc0 62%, #1d7fd0);
+  background: linear-gradient(120deg, #1f4939 10%, #09744b 62%, #179060);
 }
 .lu-hero-text {
   z-index: 2;
@@ -78,7 +78,7 @@
 .lu-hero.lu-low {
   grid-template-columns: 1fr 12rem;
   min-height: 0;
-  background: linear-gradient(120deg, #10245c, var(--lu-tone, #1f45b0));
+  background: linear-gradient(120deg, #063324, var(--lu-tone, #01603d));
 }
 .lu-low .lu-hero-text {
   padding: 1.6rem;
@@ -107,7 +107,7 @@
   padding: 0.4rem 0.9rem;
   border-radius: 1rem 1rem 1rem 0.25rem;
   font-weight: 750;
-  color: #0f1b33;
+  color: #0a2219;
   background: #fff;
   box-shadow: 0 8px 20px -8px #0008;
   animation: lu-bob 5s ease-in-out infinite alternate;
@@ -212,7 +212,7 @@ button.lu-card {
   background: var(--sc-color-surface-sunken, var(--sc-color-bg));
 }
 .lu-hero .lu-chip {
-  color: #0f1b33;
+  color: #0a2219;
   background: #fff;
 }
 .lu-chip.lu-beta {
@@ -455,7 +455,7 @@ button.lu-card {
   align-items: end;
   border-radius: 1.6rem;
   color: #fff;
-  background: linear-gradient(130deg, #143a9c, #2a5fd0);
+  background: linear-gradient(130deg, #055234, #0b7a50);
   grid-template-columns: 1fr 13rem;
 }
 .lu-intro > div {
@@ -562,7 +562,7 @@ button.lu-card {
   border-radius: 1.6rem;
   text-align: center;
   color: #fff;
-  background: linear-gradient(135deg, #0a4fa3, #1b78cf);
+  background: linear-gradient(135deg, #04613e, #0a8b5b);
 }
 .lu-flip[data-back='yes'] {
   color: #2b1f00;

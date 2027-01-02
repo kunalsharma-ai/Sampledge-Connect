@@ -259,7 +259,7 @@ export const SaveBenefitCategorySchema = z
     name: plain(40, 2),
     description: plain(200).default(''),
     emoji: Emoji.default('🎁'),
-    colors: z.tuple([Colour, Colour]).default(['#4F46E5', '#DB2777']),
+    colors: z.tuple([Colour, Colour]).default(['#05784E', '#DB2777']),
     /** A picture put up before (`BenefitPicture.pictureId`). */
     iconId: Id.nullable().default(null),
     bannerId: Id.nullable().default(null),
@@ -271,7 +271,7 @@ export type BenefitCategoryValues = z.output<typeof SaveBenefitCategorySchema>;
 export const SaveBenefitBrandSchema = z
   .object({
     name: plain(60, 1),
-    color: Colour.default('#334155'),
+    color: Colour.default('#33493F'),
     logoId: Id.nullable().default(null),
     website: WebAddress.nullable().default(null),
     /** We may show the logo: without it only the name is shown. */
@@ -308,13 +308,13 @@ export interface BenefitAdminBrand extends BenefitBrand {
   rewards: number;
 }
 export const DEFAULT_BENEFIT_CATEGORIES: readonly z.output<typeof SaveBenefitCategorySchema>[] = [
-  ['Gift vouchers', 'Vouchers of brands you know.', '🎁', ['#7C3AED', '#DB2777']],
-  ['Shopping', 'Coupons and offers for shopping.', '🛍️', ['#2563EB', '#0E7490']],
+  ['Gift vouchers', 'Vouchers of brands you know.', '🎁', ['#A74F21', '#DB2777']],
+  ['Shopping', 'Coupons and offers for shopping.', '🛍️', ['#068456', '#0C7B50']],
   ['Food & restaurants', 'Eating out and ordering in.', '🍽️', ['#C2410C', '#BE123C']],
-  ['Travel & hotels', 'Trips, stays and tickets.', '✈️', ['#0369A1', '#4338CA']],
-  ['Entertainment', 'Films, music and more.', '🎬', ['#6D28D9', '#1D4ED8']],
+  ['Travel & hotels', 'Trips, stays and tickets.', '✈️', ['#0A744C', '#036642']],
+  ['Entertainment', 'Films, music and more.', '🎬', ['#97400D', '#017149']],
   ['Lifestyle', 'Home, style and wellbeing.', '🛋️', ['#BE185D', '#7C2D12']],
-  ['Learning', 'Courses, books and tools.', '🎓', ['#047857', '#0E7490']],
+  ['Learning', 'Courses, books and tools.', '🎓', ['#047857', '#0C7B50']],
 ].map(([name, description, emoji, colors]) => ({
   name: name as string,
   description: description as string,
@@ -390,7 +390,7 @@ export const SaveBenefitRewardSchema = z
     tag: z.enum(BENEFIT_TAGS).default('none'),
     /** The drawing on the card when there is no picture. */
     art: z.enum(BENEFIT_ARTS).default('gift'),
-    colors: z.tuple([Colour, Colour]).default(['#FF4F7B', '#8D1168']),
+    colors: z.tuple([Colour, Colour]).default(['#FF4F7B', '#823300']),
     /** When it can be used at the shop, which can be other days than taking it. */
     useFrom: When.default(null),
     useTo: When.default(null),
@@ -649,7 +649,7 @@ export const BenefitPartSchema = z
     id: z.string().regex(/^[a-z0-9]{4,24}$/),
     label: plain(40, 1),
     emoji: Emoji.default('🎁'),
-    color: Colour.default('#4F46E5'),
+    color: Colour.default('#05784E'),
     pictureId: Id.nullable().default(null),
     /** null: nothing won, said openly. */
     rewardId: Id.nullable().default(null),
@@ -681,7 +681,7 @@ export const SaveBenefitGameSchema = z
     title: plain(60, 2),
     description: plain(400).default(''),
     terms: plain(3000).default(''),
-    colors: z.tuple([Colour, Colour]).default(['#7C3AED', '#DB2777']),
+    colors: z.tuple([Colour, Colour]).default(['#A74F21', '#DB2777']),
     emoji: Emoji.default('🎉'),
     pictureId: Id.nullable().default(null),
     turn: z.enum(BENEFIT_TURNS).default('milestone'),
@@ -955,7 +955,7 @@ export const SaveBenefitCampaignSchema = z
   .object({
     title: plain(60, 2),
     description: plain(200).default(''),
-    colors: z.tuple([Colour, Colour]).default(['#6B21C8', '#E5195F']),
+    colors: z.tuple([Colour, Colour]).default(['#8F3901', '#E5195F']),
     art: z.enum(BENEFIT_ARTS).default('gift'),
     pictureId: Id.nullable().default(null),
     from: When.default(null),

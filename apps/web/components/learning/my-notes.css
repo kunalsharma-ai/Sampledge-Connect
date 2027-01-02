@@ -6,7 +6,7 @@
   padding: 1.5rem 1.25rem;
   border-radius: 1.6rem;
   color: #fff;
-  background: linear-gradient(105deg, #2b1055 0%, #6a2c91 48%, #a63a4e 78%, #c8553d 100%);
+  background: linear-gradient(105deg, #002e1f 0%, #7f3203 48%, #a63a4e 78%, #c8553d 100%);
 }
 .mn-art img {
   position: absolute;
@@ -33,7 +33,7 @@
   gap: 0.4rem;
   padding-inline: 1.1rem 1.4rem;
   border-radius: 999px;
-  color: #2a1450;
+  color: #002e1f;
   background: #ffe08a;
 }
 .mn-new:hover {
@@ -65,7 +65,7 @@
   text-align: center;
   border: 1px solid rgb(255 255 255 / 0.28);
   border-radius: 1rem;
-  background: rgb(20 6 44 / 0.42);
+  background: rgb(0 23 14 / 0.42);
 }
 .mn-stat dt {
   font-size: 0.75rem;
@@ -183,13 +183,13 @@
   border-radius: 1.5rem;
   text-align: start;
   color: #fff;
-  background: linear-gradient(160deg, #4a1f86, #7440b8);
+  background: linear-gradient(160deg, #1f4838, #994210);
 }
 .mn-step[data-step='2'] {
   background: linear-gradient(160deg, #8a2350, #bf3f64);
 }
 .mn-step[data-step='3'] {
-  background: linear-gradient(160deg, #0b4f53, #14787a);
+  background: linear-gradient(160deg, #055134, #007c50);
 }
 .mn-step[data-step='4'] {
   background: linear-gradient(160deg, #7d3809, #ab5714);
@@ -211,6 +211,6 @@
   border-radius: 50%;
   font-size: 1.2rem;
   font-weight: 500;
-  color: #1c1a2b;
+  color: #13211b;
   background: #fff;
 }

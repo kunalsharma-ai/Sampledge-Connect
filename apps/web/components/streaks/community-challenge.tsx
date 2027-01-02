@@ -34,7 +34,7 @@ export function CommunityChallengeCard({ communityId }: { communityId: string })
       data-testid="community-challenge"
       className="sc-pop-in relative overflow-hidden rounded-2xl border border-border bg-surface p-4 shadow-sm"
     >
-      <div className="pointer-events-none absolute -right-8 -top-8 size-32 rounded-full bg-[#06b6d4]/15 blur-2xl" />
+      <div className="pointer-events-none absolute -right-8 -top-8 size-32 rounded-full bg-[#fdc943]/15 blur-2xl" />
       <div className="relative flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-overline uppercase text-text-muted">Weekly challenge</p>
@@ -71,7 +71,7 @@ export function CommunityChallengeCard({ communityId }: { communityId: string })
           aria-valuenow={c.progress}
         >
           <div
-            className="h-full rounded-full bg-gradient-to-r from-[#06b6d4] via-[#8b5cf6] to-[#ec4899] transition-[width] duration-700"
+            className="h-full rounded-full bg-gradient-to-r from-[#fdc943] via-[#bd6236] to-[#ec4899] transition-[width] duration-700"
             style={{ width: `${pct}%` }}
           />
         </div>
@@ -83,7 +83,7 @@ export function CommunityChallengeCard({ communityId }: { communityId: string })
               <div
                 className={cn(
                   'w-full rounded-md',
-                  d.active >= c.dayNeeds ? 'bg-[#06b6d4]' : 'bg-[#06b6d4]/40',
+                  d.active >= c.dayNeeds ? 'bg-[#fdc943]' : 'bg-[#fdc943]/40',
                 )}
                 style={{ height: `${Math.round((d.active / max) * 100)}%` }}
                 title={`${d.active} active`}

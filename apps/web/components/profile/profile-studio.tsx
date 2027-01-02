@@ -132,7 +132,7 @@ const STEPS: Record<
     short: 'Photo and cover',
     text: 'A clear photo of your face works best. The cover is optional.',
     icon: Camera,
-    tone: '#db2777',
+    tone: '#e0562f',
   },
   identity: {
     title: 'Who you are',
@@ -146,7 +146,7 @@ const STEPS: Record<
     short: 'Basics',
     text: 'All of it is optional, and you choose who sees each line.',
     icon: MapPin,
-    tone: '#2563eb',
+    tone: '#0f8a5f',
   },
   skills: {
     title: 'What you do',

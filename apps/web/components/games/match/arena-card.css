@@ -2,22 +2,22 @@
    opacity only and rests out of sight (components/motion-rest.tsx); reduced motion is handled
    globally, so every element also looks right standing still. */
 .sc-gamer {
-  --deep: #1e1065;
-  --mid: #5b21b6;
-  --far: #a21caf;
+  --deep: #012f20;
+  --mid: #0b7a54;
+  --far: #b45309;
   position: relative;
   isolation: isolate;
   overflow: hidden;
   padding: 2.5px;
   background: var(--mid);
-  box-shadow: 0 18px 40px -18px rgb(91 33 182 / 0.6);
+  box-shadow: 0 18px 40px -18px rgb(4 60 38 / 0.6);
 }
 /* A neon edge, with a light that runs along the top and comes back along the bottom. */
 .sc-gamer-edge {
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: linear-gradient(100deg, #22d3ee, #818cf8 30%, #f472b6 60%, #fde047);
+  background: linear-gradient(100deg, #fdc943, #61aa87 30%, #fb923c 60%, #fde047);
 }
 .sc-gamer-edge::before,
 .sc-gamer-edge::after {
@@ -76,7 +76,7 @@
 .sc-gamer-glow[data-n='1'] {
   left: -8rem;
   top: -10rem;
-  background: radial-gradient(closest-side, rgb(59 130 246 / 0.55), transparent);
+  background: radial-gradient(closest-side, rgb(43 156 107 / 0.55), transparent);
   animation: sc-gamer-drift 13s ease-in-out infinite alternate;
 }
 .sc-gamer-glow[data-n='2'] {
@@ -154,7 +154,7 @@
   border-radius: 50%;
 }
 .sc-gamer-face::before {
-  background: conic-gradient(#22d3ee, #a78bfa, #f472b6, #fde047, #34d399, #22d3ee);
+  background: conic-gradient(#fdc943, #febd56, #fb923c, #fde047, #34d399, #fdc943);
   animation: sc-gamer-turn 6s linear infinite;
 }
 /* A little star on its way around you. */
@@ -213,7 +213,7 @@
 /* ---------- rank ---------- */
 .sc-gamer-rank {
   position: relative;
-  background: linear-gradient(135deg, rgb(15 7 45 / 0.55), rgb(15 7 45 / 0.3));
+  background: linear-gradient(135deg, rgb(0 22 13 / 0.55), rgb(0 22 13 / 0.3));
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.28),
     inset 0 0 0 1px rgb(255 255 255 / 0.12);
@@ -258,7 +258,7 @@
 .sc-gamer-bar {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(90deg, #22d3ee, #a3e635 45%, #fde047 75%, #fb923c);
+  background: linear-gradient(90deg, #fdc943, #a3e635 45%, #fde047 75%, #fb923c);
   transform-origin: left;
   animation: sc-gamer-grow 1.3s 200ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
 }
@@ -286,7 +286,7 @@
   background: radial-gradient(
     circle at 50% 2.5%,
     #fff 0 2px,
-    rgb(103 232 249 / 0.7) 3px,
+    rgb(254 203 69 / 0.7) 3px,
     transparent 6px
   );
   animation: sc-gamer-turn 5s linear infinite;
@@ -304,7 +304,7 @@
   background: linear-gradient(#fecdd3, #fb7185);
 }
 .sc-gamer-drew {
-  background: linear-gradient(#f8fafc, #cbd5e1);
+  background: linear-gradient(#f8fafc, #c9d8d0);
 }
 
 /* ---------- the numbers ---------- */
@@ -319,7 +319,7 @@
       color-mix(in srgb, var(--b) 80%, transparent),
       color-mix(in srgb, var(--b) 25%, transparent) 75%
     ),
-    rgb(15 7 45 / 0.62);
+    rgb(0 22 13 / 0.62);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.3),
     inset 0 0 0 1px color-mix(in srgb, var(--a) 40%, transparent);
@@ -349,8 +349,8 @@
   }
 }
 .sc-gamer-stat[data-kind='played'] {
-  --a: #7dd3fc;
-  --b: #2563eb;
+  --a: #fdc943;
+  --b: #068456;
 }
 .sc-gamer-stat[data-kind='wins'] {
   --a: #6ee7b7;
@@ -366,8 +366,8 @@
   --b: #ea580c;
 }
 .sc-gamer-stat[data-kind='achievements'] {
-  --a: #d8b4fe;
-  --b: #9333ea;
+  --a: #febd56;
+  --b: #ad5427;
 }
 .sc-gamer-icon {
   display: grid;
@@ -401,7 +401,7 @@
 
 /* While it loads. */
 .sc-gamer-wait {
-  background: linear-gradient(115deg, #1e1065, #5b21b6 55%, #a21caf);
+  background: linear-gradient(115deg, #012f20, #7f3304 55%, #a04819);
 }
 
 @keyframes sc-gamer-turn {

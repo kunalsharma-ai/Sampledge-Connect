@@ -32,6 +32,7 @@ import { openAppSettings, openLaunchTab, useAppsApi } from '@/lib/apps';
 import { useTenantChange } from '@/lib/engine';
 import { SectionIcon } from '../section/section-identity';
 import { AppLogo } from './app-logo';
+import { HeroLife } from '@/components/section/hero-life';
 
 const errorText = (e: unknown) =>
   e instanceof ApiFailure ? e.error.message : (e as Error).message;
@@ -252,10 +253,7 @@ export function MyApplicationsScreen({
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6">
           <section className="relative overflow-hidden rounded-3xl border border-border bg-gradient-to-br from-accent/20 via-surface to-accent-2/10 p-6">
-            <div
-              className="absolute -right-12 -top-12 size-56 rounded-full bg-accent/20 blur-3xl"
-              aria-hidden
-            />
+            <HeroLife />
             <h2 className="font-display text-h2 text-text">Your workspace apps</h2>
             <p className="mt-1 max-w-2xl text-label font-normal text-text-muted">
               Connected apps open with one click, already signed in with your SampConnect account.

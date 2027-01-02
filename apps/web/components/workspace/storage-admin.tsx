@@ -139,7 +139,7 @@ export function StorageAdmin() {
     <div className="space-y-6" data-testid="storage-admin">
       <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
         <div className="flex flex-wrap items-center gap-4">
-          <span className="grid size-12 place-items-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow">
+          <span className="grid size-12 place-items-center rounded-xl bg-gradient-to-br from-teal-500 to-green-500 text-white shadow">
             <HardDrive className="size-6" />
           </span>
           <div className="flex-1">

@@ -781,17 +781,17 @@ export const flip = <T,>(l: readonly T[], x: T) =>
 
 const COLORS = [
   '#10b981',
-  '#14b8b8',
-  '#0ea5e9',
-  '#2563eb',
-  '#8b5cf6',
-  '#a78bfa',
+  '#fdc943',
+  '#63ab89',
+  '#068456',
+  '#bd6236',
+  '#febd56',
   '#ec4899',
   '#e0457b',
   '#f9703e',
   '#f59e0b',
   '#d4a017',
-  '#64748b',
+  '#5f776b',
 ];
 export function ColorPick({ value, onChange }: { value: string; onChange: (c: string) => void }) {
   return (

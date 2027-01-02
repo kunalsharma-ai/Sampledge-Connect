@@ -33,6 +33,7 @@ import { useEngine } from '@/lib/engine';
 import { errorText } from '../network/ui';
 import { MenuItem, PopMenu } from '../posts/bits';
 import { GroupIconView, type IconDraft } from '../workspace/groups/group-icon';
+import { HeroLife } from '@/components/section/hero-life';
 import './hub.css';
 
 export const CARD = 'rounded-2xl border border-border bg-surface shadow-sm';
@@ -156,10 +157,7 @@ export function Cover({
           className="absolute inset-0 h-full w-full object-cover"
         />
       ) : (
-        <span
-          aria-hidden
-          className="absolute -right-10 -top-16 size-56 rounded-full bg-white/10 blur-[1px]"
-        />
+        <HeroLife />
       )}
       {children}
     </div>

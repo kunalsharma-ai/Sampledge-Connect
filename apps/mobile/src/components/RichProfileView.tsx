@@ -572,13 +572,13 @@ export function RichProfileView({
             ]}
           >
             <LinearGradient
-              colors={['#0B1530', '#1D2F6F', '#12825C']}
+              colors={['#031E14', '#154030', '#12825C']}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={StyleSheet.absoluteFill}
             />
             <View style={styles.scanQr}>
-              <Ionicons name="qr-code" size={44} color="#0B1530" />
+              <Ionicons name="qr-code" size={44} color="#031E14" />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <Text variant="overline" style={{ color: '#F5B83D' }}>

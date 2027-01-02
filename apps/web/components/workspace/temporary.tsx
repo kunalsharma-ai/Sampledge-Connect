@@ -126,8 +126,7 @@ export function TemporaryPicker({
             onClick={() => setOpen((o) => !o)}
             className={cn(
               'relative flex size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface hover:text-text disabled:opacity-40 disabled:hover:bg-transparent',
-              value &&
-                'bg-gradient-to-br from-fuchsia-500 to-orange-400 text-white hover:text-white',
+              value && 'bg-gradient-to-br from-rose-500 to-orange-400 text-white hover:text-white',
             )}
           >
             <Flame className="size-4" />
@@ -146,7 +145,7 @@ export function TemporaryPicker({
             data-testid="temporary-picker"
             className="absolute bottom-10 left-0 z-30 w-[min(340px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border bg-surface shadow-lg"
           >
-            <div className="bg-gradient-to-br from-fuchsia-500/15 via-orange-400/10 to-transparent px-4 pb-3 pt-3.5">
+            <div className="bg-gradient-to-br from-rose-500/15 via-orange-400/10 to-transparent px-4 pb-3 pt-3.5">
               <p className="flex items-center gap-2 text-label font-semibold text-text">
                 <Flame className="size-4 text-orange-500" /> {t('Temporary message')}
               </p>
@@ -293,7 +292,7 @@ function ModeRow({
         className={cn(
           'flex size-8 shrink-0 items-center justify-center rounded-full',
           active
-            ? 'bg-gradient-to-br from-fuchsia-500 to-orange-400 text-white'
+            ? 'bg-gradient-to-br from-rose-500 to-orange-400 text-white'
             : 'bg-surface-raised text-text-muted',
         )}
       >
@@ -413,7 +412,7 @@ export function TemporaryPill({
   const Icon = MODE_ICON[value.mode];
   return (
     <div
-      className="mx-3 mt-2 inline-flex w-fit items-center gap-1.5 rounded-full bg-gradient-to-r from-fuchsia-500 to-orange-400 py-0.5 pe-1 ps-2.5 text-meta font-semibold text-white shadow-sm"
+      className="mx-3 mt-2 inline-flex w-fit items-center gap-1.5 rounded-full bg-gradient-to-r from-rose-500 to-orange-400 py-0.5 pe-1 ps-2.5 text-meta font-semibold text-white shadow-sm"
       data-testid="temporary-pill"
     >
       <Icon className="size-3.5" />
@@ -545,8 +544,8 @@ export function TemporaryBubble({
           ended || used
             ? 'border-border bg-surface text-text-muted'
             : own
-              ? 'border-transparent bg-gradient-to-br from-fuchsia-500/90 to-orange-400/90 text-white'
-              : 'border-fuchsia-400/40 bg-gradient-to-br from-fuchsia-500/10 to-orange-400/10 text-text',
+              ? 'border-transparent bg-gradient-to-br from-rose-500/90 to-orange-400/90 text-white'
+              : 'border-rose-400/40 bg-gradient-to-br from-rose-500/10 to-orange-400/10 text-text',
           canOpen && 'cursor-pointer',
         )}
       >
@@ -557,12 +556,12 @@ export function TemporaryBubble({
               ? 'border-2 border-dashed border-border'
               : own
                 ? 'bg-white/20'
-                : 'bg-gradient-to-br from-fuchsia-500 to-orange-400 text-white shadow-[0_0_0_3px_rgba(217,70,239,0.18)]',
+                : 'bg-gradient-to-br from-rose-500 to-orange-400 text-white shadow-[0_0_0_3px_rgba(217,70,239,0.18)]',
           )}
         >
           {ended || used ? <EyeOff className="size-4" /> : <Icon className="size-4" />}
           {!ended && !used && !own ? (
-            <span className="absolute inset-0 animate-ping rounded-full bg-fuchsia-400/30 [animation-duration:2.4s]" />
+            <span className="absolute inset-0 animate-ping rounded-full bg-rose-400/30 [animation-duration:2.4s]" />
           ) : null}
         </span>
         <span className="min-w-0 flex-1">
@@ -572,7 +571,7 @@ export function TemporaryBubble({
               <span
                 className={cn(
                   'rounded-full px-1.5 text-[10px] font-bold',
-                  own ? 'bg-white/25' : 'bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-300',
+                  own ? 'bg-white/25' : 'bg-rose-500/15 text-rose-600 dark:text-rose-300',
                 )}
               >
                 {modeText}

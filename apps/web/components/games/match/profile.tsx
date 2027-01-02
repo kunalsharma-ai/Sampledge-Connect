@@ -105,7 +105,7 @@ function Profile({
       <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-col">
         {p.open ? (
           <Button
-            className="flex-1 bg-white text-[#4F46E5] hover:bg-white/90"
+            className="flex-1 bg-white text-[#06583D] hover:bg-white/90"
             onClick={() => {
               onClose();
               finder.challenge(asPlayer(p), section);

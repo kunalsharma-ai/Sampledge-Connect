@@ -76,7 +76,7 @@ export const STREAK_INFO: Record<StreakKind, StreakKindInfo> = {
     id: 'content',
     title: 'Creator streak',
     emoji: '✍️',
-    color: '#8b5cf6',
+    color: '#bd6236',
     rule: 'Publish a post or article in the feed, or a post through Social publishing.',
     perDay: 1,
     mission: 'Publish a post',
@@ -94,7 +94,7 @@ export const STREAK_INFO: Record<StreakKind, StreakKindInfo> = {
     id: 'learning',
     title: 'Brain streak',
     emoji: '🧠',
-    color: '#0ea5e9',
+    color: '#63ab89',
     rule: "Complete one of today's daily challenges (quiz, trivia, word or puzzle).",
     perDay: 1,
     mission: "Play today's daily challenge",
@@ -112,7 +112,7 @@ export const STREAK_INFO: Record<StreakKind, StreakKindInfo> = {
     id: 'community',
     title: 'Community streak',
     emoji: '👥',
-    color: '#06b6d4',
+    color: '#fdc943',
     rule: 'Take part in a community: a message of at least 15 characters in one of its groups.',
     perDay: 1,
     mission: 'Say something in a community',
@@ -139,7 +139,7 @@ export const STREAK_INFO: Record<StreakKind, StreakKindInfo> = {
     id: 'meetings',
     title: 'Meetings streak',
     emoji: '🗓️',
-    color: '#3b82f6',
+    color: '#2b9c6b',
     rule: 'Join a scheduled meeting with others and stay for at least 5 minutes.',
     perDay: 1,
     mission: 'Attend a meeting',
@@ -157,7 +157,7 @@ export const STREAK_INFO: Record<StreakKind, StreakKindInfo> = {
     id: 'login',
     title: 'Daily check-in',
     emoji: '📲',
-    color: '#6366f1',
+    color: '#189060',
     rule: 'Open SampConnect on any device (web or phone). Counted once a day.',
     perDay: 1,
     mission: 'Open SampConnect',
@@ -185,14 +185,14 @@ export const BOOST_INFO: Record<
     emoji: '🤝',
     rule: 'Connect with someone new, or accept their request. Each person counts once.',
     mission: 'Connect with someone new',
-    color: '#0ea5e9',
+    color: '#63ab89',
   },
   group: {
     title: 'Group conversation',
     emoji: '👥',
     rule: 'Take part in a group or channel: a message of at least 10 characters. Each group counts once a day.',
     mission: 'Say something in a group',
-    color: '#a855f7',
+    color: '#c4693d',
   },
 };
 /** Title, emoji and rule of anything that is counted. */
@@ -595,7 +595,7 @@ export const LEVEL_TIERS = [
   { id: 'flame', title: 'Flame', from: 5, emoji: '🔥', color: '#f97316' },
   { id: 'blaze', title: 'Blaze', from: 10, emoji: '☄️', color: '#ef4444' },
   { id: 'inferno', title: 'Inferno', from: 20, emoji: '🌋', color: '#db2777' },
-  { id: 'legend', title: 'Legend', from: 35, emoji: '👑', color: '#a855f7' },
+  { id: 'legend', title: 'Legend', from: 35, emoji: '👑', color: '#c4693d' },
 ] as const;
 /** A recognition level: the title people carry for their points level. */
 export interface LevelTier {
@@ -610,12 +610,12 @@ export interface LevelTier {
  * above stays for the level badges people already earned.
  */
 export const RECOGNITION_LEVELS: readonly LevelTier[] = [
-  { id: 'rising-star', title: 'Rising Star', from: 1, emoji: '🌟', color: '#0ea5e9' },
+  { id: 'rising-star', title: 'Rising Star', from: 1, emoji: '🌟', color: '#63ab89' },
   { id: 'builder', title: 'Consistency Builder', from: 3, emoji: '🧱', color: '#10b981' },
-  { id: 'momentum', title: 'Momentum Master', from: 6, emoji: '⚡', color: '#8b5cf6' },
+  { id: 'momentum', title: 'Momentum Master', from: 6, emoji: '⚡', color: '#bd6236' },
   { id: 'champion', title: 'Streak Champion', from: 10, emoji: '🏆', color: '#f97316' },
   { id: 'elite', title: 'Elite Achiever', from: 15, emoji: '💎', color: '#ec4899' },
-  { id: 'legendary', title: 'Legendary Performer', from: 22, emoji: '🐉', color: '#a855f7' },
+  { id: 'legendary', title: 'Legendary Performer', from: 22, emoji: '🐉', color: '#c4693d' },
   { id: 'hall-of-fame', title: 'Hall of Fame', from: 32, emoji: '👑', color: '#eab308' },
 ];
 export function tierFor(
@@ -744,7 +744,7 @@ export const STREAK_RANKS: readonly StreakRank[] = [
     title: 'Unstoppable Force',
     description: 'One hundred days in a row.',
     emoji: '☄️',
-    color: '#a21caf',
+    color: '#a04819',
     points: 400,
   },
   {
@@ -752,7 +752,7 @@ export const STREAK_RANKS: readonly StreakRank[] = [
     title: 'Eternal Flame',
     description: 'Every day for a year. Almost nobody gets here.',
     emoji: '👑',
-    color: '#2563eb',
+    color: '#068456',
     points: 500,
   },
 ];
@@ -827,7 +827,7 @@ function buildBadges(): BadgeInfo[] {
       description: 'Published 3 posts in one week.',
       emoji: '🗓️',
       rarity: 'common',
-      color: '#8b5cf6',
+      color: '#bd6236',
     },
     {
       id: 'creator-month',
@@ -836,7 +836,7 @@ function buildBadges(): BadgeInfo[] {
       description: 'Published 10 posts in one month.',
       emoji: '📚',
       rarity: 'rare',
-      color: '#7c3aed',
+      color: '#a74f21',
     },
     {
       id: 'games-wins-5',
@@ -863,7 +863,7 @@ function buildBadges(): BadgeInfo[] {
       description: 'Took part in a community for the first time.',
       emoji: '🙌',
       rarity: 'common',
-      color: '#06b6d4',
+      color: '#fdc943',
     },
     {
       id: 'restored',
@@ -872,7 +872,7 @@ function buildBadges(): BadgeInfo[] {
       description: 'Restored a lost streak.',
       emoji: '🦅',
       rarity: 'common',
-      color: '#64748b',
+      color: '#5f776b',
     },
   );
   for (const t of LEVEL_TIERS)
@@ -1321,19 +1321,19 @@ export const LOCKER_ITEMS: readonly LockerItem[] = [
   item('frame-blaze', 'frame', 'Blaze ring', '☄️', ['#f43f5e', '#ef4444', '#f59e0b'], {
     level: 10,
   }),
-  item('frame-inferno', 'frame', 'Inferno ring', '🌋', ['#db2777', '#9333ea', '#f97316'], {
+  item('frame-inferno', 'frame', 'Inferno ring', '🌋', ['#db2777', '#ad5427', '#f97316'], {
     level: 20,
   }),
-  item('frame-legend', 'frame', 'Legend crown', '👑', ['#a855f7', '#fbbf24', '#22d3ee'], {
+  item('frame-legend', 'frame', 'Legend crown', '👑', ['#c4693d', '#fbbf24', '#fdc943'], {
     level: 35,
   }),
-  item('frame-ice', 'frame', 'Ice ring', '❄️', ['#e0f2fe', '#38bdf8', '#6366f1'], {
+  item('frame-ice', 'frame', 'Ice ring', '❄️', ['#ddf6e9', '#fdc943', '#189060'], {
     badge: 'restored',
   }),
   item('frame-bestie', 'frame', 'Bestie hearts', '💞', ['#f9a8d4', '#ec4899', '#f43f5e'], {
     badge: 'friend-30',
   }),
-  item('frame-gamer', 'frame', 'Arcade neon', '🎮', ['#22c55e', '#06b6d4', '#a855f7'], {
+  item('frame-gamer', 'frame', 'Arcade neon', '🎮', ['#22c55e', '#fdc943', '#c4693d'], {
     badge: 'games-wins-10',
   }),
   item('frame-month', 'frame', 'Golden month', '🏆', ['#fef3c7', '#f59e0b', '#b45309'], {
@@ -1341,23 +1341,23 @@ export const LOCKER_ITEMS: readonly LockerItem[] = [
   }),
   // Flair: a chip beside your name.
   item('flair-on-fire', 'flair', 'On fire', '🔥', ['#f97316'], { badge: 'streak-status-7' }),
-  item('flair-creator', 'flair', 'Creator', '✍️', ['#8b5cf6'], { badge: 'streak-content-7' }),
+  item('flair-creator', 'flair', 'Creator', '✍️', ['#bd6236'], { badge: 'streak-content-7' }),
   item('flair-gamer', 'flair', 'Gamer', '🎮', ['#f59e0b'], { badge: 'streak-games-7' }),
-  item('flair-brainiac', 'flair', 'Brainiac', '🧠', ['#0ea5e9'], { badge: 'streak-learning-7' }),
+  item('flair-brainiac', 'flair', 'Brainiac', '🧠', ['#63ab89'], { badge: 'streak-learning-7' }),
   item('flair-hype', 'flair', 'Hype squad', '🙌', ['#10b981'], { badge: 'streak-engagement-7' }),
-  item('flair-community', 'flair', 'Community hero', '🤝', ['#06b6d4'], {
+  item('flair-community', 'flair', 'Community hero', '🤝', ['#fdc943'], {
     badge: 'streak-community-7',
   }),
   item('flair-bestie', 'flair', 'Best friends', '💞', ['#ec4899'], { badge: 'friend-7' }),
   item('flair-champion', 'flair', 'Champion', '🏅', ['#eab308'], { badge: 'games-wins-5' }),
-  item('flair-legend', 'flair', 'Legend', '👑', ['#a855f7'], { level: 35 }),
+  item('flair-legend', 'flair', 'Legend', '👑', ['#c4693d'], { level: 35 }),
   // Celebration effects: the confetti of your milestone moments.
   item(
     'effect-classic',
     'effect',
     'Classic confetti',
     '🎉',
-    ['#f97316', '#ec4899', '#8b5cf6', '#22c55e', '#facc15'],
+    ['#f97316', '#ec4899', '#bd6236', '#22c55e', '#facc15'],
     { level: 1 },
   ),
   item('effect-gold', 'effect', 'Gold rush', '🪙', ['#fde68a', '#facc15', '#f59e0b', '#fff7ed'], {
@@ -1368,40 +1368,40 @@ export const LOCKER_ITEMS: readonly LockerItem[] = [
     'effect',
     'Love burst',
     '💖',
-    ['#fda4af', '#f43f5e', '#ec4899', '#fbcfe8'],
+    ['#fda4af', '#f43f5e', '#ec4899', '#fed79f'],
     { badge: 'friend-3' },
   ),
-  item('effect-aurora', 'effect', 'Aurora', '🌌', ['#22d3ee', '#818cf8', '#a855f7', '#34d399'], {
+  item('effect-aurora', 'effect', 'Aurora', '🌌', ['#fdc943', '#61aa87', '#c4693d', '#34d399'], {
     level: 20,
   }),
-  item('effect-neon', 'effect', 'Neon night', '⚡', ['#22c55e', '#06b6d4', '#e879f9', '#facc15'], {
+  item('effect-neon', 'effect', 'Neon night', '⚡', ['#22c55e', '#fdc943', '#febd56', '#facc15'], {
     badge: 'streak-games-30',
   }),
   // Ranks of the SampConnect streak.
   item('frame-champion', 'frame', 'Champion ring', '🏆', ['#fef08a', '#f59e0b', '#f97316'], {
     badge: 'rank-30',
   }),
-  item('frame-elite', 'frame', 'Elite ring', '🚀', ['#f9a8d4', '#ec4899', '#22d3ee'], {
+  item('frame-elite', 'frame', 'Elite ring', '🚀', ['#f9a8d4', '#ec4899', '#fdc943'], {
     badge: 'rank-100',
   }),
   item('flair-ultimate', 'flair', 'Ultimate legend', '👑', ['#ca8a04'], { badge: 'rank-365' }),
   // Redeemed with points (Rewards → Redeem). Spending points never lowers your level.
-  item('frame-sunset', 'frame', 'Sunset ring', '🌅', ['#fdba74', '#fb7185', '#a78bfa'], {
+  item('frame-sunset', 'frame', 'Sunset ring', '🌅', ['#fdba74', '#fb7185', '#febd56'], {
     points: 400,
   }),
   item('frame-ocean', 'frame', 'Ocean ring', '🌊', ['#67e8f9', '#0ea5e9', '#1d4ed8'], {
     points: 600,
   }),
-  item('frame-galaxy', 'frame', 'Galaxy ring', '🪐', ['#312e81', '#7c3aed', '#f0abfc'], {
+  item('frame-galaxy', 'frame', 'Galaxy ring', '🪐', ['#1d4737', '#a74f21', '#febd56'], {
     points: 1200,
   }),
   item('flair-coffee', 'flair', 'Coffee powered', '☕', ['#92400e'], { points: 200 }),
   item('flair-star', 'flair', 'Rising star', '🌟', ['#ca8a04'], { points: 250 }),
-  item('flair-rocket', 'flair', 'To the moon', '🚀', ['#2563eb'], { points: 350 }),
-  item('effect-candy', 'effect', 'Candy pop', '🍬', ['#f9a8d4', '#a5f3fc', '#fde68a', '#c4b5fd'], {
+  item('flair-rocket', 'flair', 'To the moon', '🚀', ['#068456'], { points: 350 }),
+  item('effect-candy', 'effect', 'Candy pop', '🍬', ['#f9a8d4', '#d0ebdd', '#fde68a', '#febd56'], {
     points: 300,
   }),
-  item('effect-snow', 'effect', 'Snowfall', '❄️', ['#ffffff', '#e0f2fe', '#bae6fd', '#c7d2fe'], {
+  item('effect-snow', 'effect', 'Snowfall', '❄️', ['#ffffff', '#ddf6e9', '#feda86', '#b0e2c8'], {
     points: 500,
   }),
 ];
