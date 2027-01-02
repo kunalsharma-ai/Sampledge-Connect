@@ -1,14 +1,17 @@
 'use client';
 import { msg } from '@sampledge/i18n';
 import { useT } from '@sampledge/i18n/react';
+import { Check } from 'lucide-react';
 import { SiteLink } from './page-film';
-import { Photo } from './phone';
+import { Window } from './phone';
 import { SitePageFrame } from './site-page';
+import { Shield } from './trust';
 
 /** Each line is something the product does today: docs/safety.md, security.md, sign-in.md, profiles.md. */
 const PARTS = [
   {
     id: 'privacy',
+    desk: 'safety',
     title: msg('Your privacy is yours to set'),
     points: [
       msg(
@@ -23,6 +26,7 @@ const PARTS = [
   },
   {
     id: 'account',
+    desk: 'security',
     title: msg('Your account stays yours'),
     points: [
       msg(
@@ -35,6 +39,7 @@ const PARTS = [
   },
   {
     id: 'reporting',
+    desk: undefined,
     title: msg('Block and report'),
     points: [
       msg(
@@ -49,6 +54,7 @@ const PARTS = [
   },
   {
     id: 'checks',
+    desk: undefined,
     title: msg('Checked before it arrives'),
     points: [
       msg(
@@ -95,27 +101,32 @@ export function SafetyPage() {
   return (
     <SitePageFrame
       slug="safety"
-      title={msg('Feel at home, feel safe')}
+      title={msg('Your space. Your rules.')}
       lead={msg(
         'Good company needs trust. Here is what protects you on SampConnect, what we ask of everybody, and what we don’t promise.',
       )}
       cta={msg('Join SampConnect')}
-      art={<Photo name="hat" />}
+      art={<Shield />}
       next="help"
     >
       <section className="sc-sec" aria-labelledby="safe-title">
         <h2 id="safe-title" className="sc-h2">
           {t('What protects you')}
         </h2>
-        <div className="sc-prose">
+        <div className="sf">
           {PARTS.map((p) => (
-            <article key={p.id} id={p.id} className="scroll-mt-20">
-              <h3>{t(p.title)}</h3>
-              <ul>
-                {p.points.map((x) => (
-                  <li key={x}>{t(x)}</li>
-                ))}
-              </ul>
+            <article key={p.id} id={p.id} data-wide={p.desk ? '' : undefined}>
+              <div>
+                <h3>{t(p.title)}</h3>
+                <ul>
+                  {p.points.map((x) => (
+                    <li key={x}>
+                      <Check aria-hidden /> {t(x)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              {p.desk ? <Window name={p.desk} title={t(p.title)} /> : null}
             </article>
           ))}
         </div>
@@ -139,7 +150,7 @@ export function SafetyPage() {
         </dl>
       </section>
       <section className="sc-sec !pt-0" aria-labelledby="honest-title">
-        <div className="sc-card">
+        <div className="sc-card sf-honest">
           <h2 id="honest-title" className="sc-h2 !text-[30px]">
             {t('What we don’t promise')}
           </h2>
@@ -149,13 +160,13 @@ export function SafetyPage() {
             )}
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
-            <SiteLink href="/terms#privacy" film={t('Privacy Policy')} className="sc-cta">
+            <SiteLink href="/terms#privacy" film={t('Privacy Policy')} className="nx-btn">
               {t('Privacy Policy')}
             </SiteLink>
-            <SiteLink href="/terms" film={t('Terms of Service')} className="sc-cta">
+            <SiteLink href="/terms" film={t('Terms of Service')} className="nx-btn">
               {t('Terms of Service')}
             </SiteLink>
-            <SiteLink href="/contact" film={t('Contact us')} className="sc-cta">
+            <SiteLink href="/contact" film={t('Contact us')} className="nx-btn">
               {t('Contact us')}
             </SiteLink>
           </div>

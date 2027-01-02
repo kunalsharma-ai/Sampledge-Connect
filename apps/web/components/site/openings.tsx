@@ -5,13 +5,18 @@ import * as React from 'react';
 import {
   BookOpen,
   Check,
+  Clock,
   Flag,
+  HelpCircle,
   Languages,
   Landmark,
   Leaf,
+  Megaphone,
+  MessageCircle,
   Music,
   Rocket,
   Telescope,
+  UserPlus,
   Waves,
 } from 'lucide-react';
 import { useLoopStep } from '@/components/public/motion-bits';
@@ -322,6 +327,61 @@ function Match() {
   );
 }
 
+/* One message leaves, and face after face answers. */
+const HEAR = ['sofia', 'kofi', 'meera', 'omar', 'yuna', 'liam', 'zoe', 'vikram'];
+function Reach() {
+  const t = useT();
+  return (
+    <div className="sc-wave" role="img" aria-label={t('One message that reaches eight people')}>
+      {[0, 1, 2].map((i) => (
+        <b key={i} style={{ '--i': i } as React.CSSProperties} />
+      ))}
+      <i>
+        <Megaphone />
+      </i>
+      {HEAR.map((w, i) => (
+        <span key={w} style={{ '--i': i, '--a': `${i * 45 - 90}deg` } as React.CSSProperties}>
+          <Face who={w} />
+          <em>
+            <Check />
+          </em>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/* A workflow that runs: the light goes from block to block. */
+function Blocks() {
+  const t = useT();
+  return (
+    <div className="sc-blocks" role="img" aria-label={t('A workflow: welcome, wait, ask')}>
+      {(
+        [
+          [UserPlus, msg('New customer'), msg('It starts here')],
+          [MessageCircle, msg('Say hello'), msg('With their first name')],
+          [Clock, msg('Wait 2 days'), msg('Nobody likes to be rushed')],
+          [HelpCircle, msg('Did they answer?'), msg('Yes or no')],
+        ] as const
+      ).map(([Icon, title, line], i) => (
+        <div key={title} style={{ '--i': i } as React.CSSProperties}>
+          <i>
+            <Icon />
+          </i>
+          <p>
+            <b>{t(title)}</b>
+            <small>{t(line)}</small>
+          </p>
+        </div>
+      ))}
+      <section>
+        <p>{t('Yes: thank them')}</p>
+        <p>{t('No: tell the team')}</p>
+      </section>
+    </div>
+  );
+}
+
 export const OPENINGS: Record<string, React.ComponentType> = {
   communication: Voices,
   networking: Net,
@@ -332,4 +392,6 @@ export const OPENINGS: Record<string, React.ComponentType> = {
   learning: Orbit,
   'avatar-studio': Stage,
   jobs: Match,
+  broadcasting: Reach,
+  automation: Blocks,
 };

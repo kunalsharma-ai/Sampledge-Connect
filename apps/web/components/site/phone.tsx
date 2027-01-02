@@ -142,6 +142,31 @@ export function Laptop({
   );
 }
 
+/** A computer screen in a browser window. Screens that come after each other fade over. */
+export function Window({ name, title }: { name: DeskKey; title: string }) {
+  const [shown, setShown] = React.useState<readonly DeskKey[]>([name]);
+  React.useEffect(() => {
+    setShown((s) => (s[s.length - 1] === name ? s : [s[s.length - 1]!, name]));
+  }, [name]);
+  return (
+    <div className="sc-window">
+      <p aria-hidden>
+        <i />
+        <i />
+        <i />
+        <span>{title}</span>
+      </p>
+      <div>
+        {shown.map((n, i) => (
+          <div key={n} aria-hidden={i < shown.length - 1 || undefined}>
+            <DeskShot name={n} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** One computer screen without the computer around it. */
 export function DeskShot({ name }: { name: DeskKey }) {
   const t = useT();

@@ -52,7 +52,7 @@ export function ContactPage({
                 </p>
                 <button
                   type="button"
-                  className="sc-cta sc-cta--main mt-5"
+                  className="nx-btn nx-btn--main mt-5"
                   onClick={() => openSupport('chat')}
                 >
                   <MessageCircle className="size-5" aria-hidden /> {t('Start a chat')}
@@ -96,7 +96,7 @@ export function ContactPage({
               <p className="sc-lead mt-3">
                 {t('Most questions are answered in the Help Centre, by topic and with steps.')}
               </p>
-              <SiteLink href="/help" film={t('Help Centre')} className="sc-cta mt-6">
+              <SiteLink href="/help" film={t('Help Centre')} className="nx-btn mt-6">
                 {t('Open the Help Centre')}
               </SiteLink>
             </div>

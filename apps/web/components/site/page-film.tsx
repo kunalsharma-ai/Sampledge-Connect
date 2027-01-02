@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import './page-film.css';
 
 /**
- * From page to page like a film: the gold dot of the logo grows from where you pressed until it
+ * From page to page like a film: a violet dot grows from where you pressed until it
  * fills the window and shows the name of the next page, then flies up into the logo.
  * It never takes a press away from the page, a slow page never waits behind it for long, and
  * with reduced motion links simply open.

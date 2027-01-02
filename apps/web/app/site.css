@@ -3,13 +3,13 @@
    motion and in very low windows; the same condition is in components/site/motion.ts. */
 
 /* Letters change with what is told (docs/public-site.md → The look): Outfit for headings, DM Sans
-   for text, and a voice of its own for Work, Connect, Business, games and the notebook. All from
-   our own files; other scripts keep the letters of the device. */
+   for text, Space Grotesk for Work, DM Serif Display for Connect, and a voice of their own for
+   games and the notebook. All from our own files; other scripts keep the letters of the device. */
 @font-face {
   font-family: 'sc-site';
   font-weight: 400 900;
   font-display: swap;
-  src: url('/fonts/studio/outfit-700.woff2') format('woff2');
+  src: url('/fonts/studio/fredoka-600.woff2') format('woff2');
   unicode-range:
     U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2013-2014,
     U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122;
@@ -42,33 +42,6 @@
     U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122;
 }
 @font-face {
-  font-family: 'sc-grotesk';
-  font-weight: 400 900;
-  font-display: swap;
-  src: url('/fonts/studio/space-grotesk-700.woff2') format('woff2');
-  unicode-range:
-    U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2013-2014,
-    U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122;
-}
-@font-face {
-  font-family: 'sc-fredoka';
-  font-weight: 400 900;
-  font-display: swap;
-  src: url('/fonts/studio/fredoka-600.woff2') format('woff2');
-  unicode-range:
-    U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2013-2014,
-    U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122;
-}
-@font-face {
-  font-family: 'sc-serif';
-  font-weight: 400 900;
-  font-display: swap;
-  src: url('/fonts/studio/dm-serif-display-400.woff2') format('woff2');
-  unicode-range:
-    U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2013-2014,
-    U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122;
-}
-@font-face {
   font-family: 'sc-righteous';
   font-weight: 400 900;
   font-display: swap;
@@ -86,28 +59,104 @@
     U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2013-2014,
     U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122;
 }
+/* One look for every visitor: the green, gold and orange of the official logo on white and mint. The
+   theme somebody chose inside the app does not change the public pages, so words always stand on
+   the ground they were drawn for. `.sc-day` turns the same names light for a light section. */
 .sc-site {
+  /* public/site/chat-wallpaper.svg, here so that it is painted together with the page. */
+  --wallpaper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 420 420' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath transform='translate(33 35) rotate(0)' d='M-15-10h30a6 6 0 0 1 6 6v10a6 6 0 0 1-6 6h-18l-9 8v-8h-3a6 6 0 0 1-6-6v-10a6 6 0 0 1 6-6z'/%3E%3Cpath transform='translate(102 33) rotate(21)' d='M-17 2l34-15-9 30-9-11zM-1 6l18-19'/%3E%3Cpath transform='translate(170 31) rotate(-16)' d='M-9-17h18a4 4 0 0 1 4 4v26a4 4 0 0 1-4 4h-18a4 4 0 0 1-4-4v-26a4 4 0 0 1 4-4zM-3 12h6'/%3E%3Cpath transform='translate(243 38) rotate(-11)' d='M-13-9a4 4 0 0 1 4-4h18a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4h-18a4 4 0 0 1-4-4zM-6-6v1M6 5v1M0 0v1'/%3E%3Cpath transform='translate(316 40) rotate(-23)' d='M16 0a16 16 0 1 1-32 0 16 16 0 0 1 32 0zM-7 4q7 8 14 0M-6-5v1M6-5v1'/%3E%3Cpath transform='translate(387 37) rotate(5)' d='M0-9q-8-6-17-4v22q9-2 17 4 8-6 17-4v-22q-9-2-17 4v22'/%3E%3Cpath transform='translate(71 107) rotate(12)' d='M-8 12a4 4 0 1 1-4-4h4v-20l18-4v20a4 4 0 1 1-4-4h4'/%3E%3Cpath transform='translate(138 106) rotate(-19)' d='M0 14C-22 0-15-14-6-13-2-13 0-9 0-7 0-9 2-13 6-13 15-14 22 0 0 14z'/%3E%3Cpath transform='translate(212 103) rotate(24)' d='M-13-9a4 4 0 0 1 4-4h18a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4h-18a4 4 0 0 1-4-4zM-6-6v1M6 5v1M0 0v1'/%3E%3Cpath transform='translate(275 104) rotate(9)' d='M-8 12a4 4 0 1 1-4-4h4v-20l18-4v20a4 4 0 1 1-4-4h4'/%3E%3Cpath transform='translate(351 107) rotate(0)' d='M0 14C-22 0-15-14-6-13-2-13 0-9 0-7 0-9 2-13 6-13 15-14 22 0 0 14z'/%3E%3Cpath transform='translate(-4 110) rotate(-8)' d='M-13-9a4 4 0 0 1 4-4h18a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4h-18a4 4 0 0 1-4-4zM-6-6v1M6 5v1M0 0v1'/%3E%3Cpath transform='translate(416 110) rotate(-8)' d='M-13-9a4 4 0 0 1 4-4h18a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4h-18a4 4 0 0 1-4-4zM-6-6v1M6 5v1M0 0v1'/%3E%3Cpath transform='translate(31 171) rotate(0)' d='M-6-10a6 6 0 0 1 12 0v9a6 6 0 0 1-12 0zM-11-2a11 11 0 0 0 22 0M0 9v7'/%3E%3Cpath transform='translate(109 176) rotate(-18)' d='M-17 2l34-15-9 30-9-11zM-1 6l18-19'/%3E%3Cpath transform='translate(180 170) rotate(-3)' d='M16 0a16 16 0 1 1-32 0 16 16 0 0 1 32 0zM-7 4q7 8 14 0M-6-5v1M6-5v1'/%3E%3Cpath transform='translate(243 171) rotate(7)' d='M0 14C-22 0-15-14-6-13-2-13 0-9 0-7 0-9 2-13 6-13 15-14 22 0 0 14z'/%3E%3Cpath transform='translate(320 178) rotate(-11)' d='M-6-10a6 6 0 0 1 12 0v9a6 6 0 0 1-12 0zM-11-2a11 11 0 0 0 22 0M0 9v7'/%3E%3Cpath transform='translate(389 172) rotate(14)' d='M-17 2l34-15-9 30-9-11zM-1 6l18-19'/%3E%3Cpath transform='translate(66 248) rotate(-22)' d='M-17-9h20a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-20a4 4 0 0 1-4-4v-10a4 4 0 0 1 4-4zM7-2l11-6v16l-11-6'/%3E%3Cpath transform='translate(142 243) rotate(-15)' d='M0 14C-22 0-15-14-6-13-2-13 0-9 0-7 0-9 2-13 6-13 15-14 22 0 0 14z'/%3E%3Cpath transform='translate(214 247) rotate(22)' d='M0-9q-8-6-17-4v22q9-2 17 4 8-6 17-4v-22q-9-2-17 4v22'/%3E%3Cpath transform='translate(284 247) rotate(-6)' d='M-13-9a4 4 0 0 1 4-4h18a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4h-18a4 4 0 0 1-4-4zM-6-6v1M6 5v1M0 0v1'/%3E%3Cpath transform='translate(353 245) rotate(3)' d='M-17 2l34-15-9 30-9-11zM-1 6l18-19'/%3E%3Cpath transform='translate(-3 242) rotate(24)' d='M-8 12a4 4 0 1 1-4-4h4v-20l18-4v20a4 4 0 1 1-4-4h4'/%3E%3Cpath transform='translate(417 242) rotate(24)' d='M-8 12a4 4 0 1 1-4-4h4v-20l18-4v20a4 4 0 1 1-4-4h4'/%3E%3Cpath transform='translate(39 311) rotate(10)' d='M-13-8h20v12a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8zM7-4h4a5 5 0 0 1 0 10h-4M-8-17v4M-2-17v4'/%3E%3Cpath transform='translate(105 315) rotate(17)' d='M-17 2l34-15-9 30-9-11zM-1 6l18-19'/%3E%3Cpath transform='translate(177 318) rotate(15)' d='M0-16l4.6 10 11 1.2-8.2 7.4 2.3 10.8L0 8l-9.7 5.4 2.3-10.8-8.2-7.4 11-1.2z'/%3E%3Cpath transform='translate(243 314) rotate(-15)' d='M-8 12a4 4 0 1 1-4-4h4v-20l18-4v20a4 4 0 1 1-4-4h4'/%3E%3Cpath transform='translate(315 318) rotate(-6)' d='M16 0a16 16 0 1 1-32 0 16 16 0 0 1 32 0zM-7 4q7 8 14 0M-6-5v1M6-5v1'/%3E%3Cpath transform='translate(388 320) rotate(-20)' d='M-17-9h20a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-20a4 4 0 0 1-4-4v-10a4 4 0 0 1 4-4zM7-2l11-6v16l-11-6'/%3E%3Cpath transform='translate(73 388) rotate(-10)' d='M0 14C-22 0-15-14-6-13-2-13 0-9 0-7 0-9 2-13 6-13 15-14 22 0 0 14z'/%3E%3Cpath transform='translate(140 383) rotate(-24)' d='M0 14C-22 0-15-14-6-13-2-13 0-9 0-7 0-9 2-13 6-13 15-14 22 0 0 14z'/%3E%3Cpath transform='translate(209 385) rotate(-10)' d='M0 14C-22 0-15-14-6-13-2-13 0-9 0-7 0-9 2-13 6-13 15-14 22 0 0 14z'/%3E%3Cpath transform='translate(279 380) rotate(3)' d='M0 14C-22 0-15-14-6-13-2-13 0-9 0-7 0-9 2-13 6-13 15-14 22 0 0 14z'/%3E%3Cpath transform='translate(349 386) rotate(-5)' d='M0 14C-22 0-15-14-6-13-2-13 0-9 0-7 0-9 2-13 6-13 15-14 22 0 0 14z'/%3E%3Cpath transform='translate(1 382) rotate(18)' d='M0 14C-22 0-15-14-6-13-2-13 0-9 0-7 0-9 2-13 6-13 15-14 22 0 0 14z'/%3E%3Cpath transform='translate(421 382) rotate(18)' d='M0 14C-22 0-15-14-6-13-2-13 0-9 0-7 0-9 2-13 6-13 15-14 22 0 0 14z'/%3E%3C/svg%3E");
   --site-display: 'sc-site', var(--sc-font-display);
+  --cta: #ffcb45;
+  --on-cta: #06281d;
+  --sc-color-bg: #0b7a54;
+  --sc-color-surface: #0a6a49;
+  --sc-color-surface-raised: #0c6044;
+  --sc-color-surface-sunken: #085a3e;
+  --sc-color-surface-glass: rgb(0 35 22 / 0.8);
+  --sc-color-border: rgb(118 191 156 / 0.2);
+  --sc-color-border-strong: rgb(118 191 156 / 0.45);
+  --sc-color-text: #ffffff;
+  --sc-color-text-muted: #dcf7ea;
+  --sc-color-text-subtle: #c4ecd9;
+  --sc-color-accent: #ffcb45;
+  --sc-color-accent-hover: #94d8b6;
+  --sc-color-accent-fg: #01120b;
+  --sc-color-accent-soft: rgb(51 162 113 / 0.18);
+  --sc-color-accent-2: #ffab45;
+  --sc-color-ring: #ffcb45;
+  --sc-color-bubble-own: #08734b;
+  --sc-color-bubble-own-fg: #ffffff;
+  --sc-color-bubble-other: #d9f3e6;
+  --sc-color-bubble-other-fg: #001e14;
+  color-scheme: dark;
+  background: #0b7a54;
+  color: #ffffff;
   font-family: 'sc-text', var(--sc-font-sans, sans-serif);
+}
+.sc-day {
+  --cta: #0b7a54;
+  --on-cta: #ffffff;
+  --sc-color-bg: #ffffff;
+  --sc-color-surface: #ffffff;
+  --sc-color-surface-raised: #e4f7ed;
+  --sc-color-surface-sunken: #e4f7ed;
+  --sc-color-surface-glass: rgb(255 255 255 / 0.85);
+  --sc-color-border: rgb(2 48 33 / 0.16);
+  --sc-color-border-strong: rgb(2 48 33 / 0.5);
+  --sc-color-text: #06281d;
+  --sc-color-text-muted: #335a4b;
+  --sc-color-text-subtle: #00764c;
+  --sc-color-accent: #0b7a54;
+  --sc-color-accent-hover: #015536;
+  --sc-color-accent-fg: #ffffff;
+  --sc-color-accent-soft: #d9f3e6;
+  --sc-color-accent-2: #b04a08;
+  --sc-color-ring: #08734b;
+  color-scheme: light;
+  background: #ffffff;
+  color: #06281d;
 }
 .sc-site :is(h1, h2, h3, .sc-h4, .font-display) {
   font-family: var(--site-display);
   font-weight: 700;
 }
-.sc-site .hp-f-work {
-  font-family: 'sc-grotesk', var(--site-display);
-  font-weight: 700;
-  letter-spacing: -0.04em;
+/* ---------- The website speaks like a chat ----------
+   `.sc-say` is a message bubble: it comes from the left, `.is-own` from the right. `.sc-wall` lays
+   the chat wallpaper under a section. Headings of sections are messages, too. */
+.sc-say {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 0.62em 0.62em 0.62em 0.12em;
+  background: var(--say, #fff);
+  padding: 0.24em 0.56em 0.3em;
+  color: var(--say-ink, #06281d);
 }
-.sc-site .hp-f-connect {
-  font-family: 'sc-fredoka', var(--site-display);
-  font-weight: 600;
-  letter-spacing: -0.01em;
+.sc-say.is-own {
+  border-radius: 0.62em 0.62em 0.12em;
+  background: var(--say-own, #ffcb45);
+  margin-inline-start: auto;
+  color: #06281d;
 }
-.sc-site .hp-f-business {
-  font-family: 'sc-serif', var(--site-display);
-  font-weight: 400;
-  letter-spacing: -0.01em;
+[dir='rtl'] .sc-say {
+  border-radius: 0.62em 0.62em 0.12em;
+}
+[dir='rtl'] .sc-say.is-own {
+  border-radius: 0.62em 0.62em 0.62em 0.12em;
+}
+.sc-wall {
+  position: relative;
+  isolation: isolate;
+}
+.sc-wall::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--wall, #fff);
+  mask: var(--wallpaper) 0 0 / 420px;
+  opacity: var(--wall-o, 0.13);
+  pointer-events: none;
 }
 .sc-sec {
   position: relative;
@@ -136,43 +185,152 @@
   text-wrap: pretty;
 }
 
-/* The two big buttons of a scene, in the colours of the logo. */
-.sc-cta {
+/* The buttons of the public pages. --cta and --on-cta change on a coloured ground. */
+.nx-btn {
   display: inline-flex;
   min-height: 52px;
   align-items: center;
+  justify-content: center;
   gap: 10px;
-  padding-inline: 26px;
-  border-radius: 14px;
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 50%, transparent);
-  transition: background-color 0.2s;
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 55%, transparent);
+  padding: 10px 26px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+  transition:
+    background-color 0.2s,
+    filter 0.2s;
 }
-.sc-cta:hover {
+.nx-btn svg {
+  flex: none;
+  transition: translate 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.nx-btn:hover svg {
+  translate: 4px 0;
+}
+[dir='rtl'] .nx-btn:hover svg {
+  translate: -4px 0;
+}
+.nx-btn:hover {
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
-.sc-cta.sc-cta--main {
-  background: #f5b83d;
+.nx-btn.nx-btn--main {
+  background: var(--cta);
   box-shadow: none;
-  color: #2b1c02;
+  color: var(--on-cta);
 }
-.sc-cta.sc-cta--main:hover {
-  background: #ffcb62;
+.nx-btn.nx-btn--main:hover {
+  filter: brightness(1.12);
 }
-.sc-cta:focus-visible {
+.nx-btn--small {
+  min-height: 42px;
+  padding: 6px 18px;
+  font-size: 15px;
+}
+.sc-site :is(a, button, input, summary):focus-visible {
   outline: 3px solid currentColor;
   outline-offset: 3px;
 }
 
+/* ---------- Browser window ---------- */
+.sc-window {
+  overflow: hidden;
+  border-radius: clamp(10px, 1.1vw, 18px);
+  background: #002316;
+  box-shadow:
+    0 0 0 1px rgb(118 191 156 / 0.28),
+    0 50px 90px -40px rgb(0 9 5 / 0.9);
+}
+.sc-window > p {
+  display: flex;
+  height: clamp(22px, 2vw, 34px);
+  align-items: center;
+  gap: 6px;
+  padding-inline: 12px;
+  color: #a4d0b9;
+  font-size: clamp(11px, 0.8vw, 13px);
+  line-height: 1;
+}
+.sc-window > p i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #1b9262;
+}
+.sc-window > p i:nth-child(2) {
+  background: #c4693d;
+}
+.sc-window > p i:nth-child(3) {
+  background: #fdc943;
+}
+.sc-window > p span {
+  margin-inline-start: 8px;
+}
+.sc-window > div {
+  display: grid;
+  aspect-ratio: 1440 / 900;
+  background: #001b11;
+}
+.sc-window > div > div {
+  min-width: 0;
+  grid-area: 1 / 1;
+}
+.sc-window img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sc-window > div > div + div {
+    animation: sc-window 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  }
+}
+@keyframes sc-window {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5%, 0) scale(0.97);
+  }
+}
+
+/* ---------- The three worlds: ground, ink, highlight ---------- */
+[data-w='work'] {
+  --g: #0b7a54;
+  --g2: #0a6a49;
+  --on: #ffffff;
+  --hi: #ffcb45;
+  --on-hi: #06281d;
+  --word: #0b7a54;
+  --soft: #e0f8eb;
+}
+[data-w='connect'] {
+  --g: #ffc53a;
+  --g2: #ffab45;
+  --on: #06281d;
+  --hi: #0b7a54;
+  --on-hi: #ffffff;
+  --word: #b04a08;
+  --soft: #fff2d2;
+}
+[data-w='business'] {
+  --g: #a9f0cd;
+  --g2: #d8f7c9;
+  --on: #06281d;
+  --hi: #0b7a54;
+  --on-hi: #ffffff;
+  --word: #0a6a49;
+  --soft: #e0f8eb;
+}
 /* ---------- Phone ---------- */
 .sc-phone {
   position: relative;
   aspect-ratio: 640 / 1385;
   container-type: inline-size;
   border-radius: 13.5% / 6.24%;
-  background: #0b1115;
+  background: #0e1311;
   box-shadow:
-    inset 0 0 0 1.5px #55636b,
-    inset 0 0 0 3px #10181d,
+    inset 0 0 0 1.5px #037149,
+    inset 0 0 0 3px #141a17,
     0 40px 70px -28px rgb(3 20 16 / 0.55),
     0 12px 24px -12px rgb(3 20 16 / 0.35);
 }
@@ -183,7 +341,7 @@
   inset-inline-end: -1%;
   width: 1.2%;
   border-radius: 2px;
-  background: #3c484f;
+  background: #065234;
 }
 .sc-phone::before {
   top: 21%;
@@ -198,7 +356,7 @@
   inset: 1.5% 3.1%;
   overflow: hidden;
   border-radius: 11.5% / 5.2%;
-  background: #0b1115;
+  background: #0e1311;
   isolation: isolate;
 }
 .sc-phone__screen {
@@ -223,9 +381,9 @@
 .sc-laptop__lid {
   padding: 1.5%;
   border-radius: 2.6% / 4%;
-  background: #0b1115;
+  background: #0e1311;
   box-shadow:
-    inset 0 0 0 1.5px #55636b,
+    inset 0 0 0 1.5px #037149,
     0 40px 70px -30px rgb(0 0 0 / 0.6);
 }
 .sc-laptop__glass {
@@ -233,7 +391,7 @@
   aspect-ratio: 1440 / 900;
   overflow: hidden;
   border-radius: 1.2% / 1.9%;
-  background: #0b1115;
+  background: #0e1311;
   isolation: isolate;
 }
 /* The body, seen from the front. */
@@ -244,7 +402,7 @@
   margin-inline: -4%;
   padding-bottom: 2.3%;
   border-radius: 2px 2px 40px 40px / 2px 2px 14px 14px;
-  background: linear-gradient(#dfe5e8, #98a3a9 45%, #6d787e);
+  background: linear-gradient(#dce7e1, #fdc943 45%, #088a5a);
 }
 .sc-photo {
   display: block;
@@ -262,10 +420,10 @@
   height: 58px;
   margin-inline: -4.5px;
   overflow: visible;
-  color: #45e8b2;
+  color: #fdc943;
 }
 .sc-person.is-gold {
-  color: #ffcb52;
+  color: #febd56;
 }
 .sc-person path {
   stroke: currentColor;
@@ -361,7 +519,7 @@
   color-scheme: dark;
   position: relative;
   overflow: hidden;
-  background: #140c12;
+  background: linear-gradient(160deg, #0b7a54, #0a6a49);
   color: #fff;
 }
 .sc-closing__words {
@@ -371,14 +529,21 @@
   text-align: center;
 }
 .sc-closing__words p {
-  color: #f0dfd2;
+  color: #e2f8ed;
 }
-/* Friends on a jetty: the sky of the photo grows out of the dark above it. */
+/* Friends on a jetty, as the last picture of the chat. */
 .sc-closing > picture img {
   display: block;
-  width: 100%;
-  height: auto;
-  min-height: 300px;
+  width: min(1488px, 100% - 2 * clamp(20px, 4vw, 56px));
+  height: clamp(260px, 36vw, 560px);
+  margin: 28px auto clamp(40px, 6vw, 88px);
+  border-radius: clamp(26px, 3vw, 52px) clamp(26px, 3vw, 52px) clamp(26px, 3vw, 52px) 10px;
   object-fit: cover;
-  mask-image: linear-gradient(transparent, #000 45%);
+  object-position: 50% 70%;
+}
+
+/* On the colours of the website the first half of the name is never see-through. */
+.sc-site .sc-wordmark__samp {
+  opacity: 1;
+  animation: none;
 }

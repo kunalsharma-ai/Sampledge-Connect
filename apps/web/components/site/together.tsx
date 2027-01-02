@@ -18,14 +18,14 @@ import { AnimatedLogo } from '@/components/brand';
 
 /* Apart: where each window lies (% of the square) and how it leans. Together: a ring. */
 const THINGS = [
-  { icon: MessageCircle, label: msg('Chat'), c: '#12825C', at: [-36, -36, -5] },
-  { icon: Video, label: msg('Calls'), c: '#0B7285', at: [2, -39, 4] },
-  { icon: Users, label: msg('Network'), c: '#B4235A', at: [38, -30, -3] },
-  { icon: Gamepad2, label: msg('Games'), c: '#6D28D9', at: [-39, 1, 5] },
-  { icon: NotebookPen, label: msg('Notebook'), c: '#B45309', at: [39, 6, 6] },
-  { icon: BookOpen, label: msg('E-books'), c: '#9A3412', at: [-33, 38, -4] },
-  { icon: Globe2, label: msg('Learning'), c: '#1D4ED8', at: [4, 36, 3] },
-  { icon: ListChecks, label: msg('Tasks'), c: '#3F6212', at: [38, 40, -6] },
+  { icon: MessageCircle, label: msg('Chat'), c: '#08734b', at: [-36, -36, -5] },
+  { icon: Video, label: msg('Calls'), c: '#05724a', at: [2, -39, 4] },
+  { icon: Users, label: msg('Network'), c: '#9e4717', at: [38, -30, -3] },
+  { icon: Gamepad2, label: msg('Games'), c: '#97400d', at: [-39, 1, 5] },
+  { icon: NotebookPen, label: msg('Notebook'), c: '#036c45', at: [39, 6, 6] },
+  { icon: BookOpen, label: msg('E-books'), c: '#8e3700', at: [-33, 38, -4] },
+  { icon: Globe2, label: msg('Learning'), c: '#017149', at: [4, 36, 3] },
+  { icon: ListChecks, label: msg('Tasks'), c: '#001e14', at: [38, 40, -6] },
 ] as const;
 
 const ROWS = [

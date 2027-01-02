@@ -30,6 +30,8 @@ for (const slug of pages) {
   await page.addStyleTag({
     content: '.sc-help__button, [data-testid="measure-ask"] { display: none !important }',
   });
+  // The last scene of the opening film carries the promise.
+  if (slug === 'home') await page.getByRole('button', { name: 'Skip the film' }).click();
   await page.waitForTimeout(3500);
   await page.screenshot({ path: `${web}public/site/share/${slug}.jpg`, quality: 82, type: 'jpeg' });
   await page.close();

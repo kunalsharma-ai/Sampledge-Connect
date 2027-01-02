@@ -3,6 +3,7 @@ import { useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { APPEARANCE_UNSYNCED_KEY } from '@sampledge/contracts';
+import { paletteOf } from '@sampledge/design-tokens';
 import { cn, useTheme, type AppearanceChoice } from '@sampledge/ui';
 
 /**
@@ -17,6 +18,8 @@ export function ModeToggle({ className }: { className?: string }) {
   const flip = () => {
     setAppearance({
       ...appearance,
+      // The colours on the page, also when they are not a choice yet (signed-out-look.ts).
+      palette: paletteOf(theme.id)?.palette ?? appearance.palette,
       schedule: null,
       mode: dark ? 'light' : 'dark',
     } as AppearanceChoice);

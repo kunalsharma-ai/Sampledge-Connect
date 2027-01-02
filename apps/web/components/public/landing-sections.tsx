@@ -1,40 +1,21 @@
 'use client';
-import { SAMP_APP_BRANDS, SAMP_APP_KEYS } from '@sampledge/contracts';
+import { SAMP_APP_KEYS } from '@sampledge/contracts';
 import { SampAppLogo } from '@/components/samp-app-logo';
 import { rich, useT } from '@sampledge/i18n/react';
 import * as React from 'react';
-import Link from 'next/link';
 import { motion, useReducedMotion } from 'motion/react';
 import {
-  ArrowRight,
   AtSign,
-  BarChart3,
-  Bell,
   Bot,
   Building2,
-  Cake,
-  CalendarDays,
   CheckCheck,
   CheckCircle2,
   Clock3,
   CloudOff,
-  Contact,
-  FileText,
   Flame,
-  FolderOpen,
   Gamepad2,
-  Gift,
-  KeyRound,
-  Languages,
   ListChecks,
-  Lock,
-  MessageCircle,
-  MonitorUp,
   Palette,
-  Phone,
-  QrCode,
-  ScrollText,
-  Search,
   Send,
   ShieldCheck,
   Smartphone,
@@ -43,11 +24,11 @@ import {
   Video,
   Workflow,
 } from 'lucide-react';
-import { Button, cn } from '@sampledge/ui';
+import { cn } from '@sampledge/ui';
 import { AnimatedLogo } from '@/components/brand';
-import { SiteLink } from '@/components/site/page-film';
 import { SignInThemePicker } from '@/components/workspace/appearance/sign-in-theme-picker';
 import { Face, Reveal, SpotCard, useLoopStep } from './motion-bits';
+import { useSignedOutLook } from './signed-out-look';
 import { ModeToggle } from './mode-toggle';
 import { PaletteStrip } from './palette-strip';
 
@@ -78,8 +59,8 @@ export function SectionHead({
 const STATES = [
   { label: 'Queued', icon: Clock3, c: '#94A3B8' },
   { label: 'Sending', icon: Send, c: '#F59E0B' },
-  { label: 'Sent', icon: CheckCircle2, c: '#0EA5E9' },
-  { label: 'Delivered', icon: CheckCheck, c: '#8B5CF6' },
+  { label: 'Sent', icon: CheckCircle2, c: '#0B7A54' },
+  { label: 'Delivered', icon: CheckCheck, c: '#0B7A54' },
   { label: 'Read', icon: CheckCheck, c: '#22C55E' },
 ];
 
@@ -141,17 +122,17 @@ function CallArt() {
     <div className="mt-6 grid grid-cols-3 gap-2">
       {(
         [
-          ['AR', '#F472B6', '#8B5CF6'],
+          ['AR', '#FFCB45', '#0B7A54'],
           ['MK', '#F59E0B', '#EF4444'],
-          ['SJ', '#22D3EE', '#2563EB'],
+          ['SJ', '#34D399', '#0B7A54'],
           ['PN', '#34D399', '#0F6B4F'],
-          ['DL', '#A78BFA', '#6366F1'],
+          ['DL', '#FFAB45', '#0A6A49'],
           ['YT', '#FB7185', '#F97316'],
         ] as const
       ).map(([n, a, b], i) => (
         <div
           key={n}
-          className="relative flex aspect-video items-center justify-center rounded-xl bg-[linear-gradient(160deg,#0F172A,#1E3A5F)]"
+          className="relative flex aspect-video items-center justify-center rounded-xl bg-[linear-gradient(160deg,#0a6a49,#063324)]"
         >
           {i === 1 ? (
             <span className="sc-l-pulse absolute size-9 rounded-full border-2 border-emerald-400" />
@@ -178,7 +159,7 @@ function AiArt() {
       </div>
       <div className="rounded-2xl rounded-es-sm border border-border bg-surface-sunken/70 p-3">
         <p className="flex items-center gap-1.5 text-meta font-semibold text-text">
-          <Bot className="size-4 text-[#A855F7]" aria-hidden /> {t('Assistant')}
+          <Bot className="size-4 text-[#0B7A54]" aria-hidden /> {t('Assistant')}
         </p>
         <div className="mt-2 space-y-1.5">
           {[0.95, 0.8, 0.6].map((w, i) => (
@@ -236,54 +217,6 @@ function SuiteArt() {
   );
 }
 
-/** "Works with the Sampledge suite": the six official logos, sliding past endlessly. */
-export function SuiteStrip() {
-  const t = useT();
-  const items = [...SUITE, ...SUITE];
-  return (
-    <section
-      id="suite"
-      aria-labelledby="suite-title"
-      className="relative mx-auto max-w-[1600px] scroll-mt-24 px-5 py-14 sm:px-[clamp(20px,4vw,56px)]"
-    >
-      <Reveal className="mx-auto max-w-2xl text-center">
-        <h2
-          id="suite-title"
-          className="font-display text-[28px] font-extrabold leading-tight tracking-tight text-text sm:text-[34px]"
-        >
-          {t('Works with the Sampledge suite')}
-        </h2>
-        <p className="mt-3 text-body text-text-muted">
-          {t('One sign-in opens every app, and each one posts its updates into your chats.')}
-        </p>
-      </Reveal>
-      <ul className="sr-only">
-        {SUITE.map((k) => (
-          <li key={k}>
-            {SAMP_APP_BRANDS[k].name}: {SAMP_APP_BRANDS[k].tagline}
-          </li>
-        ))}
-      </ul>
-      <div className="sc-marquee mt-8 overflow-hidden" aria-hidden>
-        <div className="sc-marquee__track gap-4 py-3">
-          {items.map((k, i) => (
-            <SpotCard key={`${k}-${i}`} className="h-[88px] shrink-0 px-6">
-              <span className="flex h-full items-center">
-                <SampAppLogo app={k} variant="logo" size={52} delay={(i % 6) * 80} decorative />
-              </span>
-            </SpotCard>
-          ))}
-        </div>
-      </div>
-      <p className="mt-6 text-center">
-        <SiteLink href="/ecosystem" film={t('Our ecosystem')} className="sc-cta">
-          {t('Explore the ecosystem')} <ArrowRight className="size-5 rtl:rotate-180" aria-hidden />
-        </SiteLink>
-      </p>
-    </section>
-  );
-}
-
 function IsolationArt() {
   return (
     <div className="relative mx-auto mt-6 flex size-[150px] items-center justify-center">
@@ -328,12 +261,12 @@ function SocialArt() {
   const t = useT();
   const reduce = useReducedMotion();
   const chips = [
-    { icon: ListChecks, label: 'Approval needed', c: '#6366F1', r: -6 },
-    { icon: Sparkles, label: 'New status', c: '#EC4899', r: 4 },
-    { icon: Gamepad2, label: 'Your move', c: '#F43F5E', r: -3 },
+    { icon: ListChecks, label: 'Approval needed', c: '#0A6A49', r: -6 },
+    { icon: Sparkles, label: 'New status', c: '#C4400F', r: 4 },
+    { icon: Gamepad2, label: 'Your move', c: '#C4400F', r: -3 },
     { icon: Flame, label: '12-day streak', c: '#F97316', r: 5 },
     { icon: Users, label: 'Community invite', c: '#12825C', r: -4 },
-    { icon: AtSign, label: 'You were mentioned', c: '#0EA5E9', r: 3 },
+    { icon: AtSign, label: 'You were mentioned', c: '#0B7A54', r: 3 },
   ];
   return (
     <div className="mt-6 flex flex-wrap gap-2.5">
@@ -365,7 +298,7 @@ function SocialArt() {
 const BENTO = [
   {
     icon: CloudOff,
-    a: '#06B6D4',
+    a: '#34D399',
     b: '#12825C',
     title: 'Offline-first, with honest ticks',
     body: 'Every message is saved on the device before it is sent, then synced in order when the connection returns. Queued, sending, sent, delivered and read are shown only when the server has confirmed them.',
@@ -383,8 +316,8 @@ const BENTO = [
   },
   {
     icon: Bot,
-    a: '#8B5CF6',
-    b: '#EC4899',
+    a: '#FFAB45',
+    b: '#C4400F',
     title: 'A private AI assistant',
     body: 'Summaries, search and answers with sources from a model server you choose. Nothing leaves your setup.',
     art: AiArt,
@@ -392,8 +325,8 @@ const BENTO = [
   },
   {
     icon: Workflow,
-    a: '#0EA5E9',
-    b: '#6366F1',
+    a: '#0B7A54',
+    b: '#0A6A49',
     title: 'Built for the Sampledge suite',
     body: 'Samptrek, SampForce, SampBidX and the other modules post cards, tasks and approvals into chat.',
     art: SuiteArt,
@@ -410,7 +343,7 @@ const BENTO = [
   },
   {
     icon: Smartphone,
-    a: '#F43F5E',
+    a: '#C4400F',
     b: '#F59E0B',
     title: 'Work and social, one app',
     body: 'Tasks and approvals for work. Status, posts, communities and games for the social side. One inbox and one notification bell for both, on the web and on your phone.',
@@ -419,8 +352,8 @@ const BENTO = [
   },
   {
     icon: Palette,
-    a: '#7C3AED',
-    b: '#2563EB',
+    a: '#F5B83D',
+    b: '#0B7A54',
     title: 'Your brand, not ours',
     body: 'Your name, logo and colors across the app, the sign-in page and guest emails.',
     art: BrandArt,
@@ -475,7 +408,7 @@ function LivePreview() {
       className="sc-l-sheen relative overflow-hidden rounded-3xl border border-border bg-surface shadow-[0_40px_90px_-35px_rgba(0,0,0,.6)]"
     >
       <div className="flex items-center gap-2 border-b border-border bg-surface-raised px-4 py-3">
-        <Face name="DT" from="#22D3EE" to="#2563EB" className="size-8 text-[10px]" />
+        <Face name="DT" from="#A9F0CD" to="#0B7A54" className="size-8 text-[10px]" />
         <div className="flex-1">
           <p className="text-label text-text">{t('Design team')}</p>
           <p className="text-meta text-success">{t('3 online')}</p>
@@ -527,6 +460,7 @@ function LivePreview() {
 
 export function MakeItYours() {
   const t = useT();
+  useSignedOutLook();
   return (
     <section
       id="make-it-yours"
@@ -562,179 +496,6 @@ export function MakeItYours() {
             <LivePreview />
           </div>
         </Reveal>
-      </div>
-    </section>
-  );
-}
-
-/* ─── Stats ───────────────────────────────────────────────────────────────── */
-
-/** Counted from the product on the server (app/page.tsx), never typed in by hand. */
-export interface SiteNumbers {
-  games: number;
-  languages: number;
-  themes: number;
-  palettes: number;
-}
-
-const STATS: { key: keyof SiteNumbers; label: string }[] = [
-  { key: 'games', label: 'games to play alone or together' },
-  { key: 'languages', label: 'languages, including right-to-left' },
-  { key: 'themes', label: 'chat themes' },
-  { key: 'palettes', label: 'colour palettes, light and dark' },
-];
-
-export function StatsBand({ numbers }: { numbers: SiteNumbers }) {
-  const t = useT();
-  return (
-    <section
-      aria-label={t('SampConnect in numbers')}
-      className="relative mx-auto max-w-[1600px] px-5 py-6 sm:px-[clamp(20px,4vw,56px)]"
-    >
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-4">
-        {STATS.map((s, i) => (
-          <div key={s.key} className="flex flex-col-reverse justify-end">
-            <dt className="mt-2 max-w-[22ch] text-label font-normal text-text-muted">
-              {t(s.label)}
-            </dt>
-            <dd>
-              <Reveal delay={i * 0.08}>
-                <span className="block font-display text-[clamp(52px,8vw,104px)] leading-none tracking-tight text-text">
-                  {numbers[s.key]}
-                </span>
-              </Reveal>
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
-
-/* ─── Security ────────────────────────────────────────────────────────────── */
-
-const SECURITY = [
-  { icon: KeyRound, text: 'Two-step verification and single sign-on with any OIDC provider' },
-  { icon: Smartphone, text: 'Every device listed, and any of them signed out in one click' },
-  { icon: Lock, text: 'Integration secrets encrypted in the database with AES-256-GCM' },
-  { icon: ScrollText, text: 'An audit log of every admin and security action, exportable to CSV' },
-];
-
-function ShieldArt() {
-  const reduce = useReducedMotion();
-  return (
-    <div
-      className="relative mx-auto flex size-[300px] items-center justify-center sm:size-[360px]"
-      aria-hidden
-    >
-      <div className="absolute inset-0 rounded-full bg-[radial-gradient(circle,color-mix(in_srgb,#F5B83D_30%,transparent),transparent_65%)] blur-xl" />
-      <span className="sc-l-spin absolute inset-2 rounded-full border-2 border-dashed border-[#F5B83D]/40" />
-      <span className="sc-l-spin-rev absolute inset-10 rounded-full border border-accent/40" />
-      {[KeyRound, Lock, ScrollText, Smartphone].map((I, i) => (
-        <span
-          key={i}
-          className="absolute left-1/2 top-1/2"
-          style={{
-            transform: `rotate(${i * 90 + 45}deg) translateY(-150px) rotate(${-(i * 90 + 45)}deg)`,
-          }}
-        >
-          <span
-            className="sc-l-tile3d sc-l-float -ms-6 -mt-6 flex size-12 items-center justify-center rounded-xl"
-            style={
-              {
-                '--tile-a': i % 2 ? '#F5B83D' : '#12825C',
-                '--tile-b': i % 2 ? '#B45309' : '#34D399',
-                animationDelay: `${-i * 1.3}s`,
-              } as React.CSSProperties
-            }
-          >
-            <I className="size-5" />
-          </span>
-        </span>
-      ))}
-      <motion.svg
-        viewBox="0 0 120 140"
-        className="relative w-[150px] drop-shadow-[0_30px_40px_rgba(18,130,92,.45)]"
-        initial={reduce ? false : { scale: 0.8, opacity: 0 }}
-        whileInView={{ scale: 1, opacity: 1 }}
-        viewport={{ once: true }}
-        transition={{ type: 'spring', stiffness: 140, damping: 14 }}
-      >
-        <defs>
-          <linearGradient id="sc-shield" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#34D399" />
-            <stop offset=".55" stopColor="#12825C" />
-            <stop offset="1" stopColor="#0B3D2E" />
-          </linearGradient>
-          <linearGradient id="sc-shield-hi" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#fff" stopOpacity=".55" />
-            <stop offset="1" stopColor="#fff" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M60 4 112 22v40c0 36-22 62-52 74C30 124 8 98 8 62V22Z"
-          fill="url(#sc-shield)"
-          stroke="#F5B83D"
-          strokeWidth="3"
-        />
-        <path d="M60 12 104 27v20C80 40 40 40 16 47V27Z" fill="url(#sc-shield-hi)" />
-        <motion.path
-          d="M38 70 54 86 84 54"
-          fill="none"
-          stroke="#fff"
-          strokeWidth="9"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          initial={reduce ? false : { pathLength: 0 }}
-          whileInView={{ pathLength: 1 }}
-          viewport={{ once: true }}
-          transition={{ delay: 0.4, duration: 0.7 }}
-        />
-        <circle cx="96" cy="112" r="10" fill="#F5B83D" stroke="#fff" strokeWidth="3" />
-      </motion.svg>
-    </div>
-  );
-}
-
-export function SecuritySection() {
-  const t = useT();
-  return (
-    <section
-      id="security"
-      className="relative mx-auto max-w-[1600px] scroll-mt-24 px-5 py-24 sm:px-[clamp(20px,4vw,56px)]"
-    >
-      <div className="grid items-center gap-12 lg:grid-cols-2">
-        <Reveal>
-          <ShieldArt />
-        </Reveal>
-        <div>
-          <SectionHead
-            kicker={t('Security')}
-            title={t('Security your admins can see')}
-            body={t(
-              'The Administration screen shows who has two-step on, which devices are signed in and every change made, in one place.',
-            )}
-          />
-          <ul className="mt-8 grid gap-3 sm:grid-cols-2">
-            {SECURITY.map((s, i) => (
-              <li key={s.text}>
-                <Reveal delay={i * 0.08} className="h-full">
-                  <div className="flex h-full gap-3 rounded-2xl border border-border bg-surface/70 p-4 backdrop-blur transition-colors hover:border-[#F5B83D]/50">
-                    <span
-                      className="sc-l-tile3d flex size-9 shrink-0 items-center justify-center rounded-xl"
-                      style={
-                        { '--tile-a': '#F5B83D', '--tile-b': '#B45309' } as React.CSSProperties
-                      }
-                    >
-                      <s.icon className="size-4" aria-hidden />
-                    </span>
-                    <span className="text-label font-normal text-text">{t(s.text)}</span>
-                  </div>
-                </Reveal>
-              </li>
-            ))}
-          </ul>
-        </div>
       </div>
     </section>
   );

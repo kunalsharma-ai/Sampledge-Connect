@@ -17,10 +17,10 @@ export function AskUs() {
           {t('Ask our team. You write to people, not to a robot that pretends to be one.')}
         </p>
         <div className="mt-7 flex flex-wrap gap-3">
-          <button type="button" className="sc-cta sc-cta--main" onClick={() => openSupport()}>
+          <button type="button" className="nx-btn nx-btn--main" onClick={() => openSupport()}>
             <MessageCircleQuestion className="size-5" aria-hidden /> {t('Open support')}
           </button>
-          <SiteLink href="/contact" film={t('Contact us')} className="sc-cta">
+          <SiteLink href="/contact" film={t('Contact us')} className="nx-btn">
             {t('Contact us')}
           </SiteLink>
         </div>

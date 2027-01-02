@@ -9,6 +9,7 @@ import { FeaturesPage } from '@/components/site/features-page';
 import { WorldPage } from '@/components/site/world-page';
 import { WORLDS } from '@/components/site/world-features';
 import { WhyPage } from '@/components/site/why-page';
+import { AboutPage } from '@/components/site/about-page';
 import { ContactPage } from '@/components/site/contact-page';
 import { FaqsPage } from '@/components/site/faqs-page';
 import { HelpPage } from '@/components/site/help-page';
@@ -31,6 +32,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 const MAIN = {
+  about: AboutPage,
   discover: DiscoverPage,
   features: FeaturesPage,
   'why-sampconnect': WhyPage,

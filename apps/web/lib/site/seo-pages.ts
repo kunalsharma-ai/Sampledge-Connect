@@ -42,8 +42,7 @@ const account = (
   title,
   description,
   share: 'home',
-  shareAlt:
-    'The words Work, Connect and Business, each in its own letters and colour, above photos of people',
+  shareAlt: 'The opening film of SampConnect: people together, and the words that bring them there',
   kind: 'account',
   hidden,
 });

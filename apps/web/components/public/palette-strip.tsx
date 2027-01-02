@@ -7,6 +7,7 @@ import {
   PALETTES,
   PALETTE_IDS,
   THEMES,
+  paletteOf,
   paletteTheme,
   type PaletteId,
 } from '@sampledge/design-tokens';
@@ -49,7 +50,7 @@ export function PaletteStrip({
     >
       {PALETTE_IDS.map((id) => {
         const c = THEMES[paletteTheme(id, mode)].colors;
-        const on = appearance.palette === id;
+        const on = (paletteOf(theme.id)?.palette ?? appearance.palette) === id;
         return (
           <button
             key={id}

@@ -10,7 +10,7 @@ export function NotFoundPage() {
   const t = useT();
   return (
     <div className="sc-site relative min-h-dvh overflow-x-clip bg-bg">
-      <PublicHeader solid />
+      <PublicHeader />
       <main className="sc-open" data-page="features">
         <span className="sc-open__bg" aria-hidden />
         <div className="sc-open__in">
@@ -22,10 +22,10 @@ export function NotFoundPage() {
               )}
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <SiteLink href="/" film={t('Home')} className="sc-cta sc-cta--main">
+              <SiteLink href="/" film={t('Home')} className="nx-btn nx-btn--main">
                 {t('Back to the start')}
               </SiteLink>
-              <SiteLink href="/help" film={t('Help Centre')} className="sc-cta">
+              <SiteLink href="/help" film={t('Help Centre')} className="nx-btn">
                 {t('Help Centre')}
               </SiteLink>
             </div>

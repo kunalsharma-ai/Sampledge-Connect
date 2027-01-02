@@ -1,0 +1,264 @@
+/* ---------- The header of the public pages (components/public/public-header.tsx) ---------- */
+.sh {
+  position: sticky;
+  z-index: 40;
+  top: 0;
+  border-bottom: 1px solid #d5efe2;
+  background: #ffffff;
+  color: #06281d;
+  --w1: #0b7a54;
+}
+.sh [data-w='connect'] {
+  --w1: #b04a08;
+}
+.sh [data-w='business'] {
+  --w1: #0b6b62;
+}
+.sh [data-w='features'] {
+  --w1: #b04a08;
+}
+.sh__in {
+  display: flex;
+  max-width: 1600px;
+  height: 66px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-inline: auto;
+  padding-inline: clamp(20px, 4vw, 56px);
+}
+.sh__logo {
+  flex: none;
+  border-radius: 8px;
+}
+.sh__nav {
+  display: none;
+  align-items: center;
+}
+.sh__nav > a,
+.sh__nav > div > button,
+.sh__in-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 4px;
+  border-radius: 99px;
+  padding-inline: clamp(8px, 0.85vw, 16px);
+  color: #24483b;
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    color 0.2s,
+    background-color 0.2s;
+}
+.sh__nav > :is(a:hover, a[aria-current]),
+.sh__nav > div > button:is(:hover, [aria-expanded='true'], [data-here]),
+.sh__in-link:hover {
+  color: #06281d;
+}
+.sh__nav > div > button[aria-expanded='true'] {
+  background: #e3f8ec;
+}
+.sh__nav > a[aria-current],
+.sh__nav > div > button[data-here] {
+  text-decoration: underline 2px var(--w1);
+  text-underline-offset: 8px;
+}
+.sh button > svg:not(:only-child) {
+  width: 16px;
+  transition: rotate 0.25s;
+}
+.sh button[aria-expanded='true'] > svg:not(:only-child) {
+  rotate: 180deg;
+}
+.sh__end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.sh__lang,
+.sh__in-link {
+  display: none;
+}
+.sh__help {
+  width: 38px;
+}
+.sh__burger {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 50%;
+  background: #d5efe2;
+}
+.sh__burger svg {
+  width: 20px;
+}
+.sh__panel {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  border-bottom: 1px solid #d5efe2;
+  background: #ffffff;
+  box-shadow: 0 50px 70px -40px rgb(6 40 29 / 0.45);
+}
+.sh__panel-in {
+  display: grid;
+  max-width: 1600px;
+  max-height: calc(100dvh - 68px);
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.75fr);
+  gap: clamp(14px, 2vw, 36px);
+  overflow-y: auto;
+  margin-inline: auto;
+  padding: 26px clamp(20px, 4vw, 56px) 30px;
+}
+.sh__panel-in > div > p {
+  padding-inline: 12px;
+  color: var(--w1);
+  font-family: var(--site-display);
+  font-size: 22px;
+  font-weight: 700;
+}
+.sh__panel ul {
+  display: grid;
+  gap: 2px;
+  margin-top: 8px;
+}
+.sh__panel li a {
+  display: grid;
+  border-radius: 14px;
+  padding: 9px 12px;
+  line-height: 1.35;
+  transition: background-color 0.15s;
+}
+.sh__panel li a:is(:hover, :focus-visible) {
+  background: #e3f8ec;
+}
+.sh__panel li b {
+  font-size: 16px;
+  font-weight: 700;
+}
+.sh__panel li span {
+  color: #436457;
+  font-size: 14px;
+}
+.sh__look {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 18px;
+}
+.sh__look .sc-window {
+  width: 100%;
+  max-width: 620px;
+}
+.sh__sheet {
+  max-height: calc(100dvh - 67px);
+  overflow-y: auto;
+  border-top: 1px solid #d5efe2;
+  background: #ffffff;
+  padding: 8px clamp(20px, 4vw, 56px) 28px;
+}
+.sh__sheet details {
+  border-bottom: 1px solid #d5efe2;
+}
+.sh__sheet summary {
+  display: flex;
+  min-height: 60px;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--w1);
+  font-family: var(--site-display);
+  font-size: 26px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.sh__sheet summary::-webkit-details-marker {
+  display: none;
+}
+.sh__sheet summary svg {
+  width: 22px;
+  transition: rotate 0.25s;
+}
+.sh__sheet details[open] summary svg {
+  rotate: 180deg;
+}
+.sh__sheet details ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0 14px;
+  padding-bottom: 14px;
+}
+.sh__sheet details li:first-child {
+  grid-column: 1 / -1;
+}
+.sh__sheet li a {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  font-size: 17px;
+  line-height: 1.25;
+}
+.sh__links {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 0 14px;
+  padding-block: 10px;
+}
+.sh__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+}
+@media (max-width: 479px) {
+  .sh__end > .nx-btn {
+    display: none;
+  }
+}
+@media (min-width: 1280px) {
+  .sh__nav {
+    display: flex;
+  }
+  .sh__lang {
+    display: block;
+  }
+  .sh__in-link {
+    display: inline-flex;
+  }
+  .sh__help,
+  .sh__burger,
+  .sh__sheet {
+    display: none;
+  }
+}
+/* Less room: the logo is the way home, and Pricing is one press further. */
+@media (min-width: 1280px) and (max-width: 1439px) {
+  .sh__nav > a:is([href='/'], [href='/pricing']) {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sh__panel:not([hidden]) .sh__panel-in > * {
+    animation: sh-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .sh__panel-in > :nth-child(2) {
+    animation-delay: 0.04s;
+  }
+  .sh__panel-in > :nth-child(3) {
+    animation-delay: 0.08s;
+  }
+  .sh__panel-in > :nth-child(4) {
+    animation-delay: 0.12s;
+  }
+}
+@keyframes sh-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+}

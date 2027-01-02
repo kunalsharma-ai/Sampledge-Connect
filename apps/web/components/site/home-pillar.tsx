@@ -69,7 +69,7 @@ export function Pillar({ world, page }: { world: World; page?: boolean }) {
   const desks = React.useMemo(() => p.shots.map((s) => s.desk), [p]);
   const phones = React.useMemo(() => p.shots.map((s) => s.phone), [p]);
   return (
-    <section id={world} className="hp-pillar" data-w={world} aria-labelledby={`${id}-t`}>
+    <section id={world} className="hp-pillar sc-wall" data-w={world} aria-labelledby={`${id}-t`}>
       <div className="hp-in">
         <div className="hp-pillar__head">
           {page ? null : <p className={`hp-pillar__word hp-f-${world}`}>{t(w.name)}</p>}
@@ -79,7 +79,7 @@ export function Pillar({ world, page }: { world: World; page?: boolean }) {
             </h2>
             <p>{t(p.lead)}</p>
             {page ? null : (
-              <SiteLink href={w.href} film={t(w.name)} className="hp-btn hp-btn--main">
+              <SiteLink href={w.href} film={t(w.name)} className="nx-btn nx-btn--main">
                 {t('All of {name}', { name: t(w.name) })}
                 <ArrowRight className="size-5 rtl:rotate-180" aria-hidden />
               </SiteLink>

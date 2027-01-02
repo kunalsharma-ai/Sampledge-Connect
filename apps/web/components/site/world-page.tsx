@@ -61,7 +61,7 @@ export function WorldPage({ world }: { world: World }) {
             {[list.filter((f) => f.desk), list.filter((f) => !f.desk)].map((part, i) => (
               <ul key={i}>
                 {part.map((f) => (
-                  <li key={f.id} data-shot={f.desk ? '' : undefined}>
+                  <li key={f.id} id={f.id} data-shot={f.desk ? '' : undefined}>
                     <div className="hp-all__head">
                       <i aria-hidden>
                         <f.icon />

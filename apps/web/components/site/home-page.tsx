@@ -2,26 +2,23 @@
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
-import {
-  MakeItYours,
-  SecuritySection,
-  StatsBand,
-  SuiteStrip,
-  type SiteNumbers,
-} from '@/components/public/landing-sections';
-import { PricingSection } from '@/components/public/pricing';
 import { PublicFooter } from '@/components/public/public-footer';
 import { PublicHeader } from '@/components/public/public-header';
 import { Closing } from './closing';
-import { HomeHero, Ribbon } from './home-hero';
+import { Film } from './film';
+import { Command } from './home-command';
 import { MotionStage } from './home-motion';
 import { Pillar } from './home-pillar';
-import { Spots, WhoFor } from './home-spots';
+import { Showcase, WhoFor } from './home-spots';
+import { Stories } from './home-stories';
 import { HomeTour } from './home-tour';
+import { Trust } from './trust';
+import { Universe } from './universe';
 import '@/app/home.css';
+import '@/app/home-scenes.css';
 
-/** The home page: Work, Connect and Business, each in its own colours, letters and real screens. */
-export function HomePage({ numbers }: { numbers: SiteNumbers }) {
+/** The home page: the film, the universe of twelve screens, then Work, Connect and Business. */
+export function HomePage({ games }: { games: number }) {
   const auth = useAuth();
   const router = useRouter();
   React.useEffect(() => {
@@ -29,23 +26,17 @@ export function HomePage({ numbers }: { numbers: SiteNumbers }) {
   }, [auth.status, router]);
   return (
     <MotionStage className="sc-site hp relative min-h-dvh overflow-x-clip bg-bg">
-      <PublicHeader solid />
+      <PublicHeader />
       <main className="relative">
-        <HomeHero />
-        <Ribbon />
+        <Film />
+        <Universe />
         <HomeTour />
         <Pillar world="work" />
-        <Pillar world="connect" />
-        <Pillar world="business" />
-        <Spots games={numbers.games} />
+        <Stories />
+        <Command />
+        <Showcase games={games} />
         <WhoFor />
-        <div className="hp-stats">
-          <StatsBand numbers={numbers} />
-        </div>
-        <SuiteStrip />
-        <MakeItYours />
-        <SecuritySection />
-        <PricingSection />
+        <Trust />
         <Closing />
       </main>
       <PublicFooter />

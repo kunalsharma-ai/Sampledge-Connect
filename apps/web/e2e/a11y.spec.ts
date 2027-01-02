@@ -184,6 +184,8 @@ for (const theme of THEMES) {
 
     test('public pages', async ({ page }) => {
       await page.goto('/');
+      // The opening film changes its scene every few seconds: look at the one that stays.
+      await page.getByRole('button', { name: 'Skip the film' }).click();
       await page.getByRole('heading', { level: 1 }).waitFor();
       // The landing page fades sections in as they scroll into view. Scroll through it first so
       // axe checks what people actually see, not sections frozen at the start of their fade.
@@ -222,6 +224,10 @@ for (const theme of THEMES) {
         'connect',
         'business',
         'avatar-studio',
+        'broadcasting',
+        'automation',
+        'about',
+        'pricing',
         'jobs',
         'discover',
         'features',

@@ -2,7 +2,6 @@ import Link from 'next/link';
 import { SAM_TERMS_TITLE, SAM_TERMS_VERSION } from '@sampledge/contracts';
 import { TermsText } from '@/components/connect/terms';
 import { LegalTextsView } from '@/components/public/legal-page';
-import { PublicBackdrop } from '@/components/public/public-backdrop';
 import { PublicFooter } from '@/components/public/public-footer';
 import { PublicHeader } from '@/components/public/public-header';
 import { SiteExtras } from '@/components/site/site-extras';
@@ -16,10 +15,9 @@ export const generateMetadata = pageMetadata('/terms');
  */
 export default function TermsPage() {
   return (
-    <div className="relative min-h-dvh overflow-x-clip bg-bg">
-      <PublicBackdrop />
+    <div className="sc-site sc-legal relative min-h-dvh overflow-x-clip">
       <PublicHeader />
-      <main className="relative mx-auto my-12 max-w-3xl rounded-3xl border border-border bg-surface/80 px-6 py-10 backdrop-blur-xl sm:px-10">
+      <main className="sc-day relative mx-auto my-12 max-w-4xl rounded-[32px] px-6 py-10 sm:px-14 sm:py-14">
         <LegalTextsView />
         <h2
           id="network"
