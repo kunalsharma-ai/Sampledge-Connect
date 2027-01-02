@@ -525,11 +525,199 @@ export const FEATURE_PAGES: readonly SitePage[] = [
         body: msg('What you learn and how you score is private.'),
       },
     ],
+    next: 'work',
+  },
+  {
+    slug: 'avatar-studio',
+    name: msg('3D Avatar Studio'),
+    line: msg('You, in any look you like'),
+    seo: {
+      title: msg('3D Avatar Studio: make your own avatar'),
+      description: msg(
+        'Make a realistic 3D avatar with your own face, hair and clothes, from a sari to a cape. Let it dance, use it as your photo or wear it in calls.',
+      ),
+    },
+    h1: msg('Today, be anyone'),
+    lead: msg(
+      'Start with a person and change everything: the face, the hair, a sari, a suit, a pair of wings. Then let yourself dance.',
+    ),
+    storyTitle: msg('From hello to hero in five minutes'),
+    story: [
+      {
+        title: msg('Pick where to start'),
+        body: msg('Somebody close to you, or a character with fire, wings or a sword.'),
+        screen: 'avatar-people',
+      },
+      {
+        title: msg('Get the face right'),
+        body: msg(
+          'Skin, eyes, 28 hairstyles and 10 beards. Turn the head and come closer while you choose.',
+        ),
+        screen: 'avatar-hair',
+      },
+      {
+        title: msg('Dress for the occasion'),
+        body: msg('165 pieces of clothing, shoes and accessories in every colour.'),
+        screen: 'avatar-studio',
+      },
+      {
+        title: msg('Choose your stage'),
+        body: msg('22 places, from a quiet beach to a wall of lamps, and 29 poses to fill them.'),
+        screen: 'avatar-scene',
+      },
+    ],
+    moreTitle: msg('And then, take it with you'),
+    more: [
+      {
+        title: msg('In your calls'),
+        body: msg('Camera off? Your 3D self takes your seat.'),
+      },
+      {
+        title: msg('In your chats'),
+        body: msg('Greetings and stickers with your own face and your own words.'),
+      },
+      {
+        title: msg('As your photo'),
+        body: msg('One press, and it is your profile picture.'),
+      },
+      {
+        title: msg('Saved looks'),
+        body: msg('Keep up to 20 looks and go back to an older one whenever you like.'),
+      },
+      {
+        title: msg('Photo and film'),
+        body: msg('Take a picture on the stage, or a clip of five seconds.'),
+      },
+      {
+        title: msg('You decide who sees it'),
+        body: msg('Everyone, your connections, or nobody yet.'),
+      },
+    ],
+    next: 'jobs',
+  },
+  {
+    slug: 'jobs',
+    name: msg('Jobs'),
+    line: msg('Find work, or find people'),
+    seo: {
+      title: msg('Find a job or hire, without a CV upload'),
+      description: msg(
+        'Search jobs by skill, company and city, see pay and place, and apply inside SampConnect without uploading a CV. Hiring? Post a job in seven short steps.',
+      ),
+    },
+    h1: msg('Your next job knows where to find you'),
+    lead: msg(
+      'Look for work with the pay and the place in plain sight, apply in a few steps, and talk to the person who hires. No CV to upload.',
+    ),
+    storyTitle: msg('From looking to talking'),
+    story: [
+      {
+        title: msg('Look around'),
+        body: msg('Search by job, skill, company or city, and take filters away one by one.'),
+        screen: 'jobs',
+      },
+      {
+        title: msg('See what fits'),
+        body: msg('“For you” tells you why a job is there, such as a skill you both named.'),
+        screen: 'job-list',
+      },
+      {
+        title: msg('Read it once, know it all'),
+        body: msg('Pay when it is told, place, skills and the last day to apply, all at the top.'),
+        screen: 'job-open',
+      },
+      {
+        title: msg('Or sit on the other side'),
+        body: msg(
+          'Post a job in seven short steps. Read the applications, take notes and invite people to an interview.',
+        ),
+        screen: 'job-hire',
+      },
+    ],
+    moreTitle: msg('Fair for both sides'),
+    more: [
+      {
+        title: msg('Nothing to upload'),
+        body: msg('You answer a few questions instead of sending a CV file around.'),
+      },
+      {
+        title: msg('You know where you stand'),
+        body: msg('“Viewed” appears only when your application was really opened.'),
+      },
+      {
+        title: msg('Nobody may ask for money'),
+        body: msg('Questions about fees, bank details or identity papers are refused.'),
+      },
+      {
+        title: msg('No filter for gender or age'),
+        body: msg('People are found by what they can do.'),
+      },
+      {
+        title: msg('Change your mind'),
+        body: msg('Take an application back, and what you wrote is deleted.'),
+      },
+      {
+        title: msg('Your eyes only'),
+        body: msg('An application is seen by you and by the person who posted the job.'),
+      },
+    ],
     next: 'communication',
   },
 ];
 
 export const featurePage = (slug: string) => FEATURE_PAGES.find((p) => p.slug === slug);
+
+/** The pages of the three worlds (world-page.tsx), first in the menu. */
+export const WORLD_PAGES = [
+  {
+    slug: 'work',
+    name: msg('Work'),
+    line: msg('Chat, calls, projects, decisions'),
+    seo: {
+      title: msg('Work: team chat, calls and projects'),
+      description: msg(
+        'Team chat, video calls, calendar, projects, tasks, approvals, notes and analytics in one app. See the real screens and everything your team can do.',
+      ),
+    },
+    h1: msg('Work that talks to itself'),
+    lead: msg(
+      'The chat knows the project, the project knows the task, and the task knows who said yes. Your team finally sits in one room.',
+    ),
+    next: 'connect',
+  },
+  {
+    slug: 'connect',
+    name: msg('Connect'),
+    line: msg('Friends, games, jobs, learning'),
+    seo: {
+      title: msg('Connect: friends, games, jobs and more'),
+      description: msg(
+        'Meet people, join communities, play games, build a 3D avatar, find a job, read and learn. See everything the social side of SampConnect has for you.',
+      ),
+    },
+    h1: msg('Life is better with company'),
+    lead: msg(
+      'Old friends, new faces, a game at midnight, a job you did not expect. This is the side of SampConnect that belongs to you.',
+    ),
+    next: 'business',
+  },
+  {
+    slug: 'business',
+    name: msg('Business'),
+    line: msg('Broadcasts, automation, shop'),
+    seo: {
+      title: msg('Business: broadcasts, automation, CRM'),
+      description: msg(
+        'Broadcasts, campaigns, automation, chatbot, CRM, shop, orders, bookings, loyalty and tickets: run the whole conversation with your customers in one app.',
+      ),
+    },
+    h1: msg('Every customer, one conversation'),
+    lead: msg(
+      'Invite them with a broadcast, answer them in one inbox, sell to them in your own shop and give them a reason to come back.',
+    ),
+    next: 'avatar-studio',
+  },
+] as const;
 
 /** The pages that are not about one part of the app, in the order of the menu. */
 export const MAIN_PAGES = [
@@ -627,4 +815,4 @@ export const HELP_PAGES = [
   },
 ] as const;
 
-export const ALL_PAGES = [...MAIN_PAGES, ...FEATURE_PAGES, ...HELP_PAGES];
+export const ALL_PAGES = [...WORLD_PAGES, ...MAIN_PAGES, ...FEATURE_PAGES, ...HELP_PAGES];

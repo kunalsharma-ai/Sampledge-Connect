@@ -6,6 +6,8 @@ import { FeaturePage } from '@/components/site/feature-page';
 import { DiscoverPage } from '@/components/site/discover-page';
 import { EcosystemPage } from '@/components/site/ecosystem-page';
 import { FeaturesPage } from '@/components/site/features-page';
+import { WorldPage } from '@/components/site/world-page';
+import { WORLDS } from '@/components/site/world-features';
 import { WhyPage } from '@/components/site/why-page';
 import { ContactPage } from '@/components/site/contact-page';
 import { FaqsPage } from '@/components/site/faqs-page';
@@ -40,6 +42,8 @@ const MAIN = {
 async function content(page: string) {
   const Main = MAIN[page as keyof typeof MAIN];
   if (Main) return <Main />;
+  const world = WORLDS.find((w) => w.key === page)?.key;
+  if (world) return <WorldPage world={world} />;
   if (featurePage(page)) return <FeaturePage slug={page} games={HUB_GAMES.length} />;
   const { settings } = await siteLive();
   if (page === 'ecosystem') return <EcosystemPage addresses={settings.products} />;

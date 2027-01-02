@@ -142,6 +142,25 @@ export function Laptop({
   );
 }
 
+/** One computer screen without the computer around it. */
+export function DeskShot({ name }: { name: DeskKey }) {
+  const t = useT();
+  return (
+    <picture>
+      <source srcSet={`/site/desk/${name}.avif?v=1`} type="image/avif" />
+      <img
+        src={`/site/desk/${name}.webp?v=1`}
+        width={1440}
+        height={900}
+        alt={t(DESK[name])}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+      />
+    </picture>
+  );
+}
+
 /** A photo of real people, 3 to 2. Decorative: the words beside it say what it is about. */
 export function Photo({ name, className }: { name: PhotoKey; className?: string }) {
   return (

@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-/** The opening film of the home page and the film between public pages (docs/public-site.md). */
-const PARTS = 6;
+/** The home page, the pages behind it and the film between them (docs/public-site.md). */
 const SHOTS = process.env.SHOTS_DIR;
 const shot = async (page: Page, name: string) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-${name}.png` });
@@ -9,67 +8,67 @@ const shot = async (page: Page, name: string) => {
 const sideways = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
-test('the film plays through the day and nothing covers the words', async ({ page }) => {
+test('the tour answers with the real screen of a feature', async ({ page }) => {
   const broken: string[] = [];
   page.on('pageerror', (e) => broken.push(e.message));
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.getByRole('main').getByRole('link', { name: 'Create your free account' })).toHaveAttribute('href', '/signup'); // prettier-ignore
-  await shot(page, 'film-0');
-  const stage = page.locator('.sc-film__stage');
-  for (let i = 1; i <= PARTS; i++) {
-    await page.evaluate((u) => {
-      const vh = document.querySelector('.sc-film__stage')!.clientHeight;
-      window.scrollTo(0, vh * 0.9 * u);
-    }, i);
-    await expect(stage).toHaveAttribute('data-act', String(i));
-    const words = page.locator('.sc-film__parts > li').nth(i - 1);
-    await expect(words.getByRole('heading')).toBeVisible();
-    await expect(page.locator('.sc-film__hero')).toBeHidden();
-    const covered = await page.evaluate((n) => {
-      const a = document.querySelectorAll('.sc-film__parts > li')[n]!.getBoundingClientRect();
-      const b = document.querySelector('.sc-film__set')!.getBoundingClientRect();
-      return a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
-    }, i - 1);
-    expect(covered, `part ${i}: the screens cover the words`).toBe(false);
-    await page.waitForTimeout(700);
-    await shot(page, `film-${i}`);
-  }
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Work.*Connect.*Business/);
+  await shot(page, 'home');
+  const tour = page.locator('.hp-app');
+  await tour.scrollIntoViewIfNeeded();
+  await tour
+    .getByRole('group', { name: 'Work, Connect or Business' })
+    .getByRole('button', { name: 'Business' })
+    .click();
+  await tour.getByRole('button', { name: /^Automation/ }).click();
+  await expect(tour.getByText('What can Automation do for my business?')).toBeVisible();
+  await expect(tour.getByRole('img', { name: /A workflow on a computer/ })).toBeVisible();
+  // The search looks in all three worlds.
+  await tour.getByRole('searchbox', { name: 'Find a feature' }).fill('polls');
+  await expect(tour.locator('.hp-app__list li').first()).toContainText('Polls');
+  // It never pretends to be a person: a real one is one press away.
+  await expect(tour.getByText('Guided tour, written by our team')).toBeVisible();
+  await tour.getByRole('button', { name: /Ask a real person/ }).click();
+  await expect(page.getByTestId('support-panel')).toBeVisible();
   expect(await sideways(page)).toBe(0);
-  // The people of the logo take you to their part of the day.
-  await page.getByRole('navigation', { name: 'Parts of the day' }).getByRole('button', { name: 'Noon', exact: true }).click(); // prettier-ignore
-  await expect(stage).toHaveAttribute('data-act', '3');
-  await page.getByRole('link', { name: 'Skip the film' }).click();
-  await expect(page.getByRole('heading', { name: 'Learn, explore, play and connect' })).toBeInViewport(); // prettier-ignore
   expect(broken).toEqual([]);
 });
 
-test('with reduced motion the whole day stands still and can be read', async ({ page }) => {
-  const broken: string[] = [];
-  page.on('pageerror', (e) => broken.push(e.message));
+test('the screens of a world change by press, and everything can stand still', async ({ page }) => {
+  await page.goto('/');
+  const work = page.locator('#work');
+  const approvals = work.getByRole('button', { name: /^Approvals/ });
+  await approvals.click();
+  await expect(approvals).toHaveAttribute('aria-pressed', 'true');
+  await expect(work.getByRole('img', { name: /Six requests waiting/ })).toBeVisible();
+  const stop = page.getByRole('button', { name: 'Pause motion' });
+  await stop.click();
+  await expect(page.locator('.hp[data-paused]')).toHaveCount(1);
+});
+
+test('with reduced motion nothing moves and every word can be read', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  for (const li of await page.locator('.sc-film__parts > li').all()) {
-    await li.scrollIntoViewIfNeeded();
-    await expect(li.getByRole('heading')).toBeVisible();
-    await expect(li.getByRole('img').first()).toBeVisible();
+  const moving = () =>
+    page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length);
+  for (const id of ['work', 'connect', 'business']) {
+    await page.locator(`#${id}`).scrollIntoViewIfNeeded();
+    await expect(page.locator(`#${id}`).getByRole('heading').first()).toBeVisible();
+    await page.waitForTimeout(600);
+    expect(await moving(), id).toBe(0);
   }
-  await expect(page.locator('.sc-film__set')).toBeHidden();
   expect(await sideways(page)).toBe(0);
-  await page.getByRole('main').getByRole('link', { name: 'Create your free account' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Join SampConnect' }).first().click();
   await expect(page).toHaveURL(/\/signup$/);
   await expect(page.locator('.sc-pagefilm')).toHaveCount(0);
-  expect(broken).toEqual([]);
 });
 
 test('the film between pages opens the page and leaves', async ({ page }) => {
   await page.goto('/');
-  // The film measures its words once the page is alive; a press before that is a plain link.
-  await page.waitForFunction(() =>
-    document.querySelector<HTMLElement>('.sc-film__stage')?.style.getPropertyValue('--words'),
-  );
+  // A press before the page is alive is a plain link.
+  await page.waitForLoadState('networkidle');
   const played = page.waitForSelector('.sc-pagefilm', { state: 'attached' });
-  await page.getByRole('main').getByRole('link', { name: 'Create your free account' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Join SampConnect' }).first().click();
   await played;
   await expect(page).toHaveURL(/\/signup$/);
   await expect(page.locator('.sc-pagefilm')).toHaveCount(0);
@@ -79,6 +78,11 @@ test('the film between pages opens the page and leaves', async ({ page }) => {
 });
 
 const PAGES = [
+  'work',
+  'connect',
+  'business',
+  'avatar-studio',
+  'jobs',
   'discover',
   'features',
   'communication',
@@ -123,21 +127,6 @@ test('a product without an address is never a link', async ({ page }) => {
     'href',
     /^https:\/\/sampforce\./,
   );
-});
-
-test('five worlds open by press and by keyboard', async ({ page }) => {
-  await page.goto('/');
-  const tab = (name: string) => page.getByRole('tab', { name });
-  await tab('Communication').scrollIntoViewIfNeeded();
-  await tab('Gaming').click();
-  await expect(page.getByRole('heading', { name: 'Your move' })).toBeVisible();
-  await page.keyboard.press('ArrowRight');
-  await expect(tab('Digital notebook')).toBeFocused();
-  await expect(tab('Digital notebook')).toHaveAttribute('aria-selected', 'true');
-  const shots = page.getByRole('group', { name: 'Screens' }).getByRole('button');
-  await shots.nth(1).click();
-  await expect(shots.nth(1)).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('tabpanel').getByRole('img', { name: /[Tt]asks/ })).toHaveCount(2);
 });
 
 test('the support button finds answers and leads to people', async ({ page }) => {

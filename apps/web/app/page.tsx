@@ -9,23 +9,12 @@ import './site.css';
 export const generateMetadata = pageMetadata('/');
 
 export default function Page() {
-  preload('/fonts/app/lexend/latin-500.woff2', {
-    as: 'font',
-    type: 'font/woff2',
-    crossOrigin: 'anonymous',
-  });
-  preload('/site/photos/friends.avif?v=1', {
-    as: 'image',
-    type: 'image/avif',
-    media: '(min-width: 768px)',
-    fetchPriority: 'high',
-  });
-  preload('/site/photos/friends-small.avif?v=1', {
-    as: 'image',
-    type: 'image/avif',
-    media: '(max-width: 767px)',
-    fetchPriority: 'high',
-  });
+  for (const f of ['outfit-700', 'dm-sans-400'])
+    preload(`/fonts/studio/${f}.woff2`, {
+      as: 'font',
+      type: 'font/woff2',
+      crossOrigin: 'anonymous',
+    });
   return (
     <>
       <HomePage

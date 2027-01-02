@@ -11,17 +11,21 @@ pages (`/login`, `/register`, `/signup`, `/forgot-password`, `/reset-password`).
 - `apps/web/components/site/` – the cinematic pages (2027)
   - `home-page.tsx` – the order of the home page. `app/page.tsx` counts games, languages, themes
     and palettes from the product on the server and hands them over.
-  - `film.tsx` – the opening film: one day with real people. It starts on a photo of eight friends,
-    arm in arm like the two people of the logo. Scrolling pulls the camera back until the photo is
-    the post in the feed on a laptop (`SHOT` and `POST` are the places of both), with the phone
-    beside it. Six parts of the day follow (`DAY`), each with its own screens and photo. The row
-    of little people at the bottom are buttons for the parts; "Skip the film" is always there.
+  - `world-features.ts` – every feature of SampConnect (`WORLD_FEATURES`), each in one of three
+    worlds: Work, Connect or Business. The tour, the moving ribbon and the world pages all read
+    this list. **A new feature starts here**: name, one line, two sentences, a real screen.
+  - `home-hero.tsx` – the three words, three doors with photos, and the ribbon with "Pause motion".
+  - `home-tour.tsx` – the chat-like tour. Every answer is written by us and says so; "Ask a real
+    person" opens the support. It must never pretend to be a person or an assistant.
+  - `home-pillar.tsx`, `home-tiles.tsx` – one world: screens that change, and six small scenes.
+  - `home-spots.tsx` – closer looks (Avatar Studio, games, jobs, notes, learning) and who it is for.
+  - `home-motion.tsx` – `MotionStage` (pause), `Live` (moves only while on screen), `useTurns`.
+  - `world-page.tsx` – `/work`, `/connect`, `/business`: the world and all of its features.
   - `together.tsx` – why it is different: eight separate apps become one.
-  - `worlds.tsx` – five worlds (`WORLDS`), each with its own colours and real screens.
   - `pages.ts` – the list of all pages with address, title, description and texts. A new page
     about the app starts here; `app/(site)/[page]/page.tsx` shows it.
   - `site-page.tsx` – the frame of every page (path, H1, buttons, "Up next", closing);
-    `feature-page.tsx` – the seven feature pages; `openings.tsx` – the moving scene at the top of
+    `feature-page.tsx` – the nine feature pages; `openings.tsx` – the moving scene at the top of
     each; `discover-page.tsx`, `features-page.tsx`, `why-page.tsx`, `ecosystem-page.tsx`.
   - `ecosystem.ts` – the other products. A product gets a link only when its address is known.
   - `closing.tsx` – friends at sunset, the scene that ends a page.
@@ -29,9 +33,17 @@ pages (`/login`, `/register`, `/signup`, `/forgot-password`, `/reset-password`).
     photos with their descriptions.
   - `page-film.tsx` – `SiteLink` and the film between pages. Use `SiteLink` with `film="Name"`
     for a link from one public page to another; `PageFilm` sits once in the root layout.
-- `apps/web/app/site.css` – the `sc-film`, `sc-world`, `sc-together`, `sc-closing`, `sc-phone`
+- `apps/web/app/site.css` – the fonts and the `sc-together`, `sc-closing`, `sc-phone`
   and `sc-laptop` styles. `apps/web/app/site-pages.css` – the other pages; `[data-page]` holds the
-  colours of each. A page that uses them has `sc-site` on its outer element (headings in Lexend).
+  colours of each. `apps/web/app/home.css` – the home page and the worlds (`hp-`, `ht-`);
+  `[data-w]` holds the colours of each world. A page that uses them has `sc-site` on its outer
+  element.
+- **Letters follow the subject**: Outfit for headings and DM Sans for text; Space Grotesk for Work
+  and jobs, Fredoka for Connect, DM Serif Display for Business, books and learning, Righteous for
+  games, Caveat for the notebook. All are files in `public/fonts/studio/`.
+- **Nothing may cover anything.** The page is at most 1600 px wide with an empty margin; the
+  support button stands in that margin, and in the header below 1280 px. Look at a changed page at
+  360, 390, 820, 1280, 1366, 1536, 1920 and 2560 px.
 - `apps/web/components/public/`
   - `public-header.tsx` – sticky header: animated logo, links, language, light/dark switch, Theme
     picker, Sign in, Join SampConnect; menu below 1280 px. `solid` when it stands over a scene.
@@ -143,10 +155,8 @@ header does not allow it. Inside the app it is never allowed.
 ## Motion
 
 - The words of the first view are there at first paint; only the scene around them moves.
-- The film holds still, one part under the other, with reduced motion and in windows lower than
-  540 px. The condition is written twice: `components/site/motion.ts` and `app/site.css`.
-- Words and screens never share a place: the film measures its tallest text in the language on
-  screen and puts the screens below it (phones) or beside it (wide windows).
+- "Pause motion" stops everything that repeats on the home page; a scene also rests while it is
+  off screen. With reduced motion nothing moves and every word is there.
 - The film between pages never takes a press, gives up after 3.5 seconds and is off with reduced
   motion. Back and forward never play it.
 - Checks: `apps/web/e2e/public-site.spec.ts`.
@@ -158,18 +168,21 @@ header does not allow it. Inside the app it is never allowed.
 the running app with a demo company ("Riverside Studio"). Its people are invented; their profile
 pictures are free-licence portraits. To replace one: take the screen at 390 x 844 or 1440 x 900 at
 double density, save both formats, raise `?v=` in `screens.ts`. Retake a screen when the part of
-the app it shows changes. When `desk/feed` changes, measure `POST` in `film.tsx` again.
+the app it shows changes.
 
 ## Photos
 
 `apps/web/public/site/photos/`. Cropped and resized, nothing else changed.
 
 - CC0, from Wikimedia Commons (earlier Unsplash imports): phone (rawpixel), campfire (Phil
-  Coffman), talk (Alexis Brown), reading and sofa (Josh Applegate), cafe (Brooke Cagle), dock.
-- Unsplash licence (free for commercial use, no credit needed), photo ids: friends
-  1529156069898-49953e39b3ac, wall 1517486808906-6ca8b3f04846, hat 1491438590914-bc09fcaaf77a,
-  table 1543269865-cbf427effbad, office 1600880292203-757bb62b4baf, hikers
+  Coffman), talk (Alexis Brown), reading (Josh Applegate), cafe (Brooke Cagle), dock.
+- Unsplash licence (free for commercial use, no credit needed), photo ids: wall 1517486808906-6ca8b3f04846, hat 1491438590914-bc09fcaaf77a,
+  table 1543269865-cbf427effbad, hikers
   1539635278303-d4002c07eae3, street 1536010305525-f7aa0834e2c7, sunset
-  1511988617509-a57c8a288659, window 1573497491208-6b1acb260507, laptop 1516534775068-ba3e7458af70.
+  1511988617509-a57c8a288659, window 1573497491208-6b1acb260507, laptop 1516534775068-ba3e7458af70,
+  highfive 1600880292203-757bb62b4baf, skyline 1529156069898-49953e39b3ac, shopkeeper
+  1556740738-b6a63e27c4df, counter 1556742049-0cfed4f6a45d, laugh 1543269865-cbf427effbad,
+  developer 1551434678-e076c223a692, feast 1528605248644-14dd04022da1, crew
+  1522071820081-009f0129c71c. The three of the first view also have a small size (`-s`).
 - `faces/` – the portraits of the demo company, also Unsplash licence.
 - `books/` – covers from the app's own free library.

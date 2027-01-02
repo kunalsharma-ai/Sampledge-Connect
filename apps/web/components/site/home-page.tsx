@@ -3,7 +3,6 @@ import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import {
-  FeaturesBento,
   MakeItYours,
   SecuritySection,
   StatsBand,
@@ -14,11 +13,14 @@ import { PricingSection } from '@/components/public/pricing';
 import { PublicFooter } from '@/components/public/public-footer';
 import { PublicHeader } from '@/components/public/public-header';
 import { Closing } from './closing';
-import { OpeningFilm } from './film';
-import { Together } from './together';
-import { Worlds } from './worlds';
+import { HomeHero, Ribbon } from './home-hero';
+import { MotionStage } from './home-motion';
+import { Pillar } from './home-pillar';
+import { Spots, WhoFor } from './home-spots';
+import { HomeTour } from './home-tour';
+import '@/app/home.css';
 
-/** The home page: the film of one day, then what is inside and why it is different. */
+/** The home page: Work, Connect and Business, each in its own colours, letters and real screens. */
 export function HomePage({ numbers }: { numbers: SiteNumbers }) {
   const auth = useAuth();
   const router = useRouter();
@@ -26,14 +28,20 @@ export function HomePage({ numbers }: { numbers: SiteNumbers }) {
     if (auth.status === 'signed-in') router.replace('/app');
   }, [auth.status, router]);
   return (
-    <div className="sc-site relative min-h-dvh overflow-x-clip bg-bg">
+    <MotionStage className="sc-site hp relative min-h-dvh overflow-x-clip bg-bg">
       <PublicHeader solid />
       <main className="relative">
-        <OpeningFilm />
-        <Together />
-        <Worlds />
-        <StatsBand numbers={numbers} />
-        <FeaturesBento />
+        <HomeHero />
+        <Ribbon />
+        <HomeTour />
+        <Pillar world="work" />
+        <Pillar world="connect" />
+        <Pillar world="business" />
+        <Spots games={numbers.games} />
+        <WhoFor />
+        <div className="hp-stats">
+          <StatsBand numbers={numbers} />
+        </div>
         <SuiteStrip />
         <MakeItYours />
         <SecuritySection />
@@ -41,6 +49,6 @@ export function HomePage({ numbers }: { numbers: SiteNumbers }) {
         <Closing />
       </main>
       <PublicFooter />
-    </div>
+    </MotionStage>
   );
 }
