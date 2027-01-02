@@ -18,7 +18,7 @@ import {
   Globe2,
   Handshake,
   Hash,
-  Headphones,
+  Headset,
   Inbox,
   Languages,
   Lock,
@@ -649,7 +649,7 @@ export const WORLD_FEATURES: readonly WorldFeature[] = [
     id: 'tickets',
     world: 'business',
     name: msg('Tickets and help pages'),
-    icon: Headphones,
+    icon: Headset,
     line: msg('Nothing gets forgotten'),
     say: [
       msg('Every question gets a number, an owner and a time by which it is answered.'),
