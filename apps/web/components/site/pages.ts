@@ -103,7 +103,7 @@ export const FEATURE_PAGES: readonly SitePage[] = [
   },
   {
     slug: 'networking',
-    name: msg('Networking'),
+    name: msg('Social networking'),
     line: msg('People, posts and stories'),
     seo: {
       title: msg('Professional and social networking app'),
@@ -245,7 +245,7 @@ export const FEATURE_PAGES: readonly SitePage[] = [
   },
   {
     slug: 'gaming',
-    name: msg('Gaming Centre'),
+    name: msg('Gaming and rewards'),
     line: msg('Play alone or together'),
     seo: {
       title: msg('Online gaming community with free games'),
@@ -661,7 +661,161 @@ export const FEATURE_PAGES: readonly SitePage[] = [
         body: msg('An application is seen by you and by the person who posted the job.'),
       },
     ],
-    next: 'communication',
+    next: 'broadcasting',
+  },
+  {
+    slug: 'broadcasting',
+    name: msg('Business broadcasting'),
+    line: msg('One message, every customer'),
+    seo: {
+      title: msg('Business broadcasts people agreed to'),
+      description: msg(
+        'Send one message to every customer who said yes: on SampConnect, and by email, SMS or WhatsApp through your own accounts. See who read, clicked and answered.',
+      ),
+    },
+    h1: msg('Say it once. Reach everyone who said yes.'),
+    lead: msg(
+      'A new collection, a changed opening time, an invitation. Write it once, choose who should hear it, and watch the answers arrive.',
+    ),
+    storyTitle: msg('From a thought to a full inbox'),
+    story: [
+      {
+        title: msg('Choose who should hear it'),
+        body: msg(
+          'Lists you keep, or groups that fill themselves by tag, city or stage. You see how many people a message reaches, and why the others are left out.',
+        ),
+        screen: 'broadcast-people',
+      },
+      {
+        title: msg('Write it, or start from a template'),
+        body: msg(
+          'Put in the first name, add buttons to answer with, and send a test to your own team before anyone else sees it.',
+        ),
+        screen: 'broadcast-text',
+      },
+      {
+        title: msg('Send now, or at the right hour'),
+        body: msg(
+          'Pick a time, even in each customer’s own time zone, or let it repeat. A manager can approve it first.',
+        ),
+        screen: 'broadcasts',
+      },
+      {
+        title: msg('Watch what comes back'),
+        body: msg(
+          'Sent, read, clicked and answered, while it happens. Whoever writes back is waiting in your Business Inbox.',
+        ),
+        screen: 'broadcast-result',
+      },
+    ],
+    moreTitle: msg('Welcome messages, not noise'),
+    more: [
+      {
+        title: msg('Only with a yes'),
+        body: msg(
+          'Offers go to people who agreed to them. It is checked again right before every message.',
+        ),
+      },
+      {
+        title: msg('One press to stop'),
+        body: msg('Every customer can leave at any time, and stays out until they return.'),
+      },
+      {
+        title: msg('Never too often'),
+        body: msg('You set how many messages one person may get in a week.'),
+      },
+      {
+        title: msg('Your own accounts'),
+        body: msg(
+          'Email, SMS and WhatsApp go out through services you connect once. SampConnect needs nothing extra.',
+        ),
+      },
+      {
+        title: msg('A friendly reminder'),
+        body: msg('Up to three, only to people who have not answered yet.'),
+      },
+      {
+        title: msg('In calm portions'),
+        body: msg('Send to a hundred people, wait a little, then go on by itself.'),
+      },
+    ],
+    next: 'automation',
+  },
+  {
+    slug: 'automation',
+    name: msg('Campaigns and automation'),
+    line: msg('Plan it once, let it run'),
+    seo: {
+      title: msg('Campaigns and marketing automation'),
+      description: msg(
+        'Plan campaigns on one calendar and let workflows follow up: welcome new customers, wait, ask, remind and tell your team. Built from blocks, tested before it starts.',
+      ),
+    },
+    h1: msg('Customers hear from you, even on your day off'),
+    lead: msg(
+      'A new customer gets a welcome. Someone who clicked gets an answer. And you see on one calendar what is on and what it brought.',
+    ),
+    storyTitle: msg('Plan, build, let go'),
+    story: [
+      {
+        title: msg('Give it a name and a goal'),
+        body: msg(
+          'A festival sale, a launch, an event. A campaign holds its messages, links and workflows together and counts towards one goal.',
+        ),
+        screen: 'campaigns',
+      },
+      {
+        title: msg('See the whole month'),
+        body: msg(
+          'Every campaign has its colour on the calendar, so two big offers never land on the same day by accident.',
+        ),
+        screen: 'campaign-calendar',
+      },
+      {
+        title: msg('Build the next steps from blocks'),
+        body: msg(
+          'When this happens, send that, wait two days, then ask: did they answer? Yes goes one way, no goes the other.',
+        ),
+        screen: 'automation-flow',
+      },
+      {
+        title: msg('Know what it brought'),
+        body: msg(
+          'Messages read, links opened, QR codes scanned, customers won. Put campaigns side by side and keep what worked.',
+        ),
+        screen: 'reports',
+      },
+    ],
+    moreTitle: msg('Small things that save a day'),
+    more: [
+      {
+        title: msg('Ready-made workflows'),
+        body: msg('Six to start from, such as a welcome for new customers. Change any word.'),
+      },
+      {
+        title: msg('Try it on one person'),
+        body: msg('A test shows every step before a real customer is in it.'),
+      },
+      {
+        title: msg('Many ways to begin'),
+        body: msg(
+          'A new contact, a tag, an order, a birthday, a click, or a customer who went quiet.',
+        ),
+      },
+      {
+        title: msg('Your team is part of it'),
+        body: msg('A step can give a colleague a task, or tell them it is their turn.'),
+      },
+      {
+        title: msg('Links and QR codes'),
+        body: msg('Make them for a poster or a post, and count every visit and scan.'),
+      },
+      {
+        title: msg('Back to an older version'),
+        body: msg('Each change is kept. If the new one is worse, bring back the old one.'),
+      },
+    ],
+    next: 'work',
   },
 ];
 
@@ -715,7 +869,7 @@ export const WORLD_PAGES = [
     lead: msg(
       'Invite them with a broadcast, answer them in one inbox, sell to them in your own shop and give them a reason to come back.',
     ),
-    next: 'avatar-studio',
+    next: 'broadcasting',
   },
 ] as const;
 
@@ -740,6 +894,17 @@ export const MAIN_PAGES = [
       title: msg('Features for chat, calls, work and play'),
       description: msg(
         'Search every SampConnect feature and read what it does and how to start: messages, calls, meetings, tasks, notes, communities, games and learning.',
+      ),
+    },
+  },
+  {
+    slug: 'about',
+    name: msg('About SampConnect'),
+    line: msg('What it is and who makes it'),
+    seo: {
+      title: msg('About the app and the people behind it'),
+      description: msg(
+        'SampConnect by Sampledge brings work, friends and business together in one app. Read what we believe in, how we build it and who it is for.',
       ),
     },
   },
@@ -804,10 +969,10 @@ export const HELP_PAGES = [
   },
   {
     slug: 'safety',
-    name: msg('Trust and safety'),
-    line: msg('Privacy, rules and reporting'),
+    name: msg('Security and privacy'),
+    line: msg('What protects you, and the rules'),
     seo: {
-      title: msg('Privacy, safety and community rules'),
+      title: msg('Security, privacy and community rules'),
       description: msg(
         'How SampConnect protects people: privacy choices, blocking and reporting, two-step sign-in, community rules, safety checks and what we don’t promise.',
       ),

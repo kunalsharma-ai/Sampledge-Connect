@@ -1,0 +1,97 @@
+/* The scene beside the sign-in and sign-up forms (identity-scenes.tsx): a page of a chat. */
+.sc-auth-title {
+  font-family: var(--site-display, 'sc-site', var(--sc-font-display));
+  font-weight: 600;
+  text-wrap: balance;
+}
+.sc-site.au {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: clamp(14px, 2svh, 24px);
+  height: 100%;
+  overflow: hidden;
+  border-radius: clamp(24px, 2.4vw, 40px);
+  background: linear-gradient(165deg, #0b7a54, #0a6a49);
+  padding: clamp(14px, 1.6vw, 28px);
+}
+.sc-site.au[data-identity='personal'] {
+  --wall: #5a2a00;
+  background: linear-gradient(165deg, #ffcb45, #ffab45);
+}
+.au__top {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: clamp(18px, 1.8vw, 30px);
+  padding: clamp(14px, 1.6vw, 26px);
+}
+.au__photo {
+  position: absolute;
+  inset: 0;
+}
+.au__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.sc-site.au h2 {
+  position: relative;
+  text-wrap: balance;
+  font-size: clamp(30px, 3vw, 54px);
+  line-height: 1.08;
+}
+.au__in {
+  display: grid;
+  justify-items: center;
+  gap: clamp(12px, 1.8svh, 22px);
+}
+.au__in[hidden] {
+  display: none;
+}
+.au__screen {
+  width: min(100%, 66svh);
+}
+.au ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.au li {
+  border-radius: 20px 20px 20px 5px;
+  background: #fff;
+  padding: 8px 16px;
+  color: #06281d;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  transition: background-color 0.3s;
+}
+.au li[data-on] {
+  background: #ffcb45;
+}
+.au[data-identity='personal'] li[data-on] {
+  background: #0a6a49;
+  color: #fff;
+}
+/* On a phone: a band of the photo with the words, so the form is near. */
+.sc-site.au.is-band {
+  height: 190px;
+  grid-template-rows: minmax(0, 1fr);
+  padding: 10px;
+}
+.sc-site.au.is-band h2 {
+  font-size: 26px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .au__photo img {
+    animation: au-near 24s ease-in-out infinite alternate;
+  }
+}
+@keyframes au-near {
+  to {
+    transform: scale(1.09);
+  }
+}

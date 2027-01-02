@@ -28,12 +28,12 @@ export default function SignupPage() {
       footer={
         <>
           {t('Already have an account?')}{' '}
-          <Link href="/login" className="font-semibold text-accent hover:underline">
+          <Link href="/login" className="font-semibold text-accent underline underline-offset-2">
             {t('Sign in')}
           </Link>
           <span className="mx-2 text-text-subtle">·</span>
           {t('Setting up your company?')}{' '}
-          <Link href="/register" className="font-semibold text-accent hover:underline">
+          <Link href="/register" className="font-semibold text-accent underline underline-offset-2">
             {signupOpen === false
               ? t('Get SampConnect for your company')
               : t('Create an organization')}

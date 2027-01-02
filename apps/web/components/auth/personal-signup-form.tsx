@@ -78,7 +78,7 @@ export function PersonalSignupForm({
       </SubmitButton>
       <p className="text-center text-meta text-text-subtle">
         {t('Free forever for personal use. Your company uses SampConnect?')}{' '}
-        <Link href="/login" className="text-accent hover:underline">
+        <Link href="/login" className="text-accent underline underline-offset-2">
           {t('Sign in with your work account')}
         </Link>
       </p>

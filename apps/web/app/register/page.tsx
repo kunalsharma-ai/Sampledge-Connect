@@ -126,12 +126,12 @@ export default function RegisterPage() {
         footer={
           <>
             {t('Already invited?')}{' '}
-            <Link href="/login" className="font-semibold text-accent hover:underline">
+            <Link href="/login" className="font-semibold text-accent underline underline-offset-2">
               {t('Sign in')}
             </Link>
             <span className="mx-2 text-text-subtle">·</span>
             {t('Just for you?')}{' '}
-            <Link href="/signup" className="font-semibold text-accent hover:underline">
+            <Link href="/signup" className="font-semibold text-accent underline underline-offset-2">
               {t('Free personal account')}
             </Link>
           </>
@@ -182,12 +182,12 @@ export default function RegisterPage() {
       footer={
         <>
           {t('Already have a workspace?')}{' '}
-          <Link href="/login" className="font-semibold text-accent hover:underline">
+          <Link href="/login" className="font-semibold text-accent underline underline-offset-2">
             {t('Sign in')}
           </Link>
           <span className="mx-2 text-text-subtle">·</span>
           {t('Just for you?')}{' '}
-          <Link href="/signup" className="font-semibold text-accent hover:underline">
+          <Link href="/signup" className="font-semibold text-accent underline underline-offset-2">
             {t('Free personal account')}
           </Link>
         </>

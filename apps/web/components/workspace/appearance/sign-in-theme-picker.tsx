@@ -30,7 +30,7 @@ const PRESETS = SIGN_IN_PRESET_IDS.map((id) => APPEARANCE_PRESETS.find((p) => p.
  */
 export function SignInThemePicker({ className }: { className?: string }) {
   const t = useT();
-  const { appearance, setAppearance } = useTheme();
+  const { appearance, setAppearance, theme } = useTheme();
   const [open, setOpen] = React.useState(false);
   const [primary, setPrimary] = React.useState(appearance.custom?.primary ?? '#2563EB');
   const [secondary, setSecondary] = React.useState(appearance.custom?.secondary ?? '#0D9488');
@@ -42,7 +42,7 @@ export function SignInThemePicker({ className }: { className?: string }) {
       /* private mode: the look still applies for this visit */
     }
   };
-  const mode = appearance.schedule ? 'system' : appearance.mode;
+  const mode = appearance.schedule || appearance.mode === 'system' ? 'system' : theme.mode;
   const darkNow = mode === 'dark';
   const customPreview = createBrandTheme({
     primary,

@@ -43,7 +43,7 @@ export function SitePageFrame({
   const then = ALL_PAGES.find((p) => p.slug === next)!;
   return (
     <div className="sc-site relative min-h-dvh overflow-x-clip bg-bg">
-      <PublicHeader solid />
+      <PublicHeader />
       <main>
         <section className="sc-open" data-page={slug}>
           <span className="sc-open__bg" aria-hidden />
@@ -64,16 +64,16 @@ export function SitePageFrame({
                   <SiteLink
                     href={ctaTo}
                     film={t(ctaTo === '/signup' ? 'Join SampConnect' : 'Create your workspace')}
-                    className="sc-cta sc-cta--main"
+                    className="nx-btn nx-btn--main"
                   >
                     {t(cta)} <ArrowRight className="size-5 rtl:rotate-180" aria-hidden />
                   </SiteLink>
                 ) : null}
-                <a href="#story" className={cta ? 'sc-cta' : 'sc-cta sc-cta--main'}>
+                <a href="#story" className={cta ? 'nx-btn' : 'nx-btn nx-btn--main'}>
                   {t(go)}
                 </a>
                 {cta ? null : (
-                  <button type="button" className="sc-cta" onClick={() => openSupport()}>
+                  <button type="button" className="nx-btn" onClick={() => openSupport()}>
                     {t('Open support')}
                   </button>
                 )}
@@ -82,7 +82,7 @@ export function SitePageFrame({
             {art ? <div className="sc-open__art">{art}</div> : null}
           </div>
         </section>
-        <div id="story" className="scroll-mt-16">
+        <div id="story" className="sc-day scroll-mt-16">
           {children}
         </div>
         <SiteLink

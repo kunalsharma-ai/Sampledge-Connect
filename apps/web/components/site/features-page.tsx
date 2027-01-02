@@ -8,7 +8,9 @@ import { msg } from '@sampledge/i18n';
 import { useT } from '@sampledge/i18n/react';
 import * as React from 'react';
 import { Search } from 'lucide-react';
-import { FeaturesBento } from '@/components/public/landing-sections';
+import { themeToCssVars } from '@sampledge/design-tokens';
+import { useTheme } from '@sampledge/ui';
+import { FeaturesBento, MakeItYours } from '@/components/public/landing-sections';
 import { Photo } from './phone';
 import { SitePageFrame } from './site-page';
 
@@ -17,6 +19,7 @@ const GUIDES = FEATURE_HELP.filter((f) => f.audience === 'everyone' && f.categor
 
 export function FeaturesPage() {
   const t = useT();
+  const { theme } = useTheme();
   const [q, setQ] = React.useState('');
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const found = GUIDES.filter((f) => {
@@ -78,6 +81,14 @@ export function FeaturesPage() {
         )}
       </section>
       <FeaturesBento />
+      {/* The one place that wears the visitor's own theme: here they choose it. */}
+      <div
+        className="bg-bg text-text"
+        style={{ ...themeToCssVars(theme), colorScheme: theme.mode } as React.CSSProperties}
+        suppressHydrationWarning
+      >
+        <MakeItYours />
+      </div>
     </SitePageFrame>
   );
 }
