@@ -98,16 +98,23 @@ export class OneClickService {
       )
       .toArray();
     for (const a of apps) {
-      if (out.has(a.product)) continue;
+      if (out.get(a.product)?.person) continue;
       const mine = links.filter((l) => l.module === a.product);
-      const link = mine.find(
+      // The person's link from this company; links from before that was noted count only when there is none, newest
+      // first (an older one can be left from an account the app deleted and made again).
+      const usable = mine.filter(
         (l) =>
           l.partnerStatus !== 'inactive' &&
           l.partnerRole !== 'guest' &&
-          !String(l.externalUserId).startsWith('operator:'),
+          !String(l.externalUserId).startsWith('operator:') &&
+          (!l.partnerOrgId ||
+            (l.partnerOrgId === a.org.externalOrgId && l.partnerId === a.org.partnerId)),
       );
+      const link =
+        usable.filter((l) => l.partnerOrgId).at(-1) ?? usable.filter((l) => !l.partnerOrgId).at(-1);
       // Only the app's own Console team: that login controls every client, so it is never opened from here.
       if (!link && mine.some((l) => String(l.externalUserId).startsWith('operator:'))) continue;
+      if (!link && out.has(a.product)) continue;
       out.set(a.product, {
         partnerId: a.org.partnerId,
         openUrl: a.openUrl,

@@ -137,6 +137,8 @@ interface PersonLink {
   createdAt: Date;
   partnerRole?: 'admin' | 'member' | 'guest';
   partnerStatus?: 'active' | 'inactive';
+  partnerId?: string;
+  partnerOrgId?: string;
 }
 const ROLE_RANK = { guest: 0, member: 1, admin: 2 } as const;
 
@@ -1067,6 +1069,7 @@ export class PartnerService {
     for (const person of req.people) {
       try {
         const r = await this.upsertPerson(p.product, tenantId, person);
+        if (r.userId) await this.tagLink(p, tenantId, externalOrgId, person.externalUserId);
         if (r.outcome !== 'unchanged' && r.userId) changed.push(r.userId);
         if (person.features && r.userId)
           await this.workplace.applyPerson(
@@ -1199,6 +1202,23 @@ export class PartnerService {
     const r = await this.applyChanges(tenantId, product, user._id, person);
     await this.rememberPerson(tenantId, product, person.externalUserId, person.role, wantsActive);
     return done(r, user._id);
+  }
+
+  /**
+   * Notes which connection and company sent this link, so one-click opening picks the person's account in that company
+   * and never one another company of the app (or an account it deleted and made again) left behind (ADR 0223 on
+   * SampForce). Nothing is switched off: chat and launch keep every link as before.
+   */
+  private async tagLink(
+    p: PartnerPrincipal,
+    tenantId: string,
+    externalOrgId: string,
+    externalUserId: string,
+  ) {
+    await this.personLinks.updateOne(
+      { tenantId, module: p.product, externalUserId },
+      { $set: { partnerId: p.partnerId, partnerOrgId: externalOrgId } },
+    );
   }
 
   /** What this app says about the person, for when another app of the company speaks about them too. */

@@ -72,6 +72,9 @@ export interface IdentityLinkDoc extends Owned {
   /** What the partner app last said about this person (docs/company-chat.md); absent for links made by hand. */
   partnerRole?: 'admin' | 'member' | 'guest';
   partnerStatus?: 'active' | 'inactive';
+  /** Which connection and company last sent this person (one-click opening); absent on links made before that. */
+  partnerId?: string;
+  partnerOrgId?: string;
 }
 
 export interface LinkedRecordDoc extends Owned {
