@@ -145,6 +145,7 @@ import { MasterOidc } from './master/master-oidc.service.js';
 import { MasterOperators } from './master/master-operators.js';
 import { MasterSections } from './master/master-sections.service.js';
 import { MasterService } from './master/master.service.js';
+import { MasterControls } from './master/master-controls.service.js';
 import { MasterPlans } from './master/master-plans.service.js';
 import { MasterIdentity } from './master/master-identity.service.js';
 import { MasterTrial } from './master/master-trial.service.js';
@@ -195,6 +196,7 @@ import { RealtimeGateway } from './realtime/realtime.gateway.js';
 import { HealthController } from './health/health.controller.js';
 import { ClientErrorsController } from './health/client-errors.controller.js';
 import { HealthAlertsService } from './health/health-alerts.service.js';
+import { AppSwitches } from './system/app-switches.service.js';
 import { MaintenanceService } from './system/maintenance.service.js';
 import { PlanExpiryService } from './plan-expiry/plan-expiry.service.js';
 import { PlanExpiryWorker } from './plan-expiry/plan-expiry.worker.js';
@@ -1078,6 +1080,7 @@ export class AppModule {
         { provide: Metrics, useValue: new Metrics() },
         HealthHistoryService,
         HealthAlertsService,
+        AppSwitches,
         MaintenanceService,
         PlanExpiryService,
         PlanExpiryWorker,
@@ -1123,6 +1126,7 @@ export class AppModule {
         MasterTrial,
         MasterIdentity,
         MasterPlans,
+        MasterControls,
         PlanCatalogue,
         MasterSections,
         MasterService,

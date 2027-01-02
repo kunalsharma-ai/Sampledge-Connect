@@ -17,6 +17,7 @@ import { toMessage } from '../messages/message.mapper.js';
 import { WorkStore } from './collections.js';
 import type { WebhookDeliveryDoc, WebhookSubscriptionDoc } from './docs.js';
 import { newSecret, signPayload } from './signing.js';
+import { AppSwitches } from '../system/app-switches.service.js';
 
 /** Retry schedule after a failed attempt; after the last one the delivery is dead. */
 export const WEBHOOK_BACKOFF_MS = [
@@ -69,6 +70,7 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly store: WorkStore,
     private readonly audit: AuditService,
+    private readonly switches: AppSwitches,
   ) {}
 
   onModuleInit() {
@@ -256,7 +258,8 @@ export class WebhooksService implements OnModuleInit, OnModuleDestroy {
   /* ---------- delivery worker ---------- */
 
   async tick(): Promise<void> {
-    if (this.running) return;
+    // What is due waits for the switch (docs/master-console.md → Switches).
+    if (this.running || this.switches.integrationOff('webhooks')) return;
     this.running = true;
     try {
       for (let i = 0; i < 20; i++) {

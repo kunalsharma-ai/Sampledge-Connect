@@ -1,4 +1,5 @@
 import {
+  closedBySwitch,
   isMaintenanceError,
   maintenancePhase,
   type MaintenancePhase,
@@ -27,8 +28,20 @@ export const hideNotice = (id: string) => {
 };
 
 /** The transport was refused because of maintenance: read what it is about. */
-export function reportMaintenance(details: unknown): boolean {
+export function reportMaintenance(details: unknown, message = ''): boolean {
   if (!isMaintenanceError({ details })) return false;
+  // Switched off as a whole (docs/master-console.md → Switches): even the notices are refused, so
+  // this answer carries the words. They go once the notices can be read again.
+  if (closedBySwitch(details)) {
+    if (notices?.maintenance?.message !== message)
+      setNotices({
+        exempt: false,
+        announcements: [],
+        ...notices,
+        maintenance: { startsAt: null, endsAt: null, autoEnd: false, message },
+      });
+    return true;
+  }
   events.emit('refused', undefined);
   return true;
 }

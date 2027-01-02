@@ -223,7 +223,8 @@ describe('what it reads', () => {
       subscription: 'Active',
       users: 2,
     });
-    expect(JSON.stringify(orgs)).not.toContain('@');
+    // The contact person, for the registrations in the Master Console.
+    expect(mine[0]!.fields.email).toMatch(/^priya@/);
 
     const people = await read('/users?q=ravi', 'users.read');
     expect(people.items.map((p) => p.fields)).toMatchObject([
@@ -314,7 +315,7 @@ describe('what it reads', () => {
         name: 'Lena Visitor',
         email: 'lena@shopper.test',
         subject: 'A demo, please',
-        text: 'Kept out of the list.',
+        text: 'Forty people, from March.',
       },
     });
     expect(sent.status, JSON.stringify(sent.body)).toBe(200);
@@ -333,9 +334,9 @@ describe('what it reads', () => {
       name: 'Lena Visitor',
       email: 'lena@shopper.test',
       subject: 'A demo, please',
+      message: 'Forty people, from March.',
       status: 'New',
     });
-    expect(JSON.stringify(r)).not.toContain('Kept out');
     expect((await read<Record<string, number>>('/stats', 'stats.read')).enquiriesNew).toBe(1);
   });
 

@@ -2165,6 +2165,19 @@ export class CallsService implements OnModuleInit, OnApplicationShutdown {
     };
   }
 
+  /** Takes people out of running calls when `stopped` says so; the calls of the others go on. */
+  async dropPeople(stopped: (tenantId: string, userId: string) => Promise<boolean>) {
+    const live = await this.db.raw.collection<CallDoc>('calls').find({ status: 'live' }).toArray();
+    for (const call of live)
+      for (const p of call.participants) {
+        if (p.state !== 'joined' || !(await stopped(call.tenantId, p.userId))) continue;
+        const lk = call.engine === 'jitsi' ? null : await this.lk(call.tenantId).catch(() => null);
+        await lk?.removeParticipant(call.room, p.userId).catch(() => undefined);
+        const now = await this.setState(call.tenantId, call, p.userId, 'left');
+        await this.maybeFinish(call.tenantId, now ?? call);
+      }
+  }
+
   /**
    * Ends live calls from the console: all of one organization's (lockdown), or everywhere for
    * features that were just switched off. Returns how many ended.

@@ -34,6 +34,7 @@ import {
   type RuleLayers,
   readRule,
 } from './resolve.js';
+import { AppSwitches } from '../system/app-switches.service.js';
 
 const TTL_S = 30;
 const VERSION_KEY = 'entitlements:ver';
@@ -69,6 +70,7 @@ export class EntitlementsService {
     @Inject(REDIS) private readonly redis: Redis,
     private readonly network: NetworkTenant,
     private readonly realtime: RealtimePublisher,
+    private readonly switches: AppSwitches,
   ) {}
 
   // ─── catalogue ────────────────────────────────────────────────────────────
@@ -78,7 +80,11 @@ export class EntitlementsService {
     const ver = await this.version();
     if (this.cat && this.cat.ver === ver && Date.now() - this.cat.at < CATALOGUE_MS)
       return this.cat.list;
-    const rows = await this.db.featureCatalogue.find({}).toArray();
+    // Modules switched off in the Master Console, read with the rest so both are equally fresh.
+    const [rows, switchedOff] = await Promise.all([
+      this.db.featureCatalogue.find({}).toArray(),
+      this.switches.stored(),
+    ]);
     const byKey = new Map(rows.map((r) => [r._id, r]));
     const list: CatalogueEntry[] = BUILT_IN_FEATURES.map((f) => {
       const r = byKey.get(f.key);
@@ -98,6 +104,13 @@ export class EntitlementsService {
       };
     });
     for (const r of rows) if (r.custom) list.push(customEntry(r));
+    for (const f of list) {
+      f.emergencyOwn = !!f.emergency;
+      const off = switchedOff.find((s) => s.key === `module.${featureModule(f)}`);
+      if (!off || f.emergency) continue;
+      f.emergency = { at: off.at, byName: off.by, reason: off.reason };
+      f.rollout = 'off';
+    }
     this.cat = { at: Date.now(), ver, list: inModuleOrder(list) };
     return this.cat.list;
   }

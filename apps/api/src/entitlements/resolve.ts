@@ -24,8 +24,10 @@ export interface CatalogueEntry extends FeatureDefinition {
   /** The console's extras (docs/feature-control.md). */
   hidden?: boolean;
   order?: number | null;
-  /** Switched off everywhere by the emergency switch. */
+  /** Switched off everywhere, by its own emergency switch or with its whole module. */
   emergency?: { at: Date; byName: string; reason: string } | null;
+  /** Its own emergency switch alone. */
+  emergencyOwn?: boolean;
 }
 
 export interface EffectiveRule {

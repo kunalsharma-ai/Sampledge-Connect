@@ -65,6 +65,7 @@ import {
   type ReachEvent,
 } from '../reach/business-reach.service.js';
 import { runJob } from '../../health/jobs.js';
+import { AppSwitches } from '../../system/app-switches.service.js';
 
 const TICK_MS = 1_000;
 const LEASE_MS = 60_000;
@@ -134,6 +135,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
     private readonly audit: AuditService,
     private readonly bus: AutomationBus,
     private readonly reach: BusinessReachService,
+    private readonly switches: AppSwitches,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {
@@ -267,6 +269,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async claimBroadcast(): Promise<BroadcastDoc | null> {
+    if (this.switches.isOff('notifications') || this.switches.isOff('application')) return null;
     const now = new Date();
     const lease = new Date(now.getTime() + BROADCAST_LEASE_MS);
     const fresh = await this.db.marketingDue.broadcasts.findOneAndUpdate(
@@ -396,6 +399,7 @@ export class MarketingSender implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async claimSend(): Promise<MarketingSendDoc | null> {
+    if (this.switches.isOff('notifications') || this.switches.isOff('application')) return null;
     const now = new Date();
     return this.db.marketingDue.sends.findOneAndUpdate(
       { status: 'queued', dueAt: { $lte: now } },

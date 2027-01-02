@@ -8,13 +8,14 @@ import { useAuth } from '@/lib/auth';
 const AGAIN_MS = 60_000;
 
 /**
- * Instead of the workspace while the organization is suspended, locked or closed (docs/master-console.md).
+ * Instead of the workspace while the organization is suspended, locked or closed, or SampConnect is
+ * switched off for everybody or for this person (docs/master-console.md).
  * Nothing on this device is removed: once it is active again, work goes on without signing in.
  */
 export function OrganizationClosed({ message }: { message: string }) {
-  const { tokenFor, logout } = useAuth();
+  const { renewFor, logout } = useAuth();
   const [busy, setBusy] = React.useState(false);
-  const check = React.useCallback(() => tokenFor('current').catch(() => null), [tokenFor]);
+  const check = React.useCallback(() => renewFor('current').catch(() => null), [renewFor]);
   React.useEffect(() => {
     const id = setInterval(() => void check(), AGAIN_MS);
     return () => clearInterval(id);

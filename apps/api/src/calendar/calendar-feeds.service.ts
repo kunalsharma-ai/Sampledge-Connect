@@ -30,6 +30,7 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { CalendarBus } from './calendar-bus.js';
 import { IntegrationAccessService } from '../integration-hub/integration-access.service.js';
 import { runJob } from '../health/jobs.js';
+import { AppSwitches } from '../system/app-switches.service.js';
 
 const DAY = 86_400_000;
 /** Busy times are read from a day back to this far ahead. */
@@ -121,6 +122,7 @@ export class CalendarFeedsService implements OnModuleInit, OnModuleDestroy {
     private readonly realtime: RealtimePublisher,
     private readonly bus: CalendarBus,
     private readonly access: IntegrationAccessService,
+    private readonly switches: AppSwitches,
   ) {}
 
   /** Outside calendars are integrations too: only people the admin allowed may use them. */
@@ -162,6 +164,7 @@ export class CalendarFeedsService implements OnModuleInit, OnModuleDestroy {
 
   async add(ctx: TenantContext, input: unknown): Promise<ConnectedCalendar> {
     const req = parse(ConnectCalendarSchema, input);
+    this.switches.assertIntegration(feedIntegrationId(req.provider));
     if (!(await this.allowed(ctx.tenantId, ctx.userId, req.provider)))
       throw new AppError(
         'FORBIDDEN',
@@ -228,6 +231,8 @@ export class CalendarFeedsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async sync(f: CalendarFeedDoc): Promise<CalendarFeedDoc> {
+    // Not read while the switch is off; the busy times known so far stay.
+    if (this.switches.integrationOff(feedIntegrationId(f.provider))) return f;
     if (!(await this.allowed(f.tenantId, f.userId, f.provider))) {
       // Access removed: its busy times stop counting at once; the link stays until they remove it.
       const removed = await this.db.for(f.tenantId).calendar_blocks.deleteMany({ feedId: f._id });

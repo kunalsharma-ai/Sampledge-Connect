@@ -16,6 +16,7 @@ import { notFound, parse } from '../common/errors.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { LISTS, manifest } from './manifest.js';
 import { MasterCommands, commandOf } from './master-commands.service.js';
+import { ControlsChange, MasterControls } from './master-controls.service.js';
 import { EmailSave, EmailTest, MasterEmail } from './master-email.service.js';
 import { IdentityFind, IdentityState, MasterIdentity } from './master-identity.service.js';
 import { MasterLaunch } from './master-launch.service.js';
@@ -66,6 +67,7 @@ export class MasterController {
     private readonly trials: MasterTrial,
     private readonly identity: MasterIdentity,
     private readonly plans: MasterPlans,
+    private readonly controls: MasterControls,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
@@ -158,6 +160,19 @@ export class MasterController {
   @Header('Cache-Control', 'no-store')
   savePlans(@Body() body: unknown, @Req() req: MasterRequest) {
     return this.plans.save(req.master!, parse(PlansSave, body));
+  }
+
+  @Get('controls')
+  @Header('Cache-Control', 'no-store')
+  controlsStatus() {
+    return this.controls.status();
+  }
+
+  @Post('controls')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  setControl(@Body() body: unknown, @Req() req: MasterRequest) {
+    return this.controls.change(req.master!, parse(ControlsChange, body));
   }
 
   @Post('identity/find')

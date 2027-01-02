@@ -4,6 +4,7 @@ import argon2 from 'argon2';
 import { Redis } from 'ioredis';
 import {
   ForgotPasswordRequestSchema,
+  CONSOLE_TENANT_SLUG,
   NETWORK_TENANT_SLUG,
   ResetPasswordRequestSchema,
 } from '@sampledge/contracts';
@@ -22,6 +23,7 @@ import { passwordLoginAllowed } from './sso-settings.js';
 import { assertPasswordAllowed } from './password-policy.js';
 import { SessionService } from './session.service.js';
 import { ARGON2_OPTIONS, type RequestMeta } from './auth.service.js';
+import { AppSwitches } from '../system/app-switches.service.js';
 
 /** Reset links work for 30 minutes and only once. */
 const TTL_SECONDS = 30 * 60;
@@ -57,11 +59,15 @@ export class PasswordResetService {
     @Inject(REDIS) private readonly redis: Redis,
     private readonly mails: AccountMailService,
     private readonly invitations: InvitationsService,
+    private readonly switches: AppSwitches,
     @Optional() private readonly realtime?: RealtimePublisher,
   ) {}
 
   async forgot(input: unknown, meta: RequestMeta): Promise<{ accepted: true }> {
     const req = parse(ForgotPasswordRequestSchema, input);
+    // Said to everybody the same way, so it tells nobody whether an account exists.
+    if (this.switches.isOff('application') && req.tenantSlug !== CONSOLE_TENANT_SLUG)
+      throw this.switches.refusal('application');
     await this.rateLimit.consume('password_reset_ip', meta.ip ?? 'unknown');
     await this.rateLimit.consume('password_reset_account', `${req.tenantSlug}:${req.email}`);
     const tenant = await this.db.tenants.findOne({ slug: req.tenantSlug, status: 'active' });
@@ -132,6 +138,7 @@ export class PasswordResetService {
     await this.rateLimit.consume('password_reset_ip', meta.ip ?? 'unknown');
     const k = key(sha256(req.token));
     const early = parsePending(await this.redis.get(k));
+    if (early) await this.switches.assertSpace(early.tenantId);
     // Before the link is used up, so a refused password can be corrected.
     if (early) await assertPasswordAllowed(this.db, req.newPassword);
     const raw = await this.redis.getdel(k);

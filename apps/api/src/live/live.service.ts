@@ -1607,6 +1607,15 @@ export class LiveService implements OnModuleInit, OnApplicationShutdown {
     if (await this.redis.set('live:sweep', '1', 'PX', SWEEP_MS - 1_000, 'NX')) await this.sweep();
   }
 
+  /** SampConnect, or live video as a whole, was switched off in the Master Console. */
+  async endAll(): Promise<void> {
+    const net = await this.network.net();
+    for (const l of await net.live_sessions.find({ open: true }).toArray())
+      await this.finish(net, l._id, 'moderator').catch((e) =>
+        this.log.warn(`${l._id} not ended: ${String(e)}`),
+      );
+  }
+
   async sweep(now = new Date()): Promise<void> {
     const net = await this.network.net();
     await this.eraseComments(net, now);

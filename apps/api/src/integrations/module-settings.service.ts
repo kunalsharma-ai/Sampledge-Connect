@@ -11,6 +11,7 @@ import {
 import { IntegrationSettingsService } from '../integration-settings/integration-settings.service.js';
 import { MONGO_DB } from '../database/database.module.js';
 import { signPayload } from './signing.js';
+import { AppSwitches } from '../system/app-switches.service.js';
 
 export const providerId = (m: SampledgeModule) => `sampledge.${m}`;
 
@@ -107,6 +108,7 @@ export class ModuleSettingsService implements OnModuleInit {
   constructor(
     private readonly settings: IntegrationSettingsService,
     @Inject(MONGO_DB) private readonly db: Db,
+    private readonly switches: AppSwitches,
   ) {
     for (const m of SAMPLEDGE_MODULES) this.ensure(m);
   }
@@ -133,7 +135,7 @@ export class ModuleSettingsService implements OnModuleInit {
     const v = r?.values ?? {};
     return {
       module: m,
-      enabled: !!r?.enabled,
+      enabled: !!r?.enabled && !this.switches.isOff(`integration.${m}`),
       mode: v.mode === 'live' ? 'live' : 'test',
       baseUrl: str(v.baseUrl)?.replace(/\/+$/, '') ?? null,
       apiKey: str(v.apiKey),

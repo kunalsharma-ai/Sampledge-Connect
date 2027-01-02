@@ -70,6 +70,7 @@ import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { ContactRules } from '../network/contact-rules.js';
 import { NetworkTenant } from '../network/network-tenant.js';
+import { AppSwitches } from '../system/app-switches.service.js';
 
 /** "Manish Arora · SampForce": a chat that belongs to a Samp app says so (docs/app-chats.md). */
 const inApp = (name: string, c: Pick<ConversationDoc, 'app'>) =>
@@ -170,7 +171,7 @@ export function previewOf(
 export interface DeliverResult {
   sent: number;
   devices: number;
-  /** no-provider: push isn't set up; no-device: nothing subscribed; failed: every send failed. */
+  /** switched-off: for the whole of SampConnect; no-provider: push isn't set up; no-device: nothing subscribed; failed: every send failed. */
   error?: string;
   /** For `failed`: the first reason, readable. */
   reason?: string;
@@ -219,6 +220,7 @@ export class NotificationsService {
     private readonly appLinks: AppLinksService,
     private readonly contacts: ContactRules,
     private readonly panel: PanelAccess,
+    private readonly switches: AppSwitches,
   ) {}
 
   /**
@@ -609,6 +611,9 @@ export class NotificationsService {
     opts: { force?: boolean; onlySessionId?: string } = {},
   ): Promise<DeliverResult> {
     if (userIds.length === 0) return { sent: 0, devices: 0 };
+    // Switched off in the Master Console: the bell in the app still fills.
+    if (this.switches.isOff('notifications') || this.switches.isOff('application'))
+      return { sent: 0, devices: 0, error: 'switched-off' };
     const provider = await this.pushProviders.forTenant(tenantId);
     if (provider.name === null) return { sent: 0, devices: 0, error: 'no-provider' };
     const category = notificationCategoryOf(subject);

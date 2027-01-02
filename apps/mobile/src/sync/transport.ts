@@ -2977,7 +2977,7 @@ export class HttpTransport implements ApiTransport {
     reportSafety(error?.details, explain);
     throw new TransportError(
       error?.message ?? `HTTP ${res.status}`,
-      failureKind(error?.details),
+      failureKind(error?.details, error?.message),
       code,
       retryAfter,
       error?.details,
@@ -2989,7 +2989,8 @@ export class HttpTransport implements ApiTransport {
  * Maintenance (docs/maintenance.md) is like having no connection: queued changes wait as long as
  * it takes, instead of using up their attempts.
  */
-export const failureKind = (details: unknown) => (reportMaintenance(details) ? 'network' : 'api');
+export const failureKind = (details: unknown, message?: string) =>
+  reportMaintenance(details, message) ? 'network' : 'api';
 
 function codeForStatus(status: number): ErrorCode {
   switch (status) {

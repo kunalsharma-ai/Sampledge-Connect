@@ -20,6 +20,7 @@ import { REDIS } from '../redis/redis.module.js';
 import { ARGON2_OPTIONS, AuthService, type RequestMeta } from './auth.service.js';
 import { SessionService } from './session.service.js';
 import { OIDC_PROVIDER, readOidcSettings, type OidcSettings } from './sso-settings.js';
+import { AppSwitches } from '../system/app-switches.service.js';
 
 interface Discovery {
   issuer: string;
@@ -71,6 +72,7 @@ export class SsoService implements OnModuleInit {
     private readonly audit: AuditService,
     private readonly limits: WorkspaceLimitsService,
     private readonly sessions: SessionService,
+    private readonly switches: AppSwitches,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
@@ -284,6 +286,7 @@ export class SsoService implements OnModuleInit {
           'FORBIDDEN',
           'You don’t have an account in this workspace yet. Ask an admin to add you.',
         );
+      this.switches.assertRegistration();
       user = await this.provision(p.tenantId, email, claims);
     }
     if (user.status !== 'active')

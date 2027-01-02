@@ -25,6 +25,7 @@ import { PlatformAudit } from '../platform/platform-audit.service.js';
 import { SafetyGate } from '../safety/gate.js';
 import { SafetyService, type AccountAccessChange } from '../safety/safety.service.js';
 import { partnerLinks } from './partner-links.js';
+import { jobsPaused } from '../health/jobs.js';
 
 /** The part of a partner this service owns. */
 interface PartnerNoticeDoc {
@@ -330,7 +331,7 @@ export class PartnerSafetyService implements OnModuleInit, OnModuleDestroy {
   }
 
   async tick(): Promise<void> {
-    if (this.running) return;
+    if (this.running || jobsPaused()) return;
     this.running = true;
     try {
       for (let i = 0; i < 50; i++) {

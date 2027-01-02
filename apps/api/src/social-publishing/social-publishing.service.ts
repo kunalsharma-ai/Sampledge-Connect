@@ -82,6 +82,7 @@ import {
 } from './adapters.js';
 import { PublishError, type FetchLike, type MediaHandle } from './http.js';
 import { runJob } from '../health/jobs.js';
+import { AppSwitches } from '../system/app-switches.service.js';
 
 const STATE_TTL_S = 600;
 const TICK_MS = 3_000;
@@ -241,6 +242,7 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     private readonly network: NetworkTenant,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly switches: AppSwitches,
   ) {}
 
   onModuleInit() {
@@ -373,12 +375,23 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
     return r?.enabled ? r.values : null;
   }
 
+  private platformOff(platform: SocialPlatformId) {
+    return this.switches.isOff(`integration.${socialProviderId(platform)}`);
+  }
+
   private env(app: AdapterEnv['app']): AdapterEnv {
     return { fetch: this.fetch, redirectUri: this.redirectUri(), app };
   }
 
   private async platformStatus(ctx: TenantContext, platform: SocialPlatformId) {
     const def = SOCIAL_PLATFORM_BY_ID[platform];
+    if (this.platformOff(platform))
+      return {
+        platform,
+        ready: false,
+        allowed: true,
+        reason: `${def.name} is switched off on SampConnect right now`,
+      };
     const allowed = def.needsApp
       ? await this.access.canUse(ctx.tenantId, ctx.userId, socialProviderId(platform))
       : true;
@@ -1021,6 +1034,7 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
       : [];
     if (rows.length !== ids.length) throw notFound('Account');
     // Company accounts: the hub's own list says who may publish.
+    for (const a of rows) this.switches.assertIntegration(socialProviderId(a.platform));
     if (sp) return new Map(rows.map((r) => [r._id, r]));
     for (const a of rows) {
       const def = SOCIAL_PLATFORM_BY_ID[a.platform];
@@ -1972,9 +1986,12 @@ export class SocialPublishingService implements OnModuleInit, OnApplicationShutd
   }
 
   private async claim(): Promise<SocialDeliveryDoc | null> {
+    if (this.switches.isOff('application')) return null;
     const now = new Date();
     return this.db.socialDeliveriesDue.findOneAndUpdate(
       {
+        // What is due on a switched-off platform waits (docs/master-console.md → Switches).
+        platform: { $nin: SOCIAL_PLATFORMS.map((p) => p.id).filter((id) => this.platformOff(id)) },
         $or: [
           { status: 'queued', dueAt: { $lte: now } },
           // A worker that died mid-job: its lease ran out.
