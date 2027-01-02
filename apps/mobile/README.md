@@ -7,7 +7,7 @@ SQLite database before the network is touched.
 
 ## Run it
 
-Requirements: Node 26.13.1 (see the repo `.nvmrc`) and pnpm 12.
+Requirements: Node 26.15.1 (see the repo `.nvmrc`) and pnpm 12.
 
 ```bash
 pnpm install                                   # from the repo root

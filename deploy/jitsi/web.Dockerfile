@@ -3,7 +3,7 @@
 # or app promotion, no public STUN, gravatar or analytics. Build from the repository root.
 
 # Face filters and backgrounds for the camera: the engine of the web app, as one module.
-FROM node:26.15.0-alpine AS camera
+FROM node:26.15.1-alpine AS camera
 RUN npm install -g pnpm@12.21.0
 WORKDIR /repo
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./

@@ -224,7 +224,7 @@ your edge proxy at `samp-connect:80` (and `samp-connect:8000` for Jitsi), remove
 ```bash
 sh scripts/publicweb.sh                             # creates publicweb (a /24) or checks it has room
 docker login registry.sampledge.com
-docker compose -f docker-compose.prod.yml pull      # or, from source: docker compose build
+docker compose -f docker-compose.prod.yml pull      # or, from source: docker compose build --pull (newest mongo:7, redis:8, alpine and clamav)
 docker compose -f docker-compose.prod.yml up -d
 docker compose -f docker-compose.prod.yml logs -f api   # "listening on :4000"
 docker compose -f docker-compose.prod.yml exec samp-connect wget -qO- http://127.0.0.1/api/health/ready

@@ -10,7 +10,7 @@ Every command below runs from `apps/mobile`.
   - `development-simulator`: the same for the iOS Simulator.
   - `preview`: a normal app for testers, installed directly. Android gives an APK, iOS an ad hoc build for registered iPhones.
   - `production`: store builds (Android `.aab`, iOS `.ipa`), build numbers counted up by EAS (`appVersionSource: remote`).
-- Each profile uses Node 26.13.1 and pnpm 12.21.0, and reads EAS environment variables from the matching
+- Each profile uses Node 26.15.1 and pnpm 12.21.0, and reads EAS environment variables from the matching
   EAS environment (`development`, `preview`, `production`).
 - `eas-build-post-install` in `apps/mobile/package.json` builds the shared packages the app imports
   (`@sampledge/contracts`, `@sampledge/design-tokens`, `@sampledge/i18n`), because their `dist/` folders are not committed.
