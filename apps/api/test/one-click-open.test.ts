@@ -170,6 +170,60 @@ describe('One-click opening', () => {
     }
   });
 
+  it('opens the account the app sends now, not one left over from before', async () => {
+    const s = await signIn(orgs.a!.moduleKey!.connectApiKey, '101');
+    const tenantId = orgs.a!.tenantId;
+    const links = db.collection<{ _id: string; [k: string]: unknown }>('identity_links');
+    const base = { tenantId, module: 'sampbidx', userId: s.user.userId, email: s.user.email };
+    // An account the app deleted and made again (from before links noted their company), and one from a company the
+    // app closed: both older than the link the app sent for the account the person has now.
+    await links.insertMany([
+      {
+        ...base,
+        _id: 'stale-old-101',
+        externalUserId: 'old-101',
+        matchedBy: 'manual',
+        createdAt: new Date('2020-01-01'),
+        partnerRole: 'member',
+        partnerStatus: 'active',
+      },
+      {
+        ...base,
+        _id: 'stale-gone-101',
+        externalUserId: 'gone-101',
+        matchedBy: 'manual',
+        createdAt: new Date('2019-01-01'),
+        partnerRole: 'member',
+        partnerStatus: 'active',
+        partnerId: partner.partnerId,
+        partnerOrgId: 'gone',
+      },
+    ]);
+    await links.updateOne(
+      { tenantId, externalUserId: '101' },
+      { $unset: { partnerId: '', partnerOrgId: '' } },
+    );
+    expect((await exchange(key, (await click(s)).token)).body).toMatchObject({
+      externalOrgId: 'c1',
+      externalUserId: '101',
+    });
+
+    // Once the app sends the person again, their link notes its company and wins even over a newer link from before.
+    await people(key, 'c1', [
+      { externalUserId: '101', email: 'manish@shared.test', name: 'Manish Arora' },
+    ]);
+    expect(await links.findOne({ tenantId, externalUserId: '101' })).toMatchObject({
+      partnerId: partner.partnerId,
+      partnerOrgId: 'c1',
+    });
+    await links.updateOne({ _id: 'stale-old-101' }, { $set: { createdAt: new Date() } });
+    expect((await exchange(key, (await click(s)).token)).body.externalUserId).toBe('101');
+    // Nothing is switched off: chat and launch keep every link.
+    expect((await links.findOne({ _id: 'stale-old-101' }))?.partnerStatus).toBe('active');
+
+    await links.deleteMany({ _id: { $in: ['stale-old-101', 'stale-gone-101'] } });
+  });
+
   it('works once: the ticket, the code, and two requests at the same moment', async () => {
     const s = await signIn(orgs.a!.moduleKey!.connectApiKey, '101');
     const l = await launch(s);

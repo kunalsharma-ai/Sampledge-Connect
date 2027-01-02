@@ -32,6 +32,10 @@ It runs over the connection the app's chat already uses (**Console → Connected
 Rules:
 
 - Who somebody is comes from the saved link (`identity_links`), never from an email at the moment of the click.
+- When a person has more than one link to the app, the one the app last sent for this company wins (each people sync
+  notes its connection and company on the link); links from before that note count only when there is none, newest
+  first. A link another company of the app sent, or one left from an account the app deleted and made again, is never
+  opened.
 - A code works once, for 60 seconds, with that one connection's key. Only its hash is kept. A wrong key spends it.
 - No account in the app: the card says **No account yet** and who to ask. A click never makes an account. If an admin set
   up single sign-on by hand, that keeps working for such a person.
