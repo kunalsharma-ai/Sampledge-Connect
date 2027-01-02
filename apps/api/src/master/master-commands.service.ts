@@ -8,7 +8,8 @@ import { COMMANDS, type Command } from './commands.js';
 import type { Params, Scalar } from './fields.js';
 import { MasterActing } from './master-acting.service.js';
 import type { MasterContext } from './master-operators.js';
-import { MasterService, type Row } from './master.service.js';
+import { MasterService } from './master.service.js';
+import type { Row } from './rows.js';
 
 export interface CommandRequest {
   id: string;

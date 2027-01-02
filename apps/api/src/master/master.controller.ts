@@ -21,6 +21,7 @@ import { MasterLaunch } from './master-launch.service.js';
 import { MasterOidc, OidcSave } from './master-oidc.service.js';
 import { MasterGuard, type MasterRequest } from './master.guard.js';
 import { MasterService } from './master.service.js';
+import { MasterTrial, TrialSave, TrialStart } from './master-trial.service.js';
 
 const ListQuery = z.object({
   q: z.string().trim().max(200).optional(),
@@ -60,6 +61,7 @@ export class MasterController {
     private readonly email: MasterEmail,
     private readonly oidc: MasterOidc,
     private readonly launches: MasterLaunch,
+    private readonly trials: MasterTrial,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
@@ -119,6 +121,26 @@ export class MasterController {
   @Header('Cache-Control', 'no-store')
   testOidc(@Req() req: MasterRequest) {
     return this.oidc.test(req.master!);
+  }
+
+  @Get('trial')
+  @Header('Cache-Control', 'no-store')
+  trialStatus() {
+    return this.trials.status();
+  }
+
+  @Post('trial')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  saveTrial(@Body() body: unknown, @Req() req: MasterRequest) {
+    return this.trials.save(req.master!, parse(TrialSave, body));
+  }
+
+  @Post('trial/start')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  startTrial(@Body() body: unknown, @Req() req: MasterRequest) {
+    return this.trials.start(req.master!, parse(TrialStart, body));
   }
 
   @Post('launch')

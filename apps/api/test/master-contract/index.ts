@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { emailOfferSchema } from './email.js';
 import { launchOfferSchema } from './launch.js';
 import { oidcOfferSchema } from './oidc.js';
+import { trialOfferSchema } from './trial.js';
 
 /** What the connected applications expose under /master/v1. See docs/integration-contract.md. */
 export const CONTRACT_VERSION = 1;
@@ -135,6 +136,7 @@ export const manifestSchema = z
     email: emailOfferSchema.optional(),
     launch: launchOfferSchema.optional(),
     oidc: oidcOfferSchema.optional(),
+    trial: trialOfferSchema.optional(),
   })
   .superRefine((m, ctx) => {
     const scopes = new Map(m.scopes.map((s) => [s.key, s]));
@@ -159,6 +161,15 @@ export const manifestSchema = z
       const o = m.oidc && scopes.get(m.oidc[k]);
       if (m.oidc && (o?.access !== access || o.area !== 'settings'))
         issue(`OIDC needs a ${access} scope of the area settings from the manifest`);
+    }
+    for (const [k, access, area] of [
+      ['readScope', 'read', 'subscriptions'],
+      ['writeScope', 'write', 'subscriptions'],
+      ['startScope', 'write', 'clients'],
+    ] as const) {
+      const s = m.trial && scopes.get(m.trial[k]);
+      if (m.trial && (s?.access !== access || s.area !== area))
+        issue(`Trials need a ${access} scope of the area ${area} from the manifest`);
     }
     const open = m.launch && scopes.get(m.launch.scope);
     if (m.launch && (open?.access !== 'write' || open.area !== 'admins'))
@@ -331,3 +342,4 @@ export * from './email.js';
 export * from './launch.js';
 export * from './oidc.js';
 export * from './params.js';
+export * from './trial.js';

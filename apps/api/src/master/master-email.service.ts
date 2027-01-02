@@ -84,6 +84,18 @@ export class MasterEmail {
     return { view, eff, invite, smtp: eff ? smtpFrom(eff.values) : null };
   }
 
+  /** Why a new client could not get the invitation now, or null. */
+  async cannotInvite(): Promise<string | null> {
+    const [eff, invite] = await Promise.all([
+      this.settings.get(null, 'smtp'),
+      this.mails.invitesNewClients(),
+    ]);
+    const s = eff?.enabled ? smtpFrom(eff.values) : null;
+    if (!s || (s.username && !s.password))
+      return 'Email is not set up, so nobody would get their invitation.';
+    return invite ? null : 'The invitation email to new clients is switched off.';
+  }
+
   async status(ctx: MasterContext) {
     const { view, eff, invite, smtp: s } = await this.now(ctx);
     const saved = view.saved;

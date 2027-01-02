@@ -17,7 +17,7 @@ import { SecurityGate, type Sender } from './security-gate.service.js';
  * not in this list has its links checked, so a new section is covered without doing anything.
  */
 const NOT_SENT =
-  /^(admin|ai|apps|auth|billing|branding|client-apps|client-errors|compliance|connectors|console|evidence|file-sharing|gifs|integrations?|network\/live\/[^/]+\/(ingest|whip)|oidc|panel-network\/admin\/(panels|settings|security)|partner|platform|push|safety|search|security|storage|sync|system|translation|uploads|webhooks?)(\/|$)/;
+  /^(admin|ai|apps|auth|billing|branding|client-apps|client-errors|compliance|connectors|console|evidence|file-sharing|gifs|integrations?|master|network\/live\/[^/]+\/(ingest|whip)|oidc|panel-network\/admin\/(panels|settings|security)|partner|platform|push|safety|search|security|storage|sync|system|translation|uploads|webhooks?)(\/|$)/;
 /**
  * Notes are saved while someone types: addresses are read, not opened, until they are shared. What
  * MADP publishes is read the same way: its server may not reach a website that members can.

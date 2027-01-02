@@ -136,7 +136,9 @@ import { MasterOpenController } from './master/master-open.controller.js';
 import { MasterController } from './master/master.controller.js';
 import { MasterOidc } from './master/master-oidc.service.js';
 import { MasterOperators } from './master/master-operators.js';
+import { MasterSections } from './master/master-sections.service.js';
 import { MasterService } from './master/master.service.js';
+import { MasterTrial } from './master/master-trial.service.js';
 import { ConsoleSetupController } from './platform/console-setup.controller.js';
 import { ConsoleSetupService } from './platform/console-setup.service.js';
 import { OrgPurgeWorker } from './platform/org-purge.worker.js';
@@ -1106,6 +1108,8 @@ export class AppModule {
         MasterEmail,
         MasterLaunch,
         MasterOidc,
+        MasterTrial,
+        MasterSections,
         MasterService,
         PlatformAdminsService,
         OrgPurgeWorker,

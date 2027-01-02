@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { Collection, Db } from 'mongodb';
 import { TenantDb } from '../database/tenant-db.js';
 import { MailerService } from '../mail/mailer.service.js';
+import { NetworkTenant } from '../network/network-tenant.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
 import { PlatformAudit, type PlatformAuditInput } from '../platform/platform-audit.service.js';
 import { RealtimeGateway } from '../realtime/realtime.gateway.js';
@@ -79,9 +80,16 @@ const isPlain = (v: object) =>
   v instanceof Map ||
   v instanceof Set ||
   v instanceof Date ||
+  v instanceof Promise ||
   v instanceof Logger ||
   Array.isArray(v) ||
   Object.getPrototypeOf(v) === Object.prototype;
+
+/** Plain data is handed on as it is, unless something that can write is kept in it. */
+const carries = (v: object): boolean =>
+  (v instanceof Map || v instanceof Set ? [...v.values()] : Object.values(v)).some(
+    (x) => !!x && (typeof x === 'function' || (typeof x === 'object' && !isPlain(x))),
+  );
 
 /**
  * One of the Console's own services, working for the Master Console for a single request. Its code
@@ -145,6 +153,15 @@ export function actingAs(o: ActingOptions) {
       return typeof v === 'object' ? part(v) : v;
     });
 
+  /** A record of services or collections, such as the Safety service's: each of them only looks. */
+  const look = (v: object): object =>
+    proxied(v, (k) => {
+      const x: unknown = Reflect.get(v, k, v);
+      if (v instanceof Map || v instanceof Set || Array.isArray(v) || typeof x === 'function')
+        return stop;
+      return x && typeof x === 'object' ? part(x) : x;
+    });
+
   const build = (v: object): object => {
     if (v instanceof PlatformAdmins)
       // Changing a Console Admin's role has to reach the Console's own memory of it.
@@ -153,6 +170,11 @@ export function actingAs(o: ActingOptions) {
       });
     if (v instanceof PlatformAudit) return audit(v);
     if (v instanceof TenantDb) return database(v, !o.unnamed);
+    // Which space is the Network's is known since SampConnect started; what is in it only looks.
+    if (v instanceof NetworkTenant)
+      return proxied(service(v), (k) =>
+        k === 'get' ? v.get.bind(v) : (Reflect.get(service(v), k) as unknown),
+      );
     if (!o.dry) return isService(v) ? service(v) : v;
     if (v instanceof Collection || v instanceof Db) return readOnly(v);
     if (QUIET.some((c) => v instanceof c)) return only(v, new Set());
@@ -160,7 +182,7 @@ export function actingAs(o: ActingOptions) {
     return only(v, REDIS_READS);
   };
   const part = (v: object): object => {
-    if (isPlain(v)) return v;
+    if (isPlain(v)) return o.dry && carries(v) ? look(v) : v;
     let out = made.get(v);
     if (!out) made.set(v, (out = build(v)));
     return out;

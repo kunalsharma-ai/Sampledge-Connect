@@ -30,17 +30,21 @@ import {
   NOTE,
   WHY,
   area,
+  becomes,
   choice,
   date,
   from,
+  is,
   number,
   raw,
+  str,
   text,
   yesNo,
   type Field,
   type Params,
   type Scalar,
 } from './fields.js';
+import { sectionCommands } from './section-commands.js';
 
 type Class<T> = abstract new (...args: never[]) => T;
 export interface Run {
@@ -76,7 +80,6 @@ export interface Command {
   run: (r: Run) => Promise<unknown>;
 }
 
-const str = (v: Scalar | undefined) => (typeof v === 'string' ? v : '');
 /** The end of a chosen day. */
 const moment = (time: string) => (day: Scalar | undefined, now?: Scalar) =>
   // The form has days only: a day that was not changed keeps the time it had.
@@ -84,13 +87,6 @@ const moment = (time: string) => (day: Scalar | undefined, now?: Scalar) =>
 const start = moment('00:00:00.000');
 const end = moment('23:59:59.000');
 const cents = (v: Scalar | undefined) => (typeof v === 'number' ? Math.round(v * 100) : null);
-const becomes = (to: string) => (now: Params) =>
-  [['status', 'Status', now.status ?? null, to]] as [string, string, Scalar, Scalar][];
-const is =
-  (...states: string[]) =>
-  (now: Params) =>
-    states.includes(str(now.status));
-
 const ROLES = Object.fromEntries(
   Object.entries(PLATFORM_ROLE_INFO).map(([k, v]) => [k, v.label]),
 ) as Record<keyof typeof PLATFORM_ROLE_INFO, string>;
@@ -889,6 +885,7 @@ export const COMMANDS: Command[] = [
     run: ({ use, ctx, p }) =>
       use(PlatformControlService).setRetention(ctx, { days: p.days ?? null }, null),
   }),
+  ...sectionCommands,
 ];
 
 /** The commands that fit a record now. */

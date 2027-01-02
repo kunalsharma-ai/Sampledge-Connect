@@ -24,6 +24,9 @@ import {
   OIDC_WRITE,
   SCOPES,
   STATS_SCOPE,
+  TRIAL_READ,
+  TRIAL_START,
+  TRIAL_WRITE,
 } from './manifest.js';
 import { createVerifier, MasterAuthError } from './signing.js';
 
@@ -53,12 +56,15 @@ function scopeOf(req: MasterRequest): string | null {
   if (req.method === 'POST') {
     if (route === 'email' || route === 'email/test') return EMAIL_WRITE;
     if (route === 'oidc' || route === 'oidc/test') return OIDC_WRITE;
+    if (route === 'trial') return TRIAL_WRITE;
+    if (route === 'trial/start') return TRIAL_START;
     if (route === 'launch') return LAUNCH_SCOPE;
     const { type } = (req.body ?? {}) as { type?: unknown };
     return route === 'commands' ? (COMMANDS.find((c) => c.type === type)?.scope ?? null) : null;
   }
   if (route === 'email') return EMAIL_READ;
   if (route === 'oidc') return OIDC_READ;
+  if (route === 'trial') return TRIAL_READ;
   if (route === 'manifest' || route === 'health') return CONNECTION_SCOPE;
   if (route === 'stats') return STATS_SCOPE;
   const [list] = route.split('/');

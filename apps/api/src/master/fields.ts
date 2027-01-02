@@ -54,3 +54,12 @@ export const WHY = area('reason', 'Reason', {
   help: 'At least 3 characters. Kept in the audit log.',
 });
 export const NOTE = area('reason', 'Note', { help: 'Optional. Kept in the audit log.' });
+
+export const str = (v: Scalar | undefined) => (typeof v === 'string' ? v : '');
+export const becomes = (to: string) => (now: Params) =>
+  [['status', 'Status', now.status ?? null, to]] as [string, string, Scalar, Scalar][];
+/** For commands that fit only some states of a record. */
+export const is =
+  (...states: string[]) =>
+  (now: Params) =>
+    states.includes(str(now.status));

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import type { Filter } from 'mongodb';
@@ -46,47 +45,26 @@ import { SystemNoticesService } from '../system/system-notices.service.js';
 import { VoiceDeskService } from '../voice/voice-desk.service.js';
 import { actingAs } from './acting-as.js';
 import { MasterOperators, type MasterContext } from './master-operators.js';
-import { AUDIENCES, COPYING, INTERVALS, TONES, commandsFor } from './commands.js';
-import type { Kind, Params, Scalar } from './fields.js';
+import { AUDIENCES, COPYING, INTERVALS, TONES } from './commands.js';
 import type { ListKey } from './manifest.js';
-
-type Field = string | number | boolean | Date | null | undefined;
-interface Query {
-  q?: string;
-  parent?: string;
-  after?: string;
-  limit: number;
-}
-
-/** These change while people simply use SampConnect, so they never make a prepared change outdated. */
-const MOVING = ['lastActiveAt', 'lastLoginAt', 'lastSeenAt', 'people30Days', 'dismissed', 'users', 'daysLeft', 'updatedAt']; // prettier-ignore
-
-const clean = (v: Field): Scalar =>
-  v instanceof Date ? v.toISOString() : typeof v === 'string' ? v.slice(0, 4000) : (v ?? null);
-const day = (v: string | null | undefined) => v?.slice(0, 10);
-
-/**
- * One record for the Master Console. Fields that are no column of the list fill the forms. The
- * version changes whenever a field changes that somebody decides about.
- */
-function row(list: ListKey, id: string, label: string, input: Record<string, Field>) {
-  const fields: Params = Object.fromEntries(Object.entries(input).map(([k, v]) => [k, clean(v)]));
-  const decided = Object.entries(fields).filter(([k]) => !MOVING.includes(k));
-  const version = createHash('sha256').update(JSON.stringify(decided)).digest('base64url');
-  return {
-    id,
-    version: version.slice(0, 22),
-    label: label.slice(0, 300),
-    fields,
-    commands: commandsFor(list, fields),
-  };
-}
-export type Row = ReturnType<typeof row>;
-interface Page {
-  items: Row[];
-  next: string | null;
-  total?: number;
-}
+import { MasterSections } from './master-sections.service.js';
+import {
+  capital,
+  day,
+  escapeRe,
+  facts,
+  offset,
+  page,
+  pageNumber,
+  row,
+  search,
+  table,
+  whole,
+  type Field,
+  type Page,
+  type Query,
+  type Row,
+} from './rows.js';
 
 const SUBSCRIPTION: Record<SubscriptionStatus, string> = {
   none: 'None',
@@ -95,62 +73,9 @@ const SUBSCRIPTION: Record<SubscriptionStatus, string> = {
   past_due: 'Past due',
   canceled: 'Ended',
 };
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** The Console's own searches take at most this much. */
-const search = (q: Query) => q.q?.slice(0, 100) || undefined;
-
-function offset(q: Query): number {
-  if (q.after && !/^\d{1,6}$/.test(q.after))
-    throw new AppError('VALIDATION_FAILED', 'Unknown page');
-  return Number(q.after ?? 0);
-}
-/** The Console's lists go by page number, so a page here starts where one of theirs does. */
-function pageNumber(q: Query): number {
-  const from = offset(q);
-  if (from % q.limit) throw new AppError('VALIDATION_FAILED', 'Unknown page');
-  return from / q.limit + 1;
-}
-const page = (items: Row[], q: Query, total: number): Page => {
-  const end = offset(q) + q.limit;
-  return { items, next: end < total ? String(end) : null, total };
-};
-/** For lists the Console loads whole: search and paging happen here. */
-function whole(rows: Row[], q: Query): Page {
-  const needle = q.q?.toLowerCase();
-  const found = needle
-    ? rows.filter((r) => Object.values(r.fields).join('\n').toLowerCase().includes(needle))
-    : rows;
-  return page(found.slice(offset(q), offset(q) + q.limit), q, found.length);
-}
-
 const PAID = { manual: 'By invoice or bank transfer', stripe: 'Online', none: null };
 const ORG_ROLE = { super_admin: 'Super Admin', admin: 'Admin', member: 'Member', guest: 'Guest' };
 const deskOf = (ctx: MasterContext) => ({ scope: 'platform', ctx, manage: false }) as const;
-
-const facts = (title: string, list: [label: string, value: Field, kind?: Kind][]) => ({
-  kind: 'facts',
-  title,
-  facts: list
-    .filter(([, v]) => v !== null && v !== undefined && v !== '')
-    .map(([label, value, kind = 'text']) => ({ label, value: clean(value), kind })),
-});
-const table = <K extends string>(
-  title: string,
-  columns: Record<K, [label: string, kind?: Kind]>,
-  rows: Record<K, Field>[],
-) => ({
-  kind: 'table',
-  title,
-  columns: Object.entries<[string, Kind?]>(columns).map(([key, [label, kind = 'text']]) => ({
-    key,
-    label,
-    kind,
-  })),
-  rows: rows
-    .slice(0, 200)
-    .map((r) => Object.fromEntries(Object.entries<Field>(r).map(([k, v]) => [k, clean(v)]))),
-});
 
 const archiveRow = (o: PlatformOrg) =>
   row('archived-organisations', o.tenantId, o.name, {
@@ -224,6 +149,7 @@ export class MasterService {
     notices: SystemNoticesService,
     control: PlatformControlService,
     private readonly refs: ModuleRef,
+    private readonly sections: MasterSections,
   ) {
     const { use } = this.acting();
     this.orgs = use(platform);
@@ -342,9 +268,9 @@ export class MasterService {
     return states.map((s) => s?.stage);
   }
 
-  list(resource: ListKey, ctx: MasterContext, q: Query): Promise<Page> {
+  async list(resource: ListKey, ctx: MasterContext, q: Query): Promise<Page> {
     const loaded = async (rows: Promise<Row[]>) => whole(await rows, q);
-    const lists: Record<ListKey, () => Promise<Page>> = {
+    const lists: Partial<Record<ListKey, () => Promise<Page>>> = {
       organisations: () => this.orgPage(ctx, q),
       'archived-organisations': () => this.archivePage(ctx, q),
       'organisation-people': () => this.userPage(ctx, q, 'organisation-people'),
@@ -361,7 +287,9 @@ export class MasterService {
       announcements: () => loaded(this.noticeRows(ctx)),
       settings: () => loaded(this.settingRows(ctx)),
     };
-    return lists[resource]();
+    const found = await (lists[resource]?.() ?? this.sections.list(resource, ctx, q));
+    if (!found) throw notFound('List');
+    return found;
   }
 
   /** One record as its list shows it now, for the record pages and before a change. */
@@ -382,7 +310,7 @@ export class MasterService {
       announcements: () => pick(this.noticeRows(ctx)),
       settings: () => pick(this.settingRows(ctx)),
     };
-    const found = await one[resource]?.();
+    const found = await (one[resource]?.() ?? this.sections.one(resource, ctx, id));
     if (!found) throw notFound('Record');
     return found;
   }
@@ -404,7 +332,7 @@ export class MasterService {
       features: () => this.featureSections(ctx, id),
       tickets: () => this.ticketSections(ctx, id),
     };
-    const sections = await more[resource]?.();
+    const sections = await (more[resource]?.() ?? this.sections.details(resource, ctx, id));
     if (!sections) throw notFound('Record');
     // A heading with nothing under it says nothing.
     const filled = sections.filter(

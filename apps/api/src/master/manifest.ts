@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { FEATURE_MODULES, type PlatformPermission } from '@sampledge/contracts';
 import { COMMANDS } from './commands.js';
 import type { Kind } from './fields.js';
+import { sectionLists } from './section-lists.js';
 
 /**
  * What SampConnect offers the Master Samp Console, in the shape of its integration contract
@@ -15,6 +16,9 @@ export const EMAIL_READ = 'settings.email.read';
 export const EMAIL_WRITE = 'settings.email.write';
 export const OIDC_READ = 'settings.oidc.read';
 export const OIDC_WRITE = 'settings.oidc.write';
+export const TRIAL_READ = 'subscriptions.trial.read';
+export const TRIAL_WRITE = 'subscriptions.trial.write';
+export const TRIAL_START = 'clients.trial.write';
 
 interface Scope {
   key: string;
@@ -56,11 +60,24 @@ export const SCOPES: Scope[] = [
   scope('audit.read', 'See the Console audit log and activity in organizations', ['audit.view', 'activity.view']), // prettier-ignore
   scope('settings.read', 'See platform settings and announcements', ['overview.view', 'orgs.view', 'activity.view', 'billing.manage']), // prettier-ignore
   scope('settings.write', 'Change platform settings and announcements', ['overview.view', 'orgs.view', 'orgs.manage', 'activity.view', 'billing.manage', 'permissions.manage', 'system.manage']), // prettier-ignore
+  scope('users.safety.read', 'See safety cases, appeals and restricted accounts', ['safety.review']), // prettier-ignore
+  scope('users.safety.write', 'Decide cases and appeals, warn, suspend and block people', ['safety.review', 'safety.ban', 'safety.manage']), // prettier-ignore
+  scope('users.network.read', 'See reports and suspensions on SampConnect Network', ['moderation', 'network.manage']), // prettier-ignore
+  scope('users.network.write', 'Decide reports, suspend and restore on SampConnect Network', ['moderation', 'network.manage']), // prettier-ignore
+  scope('settings.security.read', 'See dangerous files and links', ['security.review']),
+  scope('settings.security.write', 'Decide about dangerous files and links', ['security.review', 'security.manage']), // prettier-ignore
+  scope('settings.content.read', 'See live, calendar, rewards, and the rules for content and storage', ['content.manage', 'engagement.manage', 'games.manage', 'orgs.view']), // prettier-ignore
+  scope('settings.content.write', 'Change live, calendar, rewards, and the rules for content and storage', ['content.manage', 'engagement.manage', 'games.manage', 'orgs.view', 'orgs.manage']), // prettier-ignore
+  scope('integrations.read', 'See connected apps and integrations, never their keys', ['integrations.manage', 'orgs.view']), // prettier-ignore
+  scope('integrations.write', 'Add, change and remove connected apps', ['integrations.manage']),
   // The email service asks for this to look as well. Only the status is ever asked for.
   scope('settings.email.read', 'See email settings', ['integrations.manage']),
   scope('settings.email.write', 'Change email settings and send tests', ['integrations.manage']),
   scope(OIDC_READ, 'See sign-in with Google and others (OIDC)', ['integrations.manage']),
   scope(OIDC_WRITE, 'Change sign-in with Google and others (OIDC)', ['integrations.manage']),
+  scope(TRIAL_READ, 'See what a free trial includes', []),
+  scope(TRIAL_WRITE, 'Change what a free trial includes', ['billing.manage']),
+  scope(TRIAL_START, 'Start a free trial for a visitor of the website', ['overview.view', 'orgs.view', 'orgs.manage', 'billing.manage']), // prettier-ignore
   scope(STATS_SCOPE, 'See counts', []),
 ];
 
@@ -89,6 +106,7 @@ const list = <R extends string>(
     kind,
   })),
 });
+export type ListOf = typeof list;
 export const LISTS = [
   list(
     'organisations',
@@ -326,6 +344,7 @@ export const LISTS = [
       value: ['Now'],
     },
   ),
+  ...sectionLists(list),
 ] as const;
 export type ListKey = (typeof LISTS)[number]['resource'];
 
@@ -350,4 +369,5 @@ export const manifest = (environment: string) => ({
   email: { readScope: EMAIL_READ, writeScope: EMAIL_WRITE },
   launch: { scope: LAUNCH_SCOPE },
   oidc: { readScope: OIDC_READ, writeScope: OIDC_WRITE },
+  trial: { readScope: TRIAL_READ, writeScope: TRIAL_WRITE, startScope: TRIAL_START },
 });

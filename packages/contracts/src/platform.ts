@@ -539,6 +539,8 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.admin_console_requested': 'Started to open the Console from the Master Console as',
   'platform.admin_console_opened': 'Opened the Console from the Master Console as',
   'platform.email_invitation_switched': 'Switched the invitation email for new clients',
+  'platform.plan_trial_offer_changed': 'Changed what a free trial from the website includes',
+  'platform.org_trial_started': 'Started a free trial asked for on the website',
   'platform.integration_saved': 'Saved a platform integration',
   'platform.integration_test_email': 'Sent a test email',
   'platform.integration_email_retried': 'Sent a failed email again',
