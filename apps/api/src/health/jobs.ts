@@ -26,8 +26,19 @@ function entry(job: string): JobStats {
   return s;
 }
 
+/** Counting for System health goes on: it sends nothing, and the Console shows it. */
+const ALWAYS = ['health.count'];
+const pausing = new Set<() => boolean>();
+/** Background jobs skip their turn while `when` says so. Returns how to take it back. */
+export function pauseJobsWhile(when: () => boolean): () => void {
+  pausing.add(when);
+  return () => void pausing.delete(when);
+}
+export const jobsPaused = () => [...pausing].some((when) => when());
+
 /** Runs one pass of a background job; never throws. */
 export async function runJob(job: string, fn: () => Promise<unknown>): Promise<void> {
+  if (!ALWAYS.includes(job) && jobsPaused()) return;
   const s = entry(job);
   try {
     await fn();

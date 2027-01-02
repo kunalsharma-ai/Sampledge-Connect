@@ -192,3 +192,22 @@ export interface ConsoleNotices {
   workspaces: { tenantId: string; name: string }[];
   plans: { planId: string; name: string }[];
 }
+
+// ─── switches of the Master Console ─────────────────────────────────────────
+
+/**
+ * Switched off in the Master Console for everybody or for a group of people
+ * (docs/master-console.md → Switches). The refusal also carries `reason: MAINTENANCE`, so an app
+ * keeps its session and everything not sent yet; this tells it to close the workspace as well.
+ */
+export const CLOSING_SWITCHES = [
+  'application',
+  'client-access',
+  'super-admin-access',
+  'admin-access',
+] as const;
+export type ClosingSwitch = (typeof CLOSING_SWITCHES)[number];
+export function closedBySwitch(details: unknown): ClosingSwitch | null {
+  const c = (details as { closed?: unknown } | null | undefined)?.closed;
+  return CLOSING_SWITCHES.find((s) => s === c) ?? null;
+}

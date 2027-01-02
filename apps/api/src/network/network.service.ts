@@ -81,6 +81,7 @@ import {
 import { NetworkSettingsService } from './network-settings.service.js';
 import { PanelAccess } from '../panel-network/panel-access.js';
 import { ReadyLinesService } from '../ready-lines/ready-lines.service.js';
+import { AppSwitches } from '../system/app-switches.service.js';
 
 const AVATAR_COLORS = ['#5B8CFF', '#8B5CF6', '#0D9488', '#D97706', '#DB2777', '#059669', '#2563EB'];
 /**
@@ -143,6 +144,7 @@ export class NetworkService {
     private readonly ready: ReadyLinesService,
     private readonly emails: EmailKeys,
     private readonly merger: AccountMerge,
+    private readonly switches: AppSwitches,
   ) {}
 
   private greeted: (g: RequestGreeting) => Promise<void> = async () => undefined;
@@ -450,6 +452,7 @@ export class NetworkService {
       role: 'guest',
       device: req.device,
       ...(from?.idp ? { idp: from.idp } : {}),
+      continues: true,
     });
     await this.audit.record({
       tenantId: netId,
@@ -766,6 +769,7 @@ export class NetworkService {
     device: { deviceId: string; name: string; platform: string };
     audit: Record<string, unknown>;
   }): Promise<{ session: Session; ctx: TenantContext; profile: NetworkProfileDoc }> {
+    this.switches.assertRegistration();
     const { tenantId: netId, workspaceId } = await this.network.get();
     const net = await this.net();
     const now = new Date();

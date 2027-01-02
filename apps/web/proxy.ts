@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import type { SiteLive } from '@sampledge/contracts';
+import type { ApiError, SiteLive } from '@sampledge/contracts';
 import { csp, launchCsp } from './csp';
 
 /**
@@ -84,6 +84,58 @@ async function siteRules(): Promise<SiteRules> {
   // With an answer in hand nobody waits for the next one.
   return site.at ? site.value : asking;
 }
+/**
+ * SampConnect switched off in the Master Console (docs/master-console.md → Switches): no page opens
+ * except SampConnect's own Console and what it needs. Asked again after a few seconds; when the API
+ * doesn't answer at all, pages open as always.
+ */
+const CLOSED_MS = 3_000;
+const WHILE_CLOSED =
+  /^\/(console|preview|forgot-password|reset-password|_next)(\/|$)|\.[a-z0-9]{2,11}$/i;
+let off: { at: number; message: string | null } = { at: 0, message: null };
+let looking: Promise<string | null> | null = null;
+async function loadClosed(): Promise<string | null> {
+  let message: string | null = null;
+  try {
+    const res = await fetch(`${INTERNAL_API}/v1/system/status`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(1500),
+    });
+    if (res.status === 503) {
+      const { error } = (await res.json()) as { error?: ApiError };
+      const { closed } = (error?.details ?? {}) as { closed?: unknown };
+      if (closed === 'application') message = error!.message;
+    }
+  } catch {
+    // Not switched off, only out of reach.
+  }
+  off = { at: Date.now(), message };
+  return message;
+}
+async function closedMessage(): Promise<string | null> {
+  if (Date.now() - off.at < CLOSED_MS) return off.message;
+  looking ??= loadClosed().finally(() => (looking = null));
+  return looking;
+}
+const escaped = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** Looks again by itself, so nobody has to reload once it is on again. */
+const closedPage = (message: string) =>
+  new NextResponse(
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<meta http-equiv="refresh" content="60"><title>SampConnect</title>
+<style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:30rem;margin:0 auto;padding:20vh 1.25rem 2rem;text-align:center}h1{font-size:1.25rem}p{white-space:pre-line;overflow-wrap:anywhere}</style>
+<main><h1>SampConnect</h1><p role="alert">${escaped(message)}</p></main></html>`,
+    {
+      status: 503,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; frame-ancestors ${cache.value}`,
+        'Cache-Control': 'no-store',
+        'Retry-After': '60',
+      },
+    },
+  );
+
 /** Addresses of the app itself. Everything else is the public website. */
 const IN_APP = /^\/(app|console|oidc|w|join|g|p|b|c|n|e|share|embed|preview|play)(\/|$)/;
 /** Only what Google Analytics and Tag Manager need, and only once the Console has an id for them. */
@@ -169,6 +221,10 @@ ${help}
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  if (!WHILE_CLOSED.test(pathname)) {
+    const message = await closedMessage();
+    if (message) return closedPage(message);
+  }
   const chat = WEBCHAT.exec(pathname);
   const page = PAGES.exec(pathname);
   const framed = chat

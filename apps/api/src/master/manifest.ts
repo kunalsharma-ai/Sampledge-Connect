@@ -20,6 +20,8 @@ export const TRIAL_READ = 'subscriptions.trial.read';
 export const TRIAL_WRITE = 'subscriptions.trial.write';
 export const PLANS_READ = 'plans.read';
 export const PLANS_WRITE = 'plans.write';
+export const CONTROLS_READ = 'controls.read';
+export const CONTROLS_WRITE = 'controls.write';
 export const IDENTITY_READ = 'identity.read';
 export const IDENTITY_WRITE = 'identity.write';
 export const TRIAL_START = 'clients.trial.write';
@@ -60,7 +62,7 @@ export const SCOPES: Scope[] = [
   scope('features.write', 'Switch features on and off', ['overview.view', 'billing.manage']),
   scope('tickets.read', 'See requests sent to the SampConnect team, with what was written', ['support.view']), // prettier-ignore
   scope('tickets.write', 'Answer requests and change their status', ['support.view']),
-  scope('enquiries.read', 'See website requests, with contact details', []),
+  scope('enquiries.read', 'See website requests, with contact details and what was written', []),
   scope('audit.read', 'See the Console audit log and activity in organizations', ['audit.view', 'activity.view']), // prettier-ignore
   scope('settings.read', 'See platform settings and announcements', ['overview.view', 'orgs.view', 'activity.view', 'billing.manage']), // prettier-ignore
   scope('settings.write', 'Change platform settings and announcements', ['overview.view', 'orgs.view', 'orgs.manage', 'activity.view', 'billing.manage', 'permissions.manage', 'system.manage']), // prettier-ignore
@@ -84,6 +86,8 @@ export const SCOPES: Scope[] = [
   scope(TRIAL_START, 'Start a free trial for a visitor of the website', ['overview.view', 'orgs.view', 'orgs.manage', 'billing.manage']), // prettier-ignore
   { ...scope(IDENTITY_READ, 'See who has an account', []), area: 'users' },
   { ...scope(IDENTITY_WRITE, 'Suspend a person everywhere', []), area: 'users' },
+  { ...scope(CONTROLS_READ, 'See the switches for the whole of SampConnect', ['overview.view']), area: 'settings' }, // prettier-ignore
+  { ...scope(CONTROLS_WRITE, 'Close SampConnect, start maintenance, switch modules and integrations', ['overview.view', 'billing.manage', 'system.manage']), area: 'settings' }, // prettier-ignore
   scope(STATS_SCOPE, 'See counts', []),
 ];
 
@@ -122,6 +126,7 @@ export const LISTS = [
     {
       name: ['Organization'],
       address: ['Address'],
+      email: ['Contact email'],
       plan: ['Plan'],
       status: ['Status', 'status'],
       subscription: ['Subscription', 'status'],
@@ -286,6 +291,7 @@ export const LISTS = [
       email: ['Email'],
       phone: ['Phone'],
       subject: ['Subject'],
+      message: ['Message'],
       status: ['Status', 'status'],
       createdAt: ['Received', 'date'],
     },
@@ -380,5 +386,6 @@ export const manifest = (
   plans: { readScope: PLANS_READ, writeScope: PLANS_WRITE },
   oidc: { readScope: OIDC_READ, writeScope: OIDC_WRITE },
   trial: { readScope: TRIAL_READ, writeScope: TRIAL_WRITE, startScope: TRIAL_START },
+  controls: { readScope: CONTROLS_READ, writeScope: CONTROLS_WRITE },
   identity: { readScope: IDENTITY_READ, writeScope: IDENTITY_WRITE, ...identity },
 });

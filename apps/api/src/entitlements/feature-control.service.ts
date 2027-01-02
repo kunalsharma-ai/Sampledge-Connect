@@ -464,7 +464,7 @@ export class FeatureControlService {
       if (!f) throw new AppError('VALIDATION_FAILED', `Unknown feature: ${k}`);
       return f;
     });
-    const change = features.filter((f) => !!f.emergency !== input.off);
+    const change = features.filter((f) => !!f.emergencyOwn !== input.off);
     if (!change.length) return this.view(ctx);
     const me = await this.db
       .for(ctx.tenantId)

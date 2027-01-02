@@ -3,6 +3,7 @@ import * as React from 'react';
 import {
   SYSTEM_REFETCH_SPREAD_MS,
   announcementPhase,
+  closedBySwitch,
   maintenancePhase,
   type Announcement,
   type MaintenanceNotice,
@@ -10,7 +11,7 @@ import {
   type SystemNotices,
   type SystemStatus,
 } from '@sampledge/contracts';
-import { MAINTENANCE_EVENT, apiRequest } from './api';
+import { ApiFailure, MAINTENANCE_EVENT, apiRequest } from './api';
 import { setCopyProtection } from './copy-protection';
 import { useAuth } from './auth';
 import { useEngine, useEngineChange } from './engine';
@@ -144,7 +145,11 @@ export function useSystemStatus(): {
     const load = () =>
       apiRequest<SystemStatus>('GET', '/v1/system/status')
         .then((s) => alive && setM(s.maintenance))
-        .catch(() => undefined);
+        .catch((e) => {
+          // Switched off as a whole: this answer carries the words for it.
+          if (alive && e instanceof ApiFailure && closedBySwitch(e.error.details))
+            setM({ startsAt: null, endsAt: null, autoEnd: false, message: e.message });
+        });
     void load();
     const t = setInterval(() => void load(), WHILE_ON_MS);
     return () => {

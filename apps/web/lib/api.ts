@@ -1,6 +1,7 @@
 import { absentInConnect } from './connect-mode';
 import {
   TWO_STEP_REQUIRED,
+  closedBySwitch,
   isMaintenanceError,
   isPlanLockedError,
   isPlanBlock,
@@ -208,6 +209,8 @@ async function sendOnce<T>(
     // Maintenance began (docs/maintenance.md): the app says so.
     if (isMaintenanceError(json?.error) && typeof window !== 'undefined')
       window.dispatchEvent(new CustomEvent(MAINTENANCE_EVENT));
+    // Switched off in the Master Console (docs/master-console.md → Switches): the workspace closes.
+    if (json?.error && closedBySwitch(json.error.details)) noticeClosed(json.error.message);
     // Storage full (docs/storage-quotas.md): the app offers Manage storage.
     if (
       json?.error &&
@@ -236,6 +239,12 @@ export const TWO_STEP_REQUIRED_EVENT = 'sc:two-step-required';
 export const PLAN_LOCKED_EVENT = 'sc:plan-locked';
 /** Fired when the server refuses a request because of maintenance. */
 export const MAINTENANCE_EVENT = 'sc:maintenance';
+/** Fired when SampConnect was switched off for this person; `detail` is what to tell them. */
+export const CLOSED_EVENT = 'sc:closed';
+export function noticeClosed(message: string) {
+  if (typeof window !== 'undefined')
+    window.dispatchEvent(new CustomEvent(CLOSED_EVENT, { detail: message }));
+}
 /** Asks the workspace to open a section (e.g. Manage storage from Settings). */
 export const OPEN_MODULE_EVENT = 'sc:open-module';
 /** Asks the workspace to open an event in My Calendar (its id). */

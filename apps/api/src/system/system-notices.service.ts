@@ -175,7 +175,7 @@ export class SystemNoticesService {
     };
   }
 
-  async setMaintenance(ctx: TenantContext, body: unknown, ip: string | null) {
+  async setMaintenance(ctx: TenantContext, body: unknown, ip: string | null, reason?: string) {
     await this.admins.assert(ctx, 'system.manage');
     const next = parse(MaintenanceSettingsSchema, body);
     if (next.on && next.endsAt && Date.parse(next.endsAt) <= Date.now())
@@ -191,7 +191,7 @@ export class SystemNoticesService {
     await this.audit.record({
       ctx,
       action: 'platform.system_maintenance_changed',
-      metadata: { before, after: next },
+      metadata: { ...(reason ? { reason } : {}), before, after: next },
       ip,
     });
     this.realtime.toEveryone('system:changed', { maintenance: await this.maintenance.notice() });

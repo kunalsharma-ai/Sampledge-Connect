@@ -1,4 +1,5 @@
 import { reportSafety } from '../lib/safetyLock';
+import { reportMaintenance } from '../lib/systemNotices';
 import { withAbsoluteMedia } from './transport';
 import { io, type Socket } from 'socket.io-client';
 import {
@@ -44,6 +45,7 @@ import type {
   CelebrationChangedEvent,
   ContactsChangedEvent,
   Ack,
+  ApiError,
   AckReceiptRequest,
   Call,
   CallRingingEvent,
@@ -296,7 +298,10 @@ export class RealtimeClient {
       if (reason === 'io server disconnect') this.retryRefused(socket);
     });
     socket.io.on('reconnect_attempt', () => this.setState('connecting'));
-    socket.on('connect_error', () => {
+    socket.on('connect_error', (err) => {
+      // Switched off or under maintenance: an open app hears it here first.
+      const { data } = err as Error & { data?: ApiError };
+      if (data) reportMaintenance(data.details, data.message);
       this.setState('disconnected');
       if (!socket.active) this.retryRefused(socket);
     });
@@ -567,5 +572,5 @@ function unwrap<T>(ack: Ack<T>): T {
   if (ack.ok) return ack.data;
   const { message, code, retryAfterMs, details } = ack.error;
   reportSafety(details, true);
-  throw new TransportError(message, failureKind(details), code, retryAfterMs, details);
+  throw new TransportError(message, failureKind(details, message), code, retryAfterMs, details);
 }

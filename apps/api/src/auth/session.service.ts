@@ -35,6 +35,7 @@ import { TokenService } from './token.service.js';
 import { PermissionPolicy } from '../platform/permission-policy.service.js';
 import { consoleDecision } from '../platform/console-context.js';
 import { SafetyGate } from '../safety/gate.js';
+import { AppSwitches } from '../system/app-switches.service.js';
 
 /** Grace entries kept per session (several tabs refreshing at once). */
 const MAX_GRACE = 5;
@@ -166,6 +167,7 @@ export class SessionService {
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
     private readonly policy: PermissionPolicy,
     private readonly safety: SafetyGate,
+    private readonly switches: AppSwitches,
   ) {}
 
   /** The organization's session policy (Administration › Devices), cached briefly. */
@@ -269,8 +271,13 @@ export class SessionService {
     viaApp?: PartnerProduct;
     /** The Sampledge sign-in behind it (DeviceDoc.idp). */
     idp?: IdentitySession;
+    /** Opened by a session that exists, so it is no new sign-in (the Network beside work). */
+    continues?: boolean;
   }) {
     const remember = params.remember !== false;
+    // Switched off in the Master Console (docs/master-console.md → Switches).
+    if (!params.continues) await this.switches.assertSignIn(params.tenantId);
+    await this.assertSwitchedOn(params.tenantId, params.userId);
     // Platform safety: a banned or suspended person gets no new session (docs/safety.md).
     await this.safety.assertCanSignIn(params.tenantId, params.userId);
     const t = this.db.for(params.tenantId);
@@ -349,6 +356,7 @@ export class SessionService {
    */
   async rotate(refreshToken: string, attempt = 0): Promise<RotateResult> {
     const { tenantId, sessionId, secret } = parseRefresh(refreshToken);
+    await this.switches.assertSpace(tenantId);
     const t = this.db.for(tenantId);
     const session = await t.devices.findOne({ _id: sessionId });
     const presented = sha256(secret);
@@ -381,6 +389,7 @@ export class SessionService {
         const member = await this.loadMember(tenantId, session.userId);
         if (member.status !== 'active')
           throw new AppError('UNAUTHENTICATED', 'Account deactivated');
+        await this.switches.assertPerson({ tenantId, ...member });
         await this.safety.assertCanRefresh(tenantId, session.userId);
         return {
           ...(await this.issue(tenantId, sessionId, session.userId, member.role, current)),
@@ -405,6 +414,7 @@ export class SessionService {
     await this.assertTenantActive(tenantId);
     const member = await this.loadMember(tenantId, session.userId);
     if (member.status !== 'active') throw new AppError('UNAUTHENTICATED', 'Account deactivated');
+    await this.switches.assertPerson({ tenantId, ...member });
     await this.safety.assertCanRefresh(tenantId, session.userId);
 
     const nextSecret = randomBytes(32).toString('base64url');
@@ -494,6 +504,7 @@ export class SessionService {
   async resolve(accessToken: string): Promise<TenantContext> {
     const claims = await this.tokens.verifyAccess(accessToken);
     if (claims.sid.startsWith(PREVIEW_SESSION)) return this.resolvePreview(claims);
+    await this.switches.assertSpace(claims.tid);
     const t = this.db.for(claims.tid);
     const key = `sess:${claims.tid}:${claims.sid}`;
     let cached = await this.redis.get(key);
@@ -520,6 +531,7 @@ export class SessionService {
     await this.assertTenantActive(claims.tid);
     const member = await this.loadMember(claims.tid, claims.sub);
     if (member.status !== 'active') throw new AppError('UNAUTHENTICATED', 'Account deactivated');
+    await this.switches.assertPerson({ tenantId: claims.tid, ...member });
     await this.safety.assertActive(claims.tid, claims.sub);
     const app = marks.find((x) => x?.startsWith('app:'))?.slice(4) as TenantContext['app'];
     const via = marks.find((x) => x?.startsWith('via:'))?.slice(4) as TenantContext['viaApp'];
@@ -625,6 +637,13 @@ export class SessionService {
       groupIds: a.groupIds,
       permissions: a.permissions.filter((p) => PEOPLE_PERMISSIONS.includes(p)),
     };
+  }
+
+  /** Not stopped by a switch of the Master Console (docs/master-console.md → Switches). */
+  async assertSwitchedOn(tenantId: string, userId: string) {
+    await this.switches.assertSpace(tenantId);
+    if (this.switches.levelsOff())
+      await this.switches.assertPerson({ tenantId, ...(await this.loadMember(tenantId, userId)) });
   }
 
   async loadMember(tenantId: string, userId: string): Promise<MemberCache> {

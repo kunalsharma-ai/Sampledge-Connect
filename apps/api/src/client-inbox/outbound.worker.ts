@@ -18,7 +18,7 @@ import { ConnectorHttp, type SandboxTransport } from '../connectors/transport.js
 import { InboxAccess } from './inbox-events.js';
 import { InboxService } from './inbox.service.js';
 import { OutboxSignal } from './outbox-signal.js';
-import { runJob } from '../health/jobs.js';
+import { jobsPaused, runJob } from '../health/jobs.js';
 
 export const MAX_ATTEMPTS = 8;
 const LEASE_MS = 30_000;
@@ -94,6 +94,7 @@ export class OutboundWorker implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async claim(now: Date): Promise<ExternalMessageDoc | null> {
+    if (jobsPaused()) return null;
     return this.db.unscoped.external_messages.findOneAndUpdate(
       {
         direction: 'outbound',

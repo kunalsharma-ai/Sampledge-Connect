@@ -32,6 +32,7 @@ import {
   orderView,
   ticketView,
 } from './api-views.js';
+import { AppSwitches } from '../../system/app-switches.service.js';
 
 const TICK_MS = 5000;
 const EVENT_OF: Partial<Record<AutomationEvent['type'], HookEvent>> = {
@@ -69,6 +70,7 @@ export class EventHooks implements OnModuleInit, OnApplicationShutdown {
     private readonly realtime: RealtimePublisher,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
+    private readonly switches: AppSwitches,
   ) {}
 
   onModuleInit() {
@@ -171,6 +173,7 @@ export class EventHooks implements OnModuleInit, OnApplicationShutdown {
   }
 
   async sendDue(now = new Date()) {
+    if (this.switches.integrationOff('webhooks')) return;
     // Several addresses at once, so one that is slow does not hold up the others.
     const due = await this.db.unscoped.business_hook_deliveries
       .find({ nextAt: { $gt: new Date(0), $lte: now } }, { sort: { nextAt: 1 }, limit: 100 })

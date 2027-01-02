@@ -37,7 +37,7 @@ The same as in the Console, under the same headings. Each row is approved in par
 | Plans                     | Plans, prices, add-ons                                                         | New, edit, duplicate, delete (not when in use)                                                    |
 | Features                  | State, and rules per plan and client                                           | For everyone, one plan or one client; emergency off and on                                        |
 | Support requests          | What was written, and the answers                                              | Reply, note, status, priority                                                                     |
-| Website requests          | Who wrote, and the subject                                                     |                                                                                                   |
+| Website requests          | Who wrote, and what                                                            |                                                                                                   |
 | Audit log, activity       | Both                                                                           |                                                                                                   |
 | Settings                  | Announcements, maintenance, sign-up, plan expiry, passwords, copying, activity | The same                                                                                          |
 | Safety                    | Cases, appeals, accounts, violations, words, exceptions, rules                 | Decide cases and appeals; warn, restrict, suspend, block, give back; words, phrases and rules     |
@@ -145,6 +145,38 @@ it says so and offers contact.
 - Limit: users. Storage and recording hours of a plan are kept, but nothing enforces them, so they are not offered.
 - The default plan can't be made inactive. Plans for personal accounts are shown, and changed in the list of plans.
 
+## Switches
+
+`GET` and `POST /controls` switch SampConnect as a whole, one kind of access, a module, a feature or an
+integration. Everything starts switched on. The state is in the database (`master_settings`, `_id: 'switches'`),
+so a restart changes nothing, and every server looks at it every two seconds. Each change is in the Console
+audit log with the name of the person and the reason.
+
+| Switch                               | While it is off                                                                                                                                                           |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `application`                        | Every route answers 503 with the message, for apps, API keys and public pages. Live connections, calls and live videos end. Background jobs wait, and nothing due is lost |
+| `login`                              | No new sign-in on any way. Sessions go on                                                                                                                                 |
+| `registration`                       | Nobody makes a workspace or a personal account. Invitations by a company go on                                                                                            |
+| `client-access`                      | People of client organizations are refused. Personal accounts are not                                                                                                     |
+| `super-admin-access`, `admin-access` | The same for these people of client organizations                                                                                                                         |
+| `notifications`                      | No push and no emails about meetings, plans, voice and cards, and no broadcasts. Sign-in, invitations and security go out, and the bell in the app still fills            |
+| `module.*`, `feature.*`              | Refused for every organization, whatever plans say. Plans and client rules are not touched                                                                                |
+| `integration.*`                      | Nothing is exchanged. Planned posts, webhooks and calendar updates wait                                                                                                   |
+
+`maintenance` is the other way round and is the maintenance mode of the Console itself (docs/maintenance.md);
+`feature.*` is its **Emergency off**. Features that only the apps decide about, not the server, are not listed.
+
+- **Who is closed out keeps the session.** Renewing it is refused, not ended, so messages not sent yet stay on
+  the device and work goes on without a new sign-in once the switch is on again.
+- **Always open:** `/health`, `/v1/master/v1`, and SampConnect's own Console with its sign-in. No switch stops a
+  Console Admin.
+- The refusal is `503 UNAVAILABLE` with `details.reason: 'maintenance'`, so apps wait as in maintenance, and
+  `details.closed` names the switch.
+- An open page of the web server answers 503 with the message as well, apart from `/console`.
+
+Code: `system/app-switches.service.ts` holds the state and refuses; `master/master-controls.service.ts` is the
+route. Work that runs by itself and sends or calls something goes through `runJob`, or asks the switch itself.
+
 ## How it works
 
 Code: `apps/api/src/master`. `signing.ts` is a copy of the Master Console's own file. Lists and changes come
@@ -160,5 +192,6 @@ new page `/console/open`.
 
 Tests: `apps/api/test/master-console.test.ts` (who gets in, lists), `apps/api/test/master-manage.test.ts`
 (changes, one sign-in, email, sign-in providers),
-`apps/api/test/master-sections.test.ts` (safety, security, Network, content, apps) and
-`apps/api/test/master-trial.test.ts` (free trials). `test/master-contract` is a copy of the Master Console's checks.
+`apps/api/test/master-sections.test.ts` (safety, security, Network, content, apps),
+`apps/api/test/master-trial.test.ts` (free trials) and
+`apps/api/test/master-controls.test.ts` (switches, on two servers). `test/master-contract` is a copy of the Master Console's checks.

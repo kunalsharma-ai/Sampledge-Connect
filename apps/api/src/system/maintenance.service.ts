@@ -6,13 +6,16 @@ import {
   ERROR_CODES,
   MAINTENANCE,
   maintenancePhase,
+  type AccessTokenClaims,
   type MaintenanceNotice,
   type MaintenanceSettings,
 } from '@sampledge/contracts';
+import { PREVIEW_SESSION } from '../auth/preview.js';
 import { TokenService } from '../auth/token.service.js';
 import { AppError, toApiError } from '../common/errors.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { PlatformAdmins } from '../platform/platform-admins.js';
+import { AppSwitches } from './app-switches.service.js';
 
 /** Other API servers notice a change within this time. */
 const FRESH_MS = 2000;
@@ -29,7 +32,8 @@ const OPEN: { path: RegExp; methods?: string[] }[] = [
   { path: /^\/v1\/oidc\b|^\/oidc\b/ },
   // Signed by the Master Console, which can end maintenance too (docs/master-console.md).
   { path: /^\/v1\/master\/v1\// },
-  { path: /^\/v1\/(branding|public\/embed-origins)(\/|$)/, methods: ['GET'] },
+  // What the public website shows: it stays during maintenance.
+  { path: /^\/v1\/(branding|site|public\/(embed-origins|plans))(\/|$)/, methods: ['GET'] },
   { path: /^\/v1\/me(\/(appearance|language|entitlements))?$/, methods: ['GET'] },
   { path: /^\/v1\/devices(\/|$)/ },
   { path: /^\/v1\/(billing\/stripe\/webhook|calls\/livekit\/webhook)$/ },
@@ -42,6 +46,18 @@ export function openDuringMaintenance(method: string, url: string): boolean {
   let path = url.split('?')[0]!;
   if (path.startsWith(`${API_PREFIX}/`)) path = path.slice(API_PREFIX.length);
   return OPEN.some((o) => o.path.test(path) && (!o.methods || o.methods.includes(method)));
+}
+
+/**
+ * Open while SampConnect is switched off: the health check, the Master Console, and the sign-in
+ * of SampConnect's own Console, where the services themselves let nobody else in.
+ */
+const WHILE_CLOSED =
+  /^\/(health(\/|$)|v1\/master\/v1\/|v1\/console\/|v1\/auth\/(login|refresh|mfa\/(verify|resend)|password\/(forgot|reset))$)/;
+function openWhileClosed(method: string, url: string): boolean {
+  let path = url.split('?')[0]!;
+  if (path.startsWith(`${API_PREFIX}/`)) path = path.slice(API_PREFIX.length);
+  return WHILE_CLOSED.test(path) && (method === 'POST' || !path.startsWith('/v1/auth/'));
 }
 
 /**
@@ -60,6 +76,7 @@ export class MaintenanceService implements OnModuleInit {
     private readonly db: TenantDb,
     private readonly tokens: TokenService,
     private readonly admins: PlatformAdmins,
+    private readonly switches: AppSwitches,
   ) {}
 
   async onModuleInit() {
@@ -133,26 +150,41 @@ export class MaintenanceService implements OnModuleInit {
     );
   }
 
+  /** SampConnect switched off in the Master Console: every route, except what opens it again. */
+  private async closed(req: Request): Promise<boolean> {
+    if (!this.switches.isOff('application') || openWhileClosed(req.method, req.url)) return false;
+    const claims = await this.claims(req);
+    return !(
+      claims &&
+      (claims.sid.startsWith(PREVIEW_SESSION) || (await this.switches.isConsole(claims.tid)))
+    );
+  }
+
   /** Before the health figures are counted, so planned work never looks like a failure. */
   readonly middleware = (req: Request, res: Response, next: NextFunction) => {
-    if (!this.isOn() || req.method === 'OPTIONS' || openDuringMaintenance(req.method, req.url))
+    if (req.method === 'OPTIONS' || (!this.isOn() && !this.switches.isOff('application')))
       return next();
-    void this.fromExempt(req).then((ok) => {
-      if (ok) return next();
-      const error = toApiError(this.refusal());
+    const refuse = (e: AppError) => {
+      const error = toApiError(e);
       res.setHeader('Retry-After', Math.ceil(error.retryAfterMs! / 1000));
       res.status(ERROR_CODES.UNAVAILABLE.status).json({ error });
-    });
+    };
+    void (async () => {
+      if (await this.closed(req)) return refuse(this.switches.refusal('application'));
+      if (!this.isOn() || openDuringMaintenance(req.method, req.url)) return next();
+      if (await this.fromExempt(req)) return next();
+      refuse(this.refusal());
+    })().catch(next);
   };
 
   /** Only which workspace the signed token is for; the session itself is checked afterwards. */
   private async fromExempt(req: Request): Promise<boolean> {
+    const claims = await this.claims(req);
+    return !!claims && this.exempt(claims.tid).catch(() => false);
+  }
+
+  private async claims(req: Request): Promise<AccessTokenClaims | null> {
     const h = req.headers.authorization;
-    if (!h?.startsWith('Bearer ')) return false;
-    try {
-      return await this.exempt((await this.tokens.verifyAccess(h.slice(7))).tid);
-    } catch {
-      return false;
-    }
+    return h?.startsWith('Bearer ') ? this.tokens.verifyAccess(h.slice(7)).catch(() => null) : null;
   }
 }

@@ -29,6 +29,7 @@ import type {
   SupportDeskDoc,
   SupportTicketDoc,
   TenantDoc,
+  TicketMessageDoc,
 } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { EntitlementsAdminService } from '../entitlements/entitlements-admin.service.js';
@@ -73,6 +74,8 @@ const SUBSCRIPTION: Record<SubscriptionStatus, string> = {
   past_due: 'Past due',
   canceled: 'Ended',
 };
+/** "Active" in the numbers of the Master Console. */
+const ACTIVE_DAYS = 30;
 const PAID = { manual: 'By invoice or bank transfer', stripe: 'Online', none: null };
 const ORG_ROLE = { super_admin: 'Super Admin', admin: 'Admin', member: 'Member', guest: 'Guest' };
 const deskOf = (ctx: MasterContext) => ({ scope: 'platform', ctx, manage: false }) as const;
@@ -201,7 +204,7 @@ export class MasterService {
     const clients = everyone.filter((t) => !t.archive);
     const ids = everyone.map((t) => t._id);
     const queries = this.db.supportQueriesAllTenants;
-    const [subs, members, users, open, done, requests] = await Promise.all([
+    const [subs, members, users, open, done, requests, seen] = await Promise.all([
       raw
         .collection<BillingSubscriptionDoc>('billing_subscriptions')
         .find({ tenantId: { $in: ids } })
@@ -221,6 +224,11 @@ export class MasterService {
       }),
       queries.countDocuments({ route: 'platform', status: { $in: ['resolved', 'closed'] } }),
       this.requests(),
+      // Somebody with two devices, or in two organizations by the same account, counts once.
+      raw.collection<{ userId: string }>('devices').distinct('userId', {
+        tenantId: { $in: ids },
+        lastSeenAt: { $gte: new Date(Date.now() - ACTIVE_DAYS * 86_400_000) },
+      } as never),
     ]);
     const states = clients.map((t) => orgState(t));
     const inState = (...s: string[]) => states.filter((x) => s.includes(x)).length;
@@ -233,13 +241,16 @@ export class MasterService {
       }).length;
     const stages = await this.stages(running, sub);
     const person = new Set(members.map((m) => m.userId));
+    const real = users.filter((u) => person.has(u._id));
+    const active = new Set(seen);
     return {
       clientsTotal: clients.length,
       clientsActive: inState('active'),
       clientsInactive: inState('terminated'),
       clientsSuspended: inState('suspended', 'locked'),
       clientsTrial: paying('trialing'),
-      usersTotal: users.filter((u) => person.has(u._id)).length,
+      usersTotal: real.length,
+      usersActive: real.filter((u) => active.has(u._id)).length,
       subscriptionsActive: paying('active', 'past_due'),
       subscriptionsExpiringSoon: stages.filter((s) => s === 'reminder').length,
       subscriptionsExpired: stages.filter((s) => s === 'grace' || s === 'locked').length,
@@ -344,15 +355,18 @@ export class MasterService {
   // ─── organizations ────────────────────────────────────────────────────────
 
   private async orgRows(orgs: PlatformOrg[]): Promise<Row[]> {
-    const docs = await this.db.tenants
-      .find({ _id: { $in: orgs.map((o) => o.tenantId) } }, { projection: { client: 1 } })
-      .toArray();
+    const ids = orgs.map((o) => o.tenantId);
+    const [docs, owners] = await Promise.all([
+      this.db.tenants.find({ _id: { $in: ids } }, { projection: { client: 1 } }).toArray(),
+      this.owners(ids),
+    ]);
     const client = new Map(docs.map((d) => [d._id, d.client]));
     return orgs.map((o) => {
       const c = client.get(o.tenantId);
       return row('organisations', o.tenantId, o.name, {
         name: o.name,
         address: o.slug,
+        email: c?.billingContact?.email || c?.owner?.email || owners.get(o.tenantId),
         plan: o.plan?.name,
         status: ORG_STATE_INFO[o.state].label,
         subscription: o.subscription.suspended ? 'Suspended' : SUBSCRIPTION[o.subscription.status],
@@ -373,6 +387,23 @@ export class MasterService {
         notes: c?.notes,
       });
     });
+  }
+
+  /** The email address of each organization's owner. */
+  private async owners(tenantIds: string[]): Promise<Map<string, string>> {
+    const filter = { tenantId: { $in: tenantIds } };
+    const rows = await this.db.raw
+      .collection<{ tenantId: string; userId: string }>('memberships')
+      .find({ ...filter, role: 'owner' } as never, { projection: { tenantId: 1, userId: 1 } })
+      .toArray();
+    const people = await this.db.raw
+      .collection<{ _id: string; email: string }>('users')
+      .find({ ...filter, _id: { $in: rows.map((r) => r.userId) } } as never, {
+        projection: { email: 1 },
+      })
+      .toArray();
+    const email = new Map(people.map((p) => [p._id, p.email]));
+    return new Map(rows.flatMap((r) => (email.has(r.userId) ? [[r.tenantId, email.get(r.userId)!]] : []))); // prettier-ignore
   }
 
   private async orgPage(ctx: MasterContext, q: Query) {
@@ -856,6 +887,7 @@ export class MasterService {
         .toArray(),
       tickets.countDocuments(filter),
     ]);
+    const words = await this.firstWords(rows.map((t) => t._id));
     const items = rows.map((t) =>
       row('enquiries', t._id, `${t.number} ${t.subject}`, {
         number: t.number,
@@ -863,11 +895,25 @@ export class MasterService {
         email: t.customer.email,
         phone: t.customer.phone,
         subject: t.subject,
+        message: words.get(t._id),
         status: TICKET_STATUS_LABELS[t.status],
         createdAt: t.createdAt,
       }),
     );
     return page(items, q, total);
+  }
+
+  /** What each visitor wrote when they sent the form. */
+  private async firstWords(ticketIds: string[]): Promise<Map<string, string>> {
+    const rows = await this.db.raw
+      .collection<TicketMessageDoc>('support_ticket_messages')
+      .aggregate<{ _id: string; text: string }>([
+        { $match: { ticketId: { $in: ticketIds }, kind: 'customer' } },
+        { $sort: { at: 1, _id: 1 } },
+        { $group: { _id: '$ticketId', text: { $first: '$text' } } },
+      ])
+      .toArray();
+    return new Map(rows.map((r) => [r._id, r.text]));
   }
 
   /** What Console Admins did. What people do inside an organization stays there. */

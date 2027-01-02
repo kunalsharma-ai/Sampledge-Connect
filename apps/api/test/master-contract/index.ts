@@ -3,6 +3,7 @@ import { emailOfferSchema } from './email.js';
 import { launchOfferSchema } from './launch.js';
 import { oidcOfferSchema } from './oidc.js';
 import { identityOfferSchema } from './identity.js';
+import { controlsOfferSchema } from './controls.js';
 import { plansOfferSchema } from './plans.js';
 import { trialOfferSchema } from './trial.js';
 
@@ -141,6 +142,7 @@ export const manifestSchema = z
     trial: trialOfferSchema.optional(),
     identity: identityOfferSchema.optional(),
     plans: plansOfferSchema.optional(),
+    controls: controlsOfferSchema.optional(),
   })
   .superRefine((m, ctx) => {
     const scopes = new Map(m.scopes.map((s) => [s.key, s]));
@@ -157,6 +159,14 @@ export const manifestSchema = z
       const s = m.email && scopes.get(m.email[k]);
       if (m.email && (s?.access !== access || s.area !== 'settings'))
         issue(`Email needs a ${access} scope of the area settings from the manifest`);
+    }
+    for (const [k, access] of [
+      ['readScope', 'read'],
+      ['writeScope', 'write'],
+    ] as const) {
+      const c = m.controls && scopes.get(m.controls[k]);
+      if (m.controls && (c?.access !== access || c.area !== 'settings'))
+        issue(`Switches need a ${access} scope of the area settings from the manifest`);
     }
     for (const [k, access] of [
       ['readScope', 'read'],
@@ -242,6 +252,7 @@ export const statsSchema = z.object({
   clientsTrial: count,
   clientsPendingApproval: count,
   usersTotal: count,
+  usersActive: count,
   subscriptionsActive: count,
   subscriptionsExpiringSoon: count,
   subscriptionsExpired: count,
@@ -357,3 +368,4 @@ export * from './params.js';
 export * from './trial.js';
 export * from './identity.js';
 export * from './plans.js';
+export * from './controls.js';

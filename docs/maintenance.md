@@ -24,6 +24,7 @@ While it is on:
   working**, so you can check everything before opening again. They still meet every normal
   permission check.
 - Calls already running go on; nobody can start or join one. Background jobs keep running.
+- The public website and the price list stay open.
 - It isn't counted as errors in System health, so it sends no health alerts.
 
 The server refuses everything else with `503 UNAVAILABLE` and `details.reason: 'maintenance'`,

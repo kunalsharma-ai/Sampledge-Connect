@@ -1,3 +1,4 @@
+import { closedBySwitch } from './system-notices.js';
 import { z } from 'zod';
 import type { ErrorCode } from './errors.js';
 
@@ -98,6 +99,9 @@ export function loginErrorMessage(e: {
   timeout?: boolean;
 }): string {
   if (e.timeout) return LOGIN_MESSAGES.timeout;
+  // Switched off in the Master Console: its words say what is going on.
+  const off = (e.details as { reason?: unknown } | null | undefined)?.reason === 'switched_off';
+  if (e.message && (off || closedBySwitch(e.details))) return e.message;
   if (e.status === 0 || e.code === 'NETWORK') return LOGIN_MESSAGES.network;
   const reason = loginFailureReason(e.details);
   if (reason) return LOGIN_MESSAGES[reason];

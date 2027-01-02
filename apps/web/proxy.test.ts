@@ -122,3 +122,33 @@ describe('the public website', () => {
     expect(await policy('/app')).not.toContain('googletagmanager');
   });
 });
+
+describe('switched off in the Master Console', () => {
+  const answer = (closed: string) =>
+    vi.stubGlobal('fetch', async () =>
+      Response.json(
+        { error: { code: 'UNAVAILABLE', message: 'Back <b>Monday</b>', details: { closed } } },
+        { status: 503 },
+      ),
+    );
+
+  it('closes every page but the Console, and opens again within seconds', async () => {
+    const back = globalThis.fetch;
+    answer('application');
+    for (const path of ['/', '/pricing', '/app', '/login', '/w/abcdefghijkl']) {
+      const r = await open(path);
+      expect(r.status).toBe(503);
+      expect(await r.text()).toContain('Back &#60;b&#62;Monday');
+    }
+    for (const path of ['/console', '/console/open', '/icons/logo.svg', '/reset-password'])
+      expect((await open(path)).status).toBe(200);
+    vi.stubGlobal('fetch', back);
+    vi.advanceTimersByTime(3_100);
+    expect((await open('/app')).status).toBe(200);
+  });
+
+  it('stays open when only a group of people is refused, or during maintenance', async () => {
+    answer('client-access');
+    expect((await open('/pricing')).status).toBe(200);
+  });
+});

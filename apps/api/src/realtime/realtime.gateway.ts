@@ -53,6 +53,7 @@ import { EntitlementsService } from '../entitlements/entitlements.service.js';
 import { PresenceService } from '../presence/presence.service.js';
 import { LiveChatService } from '../live/live-chat.service.js';
 import { KnowledgeSharingService } from '../knowledge/knowledge-sharing.service.js';
+import { AppSwitches } from '../system/app-switches.service.js';
 
 interface SocketData {
   ctx: TenantContext;
@@ -110,6 +111,7 @@ export class RealtimeGateway
     private readonly maintenance: MaintenanceService,
     private readonly planExpiry: PlanExpiryService,
     private readonly security: SecurityGate,
+    private readonly switches: AppSwitches,
   ) {}
 
   /** Counts a chat action over the live connection like a request (docs/monitoring.md). */
@@ -129,6 +131,8 @@ export class RealtimeGateway
   afterInit(server: Server) {
     this.server = server;
     this.publisher.attach(server);
+    // A switch of the Master Console reaches open connections at once, on every server.
+    this.switches.onChange(() => void this.sweep());
     // Authenticate during the handshake; unauthenticated sockets never connect.
     server.use((socket, next) => {
       const token = (socket.handshake.auth as { token?: unknown } | undefined)?.token;
@@ -224,6 +228,18 @@ export class RealtimeGateway
     }
   }
 
+  private async sweep() {
+    for (const s of this.server?.local.fetchSockets ? await this.server.local.fetchSockets() : [])
+      if (await this.stopped((s.data as SocketData).ctx)) s.disconnect(true);
+  }
+  private stopped(ctx: TenantContext | undefined): Promise<boolean> {
+    if (!ctx) return Promise.resolve(false);
+    return this.sessions.assertSwitchedOn(ctx.tenantId, ctx.userId).then(
+      () => false,
+      (e) => toApiError(e).code === 'UNAVAILABLE',
+    );
+  }
+
   private async recheck(socket: AppSocket) {
     try {
       socket.data.ctx = await this.sessions.resolve(socket.data.token);
@@ -237,6 +253,8 @@ export class RealtimeGateway
       await this.presence.heartbeat(socket.data.ctx.tenantId, socket.data.ctx.userId);
     } catch (e) {
       const code = toApiError(e).code;
+      // Switched off in the Master Console: the sign-in itself stays for when it is on again.
+      if (code === 'UNAVAILABLE') return void socket.disconnect(true);
       socket.emit('session:expired', {
         reason: code === 'SESSION_EXPIRED' ? 'token_expired' : 'revoked',
       });

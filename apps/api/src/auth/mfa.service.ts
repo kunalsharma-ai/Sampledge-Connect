@@ -41,6 +41,7 @@ import {
   otpauthUrl,
   verifyTotp,
 } from './totp.js';
+import { AppSwitches } from '../system/app-switches.service.js';
 
 const CHALLENGE_TTL_S = 300;
 const MAX_ATTEMPTS = 5;
@@ -81,6 +82,7 @@ export class MfaService {
     private readonly rateLimit: RateLimitService,
     @Inject(REDIS) private readonly redis: Redis,
     private readonly sessions: SessionService,
+    private readonly switches: AppSwitches,
     @Optional() private readonly platformAdmins?: PlatformAdmins,
     @Optional() private readonly mailer?: MailerService,
   ) {}
@@ -188,6 +190,7 @@ export class MfaService {
       new AppError('UNAUTHENTICATED', 'This sign-in expired. Enter your password again.');
     if (!raw) throw expired();
     const p = JSON.parse(raw) as PendingLogin;
+    await this.switches.assertSignIn(p.tenantId);
     if (p.kind !== 'email') throw new AppError('CONFLICT', 'This sign-in doesn’t use email codes');
     const user = await this.db.for(p.tenantId).users.findOne({ _id: p.userId });
     if (!user || user.status !== 'active' || !this.emailEnabled(user)) {
@@ -245,6 +248,7 @@ export class MfaService {
     if (!raw)
       throw new AppError('UNAUTHENTICATED', 'This sign-in expired. Enter your password again.');
     const p = JSON.parse(raw) as PendingLogin;
+    await this.switches.assertSignIn(p.tenantId);
     await this.rateLimit.consume('mfa', `${p.tenantId}:${p.userId}`);
     const user = await this.db.for(p.tenantId).users.findOne({ _id: p.userId });
     const email = p.kind === 'email';

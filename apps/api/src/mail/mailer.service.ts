@@ -17,6 +17,7 @@ import { IntegrationSettingsService } from '../integration-settings/integration-
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import { inlinePictures } from './mail-art.js';
 import { MailError, explainSmtpError, smtpFrom, smtpOptions, type SmtpSettings } from './smtp.js';
+import { AppSwitches } from '../system/app-switches.service.js';
 
 export interface OutgoingMail {
   to: { name: string; email: string };
@@ -86,6 +87,9 @@ const SWEEP_MS = 20_000;
 const ACCOUNT_MAIL =
   /^(invite_|account_|password_|email_verification$|sign_in_code$|sign_in_alert$)/;
 
+/** What people are told by email besides signing in, invitations and security. */
+const NOTICES: readonly EmailCategory[] = ['meeting', 'plan', 'voice', 'greeting_card', 'other'];
+
 /** Codes and meeting titles don't belong in a log that the Console Admin reads. */
 function loggedSubject(category: EmailCategory, subject: string): string {
   if (category === 'meeting') return 'Meeting email (title not kept)';
@@ -112,6 +116,7 @@ export class MailerService implements OnModuleInit, OnApplicationShutdown {
     private readonly settings: IntegrationSettingsService,
     private readonly realtime: RealtimePublisher,
     @Inject(MONGO_DB) db: Db,
+    private readonly switches: AppSwitches,
   ) {
     this.deliveries = db.collection<EmailDeliveryDoc>('email_deliveries');
     // Hot reload: new settings get a new transport; close the old pools.
@@ -285,6 +290,8 @@ export class MailerService implements OnModuleInit, OnApplicationShutdown {
   private async attempt(tenantId: string | null, mail: OutgoingMail, category: EmailCategory) {
     // Members of MADP's panels have no address here (docs/panel-network.md).
     if (mail.to.email.endsWith('@panel.invalid')) throw new MailError('No email address', false);
+    if (this.switches.isOff('notifications') && NOTICES.includes(category))
+      throw new MailError('Notifications are switched off for the whole of SampConnect', false);
     const routes = await this.routes(tenantId, category);
     // Email may be set up in a minute: worth another try later.
     if (!routes.length) throw new MailError(NOT_SET_UP, true);

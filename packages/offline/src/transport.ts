@@ -5,6 +5,7 @@ import {
   SOCKET_RENEW_INTERVAL_MS,
   type InboxChangedEvent,
   ERROR_CODES,
+  closedBySwitch,
   type Ack,
   type ScheduledMessage,
   type Call,
@@ -322,6 +323,8 @@ export interface HttpSocketTransportOptions {
   fetch?: typeof fetch;
   /** Something the person did was refused by the server (never for reads). */
   onRefused?(e: ApiError): void;
+  /** SampConnect was switched off for everybody or for this person (docs/master-console.md → Switches). */
+  onClosed?(message: string): void;
   /** Request timeout; a hung request is treated as a network failure. */
   timeoutMs?: number;
 }
@@ -376,6 +379,7 @@ export class HttpSocketTransport implements Transport {
     if (!res.ok) {
       const err = (json as { error?: ApiError } | undefined)?.error;
       if (err && err.code in ERROR_CODES) {
+        this.noticeClosed(err);
         if (method !== 'GET') this.opts.onRefused?.(err);
         throw new ServerError(err);
       }
@@ -410,6 +414,7 @@ export class HttpSocketTransport implements Transport {
       throw new NetworkError((e as Error).message);
     }
     if (!ack.ok) {
+      this.noticeClosed(ack.error);
       this.opts.onRefused?.(ack.error);
       throw new ServerError(ack.error);
     }
@@ -538,6 +543,10 @@ export class HttpSocketTransport implements Transport {
     }
   }
 
+  private noticeClosed(e: ApiError | undefined) {
+    if (e && closedBySwitch(e.details)) this.opts.onClosed?.(e.message);
+  }
+
   connect(handlers: RealtimeHandlers) {
     this.handlers = handlers;
     if (this.socket) {
@@ -571,7 +580,10 @@ export class HttpSocketTransport implements Transport {
       this.handlers?.onConnectionChange(false);
     });
     s.on('connect_error', (err) => {
-      const code = (err as Error & { data?: ApiError }).data?.code;
+      const { data } = err as Error & { data?: ApiError };
+      // An open page that nobody touches hears it here: the live connection is refused.
+      this.noticeClosed(data);
+      const code = data?.code;
       if (code === 'SESSION_EXPIRED' || code === 'UNAUTHENTICATED')
         this.handlers?.onSessionExpired();
       this.handlers?.onConnectionChange(false);

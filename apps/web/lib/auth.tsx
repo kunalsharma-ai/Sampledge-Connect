@@ -16,7 +16,7 @@ import {
   type Session,
   type SessionEndedReason,
 } from '@sampledge/contracts';
-import { ApiFailure, apiRequest } from './api';
+import { ApiFailure, CLOSED_EVENT, apiRequest } from './api';
 import { endSocialProviderSession } from './social';
 import { sampledgeLogoutUrl } from './sampledge';
 import { API_URL } from './config';
@@ -109,7 +109,7 @@ interface AuthContextValue {
   /** Set only when the server rejected the session (revoked, expired, deactivated); never for network or server errors. */
   expired: boolean;
   /**
-   * The organization is suspended, locked or closed: what to tell the person. The workspace is not shown
+   * The organization is suspended, locked or closed, or SampConnect itself is switched off: what to tell the person. The workspace is not shown
    * meanwhile; the session and unsent work stay for when it is active again (docs/master-console.md).
    */
   closed: string | null;
@@ -420,6 +420,14 @@ export function AuthProvider({
       channel.current = null;
     };
   }, []);
+
+  // Switched off in the Master Console: whichever request hears it first closes the workspace.
+  React.useEffect(() => {
+    if (scope === 'console') return;
+    const on = (e: Event) => setClosed((e as CustomEvent<string>).detail);
+    window.addEventListener(CLOSED_EVENT, on);
+    return () => window.removeEventListener(CLOSED_EVENT, on);
+  }, [scope]);
 
   // Renew quietly before the access token runs out, and when the app comes back to the screen
   // or back online, so nobody meets an expired session in the middle of their work.

@@ -59,6 +59,7 @@ import { CalendarBus, type MeetingChange } from './calendar-bus.js';
 import { holidayInstants } from './availability.js';
 import { IntegrationAccessService } from '../integration-hub/integration-access.service.js';
 import { loadWorkingHours } from '../meetings/working-hours.js';
+import { AppSwitches } from '../system/app-switches.service.js';
 
 /** Who called the SampForce API: the organization, and the person for a personal key. */
 export interface CalendarCaller {
@@ -186,6 +187,7 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
     private readonly notifications: NotificationsService,
     private readonly rateLimit: RateLimitService,
     private readonly access: IntegrationAccessService,
+    private readonly switches: AppSwitches,
   ) {}
 
   onModuleInit() {
@@ -507,6 +509,7 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
       throw new AppError('UNAUTHENTICATED', 'Unknown API key');
     if (doc.revokedAt) throw new AppError('FORBIDDEN', 'This API key was revoked');
     await assertOrgOpen(this.rawDb, doc.tenantId);
+    this.switches.assertIntegration(SAMPFORCE_PROVIDER_ID);
     if (!(await this.access.workspaceAllowed(doc.tenantId, SAMPFORCE_PROVIDER_ID)))
       throw new AppError(
         'FORBIDDEN',
@@ -1482,7 +1485,8 @@ export class SampforceSyncService implements OnModuleInit, OnApplicationShutdown
 
   /** Sends every delivery that is due (one worker at a time across replicas). */
   async deliverDue(): Promise<number> {
-    if (this.delivering) return 0;
+    // Changes are still noted while the switch is off, and go out once it is on again.
+    if (this.delivering || this.switches.integrationOff(SAMPFORCE_PROVIDER_ID)) return 0;
     this.delivering = true;
     let sent = 0;
     try {

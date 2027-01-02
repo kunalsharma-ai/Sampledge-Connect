@@ -16,7 +16,7 @@ import {
   type LocalMessage,
 } from '@sampledge/offline';
 import { ownName } from './workplace';
-import { apiRequest } from './api';
+import { apiRequest, noticeClosed } from './api';
 import { useAuth } from './auth';
 import { loadSession } from './auth-store';
 import { localDatabases } from './forget-device';
@@ -107,6 +107,7 @@ export function EngineProvider({
       const transport = new HttpSocketTransport({
         baseUrl: API_URL,
         getAccessToken: () => tokenRef.current(),
+        onClosed: noticeClosed,
         onRefused: (e) => {
           noticeSafety(e.details, true);
           const notice = securityNoticeOf(e.details);

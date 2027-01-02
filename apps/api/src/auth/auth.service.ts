@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
+import { AppSwitches } from '../system/app-switches.service.js';
 import { workspaceSignupPolicy } from '../platform/signup-policy.js';
 import { RealtimePublisher } from '../realtime/realtime.publisher.js';
 import argon2 from 'argon2';
@@ -169,17 +170,23 @@ export class AuthService {
     private readonly rateLimit: RateLimitService,
     private readonly mfa: MfaService,
     private readonly settings: IntegrationSettingsService,
+    private readonly switches: AppSwitches,
     @Optional() private readonly realtime?: RealtimePublisher,
     @Optional() @Inject(APP_CONFIG) private readonly cfg?: AppConfig,
   ) {}
 
   /** Public: whether /register may create a workspace (docs/console-admin.md → New clients). */
   async signupOptions(): Promise<SignupOptions> {
-    return { workspaceSignup: (await workspaceSignupPolicy(this.db, this.cfg)).open };
+    return {
+      workspaceSignup:
+        !this.switches.isOff('registration') &&
+        (await workspaceSignupPolicy(this.db, this.cfg)).open,
+    };
   }
 
   async registerTenant(input: unknown, meta: RequestMeta): Promise<Session> {
     const req = parse(RegisterTenantRequestSchema, input);
+    this.switches.assertRegistration();
     if (!(await workspaceSignupPolicy(this.db, this.cfg)).open)
       throw new AppError(
         'FORBIDDEN',
@@ -336,6 +343,8 @@ export class AuthService {
     const consoleId =
       (await this.db.tenants.findOne({ slug: CONSOLE_TENANT_SLUG }, { projection: { _id: 1 } }))
         ?._id ?? null;
+    if (!req.console && this.switches.isOff('application'))
+      throw this.switches.refusal('application');
     const found = await this.findAccount(
       req.console
         ? CONSOLE_TENANT_SLUG
@@ -360,6 +369,7 @@ export class AuthService {
     }
     await this.rateLimit.clear('login_account', limitKey);
     const { tenant, user, membership } = found;
+    await this.switches.assertSignIn(tenant._id);
     const t = this.db.for(tenant._id);
     if (!(await passwordLoginAllowed(this.settings, tenant._id, membership.role)))
       throw loginFailure('sso_required');

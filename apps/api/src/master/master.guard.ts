@@ -15,6 +15,8 @@ import { masterContext, type MasterContext } from './master-operators.js';
 import { COMMANDS } from './commands.js';
 import {
   CONNECTION_SCOPE,
+  CONTROLS_READ,
+  CONTROLS_WRITE,
   EMAIL_READ,
   EMAIL_WRITE,
   IDENTITY_READ,
@@ -65,6 +67,7 @@ function scopeOf(req: MasterRequest): string | null {
     if (route === 'identity/find') return IDENTITY_READ;
     if (route === 'identity/state') return IDENTITY_WRITE;
     if (route === 'plan-catalogue') return PLANS_WRITE;
+    if (route === 'controls') return CONTROLS_WRITE;
     if (route === 'launch') return LAUNCH_SCOPE;
     const { type } = (req.body ?? {}) as { type?: unknown };
     return route === 'commands' ? (COMMANDS.find((c) => c.type === type)?.scope ?? null) : null;
@@ -73,6 +76,7 @@ function scopeOf(req: MasterRequest): string | null {
   if (route === 'oidc') return OIDC_READ;
   if (route === 'trial') return TRIAL_READ;
   if (route === 'plan-catalogue') return PLANS_READ;
+  if (route === 'controls') return CONTROLS_READ;
   if (route === 'manifest' || route === 'health') return CONNECTION_SCOPE;
   if (route === 'stats') return STATS_SCOPE;
   const [list] = route.split('/');
