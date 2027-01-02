@@ -12,10 +12,20 @@ import { AppError, forbidden, notFound } from '../common/errors.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { REDIS } from '../redis/redis.module.js';
 import { masterContext, type MasterContext } from './master-operators.js';
-import { CONNECTION_SCOPE, LISTS, MASTER_APP_KEY, SCOPES, STATS_SCOPE } from './manifest.js';
+import { COMMANDS } from './commands.js';
+import {
+  CONNECTION_SCOPE,
+  EMAIL_READ,
+  EMAIL_WRITE,
+  LAUNCH_SCOPE,
+  LISTS,
+  MASTER_APP_KEY,
+  SCOPES,
+  STATS_SCOPE,
+} from './manifest.js';
 import { createVerifier, MasterAuthError } from './signing.js';
 
-export type MasterRequest = Request & { master?: MasterContext };
+export type MasterRequest = Request & { master?: MasterContext; rawBody?: Buffer };
 
 /**
  * MASTER_CONSOLE_KEYS: "<key id>=<public key>", comma-separated (two while a key is being replaced).
@@ -36,10 +46,19 @@ export function masterKeys(setting: string | undefined): Record<string, string> 
 }
 
 /** The scope a route needs, or null when there is no such route. */
-function scopeOf(route: string): string | null {
+function scopeOf(req: MasterRequest): string | null {
+  const route = req.path.split('/master/v1/')[1]?.replace(/\/+$/, '') ?? '';
+  if (req.method === 'POST') {
+    if (route === 'email' || route === 'email/test') return EMAIL_WRITE;
+    if (route === 'launch') return LAUNCH_SCOPE;
+    const { type } = (req.body ?? {}) as { type?: unknown };
+    return route === 'commands' ? (COMMANDS.find((c) => c.type === type)?.scope ?? null) : null;
+  }
+  if (route === 'email') return EMAIL_READ;
   if (route === 'manifest' || route === 'health') return CONNECTION_SCOPE;
   if (route === 'stats') return STATS_SCOPE;
-  return LISTS.find((l) => l.resource === route)?.scope ?? null;
+  const [list] = route.split('/');
+  return LISTS.find((l) => l.resource === list)?.scope ?? null;
 }
 
 /**
@@ -77,14 +96,17 @@ export class MasterGuard implements CanActivate {
       authorization: req.headers.authorization,
       method: req.method,
       path: req.originalUrl,
-      body: '',
+      body: req.rawBody?.toString('utf8') ?? '',
     }).catch((e: unknown) => {
       throw e instanceof MasterAuthError ? new AppError('UNAUTHENTICATED', e.message) : e;
     });
-    const needed = scopeOf(req.path.split('/').pop()!);
+    const needed = scopeOf(req);
     if (!needed) throw notFound('Route');
     if (claims.scope !== needed) throw forbidden('The request was signed for another scope');
-    req.master = masterContext(SCOPES.find((s) => s.key === needed)?.may ?? []);
+    req.master = masterContext(SCOPES.find((s) => s.key === needed)?.may ?? [], {
+      id: claims.sub,
+      name: claims.name,
+    });
     return true;
   }
 }

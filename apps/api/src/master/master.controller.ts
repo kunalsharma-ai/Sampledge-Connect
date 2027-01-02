@@ -1,8 +1,23 @@
-import { Controller, Get, Header, Inject, Param, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { z } from 'zod';
 import { notFound, parse } from '../common/errors.js';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { LISTS, manifest } from './manifest.js';
+import { MasterCommands, commandOf } from './master-commands.service.js';
+import { EmailSave, EmailTest, MasterEmail } from './master-email.service.js';
+import { MasterLaunch } from './master-launch.service.js';
 import { MasterGuard, type MasterRequest } from './master.guard.js';
 import { MasterService } from './master.service.js';
 
@@ -10,17 +25,39 @@ const ListQuery = z.object({
   q: z.string().trim().max(200).optional(),
   after: z.string().max(500).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
+  parent: z.string().min(1).max(200).optional(),
 });
+const CommandBody = z.object({
+  id: z.string().min(8).max(100),
+  mode: z.enum(['preview', 'execute']),
+  type: z.string().max(64),
+  targetId: z.string().min(1).max(200).nullable(),
+  params: z.record(
+    z.string().max(64),
+    z.union([z.string().max(20_000), z.number(), z.boolean(), z.null()]),
+  ),
+  baseVersion: z.string().max(200).nullable(),
+});
+const LaunchBody = z.object({ admin: z.string().min(1).max(200) });
+
+const listOf = (name: string) => {
+  const list = LISTS.find((l) => l.resource === name);
+  if (!list) throw notFound('List');
+  return list;
+};
 
 /**
  * The connection to the Master Samp Console (docs/master-console.md). Off unless
- * MASTER_CONSOLE_KEYS is set, and read-only: no route here changes anything.
+ * MASTER_CONSOLE_KEYS is set. "No" from SampConnect's rules is an answer, so it is a 200 too.
  */
 @Controller('v1/master/v1')
 @UseGuards(MasterGuard)
 export class MasterController {
   constructor(
     private readonly master: MasterService,
+    private readonly commands: MasterCommands,
+    private readonly email: MasterEmail,
+    private readonly launches: MasterLaunch,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
@@ -42,11 +79,50 @@ export class MasterController {
     return this.master.stats();
   }
 
+  @Get('email')
+  @Header('Cache-Control', 'no-store')
+  emailStatus(@Req() req: MasterRequest) {
+    return this.email.status(req.master!);
+  }
+
+  @Post('email')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  saveEmail(@Body() body: unknown, @Req() req: MasterRequest) {
+    return this.email.save(req.master!, parse(EmailSave, body));
+  }
+
+  @Post('email/test')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  testEmail(@Body() body: unknown, @Req() req: MasterRequest) {
+    return this.email.test(req.master!, parse(EmailTest, body));
+  }
+
+  @Post('launch')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  launch(@Body() body: unknown, @Req() req: MasterRequest) {
+    return this.launches.start(req.master!, parse(LaunchBody, body).admin);
+  }
+
+  @Post('commands')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  command(@Body() body: unknown, @Req() req: MasterRequest) {
+    const c = parse(CommandBody, body);
+    return this.commands.handle(commandOf(c.type), req.master!, c);
+  }
+
   @Get(':list')
   @Header('Cache-Control', 'no-store')
   list(@Param('list') name: string, @Query() query: unknown, @Req() req: MasterRequest) {
-    const list = LISTS.find((l) => l.resource === name);
-    if (!list) throw notFound('List');
-    return this.master.list(list.resource, req.master!, parse(ListQuery, query));
+    return this.master.list(listOf(name).resource, req.master!, parse(ListQuery, query));
+  }
+
+  @Get(':list/:id')
+  @Header('Cache-Control', 'no-store')
+  one(@Param('list') name: string, @Param('id') id: string, @Req() req: MasterRequest) {
+    return this.master.details(listOf(name).resource, req.master!, id);
   }
 }

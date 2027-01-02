@@ -19,6 +19,8 @@ interface EmailOptionsDoc {
   _id: 'platform';
   inviteDays?: number;
   supportEmail?: string | null;
+  /** Switched in the Master Console (docs/master-console.md); on unless it says false. */
+  inviteNewClients?: boolean;
 }
 
 const RETRY_DAYS = 3;
@@ -59,6 +61,20 @@ export class AccountMailService {
 
   async saveOptions(o: EmailOptions): Promise<void> {
     await this.optionsCol.updateOne({ _id: 'platform' }, { $set: o }, { upsert: true });
+  }
+
+  /** Whether a new client's first Super Admin gets the invitation by email. */
+  async invitesNewClients(): Promise<boolean> {
+    const d = await this.optionsCol.findOne({ _id: 'platform' });
+    return d?.inviteNewClients !== false;
+  }
+
+  async inviteNewClients(on: boolean): Promise<void> {
+    await this.optionsCol.updateOne(
+      { _id: 'platform' },
+      { $set: { inviteNewClients: on } },
+      { upsert: true },
+    );
   }
 
   /** `t` null, the console and personal accounts carry SampConnect's own look. */

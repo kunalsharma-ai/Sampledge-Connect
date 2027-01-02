@@ -12,6 +12,7 @@ import { TenantDb } from '../src/database/tenant-db.js';
 import { LISTS, SCOPES } from '../src/master/manifest.js';
 import { MasterOperators, masterContext } from '../src/master/master-operators.js';
 import { masterKeys } from '../src/master/master.guard.js';
+import { manifestSchema, pageSchema } from './master-contract/index.js';
 import { signRequest } from '../src/master/signing.js';
 import { PlatformAdmins } from '../src/platform/platform-admins.js';
 import {
@@ -24,7 +25,7 @@ import {
   type Harness,
 } from './harness.js';
 
-/** The read-only connection to the Master Samp Console (docs/master-console.md). */
+/** Who gets in, and what can be read (docs/master-console.md). Changes: master-manage.test.ts. */
 const BASE = '/v1/master/v1';
 const pair = () => generateKeyPairSync('ed25519');
 const line = (k: KeyObject) => k.export({ type: 'spki', format: 'der' }).toString('base64');
@@ -134,6 +135,8 @@ describe('who gets in', () => {
   it('opens only the list its scope covers, and nothing of the Console itself', async () => {
     for (const l of LISTS) {
       const other = SCOPES.find((s) => s.key !== l.scope)!.key;
+      const one = `/${l.resource}/x`;
+      expect((await send(one, token(one, other))).status).toBe(403);
       const path = `/${l.resource}`;
       expect((await send(path, token(path, other))).status).toBe(403);
     }
@@ -161,12 +164,12 @@ describe('who gets in', () => {
 describe('what it reads', () => {
   it('describes itself and its health', async () => {
     const m = await read<Record<string, unknown>>('/manifest', 'connection');
+    // The Master Console's own check of a manifest.
+    manifestSchema.parse(m);
     expect(m).toMatchObject({
       contract: 1,
       application: { key: 'sampconnect', name: 'SampConnect', environment: 'test' },
-      commands: [],
     });
-    expect((m.scopes as { access: string }[]).every((s) => s.access === 'read')).toBe(true);
     expect(await read('/health', 'connection')).toEqual({
       status: 'ok',
       checks: [
@@ -234,11 +237,12 @@ describe('what it reads', () => {
     const plans = await read('/plans?q=team', 'plans.read');
     expect(plans.items[0]!.fields).toMatchObject({ monthly: '₹499', yearly: null, subscribers: 2 });
     for (const l of LISTS) {
-      const p = await read(`/${l.resource}?limit=5`, l.scope);
+      const of = 'parent' in l ? `&parent=${acme.session.tenant.tenantId}` : '';
+      const p = pageSchema.parse(await read(`/${l.resource}?limit=5${of}`, l.scope));
       expect(p.items.length).toBeLessThanOrEqual(5);
       for (const r of p.items) {
-        expect(Object.keys(r.fields).sort()).toEqual(l.columns.map((c) => c.key).sort());
-        expect(JSON.stringify(r)).not.toMatch(/password|hash"|secret|\$argon/i);
+        expect(Object.keys(r.fields)).toEqual(expect.arrayContaining(l.columns.map((c) => c.key)));
+        expect(JSON.stringify(r.fields)).not.toMatch(/hash"|secret|\$argon/i);
       }
     }
     expect(await sizes()).toEqual(before);

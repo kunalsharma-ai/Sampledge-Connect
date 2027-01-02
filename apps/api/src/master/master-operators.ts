@@ -7,10 +7,15 @@ import { PlatformAdmins } from '../platform/platform-admins.js';
 /** A checked request of the Master Samp Console, and the Console permissions its scope comes with. */
 export interface MasterContext extends TenantContext {
   masterMay: readonly PlatformPermission[];
+  /** The signed-in person in the Master Console, as the signed request names them. */
+  actor: { id: string; name: string };
 }
 
 /** No organization and no account: nothing can be signed in, assigned or looked up with it. */
-export const masterContext = (masterMay: readonly PlatformPermission[]): MasterContext => ({
+export const masterContext = (
+  masterMay: readonly PlatformPermission[],
+  actor: MasterContext['actor'] = { id: '', name: '' },
+): MasterContext => ({
   tenantId: '',
   userId: 'master-console',
   sessionId: '',
@@ -19,6 +24,7 @@ export const masterContext = (masterMay: readonly PlatformPermission[]): MasterC
   workspaceId: '',
   grants: [],
   masterMay,
+  actor,
 });
 
 /**
@@ -41,10 +47,3 @@ export class MasterOperators extends PlatformAdmins {
     return 'support';
   }
 }
-
-/**
- * The same service, asking somebody else who may do what. Everything but `parts` is the original's.
- * A part under a wrong name changes nothing, so the original's own check then refuses.
- */
-export const withParts = <T extends object>(service: T, parts: Record<string, unknown>): T =>
-  Object.assign(Object.create(service) as T, parts);
