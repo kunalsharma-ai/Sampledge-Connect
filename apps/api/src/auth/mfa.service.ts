@@ -27,7 +27,7 @@ import {
 } from './one-time-code.js';
 import { AppError, notFound } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
-import type { UserDoc } from '../database/documents.js';
+import type { IdentitySession, UserDoc } from '../database/documents.js';
 import { TenantDb } from '../database/tenant-db.js';
 import { decryptSecret, encryptSecret } from '../integration-settings/cipher.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -54,6 +54,8 @@ export interface PendingLogin {
   device: { deviceId: string; name: string; platform: string };
   /** "Remember me" from the password step; false gives a short session. */
   remember?: boolean;
+  /** The first step was a Sampledge account, not a password. */
+  idp?: IdentitySession;
   attempts: number;
   /** 'email': the second step is a 6-digit code emailed to the account (console accounts). */
   kind?: 'totp' | 'email';

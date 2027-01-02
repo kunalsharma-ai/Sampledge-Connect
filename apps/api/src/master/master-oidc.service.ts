@@ -111,7 +111,8 @@ export class MasterOidc {
       version: n.view.saved
         ? createHash('sha256').update(n.view.saved.updatedAt).digest('hex').slice(0, 24)
         : '0',
-      live: screen.enabled && (screen.providers.length > 0 || !!screen.otherLabel),
+      live:
+        screen.enabled && (screen.sampledge || screen.providers.length > 0 || !!screen.otherLabel),
       enabled: !!n.eff?.enabled,
       source: n.eff ? 'saved' : 'none',
       locked: null,
@@ -125,7 +126,8 @@ export class MasterOidc {
         {
           value: 'off',
           label: 'Only people who have an account',
-          description: 'They connect Google or another provider in their settings first.',
+          description:
+            'One Sampledge account for every application: an account with the same confirmed email is connected at the first sign-in. Somebody without an account is sent to the Sampledge website.',
         },
         {
           value: 'create',
@@ -211,14 +213,22 @@ export class MasterOidc {
       issuer: s.issuer,
       clientId: s.clientId,
       allowSignUp: s.newAccounts === 'create',
+      // The server of the one Sampledge account (docs/sampledge-account.md).
+      sampledge: s.newAccounts === 'off',
       ...(s.clientSecret ? { clientSecret: s.clientSecret } : {}),
       // A list read from the OIDC server is changed there.
       ...(n.typed
         ? {
             listSource: 'manual',
             manualProviders: s.buttons.map((b) => `${b.id}:${b.name}`).join(', '),
-            // No buttons means one general button.
-            ...(!s.buttons.length && !n.other ? { otherLabel: MORE } : {}),
+            // No buttons means one general button: our own, or the one for the Sampledge account.
+            ...(s.newAccounts === 'off'
+              ? n.other === MORE
+                ? { otherLabel: '' }
+                : {}
+              : !s.buttons.length && !n.other
+                ? { otherLabel: MORE }
+                : {}),
           }
         : {}),
     };

@@ -18,6 +18,8 @@ export const OIDC_READ = 'settings.oidc.read';
 export const OIDC_WRITE = 'settings.oidc.write';
 export const TRIAL_READ = 'subscriptions.trial.read';
 export const TRIAL_WRITE = 'subscriptions.trial.write';
+export const IDENTITY_READ = 'identity.read';
+export const IDENTITY_WRITE = 'identity.write';
 export const TRIAL_START = 'clients.trial.write';
 
 interface Scope {
@@ -78,6 +80,8 @@ export const SCOPES: Scope[] = [
   scope(TRIAL_READ, 'See what a free trial includes', []),
   scope(TRIAL_WRITE, 'Change what a free trial includes', ['billing.manage']),
   scope(TRIAL_START, 'Start a free trial for a visitor of the website', ['overview.view', 'orgs.view', 'orgs.manage', 'billing.manage']), // prettier-ignore
+  { ...scope(IDENTITY_READ, 'See who has an account', []), area: 'users' },
+  { ...scope(IDENTITY_WRITE, 'Suspend a person everywhere', []), area: 'users' },
   scope(STATS_SCOPE, 'See counts', []),
 ];
 
@@ -350,7 +354,10 @@ export type ListKey = (typeof LISTS)[number]['resource'];
 
 const { version } = createRequire(import.meta.url)('../../package.json') as { version: string };
 
-export const manifest = (environment: string) => ({
+export const manifest = (
+  environment: string,
+  identity: { startUrl: string; backchannelUrl: string },
+) => ({
   contract: 1,
   application: { key: MASTER_APP_KEY, name: 'SampConnect', version, environment },
   modules: FEATURE_MODULES.map((m) => ({ key: m.id, label: m.label })),
@@ -370,4 +377,5 @@ export const manifest = (environment: string) => ({
   launch: { scope: LAUNCH_SCOPE },
   oidc: { readScope: OIDC_READ, writeScope: OIDC_WRITE },
   trial: { readScope: TRIAL_READ, writeScope: TRIAL_WRITE, startScope: TRIAL_START },
+  identity: { readScope: IDENTITY_READ, writeScope: IDENTITY_WRITE, ...identity },
 });

@@ -146,6 +146,7 @@ export * from './temporary-messages.js';
 export * from './home.js';
 export * from './myspace.js';
 export * from './social-login.js';
+export * from './sampledge-account.js';
 export * from './sign-in-glyphs.js';
 export * from './contacts.js';
 export * from './discovery.js';

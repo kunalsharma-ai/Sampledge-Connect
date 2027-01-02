@@ -17,6 +17,8 @@ import {
   CONNECTION_SCOPE,
   EMAIL_READ,
   EMAIL_WRITE,
+  IDENTITY_READ,
+  IDENTITY_WRITE,
   LAUNCH_SCOPE,
   LISTS,
   MASTER_APP_KEY,
@@ -58,6 +60,8 @@ function scopeOf(req: MasterRequest): string | null {
     if (route === 'oidc' || route === 'oidc/test') return OIDC_WRITE;
     if (route === 'trial') return TRIAL_WRITE;
     if (route === 'trial/start') return TRIAL_START;
+    if (route === 'identity/find') return IDENTITY_READ;
+    if (route === 'identity/state') return IDENTITY_WRITE;
     if (route === 'launch') return LAUNCH_SCOPE;
     const { type } = (req.body ?? {}) as { type?: unknown };
     return route === 'commands' ? (COMMANDS.find((c) => c.type === type)?.scope ?? null) : null;

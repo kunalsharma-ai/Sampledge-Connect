@@ -35,6 +35,8 @@ interface Cached {
   suspendedUntil: string | null;
   messageUntil: string | null;
   publishUntil: string | null;
+  /** The person is suspended in every Samp app (docs/sampledge-account.md → Suspending). */
+  person?: boolean;
 }
 
 const MESSAGING: SafetySurface[] = [
@@ -62,10 +64,14 @@ export class SafetyGate {
   private async load(tenantId: string, userId: string): Promise<Cached> {
     const hit = await this.redis.get(key(tenantId, userId));
     if (hit) return JSON.parse(hit) as Cached;
-    const a = await safetyCollections(this.db).accounts.findOne({
-      _id: accountId(tenantId, userId),
-    });
-    const v = toCached(a);
+    const [a, blocked] = await Promise.all([
+      safetyCollections(this.db).accounts.findOne({ _id: accountId(tenantId, userId) }),
+      this.db.socialIdentities.findOne(
+        { tenantId, userId, blocked: true },
+        { projection: { _id: 1 } },
+      ),
+    ]);
+    const v: Cached = { ...toCached(a), person: !!blocked };
     await this.redis.set(key(tenantId, userId), JSON.stringify(v), 'EX', TTL);
     return v;
   }
@@ -141,7 +147,21 @@ export class SafetyGate {
     await this.refuse(tenantId, userId, 'UNAUTHENTICATED');
   }
 
+  /** Suspended by Sampledge in every app: not a safety case, so there is no appeal here. */
+  private async assertPerson(
+    tenantId: string,
+    userId: string,
+    code: 'FORBIDDEN' | 'UNAUTHENTICATED',
+  ) {
+    // prettier-ignore
+    if ((await this.load(tenantId, userId)).person)
+      throw new AppError(code, LOGIN_MESSAGES.sampledge_suspended, {
+        reason: 'sampledge_suspended',
+      });
+  }
+
   private async refuse(tenantId: string, userId: string, code: 'FORBIDDEN' | 'UNAUTHENTICATED') {
+    await this.assertPerson(tenantId, userId, code);
     const b = await this.signInBlock(tenantId, userId);
     if (b)
       throw new AppError(code, LOGIN_MESSAGES[b.reason], {
@@ -152,6 +172,7 @@ export class SafetyGate {
 
   /** Every request: a banned or suspended account's tokens stop working at once. */
   async assertActive(tenantId: string, userId: string) {
+    await this.assertPerson(tenantId, userId, 'UNAUTHENTICATED');
     const b = await this.signInBlock(tenantId, userId);
     if (b) throw new AppError('UNAUTHENTICATED', LOGIN_MESSAGES[b.reason], b);
   }

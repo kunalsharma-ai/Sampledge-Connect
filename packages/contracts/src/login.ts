@@ -21,6 +21,8 @@ export const LOGIN_FAILURE_REASONS = [
   /** Platform safety (docs/safety.md). `details.caseNo` is for an appeal. */
   'safety_suspended',
   'account_banned',
+  /** Suspended for every Samp app at once (docs/sampledge-account.md). */
+  'sampledge_suspended',
 ] as const;
 export type LoginFailureReason = (typeof LOGIN_FAILURE_REASONS)[number];
 
@@ -63,6 +65,7 @@ export const LOGIN_MESSAGES = {
   safety_suspended: 'This account is suspended for breaking SampConnect’s rules. You can appeal.',
   account_banned:
     'This account has been permanently banned for breaking SampConnect’s rules. You can appeal to SampConnect.',
+  sampledge_suspended: 'Your Sampledge account is suspended. Contact Sampledge support.',
   network: 'Unable to connect. Please check your internet connection.',
   timeout: 'SampConnect is taking too long to answer. Please try again.',
   server: 'Something went wrong. Please try again.',

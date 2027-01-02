@@ -541,6 +541,8 @@ const PLATFORM_LABELS: Record<string, string> = {
   'platform.email_invitation_switched': 'Switched the invitation email for new clients',
   'platform.plan_trial_offer_changed': 'Changed what a free trial from the website includes',
   'platform.org_trial_started': 'Started a free trial asked for on the website',
+  'platform.person_suspended': 'Suspended a person in every Samp app',
+  'platform.person_reactivated': 'Lifted the suspension of a person in every Samp app',
   'platform.integration_saved': 'Saved a platform integration',
   'platform.integration_test_email': 'Sent a test email',
   'platform.integration_email_retried': 'Sent a failed email again',

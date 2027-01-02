@@ -3,6 +3,7 @@ import type { LinkedIdentity, SocialOutcome, SocialProvidersResponse } from '@sa
 import { apiRequest } from './api';
 import { API_URL } from './config';
 import { deviceInfo } from './auth-store';
+import { claimSampledge, LINK_NOTE } from './sampledge';
 
 /**
  * Social sign-in in the browser (docs/social-login.md). The buttons come from the server, which
@@ -13,8 +14,7 @@ const LAST_PROVIDER = 'sampconnect.lastSocialProvider';
 const SIGNED_IN_SOCIAL = 'sampconnect.socialSignIn';
 /** A verified social sign-in waiting to be linked after a password sign-in. */
 const PENDING_CLAIM = 'sampconnect.socialClaim';
-/** What happened when returning from Settings → Connect. */
-export const LINK_NOTE = 'sampconnect.socialLinkNote';
+export { LINK_NOTE };
 
 let cache: { at: number; value: SocialProvidersResponse } | null = null;
 
@@ -91,18 +91,25 @@ export async function endSocialProviderSession() {
   if (r.url) window.location.assign(r.url);
 }
 
-export function rememberClaim(ticket: string, providerName: string) {
+export function rememberClaim(ticket: string, providerName: string, sampledge = false) {
   try {
-    sessionStorage.setItem(PENDING_CLAIM, JSON.stringify({ ticket, providerName }));
+    sessionStorage.setItem(PENDING_CLAIM, JSON.stringify({ ticket, providerName, sampledge }));
   } catch {
     /* storage blocked */
   }
 }
 
-export function pendingClaim(): { ticket: string; providerName: string } | null {
+interface PendingClaim {
+  ticket: string;
+  providerName: string;
+  /** A Sampledge account (docs/sampledge-account.md). */
+  sampledge?: boolean;
+}
+
+export function pendingClaim(): PendingClaim | null {
   try {
     const raw = sessionStorage.getItem(PENDING_CLAIM);
-    return raw ? (JSON.parse(raw) as { ticket: string; providerName: string }) : null;
+    return raw ? (JSON.parse(raw) as PendingClaim) : null;
   } catch {
     return null;
   }
@@ -117,10 +124,11 @@ export function forgetClaim() {
 }
 
 /** After a password sign-in: link the social sign-in that brought the person here. */
-export async function claimPendingSocial(token: string | null): Promise<LinkedIdentity | null> {
+export async function claimPendingSocial(token: string | null): Promise<unknown> {
   const p = pendingClaim();
   if (!p || !token) return null;
   forgetClaim();
+  if (p.sampledge) return claimSampledge(token, p.ticket);
   const linked = await apiRequest<LinkedIdentity>('POST', '/v1/me/identities/claim', {
     token,
     body: { ticket: p.ticket },

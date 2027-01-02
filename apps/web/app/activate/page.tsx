@@ -7,8 +7,10 @@ import { LockKeyhole, MailCheck } from 'lucide-react';
 import {
   CONSOLE_TENANT_SLUG,
   NETWORK_TENANT_SLUG,
+  SAMPLEDGE_ACCOUNT,
   type InvitationPreview,
 } from '@sampledge/contracts';
+import { Button } from '@sampledge/ui';
 import { AuthShell } from '@/components/auth-shell';
 import {
   AuthField,
@@ -19,6 +21,7 @@ import {
   passwordOk,
 } from '@/components/auth/fields';
 import { ApiFailure, apiRequest } from '@/lib/api';
+import { acceptWithSampledge } from '@/lib/sampledge';
 
 /** Opened from an invitation email: /activate#token=... (docs/email.md → Invitations). */
 export default function ActivatePage() {
@@ -33,6 +36,7 @@ export default function ActivatePage() {
   const [tried, setTried] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [done, setDone] = React.useState(false);
+  const [joining, setJoining] = React.useState(false);
   const [renewed, setRenewed] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -122,7 +126,9 @@ export default function ActivatePage() {
       }
       subtitle={
         ready
-          ? 'Choose a password. Only you will know it.'
+          ? invite.sampledge
+            ? 'Use your Sampledge account, or choose a password for SampConnect.'
+            : 'Choose a password. Only you will know it.'
           : expired
             ? 'We can send a new one to the same email address.'
             : invite
@@ -157,6 +163,29 @@ export default function ActivatePage() {
               </React.Fragment>
             ))}
           </dl>
+        ) : null}
+        {ready && invite.sampledge ? (
+          <>
+            <Button
+              loading={joining}
+              onClick={() => {
+                setJoining(true);
+                setError(null);
+                acceptWithSampledge(token!).catch((err: unknown) => {
+                  setError(failure(err));
+                  setJoining(false);
+                });
+              }}
+              data-testid="activate-sampledge"
+            >
+              Continue with {SAMPLEDGE_ACCOUNT}
+            </Button>
+            <div className="flex items-center gap-3 text-meta text-text-subtle" aria-hidden>
+              <span className="h-px flex-1 bg-border" />
+              or choose a password
+              <span className="h-px flex-1 bg-border" />
+            </div>
+          </>
         ) : null}
         {ready ? (
           <form onSubmit={submit} className="flex flex-col gap-4" noValidate>

@@ -30,7 +30,7 @@ import {
 import { AppError, parse } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
-import type { MembershipDoc, UserDoc, TenantDoc } from '../database/documents.js';
+import type { IdentitySession, MembershipDoc, UserDoc, TenantDoc } from '../database/documents.js';
 import { AuditService } from '../audit/audit.service.js';
 import { RateLimitService } from '../redis/redis.module.js';
 import { MfaService } from './mfa.service.js';
@@ -580,9 +580,14 @@ export class AuthService {
     const req = parse(MfaVerifyRequestSchema, input);
     await this.rateLimit.consume('login_ip', meta.ip ?? 'unknown');
     const p = await this.mfa.verifyChallenge(req.challengeId, req.code);
-    const how = p.kind === 'email' ? 'password+email' : 'password+totp';
+    const how = p.idp
+      ? 'social:sampledge'
+      : p.kind === 'email'
+        ? 'password+email'
+        : 'password+totp';
     return this.finishLogin(p.tenantId, p.userId, p.device, meta, how, {
       remember: p.remember !== false,
+      ...(p.idp ? { idp: p.idp } : {}),
     });
   }
 
@@ -593,7 +598,12 @@ export class AuthService {
     device: { deviceId: string; name: string; platform: string },
     meta: RequestMeta,
     method: string,
-    opts: { remember?: boolean; context?: 'workplace' | 'panel'; viaApp?: PartnerProduct } = {},
+    opts: {
+      remember?: boolean;
+      context?: 'workplace' | 'panel';
+      viaApp?: PartnerProduct;
+      idp?: IdentitySession;
+    } = {},
   ): Promise<Session> {
     const remember = opts.remember !== false;
     const t = this.db.for(tenantId);
@@ -624,6 +634,7 @@ export class AuthService {
       method,
       ...(opts.context ? { context: opts.context } : {}),
       ...(opts.viaApp ? { viaApp: opts.viaApp } : {}),
+      ...(opts.idp ? { idp: opts.idp } : {}),
     });
     await this.audit.record({
       tenantId,

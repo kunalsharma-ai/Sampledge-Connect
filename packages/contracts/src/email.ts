@@ -309,4 +309,6 @@ export interface InvitationPreview {
   invitedByName: string;
   expiresAt: string;
   supportEmail: string | null;
+  /** Can be accepted with a Sampledge account instead of a password. */
+  sampledge: boolean;
 }

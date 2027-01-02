@@ -61,6 +61,10 @@ export interface SocialProvidersResponse {
   signUp: boolean;
   termsUrl: string;
   privacyUrl: string;
+  /** "Continue with Sampledge account": one account for every Samp app (docs/sampledge-account.md). */
+  sampledge: boolean;
+  /** "Create a Sampledge account" on the Sampledge website. Null = its address is not set here. */
+  registerUrl: string | null;
 }
 
 /** What `/v1/auth/social/start` is for. */

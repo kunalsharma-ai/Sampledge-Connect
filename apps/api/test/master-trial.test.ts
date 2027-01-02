@@ -193,8 +193,8 @@ describe('free trials', () => {
     expect(both[1]).toEqual(both[0]);
     expect(again).toEqual(both[0]);
     if (again.outcome !== 'started') return;
-    expect(Date.parse(again.endsAt) - Date.now()).toBeGreaterThan(13.9 * DAY);
-    expect(Date.parse(again.endsAt) - Date.now()).toBeLessThan(14.1 * DAY);
+    expect(Date.parse(again.endsAt!) - Date.now()).toBeGreaterThan(13.9 * DAY);
+    expect(Date.parse(again.endsAt!) - Date.now()).toBeLessThan(14.1 * DAY);
     expect(await db().collection('users').countDocuments({ email: v.email })).toBe(1);
     await vi.waitFor(() => expect(mails(v.email)).toHaveLength(1), 10_000);
 
@@ -327,7 +327,7 @@ describe('free trials', () => {
     const got = await start(visitor('Chosen'));
     if (got.outcome !== 'started') throw new Error(got.outcome);
     const t = got.client.id;
-    expect(Date.parse(got.endsAt) - Date.now()).toBeGreaterThan(29.9 * DAY);
+    expect(Date.parse(got.endsAt!) - Date.now()).toBeGreaterThan(29.9 * DAY);
     const owner = (await db().collection('memberships').findOne({ tenantId: t, role: 'owner' }))!;
     const rules = h.app.get(EntitlementsService);
     const can = (tenantId: string, userId: string) =>

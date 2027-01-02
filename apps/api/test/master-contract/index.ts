@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { emailOfferSchema } from './email.js';
 import { launchOfferSchema } from './launch.js';
 import { oidcOfferSchema } from './oidc.js';
+import { identityOfferSchema } from './identity.js';
 import { trialOfferSchema } from './trial.js';
 
 /** What the connected applications expose under /master/v1. See docs/integration-contract.md. */
@@ -137,6 +138,7 @@ export const manifestSchema = z
     launch: launchOfferSchema.optional(),
     oidc: oidcOfferSchema.optional(),
     trial: trialOfferSchema.optional(),
+    identity: identityOfferSchema.optional(),
   })
   .superRefine((m, ctx) => {
     const scopes = new Map(m.scopes.map((s) => [s.key, s]));
@@ -170,6 +172,14 @@ export const manifestSchema = z
       const s = m.trial && scopes.get(m.trial[k]);
       if (m.trial && (s?.access !== access || s.area !== area))
         issue(`Trials need a ${access} scope of the area ${area} from the manifest`);
+    }
+    for (const [k, access] of [
+      ['readScope', 'read'],
+      ['writeScope', 'write'],
+    ] as const) {
+      const s = m.identity && scopes.get(m.identity[k]);
+      if (m.identity && (!m.oidc || s?.access !== access || s.area !== 'users'))
+        issue(`One login needs oidc and a ${access} scope of the area users from the manifest`);
     }
     const open = m.launch && scopes.get(m.launch.scope);
     if (m.launch && (open?.access !== 'write' || open.area !== 'admins'))
@@ -343,3 +353,4 @@ export * from './launch.js';
 export * from './oidc.js';
 export * from './params.js';
 export * from './trial.js';
+export * from './identity.js';

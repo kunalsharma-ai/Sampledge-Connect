@@ -58,6 +58,7 @@ import type {
   PlatformSettingDoc,
   StreakBoardSnapshotDoc,
   SocialAuthEventDoc,
+  SampledgePersonDoc,
   SocialIdentityDoc,
   SocialPrefsDoc,
   TenantCollections,
@@ -493,6 +494,9 @@ export class TenantDb {
   }
 
   /** Global: social sign-in identities (issuer + subject → account). Only auth code uses this. */
+  get sampledgePeople(): Collection<SampledgePersonDoc> {
+    return this.db.collection<SampledgePersonDoc>('sampledge_people');
+  }
   get socialIdentities(): Collection<SocialIdentityDoc> {
     return this.db.collection<SocialIdentityDoc>('social_identities');
   }

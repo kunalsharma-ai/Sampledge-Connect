@@ -17,6 +17,7 @@ import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { LISTS, manifest } from './manifest.js';
 import { MasterCommands, commandOf } from './master-commands.service.js';
 import { EmailSave, EmailTest, MasterEmail } from './master-email.service.js';
+import { IdentityFind, IdentityState, MasterIdentity } from './master-identity.service.js';
 import { MasterLaunch } from './master-launch.service.js';
 import { MasterOidc, OidcSave } from './master-oidc.service.js';
 import { MasterGuard, type MasterRequest } from './master.guard.js';
@@ -62,13 +63,14 @@ export class MasterController {
     private readonly oidc: MasterOidc,
     private readonly launches: MasterLaunch,
     private readonly trials: MasterTrial,
+    private readonly identity: MasterIdentity,
     @Inject(APP_CONFIG) private readonly cfg: AppConfig,
   ) {}
 
   @Get('manifest')
   @Header('Cache-Control', 'no-store')
   manifest() {
-    return manifest(this.cfg.NODE_ENV);
+    return manifest(this.cfg.NODE_ENV, this.identity.addresses());
   }
 
   @Get('health')
@@ -141,6 +143,20 @@ export class MasterController {
   @Header('Cache-Control', 'no-store')
   startTrial(@Body() body: unknown, @Req() req: MasterRequest) {
     return this.trials.start(req.master!, parse(TrialStart, body));
+  }
+
+  @Post('identity/find')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  findPerson(@Body() body: unknown) {
+    return this.identity.find(parse(IdentityFind, body));
+  }
+
+  @Post('identity/state')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  setPerson(@Body() body: unknown, @Req() req: MasterRequest) {
+    return this.identity.state(req.master!, parse(IdentityState, body));
   }
 
   @Post('launch')

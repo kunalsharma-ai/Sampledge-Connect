@@ -27,6 +27,7 @@ import { AppError } from '../common/errors.js';
 import type { TenantContext } from '../common/tenant-context.js';
 import { REDIS } from '../redis/redis.module.js';
 import { PREVIEW_SESSION, previewKey, type StoredPreview } from './preview.js';
+import type { IdentitySession } from '../database/documents.js';
 import { TenantDb, newId } from '../database/tenant-db.js';
 import { TokenService } from './token.service.js';
 import { PermissionPolicy } from '../platform/permission-policy.service.js';
@@ -264,6 +265,8 @@ export class SessionService {
     context?: 'workplace' | 'panel';
     /** Opened inside this Samp app (DeviceDoc.viaApp). */
     viaApp?: PartnerProduct;
+    /** The Sampledge sign-in behind it (DeviceDoc.idp). */
+    idp?: IdentitySession;
   }) {
     const remember = params.remember !== false;
     // Platform safety: a banned or suspended person gets no new session (docs/safety.md).
@@ -297,6 +300,7 @@ export class SessionService {
       ...(params.method ? { signInMethod: params.method } : {}),
       ...(params.context ? { context: params.context } : {}),
       ...(params.viaApp ? { viaApp: params.viaApp } : {}),
+      ...(params.idp ? { idp: params.idp } : {}),
       createdAt: now,
       lastSeenAt: now,
       revokedAt: null,

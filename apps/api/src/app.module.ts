@@ -103,8 +103,10 @@ import { SsoService } from './auth/sso.service.js';
 import {
   MyIdentitiesController,
   PlatformSocialController,
+  SampledgeAuthController,
   SocialAuthController,
 } from './auth/social.controller.js';
+import { SampledgeAccounts } from './auth/sampledge-accounts.service.js';
 import { SocialService } from './auth/social.service.js';
 import { SocialProviderDirectory } from './auth/social-providers.js';
 import { BillingController, PlatformBillingController } from './billing/billing.controller.js';
@@ -138,6 +140,7 @@ import { MasterOidc } from './master/master-oidc.service.js';
 import { MasterOperators } from './master/master-operators.js';
 import { MasterSections } from './master/master-sections.service.js';
 import { MasterService } from './master/master.service.js';
+import { MasterIdentity } from './master/master-identity.service.js';
 import { MasterTrial } from './master/master-trial.service.js';
 import { ConsoleSetupController } from './platform/console-setup.controller.js';
 import { ConsoleSetupService } from './platform/console-setup.service.js';
@@ -778,6 +781,7 @@ export class AppModule {
         PlatformIntegrationsController,
         AuthController,
         SsoController,
+        SampledgeAuthController,
         SocialAuthController,
         MyIdentitiesController,
         PlatformSocialController,
@@ -1088,6 +1092,7 @@ export class AppModule {
         SignInAlertsService,
         SignInHistoryService,
         SsoService,
+        SampledgeAccounts,
         SocialService,
         SocialProviderDirectory,
         BillingService,
@@ -1109,6 +1114,7 @@ export class AppModule {
         MasterLaunch,
         MasterOidc,
         MasterTrial,
+        MasterIdentity,
         MasterSections,
         MasterService,
         PlatformAdminsService,

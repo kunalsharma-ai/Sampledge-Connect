@@ -15,6 +15,7 @@ import {
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
 import { endSocialProviderSession } from './social';
+import { sampledgeLogoutUrl } from './sampledge';
 import { API_URL } from './config';
 import {
   clearSession as clearStored,
@@ -516,6 +517,10 @@ export function AuthProvider({
   const logout = React.useCallback(async () => {
     // Hang up first, while the session can still tell the server.
     await leaveCallsInTab();
+    // Signed in with a Sampledge account: that session ends too (docs/sampledge-account.md).
+    const away = await sampledgeLogoutUrl(
+      (['current', 'network'] as const).map((s) => access.current.get(s)?.token),
+    );
     for (const slot of ['network', 'current'] as const) {
       const token = access.current.get(slot)?.token;
       if (token) await apiRequest('POST', '/v1/auth/logout', { token }).catch(() => undefined);
@@ -530,6 +535,12 @@ export function AuthProvider({
     setLinked(null);
     setExpired(false);
     setStatus('signed-out');
+    if (away) {
+      window.location.assign(away);
+      // The page is leaving: nothing after a sign-out may send it somewhere else.
+      await new Promise((r) => setTimeout(r, 10_000));
+      return;
+    }
     await endSocialProviderSession();
   }, []);
 

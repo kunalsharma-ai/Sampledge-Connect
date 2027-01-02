@@ -4,6 +4,7 @@ import type { Redis } from 'ioredis';
 import type { Collection, Db } from 'mongodb';
 import { z } from 'zod';
 import { COMPANY_SIZES, featureModule, featureModuleLabel } from '@sampledge/contracts';
+import { SampledgeAccounts } from '../auth/sampledge-accounts.service.js';
 import { AppError } from '../common/errors.js';
 import { MONGO_DB } from '../database/database.module.js';
 import type { BillingPlanDoc, UserDoc } from '../database/documents.js';
@@ -46,6 +47,10 @@ export const TrialStart = z.object({
   source: z.string().max(120),
   /** The common registration form, by field key. What SampConnect has a place for is used. */
   answers: z.record(z.string().max(40), z.unknown()).default({}),
+  /** They have a Sampledge account, so the email is confirmed and there is no password to choose. */
+  identity: z
+    .object({ issuer: z.string().min(1).max(300), sub: z.string().min(1).max(255) })
+    .optional(),
 });
 
 /** What the Master Console chose. Anything absent follows the plan and SampConnect's defaults. */
@@ -99,6 +104,7 @@ export class MasterTrial {
     private readonly quota: StorageQuotaService,
     private readonly invitations: InvitationsService,
     private readonly purge: OrgPurgeWorker,
+    private readonly sampledge: SampledgeAccounts,
     private readonly email: MasterEmail,
     @Inject(MONGO_DB) mongo: Db,
     @Inject(REDIS) private readonly redis: Redis,
@@ -390,6 +396,13 @@ export class MasterTrial {
         await this.trials.deleteOne({ _id: req.id });
         return { outcome: 'exists' as const, message: 'This email already has an account.' };
       }
+      if (req.identity) {
+        await this.sampledge.assertIssuer(req.identity.issuer);
+        await this.sampledge.assertActive({
+          issuer: req.identity.issuer,
+          subject: req.identity.sub,
+        });
+      }
       const o = await this.read();
       const blocked = await this.blocked(o.plan, !!o.offer?.planId);
       if (blocked) throw new AppError('CONFLICT', blocked);
@@ -484,11 +497,33 @@ export class MasterTrial {
       },
     });
     const { userId } = (await this.db.for(tenantId).memberships.findOne({ role: 'owner' }))!;
-    await this.invitations.create({
+    const invitation = {
       tenantId,
       userId,
       invitedBy: { userId: null, name: 'The SampConnect team' },
-    });
+    };
+    if (!req.identity) await this.invitations.create(invitation);
+    else {
+      await this.sampledge.link(
+        tenantId,
+        userId,
+        { issuer: req.identity.issuer, subject: req.identity.sub, email: req.email },
+        'trial',
+        { ip: null, userAgent: null },
+      );
+      await this.db.for(tenantId).users.updateOne(
+        { _id: userId },
+        {
+          $set: {
+            passwordUnset: true,
+            pendingInvite: false,
+            mustChangePassword: false,
+            emailVerifiedAt: new Date(),
+          },
+        },
+      );
+      await this.invitations.welcome({ ...invitation, link: this.sampledge.startUrl });
+    }
     return tenantId;
   }
 }
