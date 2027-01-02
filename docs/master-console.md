@@ -172,6 +172,8 @@ audit log with the name of the person and the reason.
   Console Admin.
 - The refusal is `503 UNAVAILABLE` with `details.reason: 'maintenance'`, so apps wait as in maintenance, and
   `details.closed` names the switch.
+- **Without the Master Console** everything opens again within seconds after deleting the document `switches`
+  from the collection `master_settings`. Maintenance and single features end in SampConnect's own Console.
 - An open page of the web server answers 503 with the message as well, apart from `/console`.
 
 Code: `system/app-switches.service.ts` holds the state and refuses; `master/master-controls.service.ts` is the
