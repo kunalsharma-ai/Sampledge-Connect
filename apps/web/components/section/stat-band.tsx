@@ -21,7 +21,7 @@ export function StatBand({ stats, className = '' }: { stats: BandStat[]; classNa
         {stats.map((s) => (
           <div
             key={s.label}
-            className="sc-band-stat flex min-w-32 flex-1 items-center gap-3"
+            className="sc-band-stat flex min-w-32 max-w-full flex-auto items-center gap-3"
             data-alert={s.alert || undefined}
           >
             {s.icon ? (

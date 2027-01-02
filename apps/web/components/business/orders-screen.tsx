@@ -127,7 +127,7 @@ export function OrdersScreen({
       data-testid="orders-screen"
     >
       <header className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 md:px-6">
-        <span className="grid size-9 place-items-center rounded-lg bg-[linear-gradient(135deg,#0f766e,#0284c7)] text-white shadow-sm">
+        <span className="grid size-9 place-items-center rounded-lg bg-[linear-gradient(135deg,var(--sec-from),var(--sec-via))] text-white shadow-sm">
           <PackageCheck className="size-5" />
         </span>
         <div className="min-w-0">

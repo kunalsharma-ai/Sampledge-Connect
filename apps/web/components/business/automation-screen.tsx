@@ -377,7 +377,7 @@ export function AutomationScreen({
       ) : (
         <>
           <header className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 md:px-6">
-            <span className="grid size-9 place-items-center rounded-lg bg-[linear-gradient(135deg,#a74f21,#db2777)] text-white shadow-sm">
+            <span className="grid size-9 place-items-center rounded-lg bg-[linear-gradient(135deg,var(--sec-from),var(--sec-via))] text-white shadow-sm">
               <WorkflowIcon className="size-4" />
             </span>
             <div className="min-w-0">
@@ -895,7 +895,7 @@ function TriggerCard({
       data-testid="workflow-trigger"
     >
       <div className="flex items-center gap-2">
-        <span className="grid size-8 place-items-center rounded-lg bg-[linear-gradient(135deg,#a74f21,#db2777)] text-white">
+        <span className="grid size-8 place-items-center rounded-lg bg-[linear-gradient(135deg,var(--sec-from),var(--sec-via))] text-white">
           <Zap className="size-4" />
         </span>
         <div className="text-label font-semibold text-text">When</div>

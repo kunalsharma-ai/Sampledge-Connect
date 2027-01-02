@@ -4,7 +4,7 @@
    so every element also looks right standing still. */
 .sc-mind {
   --ink: #002d1e;
-  --soft: #3B5A4B;
+  --soft: #3b5a4b;
   --line: rgb(24 144 96 / 0.32);
   --node: #189060;
   --glass: rgb(255 255 255 / 0.78);
@@ -26,7 +26,7 @@
   --rim: rgb(176 226 200 / 0.25);
   --step: rgb(176 226 200 / 0.18);
   --ahead: #fed79f;
-  background: linear-gradient(115deg, #1B352B, #002d1e 42%, #093627);
+  background: linear-gradient(115deg, #1b352b, #002d1e 42%, #093627);
   box-shadow: inset 0 0 0 1.5px rgb(130 203 167 / 0.3);
 }
 .sc-mind-soft {
@@ -384,7 +384,7 @@ button.sc-mind-glass:focus-visible {
   background: linear-gradient(115deg, #ddf8ea, #d4f0e1 38%, #fed8a3 74%, #fed7aa);
 }
 [data-mode='dark'] .sc-mind-wait {
-  background: linear-gradient(115deg, #1B352B, #002d1e 42%, #093627);
+  background: linear-gradient(115deg, #1b352b, #002d1e 42%, #093627);
 }
 
 @keyframes sc-mind-blink {

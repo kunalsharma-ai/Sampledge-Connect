@@ -209,7 +209,7 @@ html[data-motion='reduced'] :is(.cy-orb, .cy-star, .cy-today::after, .cy-special
   inset-inline: 0;
   height: 50%;
   overflow: hidden;
-  background: #0F1D17;
+  background: #0f1d17;
   color: #f9fafb;
   backface-visibility: hidden;
 }
@@ -232,7 +232,7 @@ html[data-motion='reduced'] :is(.cy-orb, .cy-star, .cy-today::after, .cy-special
 .ck-bottom {
   bottom: 0;
   border-radius: 0 0 12px 12px;
-  background: linear-gradient(#111D18, #1f2f28);
+  background: linear-gradient(#111d18, #1f2f28);
   box-shadow: inset 0 1px 0 rgb(0 0 0 / 0.7);
 }
 .ck-bottom > span {

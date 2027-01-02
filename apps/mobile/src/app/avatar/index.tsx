@@ -232,7 +232,7 @@ function AvatarStudioScreen() {
           </View>
         ) : null}
         <LinearGradient
-          colors={['#0B4F40', '#1F8A70', '#5B4FD9']}
+          colors={['#0B4F40', '#1F8A70', '#B45309']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.hero}
