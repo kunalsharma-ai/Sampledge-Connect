@@ -37,6 +37,29 @@ export const SCREENS = {
   communities: msg('Communities to discover, with their members'),
   book: msg('A book with its cover, reading time and the Read now button'),
   reader: msg('The first page of a book, open to read'),
+  analytics: msg('Work Analytics with messages, calls and tasks of the team'),
+  approvals: msg('Requests waiting for a yes, with their amounts'),
+  calendar: msg('Calendar and meetings of one week'),
+  status: msg('Team status: who is available right now'),
+  live: msg('LIVE NOW with the people who are online'),
+  jobs: msg('Jobs with pay, place and an Easy apply button'),
+  rankings: msg('Rankings with the best of the week'),
+  'avatar-studio': msg('3D Avatar Studio, a figure in a red sari in front of lamps'),
+  'avatar-hair': msg('3D Avatar Studio, close to the face, choosing hair'),
+  'avatar-people': msg('3D Avatar Studio with characters that kick, fight and fly'),
+  'avatar-scene': msg('3D Avatar Studio with places to stand in, from a beach to a meadow'),
+  'job-list': msg('A list of new jobs with their pay'),
+  'job-open': msg('One job with its pay, place, skills and the Apply button'),
+  'job-hire': msg('The hiring side of Jobs: everybody who applied, newest first'),
+  inbox: msg('Business Inbox with a customer conversation'),
+  pipeline: msg('The sales pipeline with deals on cards'),
+  orders: msg('Orders with their status and what is paid'),
+  shop: msg('The public shop page of a business'),
+  bookings: msg('Bookings of one week, day by day'),
+  broadcasts: msg('Broadcasts with how many people read and clicked'),
+  campaigns: msg('Campaigns with their goals and results'),
+  automation: msg('A workflow that welcomes new customers'),
+  reports: msg('Business reports of the last 30 days'),
 } as const;
 
 export type ScreenKey = keyof typeof SCREENS;
@@ -63,6 +86,28 @@ export const DESK = {
   solar: msg('Solar Explorer on a computer, with the planets in their orbits'),
   globe: msg('World Explorer on a computer, a globe with countries'),
   call: msg('A video call with four people on a computer'),
+  calendar: msg('A week of meetings on a computer'),
+  projects: msg('Projects on a computer, each with its people and due date'),
+  approvals: msg('Six requests waiting for a yes, on a computer'),
+  analytics: msg('Work Analytics on a computer, with coloured number tiles'),
+  status: msg('Team status on a computer: seven of nine people online'),
+  avatar: msg('3D Avatar Studio on a computer, with clothes to choose from'),
+  jobs: msg('Jobs on a computer, with pay, place and an Easy apply button'),
+  live: msg('LIVE NOW on a computer, with the people who are online'),
+  rankings: msg('Rankings on a computer, with three people on the podium'),
+  streaks: msg('Streaks and rewards on a computer'),
+  inbox: msg('Business Inbox on a computer: conversations, the chat and the customer'),
+  pipeline: msg('The sales pipeline on a computer, with deals in five columns'),
+  broadcasts: msg('Broadcasts on a computer, with sent, read and clicked'),
+  campaigns: msg('Campaigns on a computer, with goals and results'),
+  automation: msg('A workflow on a computer: send, wait, then yes or no'),
+  chatbot: msg('The chatbot builder on a computer, with questions and answers in boxes'),
+  shop: msg('The public shop page of a business on a computer'),
+  orders: msg('Orders on a computer, with what sold most'),
+  bookings: msg('A week of bookings on a computer'),
+  reports: msg('Business reports on a computer, with charts'),
+  loyalty: msg('Loyalty members on a computer, with their points'),
+  tickets: msg('A support ticket on a computer, with the customer beside it'),
 } as const;
 export type DeskKey = keyof typeof DESK;
 
@@ -70,14 +115,20 @@ export type DeskKey = keyof typeof DESK;
 export type PhotoKey =
   | 'cafe'
   | 'campfire'
+  | 'counter'
+  | 'crew'
+  | 'developer'
   | 'dock'
+  | 'feast'
   | 'hat'
+  | 'highfive'
   | 'hikers'
   | 'laptop'
-  | 'office'
+  | 'laugh'
   | 'phone'
   | 'reading'
-  | 'sofa'
+  | 'shopkeeper'
+  | 'skyline'
   | 'street'
   | 'sunset'
   | 'table'

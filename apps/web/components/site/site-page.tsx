@@ -19,6 +19,7 @@ export function SitePageFrame({
   title,
   lead,
   cta,
+  ctaTo = '/signup',
   go = msg('Take a look'),
   art,
   next,
@@ -29,6 +30,8 @@ export function SitePageFrame({
   lead: string;
   /** The words on the sign-up button. Help pages have none: there, a person wants an answer first. */
   cta?: string;
+  /** Where it leads: a personal account, or a workspace for a company. */
+  ctaTo?: '/signup' | '/register';
   /** The words on the button to the page's own content. */
   go?: string;
   art?: React.ReactNode;
@@ -59,8 +62,8 @@ export function SitePageFrame({
               <div className="mt-8 flex flex-wrap gap-3">
                 {cta ? (
                   <SiteLink
-                    href="/signup"
-                    film={t('Join SampConnect')}
+                    href={ctaTo}
+                    film={t(ctaTo === '/signup' ? 'Join SampConnect' : 'Create your workspace')}
                     className="sc-cta sc-cta--main"
                   >
                     {t(cta)} <ArrowRight className="size-5 rtl:rotate-180" aria-hidden />

@@ -52,7 +52,10 @@ export function PricingSection({ standalone }: { standalone?: boolean }) {
   const hasYearly = plans?.some((p) => p.yearlyPerSeat !== null && p.monthlyPerSeat > 0);
   const featured = plans && plans.length >= 3 ? Math.floor(plans.length / 2) : -1;
   return (
-    <section id="pricing" className="relative mx-auto max-w-7xl scroll-mt-24 px-5 py-24 sm:px-8">
+    <section
+      id="pricing"
+      className="relative mx-auto max-w-[1600px] scroll-mt-24 px-5 py-24 sm:px-[clamp(20px,4vw,56px)]"
+    >
       {standalone ? null : (
         <SectionHead
           kicker={t('Pricing')}

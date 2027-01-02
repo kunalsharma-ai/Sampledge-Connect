@@ -66,6 +66,22 @@ const DESK_BAND: Record<string, { photo: PhotoKey; desk: DeskKey; title: string;
       'Open the planets on a computer, gather around it and let the questions come. That is how most good lessons start.',
     ),
   },
+  'avatar-studio': {
+    photo: 'laugh',
+    desk: 'avatar',
+    title: msg('The wardrobe on the big screen'),
+    body: msg(
+      'Turn yourself around on a computer, with every piece of clothing beside you. Your phone has the same studio, and the same you.',
+    ),
+  },
+  jobs: {
+    photo: 'developer',
+    desk: 'jobs',
+    title: msg('The pay, before the small talk'),
+    body: msg(
+      'New jobs stand on top with pay, place and type. Save one for later, share it with a friend, or apply right there.',
+    ),
+  },
 };
 
 const CTA: Record<string, string> = {
@@ -73,6 +89,8 @@ const CTA: Record<string, string> = {
   networking: msg('Discover your network'),
   communities: msg('Find your community'),
   gaming: msg('Play for free'),
+  'avatar-studio': msg('Make yours for free'),
+  jobs: msg('Start looking'),
 };
 
 /** A page about one part of the app: its opening, the story beside the phone, the details. */
@@ -90,7 +108,9 @@ export function FeaturePage({ slug, games }: { slug: string; games: number }) {
       art={<Art />}
       next={p.next}
     >
-      <Story title={p.storyTitle} steps={p.story} />
+      <div className="sc-tint" data-page={slug}>
+        <Story title={p.storyTitle} steps={p.story} />
+      </div>
       <section className="sc-band" data-page={slug} aria-labelledby="band-title">
         <span className="sc-open__bg" aria-hidden />
         <div className="sc-band__in">
@@ -104,24 +124,26 @@ export function FeaturePage({ slug, games }: { slug: string; games: number }) {
           <Laptop screens={[band.desk]} />
         </div>
       </section>
-      <section className="sc-sec" aria-labelledby="more-title">
-        <h2 id="more-title" className="sc-h2">
-          {t(p.moreTitle)}
-        </h2>
-        {slug === 'gaming' ? (
-          <p className="sc-lead mt-5">
-            {t('{count} games are ready to play, and new ones keep coming.', { count: games })}
-          </p>
-        ) : null}
-        <dl className="sc-more">
-          {p.more.map((m) => (
-            <div key={m.title}>
-              <dt className="sc-h4">{t(m.title)}</dt>
-              <dd>{t(m.body)}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+      <div className="sc-tint is-deep" data-page={slug}>
+        <section className="sc-sec" aria-labelledby="more-title">
+          <h2 id="more-title" className="sc-h2">
+            {t(p.moreTitle)}
+          </h2>
+          {slug === 'gaming' ? (
+            <p className="sc-lead mt-5">
+              {t('{count} games are ready to play, and new ones keep coming.', { count: games })}
+            </p>
+          ) : null}
+          <dl className="sc-more">
+            {p.more.map((m) => (
+              <div key={m.title}>
+                <dt className="sc-h4">{t(m.title)}</dt>
+                <dd>{t(m.body)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      </div>
     </SitePageFrame>
   );
 }
@@ -174,7 +196,9 @@ function Story({
           ))}
         </ol>
         <div className="sc-story__side">
-          <Phone screens={screens} active={at} />
+          <div className="sc-story__stage">
+            <Phone screens={screens} active={at} />
+          </div>
         </div>
       </div>
     </section>

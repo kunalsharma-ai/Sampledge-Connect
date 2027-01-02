@@ -168,7 +168,7 @@ export function PageCards() {
   return (
     <section className="sc-sec" aria-labelledby="doors-title">
       <h2 id="doors-title" className="sc-h2">
-        {t('Seven doors, one key')}
+        {t('Many doors, one key')}
       </h2>
       <ul className="sc-doors">
         {FEATURE_PAGES.map((p) => (

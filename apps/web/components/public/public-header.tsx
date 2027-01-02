@@ -8,7 +8,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowRight, ChevronDown, Menu, X } from 'lucide-react';
 import { Button, cn } from '@sampledge/ui';
 import { SiteLink } from '@/components/site/page-film';
-import { FEATURE_PAGES, MAIN_PAGES } from '@/components/site/pages';
+import { FEATURE_PAGES, MAIN_PAGES, WORLD_PAGES } from '@/components/site/pages';
 import { Wordmark } from '@/components/brand';
 import { LanguagePicker } from '@/components/language-picker';
 import { SignInThemePicker } from '@/components/workspace/appearance/sign-in-theme-picker';
@@ -16,13 +16,12 @@ import { ModeToggle } from './mode-toggle';
 import '@/app/site-pages.css';
 
 const LINKS = [
-  { href: '/why-sampconnect', label: msg('Why SampConnect') },
-  { href: '/ecosystem', label: msg('Ecosystem') },
+  ...WORLD_PAGES.map((p) => ({ href: `/${p.slug}`, label: p.name as string })),
   { href: '/pricing', label: msg('Pricing') },
   { href: '/help', label: msg('Help') },
 ];
-/** The panel under "Explore": the parts of the app, then the pages that show all of it. */
-const EXPLORE = [...FEATURE_PAGES, ...MAIN_PAGES.slice(0, 2)];
+/** The panel under "Explore": the parts of the app, then the pages about all of it. */
+const EXPLORE = [...FEATURE_PAGES, ...MAIN_PAGES];
 
 /**
  * Glass header for the public pages: animated logo, page links, language, light/dark switch,
@@ -52,7 +51,7 @@ export function PublicHeader({ solid }: { solid?: boolean }) {
             : 'border-b border-transparent',
       )}
     >
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-5 py-3.5 sm:px-8">
+      <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-5 py-3.5 sm:px-[clamp(20px,4vw,56px)]">
         <Link
           href="/"
           aria-label={t('SampConnect home')}
@@ -94,6 +93,8 @@ export function PublicHeader({ solid }: { solid?: boolean }) {
               {t('Join SampConnect')} <ArrowRight className="rtl:rotate-180" />
             </SiteLink>
           </Button>
+          {/* The place of the support button (components/site/support.css). */}
+          <span aria-hidden className="size-9 xl:hidden" />
           <button
             type="button"
             className="inline-flex size-9 items-center justify-center rounded-full border border-border bg-surface/80 text-text xl:hidden"
@@ -220,7 +221,7 @@ function Explore() {
         hidden={!open}
         className="absolute inset-x-0 top-full border-b border-border bg-bg shadow-[0_40px_60px_-40px_rgba(0,0,0,.6)]"
       >
-        <ul className="mx-auto grid max-w-7xl grid-cols-3 gap-2 px-8 py-6">
+        <ul className="mx-auto grid max-h-[calc(100dvh-68px)] max-w-[1600px] grid-cols-3 gap-1 overflow-y-auto px-8 py-5 2xl:grid-cols-4">
           {EXPLORE.map((p) => (
             <li key={p.slug}>
               <SiteLink

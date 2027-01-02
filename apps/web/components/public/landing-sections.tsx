@@ -244,7 +244,7 @@ export function SuiteStrip() {
     <section
       id="suite"
       aria-labelledby="suite-title"
-      className="relative mx-auto max-w-7xl scroll-mt-24 px-5 py-14 sm:px-8"
+      className="relative mx-auto max-w-[1600px] scroll-mt-24 px-5 py-14 sm:px-[clamp(20px,4vw,56px)]"
     >
       <Reveal className="mx-auto max-w-2xl text-center">
         <h2
@@ -431,7 +431,10 @@ const BENTO = [
 export function FeaturesBento() {
   const t = useT();
   return (
-    <section id="teams" className="relative mx-auto max-w-7xl scroll-mt-24 px-5 py-24 sm:px-8">
+    <section
+      id="teams"
+      className="relative mx-auto max-w-[1600px] scroll-mt-24 px-5 py-24 sm:px-[clamp(20px,4vw,56px)]"
+    >
       <SectionHead
         kicker={t('For teams and companies')}
         title={t('A workspace your company controls')}
@@ -527,7 +530,7 @@ export function MakeItYours() {
   return (
     <section
       id="make-it-yours"
-      className="relative mx-auto max-w-7xl scroll-mt-24 px-5 py-24 sm:px-8"
+      className="relative mx-auto max-w-[1600px] scroll-mt-24 px-5 py-24 sm:px-[clamp(20px,4vw,56px)]"
     >
       <div className="grid items-center gap-12 lg:grid-cols-[1.1fr_1fr]">
         <div>
@@ -586,7 +589,7 @@ export function StatsBand({ numbers }: { numbers: SiteNumbers }) {
   return (
     <section
       aria-label={t('SampConnect in numbers')}
-      className="relative mx-auto max-w-7xl px-5 py-6 sm:px-8"
+      className="relative mx-auto max-w-[1600px] px-5 py-6 sm:px-[clamp(20px,4vw,56px)]"
     >
       <dl className="grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-4">
         {STATS.map((s, i) => (
@@ -696,7 +699,10 @@ function ShieldArt() {
 export function SecuritySection() {
   const t = useT();
   return (
-    <section id="security" className="relative mx-auto max-w-7xl scroll-mt-24 px-5 py-24 sm:px-8">
+    <section
+      id="security"
+      className="relative mx-auto max-w-[1600px] scroll-mt-24 px-5 py-24 sm:px-[clamp(20px,4vw,56px)]"
+    >
       <div className="grid items-center gap-12 lg:grid-cols-2">
         <Reveal>
           <ShieldArt />

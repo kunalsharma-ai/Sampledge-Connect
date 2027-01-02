@@ -218,6 +218,11 @@ for (const theme of THEMES) {
     test('pages about the app', async ({ page }) => {
       test.setTimeout(240_000);
       for (const slug of [
+        'work',
+        'connect',
+        'business',
+        'avatar-studio',
+        'jobs',
         'discover',
         'features',
         'communication',

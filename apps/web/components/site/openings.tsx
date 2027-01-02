@@ -254,6 +254,74 @@ function Orbit() {
   );
 }
 
+/* One stage, and everybody you could be. */
+const ROLES = ['ananya', 'captain', 'vikram', 'neko', 'sofia', 'seraph'];
+function Stage() {
+  const t = useT();
+  const { ref, step } = useLoopStep(ROLES.length, 2200, 0);
+  return (
+    <div
+      ref={ref}
+      className="sc-stage"
+      role="img"
+      aria-label={t('One person in six looks, from a sari to a pair of wings')}
+    >
+      {ROLES.map((w, i) => (
+        <img
+          key={w}
+          src={`/avatar3d/thumbs/person-${w}.webp`}
+          width={180}
+          height={260}
+          alt=""
+          decoding="async"
+          data-on={i === step || undefined}
+        />
+      ))}
+      <span>
+        {ROLES.map((w, i) => (
+          <i key={w} data-on={i === step || undefined}>
+            <img
+              src={`/avatar3d/thumbs/person-${w}.webp`}
+              width={180}
+              height={260}
+              alt=""
+              decoding="async"
+            />
+          </i>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+/* A job and its person find each other. */
+function Match() {
+  const t = useT();
+  return (
+    <div className="sc-match" role="img" aria-label={t('A job, and the person who fits it')}>
+      <div>
+        <b>{t('Brand designer')}</b>
+        <small>{t('Mumbai, hybrid, full-time')}</small>
+        <span>
+          <i>{t('Branding')}</i>
+          <i>{t('Layout')}</i>
+        </span>
+      </div>
+      <div>
+        <Face who="yuna" />
+        <span>
+          <i>{t('Branding')}</i>
+          <i>{t('Layout')}</i>
+          <i>{t('Korean')}</i>
+        </span>
+      </div>
+      <p>
+        <Check aria-hidden /> {t('You both said “Branding”')}
+      </p>
+    </div>
+  );
+}
+
 export const OPENINGS: Record<string, React.ComponentType> = {
   communication: Voices,
   networking: Net,
@@ -262,4 +330,6 @@ export const OPENINGS: Record<string, React.ComponentType> = {
   'digital-notebook': Paper,
   'e-books': Shelf,
   learning: Orbit,
+  'avatar-studio': Stage,
+  jobs: Match,
 };

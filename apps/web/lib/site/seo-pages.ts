@@ -1,4 +1,4 @@
-import { FEATURE_PAGES, HELP_PAGES, MAIN_PAGES } from '../../components/site/pages';
+import { FEATURE_PAGES, HELP_PAGES, MAIN_PAGES, WORLD_PAGES } from '../../components/site/pages';
 
 /**
  * Every public page with its words for search engines and shared links. A page that is not here is
@@ -42,7 +42,8 @@ const account = (
   title,
   description,
   share: 'home',
-  shareAlt: 'Eight friends arm in arm by the water, and the words “Your network. Your community. Your experience.”', // prettier-ignore
+  shareAlt:
+    'The words Work, Connect and Business, each in its own letters and colour, above photos of people',
   kind: 'account',
   hidden,
 });
@@ -52,11 +53,12 @@ export const SEO_PAGES: readonly SeoPage[] = [
     ...account(
       '/',
       'Home',
-      'SampConnect: social networking, calls, games and notes',
-      'SampConnect is an all-in-one social networking platform: chat, voice and video calls, people, communities, games, a digital notebook, e-books and learning.',
+      'SampConnect: work, social and business in one app',
+      'One app for your team, your friends and your customers: chat, calls, projects, communities, games, jobs, 3D avatars, broadcasts, automation and a shop.',
     ),
     kind: 'home',
   },
+  ...from(WORLD_PAGES, () => 'page'),
   ...from(MAIN_PAGES, () => 'page'),
   ...from(FEATURE_PAGES, () => 'feature'),
   ...from(HELP_PAGES, (s) => (s === 'faqs' ? 'faqs' : s === 'contact' ? 'contact' : 'help')),
