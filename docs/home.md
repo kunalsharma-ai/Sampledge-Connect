@@ -41,6 +41,24 @@ the left, Coming up + progress + network + workspace on the right). Cards enter 
 another once (`HomeGrid`/`HomeBlock`), hover lifts are transform-only, and everything stops with
 reduced motion.
 
+## The view
+
+Since 2027-01-02 (round 1 of the animated design inside the app) the hero of MySpace and of the
+phone's Home is a small living view instead of a gradient with floating emojis:
+
+- `homeSky(now, mood)` in `packages/design-tokens/src/home-sky.ts` gives the sky of this hour
+  (mixed between the hours), where the sun or the moon stands, how many stars show, the three
+  hills in the colours of the mood and whether windows are lit. `HOME_VIEW` holds the shapes.
+  The web (`components/home/home-view.tsx`) and the phone (`components/home/HomeView.tsx`) draw
+  the same picture from them: change a colour or a house there, never in one app.
+- The greeting is a white message bubble and the rotating line answers in a gold one. Words
+  always stand on a bubble or a dark pill, never straight on the sky.
+- Nothing crosses the words: the clouds pass in the free strip under the clock, and on a phone
+  the sun stands over the hills in the strip kept free for it.
+- Quick actions are full-colour cards (`groundOf` on the web, `deepEnough` on both) with white
+  words at 4.8:1 or better.
+- All of it moves with transform and opacity only and stands still with reduced motion.
+
 ## Notification lifecycle
 
 Every notification has `doneAt` next to `readAt` (`packages/contracts/src/notifications.ts`):

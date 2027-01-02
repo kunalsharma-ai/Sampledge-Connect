@@ -91,8 +91,8 @@ pages (`/login`, `/register`, `/signup`, `/forgot-password`, `/reset-password`).
 - Copy must match what the product does. Plans, prices, trials and seat limits come only
   from the published plans; the middle card is highlighted visually with no "most popular"
   claim.
-- Sign-in and sign-up wear the green look (light on a new device) until somebody picks another one:
-  `signed-out-look.ts` lends the Emerald palette and saves nothing.
+- Sign-in and sign-up wear the app's own default look (SampConnect, light) until somebody picks another
+  one (docs/appearance.md).
 - Every look chosen on the sign-in pages (light/dark, palette, Theme picker) is kept on the device
   and saved to the account at sign-in (`APPEARANCE_UNSYNCED_KEY`).
 - Animations use transform/opacity only and stop under `prefers-reduced-motion` and

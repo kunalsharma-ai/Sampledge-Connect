@@ -66,7 +66,7 @@ function Achiever() {
         {!d && !error ? <Text tone="muted">Loading…</Text> : null}
         {d ? (
           <LinearGradient
-            colors={[mix('#1e1b4b', d.tier?.color ?? '#7c3aed', 0.55), '#1e1b4b', '#831843']}
+            colors={[mix('#002d1e', d.tier?.color ?? '#a74f21', 0.55), '#002d1e', '#831843']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.head}
@@ -394,7 +394,7 @@ function Compare({ id }: { id: string }) {
             <View style={{ flexDirection: 'row', gap: 4 }}>
               {[
                 [r.me, '#f97316', 'flex-end'] as const,
-                [r.them, '#8b5cf6', 'flex-start'] as const,
+                [r.them, '#bd6236', 'flex-start'] as const,
               ].map(([n, color, side]) => (
                 <View
                   key={side}

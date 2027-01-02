@@ -38,11 +38,11 @@ type IconName = keyof typeof Ionicons.glyphMap;
 
 const TILES: { id: TeamFilter; label: string; icon: IconName; colors: [string, string] }[] = [
   { id: 'available', label: 'Available', icon: 'radio', colors: ['#16A34A', '#22C55E'] },
-  { id: 'in_call', label: 'In a call', icon: 'call', colors: ['#6D28D9', '#A855F7'] },
+  { id: 'in_call', label: 'In a call', icon: 'call', colors: ['#97400D', '#C4693D'] },
   { id: 'busy', label: 'Busy', icon: 'remove-circle', colors: ['#BE123C', '#F43F5E'] },
   { id: 'away', label: 'Away', icon: 'time', colors: ['#D97706', '#FBBF24'] },
-  { id: 'offline', label: 'Offline', icon: 'cloud-offline', colors: ['#475569', '#94A3B8'] },
-  { id: 'today', label: 'Signed in today', icon: 'log-in', colors: ['#0369A1', '#06B6D4'] },
+  { id: 'offline', label: 'Offline', icon: 'cloud-offline', colors: ['#076340', '#8FA99B'] },
+  { id: 'today', label: 'Signed in today', icon: 'log-in', colors: ['#0A744C', '#FDC943'] },
 ];
 
 const tileCount = (id: TeamFilter, c: ReturnType<typeof teamCounts>) =>
@@ -147,7 +147,7 @@ export default function TeamStatus() {
 
         <View style={styles.hero}>
           <LinearGradient
-            colors={['#0F766E', '#0B4F4A', '#0B1E3A']}
+            colors={['#05784E', '#035033', '#08261B']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}

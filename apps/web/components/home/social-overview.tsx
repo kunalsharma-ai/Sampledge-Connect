@@ -95,12 +95,12 @@ export function Icon3D({
 }
 
 const STAT_STYLE = {
-  connections: { from: '#2563EB', to: '#06B6D4', icon: Users },
+  connections: { from: '#068456', to: '#FDC943', icon: Users },
   followers: { from: '#DB2777', to: '#F97316', icon: Heart },
-  following: { from: '#7C3AED', to: '#C026D3', icon: UserCheck },
+  following: { from: '#A74F21', to: '#B85E32', icon: UserCheck },
   requests: { from: '#D97706', to: '#F59E0B', icon: UserPlus },
   newFollowers: { from: '#059669', to: '#22C55E', icon: Sparkles },
-  views: { from: '#0EA5E9', to: '#6366F1', icon: Eye },
+  views: { from: '#63AB89', to: '#189060', icon: Eye },
 } as const;
 
 /** Six compact cards: connections, followers, following, pending, new followers, profile views. */
@@ -247,7 +247,7 @@ export function GrowthTeaser({
           style={{ background: 'var(--mood-accent, var(--sc-color-accent))' }}
         />
         <div className="relative flex items-center gap-3">
-          <Icon3D icon={TrendingUp} from="#0EA5E9" to="#22C55E" />
+          <Icon3D icon={TrendingUp} from="#63AB89" to="#22C55E" />
           <div className="min-w-0 flex-1">
             <h2 className="text-label text-text">Your growth this week</h2>
             <p className="text-meta text-text-subtle">Last 7 days against the 7 before</p>
@@ -437,18 +437,18 @@ export type QuickTarget =
 const QUICK: { id: QuickTarget; label: string; icon: LucideIcon; from: string; to: string }[] = [
   { id: 'feed', label: 'Feed', icon: Newspaper, from: '#DB2777', to: '#F97316' },
   { id: 'profile', label: 'My Profile', icon: UserRound, from: '#0F6B4F', to: '#12A37A' },
-  { id: 'connections', label: 'Connections', icon: Users, from: '#2563EB', to: '#06B6D4' },
+  { id: 'connections', label: 'Connections', icon: Users, from: '#068456', to: '#FDC943' },
   { id: 'followers', label: 'Followers', icon: Heart, from: '#E11D48', to: '#F472B6' },
-  { id: 'following', label: 'Following', icon: UserCheck, from: '#7C3AED', to: '#C026D3' },
-  { id: 'messages', label: 'Messages', icon: MessagesSquare, from: '#2563EB', to: '#0891B2' },
+  { id: 'following', label: 'Following', icon: UserCheck, from: '#A74F21', to: '#B85E32' },
+  { id: 'messages', label: 'Messages', icon: MessagesSquare, from: '#068456', to: '#249867' },
   { id: 'calls', label: 'Calls', icon: Phone, from: '#16A34A', to: '#22C55E' },
-  { id: 'team-status', label: 'Team status', icon: Radar, from: '#059669', to: '#0EA5E9' },
+  { id: 'team-status', label: 'Team status', icon: Radar, from: '#059669', to: '#63AB89' },
   { id: 'notifications', label: 'Alert', icon: Bell, from: '#E11D48', to: '#F43F5E' },
   { id: 'scan-profile', label: 'Scan Profile', icon: QrCode, from: '#0D9488', to: '#14B8A6' },
-  { id: 'meetings', label: 'Calendar', icon: CalendarClock, from: '#7C3AED', to: '#A855F7' },
-  { id: 'insights', label: 'Insights', icon: TrendingUp, from: '#0EA5E9', to: '#6366F1' },
-  { id: 'network', label: 'Communities', icon: UsersRound, from: '#C026D3', to: '#F59E0B' },
-  { id: 'settings', label: 'Settings', icon: Settings, from: '#475569', to: '#64748B' },
+  { id: 'meetings', label: 'Calendar', icon: CalendarClock, from: '#A74F21', to: '#C4693D' },
+  { id: 'insights', label: 'Insights', icon: TrendingUp, from: '#63AB89', to: '#189060' },
+  { id: 'network', label: 'Communities', icon: UsersRound, from: '#B85E32', to: '#F59E0B' },
+  { id: 'settings', label: 'Settings', icon: Settings, from: '#076340', to: '#0D8658' },
 ];
 
 /** Shortcuts to every part of the app, with live counts where it helps. */

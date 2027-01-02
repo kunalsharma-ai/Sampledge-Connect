@@ -92,7 +92,7 @@ export default function AppearanceScreen() {
       : choose({
           schedule: null,
           mode: m,
-          ...(appearance.palette === 'brand' ? { palette: 'sapphire' as const } : {}),
+          ...(appearance.palette === 'brand' ? { palette: 'connect' as const } : {}),
         });
   const selectedPreset = APPEARANCE_PRESETS.find((p) => p.id === (preset ?? appearance.presetId));
 
@@ -580,7 +580,7 @@ export default function AppearanceScreen() {
         <Pressable
           onPress={() =>
             choose({
-              palette: 'sapphire',
+              palette: 'connect',
               mode: 'system',
               schedule: null,
               custom: null,

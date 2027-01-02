@@ -686,7 +686,7 @@ function ContactRow({
             <RoundAction
               label={`Chat with ${c.displayName}`}
               onClick={onMessage}
-              className="bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-sm hover:brightness-110"
+              className="bg-gradient-to-br from-emerald-500 to-emerald-700 text-white shadow-sm hover:brightness-110"
             >
               <MessageCircle className="size-4" />
             </RoundAction>
@@ -705,7 +705,7 @@ function ContactRow({
                 label={`Video call ${c.displayName}`}
                 onClick={() => onCall('video')}
                 disabled={!callsOn}
-                className="bg-gradient-to-br from-fuchsia-500 to-violet-600 text-white shadow-sm hover:brightness-110"
+                className="bg-gradient-to-br from-orange-500 to-orange-700 text-white shadow-sm hover:brightness-110"
               >
                 <Video className="size-4" />
               </RoundAction>

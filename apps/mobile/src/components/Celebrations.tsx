@@ -51,7 +51,7 @@ import { useMessagePerson } from './NetworkBits';
 import { Text } from './Text';
 import { PersonLink, PersonPress } from './PersonLink';
 
-const PARTY = ['#ff4d8d', '#7c3aed', '#ffb020'] as const;
+const PARTY = ['#ff4d8d', '#a74f21', '#ffb020'] as const;
 
 /** Falling confetti and balloons (emoji, so no images to load). Still when motion is reduced. */
 export function Confetti({ count = 16, height = 260 }: { count?: number; height?: number }) {

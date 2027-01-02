@@ -90,11 +90,11 @@ const STATE_COLORS: Record<State, string> = {
   done: GOOD,
   part: '#f59e0b',
   missed: '#ef4444',
-  rest: '#a78bfa',
-  protected: '#0ea5e9',
-  open: '#8b5cf6',
-  upcoming: '#8b5cf6',
-  free: '#94a3b8',
+  rest: '#febd56',
+  protected: '#63ab89',
+  open: '#bd6236',
+  upcoming: '#bd6236',
+  free: '#8fa99b',
 };
 export const dayOf = (j: Journey, h: string, date: string) => j.view.by.get(h)?.get(date);
 /** "5 of 8 glasses" */

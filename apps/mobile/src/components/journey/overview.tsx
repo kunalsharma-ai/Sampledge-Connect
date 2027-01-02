@@ -125,7 +125,7 @@ export function Overview({
   );
   const card: Record<JourneyCard, { tone: string; body: ReactNode }> = {
     focus: {
-      tone: '#2563eb',
+      tone: '#068456',
       body: focus.length
         ? rows(focus.slice(0, 3))
         : empty(
@@ -151,7 +151,7 @@ export function Overview({
         : empty('Nothing is planned today.'),
     },
     goals: {
-      tone: '#8b5cf6',
+      tone: '#bd6236',
       body: v.goals.length ? (
         <View style={{ gap: 8 }}>
           {v.goals.slice(0, 3).map((g) => (
@@ -173,7 +173,7 @@ export function Overview({
       ),
     },
     week: {
-      tone: '#2563eb',
+      tone: '#068456',
       body: (
         <Line style={{ alignItems: 'flex-end' }}>
           {big(
@@ -188,7 +188,7 @@ export function Overview({
                   width: 9,
                   borderRadius: 4,
                   height: Math.max(4, d.planned ? (d.done / d.planned) * 44 : 0),
-                  backgroundColor: d.done ? '#2563eb' : c.border,
+                  backgroundColor: d.done ? '#068456' : c.border,
                 }}
               />
             ))}
@@ -246,10 +246,10 @@ export function Overview({
           ),
     },
     completion: {
-      tone: '#8b5cf6',
+      tone: '#bd6236',
       body: ring(
         v.completion,
-        '#8b5cf6',
+        '#bd6236',
         '#d4a017',
         'Goals reached',
         v.completion === null ? '–' : `${v.completion}%`,
@@ -261,7 +261,7 @@ export function Overview({
       body: ring(
         s.score.total,
         '#0d9488',
-        '#0ea5e9',
+        '#63ab89',
         'Personal Growth Score',
         String(s.score.total ?? '–'),
         empty(

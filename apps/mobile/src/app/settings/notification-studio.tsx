@@ -247,7 +247,7 @@ function Section({
 function Scope({ kind }: { kind: 'app' | 'push' | 'device' }) {
   const m = {
     app: { label: 'In the app', color: '#10B981', icon: 'sparkles' as const },
-    push: { label: 'Outside the app', color: '#0EA5E9', icon: 'phone-portrait-outline' as const },
+    push: { label: 'Outside the app', color: '#63AB89', icon: 'phone-portrait-outline' as const },
     device: {
       label: 'Needs device permission',
       color: '#F59E0B',
@@ -477,7 +477,7 @@ function LookTab() {
                 style={[
                   styles.swatch,
                   {
-                    backgroundColor: a.startsWith('#') ? a : a === 'theme' ? c.accent : '#8B5CF6',
+                    backgroundColor: a.startsWith('#') ? a : a === 'theme' ? c.accent : '#BD6236',
                     borderColor: on ? c.text : 'transparent',
                     width: a.startsWith('#') ? 30 : undefined,
                     paddingHorizontal: a.startsWith('#') ? 0 : 10,

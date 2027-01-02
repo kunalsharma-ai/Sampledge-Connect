@@ -92,7 +92,7 @@ export function LiveAlert({
       onMouseEnter={() => onPause(true)}
       onMouseLeave={() => onPause(false)}
       style={{ zoom: scale, width: `${100 / scale}%` }}
-      className="pointer-events-auto relative overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#3b0d63,#8d1552_60%,#a83a12)] text-white shadow-2xl ring-1 ring-white/20"
+      className="pointer-events-auto relative overflow-hidden rounded-3xl bg-[linear-gradient(135deg,#093627,#8d1552_60%,#a83a12)] text-white shadow-2xl ring-1 ring-white/20"
       data-testid="live-alert"
       data-kind={live.kind}
     >
@@ -110,7 +110,7 @@ export function LiveAlert({
           <span className="block rounded-full bg-gradient-to-br from-[#FFC371] to-[#FF5F6D] p-[3px]">
             <Avatar name={live.name} who={live.hostId} src={avatar} size="lg" profile={false} />
           </span>
-          <LiveBadge className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 text-[10px] ring-2 ring-[#5a1160]" />
+          <LiveBadge className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 text-[10px] ring-2 ring-[#184333]" />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] leading-snug">

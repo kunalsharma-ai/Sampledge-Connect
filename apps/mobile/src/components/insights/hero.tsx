@@ -174,7 +174,7 @@ export function Hero({
                   backgroundColor: '#FFFFFF',
                 }}
               >
-                <Text variant="meta" style={{ color: '#111827', fontWeight: '600' }}>
+                <Text variant="meta" style={{ color: '#0F1D17', fontWeight: '600' }}>
                   {c.text}
                 </Text>
               </Pressable>

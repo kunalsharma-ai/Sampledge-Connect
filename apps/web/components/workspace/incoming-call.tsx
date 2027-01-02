@@ -55,8 +55,8 @@ function initialsOf(name: string) {
 /** Voice calls glow green, video calls violet; work calls get a gold edge. */
 type Palette = { a: string; b: string; c: string; ring: string };
 const PALETTES: Record<'audio' | 'video', Palette> = {
-  audio: { a: '#12B981', b: '#0EA5A4', c: '#065F46', ring: 'rgba(18,185,129,0.55)' },
-  video: { a: '#8B5CF6', b: '#3B82F6', c: '#312E81', ring: 'rgba(139,92,246,0.55)' },
+  audio: { a: '#12B981', b: '#37A674', c: '#065F46', ring: 'rgba(18,185,129,0.55)' },
+  video: { a: '#BD6236', b: '#2B9C6B', c: '#1D4737', ring: 'rgba(139,92,246,0.55)' },
 };
 
 /**
@@ -180,7 +180,7 @@ export function IncomingCall({
             transition={{ duration: reduce ? 0.1 : 0.35 }}
             data-account-overlay="interactive"
             className="pointer-events-auto fixed inset-0 z-[90] flex flex-col items-center justify-between overflow-hidden px-6 py-8 text-white"
-            style={{ background: `radial-gradient(120% 90% at 50% 0%, ${pal.c} 0%, #070B14 70%)` }}
+            style={{ background: `radial-gradient(120% 90% at 50% 0%, ${pal.c} 0%, #070F0B 70%)` }}
           >
             <Backdrop pal={pal} reduce={!!reduce} />
 
@@ -239,7 +239,7 @@ export function IncomingCall({
                     background: `conic-gradient(from 0deg, ${pal.a}, ${pal.b}, #F5B83D, ${pal.a})`,
                   }}
                 >
-                  <div className="size-full overflow-hidden rounded-full bg-[#0B1020]">
+                  <div className="size-full overflow-hidden rounded-full bg-[#071610]">
                     {photo ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={photo} alt="" className="size-full object-cover" />
@@ -254,7 +254,7 @@ export function IncomingCall({
                   </div>
                 </motion.div>
                 <motion.span
-                  className="absolute -bottom-2 right-3 grid size-11 place-items-center rounded-full border-4 border-[#0B1020] text-white shadow-lg"
+                  className="absolute -bottom-2 right-3 grid size-11 place-items-center rounded-full border-4 border-[#071610] text-white shadow-lg"
                   style={{ background: ring.media === 'video' ? pal.a : '#12B981' }}
                   animate={reduce ? undefined : { y: [0, -3, 0] }}
                   transition={{ duration: 1, repeat: Infinity }}
@@ -369,7 +369,7 @@ export function IncomingCall({
             exit={{ opacity: 0 }}
             data-account-overlay="interactive"
             className="pointer-events-auto fixed right-4 top-4 z-[90] w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-2xl text-white shadow-2xl"
-            style={{ background: `linear-gradient(135deg, ${pal.c}, #0B1020)` }}
+            style={{ background: `linear-gradient(135deg, ${pal.c}, #071610)` }}
           >
             <button
               className="flex w-full items-center gap-3 p-4 text-left"

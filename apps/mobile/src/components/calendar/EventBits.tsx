@@ -77,7 +77,7 @@ function Motif({ motif }: { motif: ReturnType<typeof eventCover>['motif'] }) {
                     width={i % 2 ? 11 : 6}
                     height={i % 2 ? 5 : 12}
                     rx="2"
-                    fill={['#FDE68A', '#A7F3D0', '#FBCFE8', '#fff'][i % 4]}
+                    fill={['#FDE68A', '#A7F3D0', '#FED79F', '#fff'][i % 4]}
                   />
                 ))
               : [30, 62, 96, 132, 170].map((r) => (
@@ -175,7 +175,7 @@ export function CountdownPill({ e }: { e: Timed & { status?: string } }) {
                   ? `In 1 day ${c.hours} h`
                   : `In ${two(c.hours)}:${two(c.minutes)}:${two(c.seconds)}`,
               'rgba(255,255,255,0.92)',
-              '#0F172A',
+              '#0B1D16',
             ];
   return (
     <View style={[styles.pill, { backgroundColor: bg }]}>

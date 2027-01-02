@@ -76,14 +76,14 @@ export function SideTransition() {
     const social = play.to === 'social';
     const business = play.to === 'business';
     const wash: [string, string, ...string[]] = social
-      ? ['#FB923C', '#EC4899', '#8B5CF6']
+      ? ['#FB923C', '#EC4899', '#BD6236']
       : business
-        ? ['#0F766E', '#1E3A8A']
+        ? ['#05784E', '#004E31']
         : [c.accent, c.accent];
     const chip: [string, string] = social
       ? ['#C2410C', '#BE185D']
       : business
-        ? ['#0F766E', '#1E3A8A']
+        ? ['#05784E', '#004E31']
         : [c.accent, c.accent];
     const fg = social || business ? '#fff' : c.onAccent;
     return (
@@ -167,7 +167,7 @@ export function SideTransition() {
           }}
         >
           <LinearGradient
-            colors={['#FB923C', '#EC4899', '#8B5CF6']}
+            colors={['#FB923C', '#EC4899', '#BD6236']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
@@ -258,7 +258,7 @@ export function SideTransition() {
           }}
         >
           <LinearGradient
-            colors={['#14B8A6', '#0F766E', '#1E3A8A']}
+            colors={['#14B8A6', '#05784E', '#004E31']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
@@ -318,7 +318,7 @@ export function SideTransition() {
           ]}
         >
           <LinearGradient
-            colors={['#0F766E', '#1E3A8A']}
+            colors={['#05784E', '#004E31']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={[StyleSheet.absoluteFill, { borderRadius: 20 }]}

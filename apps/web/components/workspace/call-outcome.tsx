@@ -48,7 +48,7 @@ const ICONS: Record<CallOutcomeInfo['icon'], React.ComponentType<{ className?: s
 };
 
 const TONES: Record<CallOutcomeInfo['tone'], { chip: string; glow: string }> = {
-  neutral: { chip: 'border-white/20 bg-white/10 text-white', glow: '#3B82F6' },
+  neutral: { chip: 'border-white/20 bg-white/10 text-white', glow: '#2B9C6B' },
   warning: { chip: 'border-amber-300/50 bg-amber-400/15 text-amber-100', glow: '#F59E0B' },
   danger: { chip: 'border-rose-300/50 bg-rose-500/15 text-rose-100', glow: '#F43F5E' },
 };
@@ -138,7 +138,7 @@ export function CallOutcomeScreen({
         data-account-overlay="interactive"
         className="pointer-events-auto fixed inset-0 z-[95] flex flex-col items-center justify-center overflow-hidden px-6 text-white"
         style={{
-          background: `radial-gradient(110% 80% at 50% 10%, ${tone.glow}33 0%, #070B14 65%)`,
+          background: `radial-gradient(110% 80% at 50% 10%, ${tone.glow}33 0%, #070F0B 65%)`,
         }}
       >
         <button
@@ -171,7 +171,7 @@ export function CallOutcomeScreen({
             />
             <span
               className={cn(
-                'absolute -bottom-1 -right-1 grid size-11 place-items-center rounded-full border-4 border-[#070B14]',
+                'absolute -bottom-1 -right-1 grid size-11 place-items-center rounded-full border-4 border-[#070F0B]',
                 info.tone === 'danger'
                   ? 'bg-rose-500'
                   : info.tone === 'warning'

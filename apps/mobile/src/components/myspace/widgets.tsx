@@ -18,6 +18,8 @@ import {
   type StatusList,
   type SuggestedPerson,
 } from '@sampledge/contracts';
+import { deepEnough } from '@sampledge/design-tokens';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
@@ -104,13 +106,12 @@ export function StoriesWidget({ env }: P) {
 // ─── Quick actions ──────────────────────────────────────────────────────────
 
 export function ActionsWidget({ env }: P) {
-  const { theme } = useTheme();
   const { share, busy } = useShareAchievement();
   const tiles: {
     id: string;
     label: string;
     icon: IconName;
-    colors: readonly [string, string];
+    tone: MySpaceWidgetId;
     run: () => void;
     needs?: boolean;
   }[] = [
@@ -118,7 +119,7 @@ export function ActionsWidget({ env }: P) {
       id: 'post',
       label: 'Create post',
       icon: 'create',
-      colors: ['#7C3AED', '#EC4899'],
+      tone: 'feed',
       run: () => go('/posts/new'),
       needs: true,
     },
@@ -126,7 +127,7 @@ export function ActionsWidget({ env }: P) {
       id: 'story',
       label: 'Upload story',
       icon: 'aperture',
-      colors: ['#C026D3', '#F59E0B'],
+      tone: 'stories',
       run: () => go('/network/status/new'),
       needs: true,
     },
@@ -134,14 +135,14 @@ export function ActionsWidget({ env }: P) {
       id: 'message',
       label: 'Send message',
       icon: 'paper-plane',
-      colors: ['#2563EB', '#0891B2'],
+      tone: 'messages',
       run: () => go('/new-conversation'),
     },
     {
       id: 'friends',
       label: 'Find friends',
       icon: 'person-add',
-      colors: ['#DB2777', '#F97316'],
+      tone: 'friends',
       run: () => go('/people'),
       needs: true,
     },
@@ -149,7 +150,7 @@ export function ActionsWidget({ env }: P) {
       id: 'community',
       label: 'Join community',
       icon: 'people',
-      colors: ['#0D9488', '#84CC16'],
+      tone: 'communities',
       run: () => go('/network/communities'),
       needs: true,
     },
@@ -157,21 +158,21 @@ export function ActionsWidget({ env }: P) {
       id: 'games',
       label: 'Play games',
       icon: 'game-controller',
-      colors: ['#7C3AED', '#22C55E'],
+      tone: 'games',
       run: () => openGame(null),
     },
     {
       id: 'challenge',
       label: 'Start challenge',
       icon: 'trophy',
-      colors: ['#D97706', '#FACC15'],
+      tone: 'mission',
       run: () => go('/games'),
     },
     {
       id: 'flame',
       label: busy ? 'Sharing…' : 'Share streak',
       icon: 'flame',
-      colors: ['#F97316', '#EF4444'],
+      tone: 'streaks',
       run: () => void share('flame', { what: 'flame' }),
       needs: true,
     },
@@ -179,7 +180,7 @@ export function ActionsWidget({ env }: P) {
       id: 'poll',
       label: 'Create poll',
       icon: 'stats-chart',
-      colors: ['#0EA5E9', '#6366F1'],
+      tone: 'discover',
       run: () => router.push({ pathname: '/posts/new', params: { format: 'poll' } }),
       needs: true,
     },
@@ -187,14 +188,14 @@ export function ActionsWidget({ env }: P) {
       id: 'avatar',
       label: '3D Avatar Studio',
       icon: 'happy',
-      colors: ['#8B5CF6', '#EC4899'],
+      tone: 'avatar',
       run: () => go('/avatar'),
     },
   ];
   const shown = tiles.filter((t) => env.linked || !t.needs);
   return (
     <View style={styles.actions} testID="myspace-actions" accessibilityLabel="Quick social actions">
-      {shown.map((t) => (
+      {shown.map((t, i) => (
         <PressableScale
           key={t.id}
           onPress={t.run}
@@ -203,13 +204,27 @@ export function ActionsWidget({ env }: P) {
           accessibilityLabel={t.label}
           style={[
             styles.action,
-            { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+            // The last one fills what is left of its row of three.
+            i === shown.length - 1 && shown.length % 3 > 0 && { flexGrow: 1 },
+            { backgroundColor: deepEnough(MYSPACE_COLORS[t.tone][0]) },
           ]}
         >
-          <View style={[styles.actionIcon, { backgroundColor: t.colors[0] }]}>
+          <LinearGradient
+            colors={[MYSPACE_COLORS[t.tone][1], alpha(MYSPACE_COLORS[t.tone][1], 0)]}
+            start={{ x: 1, y: 0 }}
+            end={{ x: 0.5, y: 0.5 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <Ionicons
+            name={t.icon}
+            size={70}
+            color="rgba(255,255,255,0.18)"
+            style={styles.actionArt}
+          />
+          <View style={styles.actionIcon}>
             <Ionicons name={t.icon} size={18} color="#fff" />
           </View>
-          <Text variant="meta" numberOfLines={2} style={{ textAlign: 'center' }}>
+          <Text variant="label" numberOfLines={2} style={{ color: '#fff' }}>
             {t.label}
           </Text>
         </PressableScale>
@@ -1199,22 +1214,23 @@ export const MYSPACE_PHONE_WIDGETS: Record<MySpaceWidgetId, (p: P) => ReactNode>
 const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   action: {
-    width: '22%',
-    minWidth: 72,
+    width: '31%',
     flexGrow: 1,
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: space.sm,
-    paddingHorizontal: 4,
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
+    minHeight: 92,
+    justifyContent: 'space-between',
+    gap: 8,
+    padding: 10,
+    borderRadius: 18,
+    overflow: 'hidden',
   },
+  actionArt: { position: 'absolute', right: -14, bottom: -14 },
   actionIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
+    width: 32,
+    height: 32,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.25)',
   },
   stat: { flex: 1, alignItems: 'center', paddingVertical: space.sm, borderRadius: radius.md },
   small: {

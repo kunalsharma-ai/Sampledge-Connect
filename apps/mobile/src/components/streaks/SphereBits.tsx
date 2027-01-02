@@ -15,10 +15,10 @@ export const openAchiever = (id: string) =>
   router.push({ pathname: '/streaks/person', params: { id } } as unknown as Href);
 
 function ringColors(status: StreakStatus, days: number): [string, string, ...string[]] {
-  if (status === 'frozen') return ['#38bdf8', '#2563eb', '#bae6fd'];
-  if (status === 'paused' || status === 'protected') return ['#a5b4fc', '#818cf8'];
-  if (days >= 100) return ['#fde047', '#ec4899', '#a855f7'];
-  if (days >= 30) return ['#f97316', '#ec4899', '#8b5cf6'];
+  if (status === 'frozen') return ['#fdc943', '#068456', '#feda86'];
+  if (status === 'paused' || status === 'protected') return ['#82cba7', '#61aa87'];
+  if (days >= 100) return ['#fde047', '#ec4899', '#c4693d'];
+  if (days >= 30) return ['#f97316', '#ec4899', '#bd6236'];
   return ['#fbbf24', '#f97316', '#f43f5e'];
 }
 
@@ -79,11 +79,11 @@ export function RingPhoto({
 const STATUS: Record<StreakStatus, [string, string]> = {
   done: ['Kept today', '#10b981'],
   at_risk: ['Today to go', '#f59e0b'],
-  frozen: ['Frozen', '#38bdf8'],
-  paused: ['On a break', '#94a3b8'],
-  protected: ['Protected day', '#818cf8'],
-  lost: ['Starting again', '#94a3b8'],
-  none: ['Not started', '#94a3b8'],
+  frozen: ['Frozen', '#fdc943'],
+  paused: ['On a break', '#8fa99b'],
+  protected: ['Protected day', '#61aa87'],
+  lost: ['Starting again', '#8fa99b'],
+  none: ['Not started', '#8fa99b'],
 };
 export function StatusDot({ status }: { status: StreakStatus }) {
   const [label, color] = STATUS[status];
@@ -190,7 +190,7 @@ function Bob({ children }: { children: ReactNode }) {
 
 const PLACE = [
   { from: '#fde68a', to: '#f59e0b', h: 86, cup: '🏆' },
-  { from: '#e2e8f0', to: '#94a3b8', h: 62, cup: '🥈' },
+  { from: '#ddece4', to: '#8fa99b', h: 62, cup: '🥈' },
   { from: '#fed7aa', to: '#c2703d', h: 46, cup: '🥉' },
 ];
 
@@ -208,7 +208,7 @@ export function Podium({
 }) {
   if (people.length < 3) return null;
   return (
-    <LinearGradient colors={['#312e81', '#581c87', '#831843']} style={styles.stage} testID="podium">
+    <LinearGradient colors={['#1d4737', '#6b2800', '#831843']} style={styles.stage} testID="podium">
       {[1, 0, 2].map((i) => {
         const p = people[i]!;
         const look = PLACE[i]!;

@@ -846,7 +846,7 @@ main[data-identity='personal'] .sc-submit:disabled {
 /* Categorical chart colours: this order keeps neighbours apart for colour-blind readers, on
    light and on dark surfaces. */
 :root {
-  --sc-viz-1: #6a4ce2;
+  --sc-viz-1: #0d8154;
   --sc-viz-2: #008a17;
   --sc-viz-3: #ee7fac;
   --sc-viz-4: #f2a600;
@@ -854,7 +854,7 @@ main[data-identity='personal'] .sc-submit:disabled {
   --sc-viz-6: #f47230;
 }
 :root[style*='color-scheme: dark'] {
-  --sc-viz-1: #9887ef;
+  --sc-viz-1: #febd56;
   --sc-viz-2: #0aac23;
   --sc-viz-3: #e24d8b;
   --sc-viz-4: #d28e05;
@@ -1169,88 +1169,323 @@ html[data-sidebar='tinted'] [data-app-sidebar] {
   cursor: ew-resize;
 }
 
-/* Home dashboard: mood scene, floating particles, clock tick, glass cards (docs/home.md).
+/* Home: the view behind the greeting (components/home/home-view.tsx, docs/home.md).
    Transform/opacity only; everything stops with reduced motion. */
-.sc-home-scene {
-  background-size: 220% 220%;
-  animation: sc-home-shift 22s ease-in-out infinite alternate;
-}
-@keyframes sc-home-shift {
-  from {
-    background-position: 0% 30%;
-  }
-  to {
-    background-position: 100% 70%;
-  }
-}
-.sc-home-particle {
+.sc-view-hills {
   position: absolute;
-  pointer-events: none;
-  user-select: none;
-  will-change: transform, opacity;
+  inset: auto 0 0;
+  width: 100%;
+  height: 74%;
 }
-.sc-home-particle[data-motion='float'] {
-  animation: sc-home-float var(--d, 12s) ease-in-out var(--delay, 0s) infinite;
+.sc-view-light {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  border-radius: 50%;
+  background: var(--light);
+  box-shadow:
+    0 0 0 14px color-mix(in srgb, var(--light) 22%, transparent),
+    0 0 0 34px color-mix(in srgb, var(--light) 11%, transparent),
+    0 0 70px 20px color-mix(in srgb, var(--light) 40%, transparent);
+  animation: sc-view-breathe 7s ease-in-out infinite alternate;
 }
-.sc-home-particle[data-motion='drift'] {
-  animation: sc-home-drift var(--d, 16s) ease-in-out var(--delay, 0s) infinite alternate;
+.sc-view[data-light='moon'] .sc-view-light {
+  width: 46px;
+  height: 46px;
+  background:
+    radial-gradient(circle at 32% 36%, rgb(0 60 40 / 0.16) 0 5px, transparent 6px),
+    radial-gradient(circle at 62% 62%, rgb(0 60 40 / 0.13) 0 7px, transparent 8px), var(--light);
 }
-.sc-home-particle[data-motion='twinkle'] {
-  animation: sc-home-twinkle var(--d, 5s) ease-in-out var(--delay, 0s) infinite;
-}
-.sc-home-particle[data-motion='pulse'] {
-  animation: sc-home-pulse var(--d, 6s) ease-in-out var(--delay, 0s) infinite;
-}
-@keyframes sc-home-float {
-  0% {
-    transform: translate3d(0, calc(var(--rise, 80px) * 0.35), 0) rotate(-8deg) scale(0.9);
-    opacity: 0;
+/* On a phone the words fill the sky: the sun stands in the free strip over the hills. */
+@media (max-width: 639px) {
+  .sc-view-light {
+    left: 82%;
+    top: 68%;
   }
-  15%,
-  80% {
-    opacity: var(--o, 0.7);
-  }
-  100% {
-    transform: translate3d(14px, calc(var(--rise, 80px) * -1), 0) rotate(10deg) scale(1.05);
-    opacity: 0;
+  .sc-view-hills {
+    height: 42%;
   }
 }
-@keyframes sc-home-drift {
+@keyframes sc-view-breathe {
+  to {
+    transform: scale(1.08);
+  }
+}
+.sc-view-star {
+  position: absolute;
+  border-radius: 50%;
+  background: #fff6d6;
+  opacity: var(--o);
+  animation: sc-view-twinkle 5s ease-in-out infinite;
+}
+@keyframes sc-view-twinkle {
+  50% {
+    opacity: calc(var(--o) * 0.25);
+  }
+}
+.sc-view-cloud {
+  position: absolute;
+  left: 0;
+  animation: sc-view-drift linear infinite;
+}
+@keyframes sc-view-drift {
   from {
-    transform: translate3d(-24px, 0, 0) rotate(-6deg);
+    transform: translateX(-140px);
   }
   to {
-    transform: translate3d(36px, -18px, 0) rotate(8deg);
+    transform: translateX(1700px);
   }
 }
-@keyframes sc-home-twinkle {
-  0%,
-  100% {
-    opacity: calc(var(--o, 0.7) * 0.25);
-    transform: scale(0.8);
-  }
-  50% {
-    opacity: var(--o, 0.7);
-    transform: scale(1.15);
+.sc-view-window {
+  animation: sc-view-window 9s ease-in-out infinite;
+}
+@keyframes sc-view-window {
+  46%,
+  54% {
+    opacity: 0.35;
   }
 }
-@keyframes sc-home-pulse {
+.sc-view-tree {
+  animation: sc-view-sway 5s ease-in-out infinite alternate;
+}
+@keyframes sc-view-sway {
+  from {
+    transform: rotate(-2.5deg);
+  }
+  to {
+    transform: rotate(3deg);
+  }
+}
+/* Chat wallpaper: small drawings of everything people send, in the colour of the section. */
+.sc-chat-paper {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 50% at 100% 0%, rgb(255 203 69 / 0.16), transparent 70%),
+    radial-gradient(70% 60% at 0% 100%, rgb(34 176 125 / 0.16), transparent 70%);
+}
+.sc-chat-paper::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: light-dark(rgb(11 122 84 / 0.12), rgb(169 240 205 / 0.07));
+  -webkit-mask: url('/site/chat-wallpaper.svg') 0 0 / 420px;
+  mask: url('/site/chat-wallpaper.svg') 0 0 / 420px;
+}
+/* An empty screen: a message, an answer being typed, a heart (ui state-view.tsx). */
+.sc-empty {
+  position: relative;
+  display: block;
+  width: 148px;
+  height: 104px;
+  margin-bottom: 4px;
+}
+.sc-empty-one,
+.sc-empty-two {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sc-empty-one {
+  left: 0;
+  top: 0;
+  width: 92px;
+  height: 68px;
+  border-radius: 24px 24px 24px 6px;
+  color: #fff;
+  background: linear-gradient(
+    140deg,
+    var(--sec-via, var(--sc-color-accent)),
+    var(--sec-from, var(--sc-color-accent))
+  );
+  box-shadow: 0 12px 24px -14px var(--sec-from, var(--sc-color-accent));
+  animation:
+    sc-empty-pop 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) backwards,
+    sc-empty-bob 5s ease-in-out 0.6s infinite alternate;
+}
+.sc-empty-one[data-logo] {
+  background: #fff;
+}
+.sc-empty-two {
+  right: 0;
+  bottom: 0;
+  width: 74px;
+  height: 44px;
+  gap: 6px;
+  border-radius: 20px 20px 6px 20px;
+  background: #ffcb45;
+  animation:
+    sc-empty-pop 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) 0.35s backwards,
+    sc-empty-bob 6s ease-in-out 1s infinite alternate-reverse;
+}
+.sc-empty-two i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #06281d;
+  animation: sc-empty-type 1.5s ease-in-out infinite;
+}
+.sc-empty-two i:nth-child(2) {
+  animation-delay: 0.18s;
+}
+.sc-empty-two i:nth-child(3) {
+  animation-delay: 0.36s;
+}
+.sc-empty-heart {
+  position: absolute;
+  right: -12px;
+  top: -10px;
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+  border-radius: 50%;
+  background: #fff;
+  color: #e0532f;
+  box-shadow: 0 4px 12px -4px rgb(2 30 20 / 0.45);
+  animation: sc-empty-pop 0.5s cubic-bezier(0.3, 1.7, 0.5, 1) 0.9s backwards;
+}
+@keyframes sc-empty-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+@keyframes sc-empty-bob {
+  to {
+    translate: 0 -5px;
+  }
+}
+@keyframes sc-empty-type {
   0%,
+  60%,
   100% {
-    transform: scale(0.92);
-    opacity: calc(var(--o, 0.7) * 0.5);
+    transform: none;
+    opacity: 0.45;
   }
-  50% {
-    transform: scale(1.12);
-    opacity: var(--o, 0.7);
+  30% {
+    transform: translateY(-5px);
+    opacity: 1;
   }
+}
+/* A section opens: its colour spreads once from the pressed icon, under the content. */
+.sc-spread-hold {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sc-spread {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--sec-via) 20%, transparent) 40%,
+    color-mix(in srgb, var(--sec-via) 55%, transparent) 69%,
+    transparent 70.5%
+  );
+}
+/* Writing a post starts in a message bubble. */
+.sc-start-say {
+  border-radius: 5px 20px 20px 20px;
+  background: color-mix(in srgb, var(--sc-color-accent) 11%, var(--sc-color-surface));
+  transition: background-color 0.2s ease;
+}
+.sc-start-say:hover {
+  background: color-mix(in srgb, var(--sc-color-accent) 18%, var(--sc-color-surface));
+}
+.sc-start-kind {
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.sc-start-kind:hover {
+  border-color: var(--sc-color-accent);
+  box-shadow: 0 8px 16px -12px rgb(2 40 26 / 0.7);
 }
 .sc-home-glow {
   position: absolute;
   border-radius: 9999px;
   filter: blur(60px);
-  will-change: transform;
   animation: sc-orb-drift 16s ease-in-out infinite alternate;
+}
+/* Slow rays of light from behind a trophy. */
+.sc-rays {
+  position: absolute;
+  left: 42px;
+  top: 50%;
+  width: 1400px;
+  height: 1400px;
+  margin: -700px 0 0 -700px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: repeating-conic-gradient(rgb(255 203 69 / 0.13) 0 9deg, transparent 9deg 24deg);
+  -webkit-mask: radial-gradient(circle, #000 20%, transparent 68%);
+  mask: radial-gradient(circle, #000 20%, transparent 68%);
+  animation: sc-spin 90s linear infinite;
+}
+[dir='rtl'] .sc-rays {
+  left: auto;
+  right: 42px;
+  margin: -700px -700px 0 0;
+}
+/* Quick actions on Home: full-colour cards whose picture leans out when you point at them. */
+.sc-action {
+  transition:
+    transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.25s ease;
+}
+.sc-action:hover {
+  box-shadow: 0 14px 26px -14px rgb(2 40 26 / 0.6);
+}
+.sc-action:active {
+  scale: 0.97;
+}
+.sc-action-art {
+  right: -14px;
+  bottom: -16px;
+  width: 78px;
+  height: 78px;
+  opacity: 0.2;
+  transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.sc-action-icon {
+  transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+html:not([data-motion='reduced']) .sc-action:hover .sc-action-art {
+  transform: translate(-8px, -8px) rotate(-12deg) scale(1.15);
+}
+html:not([data-motion='reduced']) .sc-action:hover .sc-action-icon {
+  transform: rotate(-8deg) scale(1.1);
+}
+/* Hello and the day's line are messages. */
+.sc-view-say {
+  position: relative;
+  border-radius: 20px;
+  border-start-start-radius: 5px;
+  padding: 10px 16px;
+  background: #fff;
+  color: #06281d;
+  box-shadow: 0 8px 22px -12px rgb(2 30 20 / 0.55);
+  animation: sc-view-pop 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+.sc-view-say[data-side='me'] {
+  border-start-start-radius: 20px;
+  border-end-end-radius: 5px;
+  background: #ffcb45;
+  animation-delay: 0.35s;
+}
+@keyframes sc-view-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.9);
+  }
 }
 .sc-home-ring {
   animation: sc-spin 6s linear infinite;
@@ -1308,12 +1543,28 @@ html[data-sidebar='tinted'] [data-app-sidebar] {
 }
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion='full'])
-    :is(.sc-home-scene, .sc-home-particle, .sc-home-glow, .sc-home-ring, .sc-home-wave) {
+    :is(
+      .sc-rays,
+      .sc-view *,
+      .sc-view-say,
+      .sc-empty *,
+      .sc-home-glow,
+      .sc-home-ring,
+      .sc-home-wave
+    ) {
     animation: none !important;
   }
 }
 html[data-motion='reduced']
-  :is(.sc-home-scene, .sc-home-particle, .sc-home-glow, .sc-home-ring, .sc-home-wave) {
+  :is(
+    .sc-rays,
+    .sc-view *,
+    .sc-view-say,
+    .sc-empty *,
+    .sc-home-glow,
+    .sc-home-ring,
+    .sc-home-wave
+  ) {
   animation: none !important;
 }
 
@@ -1380,7 +1631,7 @@ html[data-motion='reduced']
   inset: -20%;
   background:
     radial-gradient(40% 50% at 20% 30%, rgb(16 185 129 / 0.55), transparent 60%),
-    radial-gradient(35% 45% at 80% 20%, rgb(99 102 241 / 0.5), transparent 60%),
+    radial-gradient(35% 45% at 80% 20%, rgb(24 144 96 / 0.5), transparent 60%),
     radial-gradient(40% 50% at 70% 85%, rgb(236 72 153 / 0.38), transparent 60%),
     radial-gradient(30% 40% at 25% 85%, rgb(245 158 11 / 0.35), transparent 60%);
   filter: blur(40px);
@@ -1427,8 +1678,8 @@ html[data-motion='reduced']
 .sc-console-hero {
   background:
     radial-gradient(60% 120% at 0% 0%, rgb(16 185 129 / 0.35), transparent 60%),
-    radial-gradient(50% 120% at 100% 0%, rgb(99 102 241 / 0.32), transparent 60%),
-    linear-gradient(135deg, #0b1324, #111a33 55%, #161235);
+    radial-gradient(50% 120% at 100% 0%, rgb(24 144 96 / 0.32), transparent 60%),
+    linear-gradient(135deg, #091912, #0a2219 55%, #002015);
 }
 .sc-console-kpi {
   animation: sc-console-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -2001,7 +2252,7 @@ html[data-motion='reduced']
 }
 /* Chat inside a game (components/games/room-chat.tsx): typing dots, flying emoji, pop-ins. */
 .sc-gchat-fab {
-  background: linear-gradient(135deg, var(--color-accent, #6d28d9), #db2777);
+  background: linear-gradient(135deg, var(--color-accent, #97400d), #db2777);
   transition: transform 160ms ease;
 }
 .sc-gchat-fab:hover {
@@ -2106,7 +2357,7 @@ html[data-motion='reduced']
   overflow: hidden;
   border-radius: 50%;
   container-type: inline-size;
-  background: radial-gradient(circle, #1fa37e 0, #0f766e 34%, #0b4f4a 68%, #083a3a 100%);
+  background: radial-gradient(circle, #1fa37e 0, #05784e 34%, #035033 68%, #21392f 100%);
 }
 .sc-radar i,
 .sc-radar-ring,
@@ -2504,13 +2755,13 @@ img[data-broken] {
 
 /* Social side of a chat (docs/messaging.md → Work and Social mode). White text passes AA on both ends. */
 .sc-social-fill {
-  background: linear-gradient(110deg, #7c3aed, #db2777);
+  background: linear-gradient(110deg, #a74f21, #db2777);
 }
 .sc-social-tint {
   background: linear-gradient(
     90deg,
     transparent,
-    color-mix(in srgb, #7c3aed 10%, transparent) 45%,
+    color-mix(in srgb, #a74f21 10%, transparent) 45%,
     color-mix(in srgb, #db2777 14%, transparent)
   );
 }

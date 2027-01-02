@@ -30,19 +30,19 @@ export interface SectionColor {
 
 export const SECTION_COLORS: Record<SectionId, SectionColor> = {
   home: { from: '#0F6B4F', to: '#12A37A', label: 'SampConnect green' },
-  messages: { from: '#2563EB', to: '#0891B2', label: 'Ocean blue' },
-  calls: { from: '#16A34A', to: '#22C55E', label: 'Call green' },
-  meetings: { from: '#7C3AED', to: '#A855F7', label: 'Meeting violet' },
-  tasks: { from: '#D97706', to: '#F59E0B', label: 'Task amber' },
+  messages: { from: '#0B7A54', to: '#22B07D', label: 'Logo green' },
+  calls: { from: '#0F766E', to: '#14B8A6', label: 'Call teal' },
+  meetings: { from: '#92400E', to: '#D97706', label: 'Meeting amber' },
+  tasks: { from: '#B45309', to: '#F59E0B', label: 'Task honey' },
   approvals: { from: '#0D9488', to: '#14B8A6', label: 'Approval teal' },
-  notifications: { from: '#E11D48', to: '#F43F5E', label: 'Alert rose' },
-  network: { from: '#DB2777', to: '#F97316', label: 'Network sunset' },
-  statuses: { from: '#C026D3', to: '#F59E0B', label: 'Story gradient' },
-  communities: { from: '#0891B2', to: '#6366F1', label: 'Community indigo' },
-  files: { from: '#475569', to: '#64748B', label: 'Files slate' },
+  notifications: { from: '#BE123C', to: '#F43F5E', label: 'Alert rose' },
+  network: { from: '#C2412D', to: '#F97316', label: 'Network sunset' },
+  statuses: { from: '#C4400F', to: '#FFB020', label: 'Story gradient' },
+  communities: { from: '#0A6A49', to: '#84CC16', label: 'Community leaf' },
+  files: { from: '#3F5148', to: '#5B7A6C', label: 'Files sage' },
   inbox: { from: '#EA580C', to: '#F97316', label: 'Inbox orange' },
-  ai: { from: '#6366F1', to: '#EC4899', label: 'Assistant aurora' },
-  settings: { from: '#52525B', to: '#71717A', label: 'Settings graphite' },
+  ai: { from: '#0F766E', to: '#FFAB45', label: 'Assistant mint and gold' },
+  settings: { from: '#4B5A52', to: '#6B7C73', label: 'Settings sage' },
 };
 
 /** CSS linear-gradient for a section, e.g. for an icon tile background. */

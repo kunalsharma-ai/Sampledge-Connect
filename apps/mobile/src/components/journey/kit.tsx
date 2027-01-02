@@ -110,7 +110,7 @@ export function LookProvider({
     let base = l.p;
     if (!(own ?? theme).dark)
       for (let i = 0; i < 8 && contrast('#FFFFFF', base) < 4.5; i++)
-        base = mix(base, '#0B1020', 0.1);
+        base = mix(base, '#071610', 0.1);
     const accent = iconInk(base, c.surface, c.text);
     return { ...c, accent, accentSecondary: l.s, onAccent: readableOn(accent) };
   }, [own, theme, l]);
@@ -156,7 +156,7 @@ export function useCardStyle(tone?: string): ViewStyle {
         : l.cards === 'soft'
           ? mix(c.surface, tone ?? l.p, theme.dark ? 0.12 : 0.07)
           : alpha(c.surface, theme.dark ? 0.72 : 0.82),
-    shadowColor: theme.dark ? '#000000' : '#1E1B4B',
+    shadowColor: theme.dark ? '#000000' : '#002D1E',
     shadowOpacity: theme.dark ? 0.3 : 0.08,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 5 },
@@ -255,7 +255,7 @@ export function Page({
 export function Hero({ children, testID }: { children: ReactNode; testID?: string }) {
   const l = useLook();
   // White text stays readable whatever colours were chosen.
-  const deep = (hex: string) => mix(hex, '#0B1020', 0.32);
+  const deep = (hex: string) => mix(hex, '#071610', 0.32);
   return (
     <LinearGradient
       colors={[deep(l.p), deep(mix(l.p, l.s, 0.55)), deep(l.s)]}
@@ -652,9 +652,9 @@ export function Flame({ size = 48, cold }: { size?: number; cold?: boolean }) {
     <Svg viewBox="0 0 48 56" width={size} height={(size * 56) / 48} opacity={cold ? 0.4 : 1}>
       <Defs>
         <SvgGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={cold ? '#94a3b8' : '#facc15'} />
-          <Stop offset="0.5" stopColor={cold ? '#94a3b8' : '#fb923c'} />
-          <Stop offset="1" stopColor={cold ? '#64748b' : '#e11d48'} />
+          <Stop offset="0" stopColor={cold ? '#8fa99b' : '#facc15'} />
+          <Stop offset="0.5" stopColor={cold ? '#8fa99b' : '#fb923c'} />
+          <Stop offset="1" stopColor={cold ? '#0d8658' : '#e11d48'} />
         </SvgGradient>
       </Defs>
       <Path
@@ -1150,17 +1150,17 @@ export const flip = <T,>(l: readonly T[], x: T) =>
 
 export const COLORS = [
   '#10b981',
-  '#14b8b8',
-  '#0ea5e9',
-  '#2563eb',
-  '#8b5cf6',
-  '#a78bfa',
+  '#fdc943',
+  '#63ab89',
+  '#068456',
+  '#bd6236',
+  '#febd56',
   '#ec4899',
   '#e0457b',
   '#f9703e',
   '#f59e0b',
   '#d4a017',
-  '#64748b',
+  '#0d8658',
 ];
 const COLOR_NAMES = [
   'Green',

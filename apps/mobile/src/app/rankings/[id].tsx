@@ -17,7 +17,7 @@ import { EmptyState } from '../../ui/EmptyState';
 import { withSection } from '../../ui/section';
 
 const PLAYABLE = HUB_GAMES.filter((g) => g.room && g.modes.includes('two'));
-const THEM = '#7C3AED';
+const THEM = '#A74F21';
 const MINE = '#F59E0B';
 
 /** Somebody's growth beside yours (docs/rankings.md → Growth). */

@@ -43,7 +43,7 @@ import { PlayerFace, recordLine } from './PlayerFace';
 import { GamingProfileSheet } from './Profile';
 import { WatchScreen } from './Watch';
 
-export const STAGE = ['#4F46E5', '#7C3AED', '#DB2777'] as const;
+export const STAGE = ['#05784E', '#A74F21', '#DB2777'] as const;
 
 /** Whether things may move here (the phone's "reduce motion" setting). */
 export function useMoves(): boolean {
@@ -246,7 +246,7 @@ export function StageButton({
   disabled?: boolean;
   testID?: string;
 }) {
-  const ink = solid ? '#4F46E5' : '#fff';
+  const ink = solid ? '#05784E' : '#fff';
   return (
     <Pressable
       onPress={onPress}

@@ -51,9 +51,9 @@ type IconName = keyof typeof Ionicons.glyphMap;
 /** The same colours as the web's tiles (voice-ui.tsx KIND_LOOK). */
 export const KIND_LOOK: Record<VoiceKind, { icon: IconName; colors: [string, string] }> = {
   feedback: { icon: 'megaphone', colors: ['#A52C4C', '#C2492F'] },
-  question: { icon: 'help-circle', colors: ['#1D4ED8', '#0E7490'] },
+  question: { icon: 'help-circle', colors: ['#017149', '#0C7B50'] },
   idea: { icon: 'bulb', colors: ['#A14A06', '#A16207'] },
-  issue: { icon: 'bug', colors: ['#6D28D9', '#A21CAF'] },
+  issue: { icon: 'bug', colors: ['#97400D', '#A04819'] },
   kudos: { icon: 'heart', colors: ['#BE185D', '#DB2C5F'] },
 };
 

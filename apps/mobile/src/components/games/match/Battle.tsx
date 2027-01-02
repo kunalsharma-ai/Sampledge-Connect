@@ -557,7 +557,7 @@ export function ResumeBar({ section }: { section: MatchSection }) {
   );
 }
 
-const TEAM = ['#0EA5E9', '#F97316'];
+const TEAM = ['#63AB89', '#F97316'];
 
 /** Who is here, who is ready and when it begins. */
 export function BattleLobby({
@@ -661,7 +661,7 @@ export function BattleLobby({
       >
         <PlayerFace
           avatar={
-            p?.avatar ?? { emoji: '🙂', from: '#6366F1', to: '#A855F7', spec: null, photo: null }
+            p?.avatar ?? { emoji: '🙂', from: '#189060', to: '#C4693D', spec: null, photo: null }
           }
           name={name}
           size={54}

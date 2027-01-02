@@ -25,7 +25,7 @@ export function SideMark({ side, size = 24 }: { side: ChatSide; size?: number })
     return (
       <Sparkles
         aria-hidden
-        className="text-[#7c3aed]"
+        className="text-[#a74f21]"
         style={{ width: size * 0.78, height: size * 0.78 }}
       />
     );

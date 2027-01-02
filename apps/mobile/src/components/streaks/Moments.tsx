@@ -123,7 +123,7 @@ function Big({
     <Modal transparent visible animationType={motion} onRequestClose={close}>
       <View style={styles.backdrop}>
         <LinearGradient
-          colors={ended ? ['#334155', '#0f172a'] : [item.color as `#${string}`, '#7c3aed']}
+          colors={ended ? ['#044B30', '#0b1d16'] : [item.color as `#${string}`, '#a74f21']}
           style={styles.big}
           testID={ended ? 'streak-broken' : 'streak-celebration'}
         >
@@ -163,7 +163,7 @@ function Big({
               }}
               style={[styles.btn, { backgroundColor: '#fff' }]}
             >
-              <Text variant="label" style={{ color: ended ? '#0f172a' : '#7c3aed' }}>
+              <Text variant="label" style={{ color: ended ? '#0b1d16' : '#a74f21' }}>
                 {ended
                   ? 'Start again'
                   : item.kind === 'rank_games' || item.kind === 'rank_brain'
@@ -212,7 +212,7 @@ function Small({
       ]}
     >
       <LinearGradient
-        colors={[item.color as `#${string}`, '#7c3aed']}
+        colors={[item.color as `#${string}`, '#a74f21']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.smallIn}

@@ -347,9 +347,9 @@ export const MILESTONE_LOOK: Record<
 > = {
   completed: { label: 'Completed', icon: '✓', color: '#16a34a' },
   active: { label: 'Active', icon: '🔥', color: '#f97316' },
-  upcoming: { label: 'Upcoming', icon: '🕒', color: '#0ea5e9' },
+  upcoming: { label: 'Upcoming', icon: '🕒', color: '#63ab89' },
   missed: { label: 'Missed', icon: '!', color: '#dc2626' },
-  locked: { label: 'Locked', icon: '🔒', color: '#94a3b8' },
+  locked: { label: 'Locked', icon: '🔒', color: '#8fa99b' },
 };
 export function StateChip({ state }: { state: MilestoneView['state'] }) {
   const l = MILESTONE_LOOK[state];
@@ -430,9 +430,9 @@ function H({ children }: { children: React.ReactNode }) {
 const signed = (t: RewardTxn) => txnSigned(t);
 const txnColor = (t: RewardTxn) =>
   t.type === 'over_cap' || t.status === 'failed'
-    ? '#94a3b8'
+    ? '#8fa99b'
     : t.type === 'redeemed'
-      ? '#a855f7'
+      ? '#c4693d'
       : '#16a34a';
 
 /** One history row (opens the transaction). */
@@ -443,7 +443,7 @@ export function TxnRow({ t }: { t: RewardTxn }) {
     <RowButton
       testID="txn-row"
       icon={t.type === 'redeemed' ? '🎁' : t.type === 'over_cap' ? '⏳' : (cat?.emoji ?? '✨')}
-      tone={t.type === 'redeemed' ? '#a855f7' : t.type === 'over_cap' ? '#94a3b8' : cat?.color}
+      tone={t.type === 'redeemed' ? '#c4693d' : t.type === 'over_cap' ? '#8fa99b' : cat?.color}
       title={t.title}
       sub={`${fmtAt(t.at)}${t.status !== 'completed' ? ` · ${STATUS_CHIP[t.status].label}` : ''}${
         t.type === 'over_cap' ? ' · not credited' : ''
@@ -598,7 +598,7 @@ function PointsDetail({ which }: { which: 'points' | 'lifetime' | 'redeemed' }) 
           ) : null}
           <RowButton
             icon="🎁"
-            tone="#a855f7"
+            tone="#c4693d"
             title="Used in SampConnect"
             sub="Items and freezes you bought"
             value={`−${r.redeemed.toLocaleString()}`}
@@ -1060,7 +1060,7 @@ function ExpiredList() {
           <RowButton
             key={p.id}
             icon={p.emoji}
-            tone="#94a3b8"
+            tone="#8fa99b"
             title={p.title}
             sub={p.reason}
             value={p.points ? `${p.points}` : undefined}
@@ -1254,14 +1254,14 @@ function LevelDetail() {
 
 export const DAY_LOOK: Record<string, { bg: string; fg: string }> = {
   done: { bg: '#f97316', fg: '#fff' },
-  partial: { bg: '#fdba74', fg: '#1f2937' },
-  frozen: { bg: '#38bdf8', fg: '#fff' },
-  paused: { bg: '#a78bfa', fg: '#fff' },
+  partial: { bg: '#fdba74', fg: '#202d27' },
+  frozen: { bg: '#fdc943', fg: '#fff' },
+  paused: { bg: '#febd56', fg: '#fff' },
   recovered: { bg: '#10b981', fg: '#fff' },
-  protected: { bg: '#a5b4fc', fg: '#1e1b4b' },
+  protected: { bg: '#82cba7', fg: '#002d1e' },
   missed: { bg: '#ef4444', fg: '#fff' },
   today: { bg: 'transparent', fg: '#f97316' },
-  none: { bg: 'rgba(148,163,184,.2)', fg: '#94a3b8' },
+  none: { bg: 'rgba(148,163,184,.2)', fg: '#8fa99b' },
 };
 
 function StreakDetail({ kind }: { kind: StreakId }) {
@@ -1704,7 +1704,7 @@ export function RewardsTab() {
       label: 'Used',
       value: r.redeemed.toLocaleString(),
       emoji: '🎁',
-      tone: '#a855f7',
+      tone: '#c4693d',
       id: 'stat-redeemed',
     },
     {
@@ -1720,7 +1720,7 @@ export function RewardsTab() {
       label: 'Expired (30 days)',
       value: `${r.expired.points}`,
       emoji: '🕒',
-      tone: '#94a3b8',
+      tone: '#8fa99b',
       id: 'stat-expired',
     },
     {

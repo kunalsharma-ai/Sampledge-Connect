@@ -175,7 +175,7 @@ export default function ForgotPassword() {
                     ]}
                   >
                     <LinearGradient
-                      colors={['#2563EB', '#6D28D9', '#9333EA']}
+                      colors={['#068456', '#97400D', '#AD5427']}
                       start={{ x: 0, y: 0 }}
                       end={{ x: 1, y: 1 }}
                       style={StyleSheet.absoluteFill}

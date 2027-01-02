@@ -30,11 +30,11 @@ import { ChessTable } from './CanvasBoard';
 import { ClassicTable } from './ClassicTable';
 
 export const SEAT_COLORS = [
-  '#3B82F6',
+  '#2B9C6B',
   '#EF4444',
   '#22C55E',
   '#F59E0B',
-  '#A855F7',
+  '#C4693D',
   '#EC4899',
   '#14B8A6',
   '#F97316',
@@ -43,9 +43,9 @@ const seatColor = (kind: GameKind, seat: number) =>
   kind === 'connect4'
     ? ['#F43F5E', '#FACC15'][seat]!
     : kind === 'chess'
-      ? ['#F8FAFC', '#1F2937'][seat]!
+      ? ['#F8FAFC', '#202D27'][seat]!
       : kind === 'checkers'
-        ? ['#DC2626', '#111827'][seat]!
+        ? ['#DC2626', '#0F1D17'][seat]!
         : SEAT_COLORS[seat % SEAT_COLORS.length]!;
 
 // One card at a time plays in 3D: each 3D board is a drawing of its own.
@@ -478,7 +478,7 @@ function ConnectFour({ g, canPlay, onMove }: BoardProps) {
                 key={row}
                 style={[
                   styles.disc,
-                  { backgroundColor: v === null || v === undefined ? '#0B1F4F' : disc[v] },
+                  { backgroundColor: v === null || v === undefined ? '#002D1E' : disc[v] },
                   b.line?.includes(i) && { borderWidth: 3, borderColor: '#fff' },
                 ]}
               />
@@ -603,7 +603,7 @@ function Checkers({ g, seat, canPlay, onMove }: BoardProps) {
               <View
                 style={[
                   styles.checker,
-                  { backgroundColor: p.toLowerCase() === 'a' ? '#DC2626' : '#1F2937' },
+                  { backgroundColor: p.toLowerCase() === 'a' ? '#DC2626' : '#202D27' },
                   movable && { borderColor: '#FDE047' },
                 ]}
               >
@@ -1078,7 +1078,7 @@ const styles = StyleSheet.create({
     gap: 4,
     padding: 6,
     borderRadius: radius.md,
-    backgroundColor: '#1D4ED8',
+    backgroundColor: '#017149',
   },
   disc: { width: 34, height: 34, borderRadius: 17 },
   grid8: {

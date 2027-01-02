@@ -196,14 +196,14 @@ export function HelpCenter({
 
 const CATEGORY_STYLE: Record<FeatureHelpCategory, string> = {
   basics: 'from-[#12825C]/20 to-[#12825C]/5',
-  messaging: 'from-[#2563EB]/18 to-[#2563EB]/4',
-  meetings: 'from-[#8B5CF6]/18 to-[#8B5CF6]/4',
+  messaging: 'from-[#068456]/18 to-[#068456]/4',
+  meetings: 'from-[#BD6236]/18 to-[#BD6236]/4',
   work: 'from-[#F5B83D]/22 to-[#F5B83D]/5',
   clients: 'from-[#0D9488]/18 to-[#0D9488]/4',
   discover: 'from-[#EC4899]/16 to-[#EC4899]/4',
-  network: 'from-[#0EA5E9]/18 to-[#0EA5E9]/4',
+  network: 'from-[#63AB89]/18 to-[#63AB89]/4',
   personal: 'from-[#F97316]/16 to-[#F97316]/4',
-  admin: 'from-[#64748B]/20 to-[#64748B]/5',
+  admin: 'from-[#0D8658]/20 to-[#0D8658]/5',
 };
 
 function Overview({

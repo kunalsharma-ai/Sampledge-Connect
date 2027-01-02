@@ -122,13 +122,13 @@ function Celebrations() {
                       : activity.daysUntilBirthday
                 }
                 label={activity?.birthday ? 'days to your birthday' : 'Add your birthday'}
-                colors={['#ff4d8d', '#7c3aed']}
+                colors={['#ff4d8d', '#a74f21']}
               />
               <Stat
                 emoji="💌"
                 value={activity?.wishesReceivedThisYear ?? 0}
                 label="wishes this year"
-                colors={['#7c3aed', '#2563eb']}
+                colors={['#a74f21', '#068456']}
               />
               <Stat
                 emoji="🎁"
@@ -196,7 +196,7 @@ function Celebrations() {
                 <Text variant="label">Profile completion · {mine.profileCompletion}%</Text>
                 <View style={styles.bar}>
                   <LinearGradient
-                    colors={['#ec4899', '#d946ef', '#f59e0b']}
+                    colors={['#ec4899', '#d17549', '#f59e0b']}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 0 }}
                     style={{ width: `${mine.profileCompletion}%`, height: '100%' }}

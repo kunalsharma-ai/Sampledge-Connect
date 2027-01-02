@@ -45,13 +45,15 @@ export const THEME_IDS = [
   'glacier-ice',
   'mono-carbon',
   'mono-paper',
+  'connect-night',
+  'connect-day',
   'custom-brand',
 ] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
 export type BuiltInThemeId = Exclude<ThemeId, 'custom-brand'>;
-export const DEFAULT_THEME: BuiltInThemeId = 'midnight-executive';
-export const DEFAULT_LIGHT_THEME: BuiltInThemeId = 'arctic-professional';
+export const DEFAULT_THEME: BuiltInThemeId = 'connect-day';
+export const DEFAULT_LIGHT_THEME: BuiltInThemeId = 'connect-day';
 
 /**
  * Semantic color roles. Components only use these names, never raw hex,
@@ -460,20 +462,35 @@ export const THEME_SEEDS: Record<Exclude<ThemeId, 'custom-brand'>, ThemeSeed> = 
     accent2: '#475569',
     text: '#0B0D10',
   },
+  // The colours of the official logo, as on the public website.
+  'connect-night': {
+    bg: '#06201A',
+    surface: '#0D3128',
+    accent: '#3DDC9A',
+    accent2: '#FFCB45',
+    text: '#F0FDF6',
+  },
+  'connect-day': {
+    bg: '#F0FAF4',
+    surface: '#FFFFFF',
+    accent: '#0B7A54',
+    accent2: '#B04A08',
+    text: '#06281D',
+  },
 };
 
 export const THEMES: Record<Exclude<ThemeId, 'custom-brand'>, Theme> = {
   'midnight-executive': {
     id: 'midnight-executive',
     name: 'Midnight Executive',
-    description: 'Premium dark workspace. Default.',
+    description: 'Premium dark workspace.',
     mode: 'dark',
     colors: buildColors(THEME_SEEDS['midnight-executive'], 'dark'),
   },
   'arctic-professional': {
     id: 'arctic-professional',
     name: 'Arctic Professional',
-    description: 'Clean business workspace. Default light theme.',
+    description: 'Clean business workspace.',
     mode: 'light',
     colors: buildColors(THEME_SEEDS['arctic-professional'], 'light'),
   },
@@ -771,6 +788,21 @@ export const THEMES: Record<Exclude<ThemeId, 'custom-brand'>, Theme> = {
     mode: 'light',
     colors: buildColors(THEME_SEEDS['mono-paper'], 'light'),
   },
+  'connect-night': {
+    id: 'connect-night',
+    name: 'SampConnect Night',
+    description: 'Deep green with mint and gold, the logo after dark.',
+    mode: 'dark',
+    colors: buildColors(THEME_SEEDS['connect-night'], 'dark'),
+  },
+  'connect-day': {
+    id: 'connect-day',
+    name: 'SampConnect Day',
+    description: 'The green and gold of the logo on bright mint. Default.',
+    mode: 'light',
+    // White messages on the mint chat wallpaper.
+    colors: { ...buildColors(THEME_SEEDS['connect-day'], 'light'), bubbleOther: '#FFFFFF' },
+  },
 };
 
 /**
@@ -778,6 +810,7 @@ export const THEMES: Record<Exclude<ThemeId, 'custom-brand'>, Theme> = {
  * mode and the palette are chosen independently. 'brand' is the organization's colours.
  */
 export const PALETTE_IDS = [
+  'connect',
   'sapphire',
   'royal',
   'emerald',
@@ -808,6 +841,7 @@ export const PALETTES: Record<
   PaletteId,
   { name: string; dark: BuiltInThemeId; light: BuiltInThemeId }
 > = {
+  connect: { name: 'SampConnect', dark: 'connect-night', light: 'connect-day' },
   sapphire: { name: 'Sapphire', dark: 'midnight-executive', light: 'arctic-professional' },
   royal: { name: 'Royal', dark: 'royal-graphite', light: 'royal-ivory' },
   emerald: { name: 'Emerald', dark: 'emerald-enterprise', light: 'emerald-mist' },
@@ -834,7 +868,7 @@ export const PALETTES: Record<
 
 /** The built-in theme for a palette in a mode. */
 export function paletteTheme(palette: PaletteId, mode: ColorMode): BuiltInThemeId {
-  return (PALETTES[palette] ?? PALETTES.sapphire)[mode];
+  return (PALETTES[palette] ?? PALETTES.connect)[mode];
 }
 
 /** Which palette and mode a built-in theme belongs to (null for the brand theme). */

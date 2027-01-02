@@ -36,6 +36,15 @@ Network uses warmer, brighter social tones for the same sections.
 - Streaks, Avatar Studio, Brain Arena, Team status, My Applications and the six Business sections
   have their own colours. A section without an identity falls back to the grey of Settings, so give
   every new one its own.
+- Colours come from the logo family: greens, teals, golds, oranges and corals, no dark blue or
+  violet (Kunal, 2027-01-02: friendly chat app, never "a CRM").
+- Opening a section spreads its colour once from the pressed icon, under the content
+  (`spread` in `section-identity.tsx`). Off with reduced motion and with Background effects off.
+- An empty screen shows a small scene: a message bubble with the section's icon, an answer being
+  typed and a heart (`EmptyScene` in `packages/ui` `state-view.tsx`, phone `ui/EmptyState.tsx`).
+  Use `StateView state="empty"`; `SectionFrame` hands it the icon.
+- A chat without a look of its own has the chat wallpaper behind it (`.sc-chat-paper`, phone
+  `lib/chatPaper.ts`). A chat theme or a picture replaces it.
 - Add a section: add it to `SECTION_IDENTITIES` (a palette that differs from the others,
   optional `network` variant, a motion and a scene). The tests check contrast and that no
   two everyday sections share a palette.

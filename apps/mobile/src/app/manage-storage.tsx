@@ -36,14 +36,14 @@ import { withSection } from '../ui/section';
 
 export const KIND_COLOR: Record<StorageKind, string> = {
   photos: '#22c55e',
-  videos: '#8b5cf6',
+  videos: '#bd6236',
   audio: '#f59e0b',
   voice: '#14b8a6',
-  documents: '#3b82f6',
+  documents: '#2b9c6b',
   recordings: '#ef4444',
   status: '#ec4899',
   posts: '#f97316',
-  other: '#94a3b8',
+  other: '#8fa99b',
 };
 const KIND_ICON: Record<StorageKind, keyof typeof Ionicons.glyphMap> = {
   photos: 'image-outline',
@@ -361,7 +361,7 @@ function ManageStorageScreen() {
           accessibilityState={{ selected: bigOnly }}
         >
           <Glass style={[styles.row, bigOnly && { borderColor: c.accent, borderWidth: 1 }]}>
-            <View style={[styles.tile, { backgroundColor: '#8b5cf6' }]}>
+            <View style={[styles.tile, { backgroundColor: '#bd6236' }]}>
               <Ionicons name="film-outline" size={20} color="#fff" />
             </View>
             <View style={{ flex: 1 }}>

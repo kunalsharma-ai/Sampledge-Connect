@@ -17,37 +17,37 @@ export const KIND_META: Record<
   { icon: keyof typeof Ionicons.glyphMap; from: string; to: string }
 > = {
   messages: { icon: 'chatbubble', from: '#10B981', to: '#14B8A6' },
-  groups: { icon: 'people', from: '#14B8A6', to: '#06B6D4' },
+  groups: { icon: 'people', from: '#14B8A6', to: '#FDC943' },
   mentions: { icon: 'at', from: '#F59E0B', to: '#F97316' },
   calls: { icon: 'call', from: '#22C55E', to: '#059669' },
   missed_calls: { icon: 'call-outline', from: '#F43F5E', to: '#EF4444' },
-  connections: { icon: 'person-add', from: '#0EA5E9', to: '#2563EB' },
-  support: { icon: 'headset', from: '#0F6B4F', to: '#0EA5A0' },
-  community_posts: { icon: 'megaphone', from: '#E11D48', to: '#7C3AED' },
-  jobs: { icon: 'briefcase', from: '#2563EB', to: '#14B8A6' },
-  followers: { icon: 'person-add-outline', from: '#6366F1', to: '#0EA5E9' },
+  connections: { icon: 'person-add', from: '#63AB89', to: '#068456' },
+  support: { icon: 'headset', from: '#0F6B4F', to: '#37A574' },
+  community_posts: { icon: 'megaphone', from: '#E11D48', to: '#A74F21' },
+  jobs: { icon: 'briefcase', from: '#068456', to: '#14B8A6' },
+  followers: { icon: 'person-add-outline', from: '#189060', to: '#63AB89' },
   reactions: { icon: 'heart', from: '#EC4899', to: '#F43F5E' },
-  comments: { icon: 'chatbox-ellipses', from: '#8B5CF6', to: '#A855F7' },
-  shares: { icon: 'repeat', from: '#6366F1', to: '#3B82F6' },
-  posts: { icon: 'newspaper', from: '#64748B', to: '#334155' },
+  comments: { icon: 'chatbox-ellipses', from: '#BD6236', to: '#C4693D' },
+  shares: { icon: 'repeat', from: '#189060', to: '#2B9C6B' },
+  posts: { icon: 'newspaper', from: '#0D8658', to: '#044B30' },
   stories: { icon: 'sparkles', from: '#F472B6', to: '#F59E0B' },
-  meetings: { icon: 'calendar', from: '#3B82F6', to: '#6366F1' },
+  meetings: { icon: 'calendar', from: '#2B9C6B', to: '#189060' },
   work: { icon: 'checkbox', from: '#84CC16', to: '#16A34A' },
   celebrations: { icon: 'gift', from: '#FACC15', to: '#F59E0B' },
   reminders: { icon: 'alarm', from: '#FB923C', to: '#F59E0B' },
-  games: { icon: 'game-controller', from: '#D946EF', to: '#7C3AED' },
-  loop: { icon: 'infinite', from: '#0EA5E9', to: '#6366F1' },
-  online: { icon: 'radio', from: '#34D399', to: '#0EA5E9' },
-  publishing: { icon: 'send', from: '#F43F5E', to: '#6366F1' },
+  games: { icon: 'game-controller', from: '#D17549', to: '#A74F21' },
+  loop: { icon: 'infinite', from: '#63AB89', to: '#189060' },
+  online: { icon: 'radio', from: '#34D399', to: '#63AB89' },
+  publishing: { icon: 'send', from: '#F43F5E', to: '#189060' },
   streaks: { icon: 'flame', from: '#F97316', to: '#EF4444' },
   achievements: { icon: 'trophy', from: '#F59E0B', to: '#EAB308' },
-  benefits: { icon: 'gift', from: '#7C3AED', to: '#DB2777' },
+  benefits: { icon: 'gift', from: '#A74F21', to: '#DB2777' },
   benefit_offers: { icon: 'gift', from: '#DB2777', to: '#F59E0B' },
-  communities: { icon: 'people-circle', from: '#0D9488', to: '#2563EB' },
+  communities: { icon: 'people-circle', from: '#0D9488', to: '#068456' },
   announcements: { icon: 'megaphone', from: '#12825C', to: '#0E6B4B' },
   live: { icon: 'radio', from: '#C2185B', to: '#FF7A59' },
-  live_stage: { icon: 'radio', from: '#7A1FA2', to: '#E0245E' },
-  live_events: { icon: 'radio', from: '#4527A0', to: '#C2185B' },
+  live_stage: { icon: 'radio', from: '#893601', to: '#E0245E' },
+  live_events: { icon: 'radio', from: '#075235', to: '#C2185B' },
   security: { icon: 'shield-half', from: '#F59E0B', to: '#DC2626' },
 };
 
@@ -114,11 +114,11 @@ export function PopupCard({
     look.background === 'gradient' ||
     look.background === 'dark' ||
     (look.background === 'light' ? false : undefined);
-  const fg = onColor ? '#fff' : look.background === 'light' ? '#0f172a' : c.text;
+  const fg = onColor ? '#fff' : look.background === 'light' ? '#0b1d16' : c.text;
   const muted = onColor
     ? 'rgba(255,255,255,0.85)'
     : look.background === 'light'
-      ? '#475569'
+      ? '#076340'
       : c.textMuted;
   const s = look.style;
   const compact = s === 'compact' || s === 'minimal';

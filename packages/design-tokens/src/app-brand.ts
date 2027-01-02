@@ -4,26 +4,26 @@
  * sections.ts; these are the colours of the product itself.
  */
 export const APP_BRAND = {
-  /** Royal blue: primary brand colour, buttons and active navigation. */
-  royal: '#2952E3',
-  /** Deeper royal for gradient ends and pressed states. */
-  royalDeep: '#1A35A8',
-  /** Lighter sky blue for highlights on dark backgrounds. */
-  sky: '#5B8CFF',
-  /** Soft violet accent used sparingly in gradients. */
-  violet: '#7C5CFF',
+  /** The logo green: primary brand colour, buttons and active navigation. */
+  royal: '#0B7A54',
+  /** Deeper green for gradient ends and pressed states. */
+  royalDeep: '#07553A',
+  /** Lighter green for highlights on dark backgrounds. */
+  sky: '#22B07D',
+  /** Orange of the logo, used sparingly in gradients. */
+  violet: '#E0701B',
   /** Warm amber spark (the dot in the logo). */
-  spark: '#F5B43C',
+  spark: '#FFCB45',
   white: '#FFFFFF',
-  /** Deep navy for dark splash and dark surfaces behind the brand. */
-  night: '#0A1230',
+  /** Deep green for dark splash and dark surfaces behind the brand. */
+  night: '#06201A',
 } as const;
 
 /** Gradient stops, start to end. */
 export const BRAND_GRADIENTS = {
   /** Logo tile, splash and primary call-to-action. */
   royal: [APP_BRAND.sky, APP_BRAND.royal, APP_BRAND.royalDeep],
-  /** The Create (+) button: bright sky into deep royal blue. */
+  /** The Create (+) button: bright green into deep green. */
   create: [APP_BRAND.sky, APP_BRAND.royal, APP_BRAND.royalDeep],
   /** Hero cover behind profiles and the splash on dark. */
   aurora: [APP_BRAND.royalDeep, APP_BRAND.royal, APP_BRAND.violet],

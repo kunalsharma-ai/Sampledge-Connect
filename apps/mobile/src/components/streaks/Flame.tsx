@@ -97,14 +97,14 @@ export function Flame({
   const ice = mood === 'frozen';
   const grey = mood === 'out';
   const [bottom, middle, top] = grey
-    ? ['#64748b', '#94a3b8', '#cbd5e1']
+    ? ['#0d8658', '#8fa99b', '#c9d8d0']
     : ice
-      ? ['#2563eb', '#0ea5e9', '#bae6fd']
+      ? ['#068456', '#63ab89', '#feda86']
       : ['#f43f5e', '#f97316', '#fbbf24'];
   const [inA, inB] = grey
-    ? ['#94a3b8', '#e2e8f0']
+    ? ['#8fa99b', '#ddece4']
     : ice
-      ? ['#38bdf8', '#f0f9ff']
+      ? ['#fdc943', '#edfcf4']
       : ['#fb923c', '#fef08a'];
   const risk = mood === 'risk';
   const scale = plays

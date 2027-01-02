@@ -30,7 +30,7 @@ export function LinkQr({ url, size = 180 }: { url: string; size?: number }) {
               y={y + quiet}
               width={1.02}
               height={1.02}
-              fill="#111827"
+              fill="#0F1D17"
             />
           ) : null,
         ),
@@ -121,8 +121,8 @@ export function PersonalBookingLink({
   return (
     <Glass style={{ padding: space.md, gap: space.md }}>
       <View style={styles.row}>
-        <View style={[styles.badge, { backgroundColor: alpha('#7C3AED', 0.16) }]}>
-          <Ionicons name="calendar-outline" size={18} color="#8B5CF6" />
+        <View style={[styles.badge, { backgroundColor: alpha('#A74F21', 0.16) }]}>
+          <Ionicons name="calendar-outline" size={18} color="#BD6236" />
         </View>
         <View style={{ flex: 1 }}>
           <Text variant="bodyStrong">My booking link</Text>
@@ -137,7 +137,7 @@ export function PersonalBookingLink({
             void save({ enabled: v }, v ? 'Your link is live.' : 'Link paused.')
           }
           accessibilityLabel="Booking link is live"
-          trackColor={{ true: '#7C3AED' }}
+          trackColor={{ true: '#A74F21' }}
         />
       </View>
 
@@ -189,7 +189,7 @@ export function PersonalBookingLink({
           accessibilityLabel="Edit link"
           style={[styles.link, { backgroundColor: c.surfaceSunken, borderColor: c.border }]}
         >
-          <Text variant="label" style={{ flex: 1, color: '#8B5CF6' }} numberOfLines={1}>
+          <Text variant="label" style={{ flex: 1, color: '#BD6236' }} numberOfLines={1}>
             {p.url.replace(/^https?:\/\//, '')}
           </Text>
           <Ionicons name="create-outline" size={16} color={c.textSubtle} />
@@ -221,7 +221,7 @@ export function PersonalBookingLink({
             accessibilityLabel={label}
             style={[styles.tile, { borderColor: c.border, backgroundColor: c.surfaceSunken }]}
           >
-            <Ionicons name={icon} size={20} color="#8B5CF6" />
+            <Ionicons name={icon} size={20} color="#BD6236" />
             <Text variant="meta">{label}</Text>
           </Pressable>
         ))}
@@ -272,7 +272,7 @@ export function PersonalBookingLink({
                 <Ionicons
                   name={on ? 'checkbox' : 'square-outline'}
                   size={20}
-                  color={on ? '#8B5CF6' : c.textSubtle}
+                  color={on ? '#BD6236' : c.textSubtle}
                 />
                 <Text style={{ flex: 1 }} numberOfLines={1}>
                   {t.title}

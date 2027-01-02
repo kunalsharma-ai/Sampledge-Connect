@@ -26,8 +26,8 @@ export const fmt = (n: number) => nf.format(Math.round(n * 10) / 10);
 
 /** Series colours in a fixed order, checked for colour-blind readers (the web's --sc-viz-*). */
 export const VIZ = {
-  light: ['#6a4ce2', '#008a17', '#ee7fac', '#f2a600', '#00b894', '#f47230'],
-  dark: ['#9887ef', '#0aac23', '#e24d8b', '#d28e05', '#00a888', '#e76624'],
+  light: ['#0d8154', '#008a17', '#ee7fac', '#f2a600', '#00b894', '#f47230'],
+  dark: ['#febd56', '#0aac23', '#e24d8b', '#d28e05', '#00a888', '#e76624'],
 } as const;
 export const useViz = (): readonly string[] => VIZ[useTheme().theme.dark ? 'dark' : 'light'];
 

@@ -21,7 +21,6 @@ import {
   paletteTheme,
   themeToCssVars,
   type BrandThemeInput,
-  type ColorMode,
   type PaletteId,
   type Theme,
   type ThemeId,
@@ -58,9 +57,8 @@ interface ThemeContextValue {
   /**
    * A palette worn for a while over the person's own (occasion themes, only when they asked for
    * it); null puts theirs back. Never saved: `appearance` keeps saying what they chose.
-   * `mode` also replaces light or dark; left out, theirs stays.
    */
-  setGuestPalette: (p: PaletteId | null, mode?: ColorMode) => void;
+  setGuestPalette: (p: PaletteId | null) => void;
   /** Organization brand (white-label). Set by the tenant's branding settings. */
   brand: BrandThemeInput | null;
   setBrand: (brand: BrandThemeInput | null) => void;
@@ -114,11 +112,8 @@ function safeSet(key: string, value: string | null) {
  * Inline this in <head> (before paint) so the persisted theme applies without a flash.
  * Kept tiny and dependency-free on purpose.
  */
-/** Sign-in and sign-up wear the logo's green until this device has a look of its own. */
-const SIGNED_OUT_THEME: ThemeId = 'emerald-mist';
-const SIGNED_OUT_PATHS = /^\/(login|signup|register|forgot-password|reset-password|activate)(\/|$)/;
 const PAIRS = PALETTE_IDS.map((p) => [PALETTES[p].dark, PALETTES[p].light]);
-export const themeInitScript = `(function(){try{var t=localStorage.getItem('${THEME_STORAGE_KEY}');var ok=${JSON.stringify(THEME_IDS)};if(ok.indexOf(t)<0)t=${SIGNED_OUT_PATHS}.test(location.pathname)?'${SIGNED_OUT_THEME}':'${DEFAULT_THEME}';if(localStorage.getItem('${MODE_STORAGE_KEY}')==='system'){var d=matchMedia('(prefers-color-scheme: dark)').matches;var P=${JSON.stringify(PAIRS)};for(var i=0;i<P.length;i++)if(P[i].indexOf(t)>=0)t=P[i][d?0:1];}document.documentElement.setAttribute('data-theme',t);var p=JSON.parse(localStorage.getItem('${PREFS_STORAGE_KEY}')||'{}');var r=document.documentElement;var F=${JSON.stringify(FONT_SCALE)};if(p.fontSize&&F[p.fontSize])r.style.fontSize=(F[p.fontSize]*100)+'%';if(/^[a-z0-9-]+$/.test(p.font||'')&&p.font!=='${DEFAULT_APP_FONT}'){var f=p.font;r.style.setProperty('--sc-app-font','sc-'+f);var l=document.createElement('link');l.id='sc-font-'+f;l.rel='stylesheet';l.href='/fonts/app/'+f+'.css';document.head.appendChild(l);}['density','bubbleStyle','corners','motion','sidebar'].forEach(function(k){if(p[k])r.setAttribute('data-'+k.toLowerCase(),p[k]);});if(p.effects===false)r.setAttribute('data-effects','off');if(p.sectionColors===false)r.setAttribute('data-section-colors','off');}catch(e){}})();`;
+export const themeInitScript = `(function(){try{var t=localStorage.getItem('${THEME_STORAGE_KEY}');var ok=${JSON.stringify(THEME_IDS)};if(ok.indexOf(t)<0)t='${DEFAULT_THEME}';if(localStorage.getItem('${MODE_STORAGE_KEY}')==='system'){var d=matchMedia('(prefers-color-scheme: dark)').matches;var P=${JSON.stringify(PAIRS)};for(var i=0;i<P.length;i++)if(P[i].indexOf(t)>=0)t=P[i][d?0:1];}document.documentElement.setAttribute('data-theme',t);var p=JSON.parse(localStorage.getItem('${PREFS_STORAGE_KEY}')||'{}');var r=document.documentElement;var F=${JSON.stringify(FONT_SCALE)};if(p.fontSize&&F[p.fontSize])r.style.fontSize=(F[p.fontSize]*100)+'%';if(/^[a-z0-9-]+$/.test(p.font||'')&&p.font!=='${DEFAULT_APP_FONT}'){var f=p.font;r.style.setProperty('--sc-app-font','sc-'+f);var l=document.createElement('link');l.id='sc-font-'+f;l.rel='stylesheet';l.href='/fonts/app/'+f+'.css';document.head.appendChild(l);}['density','bubbleStyle','corners','motion','sidebar'].forEach(function(k){if(p[k])r.setAttribute('data-'+k.toLowerCase(),p[k]);});if(p.effects===false)r.setAttribute('data-effects','off');if(p.sectionColors===false)r.setAttribute('data-section-colors','off');}catch(e){}})();`;
 
 function prefersDark(): boolean {
   try {
@@ -221,13 +216,9 @@ export function ThemeProvider({
   // The palette when it isn't one of the built-in ones ('custom' or 'brand').
   const [special, setSpecial] = React.useState<'custom' | null>(null);
   // Light, dark or system for your own colours.
-  const [customMode, setCustomMode] = React.useState<AppearanceModeId>('dark');
+  const [customMode, setCustomMode] = React.useState<AppearanceModeId>('light');
   const [clock, setClock] = React.useState(0);
-  const [guest, setGuest] = React.useState<{ palette: PaletteId; mode?: ColorMode } | null>(null);
-  const setGuestPalette = React.useCallback(
-    (palette: PaletteId | null, mode?: ColorMode) => setGuest(palette ? { palette, mode } : null),
-    [],
-  );
+  const [guest, setGuestPalette] = React.useState<PaletteId | null>(null);
   const [contrast, setContrast] = React.useState(false);
   const first = React.useRef(true);
 
@@ -285,7 +276,7 @@ export function ThemeProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [themeId, brand, special, prefs.custom, prefs.schedule, customMode, clock]);
   const theme = React.useMemo(
-    () => (guest ? getTheme(paletteTheme(guest.palette, guest.mode ?? own.mode)) : own),
+    () => (guest ? getTheme(paletteTheme(guest, own.mode)) : own),
     [guest, own],
   );
 

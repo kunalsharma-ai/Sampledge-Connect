@@ -25,7 +25,7 @@ import { Button } from '../Button';
 import { Text } from '../Text';
 import { Panel, PillRow, RingPhoto, ago, openAchiever } from './SphereBits';
 
-const NIGHT = '#1e1b4b';
+const NIGHT = '#002d1e';
 const cardColors = (color: string): [string, string] => [mix(NIGHT, color, 0.45), NIGHT];
 
 /** StreakSphere on the phone: the same feed, rules and reactions as on the web. */
@@ -186,9 +186,9 @@ export function SphereTab({
 
 const TINT: Record<SphereHighlights['highlights'][number]['id'], [string, string]> = {
   streak: ['#c2410c', '#be123c'],
-  consistent: ['#047857', '#0f766e'],
-  badges: ['#6d28d9', '#a21caf'],
-  trending: ['#1d4ed8', '#6d28d9'],
+  consistent: ['#047857', '#05784e'],
+  badges: ['#97400d', '#a04819'],
+  trending: ['#017149', '#97400d'],
 };
 
 function Highlights({ data }: { data: SphereHighlights }) {

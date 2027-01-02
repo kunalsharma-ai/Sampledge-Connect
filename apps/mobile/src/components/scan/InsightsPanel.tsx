@@ -28,15 +28,15 @@ const KPIS: {
   icon: keyof typeof Ionicons.glyphMap;
   color: string;
 }[] = [
-  { key: 'scans', label: 'QR scans', icon: 'scan-outline', color: '#5B8CFF' },
-  { key: 'linkVisits', label: 'Link visits', icon: 'link-outline', color: '#8B5CF6' },
+  { key: 'scans', label: 'QR scans', icon: 'scan-outline', color: '#3BA877' },
+  { key: 'linkVisits', label: 'Link visits', icon: 'link-outline', color: '#BD6236' },
   {
     key: 'uniqueVisitors',
     label: 'Unique visitors',
     icon: 'finger-print-outline',
     color: '#10B981',
   },
-  { key: 'visits', label: 'Profile views', icon: 'eye-outline', color: '#3B82F6' },
+  { key: 'visits', label: 'Profile views', icon: 'eye-outline', color: '#2B9C6B' },
   { key: 'shares', label: 'Shares', icon: 'share-social-outline', color: '#EC4899' },
   { key: 'contactsSaved', label: 'Contacts saved', icon: 'person-add-outline', color: '#F59E0B' },
 ];
@@ -125,8 +125,8 @@ export function InsightsPanel() {
       <Glass style={{ padding: space.lg, gap: space.md }}>
         <Text variant="heading">{range === '12m' ? 'Monthly engagement' : 'Daily engagement'}</Text>
         <View style={{ flexDirection: 'row', gap: space.md }}>
-          <Legend color="#5B8CFF" label="Scans" />
-          <Legend color="#8B5CF6" label="Link visits" />
+          <Legend color="#3BA877" label="Scans" />
+          <Legend color="#BD6236" label="Link visits" />
         </View>
         <View
           style={styles.chart}
@@ -146,8 +146,8 @@ export function InsightsPanel() {
                     backgroundColor: total ? undefined : alpha(c.text, 0.1),
                   }}
                 >
-                  <View style={{ flex: d.link, backgroundColor: '#8B5CF6' }} />
-                  <View style={{ flex: d.scans, backgroundColor: '#5B8CFF' }} />
+                  <View style={{ flex: d.link, backgroundColor: '#BD6236' }} />
+                  <View style={{ flex: d.scans, backgroundColor: '#3BA877' }} />
                 </View>
               </View>
             );
@@ -285,7 +285,7 @@ function Bars({
               <View
                 style={[
                   styles.fill,
-                  { width: `${(r.count / max) * 100}%`, backgroundColor: '#6E7CFF' },
+                  { width: `${(r.count / max) * 100}%`, backgroundColor: '#33A271' },
                 ]}
               />
             </View>

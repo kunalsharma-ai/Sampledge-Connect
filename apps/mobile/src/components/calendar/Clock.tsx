@@ -31,10 +31,10 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { Text } from '../Text';
 
 const SKY = {
-  morning: ['#B45309', '#DB2777', '#6D28D9'],
-  afternoon: ['#1D4ED8', '#0E7490', '#0F766E'],
-  evening: ['#6D28D9', '#BE185D', '#C2410C'],
-  night: ['#0F172A', '#312E81', '#5B21B6'],
+  morning: ['#B45309', '#DB2777', '#97400D'],
+  afternoon: ['#017149', '#0C7B50', '#05784E'],
+  evening: ['#97400D', '#BE185D', '#C2410C'],
+  night: ['#0B1D16', '#1D4737', '#7F3304'],
 } as const;
 export const skyOf = (
   part: ZoneClock['part'],
@@ -384,7 +384,7 @@ export function ClockDashboard({
     >
       <Animated.View style={[styles.orb, orb]} aria-hidden>
         <LinearGradient
-          colors={night ? ['#FFFFFF', '#A5B4FC'] : ['#FFFBEB', '#FBBF24']}
+          colors={night ? ['#FFFFFF', '#82CBA7'] : ['#FFFBEB', '#FBBF24']}
           style={StyleSheet.absoluteFill}
         />
       </Animated.View>
@@ -427,7 +427,7 @@ export function ClockDashboard({
             >
               <Text
                 variant="label"
-                style={{ color: prefs.clock.style === s.id ? '#111827' : '#fff' }}
+                style={{ color: prefs.clock.style === s.id ? '#0F1D17' : '#fff' }}
               >
                 {s.label}
               </Text>
@@ -586,7 +586,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#111827',
+    backgroundColor: '#0F1D17',
   },
   flipText: { color: '#fff', fontWeight: weights.bold, fontSize: 40, lineHeight: 48 },
   flipLine: {

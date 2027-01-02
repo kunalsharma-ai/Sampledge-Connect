@@ -218,7 +218,7 @@ function Hero({
   const pct = x && x.nextLevel ? (x.total - x.levelStart) / (x.nextLevel - x.levelStart) : 1;
   return (
     <LinearGradient
-      colors={['#f97316', '#ec4899', '#7c3aed']}
+      colors={['#f97316', '#ec4899', '#a74f21']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={styles.hero}
@@ -432,18 +432,18 @@ function Today({ data, reload }: { data: StreaksOverview; reload: () => Promise<
 const STATUS: Record<StreakView['status'], [string, string]> = {
   done: ['✓ Done today', '#10b981'],
   at_risk: ['⏳ Ends tonight', '#f59e0b'],
-  frozen: ['❄️ Freeze will cover it', '#0ea5e9'],
-  paused: ['⏸️ Paused', '#94a3b8'],
-  protected: ['🛡️ Protected day', '#818cf8'],
-  lost: ['↺ Ended', '#94a3b8'],
-  none: ['Not started', '#94a3b8'],
+  frozen: ['❄️ Freeze will cover it', '#63ab89'],
+  paused: ['⏸️ Paused', '#8fa99b'],
+  protected: ['🛡️ Protected day', '#61aa87'],
+  lost: ['↺ Ended', '#8fa99b'],
+  none: ['Not started', '#8fa99b'],
 };
 const DOT = {
   done: '#f97316',
-  frozen: '#38bdf8',
-  paused: '#64748b',
+  frozen: '#fdc943',
+  paused: '#0d8658',
   recovered: '#10b981',
-  protected: '#a5b4fc',
+  protected: '#82cba7',
   missed: 'rgba(148,163,184,.25)',
   today: 'transparent',
 };

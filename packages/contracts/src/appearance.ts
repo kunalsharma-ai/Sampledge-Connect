@@ -15,6 +15,7 @@ import { LaunchGreetingPrefsSchema, SeasonPrefsSchema } from './seasons.js';
  * Palette ids match `PALETTE_IDS` in @sampledge/design-tokens (plus 'brand').
  */
 export const APPEARANCE_PALETTES = [
+  'connect',
   'sapphire',
   'royal',
   'emerald',
@@ -153,7 +154,7 @@ export type AppearanceInput = z.input<typeof AppearanceSchema>;
 export const AppearancePatchSchema = AppearanceSchema.partial().strict();
 export type AppearancePatch = z.infer<typeof AppearancePatchSchema>;
 
-export const DEFAULT_APPEARANCE: Appearance = { palette: 'sapphire', mode: 'dark' };
+export const DEFAULT_APPEARANCE: Appearance = { palette: 'connect', mode: 'light' };
 
 /** Defaults for the optional fields, for display. */
 export const APPEARANCE_DEFAULTS = {
@@ -215,10 +216,10 @@ export const APPEARANCE_PRESETS = [
   {
     id: 'original',
     name: 'SampConnect Original',
-    description: 'The signature blue, crisp and calm.',
-    palette: 'sapphire',
-    mode: 'dark',
-    bubbleStyle: 'classic',
+    description: 'The green and gold of the logo, bright and friendly.',
+    palette: 'connect',
+    mode: 'light',
+    bubbleStyle: 'rounded',
   },
   {
     id: 'ocean-blue',
@@ -384,6 +385,7 @@ export type AppearancePreset = (typeof APPEARANCE_PRESETS)[number];
 
 /** The colour themes offered on the sign-in screens (Kunal's list), in order. */
 export const SIGN_IN_PRESET_IDS = [
+  'original',
   'royal-blue-white',
   'midnight-electric',
   'purple-violet',

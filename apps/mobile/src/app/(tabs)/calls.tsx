@@ -464,10 +464,10 @@ function Calls() {
                         accessibilityLabel={`Video call ${titleOf(e)}`}
                         style={[
                           styles.callBtn,
-                          { backgroundColor: alpha('#8B5CF6', 0.16), opacity: canCall ? 1 : 0.4 },
+                          { backgroundColor: alpha('#BD6236', 0.16), opacity: canCall ? 1 : 0.4 },
                         ]}
                       >
-                        <Ionicons name="videocam" size={18} color="#8B5CF6" />
+                        <Ionicons name="videocam" size={18} color="#BD6236" />
                       </Pressable>
                     ) : null}
                   </View>
