@@ -50,7 +50,7 @@ export function TeamPulse({ onOpen }: { onOpen(): void }) {
         className="pointer-events-none absolute -right-10 -top-14 size-40 rounded-full bg-emerald-400/15 blur-2xl"
       />
       <span className="relative flex items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-emerald-500 to-sky-500 text-white shadow">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white shadow">
           <Radar className="size-5" aria-hidden />
         </span>
         <span className="min-w-0 flex-1">

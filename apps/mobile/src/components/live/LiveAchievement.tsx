@@ -77,7 +77,7 @@ function cardSvg(
     { length: 18 },
     (_, i) => `<path d="M0 0L-95 -1100L95 -1100Z" transform="rotate(${i * 20})"/>`,
   ).join('');
-  const colours = ['#FFFFFF', '#FFD166', '#7CF5C8', '#8EC5FF', '#FF9EC4'];
+  const colours = ['#FFFFFF', '#FFD166', '#7CF5C8', '#89D3AE', '#FF9EC4'];
   const confetti = Array.from({ length: 46 }, (_, i) => {
     const x = (i * 379 + i * i * 53) % W;
     const y = 130 + ((i * 211 + i * i * 37) % 600);

@@ -40,15 +40,15 @@ export type IconName = keyof typeof Ionicons.glyphMap;
 
 /** The same looks as the web (components/live/live-ui.tsx). White reads on every stop. */
 export const CATEGORY_LOOK: Record<LiveCategory, [string, string]> = {
-  social: ['#7A1FA2', '#E0245E'],
+  social: ['#893601', '#E0245E'],
   entertainment: ['#C2185B', '#FF8A5C'],
-  educational: ['#1565C0', '#26A69A'],
-  business: ['#0F3D5E', '#3F72AF'],
-  gaming: ['#4527A0', '#00ACC1'],
+  educational: ['#07794F', '#38A775'],
+  business: ['#1C4334', '#058356'],
+  gaming: ['#075235', '#FDC943'],
   events: ['#B23A00', '#F9A825'],
   discussion: ['#2E5E3E', '#7CB342'],
   interview: ['#8E3B46', '#E07A5F'],
-  webinar: ['#1A237E', '#5C6BC0'],
+  webinar: ['#123D2D', '#008858'],
 };
 export const AUDIENCE_ICON: Record<LiveAudience, IconName> = {
   public: 'globe-outline',
@@ -144,7 +144,7 @@ export function StageButton({ icon, label, caption, count, onPress, off, danger 
         pressed && { opacity: 0.7 },
       ]}
     >
-      <Ionicons name={icon} size={21} color={off ? '#0b1220' : '#fff'} />
+      <Ionicons name={icon} size={21} color={off ? '#0a1711' : '#fff'} />
       {count ? (
         <View style={styles.count}>
           <Text style={styles.countText}>{count > 99 ? '99+' : count}</Text>
@@ -211,9 +211,9 @@ export function StagePill({
         (pressed || disabled) && { opacity: 0.6 },
       ]}
     >
-      {icon ? <Ionicons name={icon} size={15} color={main ? '#0b1220' : '#fff'} /> : null}
+      {icon ? <Ionicons name={icon} size={15} color={main ? '#0a1711' : '#fff'} /> : null}
       {title ? (
-        <Text variant="label" style={{ color: main ? '#0b1220' : '#fff' }}>
+        <Text variant="label" style={{ color: main ? '#0a1711' : '#fff' }}>
           {title}
         </Text>
       ) : null}

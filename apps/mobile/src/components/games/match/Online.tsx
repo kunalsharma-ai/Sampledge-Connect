@@ -240,7 +240,7 @@ export function ChallengeCard({
   );
   return (
     <LinearGradient
-      colors={['#05784E', '#A74F21', '#DB2777']}
+      colors={['#05784E', '#0B7A54', '#B45309']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={styles.duel}

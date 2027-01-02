@@ -37,6 +37,7 @@ import { PointsNote } from '../rewards/policy';
 import { GrowthDialog } from './growth-dialog';
 import { BOARD_LOOK, Counting, Face, Row, Stage, hasPoints, nameOfRow, scoreText } from './kit';
 import { PERIOD_WORD, rankLine } from './rank-card';
+import { HeroLife } from '@/components/section/hero-life';
 
 const PERIOD: Record<RankingPeriod, string> = {
   day: 'Today',
@@ -94,11 +95,8 @@ export function RankingsScreen({
           className="relative overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:p-7"
           style={{ backgroundImage: BOARD_LOOK[shown ?? 'overall'] }}
         >
-          <span aria-hidden className="absolute -end-10 -top-16 size-52 rounded-full bg-white/10" />
-          <span
-            aria-hidden
-            className="absolute -bottom-20 end-44 size-44 rounded-full bg-white/10"
-          />
+          <HeroLife />
+
           <div className="relative flex flex-wrap items-center gap-4">
             <Trophy
               aria-hidden

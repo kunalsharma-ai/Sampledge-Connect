@@ -287,7 +287,7 @@ function Stage({
     <section
       aria-label={label}
       style={{ '--panel': sideWidth } as React.CSSProperties}
-      className="fixed inset-0 z-[45] flex h-dvh flex-col bg-[#05070d] text-white"
+      className="fixed inset-0 z-[45] flex h-dvh flex-col bg-[#050a08] text-white"
       data-testid="live-stage"
     >
       <div className="absolute inset-0 min-w-0 lg:end-[var(--panel)]">
@@ -307,7 +307,7 @@ function Stage({
           aria-label="Comments and more"
           data-theme="midnight-executive"
           className={cn(
-            'pointer-events-none relative mt-auto flex h-[48dvh] flex-col gap-2.5 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-3 pb-1 text-text sm:px-4 lg:absolute lg:inset-y-0 lg:end-0 lg:mt-0 lg:h-full lg:w-[var(--panel)] lg:border-s lg:border-white/10 lg:bg-[#0b1020] lg:bg-none lg:p-4 [&>*]:pointer-events-auto',
+            'pointer-events-none relative mt-auto flex h-[48dvh] flex-col gap-2.5 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-3 pb-1 text-text sm:px-4 lg:absolute lg:inset-y-0 lg:end-0 lg:mt-0 lg:h-full lg:w-[var(--panel)] lg:border-s lg:border-white/10 lg:bg-[#071610] lg:bg-none lg:p-4 [&>*]:pointer-events-auto',
             !sideOpen && 'lg:hidden',
           )}
         >
@@ -316,7 +316,7 @@ function Stage({
         </aside>
       ) : null}
       {dock ? (
-        <div className="relative z-[9] flex shrink-0 justify-center bg-black/90 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 lg:absolute lg:bottom-0 lg:end-[var(--panel)] lg:start-0 lg:bg-[#05070d] lg:pb-3 lg:pt-2.5">
+        <div className="relative z-[9] flex shrink-0 justify-center bg-black/90 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 lg:absolute lg:bottom-0 lg:end-[var(--panel)] lg:start-0 lg:bg-[#050a08] lg:pb-3 lg:pt-2.5">
           {dock}
         </div>
       ) : null}
@@ -361,7 +361,7 @@ function Dock({ children, more }: { children: React.ReactNode; more: (MenuItem |
       </StageButton>
       {open ? (
         <div
-          className="sc-live-in absolute bottom-full end-0 z-20 mb-3 grid max-h-[60dvh] w-[min(360px,calc(100vw-1.5rem))] grid-cols-3 gap-1 overflow-y-auto rounded-2xl border border-white/15 bg-[#141b30] p-2 shadow-2xl"
+          className="sc-live-in absolute bottom-full end-0 z-20 mb-3 grid max-h-[60dvh] w-[min(360px,calc(100vw-1.5rem))] grid-cols-3 gap-1 overflow-y-auto rounded-2xl border border-white/15 bg-[#0f221a] p-2 shadow-2xl"
           role="menu"
           aria-label="More controls"
           data-testid="live-more-menu"
@@ -522,7 +522,7 @@ function Closed({
   };
   return (
     <div className="flex flex-col items-center gap-3" data-testid="live-door">
-      <span className="relative rounded-full bg-gradient-to-br from-[#FF8A5C] via-[#E0245E] to-[#7A1FA2] p-1">
+      <span className="relative rounded-full bg-gradient-to-br from-[#FF8A5C] via-[#E0245E] to-[#893601] p-1">
         <span className="sc-live-ring absolute inset-0 rounded-full border-2 border-[#E0245E]" />
         <Avatar
           name={data.host.displayName}
@@ -592,7 +592,7 @@ function HostLine({ live, children }: { live: LiveView; children?: React.ReactNo
         className="flex min-w-0 max-w-[calc(100%-9.5rem)] items-center gap-2 rounded-full bg-black/45 py-1 pe-3.5 ps-1 text-start ring-1 ring-white/10 backdrop-blur-sm focus-visible:outline-2 focus-visible:outline-white sm:max-w-80"
         aria-label={`Open ${live.host.displayName}'s profile`}
       >
-        <span className="rounded-full bg-gradient-to-br from-[#FF8A5C] via-[#E0245E] to-[#7A1FA2] p-0.5">
+        <span className="rounded-full bg-gradient-to-br from-[#FF8A5C] via-[#E0245E] to-[#893601] p-0.5">
           <Avatar
             name={live.host.displayName}
             who={live.host.userId}
@@ -970,7 +970,7 @@ export function WatchStage({
             </StageButton>
           </div>
         }
-        picture={<div className="absolute inset-0 bg-gradient-to-br from-[#2a0f3d] to-[#05070d]" />}
+        picture={<div className="absolute inset-0 bg-gradient-to-br from-[#00271a] to-[#050a08]" />}
         floating={null}
         notice={
           <Center>
@@ -1039,7 +1039,7 @@ export function WatchStage({
         </HostLine>
       }
       picture={
-        <div ref={frame} className="absolute inset-0 bg-[#05070d]">
+        <div ref={frame} className="absolute inset-0 bg-[#050a08]">
           {cover && tv.state !== 'on' && !guest ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={cover} alt="" className="size-full object-cover opacity-70" />
@@ -1594,7 +1594,7 @@ export function HostStage({ liveId }: { liveId: string }) {
         </HostLine>
       }
       picture={
-        <div className="absolute inset-0 bg-[#05070d]">
+        <div className="absolute inset-0 bg-[#050a08]">
           <LiveGrid
             live={live}
             tracks={host.tracks}

@@ -88,7 +88,7 @@ const ICON: Record<ProfilePartId, LucideIcon> = {
 };
 const TONE: Record<ProfilePartId, string> = {
   work: '#0f766e',
-  social: '#db2777',
+  social: '#e0562f',
   spare: '#d97706',
 };
 

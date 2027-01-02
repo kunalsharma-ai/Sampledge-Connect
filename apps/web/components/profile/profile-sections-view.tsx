@@ -46,14 +46,14 @@ const host = (u: string) => {
 
 /** Gradient per section, so each card has its own colour (LinkedIn meets Instagram). */
 const TONES = {
-  work: 'from-sky-500 to-indigo-600',
-  education: 'from-violet-500 to-fuchsia-600',
+  work: 'from-teal-500 to-green-600',
+  education: 'from-orange-500 to-rose-600',
   award: 'from-amber-400 to-orange-600',
-  featured: 'from-pink-500 to-rose-600',
-  links: 'from-cyan-500 to-blue-600',
+  featured: 'from-rose-500 to-rose-600',
+  links: 'from-lime-500 to-emerald-600',
   skills: 'from-emerald-500 to-teal-600',
-  languages: 'from-orange-400 to-pink-600',
-  interests: 'from-rose-500 to-fuchsia-600',
+  languages: 'from-orange-400 to-rose-600',
+  interests: 'from-rose-500 to-rose-600',
   personal: 'from-slate-500 to-slate-700',
 } as const;
 type Tone = keyof typeof TONES;
@@ -166,7 +166,7 @@ export function ProfileSectionsMain({ p }: { p: RichProfile }) {
                 ) : null}
                 <span
                   aria-hidden
-                  className={`grid size-11 shrink-0 place-items-center rounded-2xl text-label font-bold text-white shadow-md ${e.end ? 'bg-gradient-to-br from-slate-400 to-slate-600' : 'bg-gradient-to-br from-sky-500 to-indigo-600'}`}
+                  className={`grid size-11 shrink-0 place-items-center rounded-2xl text-label font-bold text-white shadow-md ${e.end ? 'bg-gradient-to-br from-slate-400 to-slate-600' : 'bg-gradient-to-br from-teal-500 to-green-600'}`}
                 >
                   {(e.company || e.title).trim().charAt(0).toUpperCase()}
                 </span>
@@ -220,7 +220,7 @@ export function ProfileSectionsMain({ p }: { p: RichProfile }) {
               <li key={e.id} className="flex gap-3">
                 <span
                   aria-hidden
-                  className="grid size-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white shadow-md"
+                  className="grid size-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-orange-500 to-rose-600 text-white shadow-md"
                 >
                   <GraduationCap className="size-5" />
                 </span>
@@ -394,7 +394,7 @@ export function ProfileSectionsSide({ p }: { p: RichProfile }) {
                     </span>
                     <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-surface-sunken">
                       <motion.span
-                        className="block h-full rounded-full bg-gradient-to-r from-orange-400 to-pink-600"
+                        className="block h-full rounded-full bg-gradient-to-r from-orange-400 to-rose-600"
                         initial={{ width: 0 }}
                         whileInView={{ width: `${level * 100}%` }}
                         viewport={{ once: true }}

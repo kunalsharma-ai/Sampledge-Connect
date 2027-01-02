@@ -17,8 +17,8 @@ import { Pulse, WarnShield } from '../safety/art';
 import { Fact, SafetyButton, safetyStyles as ss } from '../safety/bits';
 
 type Tone = 'red' | 'amber' | 'blue';
-const HUE: Record<Tone, string> = { red: '#ff4858', amber: '#ffb02e', blue: '#60a5fa' };
-const BACK: Record<Tone, string> = { red: '#240b13', amber: '#21180c', blue: '#0b1728' };
+const HUE: Record<Tone, string> = { red: '#ff4858', amber: '#ffb02e', blue: '#6cb491' };
+const BACK: Record<Tone, string> = { red: '#240b13', amber: '#21180c', blue: '#0b1c15' };
 const toneOf = (level: string): Tone =>
   level === 'critical' || level === 'high'
     ? 'red'
@@ -387,7 +387,7 @@ const styles = StyleSheet.create({
   content: { padding: 24, paddingBottom: 10, gap: 12, alignItems: 'center' },
   actions: { paddingHorizontal: 24, paddingBottom: 20, gap: 4 },
   middle: { textAlign: 'center' },
-  soft: { color: '#d8dfea' },
+  soft: { color: '#d5e2db' },
   item: {
     alignSelf: 'stretch',
     borderRadius: 14,

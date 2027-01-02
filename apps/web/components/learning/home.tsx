@@ -195,7 +195,7 @@ function Earth(p: HomeProps & { solar: boolean }) {
       aria-labelledby="learn-hub-title"
       data-testid="learn-world"
       // The search list may hang over the edge, so only the picture is clipped.
-      className="relative isolate flex min-h-[36rem] flex-col rounded-3xl bg-[#030817] text-white lg:min-h-[36rem] lg:flex-row"
+      className="relative isolate flex min-h-[36rem] flex-col rounded-3xl bg-[#020D08] text-white lg:min-h-[36rem] lg:flex-row"
       style={paletteVars('ocean')}
     >
       <span aria-hidden className="absolute inset-0 -z-10 overflow-hidden rounded-3xl">
@@ -220,7 +220,7 @@ function Earth(p: HomeProps & { solar: boolean }) {
               size="lg"
               onClick={() => p.onCategory('solar')}
               data-testid="learn-solar-open"
-              className="bg-[#6d4be0] text-white hover:bg-[#5b3cc4]"
+              className="bg-[#0d8054] text-white hover:bg-[#056d46]"
             >
               <Orbit aria-hidden /> Solar System Explorer
             </Button>
@@ -230,7 +230,7 @@ function Earth(p: HomeProps & { solar: boolean }) {
             size="lg"
             onClick={p.onEarth}
             data-testid="learn-earth-open"
-            className="bg-[#0f766e] text-white hover:bg-[#115e59]"
+            className="bg-[#05784e] text-white hover:bg-[#02603d]"
           >
             <Earth3d aria-hidden /> Earth Explorer
           </Button>
@@ -239,7 +239,7 @@ function Earth(p: HomeProps & { solar: boolean }) {
             size="lg"
             onClick={() => p.onGlobe(null)}
             data-testid="learn-explore"
-            className="bg-white text-[#0a1a4f] hover:bg-sky-100"
+            className="bg-white text-[#01291c] hover:bg-teal-100"
           >
             <Globe aria-hidden /> World Explorer
           </Button>
@@ -399,7 +399,7 @@ function LivingGlobe(p: HomeProps) {
       <section
         aria-labelledby="learn-world"
         data-testid="learn-world"
-        className="relative isolate flex flex-col overflow-hidden rounded-3xl bg-[#030817] text-white lg:min-h-[26rem] lg:flex-row"
+        className="relative isolate flex flex-col overflow-hidden rounded-3xl bg-[#020D08] text-white lg:min-h-[26rem] lg:flex-row"
         style={paletteVars('ocean')}
       >
         <Backdrop kind="stars" />
@@ -412,7 +412,7 @@ function LivingGlobe(p: HomeProps) {
             anywhere.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button size="lg" onClick={() => p.onGlobe(null)} className="bg-white text-[#0a1a4f] hover:bg-sky-100">
+            <Button size="lg" onClick={() => p.onGlobe(null)} className="bg-white text-[#01291c] hover:bg-teal-100">
               <Globe aria-hidden /> Open World Explorer
             </Button>
             <Button size="lg" variant="ghost" onClick={p.onSurprise} className="border border-white/30 text-white hover:bg-white/15 hover:text-white">

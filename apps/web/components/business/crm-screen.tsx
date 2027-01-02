@@ -64,6 +64,7 @@ import { ContactTickets } from './ticket-parts';
 import { ContactOrders } from './shop-parts';
 import { CrmReports, DuplicatesDialog, LostDialog } from './crm-reports';
 import { avatarUrl } from '@/components/workspace/helpers';
+import { StatBand } from '@/components/section/stat-band';
 
 type Tab = 'pipeline' | 'contacts' | 'companies' | 'follow-ups' | 'reports';
 
@@ -392,11 +393,17 @@ function PipelineBoard({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-3 px-4 pt-4 md:px-6">
-        <Stat label="Open pipeline" value={totals(view.openTotal)} />
-        <Stat label="Won this month" value={totals(view.wonThisMonth)} tone="success" />
-        <Stat
-          label="Open deals"
-          value={String(view.deals.filter((d) => d.status === 'open').length)}
+        <StatBand
+          className="w-full"
+          stats={[
+            { icon: Columns3, label: 'Open pipeline', value: totals(view.openTotal) },
+            { icon: Check, label: 'Won this month', value: totals(view.wonThisMonth) },
+            {
+              icon: Handshake,
+              label: 'Open deals',
+              value: String(view.deals.filter((d) => d.status === 'open').length),
+            },
+          ]}
         />
         <div className="flex-1" />
         <label className="flex items-center gap-2 text-label text-text-muted">
@@ -519,17 +526,6 @@ function PipelineBoard({
           onSaved={() => (setEditStages(false), onChanged())}
         />
       ) : null}
-    </div>
-  );
-}
-
-function Stat({ label, value, tone }: { label: string; value: string; tone?: 'success' }) {
-  return (
-    <div className="rounded-xl border border-border bg-surface px-4 py-2.5 shadow-sm">
-      <p className="text-meta text-text-subtle">{label}</p>
-      <p className={cn('font-display text-h3', tone === 'success' ? 'text-success' : 'text-text')}>
-        {value}
-      </p>
     </div>
   );
 }

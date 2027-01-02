@@ -10,7 +10,7 @@ import { CountUp, FlameBadge, canRestore, restoreText } from './flame';
 import { effectColors } from './locker';
 import { Emblem } from '../ranks/emblem';
 
-const CONFETTI = ['#f97316', '#ec4899', '#a855f7', '#fbbf24', '#10b981', '#38bdf8'];
+const CONFETTI = ['#f97316', '#ec4899', '#c4693d', '#fbbf24', '#10b981', '#fdc943'];
 
 /** Moments worth a full screen; the rest is a small card that leaves by itself. */
 const BIG: readonly StreakCelebration['kind'][] = [
@@ -166,8 +166,8 @@ export function MomentDialog({
           className="relative flex flex-col items-center px-6 pb-6 pt-10 text-center text-white"
           style={{
             background: ended
-              ? 'linear-gradient(165deg, #334155, #0f172a)'
-              : `linear-gradient(160deg, ${item.color}, #7c3aed)`,
+              ? 'linear-gradient(165deg, #33493F, #0b1d16)'
+              : `linear-gradient(160deg, ${item.color}, #a74f21)`,
           }}
           data-testid={ended ? 'streak-broken' : 'streak-celebration'}
         >
@@ -205,7 +205,7 @@ export function MomentDialog({
                   </Button>
                 ) : null}
                 <Button
-                  className="bg-white text-[#0f172a] hover:bg-white/90"
+                  className="bg-white text-[#0b1d16] hover:bg-white/90"
                   onClick={() => {
                     close();
                     onOpen?.();
@@ -216,7 +216,7 @@ export function MomentDialog({
               </div>
             </>
           ) : (
-            <Button className="mt-5 bg-white text-[#7c3aed] hover:bg-white/90" onClick={close}>
+            <Button className="mt-5 bg-white text-[#a74f21] hover:bg-white/90" onClick={close}>
               {item.kind === 'rank_games' || item.kind === 'rank_brain'
                 ? 'Great'
                 : 'Keep it going 🔥'}
@@ -254,7 +254,7 @@ function MomentCard({
       onMouseEnter={() => setHold(true)}
       onMouseLeave={() => setHold(false)}
       className="sc-moment-in fixed bottom-36 left-1/2 z-[55] -ml-[min(190px,calc(50vw-1rem))] flex w-[min(380px,calc(100vw-2rem))] items-center gap-3 rounded-2xl p-3 pr-9 text-white shadow-2xl md:bottom-6"
-      style={{ background: `linear-gradient(120deg, ${item.color}, #7c3aed)` }}
+      style={{ background: `linear-gradient(120deg, ${item.color}, #a74f21)` }}
       data-testid="streak-moment"
     >
       <MomentArt item={item} size={56} />

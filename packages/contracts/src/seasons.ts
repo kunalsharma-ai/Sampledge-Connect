@@ -73,7 +73,7 @@ export const SEASONS: SeasonDef[] = [
     line: 'Here’s to fresh starts and good company.',
     day: 'new-year',
     effect: 'fireworks',
-    colors: ['#F5B83D', '#7C3AED', '#38BDF8'],
+    colors: ['#F5B83D', '#12A37A', '#F4774F'],
     palette: 'gold',
   },
   {

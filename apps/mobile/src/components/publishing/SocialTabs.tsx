@@ -55,8 +55,8 @@ import { useTheme } from '../../theme/ThemeProvider';
 export const POST_STATUS: Record<SocialPostStatus, { label: string; tone: string }> = {
   draft: { label: 'Draft', tone: '#64748B' },
   review: { label: 'Waiting for approval', tone: '#D97706' },
-  scheduled: { label: 'Scheduled', tone: '#7C3AED' },
-  publishing: { label: 'Publishing', tone: '#2563EB' },
+  scheduled: { label: 'Scheduled', tone: '#B45309' },
+  publishing: { label: 'Publishing', tone: '#068456' },
   published: { label: 'Published', tone: '#16A34A' },
   partial: { label: 'Some failed', tone: '#D97706' },
   failed: { label: 'Failed', tone: '#DC2626' },
@@ -65,10 +65,10 @@ export const POST_STATUS: Record<SocialPostStatus, { label: string; tone: string
 };
 const DELIVERY_TONE: Record<SocialDeliveryStatus, string> = {
   draft: '#64748B',
-  scheduled: '#7C3AED',
-  queued: '#2563EB',
-  publishing: '#2563EB',
-  processing: '#2563EB',
+  scheduled: '#B45309',
+  queued: '#068456',
+  publishing: '#068456',
+  processing: '#068456',
   published: '#16A34A',
   failed: '#DC2626',
   needs_action: '#D97706',
@@ -643,7 +643,7 @@ export function Accounts({
           sup.tone === 'success'
             ? '#16A34A'
             : sup.tone === 'info'
-              ? '#2563EB'
+              ? '#068456'
               : sup.tone === 'warning'
                 ? '#D97706'
                 : '#64748B';

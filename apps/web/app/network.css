@@ -24,10 +24,10 @@
   background: var(--sc-color-surface);
 }
 [data-look='split'] .net-stage {
-  background: linear-gradient(140deg, #e3f6f3, #eef2ff);
+  background: linear-gradient(140deg, #e2f7ec, #e5f8ee);
 }
 [data-look='classic'] .net-stage {
-  background: linear-gradient(180deg, #e9eefd, #f6f3fe);
+  background: linear-gradient(180deg, #dff4e9, #fdf4e1);
 }
 [data-look='deck'] .net-stage {
   background: linear-gradient(180deg, #fff7f1, #fdf1f4);
@@ -42,10 +42,10 @@
   background: linear-gradient(150deg, #e7f7ef, #fdf3df);
 }
 [data-look='bubbles'] .net-stage {
-  background: linear-gradient(160deg, #dff1ff, #efe4ff 55%, #ffe6ef);
+  background: linear-gradient(160deg, #dbf6e8, #f8e9c4 55%, #ffe6ef);
 }
 .story-stage {
-  background: linear-gradient(170deg, #fff0dc, #ffe6ee 60%, #ece6ff);
+  background: linear-gradient(170deg, #fff0dc, #ffe6ee 60%, #f8e9c5);
 }
 .deck-stage {
   background: radial-gradient(
@@ -55,13 +55,13 @@
   );
 }
 .night-stage {
-  background: radial-gradient(60% 70% at 42% 50%, #5b2fb8, #23115c 62%, #120a35);
+  background: radial-gradient(60% 70% at 42% 50%, #883500, #002e1f 62%, #001b11);
 }
 .world-stage {
-  background: radial-gradient(60% 90% at 30% 50%, #12509a, #0a2456 60%, #06153a);
+  background: radial-gradient(60% 90% at 30% 50%, #02603d, #043122 60%, #002015);
 }
 .carousel-stage {
-  background: linear-gradient(180deg, #0f1b4c, #331b70 65%, #6b2580);
+  background: linear-gradient(180deg, #012a1c, #103b2c 65%, #772e01);
 }
 /* On a dark theme the same places, in the dark. */
 [data-mode='dark'] .net-stage {
@@ -72,7 +72,7 @@
   );
 }
 [data-mode='dark'] .story-stage {
-  background: linear-gradient(170deg, #35200f, #35152a 60%, #211a45);
+  background: linear-gradient(170deg, #35200f, #0b2a1f 60%, #002c1d);
 }
 @keyframes net-rise {
   from {

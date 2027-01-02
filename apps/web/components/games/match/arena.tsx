@@ -199,7 +199,7 @@ function FindOpponentHero({
               <button
                 type="button"
                 onClick={other.go}
-                className="flex min-h-10 items-center gap-1 rounded-full bg-white px-4 py-1.5 text-[#4338CA] transition hover:bg-white/90"
+                className="flex min-h-10 items-center gap-1 rounded-full bg-white px-4 py-1.5 text-[#036642] transition hover:bg-white/90"
                 data-testid="play-on-network"
               >
                 Play with everyone on SampConnect <ArrowRight className="size-4" />
@@ -864,7 +864,7 @@ const closeGames = () =>
 const STATE: Record<PlayFriend['state'], { label: string; dot: string }> = {
   available: { label: 'Available to play', dot: 'bg-emerald-500' },
   playing: { label: 'Playing', dot: 'bg-amber-500' },
-  online: { label: 'Online, not playing now', dot: 'bg-sky-500' },
+  online: { label: 'Online, not playing now', dot: 'bg-teal-500' },
   offline: { label: 'Offline', dot: 'bg-slate-400' },
 };
 function Friends({ section, onRoom }: { section: Section; onRoom: (id: string) => void }) {
@@ -1145,7 +1145,7 @@ function PlayPrefs({ me, onSaved }: { me: GamingArena['me']['card']; onSaved: ()
       <input
         type="checkbox"
         role="switch"
-        className="mt-1 size-4 accent-[var(--sc-accent,#4F46E5)]"
+        className="mt-1 size-4 accent-[var(--sc-accent,#05784E)]"
         checked={!!prefs?.[key]}
         disabled={!prefs}
         onChange={(e) => void save({ [key]: e.target.checked })}

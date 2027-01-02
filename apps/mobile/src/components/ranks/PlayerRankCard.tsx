@@ -63,7 +63,7 @@ export function PlayerRankCard({ system }: { system: RankSystem }) {
       : `Rating ${num(me.rating)}${next && me.left ? `. ${num(me.left)} more to ${next.title}.` : ''}${next ? '' : '. The highest rank.'}${me.need ? ` ${me.need}` : ''}`;
   return (
     <LinearGradient
-      colors={['#111827', '#1f2937']}
+      colors={['#0F1D17', '#202d27']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={[styles.card, { borderColor: alpha(rankColors(system, step.art)[0], 0.6) }]}
@@ -108,16 +108,16 @@ export function PlayerRankCard({ system }: { system: RankSystem }) {
             style={[styles.all, styles.play]}
             testID="play-rated"
           >
-            <Text variant="label" style={{ color: '#0f172a', fontWeight: '700' }}>
+            <Text variant="label" style={{ color: '#0b1d16', fontWeight: '700' }}>
               {finder.looking ? 'Looking…' : 'Play rated match'}
             </Text>
           </Pressable>
         ) : null}
         <Pressable accessibilityRole="button" onPress={() => setOpen(true)} style={styles.all}>
-          <Text variant="label" style={{ color: '#0f172a', fontWeight: '700' }}>
+          <Text variant="label" style={{ color: '#0b1d16', fontWeight: '700' }}>
             All ranks
           </Text>
-          <Ionicons name="chevron-forward" size={16} color="#0f172a" />
+          <Ionicons name="chevron-forward" size={16} color="#0b1d16" />
         </Pressable>
       </View>
       {open ? (

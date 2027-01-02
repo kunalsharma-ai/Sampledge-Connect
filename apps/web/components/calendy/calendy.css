@@ -8,22 +8,22 @@
 .cy-hero[data-part='morning'] {
   --cy-a: #b45309;
   --cy-b: #db2777;
-  --cy-c: #7c3aed;
+  --cy-c: #a74f21;
 }
 .cy-hero[data-part='afternoon'] {
-  --cy-a: #1d4ed8;
-  --cy-b: #0e7490;
-  --cy-c: #0f766e;
+  --cy-a: #017149;
+  --cy-b: #0c7b50;
+  --cy-c: #05784e;
 }
 .cy-hero[data-part='evening'] {
-  --cy-a: #6d28d9;
+  --cy-a: #97400d;
   --cy-b: #be185d;
   --cy-c: #c2410c;
 }
 .cy-hero[data-part='night'] {
-  --cy-a: #111c44;
-  --cy-b: #312e81;
-  --cy-c: #6d28d9;
+  --cy-a: #02291c;
+  --cy-b: #1d4737;
+  --cy-c: #97400d;
 }
 .cy-orb {
   position: absolute;
@@ -38,8 +38,8 @@
 }
 .cy-hero[data-part='night'] .cy-orb,
 .cy-hero[data-part='evening'] .cy-orb {
-  background: radial-gradient(circle at 35% 35%, #fff, #e2e8f0 55%, #a5b4fc);
-  box-shadow: 0 0 40px 6px rgb(199 210 254 / 0.4);
+  background: radial-gradient(circle at 35% 35%, #fff, #ddece4 55%, #82cba7);
+  box-shadow: 0 0 40px 6px rgb(176 226 200 / 0.4);
 }
 .cy-star {
   position: absolute;
@@ -209,7 +209,7 @@ html[data-motion='reduced'] :is(.cy-orb, .cy-star, .cy-today::after, .cy-special
   inset-inline: 0;
   height: 50%;
   overflow: hidden;
-  background: #111827;
+  background: #0F1D17;
   color: #f9fafb;
   backface-visibility: hidden;
 }
@@ -224,7 +224,7 @@ html[data-motion='reduced'] :is(.cy-orb, .cy-star, .cy-today::after, .cy-special
 .ck-top {
   top: 0;
   border-radius: 12px 12px 0 0;
-  background: linear-gradient(#273449, #18212f);
+  background: linear-gradient(#263931, #182520);
 }
 .ck-top > span {
   top: 0;
@@ -232,7 +232,7 @@ html[data-motion='reduced'] :is(.cy-orb, .cy-star, .cy-today::after, .cy-special
 .ck-bottom {
   bottom: 0;
   border-radius: 0 0 12px 12px;
-  background: linear-gradient(#111927, #1f2a3b);
+  background: linear-gradient(#111D18, #1f2f28);
   box-shadow: inset 0 1px 0 rgb(0 0 0 / 0.7);
 }
 .ck-bottom > span {
@@ -364,8 +364,8 @@ html[data-motion='reduced'] :is(.cy-orb, .cy-star, .cy-today::after, .cy-special
 /* The front page of "What's Happening Worldwide?". */
 .ev-world {
   background:
-    radial-gradient(70% 120% at 100% 0%, #0e7490, transparent 70%),
-    radial-gradient(60% 120% at 0% 100%, #047857, transparent 70%), #0b2545;
+    radial-gradient(70% 120% at 100% 0%, #0c7b50, transparent 70%),
+    radial-gradient(60% 120% at 0% 100%, #047857, transparent 70%), #092d21;
 }
 .ev-globe {
   animation: ev-spin 60s linear infinite;

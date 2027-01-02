@@ -28,6 +28,7 @@ import { useAuth } from '@/lib/auth';
 import { PeopleStack } from './work-ui';
 import { FeatureHelp } from '../feature-help';
 import { SectionIcon } from '../section/section-identity';
+import { StatBand } from '@/components/section/stat-band';
 
 const STATUS: Record<
   Project['status'],
@@ -152,25 +153,29 @@ export function ProjectsScreen({
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {items?.length ? (
-          <div className="grid grid-cols-2 gap-3 px-4 pt-4 sm:px-6 lg:grid-cols-4">
-            <Stat icon={CheckSquare} label="Open tasks" value={totals.open} />
-            <Stat
-              icon={CalendarClock}
-              label="Overdue tasks"
-              value={totals.overdue}
-              tone={totals.overdue ? 'danger' : undefined}
-            />
-            <Stat
-              icon={Stamp}
-              label="Approvals waiting"
-              value={totals.approvals}
-              tone={totals.approvals ? 'warning' : undefined}
-            />
-            <Stat
-              icon={AlertTriangle}
-              label="Projects at risk"
-              value={totals.risk}
-              tone={totals.risk ? 'danger' : undefined}
+          <div className="px-4 pt-4 sm:px-6">
+            <StatBand
+              stats={[
+                { icon: CheckSquare, label: 'Open tasks', value: totals.open },
+                {
+                  icon: CalendarClock,
+                  label: 'Overdue tasks',
+                  value: totals.overdue,
+                  alert: !!totals.overdue,
+                },
+                {
+                  icon: Stamp,
+                  label: 'Approvals waiting',
+                  value: totals.approvals,
+                  alert: !!totals.approvals,
+                },
+                {
+                  icon: AlertTriangle,
+                  label: 'Projects at risk',
+                  value: totals.risk,
+                  alert: !!totals.risk,
+                },
+              ]}
             />
           </div>
         ) : null}
@@ -275,35 +280,6 @@ export function ProjectsScreen({
         }}
       />
     </main>
-  );
-}
-
-function Stat({
-  icon: Icon,
-  label,
-  value,
-  tone,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: number;
-  tone?: 'danger' | 'warning';
-}) {
-  return (
-    <div className="sc-card rounded-xl border border-border bg-surface p-4 shadow-sm">
-      <p className="flex items-center gap-2 text-meta text-text-subtle">
-        <Icon className="size-4" /> {label}
-      </p>
-      <p
-        className={cn(
-          'mt-1 font-display text-h2 tabular-nums text-text',
-          tone === 'danger' && 'text-danger',
-          tone === 'warning' && 'text-warning',
-        )}
-      >
-        {value}
-      </p>
-    </div>
   );
 }
 

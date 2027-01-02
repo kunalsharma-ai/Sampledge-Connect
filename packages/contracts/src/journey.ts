@@ -32,15 +32,15 @@ export const JourneyCategorySchema = z
 export type JourneyCategory = z.infer<typeof JourneyCategorySchema>;
 export const JOURNEY_CATEGORIES: readonly JourneyCategory[] = [
   { id: 'personal', name: 'Personal development', icon: '🌱', color: '#10b981' },
-  { id: 'career', name: 'Career and professional growth', icon: '💼', color: '#2563eb' },
-  { id: 'business', name: 'Business and entrepreneurship', icon: '🚀', color: '#4f46e5' },
+  { id: 'career', name: 'Career and professional growth', icon: '💼', color: '#0b7a54' },
+  { id: 'business', name: 'Business and entrepreneurship', icon: '🚀', color: '#b45309' },
   { id: 'finance', name: 'Financial freedom', icon: '💰', color: '#d4a017' },
   { id: 'health', name: 'Health and fitness', icon: '💪', color: '#f9703e' },
-  { id: 'learning', name: 'Education and learning', icon: '📚', color: '#14b8b8' },
+  { id: 'learning', name: 'Education and learning', icon: '📚', color: '#2dd4bf' },
   { id: 'family', name: 'Relationships and family', icon: '❤️', color: '#e0457b' },
-  { id: 'travel', name: 'Travel and experiences', icon: '✈️', color: '#0ea5e9' },
+  { id: 'travel', name: 'Travel and experiences', icon: '✈️', color: '#65a30d' },
   { id: 'creativity', name: 'Creativity and hobbies', icon: '🎨', color: '#ec4899' },
-  { id: 'wellness', name: 'Mental wellness', icon: '🧘', color: '#a78bfa' },
+  { id: 'wellness', name: 'Mental wellness', icon: '🧘', color: '#a3be3c' },
   { id: 'social', name: 'Social contribution', icon: '🤝', color: '#0d9488' },
 ];
 
@@ -273,7 +273,7 @@ export const HABIT_IDEAS: readonly (Partial<HabitFields> & { name: string })[] =
   {
     name: 'Drink 3 litres of water',
     icon: '💧',
-    color: '#0ea5e9',
+    color: '#63ab89',
     categoryId: 'health',
     kind: 'quantity',
     unit: 'litres',
@@ -282,7 +282,7 @@ export const HABIT_IDEAS: readonly (Partial<HabitFields> & { name: string })[] =
   {
     name: 'Read 20 pages',
     icon: '📖',
-    color: '#14b8b8',
+    color: '#2dd4bf',
     categoryId: 'learning',
     kind: 'count',
     unit: 'pages',
@@ -300,7 +300,7 @@ export const HABIT_IDEAS: readonly (Partial<HabitFields> & { name: string })[] =
   {
     name: 'Practise meditation',
     icon: '🧘',
-    color: '#a78bfa',
+    color: '#a3be3c',
     categoryId: 'wellness',
     kind: 'duration',
     unit: 'min',
@@ -309,13 +309,13 @@ export const HABIT_IDEAS: readonly (Partial<HabitFields> & { name: string })[] =
   {
     name: 'Learn a new language',
     icon: '🗣️',
-    color: '#14b8b8',
+    color: '#2dd4bf',
     categoryId: 'learning',
     kind: 'duration',
     unit: 'min',
     target: 15,
   },
-  { name: 'Finish my work targets', icon: '🎯', color: '#2563eb', categoryId: 'career' },
+  { name: 'Finish my work targets', icon: '🎯', color: '#0b7a54', categoryId: 'career' },
   {
     name: 'Save money',
     icon: '🐖',
@@ -453,7 +453,7 @@ export const newGoalFields = (o: Partial<GoalFields> & Pick<GoalFields, 'title' 
     categoryId: 'personal',
     imageId: null,
     icon: '🎯',
-    color: '#8b5cf6',
+    color: '#bd6236',
     priority: 'normal',
     term: 'custom',
     targetDate: null,
@@ -659,7 +659,7 @@ export const BALANCE_AREAS = [
     id: 'career',
     name: 'Career',
     icon: '💼',
-    color: '#2563eb',
+    color: '#068456',
     tip: 'Set one goal for work that you care about.',
   },
   {
@@ -687,7 +687,7 @@ export const BALANCE_AREAS = [
     id: 'learning',
     name: 'Learning',
     icon: '📚',
-    color: '#14b8b8',
+    color: '#fdc943',
     tip: 'Fifteen minutes a day adds up quickly.',
   },
   {
@@ -701,7 +701,7 @@ export const BALANCE_AREAS = [
     id: 'growth',
     name: 'Personal growth',
     icon: '🌱',
-    color: '#8b5cf6',
+    color: '#bd6236',
     tip: 'Write a few lines in your journal tonight.',
   },
 ] as const;
@@ -755,7 +755,7 @@ export const BoardItemSchema = z
     text: line(400).default(''),
     author: line(80).default(''),
     imageId: ID.nullable().default(null),
-    color: HEX.default('#8b5cf6'),
+    color: HEX.default('#bd6236'),
     goalId: ID.nullable().default(null),
     big: z.boolean().default(false),
   })
@@ -793,7 +793,7 @@ export const CHALLENGE_IDEAS = [
   {
     title: '7-Day Reading Challenge',
     icon: '📚',
-    color: '#14b8b8',
+    color: '#fdc943',
     days: 7,
     habit: { name: 'Read 20 pages', kind: 'count', unit: 'pages', target: 20 },
   },
@@ -807,14 +807,14 @@ export const CHALLENGE_IDEAS = [
   {
     title: '30-Day Meditation Challenge',
     icon: '🧘',
-    color: '#a78bfa',
+    color: '#febd56',
     days: 30,
     habit: { name: 'Meditate for 10 minutes', kind: 'duration', unit: 'min', target: 10 },
   },
   {
     title: '30-Day Learning Challenge',
     icon: '🎓',
-    color: '#2563eb',
+    color: '#068456',
     days: 30,
     habit: { name: 'Learn something new', kind: 'check', unit: '', target: 1 },
   },
@@ -974,7 +974,7 @@ const theme = (
   premium = false,
 ): JourneyTheme => ({ id, name, premium, primary, secondary, accent, sky });
 export const JOURNEY_THEMES: readonly JourneyTheme[] = [
-  theme('sunrise', 'Sunrise', '#8b5cf6', '#f9703e', '#f59e0b', ['#8b5cf6', '#f9703e']),
+  theme('sunrise', 'Sunrise', '#0b7a54', '#f59e0b', '#f9703e', ['#0f9f6e', '#f59e0b']),
   theme('meadow', 'Meadow', '#059669', '#14b8b8', '#d4a017', ['#10b981', '#0ea5e9']),
   theme('ocean', 'Ocean', '#2563eb', '#0891b2', '#14b8b8', ['#2563eb', '#14b8b8']),
   theme('blossom', 'Blossom', '#db2777', '#8b5cf6', '#f59e0b', ['#ec4899', '#a78bfa']),
@@ -1262,7 +1262,7 @@ export const JOURNEY_BADGES: readonly JourneyBadge[] = [
     'streak',
     100,
     'Keep your streak for 100 days',
-    '#7c3aed',
+    '#a74f21',
   ),
   badge(
     'consistency',
@@ -1280,9 +1280,9 @@ export const JOURNEY_BADGES: readonly JourneyBadge[] = [
     'early',
     10,
     'Complete 10 habits before 8 in the morning',
-    '#0ea5e9',
+    '#63ab89',
   ),
-  badge('goal-crusher', 'Goal Crusher', '🥊', 'goal', 5, 'Reach 5 goals', '#8b5cf6'),
+  badge('goal-crusher', 'Goal Crusher', '🥊', 'goal', 5, 'Reach 5 goals', '#bd6236'),
   badge(
     'weekly-winner',
     'Weekly Winner',
@@ -1290,7 +1290,7 @@ export const JOURNEY_BADGES: readonly JourneyBadge[] = [
     'goal_weekly',
     4,
     'Reach 4 weekly goals',
-    '#2563eb',
+    '#068456',
   ),
   badge(
     'monthly-master',
@@ -1299,7 +1299,7 @@ export const JOURNEY_BADGES: readonly JourneyBadge[] = [
     'goal_monthly',
     3,
     'Reach 3 monthly goals',
-    '#4f46e5',
+    '#05784e',
   ),
   badge(
     'yearly-achiever',
@@ -1318,7 +1318,7 @@ export const JOURNEY_BADGES: readonly JourneyBadge[] = [
     'focus_minutes',
     600,
     'Focus for 10 hours',
-    '#0891b2',
+    '#249867',
   ),
   badge(
     'learning-explorer',
@@ -1327,7 +1327,7 @@ export const JOURNEY_BADGES: readonly JourneyBadge[] = [
     'learning',
     25,
     'Complete 25 learning habits',
-    '#14b8b8',
+    '#fdc943',
   ),
   badge('hundred-habits', 'Century Club', '💎', 'habit', 100, 'Complete 100 habit days', '#059669'),
   badge(
@@ -1346,7 +1346,7 @@ export const JOURNEY_BADGES: readonly JourneyBadge[] = [
     'journal',
     14,
     'Write in your journal on 14 days',
-    '#a78bfa',
+    '#febd56',
   ),
   badge('challenger', 'Challenger', '🏁', 'challenge', 1, 'Finish a challenge', '#f59e0b'),
   badge(
@@ -1392,10 +1392,10 @@ export const journeyTitle = (level: number) =>
 /** Frames around your picture inside My Journey and on what you share there. */
 export const JOURNEY_FRAMES = [
   { id: 'leaf', name: 'Leaf ring', level: 2, colors: ['#10b981', '#a3e635'] },
-  { id: 'wave', name: 'Wave ring', level: 5, colors: ['#0ea5e9', '#6366f1'] },
+  { id: 'wave', name: 'Wave ring', level: 5, colors: ['#63ab89', '#189060'] },
   { id: 'flame', name: 'Flame ring', level: 9, colors: ['#f97316', '#e11d48'] },
   { id: 'crown', name: 'Golden ring', level: 14, colors: ['#d4a017', '#fde68a'] },
-  { id: 'cosmos', name: 'Cosmos ring', level: 20, colors: ['#7c3aed', '#ec4899'] },
+  { id: 'cosmos', name: 'Cosmos ring', level: 20, colors: ['#a74f21', '#ec4899'] },
 ] as const;
 
 // ─── what the server answers ─────────────────────────────────────────────────

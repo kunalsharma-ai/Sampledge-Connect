@@ -8,6 +8,7 @@ import { Avatar, Button, useToast } from '@sampledge/ui';
 import { liveError, useLiveApi } from '@/lib/live';
 import { LiveBadge } from '../live/live-ui';
 import { lookScale } from './popup';
+import { HeroLife } from '@/components/section/hero-life';
 
 /** What a pop-up needs to become the "somebody is live" card. */
 export interface LiveAlertData {
@@ -96,10 +97,7 @@ export function LiveAlert({
       data-testid="live-alert"
       data-kind={live.kind}
     >
-      <span
-        aria-hidden
-        className="absolute -end-10 -top-16 size-44 rounded-full bg-white/10 blur-2xl"
-      />
+      <HeroLife />
       <button
         type="button"
         onClick={onOpen}

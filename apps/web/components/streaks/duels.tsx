@@ -96,7 +96,7 @@ export function Duels({ focus }: { focus?: string | null }) {
                       className="block h-full rounded-full transition-[width] duration-700"
                       style={{
                         width: `${(side.days.length / d.days) * 100}%`,
-                        background: side.person.me ? '#f97316' : '#8b5cf6',
+                        background: side.person.me ? '#f97316' : '#bd6236',
                       }}
                     />
                   </span>

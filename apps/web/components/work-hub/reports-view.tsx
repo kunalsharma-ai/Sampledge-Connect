@@ -141,7 +141,7 @@ function Trend({ trend }: { trend: WorkReport['trend'] }) {
     <div>
       <div className="mb-2 flex gap-4 text-meta text-text-muted">
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2.5 rounded-sm bg-[#0EA5E9]" /> Created
+          <span className="size-2.5 rounded-sm bg-[#63AB89]" /> Created
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="size-2.5 rounded-sm bg-[#10B981]" /> Completed
@@ -159,7 +159,7 @@ function Trend({ trend }: { trend: WorkReport['trend'] }) {
             title={`${p.day}: ${p.created} created, ${p.completed} completed`}
           >
             <span
-              className="w-1/2 rounded-t-sm bg-[#0EA5E9]/80 transition-all group-hover:bg-[#0EA5E9]"
+              className="w-1/2 rounded-t-sm bg-[#63AB89]/80 transition-all group-hover:bg-[#63AB89]"
               style={{ height: `${(p.created / max) * 100}%`, minHeight: p.created ? 3 : 0 }}
             />
             <span
@@ -330,7 +330,7 @@ export function ReportsView({
               label="Open tasks"
               value={r.tasks.open}
               hint={`${r.tasks.dueThisWeek} due this week`}
-              color="#0EA5E9"
+              color="#63AB89"
               icon={ListTodo}
             />
             <Kpi
@@ -351,7 +351,7 @@ export function ReportsView({
               label="On time"
               value={r.tasks.onTimeRate === null ? '—' : `${Math.round(r.tasks.onTimeRate)}%`}
               hint="Done by the due date"
-              color="#8B5CF6"
+              color="#BD6236"
               icon={Gauge}
             />
             <Kpi
@@ -377,7 +377,7 @@ export function ReportsView({
               label="Approvals waiting on me"
               value={r.approvals.waitingOnMe}
               hint={`${r.approvals.pending} pending in all`}
-              color="#6366F1"
+              color="#189060"
               icon={Stamp}
             />
             <Kpi
@@ -401,7 +401,7 @@ export function ReportsView({
                 parts={[
                   { label: 'Pending', value: r.approvals.pending, color: '#F59E0B' },
                   { label: 'Approved', value: r.approvals.approved, color: '#10B981' },
-                  { label: 'Changes asked', value: r.approvals.changesRequested, color: '#8B5CF6' },
+                  { label: 'Changes asked', value: r.approvals.changesRequested, color: '#BD6236' },
                   { label: 'Rejected', value: r.approvals.rejected, color: '#F43F5E' },
                 ]}
               />
@@ -412,7 +412,7 @@ export function ReportsView({
                       key: c.category,
                       label: CATEGORY_LABEL[c.category],
                       value: c.count,
-                      color: '#6366F1',
+                      color: '#189060',
                     }))}
                   />
                 </div>

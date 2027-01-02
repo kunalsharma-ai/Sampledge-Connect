@@ -33,6 +33,7 @@ import { alpha, radius, space, type as typeScale } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { EmptyState } from '../ui/EmptyState';
 import { withSection } from '../ui/section';
+import { HeroStats } from '../components/home/HeroCard';
 
 export function useProjectColor() {
   const { theme } = useTheme();
@@ -60,10 +61,10 @@ function Projects() {
   const shown = useMemo(() => filterProjects(items ?? [], filter, q), [items, filter, q]);
   const sum = (f: (p: Project) => number) => (items ?? []).reduce((n, p) => n + f(p), 0);
   const stats = [
-    { label: t('Open tasks'), value: sum((p) => p.openTasks), color: c.text },
-    { label: t('Overdue'), value: sum((p) => p.overdueTasks), color: c.danger },
-    { label: t('Approvals'), value: sum((p) => p.pendingApprovals), color: c.warning },
-    { label: t('At risk'), value: sum((p) => Number(p.status === 'at_risk')), color: c.danger },
+    { label: t('Open tasks'), value: sum((p) => p.openTasks) },
+    { label: t('Overdue'), value: sum((p) => p.overdueTasks) },
+    { label: t('Approvals'), value: sum((p) => p.pendingApprovals) },
+    { label: t('At risk'), value: sum((p) => Number(p.status === 'at_risk')) },
   ];
   const create = () => router.push('/project/edit');
   return (
@@ -101,22 +102,7 @@ function Projects() {
                 {t('Offline. Showing what was saved on this device.')}
               </Text>
             ) : null}
-            {items?.length ? (
-              <Glass>
-                <View style={styles.stats}>
-                  {stats.map((s) => (
-                    <View key={s.label} style={styles.stat} accessible>
-                      <Text variant="title" style={{ color: s.value ? s.color : c.textSubtle }}>
-                        {s.value}
-                      </Text>
-                      <Text variant="meta" tone="muted" style={{ textAlign: 'center' }}>
-                        {s.label}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              </Glass>
-            ) : null}
+            {items?.length ? <HeroStats stats={stats} /> : null}
             {items?.length ? (
               <>
                 <View
@@ -245,8 +231,6 @@ function ProjectCard({ project: p }: { project: Project }) {
 }
 
 const styles = StyleSheet.create({
-  stats: { flexDirection: 'row', paddingVertical: space.md },
-  stat: { flex: 1, minWidth: 0, alignItems: 'center', paddingHorizontal: 2 },
   search: {
     flexDirection: 'row',
     alignItems: 'center',

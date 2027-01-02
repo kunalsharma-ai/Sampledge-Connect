@@ -84,7 +84,7 @@ function Tabs() {
         keyboardShouldPersistTaps="handled"
       >
         <LinearGradient
-          colors={['#4A148C', '#C2185B', '#C8472B']}
+          colors={['#1D4737', '#C2185B', '#C8472B']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.hero}
@@ -107,8 +107,8 @@ function Tabs() {
             <Ionicons name="notifications-outline" size={20} color="#fff" />
           </Pressable>
           <Pressable onPress={() => liveTo.go()} accessibilityRole="button" style={styles.go}>
-            <Ionicons name="radio" size={18} color="#7A1FA2" />
-            <Text variant="bodyStrong" style={{ color: '#7A1FA2' }}>
+            <Ionicons name="radio" size={18} color="#893601" />
+            <Text variant="bodyStrong" style={{ color: '#893601' }}>
               Go live
             </Text>
           </Pressable>

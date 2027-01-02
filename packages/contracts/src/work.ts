@@ -600,11 +600,11 @@ export type WorkCardMetadata = z.infer<typeof WorkCardMetadataSchema>;
 
 /** Colours and name of each kind, the same on the card, the pop-up, web and phone. */
 export const WORK_CARD_LOOK: Record<WorkCardKind, { label: string; from: string; to: string }> = {
-  task: { label: 'Task', from: '#059669', to: '#0EA5E9' },
+  task: { label: 'Task', from: '#059669', to: '#63AB89' },
   approval: { label: 'Request', from: '#F59E0B', to: '#EA580C' },
-  project: { label: 'Project', from: '#6366F1', to: '#8B5CF6' },
-  board: { label: 'Board', from: '#0EA5E9', to: '#2563EB' },
-  knowledge: { label: 'Knowledge Hub', from: '#8B5CF6', to: '#D946EF' },
+  project: { label: 'Project', from: '#189060', to: '#BD6236' },
+  board: { label: 'Board', from: '#63AB89', to: '#068456' },
+  knowledge: { label: 'Knowledge Hub', from: '#BD6236', to: '#D17549' },
   recording: { label: 'Call recording', from: '#F43F5E', to: '#EC4899' },
   app: { label: 'App', from: '#0D9488', to: '#10B981' },
 };

@@ -86,6 +86,7 @@ import {
 } from './details';
 import { avatarUrl } from '../workspace/helpers';
 import { RankCard } from '../rankings/rank-card';
+import { HeroLife } from '@/components/section/hero-life';
 
 type Tab =
   | 'sphere'
@@ -397,9 +398,9 @@ function Hero({
   const kept = data?.streaks.filter((s) => s.current > 0).length ?? 0;
   const o = data?.overall;
   return (
-    <div className="sc-hero-shift relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#f97316] via-[#ec4899] to-[#7c3aed] p-5 text-white shadow-lg sm:p-7">
-      <div className="pointer-events-none absolute -right-10 -top-10 size-56 rounded-full bg-white/10 blur-2xl" />
-      <div className="pointer-events-none absolute -bottom-16 left-1/3 size-56 rounded-full bg-yellow-300/20 blur-3xl" />
+    <div className="sc-hero-shift relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#f97316] via-[#ea580c] to-[#a74f21] p-5 text-white shadow-lg sm:p-7">
+      <HeroLife />
+
       <div className="relative flex flex-wrap items-center justify-between gap-5">
         <div className="flex items-center gap-4">
           <button
@@ -492,7 +493,7 @@ function Hero({
             className={cn(
               'flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-label font-semibold transition [&_svg]:size-4',
               tab === t.id
-                ? 'bg-white text-[#db2777] shadow'
+                ? 'bg-white text-[#c2410c] shadow'
                 : 'bg-white/15 text-white hover:bg-white/25',
             )}
           >
@@ -678,13 +679,13 @@ const STATUS_LOOK: Record<
   },
   frozen: {
     label: 'Freeze will cover it',
-    cls: 'bg-[#0ea5e9]/15 text-text [&_svg]:text-[#0ea5e9]',
+    cls: 'bg-[#63ab89]/15 text-text [&_svg]:text-[#63ab89]',
     icon: <Snowflake />,
   },
   paused: { label: 'Paused', cls: 'bg-surface-raised text-text-muted', icon: <PauseCircle /> },
   protected: {
     label: 'Protected day',
-    cls: 'bg-[#a5b4fc]/30 text-text',
+    cls: 'bg-[#82cba7]/30 text-text',
     icon: <Shield />,
   },
   lost: { label: 'Ended', cls: 'bg-surface-raised text-text-muted', icon: <RotateCcw /> },
@@ -693,10 +694,10 @@ const STATUS_LOOK: Record<
 
 const DOT: Record<StreakView['recent'][number]['state'], string> = {
   done: 'bg-[#f97316]',
-  frozen: 'bg-[#38bdf8]',
+  frozen: 'bg-[#fdc943]',
   paused: 'bg-border-strong',
   recovered: 'bg-[#10b981]',
-  protected: 'bg-[#a5b4fc]',
+  protected: 'bg-[#82cba7]',
   missed: 'bg-surface-raised',
   today: 'bg-transparent ring-2 ring-[#f97316]/60',
 };
@@ -820,7 +821,7 @@ function StreakCard({
           className="flex items-center gap-1 hover:text-text"
           onClick={() => open({ kind: 'option', id: 'freeze' })}
         >
-          <Snowflake className="size-3.5 text-[#38bdf8]" />
+          <Snowflake className="size-3.5 text-[#fdc943]" />
           {s.freezes}/{rules.freeze.max} freezes
         </button>
         {next ? (
@@ -1019,8 +1020,8 @@ function HowItWorks({ data }: { data: StreaksOverview }) {
 
 const RARITY: Record<BadgeInfo['rarity'], string> = {
   common: 'ring-border',
-  rare: 'ring-[#38bdf8]/70',
-  epic: 'ring-[#a855f7]/70 shadow-[0_0_18px_rgba(168,85,247,.35)]',
+  rare: 'ring-[#fdc943]/70',
+  epic: 'ring-[#c4693d]/70 shadow-[0_0_18px_rgba(168,85,247,.35)]',
   legendary: 'ring-[#fbbf24] shadow-[0_0_24px_rgba(251,191,36,.5)]',
 };
 

@@ -39,7 +39,7 @@ import {
   useRun,
 } from './kit';
 
-const NIGHT = '#0b1020';
+const NIGHT = '#071610';
 const NAMES = {
   masonry: 'Masonry',
   grid: 'Grid',
@@ -153,7 +153,7 @@ const blank = (kind: BoardItem['kind'], imageId: string | null = null): BoardIte
   text: '',
   author: '',
   imageId,
-  color: '#8b5cf6',
+  color: '#bd6236',
   goalId: null,
   big: false,
 });

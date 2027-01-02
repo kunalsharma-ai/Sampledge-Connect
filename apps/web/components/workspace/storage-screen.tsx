@@ -378,7 +378,7 @@ export function StorageScreen({ onOpenChat }: { onOpenChat?: (conversationId: st
               : 'border-border bg-surface hover:border-accent/50',
           )}
         >
-          <span className="grid size-10 place-items-center rounded-lg bg-gradient-to-br from-violet-500 to-fuchsia-400 text-white">
+          <span className="grid size-10 place-items-center rounded-lg bg-gradient-to-br from-orange-500 to-rose-400 text-white">
             <Film className="size-5" />
           </span>
           <span className="flex-1">

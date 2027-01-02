@@ -76,6 +76,7 @@ import {
 import { useBusinessChange } from '@/lib/business';
 import { todayYmd, useCampaignsApi, type CampaignsApi } from '@/lib/campaigns';
 import { qrSvg } from '@/components/workspace/calendar/share-calendar';
+import { StatBand } from '@/components/section/stat-band';
 
 type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
 type Tab = 'campaigns' | 'calendar' | 'compare' | 'links' | 'templates';
@@ -432,22 +433,15 @@ function CampaignList({
   return (
     <>
       {!archived && all.length ? (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          {[
-            ['Running now', sum.running],
-            ['Messages sent', sum.sent],
-            ['Clicks in messages', sum.clicked],
-            ['Replies', sum.replied],
-            ['Link visits and scans', sum.visits],
-          ].map(([k, v]) => (
-            <div key={k as string} className="rounded-xl border border-border bg-surface p-4">
-              <div className="text-meta text-text-subtle">{k}</div>
-              <div className="mt-1 font-display text-h2 tabular-nums text-text">
-                {n(v as number)}
-              </div>
-            </div>
-          ))}
-        </div>
+        <StatBand
+          stats={[
+            { label: 'Running now', value: n(sum.running) },
+            { label: 'Messages sent', value: n(sum.sent) },
+            { label: 'Clicks in messages', value: n(sum.clicked) },
+            { label: 'Replies', value: n(sum.replied) },
+            { label: 'Link visits and scans', value: n(sum.visits) },
+          ]}
+        />
       ) : null}
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show">
         {PHASE_FILTERS.map((f) => (

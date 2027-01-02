@@ -63,6 +63,7 @@ import { SectionIcon } from '../section/section-identity';
 import { IntegrationDetail, useIntegrationsApi } from './integrations-screen';
 import { SampforcePanel } from './calendar/sampforce-panel';
 import { avatarUrl } from './helpers';
+import { HeroLife } from '@/components/section/hero-life';
 
 const errorText = (e: unknown) =>
   e instanceof ApiFailure ? e.error.message : (e as Error).message;
@@ -265,10 +266,7 @@ function HubGrid({
     <div className="min-h-0 flex-1 overflow-y-auto" data-testid="integration-hub">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6">
         <section className="relative overflow-hidden rounded-3xl border border-border bg-gradient-to-br from-accent/20 via-surface to-accent2/10 p-6">
-          <div
-            className="absolute -right-10 -top-10 size-48 rounded-full bg-accent/20 blur-3xl"
-            aria-hidden
-          />
+          <HeroLife />
           <h2 className="font-display text-h2 text-text">Your connected apps</h2>
           <p className="mt-1 max-w-2xl text-label font-normal text-text-muted">
             Pick an app, follow the steps, test it, then choose who can use it. Settings are stored

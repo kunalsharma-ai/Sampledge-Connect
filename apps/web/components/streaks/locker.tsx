@@ -145,7 +145,7 @@ export function LockerTab({ initials = 'Me' }: { initials?: string }) {
         <Confetti colors={burst} className="pointer-events-none fixed inset-0 z-50 size-full" />
       ) : null}
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-surface p-4">
-        <Sparkles className="size-6 text-[#a855f7]" />
+        <Sparkles className="size-6 text-[#c4693d]" />
         <p className="text-label text-text">
           <b>{data.unlockedCount}</b> of {data.items.length} rewards unlocked. Earn more with levels
           and badges, or unlock some with SampCoins. Rewards are just for fun: no money involved,

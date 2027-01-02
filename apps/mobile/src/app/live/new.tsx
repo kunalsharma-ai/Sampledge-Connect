@@ -515,7 +515,7 @@ function OnAir({ host, liveId }: { host: Broadcast; liveId: string }) {
       .finally(() => setBusy(false));
   };
   return (
-    <View style={{ flex: 1, backgroundColor: '#05070d' }}>
+    <View style={{ flex: 1, backgroundColor: '#050a08' }}>
       <Stack.Screen options={{ headerShown: false, gestureEnabled: false }} />
       {!live ? (
         <StageNote>{room.error ?? 'You are live'}</StageNote>
@@ -691,7 +691,7 @@ const styles = StyleSheet.create({
     width: '100%',
     borderRadius: radius.lg,
     overflow: 'hidden',
-    backgroundColor: '#05070d',
+    backgroundColor: '#050a08',
   },
   tools: {
     position: 'absolute',

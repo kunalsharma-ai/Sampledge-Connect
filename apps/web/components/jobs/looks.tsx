@@ -35,19 +35,19 @@ import { STATE_TEXT } from '@/lib/jobs';
 /** What every Jobs screen is made of (app/jobs.css, docs/jobs.md). */
 
 export const CATEGORY_LOOK: Record<JobCategory, { icon: LucideIcon; c: string; c2: string }> = {
-  it: { icon: Code2, c: '#1741c9', c2: '#3a6bff' },
-  research: { icon: Search, c: '#065f5b', c2: '#0a857b' },
-  business: { icon: ChartNoAxesCombined, c: '#0f4c63', c2: '#0e7490' },
+  it: { icon: Code2, c: '#006440', c2: '#179060' },
+  research: { icon: Search, c: '#03613e', c2: '#0e8759' },
+  business: { icon: ChartNoAxesCombined, c: '#055134', c2: '#0c7b50' },
   sales: { icon: Megaphone, c: '#a8230f', c2: '#d1440c' },
   finance: { icon: Landmark, c: '#065f46', c2: '#0a8056' },
   hr: { icon: UsersRound, c: '#8a1250', c2: '#c81e68' },
-  operations: { icon: Settings2, c: '#29335c', c2: '#4a5b8f' },
-  support: { icon: Headset, c: '#3528b8', c2: '#5d5cf0' },
-  design: { icon: Palette, c: '#5a1fc4', c2: '#9333ea' },
+  operations: { icon: Settings2, c: '#194031', c2: '#3f6b58' },
+  support: { icon: Headset, c: '#055737', c2: '#068a5a' },
+  design: { icon: Palette, c: '#843503', c2: '#ad5427' },
   health: { icon: HeartPulse, c: '#a50e5c', c2: '#d42472' },
-  data: { icon: ChartColumn, c: '#0b4f78', c2: '#0b78a8' },
+  data: { icon: ChartColumn, c: '#065738', c2: '#028255' },
   engineering: { icon: Wrench, c: '#7a3b05', c2: '#b45309' },
-  education: { icon: GraduationCap, c: '#1e3a8a', c2: '#3b5bdb' },
+  education: { icon: GraduationCap, c: '#004e31', c2: '#037d51' },
   other: { icon: BriefcaseBusiness, c: '#9a1f3d', c2: '#d63a3a' },
 };
 export const catStyle = (k: JobCategory, n?: number) =>
@@ -73,7 +73,7 @@ export function CompanyLogo({
     <span
       aria-hidden
       className={cn(
-        'grid size-[52px] shrink-0 place-items-center overflow-hidden rounded-[26%] bg-white text-[18px] font-extrabold text-[#1d3a9e] shadow-[0_1px_3px_rgb(15_26_51/0.15),0_0_0_1px_rgb(15_26_51/0.07)]',
+        'grid size-[52px] shrink-0 place-items-center overflow-hidden rounded-[26%] bg-white text-[18px] font-extrabold text-[#005434] shadow-[0_1px_3px_rgb(15_26_51/0.15),0_0_0_1px_rgb(15_26_51/0.07)]',
         className,
       )}
     >
@@ -99,24 +99,24 @@ export function CompanyLogo({
 }
 
 export const STATUS_COLOR: Record<ApplicationStatus, string> = {
-  new: '#1d4ed8',
-  viewed: '#0e6f94',
-  review: '#4338ca',
-  shortlisted: '#0f766e',
+  new: '#017149',
+  viewed: '#03774d',
+  review: '#036642',
+  shortlisted: '#05784e',
   assessment: '#a16207',
-  interview: '#7c3aed',
-  interviewed: '#6d28d9',
+  interview: '#a74f21',
+  interviewed: '#97400d',
   selected: '#047857',
   rejected: '#b3173a',
-  withdrawn: '#526077',
+  withdrawn: '#526B5F',
 };
 const STATE_COLOR: Record<JobState, string> = {
   open: '#047857',
   review: '#a16207',
   paused: '#b45309',
-  closed: '#526077',
-  expired: '#526077',
-  archived: '#526077',
+  closed: '#526B5F',
+  expired: '#526B5F',
+  archived: '#526B5F',
   removed: '#b3173a',
 };
 function Pill({ color, children }: { color: string; children: React.ReactNode }) {
@@ -343,7 +343,7 @@ export const sideBtn =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border-strong bg-surface px-4 text-[15px] font-semibold text-text transition-colors hover:border-[var(--jm)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-60 [&_svg]:size-[18px] [&_svg]:shrink-0';
 /** On a coloured field. */
 export const whiteBtn =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-white px-5 text-[15px] font-bold text-[#16213f] transition-colors hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#1d3a9e] [&_svg]:size-[18px]';
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-white px-5 text-[15px] font-bold text-[#0d2a1f] transition-colors hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#005434] [&_svg]:size-[18px]';
 export const card = 'jb-card rounded-3xl border border-border bg-surface';
 
 // ─── fields ──────────────────────────────────────────────────────────────────

@@ -538,7 +538,7 @@ export const HubPostCard = memo(function HubPostCard({
     >
       {cheer ? (
         <LinearGradient
-          colors={['#F59E0B', '#EC4899', '#8B5CF6', '#06B6D4']}
+          colors={['#F59E0B', '#EC4899', '#BD6236', '#FDC943']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 0 }}
           style={styles.ribbon}

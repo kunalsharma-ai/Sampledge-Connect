@@ -211,7 +211,7 @@ function MissionRow({
         <div
           className={cn(
             'h-full rounded-full',
-            m.status === 'active' ? 'bg-indigo-500' : 'bg-emerald-500',
+            m.status === 'active' ? 'bg-green-500' : 'bg-emerald-500',
           )}
           style={{ width: `${m.percent}%` }}
         />

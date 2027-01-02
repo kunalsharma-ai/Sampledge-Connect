@@ -245,7 +245,7 @@ function MyCode({
       icon: 'share-social',
       label: 'Share',
       hint: 'Any app',
-      colors: ['#2952E3', '#7C5CFF'],
+      colors: ['#04774D', '#1F9564'],
       busy: busy === 'native',
       onPress: () => void run('native', card.settings.message),
     },
@@ -268,21 +268,21 @@ function MyCode({
       icon: 'scan',
       label: 'Scan a code',
       hint: 'Camera',
-      colors: ['#0EA5A0', '#12825C'],
+      colors: ['#37A574', '#12825C'],
       onPress: () => router.push('/scan-profile/scan'),
     },
     {
       icon: 'stats-chart',
       label: 'Insights',
       hint: 'Scans, visits',
-      colors: ['#6D28D9', '#2952E3'],
+      colors: ['#97400D', '#04774D'],
       onPress: () => onTab('insights'),
     },
     {
       icon: 'shield-checkmark',
       label: 'Privacy',
       hint: 'Who sees what',
-      colors: ['#334155', '#64748B'],
+      colors: ['#33493F', '#5F776B'],
       onPress: () => onTab('privacy'),
     },
   ];
@@ -292,7 +292,7 @@ function MyCode({
       {/* Stage: greeting, live pill, the card that flips to your profile */}
       <View style={styles.stage} testID="scan-stage">
         <LinearGradient
-          colors={['#0B1530', '#111C3D', '#0B1220']}
+          colors={['#031E14', '#04271B', '#0A1711']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={StyleSheet.absoluteFill}

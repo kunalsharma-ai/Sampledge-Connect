@@ -73,7 +73,7 @@ function iconFor(e: CallEvent) {
 const TONE: Record<CallEventGroup, string> = {
   call: 'bg-accent-soft text-accent',
   people: 'bg-success/15 text-success',
-  screen: 'bg-sky-500/15 text-sky-600 dark:text-sky-300',
+  screen: 'bg-teal-500/15 text-teal-600 dark:text-teal-300',
   recording: 'bg-danger/15 text-danger',
   transcript: 'bg-warning/15 text-warning',
 };

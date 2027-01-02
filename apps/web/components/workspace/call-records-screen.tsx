@@ -115,10 +115,10 @@ const dayFmt = new Intl.DateTimeFormat(undefined, {
 
 const SPEAKER_TONES = [
   '#34d399',
-  '#60a5fa',
+  '#6cb491',
   '#f472b6',
   '#fbbf24',
-  '#a78bfa',
+  '#febd56',
   '#f87171',
   '#2dd4bf',
   '#fb923c',
@@ -139,8 +139,8 @@ const STATUS_TONE: Record<CallRecord['status'], string> = {
 
 const KIND_TONE: Record<CallNoteKind, string> = {
   note: 'bg-surface-raised text-text-muted',
-  point: 'bg-[#3b82f6]/15 text-[#2563eb] dark:text-[#93c5fd]',
-  requirement: 'bg-[#a855f7]/15 text-[#7e22ce] dark:text-[#d8b4fe]',
+  point: 'bg-[#2b9c6b]/15 text-[#068456] dark:text-[#8ad3af]',
+  requirement: 'bg-[#c4693d]/15 text-[#984110] dark:text-[#febd56]',
   commitment: 'bg-[#f59e0b]/15 text-[#b45309] dark:text-[#fcd34d]',
   decision: 'bg-[#10b981]/15 text-[#047857] dark:text-[#6ee7b7]',
   action: 'bg-[#ef4444]/15 text-[#b91c1c] dark:text-[#fca5a5]',
@@ -432,7 +432,7 @@ export function CallRecordsScreen({
                 <AudioLines className="size-8 text-success" />
                 <Clapperboard className="size-8 text-accent" />
                 <FileText className="size-8 text-warning" />
-                <NotebookPen className="size-8 text-[#a855f7]" />
+                <NotebookPen className="size-8 text-[#c4693d]" />
               </div>
               <p className="max-w-sm text-body">
                 Pick a call to play its audio or video, read the transcript with speaker names, and
@@ -511,7 +511,7 @@ function RecordRow({ r, active, onOpen }: { r: CallRecord; active: boolean; onOp
               </Chip>
             ) : null}
             {r.notesCount ? (
-              <Chip className="bg-[#a855f7]/10 text-[#9333ea]">
+              <Chip className="bg-[#c4693d]/10 text-[#ad5427]">
                 <NotebookPen className="size-3" />
                 {r.notesCount} note{r.notesCount === 1 ? '' : 's'}
               </Chip>
@@ -782,7 +782,7 @@ function RecordDetail({
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0 space-y-4">
           {files.length ? (
-            <div className="overflow-hidden rounded-2xl border border-border bg-[#070b14]">
+            <div className="overflow-hidden rounded-2xl border border-border bg-[#070f0b]">
               {files.length > 1 ? (
                 <div className="flex flex-wrap gap-1 border-b border-white/10 p-2">
                   {files.map((f) => (
@@ -792,7 +792,7 @@ function RecordDetail({
                       className={cn(
                         'flex items-center gap-1.5 rounded-full px-3 py-1 text-meta',
                         f.fileId === file?.fileId
-                          ? 'bg-white text-[#111827]'
+                          ? 'bg-white text-[#0F1D17]'
                           : 'text-white/75 hover:bg-white/10',
                       )}
                       data-testid={`play-${f.kind}`}
@@ -1167,7 +1167,7 @@ function Player({
   return (
     <div
       ref={box}
-      className="bg-[#0b1220] [&:fullscreen]:flex [&:fullscreen]:flex-col [&:fullscreen]:justify-center"
+      className="bg-[#0a1711] [&:fullscreen]:flex [&:fullscreen]:flex-col [&:fullscreen]:justify-center"
     >
       {src.kind === 'video' ? (
         <div className="relative bg-black">
@@ -1228,7 +1228,7 @@ function Player({
           <RotateCcw className="size-4" />
         </button>
         <button
-          className="flex size-10 items-center justify-center rounded-full bg-white text-[#111827]"
+          className="flex size-10 items-center justify-center rounded-full bg-white text-[#0F1D17]"
           onClick={() => {
             const m = el();
             if (!m) return;
@@ -1757,7 +1757,7 @@ function NotesPanel({
       data-testid="notes-panel"
     >
       <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-        <NotebookPen className="size-4 text-[#a855f7]" />
+        <NotebookPen className="size-4 text-[#c4693d]" />
         <h3 className="flex-1 text-label text-text">Meeting notes</h3>
         <Button size="sm" onClick={() => setEditing('new')} data-testid="add-note">
           Add note

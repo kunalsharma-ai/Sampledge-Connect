@@ -22,7 +22,7 @@ export const STATUS_COLOR: Record<CalendarDisplayStatus, string> = {
 
 export function categoryOf(m: Pick<Meeting, 'calendar'>) {
   const id = m.calendar?.category ?? 'general';
-  return calendarCategories().find((c) => c.id === id) ?? { id, label: id, color: '#3B82F6' };
+  return calendarCategories().find((c) => c.id === id) ?? { id, label: id, color: '#0B7A54' };
 }
 
 /** `/v1/schedule/feed?...` for a range (filters left to the screen). */

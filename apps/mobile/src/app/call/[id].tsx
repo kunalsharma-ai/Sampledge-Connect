@@ -329,7 +329,7 @@ export default function CallScreen() {
 
   if (isJitsi)
     return (
-      <View style={[styles.fill, { backgroundColor: '#080F1F', paddingTop: insets.top }]}>
+      <View style={[styles.fill, { backgroundColor: '#06150F', paddingTop: insets.top }]}>
         <View style={styles.header}>
           <Text variant="heading" numberOfLines={1} style={{ color: '#FFFFFF' }}>
             {title}
@@ -482,7 +482,7 @@ export default function CallScreen() {
     <View
       style={[
         styles.fill,
-        { backgroundColor: voice ? '#04302B' : '#05070D', paddingTop: insets.top },
+        { backgroundColor: voice ? '#04302B' : '#050A08', paddingTop: insets.top },
       ]}
     >
       <View style={styles.header}>
@@ -515,7 +515,7 @@ export default function CallScreen() {
             style={styles.qualityPill}
             testID="call-quality-chip"
           >
-            <Ionicons name="sparkles" size={12} color="#C4B5FD" />
+            <Ionicons name="sparkles" size={12} color="#FEBD56" />
             <Text variant="meta" style={{ color: '#FFFFFF', fontWeight: '600' }}>
               {CALL_VIDEO_PRESETS[media.quality].label}
             </Text>
@@ -636,7 +636,7 @@ export default function CallScreen() {
                   width: tileW,
                   height: cols === 1 ? Math.max(tileW * 0.75, 320) : tileW * 1.15,
                   borderColor: t.speaking ? c.accent : 'transparent',
-                  backgroundColor: '#111827',
+                  backgroundColor: '#0F1D17',
                 },
               ]}
               accessibilityLabel={`${t.isLocal ? 'You' : who(t.userId)}${t.ringing ? ', ringing' : ''}${t.micOn ? '' : ', muted'}${t.handUp ? ', hand raised' : ''}`}
@@ -671,8 +671,8 @@ export default function CallScreen() {
               </View>
               {t.weak && !t.ringing ? (
                 <View style={styles.weak} accessibilityLabel="Weak connection">
-                  <Ionicons name="cellular-outline" size={12} color="#1F2937" />
-                  <Text variant="meta" style={{ color: '#1F2937', fontWeight: '600' }}>
+                  <Ionicons name="cellular-outline" size={12} color="#202D27" />
+                  <Text variant="meta" style={{ color: '#202D27', fontWeight: '600' }}>
                     {t.isLocal ? 'Your connection is weak' : 'Weak connection'}
                   </Text>
                 </View>
@@ -1054,7 +1054,7 @@ function Control({
                 : active
                   ? icon === 'stop'
                     ? '#DC2626'
-                    : '#05070D'
+                    : '#050A08'
                   : '#FFFFFF'
           }
           style={icon === 'call' ? { transform: [{ rotate: '135deg' }] } : undefined}
@@ -1247,7 +1247,7 @@ function FxTag({ label, compact }: { label: string; compact?: boolean }) {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 3,
-        backgroundColor: '#7C3AED',
+        backgroundColor: '#A74F21',
         borderRadius: 999,
         paddingHorizontal: 6,
         paddingVertical: 2,

@@ -42,7 +42,7 @@ function useChange({ live, setLive }: Props) {
   };
 }
 const White = ({ children, dim }: { children: ReactNode; dim?: boolean }) => (
-  <Text variant={dim ? 'meta' : 'body'} style={{ color: dim ? '#d7dbe4' : '#fff' }}>
+  <Text variant={dim ? 'meta' : 'body'} style={{ color: dim ? '#d4ded8' : '#fff' }}>
     {children}
   </Text>
 );
@@ -243,7 +243,7 @@ function PollCard({ poll, ...p }: Props & { poll: LivePoll }) {
               <View
                 style={[
                   styles.bar,
-                  { width: `${share}%`, backgroundColor: right ? '#15803D' : '#2A4F9E' },
+                  { width: `${share}%`, backgroundColor: right ? '#15803D' : '#076340' },
                 ]}
               />
             )}
@@ -433,7 +433,7 @@ function BattleCard({ b, me, ...p }: Props & { b: LiveBattle; me: string }) {
               accessibilityLabel={`${s.person.displayName}, ${score}${b.winnerId === s.person.userId ? ', winner' : ''}`}
               style={[
                 styles.side,
-                { backgroundColor: i ? '#BE123C' : '#1D4ED8' },
+                { backgroundColor: i ? '#BE123C' : '#017149' },
                 own && { borderColor: '#fff' },
               ]}
             >
@@ -609,7 +609,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  kind: { color: '#8FD3FF', fontWeight: weights.semibold },
+  kind: { color: '#93DCB8', fontWeight: weights.semibold },
   option: {
     flexDirection: 'row',
     alignItems: 'center',

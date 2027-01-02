@@ -276,7 +276,7 @@ export function AboutWriter({
       </div>
       {guided ? (
         <div
-          className="grid gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3 sm:grid-cols-2"
+          className="grid gap-2 rounded-xl border border-green-500/30 bg-green-500/5 p-3 sm:grid-cols-2"
           data-testid="career-guided"
         >
           {CAREER_ABOUT_PROMPTS.map((q) => (

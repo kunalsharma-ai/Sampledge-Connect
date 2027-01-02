@@ -49,6 +49,18 @@ Network uses warmer, brighter social tones for the same sections.
   optional `network` variant, a motion and a scene). The tests check contrast and that no
   two everyday sections share a palette.
 
+## Large cards
+
+- The card at the top of a page is full colour: logo green to gold or orange, or the section's own two
+  colours, with white words. What moves behind them is one shared layer: slow rays and two waves
+  (`components/section/hero-life.tsx` on the web, `HeroLife` in `components/home/HeroCard.tsx` on the
+  phone). No soft white circles behind words.
+- Numbers at the top of a page go in `StatBand` (web) or `HeroStats` (phone). The page passes its own
+  numbers; a number that needs somebody gets a gold icon.
+- Short sentences about your day sit in a white speech bubble, as on Home.
+- Colours that carry a meaning keep it: colours named in a game ("blue"), a palette the person picked,
+  brand marks and the calendar's status colours are never recoloured with the app.
+
 ## UI audit (2026-12-10)
 
 Checked automatically on a local server at 360, 390, 768, 820, 1280, 1440 and 1920 px wide, in a light and a dark theme, for every Work section and every Network section: page-level horizontal scroll, headings and nav labels clipped without an ellipsis, and a screen title overlapping its tabs or buttons. The phone app (web build, 360 and 390 px, light and dark) was checked on 20 screens for horizontal scroll and text pushed off screen.

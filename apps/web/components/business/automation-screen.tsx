@@ -106,6 +106,7 @@ import {
   type Graph,
   type Slot,
 } from '@/lib/workflow-graph';
+import { StatBand } from '@/components/section/stat-band';
 
 type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger';
 type Draft = Pick<
@@ -155,20 +156,20 @@ const STEP_ICON: Record<StepType, React.ComponentType<{ className?: string }>> =
 };
 const STEP_COLOR: Record<StepType, string> = {
   send: 'from-[#c2410c] to-[#be185d]',
-  wait: 'from-[#475569] to-[#334155]',
-  if: 'from-[#7c3aed] to-[#4f46e5]',
-  update_contact: 'from-[#0f766e] to-[#0e7490]',
-  audience: 'from-[#0369a1] to-[#1d4ed8]',
+  wait: 'from-[#48604F] to-[#33493F]',
+  if: 'from-[#a74f21] to-[#05784e]',
+  update_contact: 'from-[#05784e] to-[#0c7b50]',
+  audience: 'from-[#0a744c] to-[#017149]',
   assign_owner: 'from-[#a16207] to-[#c2410c]',
-  follow_up: 'from-[#15803d] to-[#0f766e]',
-  notify: 'from-[#db2777] to-[#9333ea]',
-  wait_reply: 'from-[#475569] to-[#4f46e5]',
-  reply_chat: 'from-[#be185d] to-[#7c3aed]',
+  follow_up: 'from-[#15803d] to-[#05784e]',
+  notify: 'from-[#db2777] to-[#ad5427]',
+  wait_reply: 'from-[#48604F] to-[#05784e]',
+  reply_chat: 'from-[#be185d] to-[#a74f21]',
   assign_chat: 'from-[#a16207] to-[#be185d]',
   close_chat: 'from-[#15803d] to-[#4d7c0f]',
-  add_to_crm: 'from-[#0e7490] to-[#1d4ed8]',
-  start_workflow: 'from-[#4f46e5] to-[#0369a1]',
-  webhook: 'from-[#334155] to-[#0f766e]',
+  add_to_crm: 'from-[#0c7b50] to-[#017149]',
+  start_workflow: 'from-[#05784e] to-[#0a744c]',
+  webhook: 'from-[#33493F] to-[#05784e]',
 };
 const TRIGGER_GROUPS: { label: string; types: WorkflowTrigger['type'][] }[] = [
   {
@@ -376,7 +377,7 @@ export function AutomationScreen({
       ) : (
         <>
           <header className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 md:px-6">
-            <span className="grid size-9 place-items-center rounded-lg bg-[linear-gradient(135deg,#7c3aed,#db2777)] text-white shadow-sm">
+            <span className="grid size-9 place-items-center rounded-lg bg-[linear-gradient(135deg,#a74f21,#db2777)] text-white shadow-sm">
               <WorkflowIcon className="size-4" />
             </span>
             <div className="min-w-0">
@@ -441,23 +442,20 @@ function WorkflowList({
     <div className="min-h-0 flex-1 overflow-auto">
       <div className="mx-auto grid w-full max-w-5xl gap-3 p-4 md:p-6">
         {!filter && data?.length ? (
-          <div className="grid grid-cols-3 gap-3">
-            {[
-              [
-                'Workflows on',
-                options?.maxActive != null
-                  ? `${options.active} of ${options.maxActive}`
-                  : totals.on,
-              ],
-              ['People in them now', totals.inside],
-              ['Have entered', totals.entered],
-            ].map(([k, v]) => (
-              <div key={k as string} className="rounded-xl border border-border bg-surface p-4">
-                <div className="text-meta text-text-subtle">{k}</div>
-                <div className="mt-1 font-display text-h2 tabular-nums text-text">{v}</div>
-              </div>
-            ))}
-          </div>
+          <StatBand
+            stats={[
+              {
+                icon: Zap,
+                label: 'Workflows on',
+                value:
+                  options?.maxActive != null
+                    ? `${options.active} of ${options.maxActive}`
+                    : totals.on,
+              },
+              { icon: UsersRound, label: 'People in them now', value: totals.inside },
+              { icon: WorkflowIcon, label: 'Have entered', value: totals.entered },
+            ]}
+          />
         ) : null}
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Show">
           {[
@@ -897,7 +895,7 @@ function TriggerCard({
       data-testid="workflow-trigger"
     >
       <div className="flex items-center gap-2">
-        <span className="grid size-8 place-items-center rounded-lg bg-[linear-gradient(135deg,#7c3aed,#db2777)] text-white">
+        <span className="grid size-8 place-items-center rounded-lg bg-[linear-gradient(135deg,#a74f21,#db2777)] text-white">
           <Zap className="size-4" />
         </span>
         <div className="text-label font-semibold text-text">When</div>

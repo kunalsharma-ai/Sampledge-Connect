@@ -439,7 +439,7 @@ export function TxnRow({ t }: { t: RewardTxn }) {
           (cat?.emoji ?? '✨')
         )
       }
-      tone={t.type === 'redeemed' ? '#a855f7' : t.type === 'over_cap' ? '#94a3b8' : cat?.color}
+      tone={t.type === 'redeemed' ? '#c4693d' : t.type === 'over_cap' ? '#8fa99b' : cat?.color}
       title={t.title}
       sub={
         <>
@@ -454,7 +454,7 @@ export function TxnRow({ t }: { t: RewardTxn }) {
             t.type === 'over_cap' || t.status === 'failed'
               ? 'text-text-subtle line-through'
               : t.type === 'redeemed'
-                ? 'text-[#a855f7]'
+                ? 'text-[#c4693d]'
                 : 'text-success',
           )}
         >
@@ -496,7 +496,7 @@ function PointsDetail({ which }: { which: 'points' | 'lifetime' | 'redeemed' }) 
   if (!r) return <Loading />;
   return (
     <>
-      <div className="rounded-2xl bg-gradient-to-br from-[#f97316] to-[#db2777] p-4 text-white">
+      <div className="rounded-2xl bg-gradient-to-br from-[#f97316] to-[#c2410c] p-4 text-white">
         <p className="text-meta opacity-90">
           {which === 'points'
             ? 'You can spend'
@@ -549,7 +549,7 @@ function PointsDetail({ which }: { which: 'points' | 'lifetime' | 'redeemed' }) 
             ) : null}
             <RowButton
               icon={<Gift />}
-              tone="#a855f7"
+              tone="#c4693d"
               title="Used in SampConnect"
               sub="Items and freezes you bought"
               value={`−${r.redeemed.toLocaleString()}`}
@@ -738,7 +738,7 @@ function TxnDetail({ id }: { id: string }) {
           t.type === 'over_cap' || t.status === 'failed'
             ? 'text-text-subtle line-through'
             : t.type === 'redeemed'
-              ? 'text-[#a855f7]'
+              ? 'text-[#c4693d]'
               : 'text-success',
         )}
       >
@@ -1040,7 +1040,7 @@ function ExpiredList() {
             <RowButton
               key={p.id}
               icon={p.emoji}
-              tone="#94a3b8"
+              tone="#8fa99b"
               title={p.title}
               sub={p.reason}
               value={p.points ? `${p.points}` : undefined}
@@ -1113,7 +1113,7 @@ function Bar({ done, goal, label }: { done: number; goal: number; label?: string
         aria-valuemax={goal}
       >
         <div
-          className="h-full rounded-full bg-gradient-to-r from-[#f97316] to-[#db2777] transition-all duration-700"
+          className="h-full rounded-full bg-gradient-to-r from-[#f97316] to-[#c2410c] transition-all duration-700"
           style={{ width: `${pct}%` }}
         />
       </div>
@@ -1259,10 +1259,10 @@ function LevelDetail() {
 const DAY_LOOK: Record<string, string> = {
   done: 'bg-[#f97316] text-white',
   partial: 'bg-[#fdba74] text-text',
-  frozen: 'bg-[#38bdf8] text-white',
-  paused: 'bg-[#a78bfa] text-white',
+  frozen: 'bg-[#fdc943] text-white',
+  paused: 'bg-[#febd56] text-white',
   recovered: 'bg-[#10b981] text-white',
-  protected: 'bg-[#a5b4fc] text-[#1e1b4b]',
+  protected: 'bg-[#82cba7] text-[#002d1e]',
   missed: 'bg-danger/80 text-white',
   today: 'bg-surface ring-2 ring-[#f97316] text-text',
   none: 'bg-surface-raised text-text-muted',
@@ -1719,7 +1719,7 @@ export function RewardsTab() {
       label: 'Used',
       value: r.redeemed.toLocaleString(),
       icon: <Gift />,
-      tone: '#a855f7',
+      tone: '#c4693d',
       testId: 'stat-redeemed',
     },
     {
@@ -1735,7 +1735,7 @@ export function RewardsTab() {
       label: 'Expired (30 days)',
       value: `${r.expired.points}`,
       icon: <Clock />,
-      tone: '#94a3b8',
+      tone: '#8fa99b',
       testId: 'stat-expired',
     },
     {
@@ -1883,7 +1883,7 @@ export function RewardsTab() {
             </p>
           )}
           <p className="mt-3 flex items-center gap-1.5 text-meta text-text-muted">
-            <Snowflake className="size-3.5 text-[#38bdf8]" /> {r.expiryNote}
+            <Snowflake className="size-3.5 text-[#fdc943]" /> {r.expiryNote}
           </p>
         </div>
       </section>

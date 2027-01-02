@@ -181,7 +181,7 @@ const STAGES: { label: string; of: ApplicationStatus[]; color: string }[] = [
   { label: 'Shortlisted', of: ['shortlisted', 'assessment'], color: STATUS_COLOR.shortlisted },
   { label: 'Interview', of: ['interview', 'interviewed'], color: STATUS_COLOR.interview },
   { label: 'Selected', of: ['selected'], color: STATUS_COLOR.selected },
-  { label: 'Not selected', of: ['rejected'], color: '#94a0b8' },
+  { label: 'Not selected', of: ['rejected'], color: '#8ca799' },
 ];
 const sum = (j: MyJob, of: ApplicationStatus[]) => of.reduce((n, s) => n + (j.counts[s] ?? 0), 0);
 /** How many stand where, as one slim bar and in words. */
@@ -338,7 +338,7 @@ export function MyJobs({
             <NumberTile
               n={drafts.data.length}
               label="Drafts"
-              color="#526077"
+              color="#526B5F"
               icon={PencilLine}
               on={view === 'draft'}
               onClick={() => setView(view === 'draft' ? 'all' : 'draft')}
@@ -354,25 +354,25 @@ export function MyJobs({
             <NumberTile
               n={jobs.reduce((t, j) => t + j.applicants, 0)}
               label="Applications"
-              color="#1d4ed8"
+              color="#017149"
               icon={UsersRound}
             />
             <NumberTile
               n={jobs.reduce((t, j) => t + j.waiting, 0)}
               label="New to read"
-              color="#be185d"
+              color="#c2410c"
               icon={Inbox}
             />
             <NumberTile
               n={all(['shortlisted', 'assessment'])}
               label="Shortlisted"
-              color="#0f766e"
+              color="#05784e"
               icon={Star}
             />
             <NumberTile
               n={all(['interview', 'interviewed'])}
               label="Interviews"
-              color="#7c3aed"
+              color="#a74f21"
               icon={CalendarClock}
             />
           </div>

@@ -56,9 +56,9 @@ import './voice.css';
 /** Each kind's own colours and icon; white on them passes 4.5:1. */
 export const KIND_LOOK: Record<VoiceKind, { icon: LucideIcon; from: string; to: string }> = {
   feedback: { icon: Megaphone, from: '#A52C4C', to: '#C2492F' },
-  question: { icon: HelpCircle, from: '#1D4ED8', to: '#0E7490' },
+  question: { icon: HelpCircle, from: '#017149', to: '#0C7B50' },
   idea: { icon: Lightbulb, from: '#A14A06', to: '#A16207' },
-  issue: { icon: Bug, from: '#6D28D9', to: '#A21CAF' },
+  issue: { icon: Bug, from: '#97400D', to: '#A04819' },
   kudos: { icon: Heart, from: '#BE185D', to: '#DB2C5F' },
 };
 

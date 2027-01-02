@@ -201,7 +201,7 @@ export function LiveNowScreen({
                     'h-10 shrink-0 rounded-full border px-4 text-label font-semibold transition-colors',
                     openRing,
                     filters.group === g
-                      ? 'border-[#07474c] bg-[#07474c] text-white'
+                      ? 'border-[#29463a] bg-[#29463a] text-white'
                       : 'border-border bg-surface text-text hover:border-border-strong',
                   )}
                 >
@@ -261,7 +261,7 @@ const countOf = (c: LiveNowCounts, g: LiveGroup) => (g === 'all' ? c.online : c[
 const CHOICES = [
   { id: 'auto', label: 'Available', dot: '#22c55e' },
   { id: 'busy', label: 'Busy', dot: '#ff6b5e' },
-  { id: 'offline', label: 'Appear offline', dot: '#aebcc0' },
+  { id: 'offline', label: 'Appear offline', dot: '#b3c2b8' },
 ] as const;
 
 function seenText(me: LiveNowMe): string {
@@ -309,7 +309,7 @@ function Hero({
           <span className={cn(css.dot, 'size-4 shrink-0 rounded-full @2xl:size-5')} aria-hidden />
           {LIVE_NOW_LABEL}
         </h1>
-        <p className="mt-2.5 text-body text-[#d6efec]">Your community, happening now</p>
+        <p className="mt-2.5 text-body text-[#d6f0e3]">Your community, happening now</p>
         <div className="mt-5 flex flex-wrap gap-1 @2xl:gap-1.5" role="group" aria-label="My status">
           {CHOICES.map((c) => (
             <button
@@ -325,7 +325,7 @@ function Hero({
               className={cn(
                 'flex h-11 items-center gap-2 rounded-full px-3 text-label font-bold transition-colors @2xl:px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ffd34d]',
                 mine === c.id
-                  ? 'bg-white text-[#10242b]'
+                  ? 'bg-white text-[#192520]'
                   : 'bg-white/15 text-white hover:bg-white/25',
               )}
             >
@@ -335,7 +335,7 @@ function Hero({
           ))}
         </div>
         <p
-          className="mt-3 flex flex-wrap items-center gap-x-2 text-meta text-[#d6efec]"
+          className="mt-3 flex flex-wrap items-center gap-x-2 text-meta text-[#d6f0e3]"
           data-testid="live-seen"
         >
           <span>{me ? seenText(me) : ' '}</span>
@@ -445,16 +445,16 @@ const TILES: {
     label: 'Available to chat',
     icon: CircleCheckBig,
     group: 'available',
-    look: 'bg-[light-dark(#cff3f2,#083a3d)] text-[light-dark(#07585c,#a3ecec)]',
-    mark: 'bg-[light-dark(#07585c,#a3ecec)] text-[light-dark(#fff,#083a3d)]',
+    look: 'bg-[light-dark(#d7f2e4,#21392f)] text-[light-dark(#025b3a,#fed87c)]',
+    mark: 'bg-[light-dark(#025b3a,#fed87c)] text-[light-dark(#fff,#21392f)]',
   },
   {
     id: 'connections',
     label: 'Your connections',
     icon: HeartHandshake,
     group: 'connections',
-    look: 'bg-[light-dark(#dfe6ff,#1a2560)] text-[light-dark(#2438a8,#c3cfff)]',
-    mark: 'bg-[light-dark(#2438a8,#c3cfff)] text-[light-dark(#fff,#1a2560)]',
+    look: 'bg-[light-dark(#d3efe0,#093627)] text-[light-dark(#045637,#aae0c4)]',
+    mark: 'bg-[light-dark(#045637,#aae0c4)] text-[light-dark(#fff,#093627)]',
   },
   {
     id: 'playing',
@@ -598,7 +598,7 @@ const DOT: Record<string, string> = {
   available: '#12a150',
   busy: '#d92c3a',
   away: '#e7a812',
-  offline: '#8c9ba0',
+  offline: '#8a9c91',
 };
 
 function LiveFace({
@@ -797,7 +797,7 @@ function LiveCard({
           />
           <div className="min-w-0 flex-1 @2xl:mt-2 @2xl:w-full">
             <span
-              className="mb-1 inline-flex max-w-full items-center gap-1.5 rounded-full bg-surface-sunken px-2.5 py-0.5 text-[12px] font-bold text-text @2xl:absolute @2xl:end-2.5 @2xl:top-2.5 @2xl:mb-0 @2xl:bg-white @2xl:text-[#10242b]"
+              className="mb-1 inline-flex max-w-full items-center gap-1.5 rounded-full bg-surface-sunken px-2.5 py-0.5 text-[12px] font-bold text-text @2xl:absolute @2xl:end-2.5 @2xl:top-2.5 @2xl:mb-0 @2xl:bg-white @2xl:text-[#192520]"
               data-testid="live-status"
             >
               <span
@@ -834,7 +834,7 @@ function LiveCard({
             className={cn(
               'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] font-bold',
               connected
-                ? 'bg-[light-dark(#dfe6ff,#1a2560)] text-[light-dark(#2438a8,#c3cfff)]'
+                ? 'bg-[light-dark(#d3efe0,#093627)] text-[light-dark(#045637,#aae0c4)]'
                 : 'bg-surface-sunken text-text',
             )}
           >
@@ -930,14 +930,14 @@ function Pulse({
           },
           {
             icon: Briefcase,
-            look: 'bg-[#dfe6ff] text-[#2438a8]',
+            look: 'bg-[#d3efe0] text-[#045637]',
             n: pulse.jobsToday,
             text: `${some(pulse.jobsToday ?? 0, 'new job', 'new jobs')} in the last day`,
             to: 'jobs',
           },
           {
             icon: UsersRound,
-            look: 'bg-[#cff3f2] text-[#07585c]',
+            look: 'bg-[#d7f2e4] text-[#025b3a]',
             n: pulse.communities,
             text: `${some(pulse.communities ?? 0, 'community', 'communities')} to join`,
             to: 'communities',

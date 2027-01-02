@@ -16,6 +16,7 @@ import {
 import { Button, Dialog, DialogContent, cn } from '@sampledge/ui';
 import { useAuth } from '@/lib/auth';
 import { useStreaksApi } from '@/lib/streaks';
+import { HeroLife } from '@/components/section/hero-life';
 
 /**
  * The rewards policy on screen (docs/streaks.md → What points are for): one card, one small label for
@@ -42,18 +43,12 @@ export function RewardsPolicyCard({
     <section
       data-testid="rewards-policy"
       className={cn(
-        'relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#312E81] via-[#6D28D9] to-[#BE185D] p-5 text-white shadow-lg',
+        'relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0B5D43] via-[#0F7A55] to-[#B45309] p-5 text-white shadow-lg',
         className,
       )}
     >
-      <span
-        aria-hidden
-        className="pointer-events-none absolute -right-10 -top-14 size-44 rounded-full bg-white/10"
-      />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute -bottom-16 right-24 size-32 rounded-full bg-white/10"
-      />
+      <HeroLife />
+
       <div className="relative flex flex-col gap-4">
         <div className="flex items-start gap-3">
           <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] text-[#78350F] shadow-[inset_0_2px_0_rgba(255,255,255,.6),0_6px_14px_rgba(0,0,0,.25)]">

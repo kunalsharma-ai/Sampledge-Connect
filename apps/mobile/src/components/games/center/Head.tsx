@@ -25,7 +25,7 @@ const TAB_ICON: Record<CenterTab, Icon> = {
   leaderboard: 'podium',
 };
 const LOOK: Record<Division, { icon: Icon; colors: [string, string] }> = {
-  games: { icon: 'game-controller', colors: ['#4338CA', '#9333EA'] },
+  games: { icon: 'game-controller', colors: ['#036642', '#AD5427'] },
   brain: { icon: 'bulb', colors: ['#9D174D', '#C2410C'] },
 };
 

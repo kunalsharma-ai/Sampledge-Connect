@@ -3,6 +3,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { ReturnToCall } from '../calls/ReturnToCall';
+import { alpha } from '../theme/themes';
 import { useTheme } from '../theme/ThemeProvider';
 import { ZoneFill } from '../ui/zone';
 import { useTopInsetHandled } from './AppTopBar';
@@ -33,7 +34,8 @@ export function Screen({
       ) : (
         <LinearGradient
           pointerEvents="none"
-          colors={[theme.colors.glow[0], theme.colors.glow[1], 'transparent']}
+          // Fades to the page's own colour: plain `transparent` is black and turns the middle grey.
+          colors={[theme.colors.glow[0], theme.colors.glow[1], alpha(theme.colors.background, 0)]}
           locations={[0, 0.35, 0.75]}
           start={{ x: 0.1, y: 0 }}
           end={{ x: 0.9, y: 0.6 }}

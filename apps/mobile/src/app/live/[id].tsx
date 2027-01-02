@@ -178,7 +178,7 @@ function Corner({ room, live }: { room: LiveRoom; live: LiveView }) {
           accessibilityRole="button"
           style={[styles.follow, follows && styles.following]}
         >
-          <Text variant="label" style={{ color: follows ? '#fff' : '#0b1220' }}>
+          <Text variant="label" style={{ color: follows ? '#fff' : '#0a1711' }}>
             {rel.followRequested ? 'Requested' : rel.following ? 'Following' : 'Follow'}
           </Text>
         </Pressable>
@@ -421,7 +421,7 @@ function OnScreen({ room, live, onDone }: { room: LiveRoom; live: LiveView; onDo
         <Text variant="title" style={{ color: '#fff' }}>
           Check your camera and microphone
         </Text>
-        <Text style={{ color: '#d7dbe4' }}>
+        <Text style={{ color: '#d4ded8' }}>
           Everyone watching {live.host.displayName} sees and hears you once you join.
         </Text>
         <View style={styles.preview}>
@@ -523,7 +523,7 @@ function OnScreen({ room, live, onDone }: { room: LiveRoom; live: LiveView; onDo
 }
 
 const styles = StyleSheet.create({
-  closed: { flex: 1, backgroundColor: '#12081f' },
+  closed: { flex: 1, backgroundColor: '#01140c' },
   follow: {
     minHeight: 40,
     justifyContent: 'center',
@@ -533,12 +533,12 @@ const styles = StyleSheet.create({
   },
   following: { backgroundColor: 'rgba(20,24,34,0.72)' },
   white: { color: '#fff', textAlign: 'center' },
-  check: { flex: 1, gap: 12, padding: 16, backgroundColor: '#12081f' },
+  check: { flex: 1, gap: 12, padding: 16, backgroundColor: '#01140c' },
   preview: {
     flex: 1,
     borderRadius: 18,
     overflow: 'hidden',
-    backgroundColor: '#05070d',
+    backgroundColor: '#050a08',
   },
   devices: {
     position: 'absolute',

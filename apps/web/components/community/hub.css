@@ -26,12 +26,12 @@
 }
 /* Good news: a coloured band with a few specks of confetti, drawn once and still. */
 .sc-hub-ribbon {
-  --a: #4338ca;
-  --b: #7c3aed;
+  --a: #036642;
+  --b: #a74f21;
   background:
     radial-gradient(circle 3px at 72% 28%, rgb(255 255 255 / 0.75) 98%, transparent),
     radial-gradient(circle 2px at 79% 70%, #fde68a 98%, transparent),
-    radial-gradient(circle 4px at 86% 36%, #fbcfe8 98%, transparent),
+    radial-gradient(circle 4px at 86% 36%, #fed79f 98%, transparent),
     radial-gradient(circle 2.5px at 91% 72%, #a7f3d0 98%, transparent),
     radial-gradient(circle 3px at 96% 24%, #fde68a 98%, transparent),
     linear-gradient(100deg, var(--a), var(--b));
@@ -46,10 +46,10 @@
 }
 .sc-hub-ribbon[data-kind='milestone'] {
   --a: #065f46;
-  --b: #0f766e;
+  --b: #05784e;
 }
 .sc-hub-ribbon[data-kind='celebration'] {
-  --a: #86198f;
+  --a: #893601;
   --b: #be185d;
 }
 @media (prefers-reduced-motion: reduce) {

@@ -96,7 +96,7 @@ export function KidsChips({ age, genre }: { age?: string; genre?: string }) {
   const themes = [...(s?.kids ?? [])].sort((a, b) => own(b.id) - own(a.id)).slice(0, 9);
   const chip = (key: string, on: boolean, label: string, n: number, go: () => void) => (
     <li key={key}>
-      <button type="button" aria-pressed={on} onClick={go} className={cn('min-h-11 whitespace-nowrap rounded-full border-2 px-4 text-label', on ? 'border-[#10233f] bg-[#10233f] text-white' : 'border-white bg-white text-[#10233f] hover:border-[#10233f]')}>
+      <button type="button" aria-pressed={on} onClick={go} className={cn('min-h-11 whitespace-nowrap rounded-full border-2 px-4 text-label', on ? 'border-[#0d2b20] bg-[#0d2b20] text-white' : 'border-white bg-white text-[#0d2b20] hover:border-[#0d2b20]')}>
         {label} <span className="text-meta font-normal">{learnNumber(n)}</span>
       </button>
     </li>

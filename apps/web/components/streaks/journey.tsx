@@ -125,14 +125,14 @@ export function OverallCard({
                 </StatePill>
               ) : null}
               {data.rules.freeze.enabled ? (
-                <StatePill className="bg-[#0ea5e9]/15 text-text">
-                  <Snowflake className="size-3 text-[#0ea5e9]" /> {o.freezes}/
+                <StatePill className="bg-[#63ab89]/15 text-text">
+                  <Snowflake className="size-3 text-[#63ab89]" /> {o.freezes}/
                   {data.rules.freeze.max} freezes
                 </StatePill>
               ) : null}
               {recovery.enabled && recovery.method === 'token' ? (
-                <StatePill className="bg-[#a855f7]/15 text-text">
-                  <Ticket className="size-3 text-[#a855f7]" /> {data.tokens} recovery token
+                <StatePill className="bg-[#c4693d]/15 text-text">
+                  <Ticket className="size-3 text-[#c4693d]" /> {data.tokens} recovery token
                   {data.tokens === 1 ? '' : 's'}
                 </StatePill>
               ) : null}
@@ -231,11 +231,11 @@ export function OverallCard({
 
 const DAY_CLS: Record<string, string> = {
   done: 'bg-[#f97316] text-white',
-  frozen: 'bg-[#0ea5e9] text-white',
+  frozen: 'bg-[#63ab89] text-white',
   recovered: 'bg-[#10b981] text-white',
-  protected: 'bg-[#c7d2fe] text-[#1e1b4b]',
-  paused: 'bg-[#a78bfa] text-white',
-  broken: 'bg-[#475569] text-white',
+  protected: 'bg-[#b0e2c8] text-[#002d1e]',
+  paused: 'bg-[#febd56] text-white',
+  broken: 'bg-[#48604F] text-white',
   missed: 'bg-surface-raised text-text-muted',
   today: 'ring-2 ring-[#f97316] text-text',
 };
@@ -353,9 +353,9 @@ export function RankLadder({ data }: { data: StreaksOverview }) {
 
 const LEVEL: Record<ChallengeLevel, { label: string; cls: string }> = {
   beginner: { label: 'Beginner', cls: 'bg-[#22c55e]/15 text-text' },
-  intermediate: { label: 'Intermediate', cls: 'bg-[#0ea5e9]/15 text-text' },
+  intermediate: { label: 'Intermediate', cls: 'bg-[#63ab89]/15 text-text' },
   advanced: { label: 'Advanced', cls: 'bg-[#f59e0b]/20 text-text' },
-  exclusive: { label: 'Exclusive', cls: 'bg-[#a855f7]/20 text-text' },
+  exclusive: { label: 'Exclusive', cls: 'bg-[#c4693d]/20 text-text' },
 };
 const REPEAT = { day: 'Every day', week: 'Every week', month: 'Every month', once: 'One time' };
 

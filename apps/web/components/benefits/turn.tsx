@@ -122,7 +122,7 @@ export function TurnDialog({
           </div>
           <p
             aria-hidden
-            className="relative font-display text-[2.1rem] font-black leading-none [text-shadow:0_3px_0_#5a0e6e]"
+            className="relative font-display text-[2.1rem] font-black leading-none [text-shadow:0_3px_0_#1b4535]"
           >
             {title}
           </p>
@@ -255,13 +255,13 @@ function Result({
   }, []);
   const art = part ? partArt(part) : p.points ? 'coin' : p.won ? 'gift' : 'luck';
   return (
-    <div className="absolute inset-0 z-10 flex justify-center bg-[#12052f]/80 px-4">
+    <div className="absolute inset-0 z-10 flex justify-center bg-[#00170d]/80 px-4">
       <div
         ref={box}
         tabIndex={-1}
         aria-live="polite"
         data-testid="benefit-result"
-        className="rb-pop sticky top-28 mt-36 h-fit w-full max-w-[330px] rounded-[32px] bg-white px-6 pb-6 text-[#1c1233] outline-none"
+        className="rb-pop sticky top-28 mt-36 h-fit w-full max-w-[330px] rounded-[32px] bg-white px-6 pb-6 text-[#022116] outline-none"
       >
         <Art art={art === 'again' ? 'luck' : art} className="mx-auto -mt-16 w-44" />
         <p className="font-display text-[1.8rem] font-black leading-[1.05]">
@@ -271,7 +271,7 @@ function Result({
               : `You got ${p.label}!`
             : (p.label ?? 'Nothing this time')}
         </p>
-        <p className="mt-2 text-body text-[#564c6d]">
+        <p className="mt-2 text-body text-[#6B4F3F]">
           {p.won
             ? p.points
               ? 'They are in your wallet now.'
@@ -293,7 +293,7 @@ function Result({
               type="button"
               className={cn(
                 'min-h-12 rounded-full px-5 text-body font-bold',
-                p.orderId ? 'bg-[#efe9f8]' : 'rb-pink',
+                p.orderId ? 'bg-[#f6ebd2]' : 'rb-pink',
               )}
               onClick={onAgain}
             >
@@ -304,7 +304,7 @@ function Result({
             type="button"
             className={cn(
               'min-h-12 rounded-full px-5 text-body font-bold',
-              p.orderId || more ? 'bg-[#efe9f8]' : 'rb-pink',
+              p.orderId || more ? 'bg-[#f6ebd2]' : 'rb-pink',
             )}
             onClick={onClose}
           >

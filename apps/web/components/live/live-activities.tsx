@@ -114,7 +114,7 @@ export function QuestionsPanel({ live, className }: { live: LiveView; className?
             className={cn(
               'rounded-full px-3 py-1 text-[12px]',
               pressable,
-              sort === id ? 'bg-white text-[#0b1220]' : 'bg-white/15 text-white hover:bg-white/25',
+              sort === id ? 'bg-white text-[#0a1711]' : 'bg-white/15 text-white hover:bg-white/25',
             )}
           >
             {label}
@@ -284,7 +284,7 @@ function PollCard({ poll, ...p }: Props & { poll: LivePoll }) {
     <Card>
       <div className="flex items-start gap-2">
         <span className="min-w-0 flex-1">
-          <span className="text-[12px] font-semibold uppercase tracking-wide text-[#8FD3FF]">
+          <span className="text-[12px] font-semibold uppercase tracking-wide text-[#93DCB8]">
             {poll.kind === 'quiz' ? 'Quiz' : 'Poll'}
             {poll.open ? (poll.endsAt ? `, ${time(left)} left` : '') : ', closed'}
           </span>
@@ -330,7 +330,7 @@ function PollCard({ poll, ...p }: Props & { poll: LivePoll }) {
                   <span
                     className={cn(
                       'absolute inset-y-0 start-0 transition-[width] duration-500',
-                      right ? 'bg-[#15803D]' : 'bg-[#2563EB]/60',
+                      right ? 'bg-[#15803D]' : 'bg-[#068456]/60',
                     )}
                     style={{ width: `${share}%` }}
                     aria-hidden
@@ -603,12 +603,12 @@ function BattleCard({ b, me, ...p }: Props & { b: LiveBattle; me: string }) {
         ) : null}
       </div>
       <div className="flex gap-2">
-        {side(x, '#1D4ED8')}
+        {side(x, '#017149')}
         {side(y, '#BE123C')}
       </div>
       <div className="flex h-2 overflow-hidden rounded-full" aria-hidden>
         <span
-          className="bg-[#3B82F6] transition-[width] duration-500"
+          className="bg-[#2B9C6B] transition-[width] duration-500"
           style={{ width: `${share}%` }}
         />
         <span className="flex-1 bg-[#F43F5E]" />

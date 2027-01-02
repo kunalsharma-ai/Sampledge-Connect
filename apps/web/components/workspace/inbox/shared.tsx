@@ -33,7 +33,7 @@ export const PROVIDER_META: Record<ConnectorProvider, { name: string; mark: stri
     qq: { name: 'QQ Bot', mark: 'QQ', hue: '#2C9CE0' },
     signal: { name: 'Signal', mark: 'SG', hue: '#4A73E8' },
     sampconnect: { name: 'SampConnect', mark: 'SC', hue: '#0F9D78' },
-    website: { name: 'Website', mark: 'WB', hue: '#6D5AE6' },
+    website: { name: 'Website', mark: 'WB', hue: '#D97B12' },
     imessage: { name: 'iMessage', mark: 'iM', hue: '#3DBA5C' },
   };
 

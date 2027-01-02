@@ -118,6 +118,7 @@ import {
   useAvatarStudio,
   usePublicAvatar,
 } from '@/lib/avatar';
+import { HeroLife } from '@/components/section/hero-life';
 
 /** Its artwork loads with it, not with the app. */
 const AvatarGallery = dynamic(() => import('./gallery').then((m) => m.AvatarGallery), {
@@ -697,10 +698,7 @@ function Hero({
         className="relative hidden overflow-hidden rounded-3xl p-5 text-white shadow-lg sm:block sm:p-7"
         style={{ background: 'linear-gradient(135deg,#0B4F40 0%,#1F8A70 45%,#5B4FD9 100%)' }}
       >
-        <div
-          className="pointer-events-none absolute -right-16 -top-16 size-64 rounded-full bg-white/10 blur-2xl"
-          aria-hidden
-        />
+        <HeroLife />
         <div className="relative flex flex-col items-center gap-6 sm:flex-row">
           <div className="shrink-0 rounded-[2rem] bg-white/15 p-2 shadow-xl ring-1 ring-white/25 backdrop-blur">
             {spec?.body3d && with3d ? (
