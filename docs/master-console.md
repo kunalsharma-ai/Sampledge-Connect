@@ -5,7 +5,8 @@ The Master Samp Console manages all Samp applications from one place. SampConnec
 whose screens, routes, accounts and sign-in are unchanged, like the sign-in of people to other applications.
 
 - **Off by default.** Until `MASTER_CONSOLE_KEYS` is set, every route answers 404.
-- **Read-only.** There is no route that changes anything.
+- **Reads and changes, each approved apart.** A Master Owner ticks what the connection may see, and
+  separately what it may change. Without an approval the route answers 403.
 - **Signed.** Every request is signed by the Master Console for one route and one minute, and accepted
   once. SampConnect holds only the public key, which is not secret. Console and workspace sign-ins do
   not work here, and a signed request works nowhere else.
@@ -21,32 +22,85 @@ whose screens, routes, accounts and sign-in are unchanged, like the sign-in of p
 To replace the key, put both keys in the setting, separated by a comma, and remove the old one
 afterwards. To switch the connection off from this side, empty the setting and restart. If the setting
 has a mistake, SampConnect starts normally, the connection stays off, and the API log says why.
-It keeps answering during maintenance.
+It keeps working during maintenance, so maintenance can be ended from there too.
 
-## What it can read
+## What it can do
 
-Each part is approved separately in the Master Console.
+The same as in the Console, under the same headings. Each row is approved in parts: see, and change.
 
-| Part             | Same as in the Console                                    | Left out                                                          |
-| ---------------- | --------------------------------------------------------- | ----------------------------------------------------------------- |
-| Organizations    | Organizations                                             | Archived ones, contact details, money                             |
-| Users            | Users & identity, with email addresses                    | Phone numbers, devices, sign-in history                           |
-| Console Admins   | Console Admins                                            |                                                                   |
-| Plans            | Plans and prices, also personal plans                     |                                                                   |
-| Features         | Features & modules                                        | Rules of single organizations                                     |
-| Support requests | Your Voice sent to the SampConnect team                   | What was written, and requests a workspace's own team looks after |
-| Website requests | Not in the Console: tickets of its Website → support page | What was written, and tickets made by the team or from a chat     |
-| Audit log        | Audit log                                                 | Before, after and reason; what people do in their organization    |
-| Counts           | Overview and Plan expiry, by the same rules               | Archived organizations; approvals, which SampConnect doesn't have |
+| Part                | See                                                                            | Change                                                                                            |
+| ------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Organizations       | List, archive, company, contacts, subscription, invoices, people               | New client, invitation again, details, suspend, reactivate, lockdown, terminate, archive, restore |
+| Subscriptions       | When plans end                                                                 | Plan, extend, renew, trial, suspend, resume, end, unlock, message                                 |
+| Users               | List, devices, history                                                         | Add, edit, suspend, lock, deactivate, terminate, reactivate, sign out, two-step off, new password |
+| Console Admins      | List, with email and status                                                    | Add, role, remove (never the last one)                                                            |
+| Plans               | Plans, prices, add-ons                                                         | New, edit, duplicate, delete (not when in use)                                                    |
+| Features            | State, and rules per plan and client                                           | For everyone, one plan or one client; emergency off and on                                        |
+| Support requests    | What was written, and the answers                                              | Reply, note, status, priority                                                                     |
+| Website requests    | Who wrote, and the subject                                                     |                                                                                                   |
+| Audit log, activity | Both                                                                           |                                                                                                   |
+| Settings            | Announcements, maintenance, sign-up, plan expiry, passwords, copying, activity | The same                                                                                          |
 
 "Users" in the counts are the people in organizations, as on the Overview. The Users list also has
 personal SampConnect Network accounts, so its total can be higher.
 
+Left to SampConnect's own Console: keys and secrets, links and temporary passwords to pass on by hand,
+deletes that ask for a password, and a look inside a client's workspace. None of these ever reaches the
+Master Console.
+
+## Changes
+
+`commands.ts` lists every change. Each one calls the service behind the same button of the Console, so the
+same checks answer and nothing is decided twice.
+
+- **Preview.** SampConnect has no database transactions to undo. So a preview runs the same service with a
+  database it can only read, and stops at the first write (`acting-as.ts`). Nothing is saved, sent or told.
+- **Once.** The Master Console's id of a change is written to `master_commands` before the change starts.
+  The same id gets the first answer. If the server stops in the middle, the change stays "not confirmed"
+  and is never made a second time; a person then looks at the record.
+- **No overwriting.** A change carries the version that was previewed. If the record changed since, it is refused.
+- **Who did it.** The Console's audit log says "Master Console: <name>". What a client reads still comes
+  from "The SampConnect team".
+
+## One sign-in
+
+"Open SampConnect console" in the Master Console opens `/console` already signed in.
+
+1. A Master Owner links a Master admin to one Console Admin of the list. SampConnect makes no account and no role.
+2. `POST /v1/master/v1/launch` makes a random code. Redis keeps only its hash, for 60 seconds.
+3. The page `/console/open` takes the code from behind `#`, removes it from the address bar and swaps it
+   once, at `POST /v1/console/open`, for that account's own session with its own role. It ends after 24 hours.
+
+A switched-off account is refused at both steps, and every bad code gets the same answer. Both steps are in
+the audit log. Two-step verification was done in the Master Console, so it isn't asked for again. Signing
+in at `/console` directly is unchanged.
+
+## Email
+
+The Master Console shows and saves the same record as Console → Email ([email.md](email.md)), through the
+same service. The password is never sent back, and has to be typed again when the server, port, encryption
+or username changes. The invitation is the one SampConnect already sends to a new client's first Super
+Admin. The new switch for it is on until someone switches it off, and nobody who is a client already gets it.
+Companies that sign up by themselves choose a password there, so they get no invitation.
+
+## Sign-in providers (OIDC)
+
+The Master Console shows and saves the same record as Console → Social sign-in
+([social-login.md](social-login.md)). How people sign in and sign up there is unchanged. When the list of
+buttons is read from the OIDC server it can't be edited in the Master Console. A new issuer or client ID
+needs the secret again, and on a live server the issuer must be a public https address.
+
 ## How it works
 
-Code: `apps/api/src/master`. `signing.ts` is a copy of the Master Console's own file. The lists come from
-the Console's services. They ask `MasterOperators` instead of `PlatformAdmins` what the request may do,
+Code: `apps/api/src/master`. `signing.ts` is a copy of the Master Console's own file. Lists and changes come
+from the Console's services. They ask `MasterOperators` instead of `PlatformAdmins` what the request may do,
 and get only the permissions listed for its scope in `manifest.ts`. Used requests are remembered in Redis
-for about a minute, so there is no new collection and no migration.
+for about a minute. There is no migration: `master_commands` is a new collection, and
+`email_settings.inviteNewClients` a new optional field.
 
-Tests: `apps/api/test/master-console.test.ts`.
+Outside that folder only these were touched: the one line in `PlatformService.createClient` that asks the
+invitation switch, the switch itself in `AccountMailService`, the maintenance exception, three audit labels,
+and the new page `/console/open`.
+
+Tests: `apps/api/test/master-console.test.ts` (who gets in, lists), `apps/api/test/master-manage.test.ts`
+(changes, one sign-in, email, sign-in providers). `test/master-contract` is a copy of the Master Console's checks.

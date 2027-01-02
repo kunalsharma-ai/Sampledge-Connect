@@ -406,7 +406,11 @@ export class MasterService {
     };
     const sections = await more[resource]?.();
     if (!sections) throw notFound('Record');
-    return { row: item, sections };
+    // A heading with nothing under it says nothing.
+    const filled = sections.filter(
+      (x) => !(x as { facts?: unknown[] }).facts || (x as { facts: unknown[] }).facts.length,
+    );
+    return { row: item, sections: filled };
   }
 
   // ─── organizations ────────────────────────────────────────────────────────

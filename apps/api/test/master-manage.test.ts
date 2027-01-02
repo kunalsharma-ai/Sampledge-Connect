@@ -124,6 +124,16 @@ const photo = async () => {
   >; // Counted in the background from what people do in SampConnect.
   return rest;
 };
+/** Once what came before has finished in the background, such as its notifications. */
+const settled = async () => {
+  let last = await photo();
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 400));
+    const now = await photo();
+    if (JSON.stringify(now) === JSON.stringify(last)) return now;
+    last = now;
+  }
+};
 const lastAudit = () =>
   h.app.get(TenantDb).raw.collection('platform_audit').find().sort({ at: -1, seq: -1 }).next();
 
@@ -185,7 +195,7 @@ describe('changes', () => {
   };
 
   it('previews with the Console’s own rules and changes nothing', async () => {
-    const before = await photo();
+    const before = await settled();
     const seen = await ask('plan.create', null, PLAN);
     expect(seen.outcome, seen.message).toBe('preview');
     expect(seen.changes).toContainEqual({
@@ -284,7 +294,7 @@ describe('changes', () => {
       ['setting.copying', await find('settings', 'copying'), {}],
       ['setting.activity', await find('settings', 'activity'), {}],
     ];
-    const before = await photo();
+    const before = await settled();
     const mails = inbox.length;
     const wrong: string[] = [];
     for (const [type, row, typed] of cases) {
