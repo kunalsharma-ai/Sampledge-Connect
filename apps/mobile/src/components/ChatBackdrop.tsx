@@ -17,6 +17,7 @@ import Svg, {
   SvgXml,
 } from 'react-native-svg';
 import type { ChatBackgroundAdjust } from '@sampledge/contracts';
+import { chatPaperXml } from '../lib/chatPaper';
 import { colorMatrix, coverRect, type ChatImage } from '../lib/chatImage';
 import type { ChatLook } from '../lib/chatTheme';
 import { alpha } from '../theme/themes';
@@ -31,7 +32,17 @@ export function ChatBackdrop({ look, image }: { look: ChatLook | null; image: Ch
   const { theme } = useTheme();
   const w = Math.min(width, 1440);
   if (image) return <PhotoBackdrop image={image} base={look?.base ?? theme.colors.background} />;
-  if (!look) return null;
+  // A chat without a look of its own gets the chat wallpaper.
+  if (!look)
+    return (
+      <View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { opacity: theme.dark ? 0.07 : 0.12 }]}
+        testID="chat-backdrop-paper"
+      >
+        <SvgXml xml={chatPaperXml(theme.dark ? '#A9F0CD' : '#0B7A54')} width="100%" height="100%" />
+      </View>
+    );
   if (look.picture)
     return (
       <RemotePhotoBackdrop url={look.picture.url} adjust={look.picture.adjust} base={look.base} />

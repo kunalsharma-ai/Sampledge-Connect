@@ -115,7 +115,7 @@ export function RankingsScreen({
               type="button"
               onClick={() => setSettings(true)}
               disabled={!home}
-              className="inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-4 text-label font-bold text-[#3B0764] hover:bg-white/90"
+              className="inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-4 text-label font-bold text-[#083526] hover:bg-white/90"
             >
               <Settings2 aria-hidden className="size-4" /> How others see me
             </button>
@@ -653,7 +653,7 @@ function Daily({ onOpen }: { onOpen: (p: RankedPerson) => void }) {
           <button
             type="button"
             onClick={() => nav.playDaily(data.game)}
-            className="inline-flex min-h-12 items-center gap-2 rounded-full bg-white px-6 text-body font-black text-[#312E81] shadow-lg transition hover:scale-105"
+            className="inline-flex min-h-12 items-center gap-2 rounded-full bg-white px-6 text-body font-black text-[#1D4737] shadow-lg transition hover:scale-105"
           >
             <Play aria-hidden className="size-5 fill-current" /> Play now
           </button>
@@ -749,7 +749,7 @@ function Following({
                   </span>
                 </span>
               </span>
-              {[[p.points, '#7C3AED'] as const, [data.mine, '#F59E0B'] as const].map(
+              {[[p.points, '#A74F21'] as const, [data.mine, '#F59E0B'] as const].map(
                 ([n, c], i) => (
                   <span
                     key={i}

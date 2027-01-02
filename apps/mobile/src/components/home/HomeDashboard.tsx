@@ -324,7 +324,7 @@ export function NeedsYouCard({ items }: { items: PhoneAttention[] }) {
       : t === 'celebrate'
         ? '#ff4d8d'
         : t === 'mention'
-          ? '#2563EB'
+          ? '#068456'
           : t === 'info'
             ? c.textSubtle
             : c.accent;

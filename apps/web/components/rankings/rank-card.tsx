@@ -63,14 +63,7 @@ export function RankCard({
       className={cn('relative overflow-hidden rounded-3xl text-white shadow-md', className)}
       style={{ backgroundImage: BOARD_LOOK[board] }}
     >
-      <span
-        aria-hidden
-        className="pointer-events-none absolute -end-8 -top-12 size-40 rounded-full bg-white/10"
-      />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute -bottom-14 end-40 size-28 rounded-full bg-white/10"
-      />
+      <span aria-hidden className="sc-rays" />
       <button
         type="button"
         onClick={() => nav.open({ board, game, skill })}
@@ -111,7 +104,7 @@ export function RankCard({
             ))}
           </span>
         ) : null}
-        <span className="inline-flex min-h-9 items-center gap-1 rounded-full bg-white px-4 text-label font-bold text-[#3B0764]">
+        <span className="inline-flex min-h-9 items-center gap-1 rounded-full bg-white px-4 text-label font-bold text-[#083526]">
           See ranking <ChevronRight aria-hidden className="size-4 rtl:-scale-x-100" />
         </span>
       </button>

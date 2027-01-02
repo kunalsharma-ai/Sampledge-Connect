@@ -12,6 +12,7 @@ export * from './app-icons.js';
 export * from './birthday-cards.js';
 export * from './app-brand.js';
 export * from './mood-themes.js';
+export * from './home-sky.js';
 export * from './section-identity.js';
 export * from './season-art.js';
 export * from './zone-library.js';

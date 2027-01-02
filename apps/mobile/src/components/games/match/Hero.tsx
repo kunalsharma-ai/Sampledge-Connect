@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   ctaText: {
-    color: '#1E1B4B',
+    color: '#002D1E',
     fontSize: 20,
     lineHeight: 26,
     fontWeight: '900',

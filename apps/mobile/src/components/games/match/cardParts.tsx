@@ -171,7 +171,7 @@ export function Rolling({
 const FORM = {
   win: ['W', 'Won', '#34d399', '#022c22'],
   loss: ['L', 'Lost', '#fda4af', '#4c0519'],
-  draw: ['D', 'Draw', '#cbd5e1', '#0f172a'],
+  draw: ['D', 'Draw', '#c9d8d0', '#0b1d16'],
   left: ['L', 'Left', '#fda4af', '#4c0519'],
 } as const;
 

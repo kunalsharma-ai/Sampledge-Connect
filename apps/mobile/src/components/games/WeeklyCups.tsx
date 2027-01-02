@@ -60,14 +60,14 @@ export function CupBanner({ t, onChanged }: { t: TournamentView; onChanged: () =
       accessibilityRole="button"
       style={[styles.button, { backgroundColor: '#fff', opacity: busy ? 0.6 : 1 }]}
     >
-      <Text variant="label" style={{ color: '#1E1B4B' }}>
+      <Text variant="label" style={{ color: '#002D1E' }}>
         {title}
       </Text>
     </Pressable>
   );
   return (
     <LinearGradient
-      colors={best ? ['#9A3412', '#B45309', '#BE123C'] : ['#1E3A8A', '#4338CA', '#7C3AED']}
+      colors={best ? ['#9A3412', '#B45309', '#BE123C'] : ['#004E31', '#036642', '#A74F21']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={styles.card}

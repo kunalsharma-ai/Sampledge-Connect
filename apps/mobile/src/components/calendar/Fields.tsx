@@ -560,7 +560,7 @@ export function NoteBar({ note, onClose }: { note: Note | null; onClose: () => v
       accessibilityLiveRegion="polite"
       style={[
         styles.note,
-        { bottom: insets.bottom + 16, backgroundColor: note.bad ? c.danger : '#111827' },
+        { bottom: insets.bottom + 16, backgroundColor: note.bad ? c.danger : '#0F1D17' },
       ]}
     >
       <Text style={{ color: '#fff', flex: 1 }}>{note.text}</Text>

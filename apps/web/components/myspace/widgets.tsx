@@ -94,6 +94,7 @@ import {
   ToneIcon,
   ago,
   gradientOf,
+  groundOf,
   type MySpaceTone,
 } from './parts';
 
@@ -265,12 +266,7 @@ export function ActionsWidget({ env }: WidgetProps) {
   );
   return (
     <nav aria-label="Quick social actions" data-testid="myspace-actions">
-      <div
-        className={cn(
-          'grid gap-2',
-          env.compact ? 'grid-cols-5 sm:grid-cols-10' : 'grid-cols-3 sm:grid-cols-5',
-        )}
-      >
+      <div className={cn('grid gap-2', 'grid-cols-3 sm:grid-cols-5')}>
         {shown.map((t, i) => (
           <motion.button
             key={t.id}
@@ -280,20 +276,20 @@ export function ActionsWidget({ env }: WidgetProps) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: i * 0.03, type: 'spring', stiffness: 300, damping: 24 }}
             className={cn(
-              'group flex min-w-0 flex-col items-center gap-1.5 rounded-2xl border border-border bg-surface px-1.5 text-center shadow-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-md active:scale-[0.97]',
-              env.compact ? 'py-2' : 'py-3',
+              'sc-action group relative isolate flex min-w-0 flex-col items-start justify-between gap-3 overflow-hidden rounded-2xl p-3 text-start text-white shadow-sm',
+              env.compact ? 'min-h-20' : 'min-h-24 sm:min-h-28',
+              // Three in a row on a phone: the last one fills what is left of its row.
+              i === shown.length - 1 &&
+                ['', 'max-sm:col-span-3', 'max-sm:col-span-2'][shown.length % 3],
             )}
+            style={{ background: groundOf(t.tone) }}
             data-testid={`myspace-action-${t.id}`}
           >
-            <span className="transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3">
-              <ToneIcon tone={t.tone} icon={t.icon} size={env.compact ? 'sm' : 'md'} />
+            <t.icon aria-hidden className="sc-action-art absolute -z-10" strokeWidth={1.5} />
+            <span className="sc-action-icon grid size-9 place-items-center rounded-xl bg-white/25">
+              <t.icon aria-hidden className="size-5" />
             </span>
-            <span
-              className={cn(
-                'w-full truncate font-medium text-text',
-                env.compact ? 'text-[10px]' : 'text-meta',
-              )}
-            >
+            <span className="w-full text-meta font-semibold leading-tight sm:text-label">
               {t.label}
             </span>
           </motion.button>
@@ -1678,7 +1674,7 @@ export function MemoriesWidget({ env }: WidgetProps) {
                   </span>
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#9333EA]">
+                  <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#AD5427]">
                     {m.when}
                   </span>
                   <span className="block truncate text-label text-text">{m.title}</span>

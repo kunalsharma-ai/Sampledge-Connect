@@ -2760,7 +2760,11 @@ function WorkspaceInner({ network }: { network: boolean }) {
                   onClose={() => setUnsentNotes(0)}
                 />
 
-                <SectionFrame section={module} className="flex min-w-0 flex-1 flex-col">
+                <SectionFrame
+                  section={module}
+                  icon={mod?.icon}
+                  className="flex min-w-0 flex-1 flex-col"
+                >
                   {pinned && module !== pinned ? (
                     <div className="flex items-center border-b border-border px-2 py-1.5">
                       <button
@@ -4419,7 +4423,8 @@ function WorkspaceInner({ network }: { network: boolean }) {
                                   </div>
                                 </>
                               ) : (
-                                <div className="flex flex-1 items-center justify-center p-6">
+                                <div className="relative isolate flex flex-1 items-center justify-center p-6">
+                                  <span aria-hidden className="sc-chat-paper -z-10" />
                                   <StateView
                                     state="empty"
                                     title={

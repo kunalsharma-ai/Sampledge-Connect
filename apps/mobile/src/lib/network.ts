@@ -331,7 +331,7 @@ function localCommunity(p: PendingNet): Community {
     joinPolicy: b.joinPolicy === 'approval' ? 'approval' : 'open',
     memberCount: 1,
     followerCount: 0,
-    avatarColor: '#6366f1',
+    avatarColor: '#189060',
     createdAt: new Date().toISOString(),
     myRole: 'owner',
     myStatus: 'member',

@@ -7,7 +7,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 const API = process.env.API_URL ?? 'http://localhost:8080/api';
-const THEMES = ['midnight-executive', 'arctic-professional'] as const;
+const THEMES = ['connect-night', 'connect-day'] as const;
 
 let org: { slug: string; email: string; password: string };
 

@@ -224,7 +224,7 @@ export function AnalyticsPage({ j }: { j: Journey }) {
                 label="Mood over time"
                 min={1}
                 max={5}
-                color="#8b5cf6"
+                color="#bd6236"
                 rows={a.moods.map((m) => ({
                   id: m.date,
                   label: shortDay(m.date),
@@ -294,7 +294,7 @@ function ScoreCard({ j }: { j: Journey }) {
           size={120}
           width={12}
           color={TEAL}
-          to="#0ea5e9"
+          to="#63ab89"
           label="Personal Growth Score"
         >
           <Text variant="display">{score.total ?? '–'}</Text>

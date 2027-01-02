@@ -156,8 +156,8 @@ export function AppLockProvider({ children, active }: { children: ReactNode; act
               accessibilityLabel={`Unlock with ${biometrics.label}`}
               style={styles.btn}
             >
-              <Ionicons name="finger-print" size={20} color="#1A35A8" />
-              <Text variant="bodyStrong" style={{ color: '#1A35A8' }}>
+              <Ionicons name="finger-print" size={20} color="#005334" />
+              <Text variant="bodyStrong" style={{ color: '#005334' }}>
                 Unlock
               </Text>
             </PressableScale>

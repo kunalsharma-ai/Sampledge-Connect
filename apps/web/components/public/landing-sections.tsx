@@ -28,7 +28,6 @@ import { cn } from '@sampledge/ui';
 import { AnimatedLogo } from '@/components/brand';
 import { SignInThemePicker } from '@/components/workspace/appearance/sign-in-theme-picker';
 import { Face, Reveal, SpotCard, useLoopStep } from './motion-bits';
-import { useSignedOutLook } from './signed-out-look';
 import { ModeToggle } from './mode-toggle';
 import { PaletteStrip } from './palette-strip';
 
@@ -460,7 +459,6 @@ function LivePreview() {
 
 export function MakeItYours() {
   const t = useT();
-  useSignedOutLook();
   return (
     <section
       id="make-it-yours"

@@ -49,10 +49,10 @@ function Feed() {
             <Avatar name={me?.displayName ?? 'You'} uri={me?.avatarUrl} size={38} />
             <Pressable
               onPress={() => router.push('/posts/new')}
-              style={[styles.prompt, { borderColor: c.border }]}
+              style={[styles.prompt, { backgroundColor: alpha(c.accent, theme.dark ? 0.2 : 0.1) }]}
               accessibilityRole="button"
             >
-              <Text tone="subtle">Start a post…</Text>
+              <Text variant="label">Start a post…</Text>
             </Pressable>
           </View>
           <ScrollView
@@ -60,21 +60,21 @@ function Feed() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ gap: space.xs }}
           >
-            {POST_CREATE_ACTIONS.filter((a) => a.quick || a.format === 'reel').map((a) => (
+            {POST_CREATE_ACTIONS.filter((a) => a.quick || a.format === 'reel').map((a, i) => (
               <Pressable
                 key={a.key}
                 onPress={() => router.push(a.href as never)}
-                style={[styles.quick]}
+                style={[styles.quick, { borderColor: c.border }]}
                 accessibilityRole="button"
               >
-                <Ionicons
-                  name={a.icon as keyof typeof Ionicons.glyphMap}
-                  size={16}
-                  color={c.accent}
-                />
-                <Text variant="label" tone="muted">
-                  {a.label}
-                </Text>
+                <View style={[styles.kind, { backgroundColor: KINDS[i % KINDS.length] }]}>
+                  <Ionicons
+                    name={a.icon as keyof typeof Ionicons.glyphMap}
+                    size={15}
+                    color="#fff"
+                  />
+                </View>
+                <Text variant="label">{a.label}</Text>
               </Pressable>
             ))}
           </ScrollView>
@@ -236,6 +236,9 @@ function Feed() {
   );
 }
 
+/** The colours of the post kinds, as on the web. White icons stay readable on all. */
+const KINDS = ['#0B7A54', '#C93A2B', '#B04A08', '#0F766E', '#4D7C0F', '#A16207', '#BE3455'];
+
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   start: {
@@ -246,18 +249,22 @@ const styles = StyleSheet.create({
   },
   prompt: {
     flex: 1,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.pill,
+    borderRadius: 18,
+    borderTopLeftRadius: 5,
     paddingHorizontal: space.md,
     paddingVertical: 10,
   },
   quick: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    gap: 7,
+    paddingLeft: 4,
+    paddingRight: 12,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
   },
+  kind: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   tabs: { flexDirection: 'row', borderRadius: radius.pill, padding: 3 },
   layout: { flexDirection: 'row', borderRadius: radius.pill, padding: 3 },
   layoutBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: radius.pill },

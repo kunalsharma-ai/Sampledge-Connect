@@ -163,7 +163,7 @@ export function UndoBar({ toast, onDone }: { toast: UndoToast | null; onDone: ()
       entering={FadeIn.duration(160)}
       exiting={FadeOut.duration(160)}
       testID="undo-bar"
-      style={[styles.undo, { backgroundColor: theme.dark ? c.surfaceRaised : '#1F2937' }]}
+      style={[styles.undo, { backgroundColor: theme.dark ? c.surfaceRaised : '#202D27' }]}
     >
       <Ionicons
         name={result ? 'alert-circle' : 'checkmark-circle'}
@@ -175,7 +175,7 @@ export function UndoBar({ toast, onDone }: { toast: UndoToast | null; onDone: ()
           {result ? t('Too late to undo') : toast.title}
         </Text>
         {result || toast.detail ? (
-          <Text variant="meta" style={{ color: '#D1D5DB' }} numberOfLines={2}>
+          <Text variant="meta" style={{ color: '#D0D7D3' }} numberOfLines={2}>
             {result ?? toast.detail}
           </Text>
         ) : null}
@@ -195,10 +195,10 @@ export function UndoBar({ toast, onDone }: { toast: UndoToast | null; onDone: ()
           accessibilityLabel={t('Undo')}
           style={styles.undoButton}
         >
-          <Text variant="bodyStrong" style={{ color: '#93C5FD' }}>
+          <Text variant="bodyStrong" style={{ color: '#8AD3AF' }}>
             {busy ? '…' : t('Undo')}
           </Text>
-          <Text variant="meta" style={{ color: '#9CA3AF' }}>
+          <Text variant="meta" style={{ color: '#99A79F' }}>
             {Math.max(0, left)}s
           </Text>
         </Pressable>

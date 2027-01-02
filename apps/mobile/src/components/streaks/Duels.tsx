@@ -92,7 +92,7 @@ export function Duels() {
                     style={{
                       height: '100%',
                       width: `${(side.days.length / d.days) * 100}%`,
-                      backgroundColor: side.person.me ? '#f97316' : '#8b5cf6',
+                      backgroundColor: side.person.me ? '#f97316' : '#bd6236',
                     }}
                   />
                 </View>

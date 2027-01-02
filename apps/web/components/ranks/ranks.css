@@ -19,7 +19,7 @@
       color-mix(in srgb, var(--rank-a) 42%, transparent),
       transparent 70%
     ),
-    linear-gradient(115deg, #14202b, #22303c);
+    linear-gradient(115deg, #17231e, #26332d);
 }
 .sc-rank-card[data-system='brain'] {
   background:
@@ -28,7 +28,7 @@
       color-mix(in srgb, var(--rank-a) 42%, transparent),
       transparent 70%
     ),
-    linear-gradient(115deg, #131c46, #26346e);
+    linear-gradient(115deg, #01291c, #1a4434);
 }
 .sc-rank-bar {
   height: 0.6rem;

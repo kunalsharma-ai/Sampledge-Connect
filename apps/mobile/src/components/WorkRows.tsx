@@ -67,7 +67,7 @@ export function useStatusColor() {
           : status === 'in_progress'
             ? c.accent
             : status === 'review'
-              ? '#8B5CF6'
+              ? '#BD6236'
               : status === 'open'
                 ? c.textMuted
                 : c.warning;
@@ -428,16 +428,16 @@ export function WorkCard({
   );
 }
 
-const LABEL_HUES = ['#0EA5E9', '#8B5CF6', '#10B981', '#F59E0B', '#F43F5E', '#14B8A6', '#6366F1'];
+const LABEL_HUES = ['#63AB89', '#BD6236', '#10B981', '#F59E0B', '#F43F5E', '#14B8A6', '#189060'];
 export const BOARD_HEX: Record<string, string> = {
   emerald: '#10B981',
   teal: '#14B8A6',
-  sky: '#0EA5E9',
-  indigo: '#6366F1',
-  violet: '#8B5CF6',
+  sky: '#63AB89',
+  indigo: '#189060',
+  violet: '#BD6236',
   rose: '#F43F5E',
   amber: '#F59E0B',
-  slate: '#64748B',
+  slate: '#0D8658',
 };
 /** A steady colour per label name (the same one on web and phone). */
 export function labelHue(name: string): string {

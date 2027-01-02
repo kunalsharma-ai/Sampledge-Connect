@@ -64,6 +64,7 @@ import type { LocalConversation, LocalMessage } from '../../db/store';
 import type { MentionCandidate } from '../../lib/mentions';
 import { CallBanner } from '../../calls/CallBanner';
 import { ChatBackdrop, ChatThemeScope } from '../../components/ChatBackdrop';
+import { EmptyState } from '../../ui/EmptyState';
 import { useChatTheme } from '../../state/useChatTheme';
 import { useMessageEditing } from '../../state/useMessageEditing';
 import {
@@ -1221,14 +1222,21 @@ function Conversation() {
                   );
                 }}
                 ListEmptyComponent={
-                  <Text
-                    tone="muted"
-                    style={{ textAlign: 'center', padding: space.xl, transform: [{ scaleY: -1 }] }}
-                  >
-                    {conv && isUnjoinedChannel(conv)
-                      ? 'No messages in this channel yet.'
-                      : 'No messages saved on this device yet. Say hello.'}
-                  </Text>
+                  <View style={{ transform: [{ scaleY: -1 }] }}>
+                    <EmptyState
+                      icon="chatbubbles"
+                      title={
+                        conv && isUnjoinedChannel(conv)
+                          ? 'No messages in this channel yet.'
+                          : 'Say the first hello'
+                      }
+                      body={
+                        conv && isUnjoinedChannel(conv)
+                          ? undefined
+                          : 'No messages saved on this device yet. Say hello.'
+                      }
+                    />
+                  </View>
                 }
               />
             </HiddenInBurst>

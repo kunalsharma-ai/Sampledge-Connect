@@ -477,7 +477,7 @@ function JoinCard({ onJoin }: { onJoin?: () => void }) {
         Games, streaks, your avatar and messages already work.
       </p>
       {onJoin ? (
-        <Button className="mt-3 bg-white text-[#DB2777] hover:bg-white/90" onClick={onJoin}>
+        <Button className="mt-3 bg-white text-[#06281d] hover:bg-white/90" onClick={onJoin}>
           <UserPlus /> Join SampConnect Network
         </Button>
       ) : null}

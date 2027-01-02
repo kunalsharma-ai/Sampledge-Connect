@@ -35,15 +35,15 @@ const FIGURES: {
   icon: IconName;
   colors: [string, string];
 }[] = [
-  { id: 'messages', label: 'Messages', icon: 'chatbubbles', colors: ['#3730A3', '#7C3AED'] },
+  { id: 'messages', label: 'Messages', icon: 'chatbubbles', colors: ['#005435', '#A74F21'] },
   {
     id: 'activePeople',
     label: 'Active people',
     mine: 'Conversations',
     icon: 'people',
-    colors: ['#075985', '#0E7490'],
+    colors: ['#06623F', '#0C7B50'],
   },
-  { id: 'callMinutes', label: 'Time in calls', icon: 'call', colors: ['#6B21A8', '#C026D3'] },
+  { id: 'callMinutes', label: 'Time in calls', icon: 'call', colors: ['#833301', '#B85E32'] },
   { id: 'meetings', label: 'Meetings', icon: 'calendar', colors: ['#9F1239', '#E11D48'] },
   {
     id: 'filesShared',
@@ -61,7 +61,7 @@ const FIGURES: {
     id: 'approvalsDecided',
     label: 'Approvals decided',
     icon: 'shield-checkmark',
-    colors: ['#134E4A', '#0F766E'],
+    colors: ['#025032', '#05784E'],
   },
 ];
 const WHITE = '#FFFFFF';
@@ -214,7 +214,7 @@ function WorkAnalytics() {
               <Tile
                 label="Median time to decide"
                 icon="hourglass"
-                colors={['#1E293B', '#475569']}
+                colors={['#1D2E27', '#076340']}
                 value={
                   data.totals.medianApprovalHours === null
                     ? '–'
@@ -308,7 +308,7 @@ function Segments<T extends string>({
             backgroundColor: id === value ? WHITE : 'transparent',
           }}
         >
-          <Text variant="label" style={{ color: id === value ? '#312E81' : WHITE }}>
+          <Text variant="label" style={{ color: id === value ? '#1D4737' : WHITE }}>
             {text}
           </Text>
         </Pressable>

@@ -31,7 +31,7 @@ import { Text } from './Text';
 const SEGMENT = 92;
 const SLIDE_MS = 200;
 /** White text passes AA on both ends (same colours as the web). */
-const SOCIAL = ['#7c3aed', '#db2777'] as const;
+const SOCIAL = ['#a74f21', '#db2777'] as const;
 
 const MODES = [
   { id: 'work', label: 'Work', icon: 'briefcase-outline' },

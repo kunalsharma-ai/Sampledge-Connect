@@ -41,7 +41,7 @@ export function TeamPulseCard() {
       testID="home-team-pulse"
     >
       <View style={styles.row}>
-        <LinearGradient colors={['#10B981', '#0EA5E9']} style={styles.icon}>
+        <LinearGradient colors={['#10B981', '#63AB89']} style={styles.icon}>
           <Ionicons name="radio" size={20} color="#fff" />
         </LinearGradient>
         <View style={{ flex: 1 }}>

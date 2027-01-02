@@ -17,7 +17,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutUp } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, ZoomIn } from 'react-native-reanimated';
 import { openInAccount } from '../../lib/accountSwitch';
 import { useApp, useWorkspace } from '../../state/AppProvider';
 import { useRichProfile } from '../../state/hooks';
@@ -29,7 +29,7 @@ import { PressableScale } from '../../ui/PressableScale';
 import { Avatar, PersonAvatar } from '../Avatar';
 import { Text } from '../Text';
 import { CountUp } from './Dashboard';
-import { AnimatedLogo, useOwnBrand } from '../AnimatedLogo';
+import { HomeView } from './HomeView';
 
 /**
  * The phone's Home dashboard blocks: the mood hero (live clock with seconds, greeting for the
@@ -39,6 +39,7 @@ import { AnimatedLogo, useOwnBrand } from '../AnimatedLogo';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 const WHITE = '#FFFFFF';
+const INK = '#06281D';
 
 function useNow(ms: number) {
   const [now, setNow] = useState(() => new Date());
@@ -100,7 +101,6 @@ export function MoodHero({
   chips: { label: string; href: Href }[];
 }) {
   const { reducedMotion } = useTheme();
-  const ownBrand = useOwnBrand();
   const { selfId } = useWorkspace();
   const now = useNow(1000);
   const g = homeGreeting(name, look.mood, now);
@@ -119,20 +119,7 @@ export function MoodHero({
 
   return (
     <View style={styles.heroWrap} testID="home-hero">
-      <LinearGradient
-        colors={t.scene}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-      <View style={[styles.glow, { backgroundColor: t.glows[0], top: -90, right: -80 }]} />
-      <View
-        style={[
-          styles.glow,
-          { backgroundColor: t.glows[1], bottom: -150, left: -70, opacity: 0.1 },
-        ]}
-      />
-
+      <HomeView now={now} mood={t.id} />
       <View style={styles.heroTop}>
         <PressableScale
           onPress={() => router.push('/profile')}
@@ -154,25 +141,29 @@ export function MoodHero({
             <Text style={{ fontSize: 11 }}>{look.mood.emoji}</Text>
           </View>
         </PressableScale>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text variant="heading" style={styles.white} numberOfLines={2} testID="home-greeting">
-            {g.title} {g.emoji}
-          </Text>
-          <View style={{ height: 18, overflow: 'hidden' }}>
-            <Animated.View
-              key={shown}
-              entering={reducedMotion ? undefined : SlideInDown.duration(380)}
-              exiting={reducedMotion ? undefined : SlideOutUp.duration(300)}
-            >
-              <Text variant="meta" style={{ color: alpha(WHITE, 0.88) }} numberOfLines={1}>
+        <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+          <Animated.View
+            entering={reducedMotion ? undefined : ZoomIn.springify().damping(14)}
+            style={styles.say}
+          >
+            <Text variant="heading" style={{ color: INK }} numberOfLines={2} testID="home-greeting">
+              {g.title} {g.emoji}
+            </Text>
+          </Animated.View>
+          <Animated.View
+            entering={reducedMotion ? undefined : ZoomIn.springify().damping(14).delay(300)}
+            style={[styles.say, styles.sayBack]}
+          >
+            <Animated.View key={shown} entering={reducedMotion ? undefined : FadeIn.duration(350)}>
+              <Text variant="label" style={{ color: INK }} numberOfLines={2}>
                 {shown}
               </Text>
             </Animated.View>
-          </View>
+          </Animated.View>
         </View>
-        {ownBrand ? null : <AnimatedLogo size={46} mode="celebrate" />}
       </View>
 
+      <View style={{ height: 92 }} />
       <View style={styles.heroBottom}>
         <ScrollView
           horizontal
@@ -368,12 +359,12 @@ export function MoodSheet({
 }
 
 const STAT: { key: string; label: string; icon: IconName; colors: [string, string] }[] = [
-  { key: 'connections', label: 'Connections', icon: 'people', colors: ['#2563EB', '#06B6D4'] },
+  { key: 'connections', label: 'Connections', icon: 'people', colors: ['#068456', '#FDC943'] },
   { key: 'followers', label: 'Followers', icon: 'heart', colors: ['#DB2777', '#F97316'] },
-  { key: 'following', label: 'Following', icon: 'person-add', colors: ['#7C3AED', '#C026D3'] },
+  { key: 'following', label: 'Following', icon: 'person-add', colors: ['#A74F21', '#B85E32'] },
   { key: 'pending', label: 'Pending', icon: 'hourglass', colors: ['#D97706', '#F59E0B'] },
   { key: 'newFollowers', label: 'New followers', icon: 'sparkles', colors: ['#059669', '#22C55E'] },
-  { key: 'views', label: 'Profile views', icon: 'eye', colors: ['#0EA5E9', '#6366F1'] },
+  { key: 'views', label: 'Profile views', icon: 'eye', colors: ['#63AB89', '#189060'] },
 ];
 
 /** Six compact cards; each opens its list (or Insights for views). */
@@ -519,7 +510,7 @@ export function WhatsNewCard({
     push(unseen.length, {
       key: 'statuses',
       emoji: '⭕',
-      color: '#C026D3',
+      color: '#B85E32',
       people: unseen,
       text: `${names(unseen.length, unseen)} ${unseen.length === 1 ? 'shared a new status' : 'shared new statuses'}`,
       action: 'View',
@@ -532,7 +523,7 @@ export function WhatsNewCard({
     push(u.newFollowers.count, {
       key: 'followers',
       emoji: '💜',
-      color: '#7C3AED',
+      color: '#A74F21',
       people: u.newFollowers.people,
       text: `${names(u.newFollowers.count, u.newFollowers.people)} started following you`,
       action: 'See followers',
@@ -541,7 +532,7 @@ export function WhatsNewCard({
     push(u.newConnections.count, {
       key: 'connections',
       emoji: '🤝',
-      color: '#2563EB',
+      color: '#068456',
       people: u.newConnections.people,
       text: `You're now connected with ${names(u.newConnections.count, u.newConnections.people)}`,
       action: 'Connections',
@@ -720,7 +711,7 @@ export function GrowthCard({
       testID="home-growth"
     >
       <View style={styles.cardHead}>
-        <LinearGradient colors={['#0EA5E9', '#22C55E']} style={styles.statIcon}>
+        <LinearGradient colors={['#63AB89', '#22C55E']} style={styles.statIcon}>
           <Ionicons name="trending-up" size={15} color={WHITE} />
         </LinearGradient>
         <View style={{ flex: 1 }}>
@@ -870,8 +861,23 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     gap: space.sm,
   },
-  glow: { position: 'absolute', width: 240, height: 240, borderRadius: 120, opacity: 0.18 },
-  heroTop: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  /** Hello and the day's line are messages. */
+  say: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 18,
+    borderTopLeftRadius: 5,
+    backgroundColor: WHITE,
+  },
+  sayBack: {
+    alignSelf: 'flex-end',
+    borderTopLeftRadius: 18,
+    borderBottomRightRadius: 5,
+    backgroundColor: '#FFCB45',
+  },
+  heroTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   avatarBtn: { width: 48, height: 48 },
   ring: { width: 48, height: 48, borderRadius: 24, padding: 2 },
   ringInner: {
@@ -897,7 +903,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.13)',
+    backgroundColor: 'rgba(4,36,26,0.78)',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.35)',
   },
@@ -927,7 +933,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     height: 28,
     borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: 'rgba(4,36,26,0.78)',
     borderWidth: StyleSheet.hairlineWidth,
   },
   darkChip: {
@@ -935,7 +941,7 @@ const styles = StyleSheet.create({
     height: 28,
     borderRadius: 14,
     justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.22)',
+    backgroundColor: 'rgba(4,36,26,0.78)',
   },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
   sheet: { maxHeight: '86%', borderTopLeftRadius: 24, borderTopRightRadius: 24 },

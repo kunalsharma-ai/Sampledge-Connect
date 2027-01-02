@@ -45,7 +45,7 @@ export const loopIcon = (name: string): IconName => ICONS[name] ?? 'apps-outline
 export function LoopMark({ size = 22 }: { size?: number }) {
   return (
     <LinearGradient
-      colors={['#0EA5E9', '#6366F1']}
+      colors={['#63AB89', '#189060']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={{

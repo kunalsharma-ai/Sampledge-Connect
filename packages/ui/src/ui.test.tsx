@@ -24,13 +24,13 @@ beforeEach(() => {
 });
 
 describe('ThemeProvider', () => {
-  it('defaults to Midnight Executive and persists the chosen theme', async () => {
+  it('defaults to the SampConnect colours and persists the chosen theme', async () => {
     render(
       <ThemeProvider>
         <ThemePicker />
       </ThemeProvider>,
     );
-    expect(document.documentElement.dataset.theme).toBe('midnight-executive');
+    expect(document.documentElement.dataset.theme).toBe('connect-day');
     await userEvent.click(screen.getByRole('radio', { name: /Arctic Professional/ }));
     expect(document.documentElement.dataset.theme).toBe('arctic-professional');
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('arctic-professional');

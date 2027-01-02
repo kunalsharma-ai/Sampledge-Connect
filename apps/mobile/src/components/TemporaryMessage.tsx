@@ -43,7 +43,7 @@ import { Text } from './Text';
  * bubble and the full-screen viewer. Every limit is enforced by the server.
  */
 
-const GRADIENT = ['#d946ef', '#fb923c'] as const;
+const GRADIENT = ['#d17549', '#fb923c'] as const;
 
 const KIND_ICON: Record<TemporaryContentKind, keyof typeof Ionicons.glyphMap> = {
   text: 'chatbubble-ellipses',
@@ -407,7 +407,7 @@ export function TemporaryBubble({
         style={[
           styles.bubbleIcon,
           bright
-            ? { backgroundColor: own ? 'rgba(255,255,255,0.22)' : '#d946ef' }
+            ? { backgroundColor: own ? 'rgba(255,255,255,0.22)' : '#d17549' }
             : { borderWidth: 2, borderStyle: 'dashed', borderColor: c.border },
         ]}
       >
@@ -457,8 +457,8 @@ export function TemporaryBubble({
             style={[
               styles.bubble,
               {
-                backgroundColor: bright ? alpha('#d946ef', 0.1) : c.surface,
-                borderColor: bright ? alpha('#d946ef', 0.4) : c.border,
+                backgroundColor: bright ? alpha('#d17549', 0.1) : c.surface,
+                borderColor: bright ? alpha('#d17549', 0.4) : c.border,
                 borderWidth: 1,
               },
             ]}

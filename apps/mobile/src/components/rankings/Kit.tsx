@@ -20,11 +20,11 @@ import { Text } from '../Text';
 
 /** Deep enough for white words on every one of them. */
 export const BOARD_LOOK: Record<RankingBoardId, [string, string, string]> = {
-  overall: ['#4C1D95', '#7C2D92', '#9D174D'],
-  games: ['#312E81', '#3730A3', '#075985'],
-  brain: ['#134E4A', '#115E59', '#166534'],
+  overall: ['#A83C06', '#C4500F', '#BE3455'],
+  games: ['#1D4737', '#005435', '#06623F'],
+  brain: ['#025032', '#02603D', '#166534'],
   streaks: ['#7C2D12', '#9A3412', '#92400E'],
-  learning: ['#0C4A6E', '#075985', '#065F46'],
+  learning: ['#055134', '#06623F', '#065F46'],
 };
 export const PERIOD_WORD = {
   day: 'today',
@@ -113,7 +113,7 @@ export function Rise({
 
 const STEP = [
   { from: '#FDE68A', to: '#D97706', h: 88, cup: '🏆' },
-  { from: '#E2E8F0', to: '#94A3B8', h: 62, cup: '🥈' },
+  { from: '#DDECE4', to: '#8FA99B', h: 62, cup: '🥈' },
   { from: '#FED7AA', to: '#C2703D', h: 44, cup: '🥉' },
 ] as const;
 

@@ -162,8 +162,8 @@ export function StartPost({
 }) {
   const quick: PostFormat[] = ['photo', 'video', 'reel', 'carousel', 'article', 'poll', 'event'];
   return (
-    <div className="rounded-xl border border-border bg-surface p-3 shadow-sm">
-      <div className="flex items-center gap-3">
+    <div className="rounded-2xl border border-border bg-surface p-3 shadow-sm sm:p-4">
+      <div className="flex items-start gap-3">
         <Avatar
           name={me?.displayName ?? 'You'}
           who={me?.userId}
@@ -173,21 +173,27 @@ export function StartPost({
         <button
           onClick={() => onStart()}
           data-shortcut="app.newHere"
-          className="h-11 flex-1 rounded-full border border-border px-4 text-left text-label font-normal text-text-subtle transition-colors hover:bg-surface-raised"
+          className="sc-start-say min-h-12 flex-1 px-4 py-2.5 text-start text-label font-medium text-text"
         >
           Start a post, share a reel or ask a question…
         </button>
       </div>
-      <div className="mt-2 flex flex-wrap gap-1">
+      <div className="mt-3 flex flex-wrap gap-2">
         {quick.map((f) => {
           const Icon = FORMAT_ICON[f];
           return (
             <button
               key={f}
               onClick={() => onStart(f)}
-              className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-meta font-medium text-text-muted transition-colors hover:bg-surface-raised hover:text-text"
+              className="sc-start-kind group flex items-center gap-2 rounded-full border border-border bg-surface py-1 pe-3.5 ps-1 text-meta font-semibold text-text"
             >
-              <Icon className="size-4 text-accent" /> {POST_FORMAT_LABEL[f].one}
+              <span
+                className="grid size-8 place-items-center rounded-full text-white transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110"
+                style={{ background: KIND_COLOR[f] }}
+              >
+                <Icon className="size-4" />
+              </span>
+              {POST_FORMAT_LABEL[f].one}
             </button>
           );
         })}
@@ -195,6 +201,17 @@ export function StartPost({
     </div>
   );
 }
+
+/** One colour each, so a kind is found by its colour. White icons stay readable on all. */
+const KIND_COLOR: Partial<Record<PostFormat, string>> = {
+  photo: '#0b7a54',
+  video: '#c93a2b',
+  reel: '#b04a08',
+  carousel: '#0f766e',
+  article: '#4d7c0f',
+  poll: '#a16207',
+  event: '#be3455',
+};
 
 export function FeedScreen({
   workSpace = false,

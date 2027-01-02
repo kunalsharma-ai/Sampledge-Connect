@@ -719,7 +719,7 @@ function Row({
         <View style={{ flexDirection: 'row', gap: 6 }}>
           <Action
             icon="chatbubble"
-            colors={['#38BDF8', '#2563EB']}
+            colors={['#FDC943', '#068456']}
             label={`Chat with ${x.displayName}`}
             onPress={onMessage}
           />
@@ -735,7 +735,7 @@ function Row({
           {choices.video ? (
             <Action
               icon="videocam"
-              colors={['#D946EF', '#7C3AED']}
+              colors={['#D17549', '#A74F21']}
               label={`Video call ${x.displayName}`}
               onPress={() => onCall('video')}
               disabled={!canCall}

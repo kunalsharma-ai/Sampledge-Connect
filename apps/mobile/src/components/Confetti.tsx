@@ -9,7 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useTheme } from '../theme/ThemeProvider';
 
-const COLORS = ['#12825C', '#F5B83D', '#8FE0B6', '#0EA5A0', '#F97316', '#EC4899', '#6366F1'];
+const COLORS = ['#12825C', '#F5B83D', '#8FE0B6', '#37A574', '#F97316', '#EC4899', '#189060'];
 
 function Bit({
   x,

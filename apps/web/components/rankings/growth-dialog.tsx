@@ -202,7 +202,7 @@ function Weeks({ g }: { g: RankingGrowth }) {
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
         <h3 className="flex-1 text-label font-bold text-text">SampCoins per week</h3>
         <span className="flex items-center gap-1.5 text-meta text-text-muted">
-          <span aria-hidden className="size-2.5 rounded-full bg-[#7C3AED]" /> {them}
+          <span aria-hidden className="size-2.5 rounded-full bg-[#A74F21]" /> {them}
         </span>
         {g.person.me ? null : (
           <span className="flex items-center gap-1.5 text-meta text-text-muted">
@@ -215,7 +215,7 @@ function Weeks({ g }: { g: RankingGrowth }) {
           <div key={w.week} className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1">
             <div className="flex min-h-0 flex-1 items-end justify-center gap-0.5">
               {[
-                [w.points, '#7C3AED'] as const,
+                [w.points, '#A74F21'] as const,
                 ...(g.person.me ? [] : [[w.mine, '#F59E0B'] as const]),
               ].map(([n, color], k) => (
                 <span

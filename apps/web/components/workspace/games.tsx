@@ -764,8 +764,8 @@ export function GameCard({
 /** The colour that marks a player: their pieces where the game has its own. */
 function seatColor(kind: GameKind, seat: number): string {
   if (kind === 'connect4') return ['#F43F5E', '#FACC15'][seat]!;
-  if (kind === 'chess') return ['#F8FAFC', '#1F2937'][seat]!;
-  if (kind === 'checkers') return ['#DC2626', '#111827'][seat]!;
+  if (kind === 'chess') return ['#F8FAFC', '#202D27'][seat]!;
+  if (kind === 'checkers') return ['#DC2626', '#0F1D17'][seat]!;
   if (kind === 'tictactoe') return SEAT_COLORS[seat]!;
   return SEAT_COLORS[seat % SEAT_COLORS.length]!;
 }
@@ -847,7 +847,7 @@ function ConnectFour({ g, canPlay, onMove }: BoardProps) {
   const [hover, setHover] = React.useState<number | null>(null);
   const disc = ['#F43F5E', '#FACC15'];
   return (
-    <div className="rounded-xl bg-[#1D4ED8] p-2 shadow-inner" data-testid="c4-board">
+    <div className="rounded-xl bg-[#017149] p-2 shadow-inner" data-testid="c4-board">
       <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${C4_COLS}, 1fr)` }}>
         {Array.from({ length: C4_COLS }, (_, col) => (
           <button
@@ -873,7 +873,7 @@ function ConnectFour({ g, canPlay, onMove }: BoardProps) {
                     'block size-9 rounded-full shadow-inner transition',
                     b.line?.includes(i) && 'ring-4 ring-white',
                   )}
-                  style={{ background: c === null || c === undefined ? '#0B1F4F' : disc[c] }}
+                  style={{ background: c === null || c === undefined ? '#002D1E' : disc[c] }}
                 />
               );
             })}
@@ -947,7 +947,7 @@ function Checkers({ g, seat, canPlay, onMove }: BoardProps) {
                   background:
                     p.toLowerCase() === 'a'
                       ? 'radial-gradient(#F87171,#B91C1C)'
-                      : 'radial-gradient(#4B5563,#111827)',
+                      : 'radial-gradient(#076340,#0F1D17)',
                   borderColor: p.toLowerCase() === 'a' ? '#7F1D1D' : '#000',
                 }}
               >

@@ -44,7 +44,7 @@ export function lookProps(look: JourneyPrefs['look']) {
     'data-bg': look.background,
     ...(look.mode === 'app'
       ? {}
-      : { 'data-theme': look.mode === 'dark' ? 'midnight-executive' : 'arctic-professional' }),
+      : { 'data-theme': look.mode === 'dark' ? 'connect-night' : 'connect-day' }),
     style: {
       '--jy-p': primary,
       '--jy-s': look.secondary ?? t.secondary,

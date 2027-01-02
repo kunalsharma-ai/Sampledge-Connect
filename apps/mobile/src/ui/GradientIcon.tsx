@@ -45,7 +45,7 @@ export function GradientIcon({
   const look = useSectionLook(key ?? 'settings');
   const base = useSectionIconBase(key ?? 'settings');
   const drawn = useDrawnIcon(colors ? null : (entry ?? entryForTile(key, icon)));
-  const stops = (colors ?? (key ? look.stops : ['#2952E3', '#7C5CFF'])) as [
+  const stops = (colors ?? (key ? look.stops : ['#04774D', '#1F9564'])) as [
     string,
     string,
     ...string[],

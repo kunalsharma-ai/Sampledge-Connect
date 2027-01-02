@@ -65,7 +65,7 @@ export function OnlineAlertBanner() {
       testID="online-alert"
     >
       <LinearGradient
-        colors={['#34D399', '#22C55E', '#06B6D4', '#A855F7']}
+        colors={['#34D399', '#22C55E', '#FDC943', '#C4693D']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.border}

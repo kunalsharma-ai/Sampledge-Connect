@@ -52,7 +52,7 @@ export function KindMark({ kind, size = 9 }: { kind: SpecialDay['kind']; size?: 
     <View
       style={[
         base,
-        { borderRadius: 2, backgroundColor: '#7C3AED', transform: [{ rotate: '45deg' }] },
+        { borderRadius: 2, backgroundColor: '#A74F21', transform: [{ rotate: '45deg' }] },
       ]}
     />
   );

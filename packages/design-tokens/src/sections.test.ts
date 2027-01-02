@@ -9,6 +9,6 @@ describe('section colours', () => {
     }
   });
   it('builds a gradient', () => {
-    expect(sectionGradient('calls')).toBe('linear-gradient(135deg, #16A34A, #22C55E)');
+    expect(sectionGradient('calls')).toBe('linear-gradient(135deg, #0F766E, #14B8A6)');
   });
 });

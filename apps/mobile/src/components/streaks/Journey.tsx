@@ -113,13 +113,13 @@ export function OverallCard({
       <View style={styles.wrap}>
         {todo && o.current > 0 && left ? <Pill text={`⏳ ${left} left`} color="#f59e0b" /> : null}
         {data.todayDone.needs > 1 ? (
-          <Pill text={`${data.todayDone.done}/${data.todayDone.needs} today`} color="#94a3b8" />
+          <Pill text={`${data.todayDone.done}/${data.todayDone.needs} today`} color="#8fa99b" />
         ) : null}
         {freeze.enabled ? (
-          <Pill text={`❄️ ${o.freezes}/${freeze.max} freezes`} color="#0ea5e9" />
+          <Pill text={`❄️ ${o.freezes}/${freeze.max} freezes`} color="#63ab89" />
         ) : null}
         {recovery.enabled && recovery.method === 'token' ? (
-          <Pill text={`🎟️ ${data.tokens} tokens`} color="#a855f7" />
+          <Pill text={`🎟️ ${data.tokens} tokens`} color="#c4693d" />
         ) : null}
         {event ? (
           <Pill text={`⚡ ${event.title}: ${event.multiplierPct / 100}×`} color="#f59e0b" />
@@ -189,7 +189,7 @@ export function OverallCard({
 }
 
 const lookOf = (st: string) =>
-  st === 'broken' ? { bg: '#475569', fg: '#fff' } : (DAY_LOOK[st] ?? DAY_LOOK.none!);
+  st === 'broken' ? { bg: '#076340', fg: '#fff' } : (DAY_LOOK[st] ?? DAY_LOOK.none!);
 
 /** Monday to Sunday of this week. */
 function Week({ data }: { data: StreaksOverview }) {
@@ -293,9 +293,9 @@ export function RankLadder({ data }: { data: StreaksOverview }) {
 
 const LEVEL = {
   beginner: ['Beginner', '#22c55e'],
-  intermediate: ['Intermediate', '#0ea5e9'],
+  intermediate: ['Intermediate', '#63ab89'],
   advanced: ['Advanced', '#f59e0b'],
-  exclusive: ['Exclusive', '#a855f7'],
+  exclusive: ['Exclusive', '#c4693d'],
 } as const;
 const REPEAT = { day: 'Every day', week: 'Every week', month: 'Every month', once: 'One time' };
 
@@ -338,7 +338,7 @@ function ChallengeCard({ x, today }: { x: StreakChallengeView; today: string }) 
       </View>
       <View style={styles.wrap}>
         <Pill text={level} color={color} />
-        <Pill text={REPEAT[x.repeat]} color="#94a3b8" />
+        <Pill text={REPEAT[x.repeat]} color="#8fa99b" />
         {x.company ? <Pill text="Your company" color={c.accent} /> : null}
         {x.points ? <Pill text={`+${x.points} SC`} color="#f59e0b" /> : null}
         {x.badge ? <Pill text="🏅 Badge" color="#f59e0b" /> : null}

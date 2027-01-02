@@ -550,7 +550,7 @@ function FilterChip({
         />
       ) : (
         <span
-          className="aspect-square w-full rounded bg-[linear-gradient(135deg,#f97316,#ec4899_45%,#6366f1)]"
+          className="aspect-square w-full rounded bg-[linear-gradient(135deg,#f97316,#ec4899_45%,#189060)]"
           style={look.filter ? { filter: look.filter } : undefined}
         />
       )}

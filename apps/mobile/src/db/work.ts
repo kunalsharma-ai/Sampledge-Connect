@@ -709,7 +709,7 @@ export function bookingFromRequest(
     cancelNoticeMinutes: r.cancelNoticeMinutes ?? 60,
     rescheduleNoticeMinutes: r.rescheduleNoticeMinutes ?? 60,
     location: r.location ?? '',
-    color: r.color ?? '#7C3AED',
+    color: r.color ?? '#A74F21',
     requireConfirmation: r.requireConfirmation ?? false,
     createdBy: self,
     // The link's address is known once the server has it; the path part is already fixed.

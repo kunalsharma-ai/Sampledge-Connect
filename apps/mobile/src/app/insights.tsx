@@ -438,7 +438,7 @@ function PeriodSheet({
 }
 
 /** A white button on a strong gradient. */
-const ON_VIVID = { accent: '#FFFFFF', onAccent: '#111827' };
+const ON_VIVID = { accent: '#FFFFFF', onAccent: '#0F1D17' };
 
 /** For a work account without a SampConnect Network profile: what is missing, and one button. */
 function JoinCard() {

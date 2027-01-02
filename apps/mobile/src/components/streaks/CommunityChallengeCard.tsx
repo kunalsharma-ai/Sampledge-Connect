@@ -64,7 +64,7 @@ export function CommunityChallengeCard({ communityId }: { communityId: string })
             width: `${Math.round(pct * 100)}%`,
             height: '100%',
             borderRadius: 5,
-            backgroundColor: '#8b5cf6',
+            backgroundColor: '#bd6236',
           }}
         />
       </View>
@@ -79,7 +79,7 @@ export function CommunityChallengeCard({ communityId }: { communityId: string })
                 style={{
                   height: `${Math.round((d.active / max) * 100)}%`,
                   borderRadius: 4,
-                  backgroundColor: d.active >= data.dayNeeds ? '#06b6d4' : '#06b6d466',
+                  backgroundColor: d.active >= data.dayNeeds ? '#fdc943' : '#06b6d466',
                 }}
               />
             </View>

@@ -4,9 +4,16 @@ import { ArrowRight, type LucideIcon } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { cn } from '@sampledge/ui';
 import { MYSPACE_COLORS, type MySpaceWidgetId } from '@sampledge/contracts';
+import { deepEnough } from '@sampledge/design-tokens';
 
 /** Each MySpace widget's own gradient: social, colourful, readable on light and dark. */
 export type MySpaceTone = MySpaceWidgetId;
+
+/** A tone's full-colour card: deep enough for white words, with the light tone in its corner. */
+export const groundOf = (tone: MySpaceTone) => {
+  const [deep, light] = MYSPACE_COLORS[tone];
+  return `radial-gradient(75% 90% at 100% 0%, ${light}, transparent 72%), ${deepEnough(deep)}`;
+};
 
 export const gradientOf = (tone: MySpaceTone, angle = 135) =>
   `linear-gradient(${angle}deg, ${MYSPACE_COLORS[tone][0]}, ${MYSPACE_COLORS[tone][1]})`;
