@@ -304,7 +304,7 @@ export default function LoginPage() {
         }
       >
         <form onSubmit={onVerify} className="flex flex-col gap-4" noValidate>
-          <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#1f45f0,#4a2fe0)] text-white shadow-lg">
+          <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#0a6a49,#0b7a54)] text-white shadow-lg">
             <ShieldCheck className="size-7" aria-hidden />
           </div>
           <Field label={useRecovery ? t('Recovery code') : t('Code')} htmlFor="code">
@@ -439,8 +439,8 @@ export default function LoginPage() {
                     className={
                       'absolute inset-0 rounded-xl shadow-md ' +
                       (t.set
-                        ? 'bg-[linear-gradient(110deg,#6a2bd9,#a02fc4)]'
-                        : 'bg-[linear-gradient(110deg,#1f45f0,#4a2fe0)]')
+                        ? 'bg-[linear-gradient(110deg,#b04a08,#c4400f)]'
+                        : 'bg-[linear-gradient(110deg,#0a6a49,#0b7a54)]')
                     }
                     transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                   />
@@ -597,7 +597,7 @@ export default function LoginPage() {
                         className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface-raised px-4 py-3 text-left transition-[transform,border-color,box-shadow] hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                       >
                         <span className="flex items-center gap-3">
-                          <span className="flex size-9 items-center justify-center rounded-lg bg-[linear-gradient(135deg,#1f45f0,#4a2fe0)] text-label font-semibold text-white">
+                          <span className="flex size-9 items-center justify-center rounded-lg bg-[linear-gradient(135deg,#0a6a49,#0b7a54)] text-label font-semibold text-white">
                             {w.name.slice(0, 1).toUpperCase()}
                           </span>
                           <span className="text-label text-text">{w.name}</span>

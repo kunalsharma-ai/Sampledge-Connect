@@ -9,7 +9,7 @@
   font-family: 'sc-site';
   font-weight: 400 900;
   font-display: swap;
-  src: url('/fonts/studio/outfit-700.woff2') format('woff2');
+  src: url('/fonts/studio/fredoka-600.woff2') format('woff2');
   unicode-range:
     U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2013-2014,
     U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122;
@@ -42,24 +42,6 @@
     U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122;
 }
 @font-face {
-  font-family: 'sc-grotesk';
-  font-weight: 400 900;
-  font-display: swap;
-  src: url('/fonts/studio/space-grotesk-700.woff2') format('woff2');
-  unicode-range:
-    U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2013-2014,
-    U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122;
-}
-@font-face {
-  font-family: 'sc-serif';
-  font-weight: 400 900;
-  font-display: swap;
-  src: url('/fonts/studio/dm-serif-display-400.woff2') format('woff2');
-  unicode-range:
-    U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2013-2014,
-    U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122;
-}
-@font-face {
   font-family: 'sc-righteous';
   font-weight: 400 900;
   font-display: swap;
@@ -77,77 +59,102 @@
     U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2013-2014,
     U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122;
 }
-/* One look for every visitor: midnight navy, electric blue, violet, cyan and a little magenta. The
+/* One look for every visitor: the green, gold and orange of the official logo on white and mint. The
    theme somebody chose inside the app does not change the public pages, so words always stand on
    the ground they were drawn for. `.sc-day` turns the same names light for a light section. */
 .sc-site {
   --site-display: 'sc-site', var(--sc-font-display);
-  --cta: linear-gradient(100deg, #2f5bf5, #7c3aed);
-  --on-cta: #ffffff;
-  --sc-color-bg: #070a1f;
-  --sc-color-surface: #10163a;
-  --sc-color-surface-raised: #18204d;
-  --sc-color-surface-sunken: #0b1030;
-  --sc-color-surface-glass: rgb(16 22 58 / 0.8);
-  --sc-color-border: rgb(150 165 255 / 0.2);
-  --sc-color-border-strong: rgb(150 165 255 / 0.45);
-  --sc-color-text: #f4f6ff;
-  --sc-color-text-muted: #b9c2ea;
-  --sc-color-text-subtle: #9aa4d4;
-  --sc-color-accent: #8facff;
-  --sc-color-accent-hover: #b0c5ff;
-  --sc-color-accent-fg: #070a1f;
-  --sc-color-accent-soft: rgb(91 130 255 / 0.18);
-  --sc-color-accent-2: #b38cff;
-  --sc-color-ring: #6fe3ff;
-  --sc-color-bubble-own: #1f45f0;
+  --cta: #ffcb45;
+  --on-cta: #06281d;
+  --sc-color-bg: #0b7a54;
+  --sc-color-surface: #0a6a49;
+  --sc-color-surface-raised: #0c6044;
+  --sc-color-surface-sunken: #085a3e;
+  --sc-color-surface-glass: rgb(0 35 22 / 0.8);
+  --sc-color-border: rgb(118 191 156 / 0.2);
+  --sc-color-border-strong: rgb(118 191 156 / 0.45);
+  --sc-color-text: #ffffff;
+  --sc-color-text-muted: #dcf7ea;
+  --sc-color-text-subtle: #c4ecd9;
+  --sc-color-accent: #ffcb45;
+  --sc-color-accent-hover: #94d8b6;
+  --sc-color-accent-fg: #01120b;
+  --sc-color-accent-soft: rgb(51 162 113 / 0.18);
+  --sc-color-accent-2: #ffab45;
+  --sc-color-ring: #ffcb45;
+  --sc-color-bubble-own: #08734b;
   --sc-color-bubble-own-fg: #ffffff;
-  --sc-color-bubble-other: #e6ebff;
-  --sc-color-bubble-other-fg: #0b1238;
+  --sc-color-bubble-other: #d9f3e6;
+  --sc-color-bubble-other-fg: #001e14;
   color-scheme: dark;
-  background: #070a1f;
-  color: #f4f6ff;
+  background: #0b7a54;
+  color: #ffffff;
   font-family: 'sc-text', var(--sc-font-sans, sans-serif);
 }
 .sc-day {
+  --cta: #0b7a54;
+  --on-cta: #ffffff;
   --sc-color-bg: #ffffff;
   --sc-color-surface: #ffffff;
-  --sc-color-surface-raised: #eef1ff;
-  --sc-color-surface-sunken: #eef1ff;
+  --sc-color-surface-raised: #e4f7ed;
+  --sc-color-surface-sunken: #e4f7ed;
   --sc-color-surface-glass: rgb(255 255 255 / 0.85);
-  --sc-color-border: rgb(20 30 90 / 0.16);
-  --sc-color-border-strong: rgb(20 30 90 / 0.5);
-  --sc-color-text: #0b1238;
-  --sc-color-text-muted: #454d78;
-  --sc-color-text-subtle: #59618c;
-  --sc-color-accent: #1f45f0;
-  --sc-color-accent-hover: #142fb8;
+  --sc-color-border: rgb(2 48 33 / 0.16);
+  --sc-color-border-strong: rgb(2 48 33 / 0.5);
+  --sc-color-text: #06281d;
+  --sc-color-text-muted: #335a4b;
+  --sc-color-text-subtle: #00764c;
+  --sc-color-accent: #0b7a54;
+  --sc-color-accent-hover: #015536;
   --sc-color-accent-fg: #ffffff;
-  --sc-color-accent-soft: #e6ebff;
-  --sc-color-accent-2: #7c3aed;
-  --sc-color-ring: #1f45f0;
+  --sc-color-accent-soft: #d9f3e6;
+  --sc-color-accent-2: #b04a08;
+  --sc-color-ring: #08734b;
   color-scheme: light;
   background: #ffffff;
-  color: #0b1238;
+  color: #06281d;
 }
 .sc-site :is(h1, h2, h3, .sc-h4, .font-display) {
   font-family: var(--site-display);
   font-weight: 700;
 }
-.sc-site .hp-f-work {
-  font-family: 'sc-grotesk', var(--site-display);
-  font-weight: 700;
-  letter-spacing: -0.04em;
+/* ---------- The website speaks like a chat ----------
+   `.sc-say` is a message bubble: it comes from the left, `.is-own` from the right. `.sc-wall` lays
+   the chat wallpaper under a section. Headings of sections are messages, too. */
+.sc-say {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 0.62em 0.62em 0.62em 0.12em;
+  background: var(--say, #fff);
+  padding: 0.24em 0.56em 0.3em;
+  color: var(--say-ink, #06281d);
 }
-.sc-site .hp-f-connect {
-  font-family: 'sc-serif', var(--site-display);
-  font-weight: 400;
-  letter-spacing: -0.01em;
+.sc-say.is-own {
+  border-radius: 0.62em 0.62em 0.12em;
+  background: var(--say-own, #ffcb45);
+  margin-inline-start: auto;
+  color: #06281d;
 }
-.sc-site .hp-f-business {
-  font-family: var(--site-display);
-  font-weight: 800;
-  letter-spacing: -0.035em;
+[dir='rtl'] .sc-say {
+  border-radius: 0.62em 0.62em 0.12em;
+}
+[dir='rtl'] .sc-say.is-own {
+  border-radius: 0.62em 0.62em 0.62em 0.12em;
+}
+.sc-wall {
+  position: relative;
+  isolation: isolate;
+}
+.sc-wall::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--wall, #fff);
+  mask: url('/site/chat-wallpaper.svg') 0 0 / 420px;
+  opacity: var(--wall-o, 0.13);
+  pointer-events: none;
 }
 .sc-sec {
   position: relative;
@@ -228,10 +235,10 @@
 .sc-window {
   overflow: hidden;
   border-radius: clamp(10px, 1.1vw, 18px);
-  background: #10163a;
+  background: #002316;
   box-shadow:
-    0 0 0 1px rgb(150 165 255 / 0.28),
-    0 50px 90px -40px rgb(2 4 20 / 0.9);
+    0 0 0 1px rgb(118 191 156 / 0.28),
+    0 50px 90px -40px rgb(0 9 5 / 0.9);
 }
 .sc-window > p {
   display: flex;
@@ -239,7 +246,7 @@
   align-items: center;
   gap: 6px;
   padding-inline: 12px;
-  color: #b9c2ea;
+  color: #a4d0b9;
   font-size: clamp(11px, 0.8vw, 13px);
   line-height: 1;
 }
@@ -247,13 +254,13 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #4a6bff;
+  background: #1b9262;
 }
 .sc-window > p i:nth-child(2) {
-  background: #9b5cff;
+  background: #c4693d;
 }
 .sc-window > p i:nth-child(3) {
-  background: #35d6f5;
+  background: #fdc943;
 }
 .sc-window > p span {
   margin-inline-start: 8px;
@@ -261,7 +268,7 @@
 .sc-window > div {
   display: grid;
   aspect-ratio: 1440 / 900;
-  background: #0b1030;
+  background: #001b11;
 }
 .sc-window > div > div {
   min-width: 0;
@@ -286,31 +293,31 @@
 
 /* ---------- The three worlds: ground, ink, highlight ---------- */
 [data-w='work'] {
-  --g: #1f45f0;
-  --g2: #4a2fe0;
+  --g: #0b7a54;
+  --g2: #0a6a49;
   --on: #ffffff;
-  --hi: #7fe9ff;
-  --on-hi: #06103a;
-  --word: #1c40e0;
-  --soft: #e9eeff;
+  --hi: #ffcb45;
+  --on-hi: #06281d;
+  --word: #0b7a54;
+  --soft: #e0f8eb;
 }
 [data-w='connect'] {
-  --g: #6b35e8;
-  --g2: #b044d6;
-  --on: #ffffff;
-  --hi: #ffc2f0;
-  --on-hi: #2a0a4a;
-  --word: #6a2bd9;
-  --soft: #f4ecff;
+  --g: #ffc53a;
+  --g2: #ffab45;
+  --on: #06281d;
+  --hi: #0b7a54;
+  --on-hi: #ffffff;
+  --word: #b04a08;
+  --soft: #fff2d2;
 }
 [data-w='business'] {
-  --g: #0b1238;
-  --g2: #1b2a78;
-  --on: #f4f6ff;
-  --hi: #35d6f5;
-  --on-hi: #041325;
-  --word: #0b5d80;
-  --soft: #e6f4fa;
+  --g: #a9f0cd;
+  --g2: #d8f7c9;
+  --on: #06281d;
+  --hi: #0b7a54;
+  --on-hi: #ffffff;
+  --word: #0a6a49;
+  --soft: #e0f8eb;
 }
 /* ---------- Phone ---------- */
 .sc-phone {
@@ -318,10 +325,10 @@
   aspect-ratio: 640 / 1385;
   container-type: inline-size;
   border-radius: 13.5% / 6.24%;
-  background: #0b1115;
+  background: #0e1311;
   box-shadow:
-    inset 0 0 0 1.5px #55636b,
-    inset 0 0 0 3px #10181d,
+    inset 0 0 0 1.5px #037149,
+    inset 0 0 0 3px #141a17,
     0 40px 70px -28px rgb(3 20 16 / 0.55),
     0 12px 24px -12px rgb(3 20 16 / 0.35);
 }
@@ -332,7 +339,7 @@
   inset-inline-end: -1%;
   width: 1.2%;
   border-radius: 2px;
-  background: #3c484f;
+  background: #065234;
 }
 .sc-phone::before {
   top: 21%;
@@ -347,7 +354,7 @@
   inset: 1.5% 3.1%;
   overflow: hidden;
   border-radius: 11.5% / 5.2%;
-  background: #0b1115;
+  background: #0e1311;
   isolation: isolate;
 }
 .sc-phone__screen {
@@ -372,9 +379,9 @@
 .sc-laptop__lid {
   padding: 1.5%;
   border-radius: 2.6% / 4%;
-  background: #0b1115;
+  background: #0e1311;
   box-shadow:
-    inset 0 0 0 1.5px #55636b,
+    inset 0 0 0 1.5px #037149,
     0 40px 70px -30px rgb(0 0 0 / 0.6);
 }
 .sc-laptop__glass {
@@ -382,7 +389,7 @@
   aspect-ratio: 1440 / 900;
   overflow: hidden;
   border-radius: 1.2% / 1.9%;
-  background: #0b1115;
+  background: #0e1311;
   isolation: isolate;
 }
 /* The body, seen from the front. */
@@ -393,7 +400,7 @@
   margin-inline: -4%;
   padding-bottom: 2.3%;
   border-radius: 2px 2px 40px 40px / 2px 2px 14px 14px;
-  background: linear-gradient(#dfe5e8, #98a3a9 45%, #6d787e);
+  background: linear-gradient(#dce7e1, #fdc943 45%, #088a5a);
 }
 .sc-photo {
   display: block;
@@ -411,10 +418,10 @@
   height: 58px;
   margin-inline: -4.5px;
   overflow: visible;
-  color: #6fe3ff;
+  color: #fdc943;
 }
 .sc-person.is-gold {
-  color: #b38cff;
+  color: #febd56;
 }
 .sc-person path {
   stroke: currentColor;
@@ -510,7 +517,7 @@
   color-scheme: dark;
   position: relative;
   overflow: hidden;
-  background: linear-gradient(#070a1f, #141042 55%);
+  background: linear-gradient(160deg, #0b7a54, #0a6a49);
   color: #fff;
 }
 .sc-closing__words {
@@ -520,16 +527,21 @@
   text-align: center;
 }
 .sc-closing__words p {
-  color: #cfd6f7;
+  color: #e2f8ed;
 }
-/* Friends on a jetty: the sky of the photo grows out of the dark above it. */
+/* Friends on a jetty, as the last picture of the chat. */
 .sc-closing > picture img {
   display: block;
-  width: 100%;
-  height: auto;
-  min-height: 300px;
-  max-height: 620px;
+  width: min(1488px, 100% - 2 * clamp(20px, 4vw, 56px));
+  height: clamp(260px, 36vw, 560px);
+  margin: 28px auto clamp(40px, 6vw, 88px);
+  border-radius: clamp(26px, 3vw, 52px) clamp(26px, 3vw, 52px) clamp(26px, 3vw, 52px) 10px;
   object-fit: cover;
-  object-position: 50% 78%;
-  mask-image: linear-gradient(transparent, #000 45%);
+  object-position: 50% 70%;
+}
+
+/* On the colours of the website the first half of the name is never see-through. */
+.sc-site .sc-wordmark__samp {
+  opacity: 1;
+  animation: none;
 }

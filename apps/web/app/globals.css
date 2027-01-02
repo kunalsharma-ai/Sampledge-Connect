@@ -726,9 +726,9 @@ button:hover > .sc-icon-anim .sc-icon-anim__glyph,
   }
 }
 main[data-identity='personal'] .sc-submit:not(:disabled) {
-  background: linear-gradient(110deg, #6a2bd9, #a02fc4);
+  background: linear-gradient(110deg, #b04a08, #c4400f);
   border-radius: 999px;
-  box-shadow: 0 12px 30px -12px rgb(122 47 224 / 0.8);
+  box-shadow: 0 12px 30px -12px rgb(176 74 8 / 0.7);
 }
 main[data-identity='personal'] .sc-submit:disabled {
   border-radius: 999px;

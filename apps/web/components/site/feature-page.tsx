@@ -127,7 +127,7 @@ export function FeaturePage({ slug, games }: { slug: string; games: number }) {
       art={<Art />}
       next={p.next}
     >
-      <div className="sc-tint sc-day" data-page={slug}>
+      <div className="sc-tint sc-wall sc-day" data-page={slug}>
         <Story title={p.storyTitle} steps={p.story} />
       </div>
       <section className="sc-band" data-page={slug} aria-labelledby="band-title">
@@ -143,7 +143,7 @@ export function FeaturePage({ slug, games }: { slug: string; games: number }) {
           <Laptop screens={[band.desk]} />
         </div>
       </section>
-      <div className="sc-tint is-deep sc-day" data-page={slug}>
+      <div className="sc-tint sc-wall is-deep sc-day" data-page={slug}>
         <section className="sc-sec" aria-labelledby="more-title">
           <h2 id="more-title" className="sc-h2">
             {t(p.moreTitle)}

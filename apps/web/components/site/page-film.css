@@ -13,7 +13,7 @@
   width: 260vmax;
   height: 260vmax;
   border-radius: 50%;
-  background: radial-gradient(circle, #6a3df0, #2f4bea 32%, #141042 50%);
+  background: radial-gradient(circle, #077e52, #01774c 32%, #002216 50%);
   transform: translate3d(var(--x), var(--y), 0) scale(0);
   animation: sc-pagefilm-in 0.38s cubic-bezier(0.5, 0, 0.2, 1) forwards;
 }

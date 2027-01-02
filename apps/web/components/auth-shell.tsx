@@ -11,6 +11,7 @@ import { LanguagePicker } from './language-picker';
 import { ModeToggle } from './public/mode-toggle';
 import { cn, useTheme } from '@sampledge/ui';
 import { PublicMaintenance } from '@/components/system-notices';
+import { useSignedOutLook } from './public/signed-out-look';
 import { IdentityScene, type AuthIdentity } from './auth/identity-scenes';
 
 /** The organization's name and logo in place of the product wordmark (white-label). */
@@ -50,6 +51,7 @@ export function AuthShell({
 }) {
   const t = useT();
   const mark = brand ? <BrandMark brand={brand} /> : <Wordmark animated />;
+  useSignedOutLook();
   const mode = useTheme().theme.mode;
   // The organization's colours in the visitor's own light or dark, like the backdrop and switch.
   const style = brand
@@ -108,7 +110,7 @@ export function AuthShell({
               data-testid="auth-card"
             >
               {brand ? null : <AnimatedLogo mode="intro" className="mb-5 size-16" />}
-              <h1 className="font-display text-[34px] font-semibold leading-[1.1] text-text sm:text-[42px]">
+              <h1 className="sc-auth-title text-[34px] font-semibold leading-[1.1] text-text sm:text-[42px]">
                 {title}
               </h1>
               <p className="mt-3 max-w-md text-body text-text-muted">{subtitle}</p>

@@ -3,19 +3,19 @@
   position: sticky;
   z-index: 40;
   top: 0;
-  border-bottom: 1px solid rgb(150 165 255 / 0.18);
-  background: #070a1f;
-  color: #f4f6ff;
-  --w1: #8facff;
+  border-bottom: 1px solid #d5efe2;
+  background: #ffffff;
+  color: #06281d;
+  --w1: #0b7a54;
 }
 .sh [data-w='connect'] {
-  --w1: #e3a6ff;
+  --w1: #b04a08;
 }
 .sh [data-w='business'] {
-  --w1: #35d6f5;
+  --w1: #0b6b62;
 }
 .sh [data-w='features'] {
-  --w1: #b38cff;
+  --w1: #b04a08;
 }
 .sh__in {
   display: flex;
@@ -44,7 +44,7 @@
   gap: 4px;
   border-radius: 99px;
   padding-inline: clamp(8px, 0.85vw, 16px);
-  color: #c9d1f5;
+  color: #24483b;
   font-size: 15px;
   font-weight: 500;
   white-space: nowrap;
@@ -55,10 +55,10 @@
 .sh__nav > :is(a:hover, a[aria-current]),
 .sh__nav > div > button:is(:hover, [aria-expanded='true'], [data-here]),
 .sh__in-link:hover {
-  color: #fff;
+  color: #06281d;
 }
 .sh__nav > div > button[aria-expanded='true'] {
-  background: rgb(150 165 255 / 0.16);
+  background: #e3f8ec;
 }
 .sh__nav > a[aria-current],
 .sh__nav > div > button[data-here] {
@@ -91,7 +91,7 @@
   height: 38px;
   place-items: center;
   border-radius: 50%;
-  background: rgb(150 165 255 / 0.18);
+  background: #d5efe2;
 }
 .sh__burger svg {
   width: 20px;
@@ -100,9 +100,9 @@
   position: absolute;
   inset-inline: 0;
   top: 100%;
-  border-bottom: 1px solid rgb(150 165 255 / 0.25);
-  background: linear-gradient(180deg, #0a0e2b, #10163f);
-  box-shadow: 0 50px 70px -40px rgb(0 0 0 / 0.9);
+  border-bottom: 1px solid #d5efe2;
+  background: #ffffff;
+  box-shadow: 0 50px 70px -40px rgb(6 40 29 / 0.45);
 }
 .sh__panel-in {
   display: grid;
@@ -134,14 +134,14 @@
   transition: background-color 0.15s;
 }
 .sh__panel li a:is(:hover, :focus-visible) {
-  background: rgb(150 165 255 / 0.15);
+  background: #e3f8ec;
 }
 .sh__panel li b {
   font-size: 16px;
   font-weight: 700;
 }
 .sh__panel li span {
-  color: #b9c2ea;
+  color: #436457;
   font-size: 14px;
 }
 .sh__look {
@@ -157,12 +157,12 @@
 .sh__sheet {
   max-height: calc(100dvh - 67px);
   overflow-y: auto;
-  border-top: 1px solid rgb(150 165 255 / 0.18);
-  background: linear-gradient(180deg, #0a0e2b, #141042);
+  border-top: 1px solid #d5efe2;
+  background: #ffffff;
   padding: 8px clamp(20px, 4vw, 56px) 28px;
 }
 .sh__sheet details {
-  border-bottom: 1px solid rgb(150 165 255 / 0.18);
+  border-bottom: 1px solid #d5efe2;
 }
 .sh__sheet summary {
   display: flex;

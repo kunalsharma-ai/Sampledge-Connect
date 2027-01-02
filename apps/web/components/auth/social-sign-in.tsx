@@ -347,7 +347,7 @@ function SocialSignupStep({
               className="size-12 rounded-full object-cover"
             />
           ) : (
-            <span className="flex size-12 items-center justify-center rounded-full bg-[linear-gradient(135deg,#1f45f0,#4a2fe0)] text-title font-semibold text-white">
+            <span className="flex size-12 items-center justify-center rounded-full bg-[linear-gradient(135deg,#0a6a49,#0b7a54)] text-title font-semibold text-white">
               {(name || '?').slice(0, 1).toUpperCase()}
             </span>
           )}
@@ -493,7 +493,7 @@ function SocialChooseStep({
             className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-surface-raised px-4 py-3 text-left transition-[transform,border-color,box-shadow] hover:-translate-y-0.5 hover:border-accent hover:shadow-md disabled:opacity-50"
           >
             <span className="flex items-center gap-3">
-              <span className="flex size-9 items-center justify-center rounded-lg bg-[linear-gradient(135deg,#1f45f0,#4a2fe0)] text-label font-semibold text-white">
+              <span className="flex size-9 items-center justify-center rounded-lg bg-[linear-gradient(135deg,#0a6a49,#0b7a54)] text-label font-semibold text-white">
                 {w.name.slice(0, 1).toUpperCase()}
               </span>
               <span className="text-label text-text">{w.name}</span>

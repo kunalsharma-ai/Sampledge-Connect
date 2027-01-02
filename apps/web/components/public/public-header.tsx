@@ -48,7 +48,7 @@ export function PublicHeader() {
   return (
     <header
       ref={bar}
-      className="sh"
+      className="sh sc-day"
       onBlur={(e) => {
         if (panel && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) shut();
       }}

@@ -69,7 +69,7 @@ export function Pillar({ world, page }: { world: World; page?: boolean }) {
   const desks = React.useMemo(() => p.shots.map((s) => s.desk), [p]);
   const phones = React.useMemo(() => p.shots.map((s) => s.phone), [p]);
   return (
-    <section id={world} className="hp-pillar" data-w={world} aria-labelledby={`${id}-t`}>
+    <section id={world} className="hp-pillar sc-wall" data-w={world} aria-labelledby={`${id}-t`}>
       <div className="hp-in">
         <div className="hp-pillar__head">
           {page ? null : <p className={`hp-pillar__word hp-f-${world}`}>{t(w.name)}</p>}

@@ -28,6 +28,7 @@ import { cn } from '@sampledge/ui';
 import { AnimatedLogo } from '@/components/brand';
 import { SignInThemePicker } from '@/components/workspace/appearance/sign-in-theme-picker';
 import { Face, Reveal, SpotCard, useLoopStep } from './motion-bits';
+import { useSignedOutLook } from './signed-out-look';
 import { ModeToggle } from './mode-toggle';
 import { PaletteStrip } from './palette-strip';
 
@@ -58,8 +59,8 @@ export function SectionHead({
 const STATES = [
   { label: 'Queued', icon: Clock3, c: '#94A3B8' },
   { label: 'Sending', icon: Send, c: '#F59E0B' },
-  { label: 'Sent', icon: CheckCircle2, c: '#0EA5E9' },
-  { label: 'Delivered', icon: CheckCheck, c: '#8B5CF6' },
+  { label: 'Sent', icon: CheckCircle2, c: '#0B7A54' },
+  { label: 'Delivered', icon: CheckCheck, c: '#0B7A54' },
   { label: 'Read', icon: CheckCheck, c: '#22C55E' },
 ];
 
@@ -121,17 +122,17 @@ function CallArt() {
     <div className="mt-6 grid grid-cols-3 gap-2">
       {(
         [
-          ['AR', '#F472B6', '#8B5CF6'],
+          ['AR', '#FFCB45', '#0B7A54'],
           ['MK', '#F59E0B', '#EF4444'],
-          ['SJ', '#22D3EE', '#2563EB'],
+          ['SJ', '#34D399', '#0B7A54'],
           ['PN', '#34D399', '#0F6B4F'],
-          ['DL', '#A78BFA', '#6366F1'],
+          ['DL', '#FFAB45', '#0A6A49'],
           ['YT', '#FB7185', '#F97316'],
         ] as const
       ).map(([n, a, b], i) => (
         <div
           key={n}
-          className="relative flex aspect-video items-center justify-center rounded-xl bg-[linear-gradient(160deg,#0F172A,#1E3A5F)]"
+          className="relative flex aspect-video items-center justify-center rounded-xl bg-[linear-gradient(160deg,#0a6a49,#063324)]"
         >
           {i === 1 ? (
             <span className="sc-l-pulse absolute size-9 rounded-full border-2 border-emerald-400" />
@@ -158,7 +159,7 @@ function AiArt() {
       </div>
       <div className="rounded-2xl rounded-es-sm border border-border bg-surface-sunken/70 p-3">
         <p className="flex items-center gap-1.5 text-meta font-semibold text-text">
-          <Bot className="size-4 text-[#A855F7]" aria-hidden /> {t('Assistant')}
+          <Bot className="size-4 text-[#0B7A54]" aria-hidden /> {t('Assistant')}
         </p>
         <div className="mt-2 space-y-1.5">
           {[0.95, 0.8, 0.6].map((w, i) => (
@@ -260,12 +261,12 @@ function SocialArt() {
   const t = useT();
   const reduce = useReducedMotion();
   const chips = [
-    { icon: ListChecks, label: 'Approval needed', c: '#6366F1', r: -6 },
-    { icon: Sparkles, label: 'New status', c: '#EC4899', r: 4 },
-    { icon: Gamepad2, label: 'Your move', c: '#F43F5E', r: -3 },
+    { icon: ListChecks, label: 'Approval needed', c: '#0A6A49', r: -6 },
+    { icon: Sparkles, label: 'New status', c: '#C4400F', r: 4 },
+    { icon: Gamepad2, label: 'Your move', c: '#C4400F', r: -3 },
     { icon: Flame, label: '12-day streak', c: '#F97316', r: 5 },
     { icon: Users, label: 'Community invite', c: '#12825C', r: -4 },
-    { icon: AtSign, label: 'You were mentioned', c: '#0EA5E9', r: 3 },
+    { icon: AtSign, label: 'You were mentioned', c: '#0B7A54', r: 3 },
   ];
   return (
     <div className="mt-6 flex flex-wrap gap-2.5">
@@ -297,7 +298,7 @@ function SocialArt() {
 const BENTO = [
   {
     icon: CloudOff,
-    a: '#06B6D4',
+    a: '#34D399',
     b: '#12825C',
     title: 'Offline-first, with honest ticks',
     body: 'Every message is saved on the device before it is sent, then synced in order when the connection returns. Queued, sending, sent, delivered and read are shown only when the server has confirmed them.',
@@ -315,8 +316,8 @@ const BENTO = [
   },
   {
     icon: Bot,
-    a: '#8B5CF6',
-    b: '#EC4899',
+    a: '#FFAB45',
+    b: '#C4400F',
     title: 'A private AI assistant',
     body: 'Summaries, search and answers with sources from a model server you choose. Nothing leaves your setup.',
     art: AiArt,
@@ -324,8 +325,8 @@ const BENTO = [
   },
   {
     icon: Workflow,
-    a: '#0EA5E9',
-    b: '#6366F1',
+    a: '#0B7A54',
+    b: '#0A6A49',
     title: 'Built for the Sampledge suite',
     body: 'Samptrek, SampForce, SampBidX and the other modules post cards, tasks and approvals into chat.',
     art: SuiteArt,
@@ -342,7 +343,7 @@ const BENTO = [
   },
   {
     icon: Smartphone,
-    a: '#F43F5E',
+    a: '#C4400F',
     b: '#F59E0B',
     title: 'Work and social, one app',
     body: 'Tasks and approvals for work. Status, posts, communities and games for the social side. One inbox and one notification bell for both, on the web and on your phone.',
@@ -351,8 +352,8 @@ const BENTO = [
   },
   {
     icon: Palette,
-    a: '#7C3AED',
-    b: '#2563EB',
+    a: '#F5B83D',
+    b: '#0B7A54',
     title: 'Your brand, not ours',
     body: 'Your name, logo and colors across the app, the sign-in page and guest emails.',
     art: BrandArt,
@@ -407,7 +408,7 @@ function LivePreview() {
       className="sc-l-sheen relative overflow-hidden rounded-3xl border border-border bg-surface shadow-[0_40px_90px_-35px_rgba(0,0,0,.6)]"
     >
       <div className="flex items-center gap-2 border-b border-border bg-surface-raised px-4 py-3">
-        <Face name="DT" from="#22D3EE" to="#2563EB" className="size-8 text-[10px]" />
+        <Face name="DT" from="#A9F0CD" to="#0B7A54" className="size-8 text-[10px]" />
         <div className="flex-1">
           <p className="text-label text-text">{t('Design team')}</p>
           <p className="text-meta text-success">{t('3 online')}</p>
@@ -459,6 +460,7 @@ function LivePreview() {
 
 export function MakeItYours() {
   const t = useT();
+  useSignedOutLook();
   return (
     <section
       id="make-it-yours"

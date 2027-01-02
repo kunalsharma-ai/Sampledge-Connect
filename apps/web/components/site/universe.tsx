@@ -58,7 +58,7 @@ export function Universe() {
   const { ref, at, pick, going } = useTurns<HTMLDivElement>(PLANETS.length, 4200);
   const p = PLANETS[at]!;
   return (
-    <section id="universe" className="uv" aria-labelledby="universe-title">
+    <section id="universe" className="uv sc-wall" aria-labelledby="universe-title">
       <div className="hp-in">
         <div className="uv__head">
           <h2 id="universe-title" className="hp-h2">

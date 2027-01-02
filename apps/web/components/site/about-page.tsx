@@ -83,7 +83,7 @@ export function AboutPage() {
           ))}
         </ul>
       </section>
-      <div className="sc-tint sc-day" data-page="about">
+      <div className="sc-tint sc-wall sc-day" data-page="about">
         <section className="sc-sec" aria-labelledby="believe-title">
           <h2 id="believe-title" className="sc-h2">
             {t('What we hold on to')}

@@ -1,10 +1,31 @@
-/* The scene beside the sign-in and sign-up forms (identity-scenes.tsx). */
-.au {
-  position: relative;
+/* The scene beside the sign-in and sign-up forms (identity-scenes.tsx): a page of a chat. */
+.sc-auth-title {
+  font-family: var(--site-display, 'sc-site', var(--sc-font-display));
+  font-weight: 600;
+  text-wrap: balance;
+}
+.sc-site.au {
   display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: clamp(14px, 2svh, 24px);
   height: 100%;
   overflow: hidden;
   border-radius: clamp(24px, 2.4vw, 40px);
+  background: linear-gradient(165deg, #0b7a54, #0a6a49);
+  padding: clamp(14px, 1.6vw, 28px);
+}
+.sc-site.au[data-identity='personal'] {
+  --wall: #5a2a00;
+  background: linear-gradient(165deg, #ffcb45, #ffab45);
+}
+.au__top {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: clamp(18px, 1.8vw, 30px);
+  padding: clamp(14px, 1.6vw, 26px);
 }
 .au__photo {
   position: absolute;
@@ -15,66 +36,54 @@
   height: 100%;
   object-fit: cover;
 }
-.au__photo::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(200deg, rgb(7 10 31 / 0.15), rgb(7 10 31 / 0.9) 46%);
-}
-.au[data-identity='personal'] .au__photo::after {
-  background: linear-gradient(200deg, rgb(40 10 80 / 0.1), rgb(30 8 66 / 0.92) 48%);
+.sc-site.au h2 {
+  position: relative;
+  text-wrap: balance;
+  font-size: clamp(30px, 3vw, 54px);
+  line-height: 1.08;
 }
 .au__in {
-  position: relative;
   display: grid;
-  align-content: end;
-  gap: clamp(18px, 2.4svh, 30px);
-  padding: clamp(22px, 2.6vw, 48px);
+  justify-items: center;
+  gap: clamp(12px, 1.8svh, 22px);
 }
-.sc-site.au h2 {
-  max-width: 11em;
-  text-wrap: balance;
-  font-size: clamp(38px, 4.2vw, 76px);
-  line-height: 1.02;
+.au__in[hidden] {
+  display: none;
 }
 .au__screen {
-  width: min(100%, 82svh);
+  width: min(100%, 76svh);
 }
 .au ul {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 .au li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: #c9d1f5;
-  font-size: 17px;
+  border-radius: 20px 20px 20px 5px;
+  background: #fff;
+  padding: 8px 16px;
+  color: #06281d;
+  font-size: 16px;
+  font-weight: 600;
   line-height: 1.3;
-  transition: color 0.3s;
-}
-.au li svg {
-  width: 20px;
-  flex: none;
-  color: #6fe3ff;
+  transition: background-color 0.3s;
 }
 .au li[data-on] {
+  background: #ffcb45;
+}
+.au[data-identity='personal'] li[data-on] {
+  background: #0a6a49;
   color: #fff;
-  font-weight: 700;
 }
 /* On a phone: a band of the photo with the words, so the form is near. */
-.au.is-band {
-  height: 168px;
-}
-.au.is-band .au__in {
-  padding: 18px 20px;
+.sc-site.au.is-band {
+  height: 190px;
+  grid-template-rows: minmax(0, 1fr);
+  padding: 10px;
 }
 .sc-site.au.is-band h2 {
-  font-size: 30px;
-}
-.au.is-band :is(.au__screen, ul) {
-  display: none;
+  font-size: 26px;
 }
 @media (prefers-reduced-motion: no-preference) {
   .au__photo img {

@@ -12,8 +12,9 @@ pages (`/login`, `/register`, `/signup`, `/forgot-password`, `/reset-password`).
 - `apps/web/components/site/` – the cinematic pages (2027)
   - `home-page.tsx` – the order of the home page: film, universe, tour, Work, Connect, Business,
     showcase, who it is for, trust, closing. `app/page.tsx` counts the games on the server.
-  - `film.tsx` – the opening film: seven scenes, each a photo and then the real screen of it
-    (`SCENES`), and the last one with the promise. About 25 seconds, once per visit
+  - `film.tsx` – the opening film: seven scenes told like stories in a chat app. Status rings fill
+    as it plays (press one to jump), messages and reactions arrive on a photo, then the real
+    screen of it (`SCENES`). The promise stands beside it as three message bubbles. About 25 seconds, once per visit
     (`sampconnect.film` in the session). "Skip the film" is always there. A slow connection, data
     saving or reduced motion gets the last scene at once.
   - `universe.tsx` – twelve parts around the logo; a press shows the real screen.
@@ -48,13 +49,16 @@ pages (`/login`, `/register`, `/signup`, `/forgot-password`, `/reset-password`).
   element.
   `apps/web/app/home-scenes.css` – film (`fl-`), universe (`uv-`), moments (`st-`), command centre
   (`cc-`), showcase (`sw-`), who it is for (`wf-`), trust (`tr-`).
-- **The colours are fixed**: midnight navy, electric blue, violet, cyan and a little magenta.
+- **The colours are fixed and come from the official logo**: green (#0b7a54), gold (#ffcb45),
+  orange (#ffab45) and mint (#a9f0cd), with dark green letters. No dark blue and no violet.
   `.sc-site` sets the app's own `--sc-color-*` names to them, `.sc-day` inside it is the light
   version. A section alternates between the two. The app's palettes do not restyle the website;
   people see them in "Make it yours" on `/features`.
-- **Letters follow the subject**: Outfit for headings and Business, DM Sans for text; Space Grotesk
-  for Work and jobs, DM Serif Display for Connect, books and learning, Righteous for games, Caveat
-  for the notebook. All are files in `public/fonts/studio/`.
+- **It looks like a chat.** Headings are message bubbles (`.sc-say`, `.is-own` for the answer from
+  the other side), `.sc-wall` lays the chat wallpaper (`/site/chat-wallpaper.svg`) under a section,
+  and the steps of a page are messages that arrive beside the phone.
+- **Letters follow the subject**: Fredoka for headings, DM Sans for text, Righteous for games,
+  Caveat for the notebook. All are files in `public/fonts/studio/`.
 - Buttons are `.nx-btn`, the main one `.nx-btn--main`. No glowing borders and no icons that float
   about without a meaning.
 - **Nothing may cover anything.** The page is at most 1600 px wide with an empty margin; the
@@ -87,6 +91,8 @@ pages (`/login`, `/register`, `/signup`, `/forgot-password`, `/reset-password`).
 - Copy must match what the product does. Plans, prices, trials and seat limits come only
   from the published plans; the middle card is highlighted visually with no "most popular"
   claim.
+- Sign-in and sign-up wear the green look (light on a new device) until somebody picks another one:
+  `signed-out-look.ts` lends the Emerald palette and saves nothing.
 - Every look chosen on the sign-in pages (light/dark, palette, Theme picker) is kept on the device
   and saved to the account at sign-in (`APPEARANCE_UNSYNCED_KEY`).
 - Animations use transform/opacity only and stop under `prefers-reduced-motion` and

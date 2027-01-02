@@ -94,7 +94,7 @@ export function Command() {
   const { ref, at, pick, going } = useTurns<HTMLDivElement>(STEPS.length, 5200);
   const s = STEPS[at]!;
   return (
-    <section id="business" className="cc" data-w="business" aria-labelledby="command-title">
+    <section id="business" className="cc sc-wall" data-w="business" aria-labelledby="command-title">
       <div className="hp-in">
         <div className="cc__head">
           <h2 id="command-title" className="hp-h2 hp-f-business">

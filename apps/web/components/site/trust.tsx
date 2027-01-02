@@ -47,9 +47,9 @@ export function Shield() {
       <svg viewBox="0 0 400 400" fill="none">
         <defs>
           <linearGradient id="tr-a" x1="0" y1="0" x2="1" y2="1">
-            <stop stopColor="#6fe3ff" />
-            <stop offset=".55" stopColor="#4a6bff" />
-            <stop offset="1" stopColor="#9b5cff" />
+            <stop stopColor="#fdc943" />
+            <stop offset=".55" stopColor="#1b9262" />
+            <stop offset="1" stopColor="#c4693d" />
           </linearGradient>
         </defs>
         <circle cx="200" cy="200" r="186" className="is-a" />
@@ -70,7 +70,7 @@ export function Shield() {
 export function Trust() {
   const t = useT();
   return (
-    <section id="security" className="tr" aria-labelledby="trust-title">
+    <section id="security" className="tr sc-wall" aria-labelledby="trust-title">
       <div className="hp-in">
         <Shield />
         <div>

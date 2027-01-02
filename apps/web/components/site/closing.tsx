@@ -12,7 +12,7 @@ export function Closing() {
   const ref = React.useRef<HTMLDivElement>(null);
   const near = useInView(ref, { once: true, amount: 0.4 });
   return (
-    <section ref={ref} className="sc-closing" aria-labelledby="closing-title">
+    <section ref={ref} className="sc-closing sc-wall" aria-labelledby="closing-title">
       <div className="sc-closing__words">
         <div className="mx-auto size-24 sm:size-28">
           {near ? <AnimatedLogo mode="intro" tile={false} className="size-full" /> : null}

@@ -43,7 +43,7 @@ const INSIDE = [
 ];
 
 const ICONS = [Rocket, Star, Crown, Gem];
-const TONES = ['#1f45f0', '#7c3aed', '#0b6a90', '#a8248f'];
+const TONES = ['#0a6a49', '#b04a08', '#0b6a68', '#8a5a00'];
 
 /**
  * Pricing cards from the published plans, with a Monthly/Yearly switch. The middle plan stands on
