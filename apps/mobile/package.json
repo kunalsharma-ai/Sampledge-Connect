@@ -81,6 +81,6 @@
   "private": true,
   "description": "SampConnect native mobile app (iOS and Android)",
   "engines": {
-    "node": ">=26.13.1 <27"
+    "node": ">=26.15.1 <27"
   }
 }

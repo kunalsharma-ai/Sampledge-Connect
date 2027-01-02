@@ -10,7 +10,7 @@ Phase 1 (product foundation) is being built in reviewable pull requests. See [`d
 
 ## Requirements
 
-- Node.js **26.13.1 LTS** (`nvm use` reads `.nvmrc`)
+- Node.js **26.15.1 LTS** (`nvm use` reads `.nvmrc`)
 - pnpm **12.21** (`npm install -g pnpm@12.21.0`; Node 26 no longer bundles Corepack)
 - Docker (MongoDB 7 and Redis 8 for local development and integration tests)
 
