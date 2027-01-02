@@ -45,6 +45,10 @@ an account can't disconnect it.
   suspensions.
 - Back-channel logout accepts only a signed, fresh, unused message for this client, and ends the
   sessions of that Sampledge sign-in. Password sign-ins stay.
+- After either of these the web app signs out on that computer too, in every tab, and removes what it kept
+  there: messages, drafts, call notes and anything not sent yet. Unsent work is lost on purpose, because the
+  next person at a shared computer must not read it. A computer that is offline does this when it is back
+  online. An ordinary expired session keeps its copy, as before.
 - Signing out of SampConnect also ends the Sampledge session, when it was used to sign in.
 
 ## In the code

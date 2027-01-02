@@ -30,6 +30,7 @@ import { returnToApp } from '@/lib/section-url';
 import { LegalLoginNote } from '@/components/auth/legal-consent';
 import { SocialSignIn } from '@/components/auth/social-sign-in';
 import { useWorkspaceSignupOpen } from '@/lib/signup-options';
+import { takeEndedMessage } from '@/lib/session-ended';
 import { signInErrorText, workspaceChoices } from '@/lib/login-errors';
 import { PublicAppeal, safetyBlock } from '@/components/auth/public-appeal';
 import {
@@ -82,6 +83,8 @@ export default function LoginPage() {
   React.useEffect(() => {
     setRemember(rememberChoice());
     setEmail((e) => e || rememberedEmail());
+    const ended = takeEndedMessage();
+    if (ended) setError(ended);
   }, []);
 
   // Personal accounts can also sign in with their Connect ID (@handle).

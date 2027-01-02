@@ -5,6 +5,7 @@ import { clearAllDrafts } from './drafts';
 import {
   NETWORK_TENANT_SLUG,
   isMfaChallenge,
+  sessionEndedReason,
   type LoginRequest,
   type LoginResponse,
   type MfaChallenge,
@@ -12,12 +13,14 @@ import {
   type PreviewSession,
   type RegisterTenantRequest,
   type Session,
+  type SessionEndedReason,
 } from '@sampledge/contracts';
 import { ApiFailure, apiRequest } from './api';
 import { endSocialProviderSession } from './social';
 import { sampledgeLogoutUrl } from './sampledge';
 import { API_URL } from './config';
 import {
+  clearEndedSession,
   clearSession as clearStored,
   deviceInfo,
   loadSession as loadStored,
@@ -27,6 +30,8 @@ import {
   type SessionSlot,
   type StoredSession,
 } from './auth-store';
+import { forgetDevice } from './forget-device';
+import { rememberEnded, takeEndedMessage } from './session-ended';
 import { ownName } from './workplace';
 
 type Status = 'loading' | 'signed-out' | 'signed-in';
@@ -197,11 +202,55 @@ export function AuthProvider({
   }, []);
 
   /**
+   * The Sampledge account was signed out everywhere, got a new password, or is suspended: sign out here as
+   * well and remove what this device kept, so the next person at this computer finds nothing
+   * (docs/sampledge-account.md). Somebody who signed in meanwhile stays signed in.
+   */
+  const accountEnded = React.useCallback(
+    async (ended: StoredSession, reason: SessionEndedReason) => {
+      await leaveCallsInTab().catch(() => undefined);
+      const network = await loadSession('network');
+      const gone = [ended, ...(network ? [network] : [])];
+      const now = await loadSession('current');
+      // Nothing is awaited between this check and the sign-out, so a new sign-in is never undone.
+      if (!now || now.refreshToken === ended.refreshToken) {
+        access.current.clear();
+        slots.current.clear();
+        rememberEnded(reason);
+        channel.current?.postMessage({ type: 'logout' } satisfies AuthBroadcast);
+        setPrimary(null);
+        setLinked(null);
+        setExpired(false);
+        setStatus('signed-out');
+      }
+      for (const s of gone) await clearEndedSession(s, scope);
+      const signedIn = async () =>
+        (await Promise.all([loadSession('current'), loadSession('network')])).filter((s) => !!s);
+      await Promise.all([forgetAvatarPictures(), forgetDevice(gone, signedIn)]);
+    },
+    [scope, loadSession],
+  );
+
+  /**
    * Keeps a session's tokens. Only a fresh sign-in (`signIn`) decides which space shows; a token
    * refresh never does, so the app stays in Work or Network until the person switches.
    */
   const adopt = React.useCallback(
     async (s: Session, slot: SessionSlot = 'current', signIn = false) => {
+      // Somebody else signs in where an account was ended meanwhile: its copy goes first.
+      const before = slot === 'current' && scope !== 'console' ? await loadSession(slot) : null;
+      if (before && before.user.userId !== s.user.userId) {
+        const reason = await apiRequest('POST', '/v1/auth/refresh', {
+          body: { refreshToken: before.refreshToken },
+        }).then(
+          () => null,
+          (e) => (e instanceof ApiFailure ? sessionEndedReason(e.error.details) : null),
+        );
+        if (reason) {
+          await accountEnded(before, reason);
+          takeEndedMessage();
+        }
+      }
       access.current.set(slot, {
         token: s.accessToken,
         expiresAt: Date.now() + s.accessTokenExpiresIn * 1000,
@@ -235,7 +284,7 @@ export function AuthProvider({
       setExpired(false);
       setStatus('signed-in');
     },
-    [],
+    [scope, loadSession, saveSession, accountEnded],
   );
 
   /** Forget a slot whose session the server no longer accepts. */
@@ -294,19 +343,24 @@ export function AuthProvider({
               const next = await apiRequest<Session>('POST', '/v1/auth/refresh', {
                 body: { refreshToken: stored.refreshToken },
               });
+              // Signed out while this was on its way: stay signed out.
+              if (!slots.current.has(slot)) return null;
               await adopt(next, slot);
               return next.accessToken;
             } catch (e) {
               if (!(e instanceof ApiFailure) || !e.isAuth) throw e; // offline or server trouble: later
               // Rejected: if storage moved on meanwhile (another tab, a new sign-in), try that once.
+              const reason = scope === 'console' ? null : sessionEndedReason(e.error.details);
+              if (reason && slot === 'current') await accountEnded(stored, reason);
               const now = await loadSession(slot);
               if (attempt === 0 && now && now.refreshToken !== stored.refreshToken) continue;
+              if (reason && slot === 'current') return null;
               return await sessionEnded(slot);
             }
           }
         },
       ),
-    [adopt, sessionEnded],
+    [adopt, sessionEnded, accountEnded, scope, loadSession],
   );
 
   const tokenFor = React.useCallback(

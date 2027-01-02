@@ -19,6 +19,7 @@ import { ownName } from './workplace';
 import { apiRequest } from './api';
 import { useAuth } from './auth';
 import { loadSession } from './auth-store';
+import { localDatabases } from './forget-device';
 import Dexie from 'dexie';
 import { API_URL } from './config';
 import { noticeSafety } from './safety-lock';
@@ -232,10 +233,7 @@ export function EngineProvider({
           ])
         )
           .filter((s) => !!s)
-          .flatMap((s) => [
-            ownName(dbNameFor(s.tenant.tenantId, s.user.userId)),
-            `sampledge-connect:network:${s.tenant.tenantId}:${s.user.userId}`,
-          ])
+          .flatMap(localDatabases)
           .filter((n) => n !== db.name);
         await auth.logout();
         await wipeLocalData(db);

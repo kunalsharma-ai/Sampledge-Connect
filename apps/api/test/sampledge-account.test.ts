@@ -484,6 +484,8 @@ describe('one Sampledge account', () => {
     expect(await setState('eta', false, new Date(at))).toBe(1);
     expect(await me(s.session)).toBe(401);
     expect(await me(w.member)).toBe(401);
+    const ended = await api(h, 'POST', '/v1/auth/refresh', { body: { refreshToken: s.session.refreshToken } }); // prettier-ignore
+    expect(ended).toMatchObject({ status: 401, body: { error: { details: { reason: 'sampledge_suspended' } } } }); // prettier-ignore
     expect(await arrive(p)).toMatchObject({ message: /suspended/ });
     expect(await login(w.email, MEMBER_PASSWORD)).toMatchObject({
       status: 403,
@@ -548,8 +550,14 @@ describe('one Sampledge account', () => {
     const row = await find('devices', { 'idp.sid': 's1' });
     expect(JSON.stringify(row)).not.toContain(out.searchParams.get('id_token_hint')!);
 
+    // The Network opened from this sign-in ends with it, and a device learns why, only with its own token.
+    const net = (await api<Session>(h, 'POST', '/v1/network/link', { token: one.accessToken, body: { device: { deviceId: randomUUID(), name: 'Web', platform: 'web' } } })).body; // prettier-ignore
+    const refresh = async (t: string) => (await api<{ error?: { details?: unknown } }>(h, 'POST', '/v1/auth/refresh', { body: { refreshToken: t } })).body.error?.details; // prettier-ignore
     const good = await logoutToken(claims);
     expect(await backchannel(good)).toBe(200);
+    expect(await refresh(one.refreshToken)).toEqual({ reason: 'sampledge_logout' });
+    expect(await refresh(net.refreshToken)).toEqual({ reason: 'sampledge_logout' });
+    expect(await refresh(one.refreshToken.replace(/.{4}$/, 'AAAA'))).toBeUndefined();
     expect(await me(one)).toBe(401);
     expect(await me(two)).toBe(200);
     expect(await backchannel(good)).toBe(400);

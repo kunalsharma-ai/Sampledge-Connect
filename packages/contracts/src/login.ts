@@ -48,6 +48,19 @@ export function loginFailureReason(details: unknown): LoginFailureReason | null 
     : null;
 }
 
+/**
+ * Why a session is over for good on this device, in `error.details.reason` of a refused token refresh: the
+ * Sampledge account was signed out everywhere (or got a new password), or suspended. A client then signs out
+ * here and removes what it kept, instead of offering to renew the session (docs/sampledge-account.md).
+ */
+export const SESSION_ENDED_REASONS = ['sampledge_logout', 'sampledge_suspended'] as const;
+export type SessionEndedReason = (typeof SESSION_ENDED_REASONS)[number];
+
+export function sessionEndedReason(details: unknown): SessionEndedReason | null {
+  const r = (details as { reason?: unknown } | null | undefined)?.reason;
+  return SESSION_ENDED_REASONS.find((x) => x === r) ?? null;
+}
+
 /** The wording every client shows. One place, so web and mobile always say the same thing. */
 export const LOGIN_MESSAGES = {
   wrong_password: 'The password you entered is incorrect.',

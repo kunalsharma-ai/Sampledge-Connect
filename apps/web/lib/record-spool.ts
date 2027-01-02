@@ -82,6 +82,9 @@ export function spoolDrop(fileId: string): Promise<unknown> {
   });
 }
 
+/** Everything waiting on this device (lib/forget-device.ts). */
+export const spoolClear = (): Promise<unknown> => run('readwrite', (s) => s.clear());
+
 /** Every piece left over from earlier runs, grouped by file, oldest piece first. */
 export async function spoolLeftovers(): Promise<Map<string, SpooledPiece[]>> {
   const all = (await run<SpooledPiece[]>('readonly', (s) => s.getAll())) ?? [];

@@ -21,6 +21,7 @@ import {
   type TenantPermission,
   type TenantRole,
   platformCan,
+  sessionEndedReason,
 } from '@sampledge/contracts';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 import { AppError } from '../common/errors.js';
@@ -360,8 +361,12 @@ export class SessionService {
         ...(session.graceRefreshTokens ?? []).map((g) => g.hash),
         ...(session.previousRefreshTokenHash ? [session.previousRefreshTokenHash] : []),
       ].some((h) => safeEqual(presented, h))
-    )
+    ) {
       await this.safety.assertCanRefresh(tenantId, session.userId);
+      // Ended by the Sampledge account: the device removes its copy (docs/sampledge-account.md).
+      const reason = sessionEndedReason({ reason: session.revokedReason });
+      if (reason) throw new AppError('UNAUTHENTICATED', 'Session revoked', { reason });
+    }
     if (!session || session.revokedAt) throw new AppError('UNAUTHENTICATED', 'Session revoked');
     const grace = (session.graceRefreshTokens ?? []).filter((g) => g.until > now);
 

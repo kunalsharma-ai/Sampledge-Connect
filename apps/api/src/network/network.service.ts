@@ -440,11 +440,16 @@ export class NetworkService {
     if (closed) throw forbidden(closed);
     // Pick up the organization profile photo (first link, or changed since).
     profile.avatarUrl = (await this.syncAvatar(ctx.tenantId, ctx.userId)) ?? profile.avatarUrl;
+    // Opened from a Sampledge sign-in: ends with it (docs/sampledge-account.md).
+    const from = await this.db
+      .for(ctx.tenantId)
+      .devices.findOne({ _id: ctx.sessionId }, { projection: { idp: 1 } });
     const issued = await this.sessions.create({
       tenantId: netId,
       userId: profile.userId,
       role: 'guest',
       device: req.device,
+      ...(from?.idp ? { idp: from.idp } : {}),
     });
     await this.audit.record({
       tenantId: netId,

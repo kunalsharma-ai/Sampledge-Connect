@@ -35,6 +35,9 @@ function writeQueue(q: NotepadOp[]) {
   }
 }
 
+/** Notes still waiting on this device are gone too (lib/forget-device.ts). */
+export const clearCallNotes = () => writeQueue([]);
+
 /**
  * Adds a change, folding it into one already waiting for the same note: typing more into a
  * note that hasn't reached the server yet sends one request, not one per pause.

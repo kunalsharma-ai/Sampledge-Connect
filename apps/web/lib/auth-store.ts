@@ -103,6 +103,15 @@ export async function clearSession(slot?: SessionSlot, scope: AuthScope = 'app')
   else await authDb(scope).session.clear();
 }
 
+/** Forgets a session, unless somebody has signed in again in its place. */
+export async function clearEndedSession(ended: StoredSession, scope: AuthScope = 'app') {
+  const { session } = authDb(scope);
+  await session
+    .where({ id: ended.id })
+    .filter((s) => s.refreshToken === ended.refreshToken)
+    .delete();
+}
+
 /** Stable per-installation device id. */
 export function deviceId(): string {
   // The workplace view (lib/workplace.ts) is its own device: signing in there never ends the full app's session.
