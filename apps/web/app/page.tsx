@@ -1,6 +1,5 @@
 import { preload } from 'react-dom';
-import { CHAT_THEMES, HUB_GAMES, LANGUAGES } from '@sampledge/contracts';
-import { PALETTES } from '@sampledge/design-tokens';
+import { HUB_GAMES } from '@sampledge/contracts';
 import { HomePage } from '@/components/site/home-page';
 import { SiteExtras } from '@/components/site/site-extras';
 import { pageMetadata } from '@/lib/site/seo';
@@ -17,15 +16,8 @@ export default function Page() {
     });
   return (
     <>
-      <HomePage
-        // Counted from the product itself, so the site can never claim a number that is not true.
-        numbers={{
-          languages: LANGUAGES.length,
-          palettes: Object.keys(PALETTES).length,
-          themes: CHAT_THEMES.length,
-          games: HUB_GAMES.length,
-        }}
-      />
+      {/* Counted from the product itself, so the number is always true. */}
+      <HomePage games={HUB_GAMES.length} />
       <SiteExtras path="/" />
     </>
   );

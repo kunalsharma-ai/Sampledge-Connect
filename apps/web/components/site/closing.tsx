@@ -18,16 +18,26 @@ export function Closing() {
           {near ? <AnimatedLogo mode="intro" tile={false} className="size-full" /> : null}
         </div>
         <h2 id="closing-title" className="sc-h2 mt-6">
-          {t('One ecosystem. Endless possibilities.')}
+          {/* A sentence never breaks in two. */}
+          {t('Your World. Your Work. Your Network. One SampConnect.')
+            .match(/[^.।。۔]+[.।。۔]*/g)
+            ?.map((words) => (
+              <React.Fragment key={words}>
+                <span className="inline-block">{words.trim()}</span>{' '}
+              </React.Fragment>
+            ))}
         </h2>
         <p className="mx-auto mt-5 max-w-xl text-[17px] leading-relaxed">
-          {t('Your first message, your next game and tomorrow’s new friend are one account away.')}
+          {t(
+            'Connect with people, accomplish more, discover opportunities and unlock new possibilities through one connected digital experience.',
+          )}
         </p>
         <div className="mt-9 flex flex-wrap justify-center gap-3">
-          <SiteLink href="/signup" film={t('Join SampConnect')} className="sc-cta sc-cta--main">
-            {t('Join SampConnect')} <ArrowRight className="size-5 rtl:rotate-180" aria-hidden />
+          <SiteLink href="/signup" film={t('Join SampConnect')} className="nx-btn nx-btn--main">
+            {t('Start Your SampConnect Journey')}{' '}
+            <ArrowRight className="size-5 rtl:rotate-180" aria-hidden />
           </SiteLink>
-          <SiteLink href="/register" film={t('Create your workspace')} className="sc-cta">
+          <SiteLink href="/register" film={t('Create your workspace')} className="nx-btn">
             {t('Create a company workspace')}
           </SiteLink>
         </div>

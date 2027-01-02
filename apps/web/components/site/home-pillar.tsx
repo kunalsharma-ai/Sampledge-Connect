@@ -79,7 +79,7 @@ export function Pillar({ world, page }: { world: World; page?: boolean }) {
             </h2>
             <p>{t(p.lead)}</p>
             {page ? null : (
-              <SiteLink href={w.href} film={t(w.name)} className="hp-btn hp-btn--main">
+              <SiteLink href={w.href} film={t(w.name)} className="nx-btn nx-btn--main">
                 {t('All of {name}', { name: t(w.name) })}
                 <ArrowRight className="size-5 rtl:rotate-180" aria-hidden />
               </SiteLink>

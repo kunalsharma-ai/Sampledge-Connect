@@ -51,6 +51,13 @@ export const SCREENS = {
   'job-list': msg('A list of new jobs with their pay'),
   'job-open': msg('One job with its pay, place, skills and the Apply button'),
   'job-hire': msg('The hiring side of Jobs: everybody who applied, newest first'),
+  'broadcast-people': msg('Lists and groups of customers a broadcast can go to'),
+  'broadcast-text': msg('Ready-made messages for SampConnect, SMS and email'),
+  'broadcast-result': msg('The result of a broadcast: sent, clicked, replied'),
+  'automation-flow': msg('A workflow that welcomes a new customer, step by step'),
+  'campaign-calendar': msg('A month of campaigns, each in its own colour'),
+  safety: msg('My Safety and Privacy: who may write, call or add you to groups'),
+  security: msg('Sign-in and security: password, two-step verification and devices'),
   inbox: msg('Business Inbox with a customer conversation'),
   pipeline: msg('The sales pipeline with deals on cards'),
   orders: msg('Orders with their status and what is paid'),
@@ -102,6 +109,10 @@ export const DESK = {
   campaigns: msg('Campaigns on a computer, with goals and results'),
   automation: msg('A workflow on a computer: send, wait, then yes or no'),
   chatbot: msg('The chatbot builder on a computer, with questions and answers in boxes'),
+  'automation-flow': msg('A workflow for new customers on a computer, with a yes and a no'),
+  'campaign-calendar': msg('A month of campaigns on a computer, each in its own colour'),
+  safety: msg('My Safety and Privacy on a computer: who may write, call or add you'),
+  security: msg('Sign-in and security on a computer, with your devices'),
   shop: msg('The public shop page of a business on a computer'),
   orders: msg('Orders on a computer, with what sold most'),
   bookings: msg('A week of bookings on a computer'),
@@ -113,6 +124,19 @@ export type DeskKey = keyof typeof DESK;
 
 /** Photos of real people, free to use (docs/public-site.md → Photos). Decorative: no alt text. */
 export type PhotoKey =
+  | 'audience'
+  | 'beach'
+  | 'devs'
+  | 'dusk'
+  | 'f-creator'
+  | 'f-friends'
+  | 'f-job'
+  | 'f-open'
+  | 'f-shop'
+  | 'f-team'
+  | 'interview'
+  | 'lounge'
+  | 'students'
   | 'cafe'
   | 'campfire'
   | 'counter'

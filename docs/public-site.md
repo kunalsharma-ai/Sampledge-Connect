@@ -1,7 +1,8 @@
 # Public site (landing, pricing, sign-in)
 
-The pages people see before signing in: `/` (landing), the pages about the app (`/discover`,
-`/features`, `/communication`, `/networking`, `/communities`, `/gaming`, `/digital-notebook`,
+The pages people see before signing in: `/` (landing), the three worlds (`/work`, `/connect`,
+`/business`), the pages about the app (`/discover`, `/about`, `/broadcasting`, `/automation`,
+`/avatar-studio`, `/jobs`, `/features`, `/communication`, `/networking`, `/communities`, `/gaming`, `/digital-notebook`,
 `/e-books`, `/learning`, `/why-sampconnect`, `/ecosystem`), the help pages (`/help`, `/faqs`,
 `/contact`, `/safety`), `/pricing`, `/terms`, and the sign-in
 pages (`/login`, `/register`, `/signup`, `/forgot-password`, `/reset-password`).
@@ -9,12 +10,18 @@ pages (`/login`, `/register`, `/signup`, `/forgot-password`, `/reset-password`).
 ## Where things live
 
 - `apps/web/components/site/` – the cinematic pages (2027)
-  - `home-page.tsx` – the order of the home page. `app/page.tsx` counts games, languages, themes
-    and palettes from the product on the server and hands them over.
+  - `home-page.tsx` – the order of the home page: film, universe, tour, Work, Connect, Business,
+    showcase, who it is for, trust, closing. `app/page.tsx` counts the games on the server.
+  - `film.tsx` – the opening film: seven scenes, each a photo and then the real screen of it
+    (`SCENES`), and the last one with the promise. About 25 seconds, once per visit
+    (`sampconnect.film` in the session). "Skip the film" is always there. A slow connection, data
+    saving or reduced motion gets the last scene at once.
+  - `universe.tsx` – twelve parts around the logo; a press shows the real screen.
+  - `home-stories.tsx` (Connect as moments), `home-command.tsx` (Business, how the parts hang
+    together), `trust.tsx` (what protects you: only what the app really does).
   - `world-features.ts` – every feature of SampConnect (`WORLD_FEATURES`), each in one of three
     worlds: Work, Connect or Business. The tour, the moving ribbon and the world pages all read
     this list. **A new feature starts here**: name, one line, two sentences, a real screen.
-  - `home-hero.tsx` – the three words, three doors with photos, and the ribbon with "Pause motion".
   - `home-tour.tsx` – the chat-like tour. Every answer is written by us and says so; "Ask a real
     person" opens the support. It must never pretend to be a person or an assistant.
   - `home-pillar.tsx`, `home-tiles.tsx` – one world: screens that change, and six small scenes.
@@ -25,11 +32,12 @@ pages (`/login`, `/register`, `/signup`, `/forgot-password`, `/reset-password`).
   - `pages.ts` – the list of all pages with address, title, description and texts. A new page
     about the app starts here; `app/(site)/[page]/page.tsx` shows it.
   - `site-page.tsx` – the frame of every page (path, H1, buttons, "Up next", closing);
-    `feature-page.tsx` – the nine feature pages; `openings.tsx` – the moving scene at the top of
-    each; `discover-page.tsx`, `features-page.tsx`, `why-page.tsx`, `ecosystem-page.tsx`.
+    `feature-page.tsx` – the feature pages; `openings.tsx` – the moving scene at the top of
+    each; `discover-page.tsx`, `features-page.tsx`, `why-page.tsx`, `about-page.tsx`,
+    `ecosystem-page.tsx`, `safety-page.tsx`.
   - `ecosystem.ts` – the other products. A product gets a link only when its address is known.
   - `closing.tsx` – friends at sunset, the scene that ends a page.
-  - `phone.tsx`, `screens.ts` – `Phone`, `Laptop` and `Photo`, and the list of real screens and
+  - `phone.tsx`, `screens.ts` – `Phone`, `Laptop`, `Window` and `Photo`, and the list of real screens and
     photos with their descriptions.
   - `page-film.tsx` – `SiteLink` and the film between pages. Use `SiteLink` with `film="Name"`
     for a link from one public page to another; `PageFilm` sits once in the root layout.
@@ -38,25 +46,32 @@ pages (`/login`, `/register`, `/signup`, `/forgot-password`, `/reset-password`).
   colours of each. `apps/web/app/home.css` – the home page and the worlds (`hp-`, `ht-`);
   `[data-w]` holds the colours of each world. A page that uses them has `sc-site` on its outer
   element.
-- **Letters follow the subject**: Outfit for headings and DM Sans for text; Space Grotesk for Work
-  and jobs, Fredoka for Connect, DM Serif Display for Business, books and learning, Righteous for
-  games, Caveat for the notebook. All are files in `public/fonts/studio/`.
+  `apps/web/app/home-scenes.css` – film (`fl-`), universe (`uv-`), moments (`st-`), command centre
+  (`cc-`), showcase (`sw-`), who it is for (`wf-`), trust (`tr-`).
+- **The colours are fixed**: midnight navy, electric blue, violet, cyan and a little magenta.
+  `.sc-site` sets the app's own `--sc-color-*` names to them, `.sc-day` inside it is the light
+  version. A section alternates between the two. The app's palettes do not restyle the website;
+  people see them in "Make it yours" on `/features`.
+- **Letters follow the subject**: Outfit for headings and Business, DM Sans for text; Space Grotesk
+  for Work and jobs, DM Serif Display for Connect, books and learning, Righteous for games, Caveat
+  for the notebook. All are files in `public/fonts/studio/`.
+- Buttons are `.nx-btn`, the main one `.nx-btn--main`. No glowing borders and no icons that float
+  about without a meaning.
 - **Nothing may cover anything.** The page is at most 1600 px wide with an empty margin; the
   support button stands in that margin, and in the header below 1280 px. Look at a changed page at
   360, 390, 820, 1280, 1366, 1536, 1920 and 2560 px.
 - `apps/web/components/public/`
-  - `public-header.tsx` – sticky header: animated logo, links, language, light/dark switch, Theme
-    picker, Sign in, Join SampConnect; menu below 1280 px. `solid` when it stands over a scene.
-  - `mode-toggle.tsx` – one-tap light/dark switch (also in the sign-in header).
-  - `palette-strip.tsx` – all 22 palettes as swatches; a tap restyles the page.
-  - `landing-sections.tsx` – numbers, the company section with small animated scenes, the
-    Sampledge suite, "Make it yours" theme playground, security.
-  - `pricing.tsx` – plan cards from `GET /v1/billing/plans` (shared by `/` and `/pricing`);
-    `pricing-page.tsx` – the Pricing page with FAQ.
+  - `public-header.tsx` – sticky header; `site-menu.ts` holds its menus (Work, Connect, Business,
+    Features: three columns of links, a line for each, and a real screen that changes with the
+    link under the pointer). Below 1280 px it is one sheet. Styles: `app/site-header.css`.
+  - `mode-toggle.tsx` – one-tap light/dark switch (sign-in pages).
+  - `landing-sections.tsx` – feature tiles and the "Make it yours" playground of `/features`.
+  - `pricing-page.tsx`, `pricing.tsx` – plan cards from `GET /v1/billing/plans`, with a FAQ.
   - `motion-bits.tsx` – `Reveal` (scroll-in), `useLoopStep`, `SpotCard`, `Face`.
 - `apps/web/app/landing.css` – the `sc-l-*` animations.
-- `apps/web/components/auth-shell.tsx` – sign-in pages (identity scenes stay as before; adds
-  the light/dark switch, a Pricing link and floating 3D tiles around the card).
+- `apps/web/components/auth-shell.tsx` – sign-in pages: beside the form stands a photo with real
+  screens (`auth/identity-scenes.tsx`), one scene for a workspace and one for a personal account.
+  The form itself keeps the visitor's theme and the pickers.
 
 ## Rules
 
@@ -72,7 +87,7 @@ pages (`/login`, `/register`, `/signup`, `/forgot-password`, `/reset-password`).
 - Copy must match what the product does. Plans, prices, trials and seat limits come only
   from the published plans; the middle card is highlighted visually with no "most popular"
   claim.
-- Every look chosen before sign-in (light/dark, palette, Theme picker) is kept on the device
+- Every look chosen on the sign-in pages (light/dark, palette, Theme picker) is kept on the device
   and saved to the account at sign-in (`APPEARANCE_UNSYNCED_KEY`).
 - Animations use transform/opacity only and stop under `prefers-reduced-motion` and
   Settings → Appearance → Motion: reduced. Scenes hold on their final frame.
@@ -141,7 +156,7 @@ length is wrong, a picture is missing, or the data claims something the page doe
 - Languages change on the same address, so there is no hreflang. It needs an address per language.
 - Personal links and the app itself say `noindex` (`next.config.ts`). `robots.txt` leaves them open,
   because a crawler has to read the page to see that.
-- Old names (`/faq`, `/about`, …) go to the new page with 301 (`next.config.ts`); the Console adds
+- Old names (`/faq`, …) go to the new page with 301 (`next.config.ts`); the Console adds
   more (`proxy.ts`). Unknown addresses answer 404 with a page that helps on.
 - The image is built where nobody knows the Console. `instrumentation.ts` asks for every page once
   after a start, so that visitors and crawlers get the real address, chat and words.
@@ -184,5 +199,11 @@ the app it shows changes.
   1556740738-b6a63e27c4df, counter 1556742049-0cfed4f6a45d, laugh 1543269865-cbf427effbad,
   developer 1551434678-e076c223a692, feast 1528605248644-14dd04022da1, crew
   1522071820081-009f0129c71c. The three of the first view also have a small size (`-s`).
+  Film and stories: f-open 1616587226157-48e49175ee20, f-friends 1607748862156-7c548e7e98f4, f-team
+  1552664730-d307ca884978, f-creator 1492691527719-9d1e07e534b4, f-shop 1556740738-b6a63e27c4df,
+  f-job 1551836022-d5d88e9218df, beach 1511895426328-dc8714191300, audience
+  1540575467063-178a50c2df87, dusk 1529333166437-7750a6dd5a70, students 1522202176988-66273c2fd55f,
+  devs 1531482615713-2afd69097998, lounge 1557804506-669a67965ba0, interview
+  1573497620053-ea5300f94f21.
 - `faces/` – the portraits of the demo company, also Unsplash licence.
 - `books/` – covers from the app's own free library.

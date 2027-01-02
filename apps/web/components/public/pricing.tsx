@@ -1,13 +1,14 @@
 'use client';
-import { rich, useT } from '@sampledge/i18n/react';
+import { msg } from '@sampledge/i18n';
+import { useT } from '@sampledge/i18n/react';
 import * as React from 'react';
-import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, Check, Crown, Gem, Rocket, Sparkles, Star } from 'lucide-react';
+import { ArrowRight, Check, Crown, Gem, Rocket, Star } from 'lucide-react';
 import { formatMoney, type BillingPlan } from '@sampledge/contracts';
-import { Button, cn } from '@sampledge/ui';
+import { cn } from '@sampledge/ui';
 import { API_URL } from '@/lib/config';
-import { SectionHead } from './landing-sections';
+import { SiteLink } from '@/components/site/page-film';
+import { Photo } from '@/components/site/phone';
 import { Reveal } from './motion-bits';
 
 /** Plans published by the SampConnect team (console → Plans), unauthenticated. */
@@ -33,19 +34,22 @@ function price(plan: BillingPlan, yearly: boolean) {
   return { amount: formatMoney(plan.monthlyPerSeat, plan.currency), unit: 'per member / month' };
 }
 
-const ICONS = [Rocket, Star, Crown, Gem];
-const TONES = [
-  ['#0EA5E9', '#6366F1'],
-  ['#12825C', '#34D399'],
-  ['#F5B83D', '#EA580C'],
-  ['#8B5CF6', '#EC4899'],
+/** What every workspace has, whatever the plan. */
+const INSIDE = [
+  msg('Chat, voice and video calls, and meetings with guests'),
+  msg('Your own name, logo and colours'),
+  msg('Each company’s data kept apart from every other'),
+  msg('Web, desktop and phone, always the same'),
 ];
 
+const ICONS = [Rocket, Star, Crown, Gem];
+const TONES = ['#1f45f0', '#7c3aed', '#0b6a90', '#a8248f'];
+
 /**
- * Pricing cards from the published plans: animated Monthly/Yearly switch, glossy plan icons,
- * a glowing border on the middle plan (visual emphasis only, no "most popular" claim).
+ * Pricing cards from the published plans, with a Monthly/Yearly switch. The middle plan stands on
+ * a dark ground (emphasis only, no "most popular" claim). No plan yet: how to get a quote.
  */
-export function PricingSection({ standalone }: { standalone?: boolean }) {
+export function PricingSection() {
   const t = useT();
   const plans = usePublicPlans();
   const [yearly, setYearly] = React.useState(false);
@@ -54,17 +58,8 @@ export function PricingSection({ standalone }: { standalone?: boolean }) {
   return (
     <section
       id="pricing"
-      className="relative mx-auto max-w-[1600px] scroll-mt-24 px-5 py-24 sm:px-[clamp(20px,4vw,56px)]"
+      className="relative mx-auto max-w-[1600px] scroll-mt-24 px-5 py-[clamp(56px,7vw,120px)] sm:px-[clamp(20px,4vw,56px)]"
     >
-      {standalone ? null : (
-        <SectionHead
-          kicker={t('Pricing')}
-          title={rich(t('Pay per member. {guests}'), {
-            guests: <span className="sc-l-gradient-text">{t('Guests are free.')}</span>,
-          })}
-          center
-        />
-      )}
       {hasYearly ? (
         <div className="mt-10 flex justify-center">
           <div
@@ -113,29 +108,36 @@ export function PricingSection({ standalone }: { standalone?: boolean }) {
           ))}
         </div>
       ) : plans.length === 0 ? (
-        <Reveal className="mx-auto mt-12 max-w-xl">
-          <div className="sc-l-border rounded-3xl p-[2px]">
-            <div className="rounded-[22px] bg-surface p-8 text-center">
-              <span
-                className="sc-l-tile3d sc-l-float mx-auto flex size-16 items-center justify-center rounded-2xl"
-                style={{ '--tile-a': '#F5B83D', '--tile-b': '#12825C' } as React.CSSProperties}
+        <div className="pr-ask">
+          <Photo name="lounge" />
+          <div>
+            <h2 className="sc-h2">{t('Tell us about your team')}</h2>
+            <p>
+              {t(
+                'Every company is a little different, so you get a price that fits yours. Start with a workspace and look around, or ask us for a quote.',
+              )}
+            </p>
+            <ul>
+              {INSIDE.map((x) => (
+                <li key={x}>
+                  <Check aria-hidden /> {t(x)}
+                </li>
+              ))}
+            </ul>
+            <div>
+              <SiteLink
+                href="/register"
+                film={t('Create your workspace')}
+                className="nx-btn nx-btn--main"
               >
-                <Sparkles className="size-8" aria-hidden />
-              </span>
-              <p className="mt-5 font-display text-h2 text-text">{t('Pricing on request')}</p>
-              <p className="mt-2 text-body text-text-muted">
-                {t(
-                  'Plans haven’t been published yet. Create a workspace to try it, or ask us for a quote.',
-                )}
-              </p>
-              <Button asChild size="lg" className="sc-cta-glow mt-6">
-                <Link href="/register">
-                  {t('Create workspace')} <ArrowRight className="rtl:rotate-180" />
-                </Link>
-              </Button>
+                {t('Create workspace')} <ArrowRight className="size-5 rtl:rotate-180" aria-hidden />
+              </SiteLink>
+              <SiteLink href="/contact" film={t('Contact us')} className="nx-btn">
+                {t('Ask for a quote')}
+              </SiteLink>
             </div>
           </div>
-        </Reveal>
+        </div>
       ) : (
         <div
           className={cn(
@@ -147,25 +149,21 @@ export function PricingSection({ standalone }: { standalone?: boolean }) {
           {plans.map((plan, i) => {
             const p = price(plan, yearly);
             const Icon = ICONS[i % ICONS.length]!;
-            const [a, b] = TONES[i % TONES.length]!;
+            const a = TONES[i % TONES.length]!;
             const hot = i === featured;
             return (
               <Reveal key={plan.planId} delay={i * 0.1} className="h-full">
                 <motion.div
                   whileHover={{ y: -8 }}
                   transition={{ type: 'spring', stiffness: 300, damping: 22 }}
-                  className={cn('h-full rounded-3xl p-[2px]', hot ? 'sc-l-border' : 'bg-border')}
+                  className="h-full"
+                  data-hot={hot || undefined}
                   data-testid={`plan-${plan.planId}`}
                 >
-                  <div className="relative flex h-full flex-col overflow-hidden rounded-[22px] bg-surface p-7">
-                    <div
-                      aria-hidden
-                      className="pointer-events-none absolute -right-16 -top-16 size-48 rounded-full opacity-25 blur-3xl"
-                      style={{ background: a }}
-                    />
+                  <div className={cn('pr-card', hot && 'is-hot')}>
                     <span
-                      className="sc-l-tile3d flex size-12 items-center justify-center rounded-2xl"
-                      style={{ '--tile-a': a, '--tile-b': b } as React.CSSProperties}
+                      className="flex size-14 items-center justify-center rounded-2xl text-white"
+                      style={{ background: a }}
                     >
                       <Icon className="size-6" aria-hidden />
                     </span>
@@ -210,27 +208,21 @@ export function PricingSection({ standalone }: { standalone?: boolean }) {
                     <ul className="mt-6 flex-1 space-y-2.5">
                       {plan.features.map((f) => (
                         <li key={f} className="flex gap-2.5 text-label font-normal text-text">
-                          <span
-                            className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full"
-                            style={{ background: `${a}22`, color: a }}
-                          >
+                          <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
                             <Check className="size-3.5" aria-hidden />
                           </span>
                           {f}
                         </li>
                       ))}
                     </ul>
-                    <Button
-                      asChild
-                      size="lg"
-                      className={cn('mt-7', hot && 'sc-cta-glow')}
-                      variant={hot ? 'primary' : 'secondary'}
+                    <SiteLink
+                      href="/register"
+                      film={t('Create your workspace')}
+                      className={cn('nx-btn mt-7', hot && 'nx-btn--main')}
                     >
-                      <Link href="/register">
-                        {t('Start with {plan}', { plan: plan.name })}{' '}
-                        <ArrowRight className="rtl:rotate-180" />
-                      </Link>
-                    </Button>
+                      {t('Start with {plan}', { plan: plan.name })}{' '}
+                      <ArrowRight className="size-5 rtl:rotate-180" aria-hidden />
+                    </SiteLink>
                   </div>
                 </motion.div>
               </Reveal>

@@ -1,0 +1,88 @@
+/* The scene beside the sign-in and sign-up forms (identity-scenes.tsx). */
+.au {
+  position: relative;
+  display: grid;
+  height: 100%;
+  overflow: hidden;
+  border-radius: clamp(24px, 2.4vw, 40px);
+}
+.au__photo {
+  position: absolute;
+  inset: 0;
+}
+.au__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.au__photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(200deg, rgb(7 10 31 / 0.15), rgb(7 10 31 / 0.9) 46%);
+}
+.au[data-identity='personal'] .au__photo::after {
+  background: linear-gradient(200deg, rgb(40 10 80 / 0.1), rgb(30 8 66 / 0.92) 48%);
+}
+.au__in {
+  position: relative;
+  display: grid;
+  align-content: end;
+  gap: clamp(18px, 2.4svh, 30px);
+  padding: clamp(22px, 2.6vw, 48px);
+}
+.sc-site.au h2 {
+  max-width: 11em;
+  text-wrap: balance;
+  font-size: clamp(38px, 4.2vw, 76px);
+  line-height: 1.02;
+}
+.au__screen {
+  width: min(100%, 82svh);
+}
+.au ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 20px;
+}
+.au li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #c9d1f5;
+  font-size: 17px;
+  line-height: 1.3;
+  transition: color 0.3s;
+}
+.au li svg {
+  width: 20px;
+  flex: none;
+  color: #6fe3ff;
+}
+.au li[data-on] {
+  color: #fff;
+  font-weight: 700;
+}
+/* On a phone: a band of the photo with the words, so the form is near. */
+.au.is-band {
+  height: 168px;
+}
+.au.is-band .au__in {
+  padding: 18px 20px;
+}
+.sc-site.au.is-band h2 {
+  font-size: 30px;
+}
+.au.is-band :is(.au__screen, ul) {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .au__photo img {
+    animation: au-near 24s ease-in-out infinite alternate;
+  }
+}
+@keyframes au-near {
+  to {
+    transform: scale(1.09);
+  }
+}

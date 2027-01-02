@@ -513,7 +513,7 @@ export const WORLD_FEATURES: readonly WorldFeature[] = [
       msg('Watch it live: sent, read, clicked. Only people who said yes get offers.'),
     ],
     desk: 'broadcasts',
-    href: '/business',
+    href: '/broadcasting',
   },
   {
     id: 'automation',
@@ -526,7 +526,7 @@ export const WORLD_FEATURES: readonly WorldFeature[] = [
       msg('Build it from blocks: send, wait, if this then that, tell the team.'),
     ],
     desk: 'automation',
-    href: '/business',
+    href: '/automation',
   },
   {
     id: 'campaigns',
@@ -539,7 +539,7 @@ export const WORLD_FEATURES: readonly WorldFeature[] = [
       msg('A calendar shows what runs when, and you can compare one campaign with another.'),
     ],
     desk: 'campaigns',
-    href: '/business',
+    href: '/automation',
   },
   {
     id: 'inbox',

@@ -3,8 +3,8 @@
    motion and in very low windows; the same condition is in components/site/motion.ts. */
 
 /* Letters change with what is told (docs/public-site.md → The look): Outfit for headings, DM Sans
-   for text, and a voice of its own for Work, Connect, Business, games and the notebook. All from
-   our own files; other scripts keep the letters of the device. */
+   for text, Space Grotesk for Work, DM Serif Display for Connect, and a voice of their own for
+   games and the notebook. All from our own files; other scripts keep the letters of the device. */
 @font-face {
   font-family: 'sc-site';
   font-weight: 400 900;
@@ -51,15 +51,6 @@
     U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122;
 }
 @font-face {
-  font-family: 'sc-fredoka';
-  font-weight: 400 900;
-  font-display: swap;
-  src: url('/fonts/studio/fredoka-600.woff2') format('woff2');
-  unicode-range:
-    U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2013-2014,
-    U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122;
-}
-@font-face {
   font-family: 'sc-serif';
   font-weight: 400 900;
   font-display: swap;
@@ -86,9 +77,58 @@
     U+D, U+20-7E, U+A0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2013-2014,
     U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122;
 }
+/* One look for every visitor: midnight navy, electric blue, violet, cyan and a little magenta. The
+   theme somebody chose inside the app does not change the public pages, so words always stand on
+   the ground they were drawn for. `.sc-day` turns the same names light for a light section. */
 .sc-site {
   --site-display: 'sc-site', var(--sc-font-display);
+  --cta: linear-gradient(100deg, #2f5bf5, #7c3aed);
+  --on-cta: #ffffff;
+  --sc-color-bg: #070a1f;
+  --sc-color-surface: #10163a;
+  --sc-color-surface-raised: #18204d;
+  --sc-color-surface-sunken: #0b1030;
+  --sc-color-surface-glass: rgb(16 22 58 / 0.8);
+  --sc-color-border: rgb(150 165 255 / 0.2);
+  --sc-color-border-strong: rgb(150 165 255 / 0.45);
+  --sc-color-text: #f4f6ff;
+  --sc-color-text-muted: #b9c2ea;
+  --sc-color-text-subtle: #9aa4d4;
+  --sc-color-accent: #8facff;
+  --sc-color-accent-hover: #b0c5ff;
+  --sc-color-accent-fg: #070a1f;
+  --sc-color-accent-soft: rgb(91 130 255 / 0.18);
+  --sc-color-accent-2: #b38cff;
+  --sc-color-ring: #6fe3ff;
+  --sc-color-bubble-own: #1f45f0;
+  --sc-color-bubble-own-fg: #ffffff;
+  --sc-color-bubble-other: #e6ebff;
+  --sc-color-bubble-other-fg: #0b1238;
+  color-scheme: dark;
+  background: #070a1f;
+  color: #f4f6ff;
   font-family: 'sc-text', var(--sc-font-sans, sans-serif);
+}
+.sc-day {
+  --sc-color-bg: #ffffff;
+  --sc-color-surface: #ffffff;
+  --sc-color-surface-raised: #eef1ff;
+  --sc-color-surface-sunken: #eef1ff;
+  --sc-color-surface-glass: rgb(255 255 255 / 0.85);
+  --sc-color-border: rgb(20 30 90 / 0.16);
+  --sc-color-border-strong: rgb(20 30 90 / 0.5);
+  --sc-color-text: #0b1238;
+  --sc-color-text-muted: #454d78;
+  --sc-color-text-subtle: #59618c;
+  --sc-color-accent: #1f45f0;
+  --sc-color-accent-hover: #142fb8;
+  --sc-color-accent-fg: #ffffff;
+  --sc-color-accent-soft: #e6ebff;
+  --sc-color-accent-2: #7c3aed;
+  --sc-color-ring: #1f45f0;
+  color-scheme: light;
+  background: #ffffff;
+  color: #0b1238;
 }
 .sc-site :is(h1, h2, h3, .sc-h4, .font-display) {
   font-family: var(--site-display);
@@ -100,14 +140,14 @@
   letter-spacing: -0.04em;
 }
 .sc-site .hp-f-connect {
-  font-family: 'sc-fredoka', var(--site-display);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-.sc-site .hp-f-business {
   font-family: 'sc-serif', var(--site-display);
   font-weight: 400;
   letter-spacing: -0.01em;
+}
+.sc-site .hp-f-business {
+  font-family: var(--site-display);
+  font-weight: 800;
+  letter-spacing: -0.035em;
 }
 .sc-sec {
   position: relative;
@@ -136,33 +176,142 @@
   text-wrap: pretty;
 }
 
-/* The two big buttons of a scene, in the colours of the logo. */
-.sc-cta {
+/* The buttons of the public pages. --cta and --on-cta change on a coloured ground. */
+.nx-btn {
   display: inline-flex;
   min-height: 52px;
   align-items: center;
+  justify-content: center;
   gap: 10px;
-  padding-inline: 26px;
-  border-radius: 14px;
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 50%, transparent);
-  transition: background-color 0.2s;
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 55%, transparent);
+  padding: 10px 26px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+  transition:
+    background-color 0.2s,
+    filter 0.2s;
 }
-.sc-cta:hover {
+.nx-btn svg {
+  flex: none;
+  transition: translate 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.nx-btn:hover svg {
+  translate: 4px 0;
+}
+[dir='rtl'] .nx-btn:hover svg {
+  translate: -4px 0;
+}
+.nx-btn:hover {
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
-.sc-cta.sc-cta--main {
-  background: #f5b83d;
+.nx-btn.nx-btn--main {
+  background: var(--cta);
   box-shadow: none;
-  color: #2b1c02;
+  color: var(--on-cta);
 }
-.sc-cta.sc-cta--main:hover {
-  background: #ffcb62;
+.nx-btn.nx-btn--main:hover {
+  filter: brightness(1.12);
 }
-.sc-cta:focus-visible {
+.nx-btn--small {
+  min-height: 42px;
+  padding: 6px 18px;
+  font-size: 15px;
+}
+.sc-site :is(a, button, input, summary):focus-visible {
   outline: 3px solid currentColor;
   outline-offset: 3px;
 }
 
+/* ---------- Browser window ---------- */
+.sc-window {
+  overflow: hidden;
+  border-radius: clamp(10px, 1.1vw, 18px);
+  background: #10163a;
+  box-shadow:
+    0 0 0 1px rgb(150 165 255 / 0.28),
+    0 50px 90px -40px rgb(2 4 20 / 0.9);
+}
+.sc-window > p {
+  display: flex;
+  height: clamp(22px, 2vw, 34px);
+  align-items: center;
+  gap: 6px;
+  padding-inline: 12px;
+  color: #b9c2ea;
+  font-size: clamp(11px, 0.8vw, 13px);
+  line-height: 1;
+}
+.sc-window > p i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #4a6bff;
+}
+.sc-window > p i:nth-child(2) {
+  background: #9b5cff;
+}
+.sc-window > p i:nth-child(3) {
+  background: #35d6f5;
+}
+.sc-window > p span {
+  margin-inline-start: 8px;
+}
+.sc-window > div {
+  display: grid;
+  aspect-ratio: 1440 / 900;
+  background: #0b1030;
+}
+.sc-window > div > div {
+  min-width: 0;
+  grid-area: 1 / 1;
+}
+.sc-window img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sc-window > div > div + div {
+    animation: sc-window 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  }
+}
+@keyframes sc-window {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5%, 0) scale(0.97);
+  }
+}
+
+/* ---------- The three worlds: ground, ink, highlight ---------- */
+[data-w='work'] {
+  --g: #1f45f0;
+  --g2: #4a2fe0;
+  --on: #ffffff;
+  --hi: #7fe9ff;
+  --on-hi: #06103a;
+  --word: #1c40e0;
+  --soft: #e9eeff;
+}
+[data-w='connect'] {
+  --g: #6b35e8;
+  --g2: #b044d6;
+  --on: #ffffff;
+  --hi: #ffc2f0;
+  --on-hi: #2a0a4a;
+  --word: #6a2bd9;
+  --soft: #f4ecff;
+}
+[data-w='business'] {
+  --g: #0b1238;
+  --g2: #1b2a78;
+  --on: #f4f6ff;
+  --hi: #35d6f5;
+  --on-hi: #041325;
+  --word: #0b5d80;
+  --soft: #e6f4fa;
+}
 /* ---------- Phone ---------- */
 .sc-phone {
   position: relative;
@@ -262,10 +411,10 @@
   height: 58px;
   margin-inline: -4.5px;
   overflow: visible;
-  color: #45e8b2;
+  color: #6fe3ff;
 }
 .sc-person.is-gold {
-  color: #ffcb52;
+  color: #b38cff;
 }
 .sc-person path {
   stroke: currentColor;
@@ -361,7 +510,7 @@
   color-scheme: dark;
   position: relative;
   overflow: hidden;
-  background: #140c12;
+  background: linear-gradient(#070a1f, #141042 55%);
   color: #fff;
 }
 .sc-closing__words {
@@ -371,7 +520,7 @@
   text-align: center;
 }
 .sc-closing__words p {
-  color: #f0dfd2;
+  color: #cfd6f7;
 }
 /* Friends on a jetty: the sky of the photo grows out of the dark above it. */
 .sc-closing > picture img {
@@ -379,6 +528,8 @@
   width: 100%;
   height: auto;
   min-height: 300px;
+  max-height: 620px;
   object-fit: cover;
+  object-position: 50% 78%;
   mask-image: linear-gradient(transparent, #000 45%);
 }

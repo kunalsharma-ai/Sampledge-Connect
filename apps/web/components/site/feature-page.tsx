@@ -82,6 +82,22 @@ const DESK_BAND: Record<string, { photo: PhotoKey; desk: DeskKey; title: string;
       'New jobs stand on top with pay, place and type. Save one for later, share it with a friend, or apply right there.',
     ),
   },
+  broadcasting: {
+    photo: 'audience',
+    desk: 'broadcasts',
+    title: msg('The whole story of a message'),
+    body: msg(
+      'Every broadcast keeps its numbers: how many it reached, who pressed, who wrote back. Next time you know what people like to hear.',
+    ),
+  },
+  automation: {
+    photo: 'devs',
+    desk: 'automation-flow',
+    title: msg('You can see it think'),
+    body: msg(
+      'On a computer the whole workflow lies in front of you, from the first hello to the last question. No code, no manual.',
+    ),
+  },
 };
 
 const CTA: Record<string, string> = {
@@ -90,7 +106,9 @@ const CTA: Record<string, string> = {
   communities: msg('Find your community'),
   gaming: msg('Play for free'),
   'avatar-studio': msg('Make yours for free'),
-  jobs: msg('Start looking'),
+  jobs: msg('Discover Career Opportunities'),
+  broadcasting: msg('Create your workspace'),
+  automation: msg('Create your workspace'),
 };
 
 /** A page about one part of the app: its opening, the story beside the phone, the details. */
@@ -105,10 +123,11 @@ export function FeaturePage({ slug, games }: { slug: string; games: number }) {
       title={p.h1}
       lead={p.lead}
       cta={CTA[slug] ?? msg('Create your free account')}
+      ctaTo={slug === 'broadcasting' || slug === 'automation' ? '/register' : '/signup'}
       art={<Art />}
       next={p.next}
     >
-      <div className="sc-tint" data-page={slug}>
+      <div className="sc-tint sc-day" data-page={slug}>
         <Story title={p.storyTitle} steps={p.story} />
       </div>
       <section className="sc-band" data-page={slug} aria-labelledby="band-title">
@@ -124,7 +143,7 @@ export function FeaturePage({ slug, games }: { slug: string; games: number }) {
           <Laptop screens={[band.desk]} />
         </div>
       </section>
-      <div className="sc-tint is-deep" data-page={slug}>
+      <div className="sc-tint is-deep sc-day" data-page={slug}>
         <section className="sc-sec" aria-labelledby="more-title">
           <h2 id="more-title" className="sc-h2">
             {t(p.moreTitle)}

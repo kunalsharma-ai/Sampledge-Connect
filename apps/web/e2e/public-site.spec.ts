@@ -12,7 +12,9 @@ test('the tour answers with the real screen of a feature', async ({ page }) => {
   const broken: string[] = [];
   page.on('pageerror', (e) => broken.push(e.message));
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Work.*Connect.*Business/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    /One Platform.*Every Connection/,
+  );
   await shot(page, 'home');
   const tour = page.locator('.hp-app');
   await tour.scrollIntoViewIfNeeded();
@@ -34,16 +36,56 @@ test('the tour answers with the real screen of a feature', async ({ page }) => {
   expect(broken).toEqual([]);
 });
 
-test('the screens of a world change by press, and everything can stand still', async ({ page }) => {
+test('the film plays once, can be skipped, and the screens change by press', async ({ page }) => {
   await page.goto('/');
+  const film = page.locator('.fl');
+  await expect(film.locator('.fl__scene[data-at]')).toHaveCount(1);
+  await film.getByRole('button', { name: 'Skip the film' }).click();
+  await expect(film).toHaveAttribute('data-end', /.*/);
+  await expect(film.getByRole('link', { name: 'Get Started' })).toBeVisible();
+  // Seen once, it does not play again by itself. Who wants to, can.
+  await page.reload();
+  await expect(film).toHaveAttribute('data-end', /.*/);
+  await film.getByRole('button', { name: 'Watch the film' }).click();
+  await expect(film.locator('.fl__scene[data-at]')).toHaveCount(1);
+
+  const universe = page.locator('#universe');
+  await universe.getByRole('button', { name: 'Campaigns' }).click();
+  await expect(universe.getByRole('heading', { name: 'One goal, one clear result' })).toBeVisible();
   const work = page.locator('#work');
   const approvals = work.getByRole('button', { name: /^Approvals/ });
   await approvals.click();
   await expect(approvals).toHaveAttribute('aria-pressed', 'true');
   await expect(work.getByRole('img', { name: /Six requests waiting/ })).toBeVisible();
-  const stop = page.getByRole('button', { name: 'Pause motion' });
-  await stop.click();
+  await film.getByRole('button', { name: 'Pause motion' }).click();
   await expect(page.locator('.hp[data-paused]')).toHaveCount(1);
+});
+
+test('the menus open, show a picture, and lead to their pages', async ({ page, isMobile }) => {
+  await page.goto('/pricing');
+  await page.waitForLoadState('networkidle');
+  if (isMobile || (page.viewportSize()?.width ?? 0) < 1280) {
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    await page.locator('.sh__sheet summary', { hasText: 'Business' }).click();
+    await page
+      .locator('.sh__sheet')
+      .getByRole('link', { name: /^Broadcasts/ })
+      .click();
+  } else {
+    const nav = page.getByRole('navigation', { name: 'Main' });
+    const business = nav.getByRole('button', { name: 'Business' });
+    await business.click();
+    await expect(business).toHaveAttribute('aria-expanded', 'true');
+    await shot(page, 'menu');
+    await page.keyboard.press('Escape');
+    await expect(business).toHaveAttribute('aria-expanded', 'false');
+    await business.click();
+    await page
+      .getByRole('link', { name: /^Broadcasts/ })
+      .first()
+      .click();
+  }
+  await expect(page).toHaveURL(/\/broadcasting$/);
 });
 
 test('with reduced motion nothing moves and every word can be read', async ({ page }) => {
@@ -58,7 +100,7 @@ test('with reduced motion nothing moves and every word can be read', async ({ pa
     expect(await moving(), id).toBe(0);
   }
   expect(await sideways(page)).toBe(0);
-  await page.getByRole('main').getByRole('link', { name: 'Join SampConnect' }).first().click();
+  await page.getByRole('main').getByRole('link', { name: 'Get Started' }).first().click();
   await expect(page).toHaveURL(/\/signup$/);
   await expect(page.locator('.sc-pagefilm')).toHaveCount(0);
 });
@@ -67,8 +109,9 @@ test('the film between pages opens the page and leaves', async ({ page }) => {
   await page.goto('/');
   // A press before the page is alive is a plain link.
   await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: 'Skip the film' }).click();
   const played = page.waitForSelector('.sc-pagefilm', { state: 'attached' });
-  await page.getByRole('main').getByRole('link', { name: 'Join SampConnect' }).first().click();
+  await page.getByRole('main').getByRole('link', { name: 'Get Started' }).first().click();
   await played;
   await expect(page).toHaveURL(/\/signup$/);
   await expect(page.locator('.sc-pagefilm')).toHaveCount(0);
@@ -83,6 +126,10 @@ const PAGES = [
   'business',
   'avatar-studio',
   'jobs',
+  'broadcasting',
+  'automation',
+  'about',
+  'pricing',
   'discover',
   'features',
   'communication',
